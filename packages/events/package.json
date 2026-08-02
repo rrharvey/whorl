@@ -4,7 +4,8 @@
   "private": true,
   "description": "The event envelope, content parts, and identifiers",
   "files": [
-    "dist"
+    "dist",
+    "README.md"
   ],
   "type": "module",
   "exports": {
