@@ -41,12 +41,42 @@ Node 22.12+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
 Applies to docs, code comments, commit messages, and chat replies.
 
-- Plain language over academic language. Short words, short sentences, active voice.
-- Say the thing directly. No throat-clearing ("It is worth noting that…"), no hedging
-  where you actually know the answer.
-- Skip the filler adjectives — "robust", "seamless", "comprehensive", "leverage",
-  "utilize", "facilitate". Use "use", "add", "fix".
-- Explain jargon the first time it shows up, or pick a simpler word instead.
-- Comments say *why*, not *what* — the code already says what.
-- Concrete beats abstract: name the file, the function, the flag.
+**One idea per sentence.** This rule fixes most of the others. A sentence with a colon or a
+dash in the middle and full clauses on both sides is two sentences. Split it.
 
+**Countable limits.** Under 25 words per sentence. Under four sentences per paragraph. At
+most one dash per paragraph, and prefer none.
+
+**The point comes first.** State the conclusion, then the reason. Never the other way round.
+
+**Verbs, not noun phrases.** "Branding turns a transposed field into a compile error" makes
+a noun do a verb's job. "Branding makes a swapped pair a compile error" does not.
+
+**Explain jargon on first use**, or pick a plainer word. "An oracle", "a materialized
+reference", "redundant by construction" each need a sentence of explanation or a rewrite.
+
+**Cut on sight:** robust, seamless, comprehensive, leverage, utilize, facilitate, holistic,
+ensure that, it is worth noting that, importantly, simply, just. Say use, add, fix.
+
+**Comments say _why_.** The code already says what.
+
+**Name the thing.** The file, the function, the flag. Not "the relevant module".
+
+### Reread before you finish
+
+Not optional. First drafts do not come out obeying these rules, so the rules only take
+effect on the second pass. Check each sentence: under 25 words, one idea, point first.
+Rewrite the ones that fail.
+
+What that catches, from `envelope.ts` — before:
+
+> never consumes a sequence number — which is what keeps both invariants true at once: the
+> log has no gaps because nothing droppable ever took a number, and `seq` recovery from the
+> durable tail works because the tail holds every number ever issued.
+
+After:
+
+> These never enter the durable log and never take a sequence number. Both halves matter.
+> The log has no gaps, because nothing droppable ever took a number. And a writer can
+> recover the next `seq` by reading the durable tail, because that tail holds every number
+> ever issued.
