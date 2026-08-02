@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { conversationId, principalId, runId, tenantId } from './ids.js'
+import { conversationId, nodeId, principalId, runId, tenantId } from './ids.js'
 
 describe('identifier constructors', () => {
   it('pass the value through', () => {
     expect(conversationId('conv_1')).toBe('conv_1')
     expect(runId('run_1')).toBe('run_1')
     expect(tenantId('acme')).toBe('acme')
+    expect(nodeId('node_1')).toBe('node_1')
   })
 
   it('reject empty strings', () => {
     expect(() => conversationId('')).toThrow(TypeError)
     expect(() => runId('')).toThrow(TypeError)
+    expect(() => nodeId('')).toThrow(TypeError)
   })
 
   it('name the field they rejected', () => {
     expect(() => tenantId('')).toThrow(/tenantId/)
+    expect(() => nodeId('')).toThrow(/nodeId/)
   })
 })
 

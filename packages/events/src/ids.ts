@@ -1,5 +1,5 @@
 /**
- * The identifiers the envelope carries.
+ * The identifiers events and commands carry.
  *
  * They are all strings underneath, and the envelope holds six of them side by
  * side. Branding makes a swapped pair a compile error. Without it the swap gets
@@ -28,6 +28,15 @@ export type StepId = Branded<'StepId'>
 
 /** One tool call, from request through outcome. */
 export type ToolCallId = Branded<'ToolCallId'>
+
+/**
+ * One node in the append-only conversation tree.
+ *
+ * The only identifier here that no event carries. It rides inbound commands as
+ * `expectedHeadNodeId`, naming the head the client believed it was writing to.
+ * Taxonomy §6a explains why every head-touching command needs one.
+ */
+export type NodeId = Branded<'NodeId'>
 
 /** The partition key. Opaque to the framework; the host defines tenancy. */
 export type TenantId = Branded<'TenantId'>
@@ -82,6 +91,10 @@ export function stepId(value: string): StepId {
 
 export function toolCallId(value: string): ToolCallId {
   return checkedId('toolCallId', value)
+}
+
+export function nodeId(value: string): NodeId {
+  return checkedId('nodeId', value)
 }
 
 export function tenantId(value: string): TenantId {

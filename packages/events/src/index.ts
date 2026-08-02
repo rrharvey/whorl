@@ -10,6 +10,7 @@
 export type {
   ConversationId,
   EventId,
+  NodeId,
   PrincipalId,
   RunId,
   StepId,
@@ -20,6 +21,7 @@ export type {
 export {
   conversationId,
   eventId,
+  nodeId,
   principalId,
   runId,
   stepId,
