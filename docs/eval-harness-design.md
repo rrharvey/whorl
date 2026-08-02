@@ -25,7 +25,7 @@ evaluation and canarying.
 **The harness is not a subsystem. It is one reader and one writer of things that already
 exist.**
 
-- A **scorer** is a projection over a semantic log — the same kind of thing audit is.
+- A **scorer** is a projection over a durable log — the same kind of thing audit is.
 - A **replayed run** is a run — its own `runId`, its own log stream, its own `seq` space,
   normal events, normal barriers. Nothing downstream needs to learn a new shape.
 - A **fixture** is a recorded `tool.call.completed` payload, read back.
@@ -58,7 +58,7 @@ inputs.
 ## 1. Three modes, shipped in order `[proposed]`
 
 **Mode 0 — observational scoring.** Score recorded runs. No execution, no fixtures, no
-matching problem. A scorer is a pure function over a run's semantic log (plus resolved
+matching problem. A scorer is a pure function over a run's durable log (plus resolved
 content per its declared tag policy) emitting `score.evaluated` events. This is offline
 evaluation of production traffic — "what fraction of yesterday's runs ended in a failed
 tool call," "judge-rate the final answers of this cohort" — and it exercises the scoring
@@ -288,12 +288,12 @@ _enforcement_ (cap an experiment, fail fast when a variant is pathologically cha
 
 ## 7. Scoring `[proposed]`
 
-**A scorer is a projection.** Input: one eval (or recorded) run's semantic log, content
+**A scorer is a projection.** Input: one eval (or recorded) run's durable log, content
 resolved per the scorer's declared tag policy, plus the case's reference outputs.
 Output: `score.evaluated` events — entity `score`, verb from the closed set, the
 `guardrail.evaluated` pattern: point-in-time check, outcome in the payload
 (`{ scorerId, scorerVersion, caseRef, experimentRef?, value, passed?, judgeRunId? }`).
-Written to the eval store's lane, not to the scored run's log — scoring happens later,
+Written to the eval store's own log, not to the scored run's log — scoring happens later,
 possibly repeatedly, and must not reopen a completed run's stream.
 
 **Two scorer kinds, one output shape:**

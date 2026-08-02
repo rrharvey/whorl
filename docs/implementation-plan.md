@@ -10,6 +10,38 @@ Plain language on purpose. The design docs argue; this one just sequences.
 
 ---
 
+## Where we are
+
+**Updated 2026-08-02.** Most of the day-one list is done. No stage has started.
+
+`packages/events` exists and `pnpm check` passes against it: the envelope, branded
+identifiers, ULIDs, the five content tags, `ContentPart`, and a hand-written envelope
+parser with no dependencies. What is left on the day-one list is the part that needs
+surfaces nobody has built yet — commands, tool declarations, a published consumer contract.
+The status column below says which is which.
+
+One design decision was added while building that this plan did not originally call for:
+the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
+has been amended to include it.
+
+Choices made in code that no design doc covers, recorded here because the code is the only
+other place they exist:
+
+- **`seq` starts at 1**, so 0 stays free as the writer's "no events yet" sentinel. The
+  parser enforces it.
+- **`principalId()` rejects any value containing `@`**, as a blunt guard against a raw
+  identity being passed where a host-issued pseudonym belongs.
+- **Scope is validated by field presence**, matching the taxonomy: `stepId` and
+  `parentRunId` are refused on the conversation scope, `toolCallId` is allowed there so
+  `tool.call.expired` can outlive its run.
+- **`parseEnvelope` returns the same object reference**, not a rebuilt one, so fields from
+  a newer producer survive must-ignore.
+- **ULIDs are not monotonic within a millisecond.** Two events minted in the same
+  millisecond sort arbitrarily by `id`. `seq` is the ordering authority, so nothing should
+  depend on `id` order — but nothing currently stops it either.
+
+---
+
 ## The rule that decides most of the ordering
 
 **Write the permanent stuff down from day one. Build the things that read it whenever you
@@ -39,14 +71,14 @@ event. A field skipped and needed later costs every event ever written.
 Short list, and mostly cheap — it's an afternoon of type definitions plus a page of
 contract text. It is just unfixable if skipped.
 
-| Thing                                                                                                                                                             | Why it can't wait                                                                                                            |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| The full envelope — `id`, `type`, `v`, `conversationId`, `seq`, `ts`, correlation spine, `causedBy`, `tenantId`, `layer`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              |
-| The five content tags, applied mechanically at emit, untagged = restricted                                                                                        | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   |
-| `expectedHeadNodeId` on every head-touching command                                                                                                               | Client-visible API — adding a required field to a shipped command set breaks every client                                    |
-| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                   | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it |
-| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                 | These are promises to other people's code. Adding them later means renegotiating with everyone                               |
-| Per-run streams and `parentRunId`                                                                                                                                 | Sub-runs show up much earlier than expected — see the traps below                                                            |
+| Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                                            |
+| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **partial** — vocabulary fixed in `tags.ts`; nothing emits yet, so nothing applies them                       |
+| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **not started** — no commands exist yet; lands with stage 2                                                   |
+| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **not started** — defined in `eval-harness-design.md`; needed before the first host tool                      |
+| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **partial** — argued in taxonomy §7 and honored by `parse.ts`; not yet written where a consumer would find it |
+| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **partial** — `parentRunId` is in the envelope; the streams are stage 1                                       |
 
 Everything else can move.
 
@@ -56,7 +88,11 @@ Everything else can move.
 
 ### Stage 1 — The log, alone
 
-Single writer. Per-lane `seq`. One ordered buffer. The single primitive: "flush through
+**State: not started. This is next.** Open before any code: the storage driver interface,
+which reference driver to write (SQLite or local file), and how the fencing epoch is
+represented.
+
+Single writer. Per-scope `seq`. One ordered buffer. The single primitive: "flush through
 seq N and wait." Epoch fencing. The storage driver interface. A SQLite or local-file
 reference driver. The conformance kit, including crash injection and the zombie-writer
 scenario.
@@ -72,7 +108,9 @@ above it works and nothing above it will tell you.
 **Done when:** the conformance kit passes against the reference driver, including two live
 handles fighting over one stream.
 
-### Stage 2 — Tree and conversation lane
+### Stage 2 — Tree and conversation scope
+
+**State: not started.** Carries the day-one `expectedHeadNodeId` item with it.
 
 Nodes, parent pointers, path walking, `branch.created`, `path.moved`, `message.appended`,
 and the atomic compare-and-swap on `expectedHeadNodeId`.
@@ -85,6 +123,8 @@ a model is ever called.
 and the right rejection.
 
 ### Stage 3 — The walking skeleton
+
+**State: not started.** Blocked on open call C — the default assembly policy.
 
 One assembly, one model call, one message appended, log written, client reading it.
 Default assembly policy only — chronological transcript, slot block at a fixed position,
@@ -100,17 +140,22 @@ looks like something a future reconstructor could actually use.
 
 ### Stage 4 — Tools
 
+**State: not started.** The day-one tool declaration fields must be settled before this,
+not during it.
+
 The full `tool.call.*` lifecycle. The tier-1 barrier on effectful intent. The
 `idempotencyKey` written into the intent record before execution. Resume reconciliation:
 retry-with-same-key where honored, unknown-outcome surfacing where not.
 
 Suspension and expiry as a second pass inside this stage — client-side tools, `run.paused`,
-flush-through-`run.paused`, `tool.call.expired` on the conversation lane.
+flush-through-`run.paused`, `tool.call.expired` on the conversation scope.
 
 **Done when:** killing the process between intent and outcome reconciles correctly for both
 kinds of tool.
 
 ### Stage 5 — Slots, resolvers, proposal hook
+
+**State: not started.**
 
 Register and set shapes only. Sequence stays deferred. Slot declarations, declared
 ordering, framework-owned reducers, host-supplied resolvers under the resolver contract.
@@ -121,6 +166,8 @@ hook without touching the raw transform hook.
 
 ### Stage 6 — The projections
 
+**State: not started.**
+
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
 window.
@@ -129,6 +176,8 @@ These can be built in any order and largely in parallel, because by now they are
 readers.
 
 ### Stage 7 — Eval
+
+**State: not started.**
 
 Mode 0 scorers against recorded production logs — no shim, no fixtures, no datasets, no new
 machinery beyond the eval store. Then the shim with `fail`-only miss policy and

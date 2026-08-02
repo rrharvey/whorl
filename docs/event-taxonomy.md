@@ -2,11 +2,11 @@
 
 Status: **draft — revised after the 2026-08 design review.** Companion to
 `observability-and-state-design.md`. Same tagging: `[decided]` is settled, `[proposed]` is a
-recommendation not yet accepted, `[open]` needs a call. This revision ratifies the lane
-split, per-lane sequencing, head concurrency, pseudonymous identity, reasoning-as-state,
+recommendation not yet accepted, `[open]` needs a call. This revision ratifies the scope
+split, per-scope sequencing, head concurrency, pseudonymous identity, reasoning-as-state,
 the launch tag set, and nested sub-agent sequences.
 
-Scope: the envelope, the naming rule, the layer split, the type list, payload conventions, and
+Scope: the envelope, the naming rule, the durability split, the type list, payload conventions, and
 versioning. This is the artifact all four sinks project from — §5 of the design doc depends on
 it.
 
@@ -15,33 +15,34 @@ it.
 ## Three decisions before enumeration
 
 Enumerating event types is the easy part and the least consequential. Three structural choices
-determine everything else: the **envelope**, the **naming rule**, and the **layer split**.
+determine everything else: the **envelope**, the **naming rule**, and the **durability split**.
 Everything after those is filling in a table.
 
 ---
 
 ## 1. Envelope `[proposed]`
 
-Every event is envelope + typed payload. The envelope is fixed for the life of the framework.
+Every event is envelope + typed payload.
 
 | Field                                                         | Notes                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                                          | Unique event ID (ULID or similar)                                                                                                                                                                                                                                            |
 | `type`                                                        | The discriminant                                                                                                                                                                                                                                                             |
-| `v`                                                           | Schema version _of this type_, not of the stream                                                                                                                                                                                                                             |
-| `conversationId`                                              | `[decided]` Required on every event. Previously derivable via `runId`; conversation-lane events have no `runId`, and this cannot be backfilled                                                                                                                               |
-| `seq`                                                         | `[decided]` Monotonic **per lane**, assigned by the single writer at the durable log: per-run when `runId` is present, per-conversation when absent. Semantic events only — **fidelity events do not carry `seq`** (§3)                                                      |
+| `ev`                                                          | `[decided]` Envelope version — which rules read this record (§1b). Distinct from `v`                                                                                                                                                                                         |
+| `v`                                                           | Schema version _of this type's payload_, not of the stream and not of the envelope                                                                                                                                                                                           |
+| `conversationId`                                              | `[decided]` Required on every event. Previously derivable via `runId`; conversation-scoped events have no `runId`, and this cannot be backfilled                                                                                                                             |
+| `seq`                                                         | `[decided]` Monotonic **per scope**, assigned by the single writer at the durable log: per-run when `runId` is present, per-conversation when absent. Durable events only — **transient events do not carry `seq`** (§3)                                                     |
 | `ts`                                                          | Wall clock — observational only, never used for ordering                                                                                                                                                                                                                     |
-| `traceId`, `runId?`, `parentRunId?`, `stepId?`, `toolCallId?` | The correlation spine (§4). `runId` is optional: absent means the event belongs to the conversation lane (§1a)                                                                                                                                                               |
+| `traceId`, `runId?`, `parentRunId?`, `stepId?`, `toolCallId?` | The correlation ids (§4). `runId` is optional: absent means the event belongs to the conversation scope (§1a)                                                                                                                                                                |
 | `causedBy?`                                                   | Event ID that triggered this one                                                                                                                                                                                                                                             |
 | `tenantId`                                                    | From the tenancy decision (§3)                                                                                                                                                                                                                                               |
-| `layer`                                                       | `semantic` or `fidelity` — derivable from `type`, but explicit is cheaper for subscribers                                                                                                                                                                                    |
+| `durability`                                                  | `durable` or `transient` — derivable from `type`, but explicit is cheaper for subscribers                                                                                                                                                                                    |
 | `initiator`                                                   | `model` \| `user` \| `system` — the _kind_ of actor                                                                                                                                                                                                                          |
 | `principal`                                                   | `[decided]` **Pseudonymous**, host-issued identifier for the specific actor — _which_ user, service account, or API key. For model-initiated events, the chain root: the identity on whose behalf the run executes. Raw identities (names, emails, usernames) are prohibited |
 | `fulfilledBy?`                                                | Actor that resolved a suspended call — kind plus principal, same shape and same pseudonymity rule                                                                                                                                                                            |
 
 **Deliberately absent:** no redaction flag, no sink hints, no severity. Those are projection
-concerns; putting them in the envelope re-couples the sinks the spine exists to decouple. The
+concerns; putting them in the envelope re-couples the sinks the event log exists to decouple. The
 redaction primitive lives as field-level tags inside payloads (see `ContentPart`), which also
 means it can be designed later without renumbering anything.
 
@@ -67,7 +68,39 @@ records-never-change property everything else leans on, for no legal outcome the
 delete doesn't already achieve. Pseudonymization covers the envelope; PII inside _payloads_
 is governed by content tags (§4). Neither substitutes for the other.
 
-### Run lane and conversation lane `[decided]`
+### 1b. The envelope carries its own version `[decided]`
+
+An earlier draft said the envelope was fixed for the life of the framework. That is a
+statement of intent, not a property anything enforces, and it is the kind of promise that
+gets broken once and unfixably.
+
+Most of what it was protecting is already covered: must-ignore makes _adding_ an envelope
+field non-breaking forever, so growth needs no version at all. What must-ignore cannot
+cover is **reinterpreting a field that already exists** — and this envelope has a live
+instance of exactly that risk. Scope is derived from field presence: `runId`
+present means run scope, absent means conversation scope. If that inference ever changes,
+every consumer silently misreads all of history, and no additive discipline can signal it.
+The same applies to `seq` if scopes are ever redefined.
+
+So: `ev`, an integer, on every event. Bumped only when the reading rules change — a field's
+meaning shifts, a required field goes away, scope derivation changes. Never bumped for
+additions.
+
+The name is short for the same reason `id`, `ts`, `seq`, and `v` are: the envelope spells
+out fields that some events carry and abbreviates the ones every event carries and every
+consumer reads. `ev` and `v` sit next to each other because they are a pair — envelope
+version and payload version — and §7 is where the pairing is explained.
+
+**A reader that meets a version above its own refuses the record.** This is the single
+exception to must-ignore, and it is the only reason the field is worth its bytes: a bump
+means "old rules cannot safely read this," so parsing on anyway produces confident
+nonsense. Unknown _types_ and unknown _fields_ still pass, unchanged.
+
+Cost is a few bytes per event and an integer that should stay at `1` for years. The
+asymmetry is the implementation plan's own: a version nobody reads costs almost nothing; a
+version missing when it is needed costs every event ever written.
+
+### Run scope and conversation scope `[decided]`
 
 Some events happen while no run is running: a user edits a message while idle, an approver
 resolves an approval an hour later, a setting changes between runs, a suspension expires
@@ -75,22 +108,22 @@ after the client is gone. These are permanent facts with no run to belong to. Ra
 wrapping them in a synthetic "session run" — fake lifecycle for real events, noise in every
 run listing, an unanswerable "when does it end" — the schema tells the truth:
 
-- **Run lane:** `runId` present; `seq` is the run's own counter. `run.*`, `step.*`,
+- **Run scope:** `runId` present; `seq` is the run's own counter. `run.*`, `step.*`,
   `model.*`, `tool.*`, `context.assembled`, `context.compacted`, and `guardrail.evaluated`
-  are run-lane only — they are meaningless without a run.
-- **Conversation lane:** `runId` absent; `seq` is a per-conversation counter. Eligible
+  are run-scoped only — they are meaningless without a run.
+- **Conversation scope:** `runId` absent; `seq` is a per-conversation counter. Eligible
   types: `config.changed`, `approval.*`, `context.state.*`, `branch.created`, `path.moved`,
   `message.appended`, and `tool.call.expired` for suspensions that outlive their run
-  (`causedBy` the original `tool.call.started`). Several of these are dual-lane — the lane
+  (`causedBy` the original `tool.call.started`). Several of these are dual-scope — the scope
   records _when and where_ the fact occurred, the type records _what_ it was.
 
-**No total order across lanes is promised.** Nothing needs one: state is a fold over
+**No total order across scopes is promised.** Nothing needs one: state is a fold over
 tree-path operations, not over `seq`; causality is `causedBy`; `ts` serves humans reading
-logs. Each lane is gapless within itself, and each run's lane is independent of its
+logs. Each scope is gapless within itself, and each run's scope is independent of its
 siblings' (§6).
 
-**The conversation lane has a single writer per conversation.** Head movement
-(`path.moved`, `branch.created`) serializes there — see §6a. Conversation-lane events are
+**The conversation scope has a single writer per conversation.** Head movement
+(`path.moved`, `branch.created`) serializes there — see §6a. Conversation-scoped events are
 human-speed and effect-like (an edit, an approval decision), so they are **tier-1 sync,
 per event** (§6): one fsync per user action costs nothing, and losing "the user approved
 this" to a crash is unacceptable.
@@ -102,7 +135,7 @@ this" to a crash is unacceptable.
 Dotted, lowercase, `<entity>.<lifecycle>`. Two reasons for this specific shape:
 
 **Prefix matching is the subscription primitive** — `tool.*`, `*.delta`, `run.*`. That's how
-the layer split gets implemented without a second mechanism.
+the durability split gets implemented without a second mechanism.
 
 **The verb set is closed and small**: `requested`, `started`, `completed`, `failed`,
 `cancelled`, `denied`, `expired`, `appended`, `delta`, `evaluated`, `changed`. The last two
@@ -115,46 +148,46 @@ or make a case for a new one. Without the rule you get `finished`, `done`, `ende
 
 ---
 
-## 3. Layers, and the invariant `[decided]`
+## 3. Durability, and the invariant `[decided]`
 
-Two streams braided: **semantic** (stable, low volume) and **fidelity** (token deltas, partial
+Two streams braided: **durable** (stable, low volume) and **transient** (token deltas, partial
 arguments). The rule that makes the split work:
 
-> **Every fidelity event is redundant.** Anything a fidelity event conveys must appear in a
-> later semantic event.
+> **Every transient event is redundant.** Anything a transient event conveys must appear in a
+> later durable event.
 
 This pays for three open questions in the design doc:
 
 - **Backpressure (4)** — coalescing and dropping are legal by construction, no case analysis.
-- **Resumability (1)** — the replay window only has to hold semantic events, a far smaller
+- **Resumability (1)** — the replay window only has to hold durable events, a far smaller
   commitment than replaying token deltas.
-- **Sink failure policy (3)** — audit and conversation never subscribe to the fidelity layer,
+- **Sink failure policy (3)** — audit and conversation never subscribe to transient events,
   so their failure semantics never involve high-volume traffic.
 
 **Corollary:** the conversation store builds state from `message.appended`, never by
 accumulating deltas.
 
-**Transport follows the layer.** `[decided]` Semantic events go _through_ the durable run
-log — the single writer assigns `seq` there, and every sink reads from the log. Fidelity
+**Transport follows durability.** `[decided]` Durable events go _through_ the run log —
+the single writer assigns `seq` there, and every sink reads from the log. Transient
 events bypass the log entirely on a separate non-durable channel to the client projection
 (and optionally diagnostics). This is legal precisely because of the redundancy invariant:
-fidelity events are duplicates by construction, so nothing downstream of the log can lose
+transient events are duplicates by construction, so nothing downstream of the log can lose
 information. Full topology in the design doc's core premise.
 
-**Fidelity events are unsequenced globally.** `[decided]` They never consume semantic `seq`
-numbers — which is what makes both invariants true at once: the durable log has no gaps
+**Transient events are unsequenced globally.** `[decided]` They never consume a `seq`
+number — which is what makes both invariants true at once: the durable log has no gaps
 because nothing droppable ever took a number, and `seq` recovery from the durable tail
 works because the tail contains every number ever issued. Deltas order _locally_: every
 delta payload carries `anchorId` (the model request or tool call being streamed) and
 `deltaIndex` (0-based, per anchor, gap-free as emitted; gaps observed by a consumer
-indicate coalescing or drop, which is legal). There is deliberately no global fidelity
-ordering — semantic events establish which response follows which, and local-only ordering
-makes the fidelity lane structurally useless for state-building, which is a feature.
+indicate coalescing or drop, which is legal). Transient events have deliberately no global
+ordering — durable events establish which response follows which, and local-only ordering
+makes the transient channel structurally useless for state-building, which is a feature.
 
-**Eager echo.** `[decided]` A semantic event may additionally be emitted on the fidelity
-lane at creation time, before its durable write — same `id`, same payload. Consumers dedupe
+**Eager echo.** `[decided]` A durable event may additionally be emitted on the transient
+channel at creation time, before its durable write — same `id`, same payload. Consumers dedupe
 on `id` per the existing contract (§7), so an echo costs clients nothing new to handle, and
-it trivially satisfies the redundancy invariant: it _is_ its own later semantic event.
+it trivially satisfies the redundancy invariant: it _is_ its own later durable event.
 Echoes exist so "step started" reaches the client instantly instead of after the batch
 flush. **Echoes are provisional:** a crash after echo, before flush, orphans it — the
 client heard about an event the durable log never recorded, and resume may redo that work
@@ -176,9 +209,9 @@ telemetry is provider-specific; the framework supports the stricter case, and pr
 where it is mere telemetry simply never populate the slot.
 
 **Interruption does not break the invariant.** `[proposed]` A run cancelled or a response
-failed mid-stream has shown the user tokens that would otherwise land in no semantic event —
-the one case where fidelity events stop being redundant, and the two records would disagree
-about what the user saw. Repair: the terminating semantic event (`run.cancelled`,
+failed mid-stream has shown the user tokens that would otherwise land in no durable event —
+the one case where transient events stop being redundant, and the two records would disagree
+about what the user saw. Repair: the terminating durable event (`run.cancelled`,
 `model.response.failed`) carries the partial output — and any partial reasoning the
 provider makes available — as `ContentPart`s. Bounded by one response's length, not run
 length, so the no-unbounded-collections rule holds. The UI can honestly re-show partial
@@ -362,13 +395,13 @@ expecting to read message text out of an audit record in three years needs to kn
 | Guardrail     | `guardrail.evaluated`                                                                                                                                  |
 | Config        | `config.changed`                                                                                                                                       |
 | Approval      | `approval.requested`, `approval.granted`, `approval.denied`, `approval.expired`                                                                        |
-| _Fidelity_    | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` + `deltaIndex` (§3) and no `seq`                       |
+| _Transient_   | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` + `deltaIndex` (§3) and no `seq`                       |
 
 Notes on the list:
 
-**Lane eligibility is part of the spec, not the emitter's mood.** `[decided]` Config,
-Approval, Context state, Tree, and Message types may appear on the conversation lane
-(§1a); Run, Step, Context, Model, Tool, and Guardrail types are run-lane only — with the
+**Scope eligibility is part of the spec, not the emitter's mood.** `[decided]` Config,
+Approval, Context state, Tree, and Message types may appear on the conversation scope
+(§1a); Run, Step, Context, Model, Tool, and Guardrail types are run-scoped only — with the
 single exception of `tool.call.expired` for suspensions whose run is gone. A fact that
 outlives the run — a setting change, say — is a conversation fact even if a run happened to
 be executing when it occurred.
@@ -458,18 +491,18 @@ Not every write is synchronous — durability is required at barriers, in three 
    `[decided]` Also tier-1: for providers whose continuation requires signed reasoning, the
    block is durable _before_ `run.paused` — a suspended turn without its block is
    unresumable, same class as effectful intent for the same reason: resume cannot proceed
-   without it. And every conversation-lane event (§1a): human-speed, effect-like, one fsync
+   without it. And every conversation-scoped event (§1a): human-speed, effect-like, one fsync
    per user action.
-2. **Batched at step boundaries:** remaining semantic events may buffer within a step and
+2. **Batched at step boundaries:** remaining durable events may buffer within a step and
    flush together at its boundary (group commit — one fsync per step). A crash loses at most
    the current step's tail, and resume redoes only work with no external consequences.
-3. **Never sync:** fidelity events — they never enter the durable log at all (§3).
+3. **Never sync:** transient events — they never enter the durable log at all (§3).
 
 Invariant: _the durable log may lag reality by at most the current step, except at effect
 boundaries, where it may not lag at all._ Losing a step of pure work is a nuisance; losing an
 effect record is corruption. Corollary: `seq` assignment must be recoverable from the durable
 log tail — a resumed process continues the sequence by reading it, never from process
-memory. Fidelity events never consume sequence numbers (§3), so the durable tail contains
+memory. Transient events never consume sequence numbers (§3), so the durable tail contains
 every number ever issued — recovery has no gaps to reason about.
 
 **A barrier flushes everything before it, in order.** `[proposed]` Reaching a sync barrier
@@ -500,7 +533,7 @@ Three details:
    the submission is rejected with the actual head, and the arriving result is surfaced as
    belonging to an abandoned branch rather than grafted onto the new one. There is no
    window between validation and action, because they are one atomic step at the
-   conversation-lane writer.
+   conversation writer.
 2. **Suspensions expire** (`tool.call.expired`), or runs accumulate forever waiting on clients
    that closed the tab. `[open]` — timeout policy, and whether it is per-tool.
 3. **Resume reconciles rather than re-executes.** A dangling intent is resolved via the
@@ -518,11 +551,11 @@ without a rule, who wins is whatever the code accidentally does — with the two
 believing different things about the conversation.
 
 The rule is optimistic concurrency, nothing fancier: **every inbound command that moves the
-pointer or appends at it carries `expectedHeadNodeId`.** The conversation-lane writer (§1a)
+pointer or appends at it carries `expectedHeadNodeId`.** The conversation writer (§1a)
 compares atomically — match, apply; mismatch, reject with the actual head. The losing
 client learns it was stale immediately and refreshes, instead of silently landing a message
 on a branch the user just abandoned. No locks (a dead tab can freeze nothing), no merging,
-one extra field and one comparison. Because the conversation lane already has a single
+one extra field and one comparison. Because the conversation scope already has a single
 writer per conversation, compare-and-move is atomic for free.
 
 Sends carry the field too — "append a message" in a forked-away tab _is_ a pointer question
@@ -546,13 +579,18 @@ forever. Without it, every addition is a major version and additions stop happen
 the single cheapest decision in the document.
 
 **Consumers dedupe on `id`.** `[decided]` Delivery is at-least-once, and eager echoes (§3)
-deliver a semantic event's copy ahead of its durable write, so duplicates are legal and
+deliver a durable event's copy ahead of its durable write, so duplicates are legal and
 expected; the event `id` is the dedup key, and treating it as such is part of the consumer
-contract. Fidelity-lane copies are provisional — only the durable copy is a fact. A sink
+contract. Transient-channel copies are provisional — only the durable copy is a fact. A sink
 that double-counts on a retry or an echo is a consumer bug, not a delivery bug.
 
 **Version per type, not per stream.** A stream-wide schema version means changing one tool
 payload forces every consumer to re-certify.
+
+**Two version axes, and they do different jobs.** `[decided]` `v` says what shape _this
+payload_ is; `ev` (§1b) says what rules read _this record_. A new payload field bumps `v` on
+one type and nothing else. A change to how the envelope is interpreted bumps `ev` for
+everything. Neither is a stream version, and nothing has one.
 
 **Breaking changes get a `v` bump with a dual-emission window**, at least for the client, since
 that is the public surface. In-place bumps are acceptable for internal sinks.

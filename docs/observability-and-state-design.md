@@ -21,7 +21,7 @@ itself, tool invocation, model adapters, packaging. The event taxonomy is a comp
 ## Core premise
 
 All four subsystems are **consumers of the same thing**: an ordered record of what happened
-during a run. The framework builds one spine and four projections over it, rather than four
+during a run. The framework builds one event log and four projections over it, rather than four
 independent mechanisms that each reach into the agent loop separately.
 
 The failure mode this avoids: conversation history, the UI stream, and the trace all
@@ -31,7 +31,7 @@ point in the loop.
 ```
                      Agent run
                     /         \
-     semantic events           fidelity events
+     durable events           transient events
            |                  (deltas, echoes)
     Durable run log                  |
     (single writer per epoch,        |
@@ -41,26 +41,26 @@ point in the loop.
    |       |       |         |       |
  Audit  Conversation  Diagnostics  Client stream
  append-only  canonical  sampled   lossy, live
-                                   (reads log + fidelity lane)
+                                   (reads log + transient channel)
 ```
 
-`[decided]` **Log-first, two lanes; there is no bus separate from these.** Semantic events
+`[decided]` **Log-first, two kinds of event; there is no bus separate from these.** Durable events
 are written to the durable run log by a single writer; every sink is a reader of the log,
-directly or by tailing it. Fidelity events bypass the log entirely on a separate
+directly or by tailing it. Transient events bypass the log entirely on a separate
 non-durable channel to the client projection (and optionally diagnostics) — legal by the
-redundancy invariant (taxonomy §3), since every fidelity event is a duplicate by
+redundancy invariant (taxonomy §3), since every transient event is a duplicate by
 construction. This pins down what "the bus," "the run log," and "the audit trail" are to
 each other: the log is the source, fan-out is reading the log, and audit is one downstream
 projection like any other. Consequences: `seq` assignment and ordering live in exactly one
 place; write-ahead durability is a property of the log itself, not of a favored
 subscriber; and the only failure that can halt a run is a log barrier failure — no _sink_
-being down ever does (§2, tension 4). Cost, stated honestly: a semantic event reaches the
+being down ever does (§2, tension 4). Cost, stated honestly: a durable event reaches the
 client after its durable write, not before — which is what eager echoes exist for.
 "Single writer" is now enforced, not assumed: the writer holds an epoch, and the driver
 rejects writes from any stale epoch (§4a).
 
-`[decided]` **Eager echo.** A semantic event may additionally be sent down the fidelity
-lane at creation time, before its durable write — same `id`, same payload, deduped by
+`[decided]` **Eager echo.** A durable event may additionally be sent down the transient
+channel at creation time, before its durable write — same `id`, same payload, deduped by
 consumers under the existing contract (taxonomy §7). Clients get instant "step started"
 feedback. Echoes are provisional: a crash after echo, before flush, orphans one, and only
 the durable copy is ever a fact — clients render on echoes and reconcile on reconnect,
@@ -102,12 +102,12 @@ takes exactly the guarantee it needs.
 
 This is the hardest surface to change later — it's the public API.
 
-### Vocabulary layering `[proposed]`
+### Two kinds of event `[proposed]`
 
 Two streams braided together:
 
-- **Semantic events** — step began, tool called, run finished. Stable, low volume, cheap.
-- **Fidelity events** — token deltas, partial tool arguments. High volume, optional.
+- **Durable events** — step began, tool called, run finished. Stable, low volume, cheap.
+- **Transient events** — token deltas, partial tool arguments. High volume, optional.
 
 Consumers subscribe to one without the other. A CLI wants both; a dashboard wants only the
 first. Emitting them as one undifferentiated stream forces every consumer to pay for the
@@ -116,10 +116,10 @@ most expensive case.
 ### Resumability `[open]` — but the event model no longer blocks it
 
 Can a client that drops mid-run reconnect and catch up? The taxonomy now supplies the
-prerequisites either way: per-lane monotonic `seq`, a durable semantic log to replay from,
+prerequisites either way: per-scope monotonic `seq`, a durable log to replay from,
 and echoes/deltas that are legal to lose. What remains open is the product and transport
 call — replay-window length and transport choice. Note the design already leans yes (the
-layering rationale and replay-window discussion assume it), so deciding "no" should be done
+durability split and replay-window discussion assume it), so deciding "no" should be done
 on purpose, not by drift.
 
 ### Redaction boundary `[proposed]`
@@ -135,7 +135,7 @@ require explicit host policy; `secret` resolves nowhere, for anyone.
 
 When the client is slower than the model: buffer, coalesce, or drop? Whatever is chosen must
 apply _only_ to the client projection, never to audit or conversation. Largely answered by
-the layering invariant — coalescing and dropping fidelity events (echoes included) is legal
+the redundancy invariant — coalescing and dropping transient events (echoes included) is legal
 by construction; what remains is client-projection tuning, not a design question.
 
 ### Also unresolved `[open]`
@@ -176,7 +176,7 @@ failure that halts the run — never the audit sink's, which is just a reader th
 up. `[decided]` A failed durable write at a tier-1 barrier halts. The tier-1 set is
 amended this revision (§4a): effectful _or suspending_ `tool.call.started`, a completed
 model response's `message.appended`, everything through `run.paused` at suspension
-(including a signed reasoning block), and every conversation-lane event. No sink outage
+(including a signed reasoning block), and every conversation-scoped event. No sink outage
 halts anything (tension 4). This closes open question 3. (Should audit ever need to prove
 the _log's_ integrity to a review — not just blob integrity — per-record hash chaining is
 the standard answer; it can live entirely inside the audit projection, so it is genuinely
@@ -191,7 +191,7 @@ IDs, sampling parameters. The goal is reconstructing the conditions, not the out
 ### What warrants a record `[decided]` — closed as a projection filter
 
 Under the log-first topology this question mostly dissolves, and the earlier framing —
-choosing what to _emit_ — was answering it at the wrong layer. The semantic log already
+choosing what to _emit_ — was answering it at the wrong layer. The durable log already
 records everything; audit is a reader. So audit scope is a **versioned projection filter**,
 not an emission decision: record broadly at the source, filter at the projection, and stamp
 the filter version (`auditFilterVersion`) on the projection's records so "why is this
@@ -370,13 +370,13 @@ exchange, and all tool activity that response demanded, inclusive.
    latency.** **Also suspension as flush-through: everything through `run.paused` is
    durable before the process may exit — "resume reads its position from the log" is only
    true if the position is in the log,** including the signed reasoning block where the
-   provider requires one (§3). And every conversation-lane event (taxonomy §1a): one fsync
+   provider requires one (§3). And every conversation-scoped event (taxonomy §1a): one fsync
    per user action.
-2. **Batched at step boundaries:** remaining semantic events buffer within a step and flush
+2. **Batched at step boundaries:** remaining durable events buffer within a step and flush
    together at its end (group commit). A crash loses at most the current step's tail, and
    resume redoes only work with no external consequences — which the tier-1 additions
    above make true rather than approximately true.
-3. **Never sync:** fidelity events — they never enter the durable log at all.
+3. **Never sync:** transient events — they never enter the durable log at all.
 
 Cost accounting for the additions: one fsync per model response and one per suspension.
 Both are dwarfed by the latency of the thing they record.
@@ -391,11 +391,11 @@ process stalls (GC pause, partition, an orchestrator's false-positive), a new pr
 resumes — and the old one wakes up still holding its handle. Both read the same durable
 tail, both continue from `seq N+1`, and the stream is corrupt with each writer's own prefix
 intact; worse, both may fire effectful tools. `expectedHeadNodeId` does not help — it gates
-head-moving _conversation commands_, not run-lane appends. The standard fix, adopted:
+head-moving _conversation commands_, not run-scoped appends. The standard fix, adopted:
 **epochs.** Opening a stream for append mints a monotonic epoch, recorded durably in the
 stream; every append and flush carries it; the driver rejects any write under a stale
 epoch. Resume acquires a fresh epoch before its first append; the zombie's next write fails
-and it halts. Conversation-lane writer failover uses the identical mechanism on the
+and it halts. Conversation writer failover uses the identical mechanism on the
 conversation stream. Composition, stated precisely: fencing bounds duplicate _appends_ and
 sequence corruption; a duplicate _effect_ from a zombie that had already passed its intent
 barrier before stalling is the idempotency key's territory (tension 2). Fencing and keys
@@ -417,7 +417,7 @@ durable. Rule: GC collects only blobs unreferenced by any durable event **and** 
 a grace window ≥ the maximum blob-write-to-event-durable lag. Cascade-driven blob deletion
 additionally waits on projection checkpoints — tension 1.
 
-### Correlation spine `[proposed]`
+### Correlation ids `[proposed]`
 
 Trace ID → run ID → step ID → tool call ID, threaded through every signal **including client
 events**. When a user reports "it did something weird," the event they saw must resolve to a
@@ -756,7 +756,7 @@ did.
 
 Multi-tab, human takeover, a suspended run resuming while the user rewinds — all races on
 the current-path pointer. Every inbound command that moves the pointer or appends at it
-carries `expectedHeadNodeId`; the conversation-lane writer compares atomically — match,
+carries `expectedHeadNodeId`; the conversation writer compares atomically — match,
 apply; mismatch, reject with the actual head, and the stale client refreshes. No locks, no
 merging. Resume submits "continue from node X" through the same mechanism, which closes the
 check-then-act window in resume validation (taxonomy §6a). The field is client-visible
@@ -839,15 +839,15 @@ These need conscious resolution — they will otherwise be resolved by accident.
    other side: keys reconcile a _single_ writer's dangling intents; epochs prevent _two_
    writers from creating them concurrently. `[proposed]`
 
-3. **Ordering and causality.** `[decided]` Per-lane monotonic sequences (per-run, plus
-   per-conversation for the conversation lane), `parentRunId` for sub-agents, `causedBy`
-   for causality. No total order is promised across runs or lanes — a flat sequence can't
+3. **Ordering and causality.** `[decided]` Per-scope monotonic sequences (per-run, plus
+   per-conversation for the conversation scope), `parentRunId` for sub-agents, `causedBy`
+   for causality. No total order is promised across runs or scopes — a flat sequence can't
    express a sub-agent's nested run, and would additionally serialize sibling
    effect-boundary fsyncs (taxonomy §6). **Amended this revision — `causedBy` may dangle,
    and consumers must tolerate it.** Gapless-prefix is a per-stream property; `causedBy`
    crosses streams. Concrete case: a run crashes losing its tier-2 tail; the client,
    having rendered an eager echo, still shows an approval request; the approver grants it
-   an hour later; the conversation lane durably records an `approval.granted` whose
+   an hour later; the conversation scope durably records an `approval.granted` whose
    `causedBy` references an event that never became durable. Rule: a dangling `causedBy`
    is legal — tolerating it is the at-least-once sibling of must-ignore, part of the
    consumer contract (taxonomy §7). A writer may validate references at write time where
@@ -865,20 +865,20 @@ These need conscious resolution — they will otherwise be resolved by accident.
 
 ## Open questions, consolidated
 
-| #   | Question                                                                     | Status                                                                                                                                                    |
-| --- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Is the client stream resumable?                                              | Open, but no longer blocks the event model — per-lane `seq` and the durable log supply the prerequisites; the remaining call is replay window + transport |
-| 2   | Which actions warrant an audit record?                                       | **Closed** — emission is total on the semantic log; audit scope is a versioned projection filter, retroactively widenable within log retention (§2)       |
-| 3   | Which failures halt a run?                                                   | **Closed** — a tier-1 log barrier failure halts, per the amended barrier set (§4a); no sink outage halts                                                  |
-| 4   | Backpressure strategy for slow clients                                       | Largely closed by the layering invariant; residual knobs are client-projection tuning                                                                     |
-| 5   | Redaction primitive shape                                                    | Launch tag set **closed** (taxonomy §4); extended vocabulary open                                                                                         |
-| 6   | Deletion cascade vs. audit retention                                         | **Closed** — keyed hashes + pseudonymous principals survive; erasure = mapping deletion; **destruction is two-phase, checkpoint-gated** (tension 1)       |
-| 7   | Sequence shape now, or deferred?                                             | Open — deferral stands, and declared slot ordering (§5) removes most of the pressure                                                                      |
-| 8   | Inbound command surface — now more than cancellation                         | Open, partially specced: every head-touching command carries `expectedHeadNodeId` (§5, taxonomy §6a)                                                      |
-| 9   | Cache invalidation vs. superseded marker as default                          | **Closed** — `placementPolicy` is a declared, hash-covered recipe field with default `substitute` (§5); the per-host choice remains per-host              |
-| 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                    |
-| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience                                                                                             |
-| 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                           |
+| #   | Question                                                                     | Status                                                                                                                                                     |
+| --- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Is the client stream resumable?                                              | Open, but no longer blocks the event model — per-scope `seq` and the durable log supply the prerequisites; the remaining call is replay window + transport |
+| 2   | Which actions warrant an audit record?                                       | **Closed** — emission is total on the durable log; audit scope is a versioned projection filter, retroactively widenable within log retention (§2)         |
+| 3   | Which failures halt a run?                                                   | **Closed** — a tier-1 log barrier failure halts, per the amended barrier set (§4a); no sink outage halts                                                   |
+| 4   | Backpressure strategy for slow clients                                       | Largely closed by the redundancy invariant; residual knobs are client-projection tuning                                                                    |
+| 5   | Redaction primitive shape                                                    | Launch tag set **closed** (taxonomy §4); extended vocabulary open                                                                                          |
+| 6   | Deletion cascade vs. audit retention                                         | **Closed** — keyed hashes + pseudonymous principals survive; erasure = mapping deletion; **destruction is two-phase, checkpoint-gated** (tension 1)        |
+| 7   | Sequence shape now, or deferred?                                             | Open — deferral stands, and declared slot ordering (§5) removes most of the pressure                                                                       |
+| 8   | Inbound command surface — now more than cancellation                         | Open, partially specced: every head-touching command carries `expectedHeadNodeId` (§5, taxonomy §6a)                                                       |
+| 9   | Cache invalidation vs. superseded marker as default                          | **Closed** — `placementPolicy` is a declared, hash-covered recipe field with default `substitute` (§5); the per-host choice remains per-host               |
+| 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                     |
+| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience                                                                                              |
+| 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                            |
 
 (Questions 11–14 live in the taxonomy: 11 closed previously; 12 and 13 remain open — 13
 now explicitly covers assembly policies and best-effort hooks alongside templates,
@@ -925,5 +925,5 @@ The taxonomy revision folding in Appendix A, so the companion catches up to this
 After that: the inbound command surface (question 8), which grew from cancellation into a
 real API over the course of the §5 discussion and touches the §1 transport decision. Two
 pieces of its shape are already fixed and must not be redesigned there: every head-touching
-command carries `expectedHeadNodeId` and is applied atomically at the conversation-lane
+command carries `expectedHeadNodeId` and is applied atomically at the conversation
 writer (§5, taxonomy §6a); and the writer applying it holds a fenced epoch (§4a).

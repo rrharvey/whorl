@@ -2,9 +2,8 @@
   // Solution file: `tsc --build` walks the references below in dependency order.
   // Add a reference for each package under `packages/`.
   //
-  // Until the first package exists there is nothing to reference, so this also
-  // type-checks the root config files (tsc errors on a project with no inputs).
-  // Once packages land you can drop `include` and use `"files": []` instead.
+  // `include` keeps the root config files type-checked; the packages themselves
+  // are built through the references.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
@@ -13,5 +12,5 @@
     "declarationMap": false
   },
   "include": ["vitest.config.ts"],
-  "references": []
+  "references": [{ "path": "./packages/events" }]
 }

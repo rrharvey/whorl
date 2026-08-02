@@ -27,11 +27,11 @@ metrics transport (Prometheus, OTLP, statsd — a driver concern, §3).
 Replaces the design doc's §4 paragraph "Metrics are a separate signal," which stated the
 separation and stopped.
 
-**The metrics projection is a reader of the semantic log, like the other four.** Not a
+**The metrics projection is a reader of the durable log, like the other four.** Not a
 second instrumentation path threaded through the loop — the failure mode the core premise
 exists to prevent applies here with particular force, because metrics code sprinkled
 through the loop is the most common way frameworks end up with a latency number that
-disagrees with the trace. One spine, fifth reader.
+disagrees with the trace. One event log, fifth reader.
 
 The sinks table gains a row:
 
@@ -107,18 +107,18 @@ count — an estimate the projection labels as one, never a fact the event fakes
 `model.response.completed` (and `.failed`, when at least one delta arrived).
 
 **The redundancy invariant requires this; it is not a nice-to-have.** The arrival time of
-the first delta is a fact witnessed only by the fidelity lane — which is non-durable,
-unsequenced, and legally droppable by construction. "Every fidelity event is redundant:
-anything a fidelity event conveys must appear in a later semantic event" (taxonomy §3)
+the first delta is a fact witnessed only by the transient channel — which is non-durable,
+unsequenced, and legally droppable by construction. "Every transient event is redundant:
+anything a transient event conveys must appear in a later durable event" (taxonomy §3)
 covers timing exactly as it covers content. TTFT that exists only as a droppable delta's
-timestamp is a violation of the invariant the whole layer split rests on; stamping it on
+timestamp is a violation of the invariant the whole durability split rests on; stamping it on
 the completion event is the repair, identical in shape to the partial-output repair for
 interruption.
 
 **Measured at the adapter, and that placement is the definition.** One process, one
 clock — no skew between request timestamp and first-token timestamp. It also fixes _which_
 TTFT this is: **provider TTFT** — request sent to first token received at the adapter.
-Client-perceived TTFT additionally includes the fidelity lane, the network, and the
+Client-perceived TTFT additionally includes the transient channel, the network, and the
 client's render loop; it is a different number, measured at a different place, and when
 someone wants it, it is a client-side measurement reported through diagnostics — never
 retrofitted onto this field. Derived at the projection for free: TTFT
@@ -178,8 +178,8 @@ To fold into the companion, listed so the artifacts cannot silently diverge:
 2. **`model.response.failed` and `run.cancelled`** gain optional partial `usage` and
    stream timing where deltas arrived — extending the interruption repair's existing
    payload (partial output, delta count) with the spend those deltas represent.
-3. **§3 (layers) gains one sentence:** the redundancy invariant covers _timing_ facts —
-   any timing observable only on the fidelity lane must be restated on a semantic event,
+3. **§3 (durability) gains one sentence:** the redundancy invariant covers _timing_ facts —
+   any timing observable only on the transient channel must be restated on a durable event,
    with stream timing (§2b here) as the instance.
 4. **§4 payload rules, the "disguises" list:** add "a running cost total" alongside
    "accumulated usage restated per event" — same mistake, currency-denominated.

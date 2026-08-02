@@ -24,8 +24,13 @@ Read these in roughly this order:
 
 ## Packages
 
-None yet — `packages/` is empty. They land in the order the implementation plan sets out,
-starting with the event envelope.
+| Package                             | What it holds                                                     |
+| ----------------------------------- | ----------------------------------------------------------------- |
+| [`whorl-events`](./packages/events) | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
+
+More land in the order the [implementation plan](./docs/implementation-plan.md) sets out —
+the durable log next. That plan's
+[Where we are](./docs/implementation-plan.md#where-we-are) section tracks what is built.
 
 ## Getting started
 
@@ -71,7 +76,8 @@ package.json          name "@rharvey/whorl-<name>", "type": "module", version 0.
                       exports "." -> { types: ./dist/index.d.ts, default: ./dist/index.js },
                       scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json"
 tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist;
-                      include ["src/**/*.ts"], exclude ["src/**/*.test.ts"]
+                      include ["src/**/*.ts"], exclude ["src/**/*.test.ts"];
+                      add types ["node"] if the package imports node: builtins
 tsconfig.test.json    extends ./tsconfig.json with noEmit + composite:false, exclude []
                       — this is what type-checks the tests
 src/index.ts

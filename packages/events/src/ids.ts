@@ -1,0 +1,104 @@
+/**
+ * The identifiers the envelope carries.
+ *
+ * They are all strings underneath, and the envelope holds six of them side by
+ * side. Branding makes a swapped pair a compile error. Without it the swap gets
+ * written down and kept: events are never edited, so a mix-up that ships is a
+ * mix-up forever.
+ */
+
+declare const brand: unique symbol
+
+type Branded<TBrand extends string> = string & { readonly [brand]: TBrand }
+
+/** Unique per event. Minted by {@link newEventId} as a ULID. */
+export type EventId = Branded<'EventId'>
+
+/** The conversation an event belongs to. Required on every event, in both scopes. */
+export type ConversationId = Branded<'ConversationId'>
+
+/** A single agent run. Absent on conversation-scoped events. */
+export type RunId = Branded<'RunId'>
+
+/** Spans a whole request, across runs and sub-runs. */
+export type TraceId = Branded<'TraceId'>
+
+/** One assembly, one model exchange, and the tool activity that response demanded. */
+export type StepId = Branded<'StepId'>
+
+/** One tool call, from request through outcome. */
+export type ToolCallId = Branded<'ToolCallId'>
+
+/** The partition key. Opaque to the framework; the host defines tenancy. */
+export type TenantId = Branded<'TenantId'>
+
+/**
+ * Which actor — a specific user, service account, or API key.
+ *
+ * Always a host-issued pseudonym like `usr_8f3k2`, never a raw identity. The
+ * map from pseudonym to person lives outside the event system. So erasing
+ * someone means deleting a row in that map, not editing permanent records.
+ */
+export type PrincipalId = Branded<'PrincipalId'>
+
+/**
+ * The one place a plain string becomes a branded one. Every constructor below
+ * calls it, so the package holds exactly one brand cast and it sits right after
+ * the check that earns it.
+ *
+ * Both lint rules turned off here are good rules that do not fit this case. A
+ * type parameter used only in the return type, and a cast that narrows, are
+ * what branding *is*. Penning them into this one function is how they stay on
+ * everywhere else.
+ */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+function checkedId<T extends string>(field: string, value: unknown): T {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new TypeError(`${field} must be a non-empty string`)
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return value as T
+}
+
+export function eventId(value: string): EventId {
+  return checkedId('eventId', value)
+}
+
+export function conversationId(value: string): ConversationId {
+  return checkedId('conversationId', value)
+}
+
+export function runId(value: string): RunId {
+  return checkedId('runId', value)
+}
+
+export function traceId(value: string): TraceId {
+  return checkedId('traceId', value)
+}
+
+export function stepId(value: string): StepId {
+  return checkedId('stepId', value)
+}
+
+export function toolCallId(value: string): ToolCallId {
+  return checkedId('toolCallId', value)
+}
+
+export function tenantId(value: string): TenantId {
+  return checkedId('tenantId', value)
+}
+
+/**
+ * Rejects anything with an `@` in it. That catches the mistake the pseudonymity
+ * rule exists to prevent: an email address in a permanent record. The check is
+ * crude on purpose. Pseudonyms never contain `@`, so it costs nothing and needs
+ * no upkeep.
+ */
+export function principalId(value: string): PrincipalId {
+  if (value.includes('@')) {
+    throw new TypeError(
+      'principalId must be a host-issued pseudonym, not a raw identity — got a value containing "@"',
+    )
+  }
+  return checkedId('principalId', value)
+}

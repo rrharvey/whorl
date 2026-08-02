@@ -1,0 +1,55 @@
+/**
+ * The event model: the envelope, the identifiers it carries, content parts, and
+ * content tags.
+ *
+ * Nothing here emits or stores events. This package holds the parts that have
+ * to be settled before the first event is written, because events are never
+ * edited afterwards.
+ */
+
+export type {
+  ConversationId,
+  EventId,
+  PrincipalId,
+  RunId,
+  StepId,
+  TenantId,
+  ToolCallId,
+  TraceId,
+} from './ids.js'
+export {
+  conversationId,
+  eventId,
+  principalId,
+  runId,
+  stepId,
+  tenantId,
+  toolCallId,
+  traceId,
+} from './ids.js'
+
+export { isUlid, newEventId, ulid, ULID_LENGTH, ulidTimestamp } from './ulid.js'
+
+export { CONTENT_TAGS, type ContentTag, isContentTag } from './tags.js'
+
+export type {
+  ContentHash,
+  ContentPart,
+  DroppedContent,
+  InlineContent,
+  RefContent,
+} from './content.js'
+
+export { ENVELOPE_VERSION } from './envelope.js'
+export type {
+  Actor,
+  ConversationScopedEvent,
+  Durability,
+  DurableEvent,
+  Initiator,
+  RunScopedEvent,
+  TransientEvent,
+  WhorlEvent,
+} from './envelope.js'
+
+export { parseEnvelope, type ParseFailure, type ParseResult, type ParseSuccess } from './parse.js'
