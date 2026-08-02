@@ -5,8 +5,18 @@
   // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
   "image": "mcr.microsoft.com/devcontainers/typescript-node:4-24-trixie",
   "containerEnv": {
-    "TZ": "${localEnv:TZ:America/Chicago}"
+    "TZ": "${localEnv:TZ:America/Chicago}",
+    // Puts .claude.json inside ~/.claude, which the volume below persists.
+    // Left at its default it sits at ~/.claude.json, on the container
+    // filesystem, and a rebuild drops the login and onboarding state.
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude"
   },
+  // ~/.claude survives a rebuild. It holds user settings, the status line
+  // script, credentials, transcripts, and memory.
+  "mounts": [
+    "source=whorl-claude-home,target=/home/node/.claude,type=volume"
+  ],
+  "postCreateCommand": "./.devcontainer/post-create.sh",
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers-extra/features/claude-code:2": {}
