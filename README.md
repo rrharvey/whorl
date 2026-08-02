@@ -27,6 +27,7 @@ Read these in roughly this order:
 | Package                             | What it holds                                                     |
 | ----------------------------------- | ----------------------------------------------------------------- |
 | [`whorl-events`](./packages/events) | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
+| [`whorl-tools`](./packages/tools)   | The tool declaration, and how a replay matches its calls          |
 
 More land in the order the [implementation plan](./docs/implementation-plan.md) sets out —
 the durable log next. That plan's

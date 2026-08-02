@@ -1,0 +1,166 @@
+/**
+ * Checks a tool declaration that did not come from TypeScript.
+ *
+ * The types in `declaration.ts` make the two couplings compile errors, which
+ * settles the question for hosts written in TypeScript. Declarations also
+ * arrive as config a person edited, and there the compiler never ran. This file
+ * is where those get the same answer.
+ *
+ * Unlike `parseEnvelope`, this rejects unknown fields rather than ignoring
+ * them. Must-ignore is a promise about permanent events written by someone
+ * else's producer. A declaration is local config, and a typo in it should be a
+ * startup error rather than a matching bug found weeks later in a replay.
+ */
+
+import { MATCH_TIERS, MISS_POLICIES, type MissPolicy } from './matching.js'
+import type { ToolDeclaration } from './declaration.js'
+
+export interface ParseSuccess<T> {
+  readonly ok: true
+  readonly value: T
+}
+
+export interface ParseFailure {
+  /** Every problem found, not just the first. One at a time means another round trip. */
+  readonly ok: false
+  readonly issues: readonly string[]
+}
+
+export type ParseResult<T> = ParseSuccess<T> | ParseFailure
+
+const KNOWN_FIELDS = new Set([
+  'name',
+  'identityFields',
+  'incidentalFields',
+  'allowPositionalMatch',
+  'suspensionTimeoutMs',
+  'simulateHint',
+  'effectful',
+  'honorsIdempotencyKey',
+  'safeToReplayLive',
+  'defaultMissPolicy',
+])
+
+const EFFECTFUL_MISS_POLICIES: readonly MissPolicy[] = ['fail', 'simulate']
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function requireBoolean(
+  source: Record<string, unknown>,
+  field: string,
+  issues: string[],
+): boolean | undefined {
+  const value = source[field]
+  if (typeof value !== 'boolean') {
+    issues.push(`${field} must be a boolean`)
+    return undefined
+  }
+  return value
+}
+
+function isNameList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string' && entry !== '')
+}
+
+function requireFieldList(source: Record<string, unknown>, field: string, issues: string[]): void {
+  const value = source[field]
+  if (!isNameList(value)) {
+    issues.push(`${field} must be an array of non-empty strings`)
+    return
+  }
+  if (new Set(value).size !== value.length) {
+    issues.push(`${field} must not repeat a name`)
+  }
+}
+
+/**
+ * Checks the two couplings the type system already enforces, plus the shape
+ * around them.
+ *
+ * The unreachable-looking work here is the point. A declaration read from YAML
+ * never met the compiler.
+ */
+export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaration> {
+  if (!isRecord(value)) {
+    return { ok: false, issues: ['declaration must be an object'] }
+  }
+
+  const issues: string[] = []
+
+  if (typeof value['name'] !== 'string' || value['name'] === '') {
+    issues.push('name must be a non-empty string')
+  }
+
+  requireFieldList(value, 'identityFields', issues)
+  requireFieldList(value, 'incidentalFields', issues)
+  requireBoolean(value, 'allowPositionalMatch', issues)
+
+  const effectful = requireBoolean(value, 'effectful', issues)
+
+  const missPolicy = value['defaultMissPolicy']
+  if (
+    typeof missPolicy !== 'string' ||
+    !(MISS_POLICIES as readonly string[]).includes(missPolicy)
+  ) {
+    issues.push(`defaultMissPolicy must be one of: ${MISS_POLICIES.join(', ')}`)
+  }
+
+  if (effectful === true) {
+    if (typeof value['honorsIdempotencyKey'] !== 'boolean') {
+      issues.push('honorsIdempotencyKey must be a boolean on an effectful tool')
+    }
+    if (value['safeToReplayLive'] !== undefined) {
+      issues.push('safeToReplayLive must be absent on an effectful tool')
+    }
+    if (
+      typeof missPolicy === 'string' &&
+      (MISS_POLICIES as readonly string[]).includes(missPolicy) &&
+      !(EFFECTFUL_MISS_POLICIES as readonly string[]).includes(missPolicy)
+    ) {
+      issues.push(
+        `defaultMissPolicy on an effectful tool must be one of: ${EFFECTFUL_MISS_POLICIES.join(', ')}`,
+      )
+    }
+  }
+
+  if (effectful === false) {
+    const replayable = requireBoolean(value, 'safeToReplayLive', issues)
+    if (replayable === false && missPolicy === 'live') {
+      issues.push('defaultMissPolicy may only be live on a tool declaring safeToReplayLive')
+    }
+  }
+
+  const timeout = value['suspensionTimeoutMs']
+  if (
+    timeout !== undefined &&
+    (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1)
+  ) {
+    issues.push('suspensionTimeoutMs must be an integer >= 1 when present')
+  }
+
+  if (value['simulateHint'] !== undefined && typeof value['simulateHint'] !== 'string') {
+    issues.push('simulateHint must be a string when present')
+  }
+
+  for (const key of Object.keys(value)) {
+    if (!KNOWN_FIELDS.has(key)) {
+      issues.push(`unknown field: ${key}`)
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues }
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return { ok: true, value: value as unknown as ToolDeclaration }
+}
+
+/** Whether a declaration allows the tier a replay is about to use. */
+export function allowsTier(declaration: ToolDeclaration, tier: string): boolean {
+  if (!(MATCH_TIERS as readonly string[]).includes(tier)) {
+    return false
+  }
+  return tier !== 'positional' || declaration.allowPositionalMatch
+}

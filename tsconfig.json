@@ -12,5 +12,5 @@
     "declarationMap": false
   },
   "include": ["vitest.config.ts"],
-  "references": [{ "path": "./packages/events" }]
+  "references": [{ "path": "./packages/events" }, { "path": "./packages/tools" }]
 }
