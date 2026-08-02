@@ -1,7 +1,7 @@
 {
   "autoUpdatesChannel": "latest",
   "tui": "fullscreen",
-  "theme": "light",
+  "theme": "dark",
   "statusLine": {
     "type": "command",
     "command": "bash ~/.claude/statusline-command.sh"

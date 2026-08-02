@@ -3,14 +3,13 @@
 
 input=$(cat)
 
-# --- colors (dim variants, since Claude Code renders the status line dimmed) ---
-DIM=$'\033[2m'
+# --- colors (bright ANSI variants for legibility on a dark background) ---
 RESET=$'\033[0m'
-CYAN=$'\033[36m'
-YELLOW=$'\033[33m'
-GREEN=$'\033[32m'
-MAGENTA=$'\033[35m'
-GRAY=$'\033[90m'
+CYAN=$'\033[96m'
+YELLOW=$'\033[93m'
+GREEN=$'\033[92m'
+MAGENTA=$'\033[95m'
+WHITE=$'\033[97m'
 
 # --- cwd ---
 cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
@@ -65,9 +64,9 @@ else
 fi
 
 # --- assemble ---
-printf "%s%s%s" "${DIM}${CYAN}" "${dir_display}" "${RESET}"
-[ -n "$branch" ] && printf " %s(%s)%s" "${DIM}${YELLOW}" "${branch}" "${RESET}"
-[ -n "$model_display" ] && printf " %s%s%s" "${DIM}${GRAY}" "${model_display}" "${RESET}"
-[ -n "$ctx_display" ] && printf " %s%s%s" "${DIM}${GREEN}" "${ctx_display}" "${RESET}"
-[ -n "$five_display" ] && printf " %s%s%s" "${DIM}${MAGENTA}" "${five_display}" "${RESET}"
+printf "%s%s%s" "${CYAN}" "${dir_display}" "${RESET}"
+[ -n "$branch" ] && printf " %s(%s)%s" "${YELLOW}" "${branch}" "${RESET}"
+[ -n "$model_display" ] && printf " %s%s%s" "${WHITE}" "${model_display}" "${RESET}"
+[ -n "$ctx_display" ] && printf " %s%s%s" "${GREEN}" "${ctx_display}" "${RESET}"
+[ -n "$five_display" ] && printf " %s%s%s" "${MAGENTA}" "${five_display}" "${RESET}"
 printf "\n"
