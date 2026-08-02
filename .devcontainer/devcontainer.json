@@ -13,9 +13,7 @@
   },
   // ~/.claude survives a rebuild. It holds user settings, the status line
   // script, credentials, transcripts, and memory.
-  "mounts": [
-    "source=whorl-claude-home,target=/home/node/.claude,type=volume"
-  ],
+  "mounts": ["source=whorl-claude-home,target=/home/node/.claude,type=volume"],
   "postCreateCommand": "./.devcontainer/post-create.sh",
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
