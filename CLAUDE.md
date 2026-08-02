@@ -20,7 +20,7 @@ pnpm vitest run packages/<name>/src/foo.test.ts
 pnpm vitest run -t 'gapless prefix'
 ```
 
-Node 22.12+, pnpm 11 (`packageManager` is pinned). The dev container has both.
+Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
 ## Repo conventions
 

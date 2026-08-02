@@ -34,7 +34,7 @@ the durable log next. That plan's
 
 ## Getting started
 
-Requires [Node.js](https://nodejs.org) 22.12+ and [pnpm](https://pnpm.io) 11+. A
+Requires [Node.js](https://nodejs.org) 24+ and [pnpm](https://pnpm.io) 11+. A
 [dev container](./.devcontainer/devcontainer.json) is included; opening the repo in it
 gives you the pinned toolchain with nothing to install locally.
 
