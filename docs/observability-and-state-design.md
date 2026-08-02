@@ -891,6 +891,12 @@ becomes a tree node, §3.)
 
 To fold into the companion document; listed so the two artifacts cannot silently diverge.
 
+**Folded so far: 5, 6, and 7.** They went in ahead of the rest because code was waiting on
+them. Item 5 is the driver contract stage 1 builds against. Item 6 is the consumer contract,
+now published in `packages/events/README.md`. Item 7 closed taxonomy question 14, which the
+two documents had been contradicting each other about. Items 1, 2, 3, 4, and 8 describe
+payloads for stages 3 and 5 and are still owed.
+
 1. **Recipe fields on `context.assembled`:** add `assemblyPolicyId` + version (making
    explicit what `policyVersion` names now that the policy has an author), `rngSeed?`,
    `placementPolicy`, per-slot ordering-policy versions, and optionally

@@ -12,13 +12,17 @@ Plain language on purpose. The design docs argue; this one just sequences.
 
 ## Where we are
 
-**Updated 2026-08-02.** Most of the day-one list is done. No stage has started.
+**Updated 2026-08-02.** The day-one list is closed as far as it can be. No stage has started.
 
-`packages/events` exists and `pnpm check` passes against it: the envelope, branded
-identifiers, ULIDs, the five content tags, `ContentPart`, and a hand-written envelope
-parser with no dependencies. What is left on the day-one list is the part that needs
-surfaces nobody has built yet — commands, tool declarations, a published consumer contract.
-The status column below says which is which.
+`packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
+`ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
+holds the tool declaration and the canonicalization rules that go with it. The consumer
+contract is published in `packages/events/README.md`. `pnpm check` passes against both
+packages.
+
+Three rows stay open, and each waits on a stage rather than on a decision. Content tags have
+their vocabulary but no emit path to apply them. `expectedHeadNodeId` needs an inbound
+command surface that has no design document yet. Per-run streams are stage 1 itself.
 
 One design decision was added while building that this plan did not originally call for:
 the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
@@ -39,6 +43,16 @@ other place they exist:
 - **ULIDs are not monotonic within a millisecond.** Two events minted in the same
   millisecond sort arbitrarily by `id`. `seq` is the ordering authority, so nothing should
   depend on `id` order — but nothing currently stops it either.
+- **The tool declaration is three types, not one.** Effectful, replayable, and offline tools
+  are separate shapes, so "an effectful tool may only `fail` or `simulate`" and "only a
+  `safeToReplayLive` tool may go `live`" are compile errors rather than review comments.
+- **`parseToolDeclaration` rejects unknown fields**, where `parseEnvelope` ignores them.
+  Must-ignore is a promise about permanent events from someone else's producer. A
+  declaration is local config, so a typo should fail at startup instead of becoming a
+  matching bug found weeks later.
+- **The tool declaration reserves `suspensionTimeoutMs`.** Nothing reads it. Question 12 has
+  not settled whether the timeout is global, per-tool, or host-configured, and the field is
+  there so that answer never has to be retrofitted onto declarations hosts already wrote.
 
 ---
 
@@ -71,14 +85,14 @@ event. A field skipped and needed later costs every event ever written.
 Short list, and mostly cheap — it's an afternoon of type definitions plus a page of
 contract text. It is just unfixable if skipped.
 
-| Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                                            |
-| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **partial** — vocabulary fixed in `tags.ts`; nothing emits yet, so nothing applies them                       |
-| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **not started** — no commands exist yet; lands with stage 2                                                   |
-| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **not started** — defined in `eval-harness-design.md`; needed before the first host tool                      |
-| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **partial** — argued in taxonomy §7 and honored by `parse.ts`; not yet written where a consumer would find it |
-| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **partial** — `parentRunId` is in the envelope; the streams are stage 1                                       |
+| Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                                  |
+| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **partial** — vocabulary fixed in `tags.ts`; nothing emits yet, so nothing applies them             |
+| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **not started** — no commands exist yet; lands with stage 2                                         |
+| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **done** — `packages/tools/src/declaration.ts`, with `canonicalize.ts` and `parse.ts`               |
+| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **done** — published in `packages/events/README.md`; taxonomy §7 keeps the argument and links to it |
+| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **partial** — `parentRunId` is in the envelope; the streams are stage 1                             |
 
 Everything else can move.
 
@@ -88,14 +102,15 @@ Everything else can move.
 
 ### Stage 1 — The log, alone
 
-**State: not started. This is next.** Open before any code: the storage driver interface,
-which reference driver to write (SQLite or local file), and how the fencing epoch is
-represented.
+**State: not started. This is next.** The reference driver is settled: `node:sqlite`, which
+Node 24 ships built in. So the driver gets real transactions and an atomic compare-and-set
+for the fencing epoch, and the package keeps its zero dependencies. Still open before any
+code: the storage driver interface, and how the fencing epoch is represented.
 
 Single writer. Per-scope `seq`. One ordered buffer. The single primitive: "flush through
-seq N and wait." Epoch fencing. The storage driver interface. A SQLite or local-file
-reference driver. The conformance kit, including crash injection and the zombie-writer
-scenario.
+seq N and wait." Epoch fencing, per the driver contract in taxonomy §6. The storage driver
+interface. The `node:sqlite` reference driver. The conformance kit, including crash
+injection and the zombie-writer scenario.
 
 Build this with a **fake event producer** — no agent loop, no model, no tools. Just a test
 harness that shoves events at it and kills the process at bad moments.
@@ -140,8 +155,9 @@ looks like something a future reconstructor could actually use.
 
 ### Stage 4 — Tools
 
-**State: not started.** The day-one tool declaration fields must be settled before this,
-not during it.
+**State: not started.** The day-one tool declaration fields are settled and live in
+`packages/tools`. This stage makes them do something. It also has to answer question 12,
+the suspension timeout policy, which the declaration reserves a field for.
 
 The full `tool.call.*` lifecycle. The tier-1 barrier on effectful intent. The
 `idempotencyKey` written into the intent record before execution. Resume reconciliation:

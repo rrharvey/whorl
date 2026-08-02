@@ -218,8 +218,15 @@ length, so the no-unbounded-collections rule holds. The UI can honestly re-show 
 output after a refresh, and audit has a record of text the user actually read.
 `[proposed]` The terminating event may also carry the emitted delta count for the
 interrupted response, so a client can verify how much of the partial output it actually
-displayed — arithmetic instead of vibes. `[open]` — whether the partial output also becomes a tree node marked
-_interrupted_ (visible in history, which matches user expectation) or lives only on the event.
+displayed — arithmetic instead of vibes.
+
+**The partial output also becomes a tree node, marked `interrupted`.** `[decided]` This
+closes question 14. Two arguments force it. "Continue where you stopped" is a normal user
+move, and content living only on an event cannot be assembled into context. And the
+conversation store builds state from `message.appended` alone, so an event-only home would
+make it read `run.cancelled` too, breaking the rule it depends on. The node is excluded from
+provider rendering by default and includable by declared assembly policy. The event-payload
+copy stays, so audit's record of what the user saw does not depend on tree retention.
 
 ---
 
@@ -514,6 +521,22 @@ buffer, one primitive ("flush through seq N and wait"), and the whole durability
 just where that primitive is called — awaited at effect boundaries, batched at step
 boundaries. There is no second mechanism.
 
+**The driver contract: a stream is opened under an epoch.** `[decided]` The gapless-prefix
+property holds per _writer_, and this system will eventually run two. A run pauses, the
+process stalls, a new process resumes, and the old one wakes up still holding its handle.
+Both would read the same durable tail and continue from `seq N+1`.
+
+So opening a stream for append mints a monotonic epoch, recorded durably in the stream. Every
+append and flush carries it, and the driver rejects any write under a stale epoch. Resume
+acquires a fresh epoch before its first append, so the zombie's next write fails and it
+halts.
+
+Fencing bounds duplicate appends and sequence corruption. It does not bound duplicate
+_effects_: a zombie that already passed its intent barrier before stalling is the idempotency
+key's problem. The two compose, and neither substitutes for the other. The conformance kit
+carries the scenario — two live handles, interleaved writes, asserting stale-epoch rejection
+and a gapless prefix under the surviving epoch.
+
 **Log streams are per-run, and that is a performance decision.** `[decided]` Each run —
 including each sub-agent run — has its own sequence space and its own durable log stream,
 so barriers and flush discipline are per-run and no run's durability ever waits on a
@@ -573,6 +596,10 @@ shipped command set breaks every client.
 
 ## 7. Versioning `[proposed]`
 
+This section argues the consumer contract. The contract itself is published in
+[`packages/events/README.md`](../packages/events/README.md), which is where a consumer
+reads it. Change one and change the other.
+
 **Must-ignore, written into the public contract on day one.** Consumers must ignore unknown
 event types and unknown fields. With it, adding a type or an optional field is non-breaking
 forever. Without it, every addition is a major version and additions stop happening. This is
@@ -583,6 +610,12 @@ deliver a durable event's copy ahead of its durable write, so duplicates are leg
 expected; the event `id` is the dedup key, and treating it as such is part of the consumer
 contract. Transient-channel copies are provisional — only the durable copy is a fact. A sink
 that double-counts on a retry or an echo is a consumer bug, not a delivery bug.
+
+**Consumers tolerate a dangling `causedBy`.** `[decided]` The third promise, alongside
+must-ignore and dedupe-on-`id`. Cause and effect cross streams, but the no-gaps guarantee
+holds only inside one stream, so a pointer to an event that never became durable is legal. A
+consumer must not crash on one. It is worth surfacing, because it usually means a tail was
+lost.
 
 **Version per type, not per stream.** A stream-wide schema version means changing one tool
 payload forces every consumer to re-certify.
@@ -607,7 +640,7 @@ that knows only the current version. Never reuse a type name with different sema
 | 11  | Sub-agent sequence space                                                                                                                      | **Closed — nested.** Each run has its own `seq` space and durable log stream (§6); replay tooling interleaves via spawn/completion events and `causedBy` |
 | 12  | Suspension timeout policy — global, per-tool, or host-configured?                                                                             | Open — blocks tool contract                                                                                                                              |
 | 13  | Reconstruction support window — how long must historical recipe versions (templates, reducers, serializers, **and resolvers**) stay runnable? | Open — blocks reconstruction tooling, release process                                                                                                    |
-| 14  | Interrupted partial output: tree node marked _interrupted_, or event payload only?                                                            | Open — blocks conversation rendering, resume UX                                                                                                          |
+| 14  | Interrupted partial output: tree node marked _interrupted_, or event payload only?                                                            | **Closed — tree node.** Marked `interrupted`, excluded from provider rendering by default (§3); the event-payload copy is retained                       |
 
-Continues the numbering in the design doc. With 11 closed, nothing in the event model is
-blocking; 12–14 shape tooling and policy, not the schema.
+Continues the numbering in the design doc. With 11 and 14 closed, nothing in the event model
+is blocking. 12 and 13 shape tooling and policy, not the schema.
