@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // .tool_response.filePath // empty' | { read -r f; case \"$f\" in *.md|*.mdx) \"${CLAUDE_PROJECT_DIR:-.}/node_modules/.bin/oxfmt\" \"$f\" ;; esac; } >/dev/null 2>&1 || true",
+            "statusMessage": "Formatting docs"
+          },
+          {
+            "type": "command",
+            "command": "jq -r '.tool_input.file_path // .tool_response.filePath // empty' | { read -r f; case \"$f\" in *.ts|*.tsx|*.mts|*.cts|*.js|*.mjs|*.cjs) ;; *) exit 0 ;; esac; ox=\"${CLAUDE_PROJECT_DIR:-.}/node_modules/.bin/oxlint\"; [ -x \"$ox\" ] || exit 0; out=$(\"$ox\" \"$f\" 2>&1) || { printf '%s\\n' \"$out\" >&2; exit 2; }; }",
+            "statusMessage": "Linting",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
