@@ -1,0 +1,13 @@
+packages:
+  - packages/*
+
+# Shared dependency versions. Packages reference these with `"catalog:"` instead
+# of a version range, so every workspace package moves in lockstep.
+catalog:
+  '@types/node': ^24.13.3
+  typescript: ^7.0.2
+  vitest: ^4.1.10
+
+# pnpm 10+ blocks postinstall scripts unless a package is listed here.
+onlyBuiltDependencies:
+  - esbuild

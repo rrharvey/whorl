@@ -1,0 +1,39 @@
+{
+  "name": "whorl",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An agent framework built on an append-only event log",
+  "author": "Ryan Harvey",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc --build",
+    "build:force": "tsc --build --force",
+    "watch": "tsc --build --watch",
+    "clean": "tsc --build --clean && rm -rf packages/*/dist packages/*/*.tsbuildinfo coverage",
+    "typecheck": "pnpm --recursive --if-present run typecheck",
+    "lint": "oxlint && oxfmt --check",
+    "lint:types": "oxlint --type-aware",
+    "format": "oxlint --fix && oxfmt",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm lint:types && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@vitest/coverage-v8": "^4.1.10",
+    "oxfmt": "^0.61.0",
+    "oxlint": "^1.76.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "pnpm@11.7.0"
+}
