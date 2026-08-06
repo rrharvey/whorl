@@ -1,0 +1,28 @@
+{
+  "name": "@rharvey/whorl-log",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The durable event log: the storage driver interface, and the writer that owns buffering and seq",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-events": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

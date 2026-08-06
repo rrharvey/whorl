@@ -1,0 +1,26 @@
+/**
+ * The durable event log: the storage driver interface, and the writer above it.
+ *
+ * The log is the source of truth, not a side effect of it. Conversation state,
+ * audit, metrics, and the client stream are all projections of what is written
+ * here. So this package is built first, and it is the one place where a subtle
+ * bug breaks everything downstream silently.
+ *
+ * Nothing here knows what an event means. The writer moves ordered bytes and
+ * assigns `seq`; the driver stores them.
+ */
+
+export type { ConversationScope, StreamId } from './stream.js'
+export { sameStream, streamKey } from './stream.js'
+
+export type {
+  AppendHandle,
+  ConversationQuery,
+  LogRecord,
+  OpenOptions,
+  OpenedStream,
+  StorageDriver,
+} from './driver.js'
+export { StaleEpochError } from './driver.js'
+
+export { LogWriter, openWriter } from './writer.js'

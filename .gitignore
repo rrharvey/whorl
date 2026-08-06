@@ -1,5 +1,8 @@
 node_modules/
 dist/
+
+# The reference driver's database. `SqliteDriver` writes here by default.
+data/
 coverage/
 *.tsbuildinfo
 

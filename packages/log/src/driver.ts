@@ -1,0 +1,179 @@
+/**
+ * The storage driver interface, and nothing else.
+ *
+ * The framework owns the event log's logic — buffering, ordering, `seq`
+ * assignment, barrier placement, flush discipline. Hosts never reimplement any
+ * of it, because a subtle bug here silently breaks resume. A host supplies only
+ * what is below, which is deliberately tiny: the smaller the surface, the less
+ * there is to get wrong.
+ *
+ * Design doc §4 argues every choice made here. A conformance kit qualifies an
+ * implementation, and `@rharvey/whorl-conformance` holds it.
+ */
+
+import type { ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationScope, StreamId } from './stream.js'
+
+/**
+ * One event on its way to disk.
+ *
+ * The framework encodes, so exactly one encoder exists in the system. A driver
+ * stores bytes and never decodes them. A SQL driver could index `type` or `ts`
+ * if it received structured fields, but nothing in this design queries the log
+ * that way. Projections read forward from a checkpoint and fold.
+ */
+export interface LogRecord {
+  /** Starts at 1. Zero is the writer's "no events yet" sentinel. */
+  readonly seq: number
+  readonly bytes: Uint8Array
+}
+
+/**
+ * A stream held open for append, under one epoch.
+ *
+ * The handle carries the epoch rather than `append` taking it, so no call site
+ * can pass a stale one.
+ */
+export interface AppendHandle {
+  /** Monotonic. Minted by {@link StorageDriver.open}. */
+  readonly epoch: number
+
+  /**
+   * Returns only once every record in the batch is durable. Rejects with
+   * {@link StaleEpochError} when another writer has since opened this stream,
+   * and writes nothing in that case.
+   *
+   * Durability is not a separate call, because two calls would mean two
+   * buffers. A driver that accepted records without making them durable would
+   * hold unflushed records itself, and the gapless-prefix property would depend
+   * on both buffers being right.
+   */
+  append(records: readonly LogRecord[]): Promise<void>
+
+  close(): Promise<void>
+}
+
+/** What {@link StorageDriver.open} hands back. */
+export interface OpenedStream {
+  readonly handle: AppendHandle
+  /**
+   * The highest `seq` already durable, or 0 for a stream with no events. A
+   * resumed writer continues from here, never from process memory.
+   */
+  readonly tailSeq: number
+}
+
+/** What a caller can tell the driver when it opens a stream. */
+export interface OpenOptions {
+  /**
+   * Who is opening this stream. Recorded on the stream so
+   * {@link StorageDriver.listConversations} can find a person's conversations
+   * without folding the log first.
+   *
+   * Kept the first time a stream is opened and never overwritten, so resuming a
+   * conversation does not rewrite who started it. Always a host-issued
+   * pseudonym, never a raw identity.
+   */
+  readonly principal?: PrincipalId
+}
+
+/** Which conversations to list, and how many. */
+export interface ConversationQuery {
+  readonly tenantId: TenantId
+  /**
+   * Match only conversations this principal opened a stream on. Omit to list
+   * every conversation in the tenant.
+   */
+  readonly principal?: PrincipalId
+  /** Defaults to 100. Listing a whole tenant unbounded is rarely what anyone wants. */
+  readonly limit?: number
+}
+
+export interface StorageDriver {
+  /**
+   * Mints a fresh epoch and reads the tail, in one atomic step.
+   *
+   * Both in one step because resume needs them consistent with each other.
+   * Bumping the epoch and reading the tail separately leaves a race between
+   * them.
+   */
+  open(stream: StreamId, options?: OpenOptions): Promise<OpenedStream>
+
+  /**
+   * Reads forward from `fromSeq` inclusive, at most `limit` records, in `seq`
+   * order. A short batch means the stream ended, so callers loop until they get
+   * one.
+   *
+   * Unfenced, taking no epoch and no handle. A projection reading the log does
+   * not own the stream, and fencing exists to stop two writers.
+   */
+  read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
+
+  /**
+   * Every stream stored under one conversation: the conversation's own, plus
+   * one per run that has ever opened. Empty when the conversation is unknown.
+   *
+   * This is the only way to find a conversation's runs, and it has to come from
+   * the driver rather than from the log. A projection learns what happened by
+   * folding streams, so it cannot learn which streams exist that way — it would
+   * have to read them to find them. Something outside the fold has to break the
+   * circle, and the driver is the only thing that already knows.
+   *
+   * That does not make the driver a second source of truth. It answers "what
+   * streams do you hold", never "what happened in them". How runs relate to each
+   * other is `parentRunId` in each run's own `run.started`, read from the log
+   * like everything else (taxonomy §5).
+   *
+   * Includes a stream that was opened and never written, which is exactly the
+   * run that crashed before its first append. Recovery has to see those.
+   *
+   * Order is stable across calls, so a projection can checkpoint against it.
+   */
+  listStreams(scope: ConversationScope): Promise<readonly StreamId[]>
+
+  /**
+   * The conversations in a tenant, most recently active first, optionally
+   * narrowed to one principal.
+   *
+   * A conversation matches a principal when **any** of its streams was opened
+   * by them, not only the first. A conversation handed between two people is
+   * findable by both.
+   *
+   * This is a convenience index, not a second source of truth. The log already
+   * carries `principal` on every event, so who did what is answerable by
+   * folding it. What the fold cannot do is find the conversations to fold —
+   * that circle is why this lives here.
+   *
+   * Its limit, stated so nobody is surprised by it: a participant who never
+   * opened a stream is invisible to this query. Someone who only read a
+   * conversation, or whose events were written under a stream another person
+   * opened, will not match. When that matters, the answer is a projection over
+   * the log, and this stays the fast path.
+   */
+  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
+
+  /** Releases whatever the driver holds. Open handles are closed first. */
+  close(): Promise<void>
+}
+
+/**
+ * Thrown when a write arrives under a superseded epoch.
+ *
+ * Carries the epoch that won, so the zombie halts and diagnostics can say what
+ * happened rather than reporting a generic write failure.
+ */
+export class StaleEpochError extends Error {
+  override readonly name = 'StaleEpochError'
+  readonly streamKey: string
+  readonly attemptedEpoch: number
+  readonly currentEpoch: number
+
+  constructor(streamKey: string, attemptedEpoch: number, currentEpoch: number) {
+    super(
+      `stream ${streamKey} moved to epoch ${currentEpoch}; a write arrived under epoch ${attemptedEpoch}`,
+    )
+    this.streamKey = streamKey
+    this.attemptedEpoch = attemptedEpoch
+    this.currentEpoch = currentEpoch
+  }
+}

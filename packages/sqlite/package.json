@@ -1,0 +1,30 @@
+{
+  "name": "@rharvey/whorl-sqlite",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The reference storage driver, on node:sqlite",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-conformance": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

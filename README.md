@@ -24,13 +24,16 @@ Read these in roughly this order:
 
 ## Packages
 
-| Package                             | What it holds                                                     |
-| ----------------------------------- | ----------------------------------------------------------------- |
-| [`whorl-events`](./packages/events) | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
-| [`whorl-tools`](./packages/tools)   | The tool declaration, and how a replay matches its calls          |
+| Package                                       | What it holds                                                     |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| [`whorl-events`](./packages/events)           | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
+| [`whorl-tools`](./packages/tools)             | The tool declaration, and how a replay matches its calls          |
+| [`whorl-log`](./packages/log)                 | The storage driver interface, and the writer that owns `seq`      |
+| [`whorl-sqlite`](./packages/sqlite)           | The reference storage driver, on `node:sqlite`                    |
+| [`whorl-conformance`](./packages/conformance) | The kit that qualifies a storage driver                           |
 
 More land in the order the [implementation plan](./docs/implementation-plan.md) sets out —
-the durable log next. That plan's
+the conversation tree next. That plan's
 [Where we are](./docs/implementation-plan.md#where-we-are) section tracks what is built.
 
 ## Getting started

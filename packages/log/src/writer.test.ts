@@ -1,0 +1,265 @@
+import { conversationId, runId, tenantId, type ConversationId } from '@rharvey/whorl-events'
+import { describe, expect, it } from 'vitest'
+import {
+  StaleEpochError,
+  type AppendHandle,
+  type LogRecord,
+  type ConversationQuery,
+  type OpenOptions,
+  type OpenedStream,
+  type StorageDriver,
+} from './driver.js'
+import { streamKey, type ConversationScope, type StreamId } from './stream.js'
+import { openWriter } from './writer.js'
+
+const STREAM: StreamId = {
+  scope: 'run',
+  tenantId: tenantId('acme'),
+  conversationId: conversationId('conv_1'),
+  runId: runId('run_1'),
+}
+
+/**
+ * The smallest driver that still enforces the contract, so these tests exercise
+ * the writer rather than SQLite. The real driver is qualified by
+ * `@rharvey/whorl-conformance`.
+ */
+class MemoryDriver implements StorageDriver {
+  readonly #streams = new Map<
+    string,
+    { id: StreamId; epoch: number; principal: string | undefined; records: LogRecord[] }
+  >()
+  /** Every batch handed to `append`, in the order it arrived. */
+  readonly batches: LogRecord[][] = []
+  /** Set to fail the next append, standing in for a disk that gave out. */
+  failNextAppend: Error | undefined
+
+  open(stream: StreamId, options: OpenOptions = {}): Promise<OpenedStream> {
+    const key = streamKey(stream)
+    const state = this.#streams.get(key) ?? {
+      id: stream,
+      epoch: 0,
+      principal: undefined,
+      records: [],
+    }
+    state.epoch += 1
+    state.principal ??= options.principal
+    this.#streams.set(key, state)
+
+    const epoch = state.epoch
+    const handle: AppendHandle = {
+      epoch,
+      append: async (records) => {
+        const current = this.#streams.get(key)
+        if (current === undefined || current.epoch !== epoch) {
+          throw new StaleEpochError(key, epoch, current?.epoch ?? 0)
+        }
+        const failure = this.failNextAppend
+        if (failure !== undefined) {
+          this.failNextAppend = undefined
+          throw failure
+        }
+        this.batches.push([...records])
+        current.records.push(...records)
+        await Promise.resolve()
+      },
+      close: () => Promise.resolve(),
+    }
+    return Promise.resolve({ handle, tailSeq: state.records.at(-1)?.seq ?? 0 })
+  }
+
+  read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]> {
+    const state = this.#streams.get(streamKey(stream))
+    const records = (state?.records ?? []).filter((r) => r.seq >= fromSeq).slice(0, limit)
+    return Promise.resolve(records)
+  }
+
+  listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
+    const matches = [...this.#streams.values()]
+      .map((state) => state.id)
+      .filter((id) => id.tenantId === scope.tenantId && id.conversationId === scope.conversationId)
+    return Promise.resolve(matches.toSorted((a, b) => streamKey(a).localeCompare(streamKey(b))))
+  }
+
+  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]> {
+    const matching = new Set<ConversationId>()
+    for (const state of this.#streams.values()) {
+      if (state.id.tenantId !== query.tenantId) continue
+      if (query.principal !== undefined && state.principal !== query.principal) continue
+      matching.add(state.id.conversationId)
+    }
+    return Promise.resolve([...matching].slice(0, query.limit ?? 100))
+  }
+
+  close(): Promise<void> {
+    return Promise.resolve()
+  }
+}
+
+const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+describe('seq assignment', () => {
+  it('starts at 1, leaving 0 as the "no events yet" sentinel', async () => {
+    const writer = await openWriter(new MemoryDriver(), STREAM)
+    expect(writer.durableSeq).toBe(0)
+    expect(writer.append(bytes('a'))).toBe(1)
+    expect(writer.append(bytes('b'))).toBe(2)
+  })
+
+  it('recovers from the durable tail, not from process memory', async () => {
+    const driver = new MemoryDriver()
+    const first = await openWriter(driver, STREAM)
+    await first.appendDurable(bytes('a'))
+    await first.appendDurable(bytes('b'))
+    await first.close()
+
+    const resumed = await openWriter(driver, STREAM)
+    expect(resumed.durableSeq).toBe(2)
+    expect(resumed.append(bytes('c'))).toBe(3)
+  })
+
+  it('keeps sequence spaces separate per stream', async () => {
+    const driver = new MemoryDriver()
+    const runWriter = await openWriter(driver, STREAM)
+    const conversationWriter = await openWriter(driver, {
+      scope: 'conversation',
+      tenantId: tenantId('acme'),
+      conversationId: conversationId('conv_1'),
+    })
+
+    await runWriter.appendDurable(bytes('a'))
+    await runWriter.appendDurable(bytes('b'))
+    expect(await conversationWriter.appendDurable(bytes('c'))).toBe(1)
+  })
+})
+
+describe('flushThrough', () => {
+  it('buffers until a barrier', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    writer.append(bytes('a'))
+    writer.append(bytes('b'))
+    expect(driver.batches).toHaveLength(0)
+    expect(writer.durableSeq).toBe(0)
+
+    await writer.flushThrough(2)
+    expect(driver.batches).toHaveLength(1)
+    expect(writer.durableSeq).toBe(2)
+  })
+
+  it('flushes everything before the barrier, in order', async () => {
+    // A barrier does not write one record. It flushes the buffer through that
+    // record, which is what keeps the prefix gapless.
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    writer.append(bytes('a'))
+    writer.append(bytes('b'))
+    const third = writer.append(bytes('c'))
+    await writer.flushThrough(third)
+
+    expect(driver.batches[0]?.map((r) => r.seq)).toStrictEqual([1, 2, 3])
+  })
+
+  it('leaves records after the barrier buffered', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    const first = writer.append(bytes('a'))
+    writer.append(bytes('b'))
+    await writer.flushThrough(first)
+
+    expect(driver.batches[0]?.map((r) => r.seq)).toStrictEqual([1])
+    expect(writer.durableSeq).toBe(1)
+    expect(writer.bufferedSeq).toBe(2)
+  })
+
+  it('does nothing when the target is already durable', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+    await writer.appendDurable(bytes('a'))
+    await writer.flushThrough(1)
+    expect(driver.batches).toHaveLength(1)
+  })
+
+  it('never lets two batches reach the driver out of order', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    const first = writer.append(bytes('a'))
+    const second = writer.append(bytes('b'))
+    const third = writer.append(bytes('c'))
+
+    // Concurrent barriers, awaited out of order on purpose.
+    const flushes = [
+      writer.flushThrough(third),
+      writer.flushThrough(first),
+      writer.flushThrough(second),
+    ]
+    await Promise.all(flushes)
+
+    const written = driver.batches.flat().map((r) => r.seq)
+    expect(written).toStrictEqual([1, 2, 3])
+  })
+})
+
+describe('a failed flush', () => {
+  it('fails every later flush rather than writing over the gap', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    driver.failNextAppend = new Error('disk gave out')
+    writer.append(bytes('a'))
+    writer.append(bytes('b'))
+
+    await expect(writer.flushThrough(1)).rejects.toThrow('disk gave out')
+    // The second record would land on top of a hole, so it must not land.
+    await expect(writer.flushThrough(2)).rejects.toThrow('disk gave out')
+    expect(driver.batches).toHaveLength(0)
+  })
+
+  it('refuses further appends', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    driver.failNextAppend = new Error('disk gave out')
+    writer.append(bytes('a'))
+    await expect(writer.flushThrough(1)).rejects.toThrow('disk gave out')
+
+    expect(() => writer.append(bytes('b'))).toThrow('disk gave out')
+  })
+})
+
+describe('a zombie writer', () => {
+  it('is refused, and the surviving epoch keeps a gapless prefix', async () => {
+    const driver = new MemoryDriver()
+    const zombie = await openWriter(driver, STREAM)
+    await zombie.appendDurable(bytes('a'))
+
+    // A new process resumes while the old one still holds its handle.
+    const survivor = await openWriter(driver, STREAM)
+    expect(survivor.epoch).toBeGreaterThan(zombie.epoch)
+
+    zombie.append(bytes('zombie'))
+    await expect(zombie.flushThrough(2)).rejects.toThrow(StaleEpochError)
+
+    await survivor.appendDurable(bytes('b'))
+    const records = await driver.read(STREAM, 1, 100)
+    expect(records.map((r) => r.seq)).toStrictEqual([1, 2])
+    expect(records.map((r) => new TextDecoder().decode(r.bytes))).toStrictEqual(['a', 'b'])
+  })
+})
+
+describe('close', () => {
+  it('flushes what is buffered, because a clean shutdown is not a crash', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    writer.append(bytes('a'))
+    writer.append(bytes('b'))
+    await writer.close()
+
+    expect((await driver.read(STREAM, 1, 100)).map((r) => r.seq)).toStrictEqual([1, 2])
+  })
+})

@@ -1,0 +1,325 @@
+/**
+ * The reference storage driver, on `node:sqlite`.
+ *
+ * Node 24 ships it built in, so the framework keeps its zero-dependency
+ * posture. It also gives real transactions and an atomic compare-and-set for
+ * the fencing epoch, so gapless-prefix and stale-epoch rejection lean on
+ * SQLite's durability rather than on hand-rolled framing.
+ *
+ * Every stream lives in one database (design doc §4). Cross-conversation reads
+ * decided that: stage 6 metrics and stage 7 scorers both read across
+ * conversations, and one file makes them plain SQL. The `tenant`,
+ * `conversation`, and `run` columns on `streams` exist for exactly those
+ * queries. This does not reverse per-run streams. Sequence spaces, epochs, and
+ * barrier placement all stay per-run, and only the physical fsync is shared.
+ *
+ * Scope: single-user development and test. One corrupt file loses every
+ * conversation, and deleting a conversation is a `DELETE` sweep rather than an
+ * `unlink`. A host that needs a different blast radius writes another driver.
+ */
+
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { conversationId, runId, tenantId, type ConversationId } from '@rharvey/whorl-events'
+import {
+  StaleEpochError,
+  streamKey,
+  type AppendHandle,
+  type ConversationQuery,
+  type ConversationScope,
+  type OpenOptions,
+  type LogRecord,
+  type OpenedStream,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
+
+/** Where a host's log lives unless it says otherwise. */
+export const DEFAULT_DATABASE_PATH = 'data/whorl.db'
+
+export interface SqliteDriverOptions {
+  /** A file path, or `:memory:` for tests. Defaults to {@link DEFAULT_DATABASE_PATH}. */
+  readonly path?: string
+}
+
+/**
+ * Bumped whenever the tables below change shape. The driver refuses a database
+ * written by a different one rather than failing later with a confusing SQL
+ * error. Nothing is published yet, so there is no migration path: delete the
+ * development database and let it rebuild.
+ */
+const SCHEMA_VERSION = 1
+
+/**
+ * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go
+ * backwards across a restore or a skew, and the design is emphatic that time
+ * never orders anything — `seq` does. These order streams, and the log supplies
+ * real timestamps when a display needs one.
+ */
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (
+  id   INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+  tick INTEGER NOT NULL
+) STRICT;
+
+INSERT OR IGNORE INTO meta (id, tick) VALUES (1, 0);
+
+CREATE TABLE IF NOT EXISTS streams (
+  stream_key   TEXT    NOT NULL PRIMARY KEY,
+  tenant       TEXT    NOT NULL,
+  conversation TEXT    NOT NULL,
+  run          TEXT,
+  principal    TEXT,
+  epoch        INTEGER NOT NULL,
+  created      INTEGER NOT NULL,
+  updated      INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS streams_by_principal
+  ON streams (tenant, principal);
+
+CREATE INDEX IF NOT EXISTS streams_by_conversation
+  ON streams (tenant, conversation);
+
+CREATE TABLE IF NOT EXISTS records (
+  stream_key TEXT    NOT NULL,
+  seq        INTEGER NOT NULL,
+  bytes      BLOB    NOT NULL,
+  PRIMARY KEY (stream_key, seq)
+) STRICT;
+`
+
+export class SqliteDriver implements StorageDriver {
+  /**
+   * The open database.
+   *
+   * Exposed so a reader can query across conversations, which is why one
+   * database was chosen. Writing through it bypasses epoch fencing, so don't.
+   */
+  readonly database: DatabaseSync
+  #closed = false
+
+  constructor(options: SqliteDriverOptions = {}) {
+    const path = options.path ?? DEFAULT_DATABASE_PATH
+    if (path !== ':memory:') {
+      mkdirSync(dirname(path), { recursive: true })
+    }
+    this.database = new DatabaseSync(path)
+    // WAL so a reader never blocks the writer. FULL so a commit is a real
+    // fsync, which is the whole durability contract.
+    this.database.exec('PRAGMA journal_mode = WAL')
+    this.database.exec('PRAGMA synchronous = FULL')
+    this.database.exec('PRAGMA foreign_keys = ON')
+
+    const existing = asInteger(this.database.prepare('PRAGMA user_version').get()?.['user_version'])
+    if (existing !== 0 && existing !== SCHEMA_VERSION) {
+      throw new Error(
+        `${path} was written by schema version ${existing}, and this driver speaks ${SCHEMA_VERSION}. Delete it and let it rebuild.`,
+      )
+    }
+    this.database.exec(SCHEMA)
+    this.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+  }
+
+  // Every method here is `async` even though `node:sqlite` is synchronous. The
+  // interface promises a rejected promise on failure, and a synchronous throw
+  // from a method typed as returning one would skip every caller's `catch`.
+  async open(stream: StreamId, options: OpenOptions = {}): Promise<OpenedStream> {
+    this.#assertOpen()
+    const key = streamKey(stream)
+
+    // One transaction, because resume needs the epoch and the tail consistent
+    // with each other. Bumping and reading separately leaves a race.
+    const epoch = this.#transaction(() => {
+      const tick = this.#tick()
+      const bumped = this.database
+        .prepare(
+          // COALESCE keeps the principal from the first open. Resuming a
+          // conversation must not rewrite who started it.
+          `INSERT INTO streams
+             (stream_key, tenant, conversation, run, principal, epoch, created, updated)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+           ON CONFLICT (stream_key) DO UPDATE SET
+             epoch = epoch + 1,
+             principal = COALESCE(streams.principal, excluded.principal)
+           RETURNING epoch`,
+        )
+        .get(
+          key,
+          stream.tenantId,
+          stream.conversationId,
+          stream.scope === 'run' ? stream.runId : null,
+          options.principal ?? null,
+          tick,
+          tick,
+        )
+      return asInteger(bumped?.['epoch'])
+    })
+
+    return { handle: this.#handle(key, epoch), tailSeq: this.#tailSeq(key) }
+  }
+
+  async read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]> {
+    this.#assertOpen()
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+    const rows = this.database
+      .prepare(
+        'SELECT seq, bytes FROM records WHERE stream_key = ? AND seq >= ? ORDER BY seq LIMIT ?',
+      )
+      .all(streamKey(stream), fromSeq, limit)
+
+    return rows.map((row) => ({ seq: asInteger(row['seq']), bytes: asBytes(row['bytes']) }))
+  }
+
+  async listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
+    this.#assertOpen()
+    // From `streams`, not `records`, so a run that opened and then died before
+    // its first append is still here. Those are the ones recovery cares about.
+    const rows = this.database
+      .prepare(
+        `SELECT tenant, conversation, run FROM streams
+         WHERE tenant = ? AND conversation = ?
+         ORDER BY created`,
+      )
+      .all(scope.tenantId, scope.conversationId)
+
+    return rows.map((row) => {
+      const tenant = tenantId(asText(row['tenant']))
+      const conversation = conversationId(asText(row['conversation']))
+      const run = row['run']
+      return run === null || run === undefined
+        ? { scope: 'conversation', tenantId: tenant, conversationId: conversation }
+        : {
+            scope: 'run',
+            tenantId: tenant,
+            conversationId: conversation,
+            runId: runId(asText(run)),
+          }
+    })
+  }
+
+  async listConversations(query: ConversationQuery): Promise<readonly ConversationId[]> {
+    this.#assertOpen()
+    const limit = query.limit ?? 100
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+
+    // `SUM(principal = ?) > 0` is the "any stream, not just the first" rule: a
+    // conversation two people worked on is findable by both. Activity is the
+    // newest tick across all its streams, so a conversation sorts by its runs,
+    // not only by its own stream.
+    const rows = this.database
+      .prepare(
+        `SELECT conversation, MAX(updated) AS activity
+         FROM streams
+         WHERE tenant = ?
+         GROUP BY conversation
+         HAVING ?2 IS NULL OR SUM(principal = ?2) > 0
+         ORDER BY activity DESC, conversation
+         LIMIT ?3`,
+      )
+      .all(query.tenantId, query.principal ?? null, limit)
+
+    return rows.map((row) => conversationId(asText(row['conversation'])))
+  }
+
+  async close(): Promise<void> {
+    if (!this.#closed) {
+      this.#closed = true
+      this.database.close()
+    }
+  }
+
+  #handle(key: string, epoch: number): AppendHandle {
+    return {
+      epoch,
+      append: async (records) => {
+        this.#assertOpen()
+        if (records.length === 0) return
+
+        // The epoch check and the inserts sit in one transaction, so a
+        // mismatch rolls the whole batch back and a zombie writes nothing.
+        this.#transaction(() => {
+          const current = asInteger(
+            this.database.prepare('SELECT epoch FROM streams WHERE stream_key = ?').get(key)?.[
+              'epoch'
+            ],
+          )
+          if (current !== epoch) {
+            throw new StaleEpochError(key, epoch, current)
+          }
+          const insert = this.database.prepare(
+            'INSERT INTO records (stream_key, seq, bytes) VALUES (?, ?, ?)',
+          )
+          for (const record of records) {
+            insert.run(key, record.seq, record.bytes)
+          }
+          // One extra statement per batch, not per record, so a conversation
+          // list can sort by recent activity without opening any stream.
+          this.database
+            .prepare('UPDATE streams SET updated = ? WHERE stream_key = ?')
+            .run(this.#tick(), key)
+        })
+      },
+      close: async () => {},
+    }
+  }
+
+  /**
+   * The next value of the monotonic counter. Call inside a transaction, so the
+   * bump rolls back with whatever it was ordering.
+   */
+  #tick(): number {
+    const row = this.database.prepare('UPDATE meta SET tick = tick + 1 RETURNING tick').get()
+    return asInteger(row?.['tick'])
+  }
+
+  #tailSeq(key: string): number {
+    const row = this.database
+      .prepare('SELECT MAX(seq) AS tail FROM records WHERE stream_key = ?')
+      .get(key)
+    const tail = row?.['tail']
+    return tail === null || tail === undefined ? 0 : asInteger(tail)
+  }
+
+  /**
+   * `node:sqlite` is synchronous and JS is single-threaded, so no second
+   * operation can begin while one of these is open. IMMEDIATE takes the write
+   * lock up front rather than failing on upgrade partway through.
+   */
+  #transaction<T>(body: () => T): T {
+    this.database.exec('BEGIN IMMEDIATE')
+    try {
+      const result = body()
+      this.database.exec('COMMIT')
+      return result
+    } catch (error) {
+      this.database.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  #assertOpen(): void {
+    if (this.#closed) throw new Error('driver is closed')
+  }
+}
+
+function asInteger(value: unknown): number {
+  if (typeof value === 'number') return value
+  if (typeof value === 'bigint') return Number(value)
+  throw new TypeError(`expected an integer column, got ${typeof value}`)
+}
+
+function asText(value: unknown): string {
+  if (typeof value === 'string') return value
+  throw new TypeError(`expected a text column, got ${typeof value}`)
+}
+
+function asBytes(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value
+  throw new TypeError(`expected a blob column, got ${typeof value}`)
+}

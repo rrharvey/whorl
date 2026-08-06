@@ -12,5 +12,11 @@
     "declarationMap": false
   },
   "include": ["vitest.config.ts"],
-  "references": [{ "path": "./packages/events" }, { "path": "./packages/tools" }]
+  "references": [
+    { "path": "./packages/events" },
+    { "path": "./packages/tools" },
+    { "path": "./packages/log" },
+    { "path": "./packages/sqlite" },
+    { "path": "./packages/conformance" }
+  ]
 }

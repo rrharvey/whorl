@@ -1,0 +1,507 @@
+/**
+ * The kit that qualifies a storage driver.
+ *
+ * A driver author calls {@link runDriverConformance} with a factory and gets
+ * the whole suite. It is deliberately driver-agnostic: it takes a factory and
+ * nothing else, so the kit stays a separate track from any one driver.
+ *
+ * **Documented limit.** No test can prove a driver's honesty. One that claims a
+ * flush completed while still buffering, or hardware that lies about fsync,
+ * passes everything here and fails in a real power loss. The same goes for
+ * epoch enforcement: a driver that accepts stale epochs passes any test that
+ * doesn't catch it in the act. The framework's guarantee is conditional on a
+ * truthful driver, the same caveat every database ships with.
+ */
+
+import { conversationId, principalId, runId, tenantId } from '@rharvey/whorl-events'
+import {
+  openWriter,
+  StaleEpochError,
+  type LogRecord,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+/** Builds a driver over storage no earlier driver in the suite has touched. */
+export type DriverFactory = () => Promise<StorageDriver> | StorageDriver
+
+const TENANT = tenantId('acme')
+const OTHER_TENANT = tenantId('globex')
+
+const conversationStream = (conversation: string, tenant = TENANT): StreamId => ({
+  scope: 'conversation',
+  tenantId: tenant,
+  conversationId: conversationId(conversation),
+})
+
+const runStream = (conversation: string, run: string, tenant = TENANT): StreamId => ({
+  scope: 'run',
+  tenantId: tenant,
+  conversationId: conversationId(conversation),
+  runId: runId(run),
+})
+
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
+const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+
+/** Reads a whole stream by looping until a short batch comes back. */
+export async function readAll(
+  driver: StorageDriver,
+  stream: StreamId,
+  batchSize = 2,
+): Promise<LogRecord[]> {
+  const all: LogRecord[] = []
+  let fromSeq = 1
+  for (;;) {
+    // Paging: each read starts where the last one ended, so these cannot run
+    // in parallel.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const batch = await driver.read(stream, fromSeq, batchSize)
+    all.push(...batch)
+    if (batch.length < batchSize) return all
+    const last = batch.at(-1)
+    if (last === undefined) return all
+    fromSeq = last.seq + 1
+  }
+}
+
+/**
+ * Appends each payload and waits for it to land, one at a time.
+ *
+ * Sequential on purpose. Running these in parallel would race `seq` assignment,
+ * which is the property most of the suite is checking.
+ */
+async function appendEach(
+  writer: { appendDurable(bytes: Uint8Array): Promise<number> },
+  texts: readonly string[],
+): Promise<void> {
+  for (const text of texts) {
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await writer.appendDurable(encode(text))
+  }
+}
+
+/**
+ * Registers the suite. Call it inside a test file.
+ *
+ * @param name How the driver should be named in test output.
+ * @param factory Builds a fresh driver over storage nothing else has touched.
+ */
+export function runDriverConformance(name: string, factory: DriverFactory): void {
+  describe(`${name} — storage driver conformance`, () => {
+    let driver: StorageDriver
+
+    beforeEach(async () => {
+      driver = await factory()
+    })
+
+    afterEach(async () => {
+      await driver.close()
+    })
+
+    describe('opening a stream', () => {
+      it('reports a tail of 0 for a stream with no events', async () => {
+        // Zero is the writer's "no events yet" sentinel, which is why seq
+        // starts at 1.
+        const opened = await driver.open(runStream('conv_1', 'run_1'))
+        expect(opened.tailSeq).toBe(0)
+      })
+
+      it('mints a fresh epoch every time', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const first = await driver.open(stream)
+        const second = await driver.open(stream)
+        expect(second.handle.epoch).toBeGreaterThan(first.handle.epoch)
+      })
+
+      it('reports the tail alongside the epoch', async () => {
+        // Resume needs both, and needs them consistent with each other.
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await writer.appendDurable(encode('a'))
+        await writer.appendDurable(encode('b'))
+
+        const reopened = await driver.open(stream)
+        expect(reopened.tailSeq).toBe(2)
+      })
+    })
+
+    describe('appending and reading', () => {
+      it('returns records in seq order', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await appendEach(writer, ['a', 'b', 'c'])
+
+        const records = await readAll(driver, stream)
+        expect(records.map((r) => r.seq)).toStrictEqual([1, 2, 3])
+        expect(records.map((r) => decode(r.bytes))).toStrictEqual(['a', 'b', 'c'])
+      })
+
+      it('returns bytes unchanged', async () => {
+        // The driver stores bytes and never decodes them, so anything a byte
+        // can hold has to survive the round trip.
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const payload = new Uint8Array([0, 1, 254, 255, 10, 13, 0])
+        await writer.appendDurable(payload)
+
+        const records = await readAll(driver, stream)
+        expect(records[0]?.bytes).toStrictEqual(payload)
+      })
+
+      it('reads forward from a given seq', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await appendEach(writer, ['a', 'b', 'c'])
+
+        const records = await driver.read(stream, 2, 100)
+        expect(records.map((r) => r.seq)).toStrictEqual([2, 3])
+      })
+
+      it('honours the limit, so a caller can loop', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await appendEach(writer, ['a', 'b', 'c', 'd', 'e'])
+
+        expect(await driver.read(stream, 1, 2)).toHaveLength(2)
+        expect((await readAll(driver, stream, 2)).map((r) => r.seq)).toStrictEqual([1, 2, 3, 4, 5])
+      })
+
+      it('returns nothing past the end', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await writer.appendDurable(encode('a'))
+        expect(await driver.read(stream, 2, 100)).toHaveLength(0)
+      })
+    })
+
+    describe('finding a conversation’s streams', () => {
+      const scope = { tenantId: TENANT, conversationId: conversationId('conv_1') }
+
+      it('returns nothing for a conversation nobody has opened', async () => {
+        expect(await driver.listStreams(scope)).toStrictEqual([])
+      })
+
+      it('finds every run in the conversation, and the conversation itself', async () => {
+        // This is the only way to answer "which runs belong to this
+        // conversation". A projection cannot fold its way to the answer,
+        // because it would have to read the streams to find them.
+        await driver.open(conversationStream('conv_1'))
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_1', 'run_2'))
+
+        const found = await driver.listStreams(scope)
+        expect(found.filter((s) => s.scope === 'conversation')).toHaveLength(1)
+        expect(
+          found
+            .filter((s) => s.scope === 'run')
+            .map((s) => s.runId)
+            .toSorted(),
+        ).toStrictEqual(['run_1', 'run_2'])
+      })
+
+      it('finds a run that opened and never wrote', async () => {
+        // The run that died before its first append. Recovery has to see it,
+        // and no event was ever written to announce it.
+        await driver.open(runStream('conv_1', 'run_1'))
+        const found = await driver.listStreams(scope)
+        expect(found.map((s) => (s.scope === 'run' ? s.runId : s.scope))).toStrictEqual(['run_1'])
+      })
+
+      it('leaves out another conversation in the same tenant', async () => {
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_2', 'run_9'))
+
+        const found = await driver.listStreams(scope)
+        expect(found).toHaveLength(1)
+        expect(found[0]?.conversationId).toBe('conv_1')
+      })
+
+      it('leaves out another tenant holding the same conversation id', async () => {
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_1', 'run_1', OTHER_TENANT))
+
+        const found = await driver.listStreams(scope)
+        expect(found).toHaveLength(1)
+        expect(found[0]?.tenantId).toBe(TENANT)
+      })
+
+      it('returns a stable order, so a projection can checkpoint against it', async () => {
+        await driver.open(runStream('conv_1', 'run_2'))
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(conversationStream('conv_1'))
+
+        const first = await driver.listStreams(scope)
+        const second = await driver.listStreams(scope)
+        expect(second).toStrictEqual(first)
+      })
+
+      it('keeps reporting a stream across a reopen', async () => {
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_1', 'run_1'))
+        expect(await driver.listStreams(scope)).toHaveLength(1)
+      })
+    })
+
+    describe('finding a person’s conversations', () => {
+      const ALEX = principalId('usr_alex')
+      const SAM = principalId('usr_sam')
+
+      it('returns nothing for a tenant with no conversations', async () => {
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual([])
+      })
+
+      it('finds the conversations a principal opened', async () => {
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(conversationStream('conv_2'), { principal: SAM })
+
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toStrictEqual(
+          ['conv_1'],
+        )
+      })
+
+      it('lists every conversation when no principal is given', async () => {
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(conversationStream('conv_2'), { principal: SAM })
+
+        expect((await driver.listConversations({ tenantId: TENANT })).toSorted()).toStrictEqual([
+          'conv_1',
+          'conv_2',
+        ])
+      })
+
+      it('finds a conversation through any of its streams, not just the first', async () => {
+        // The mitigation for one principal per stream: a conversation two
+        // people worked on is findable by both.
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(runStream('conv_1', 'run_1'), { principal: SAM })
+
+        expect(await driver.listConversations({ tenantId: TENANT, principal: SAM })).toStrictEqual([
+          'conv_1',
+        ])
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toStrictEqual(
+          ['conv_1'],
+        )
+      })
+
+      it('reports a conversation once, however many streams match', async () => {
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(runStream('conv_1', 'run_1'), { principal: ALEX })
+        await driver.open(runStream('conv_1', 'run_2'), { principal: ALEX })
+
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toHaveLength(
+          1,
+        )
+      })
+
+      it('keeps the principal from the first open', async () => {
+        // Resuming a conversation must not rewrite who started it.
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(conversationStream('conv_1'), { principal: SAM })
+
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toStrictEqual(
+          ['conv_1'],
+        )
+      })
+
+      it('leaves out another tenant', async () => {
+        await driver.open(conversationStream('conv_1', OTHER_TENANT), { principal: ALEX })
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toStrictEqual(
+          [],
+        )
+      })
+
+      it('orders by most recent activity, counting activity in runs', async () => {
+        // What a history list wants. A conversation sorts by its runs too, not
+        // only by writes to its own stream.
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(conversationStream('conv_2'), { principal: ALEX })
+
+        const older = await openWriter(driver, runStream('conv_1', 'run_1'))
+        await older.appendDurable(encode('a'))
+        const newer = await openWriter(driver, runStream('conv_2', 'run_1'))
+        await newer.appendDurable(encode('b'))
+
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual([
+          'conv_2',
+          'conv_1',
+        ])
+
+        await older.appendDurable(encode('c'))
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual([
+          'conv_1',
+          'conv_2',
+        ])
+      })
+
+      it('honours the limit', async () => {
+        await driver.open(conversationStream('conv_1'), { principal: ALEX })
+        await driver.open(conversationStream('conv_2'), { principal: ALEX })
+        expect(await driver.listConversations({ tenantId: TENANT, limit: 1 })).toHaveLength(1)
+      })
+
+      it('leaves out a conversation nobody claimed, when filtering', async () => {
+        await driver.open(conversationStream('conv_1'))
+        expect(await driver.listConversations({ tenantId: TENANT, principal: ALEX })).toStrictEqual(
+          [],
+        )
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual(['conv_1'])
+      })
+    })
+
+    describe('streams are independent', () => {
+      it('keeps a separate sequence space per stream', async () => {
+        const first = await openWriter(driver, runStream('conv_1', 'run_1'))
+        const second = await openWriter(driver, runStream('conv_1', 'run_2'))
+
+        await first.appendDurable(encode('a'))
+        await first.appendDurable(encode('b'))
+        expect(await second.appendDurable(encode('c'))).toBe(1)
+      })
+
+      it('keeps a separate epoch per stream', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        await driver.open(stream)
+        await driver.open(stream)
+        const sibling = await driver.open(runStream('conv_1', 'run_2'))
+        expect(sibling.handle.epoch).toBe(1)
+      })
+
+      it('separates a run stream from its conversation stream', async () => {
+        const run = await openWriter(driver, runStream('conv_1', 'run_1'))
+        const conversation = await openWriter(driver, conversationStream('conv_1'))
+
+        await run.appendDurable(encode('run'))
+        await conversation.appendDurable(encode('conversation'))
+
+        expect(
+          (await readAll(driver, runStream('conv_1', 'run_1'))).map((r) => decode(r.bytes)),
+        ).toStrictEqual(['run'])
+        expect(
+          (await readAll(driver, conversationStream('conv_1'))).map((r) => decode(r.bytes)),
+        ).toStrictEqual(['conversation'])
+      })
+
+      it('separates tenants that share a conversation id', async () => {
+        const ours = await openWriter(driver, conversationStream('conv_1'))
+        const theirs = await openWriter(driver, conversationStream('conv_1', OTHER_TENANT))
+
+        await ours.appendDurable(encode('ours'))
+        await theirs.appendDurable(encode('theirs'))
+
+        const read = await readAll(driver, conversationStream('conv_1', OTHER_TENANT))
+        expect(read.map((r) => decode(r.bytes))).toStrictEqual(['theirs'])
+      })
+    })
+
+    describe('the fencing epoch', () => {
+      it('rejects a write from a superseded writer', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const zombie = await driver.open(stream)
+        await driver.open(stream)
+
+        await expect(zombie.handle.append([{ seq: 1, bytes: encode('zombie') }])).rejects.toThrow(
+          StaleEpochError,
+        )
+      })
+
+      it('names the epoch that won, so the zombie can halt', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const zombie = await driver.open(stream)
+        const survivor = await driver.open(stream)
+
+        await zombie.handle.append([{ seq: 1, bytes: encode('zombie') }]).then(
+          () => expect.fail('expected a stale-epoch rejection'),
+          (error: unknown) => {
+            // Rethrow rather than assert-and-cast, so the narrowing is real.
+            if (!(error instanceof StaleEpochError)) throw error
+            expect(error.attemptedEpoch).toBe(zombie.handle.epoch)
+            expect(error.currentEpoch).toBe(survivor.handle.epoch)
+          },
+        )
+      })
+
+      it('writes nothing from the rejected batch', async () => {
+        // Rejection has to be atomic with the append, or the stale writer
+        // leaves half a batch behind.
+        const stream = runStream('conv_1', 'run_1')
+        const zombie = await driver.open(stream)
+        await driver.open(stream)
+
+        await expect(
+          zombie.handle.append([
+            { seq: 1, bytes: encode('a') },
+            { seq: 2, bytes: encode('b') },
+          ]),
+        ).rejects.toThrow(StaleEpochError)
+        expect(await readAll(driver, stream)).toHaveLength(0)
+      })
+
+      it('leaves a gapless prefix under the surviving epoch', async () => {
+        // The scenario in full: two live handles, interleaved writes.
+        const stream = runStream('conv_1', 'run_1')
+        const zombie = await openWriter(driver, stream)
+        await zombie.appendDurable(encode('a'))
+
+        const survivor = await openWriter(driver, stream)
+        expect(survivor.durableSeq).toBe(1)
+
+        zombie.append(encode('zombie'))
+        await expect(zombie.flushThrough(2)).rejects.toThrow(StaleEpochError)
+        await survivor.appendDurable(encode('b'))
+        await expect(zombie.flushThrough(2)).rejects.toThrow(StaleEpochError)
+        await survivor.appendDurable(encode('c'))
+
+        const records = await readAll(driver, stream)
+        expect(records.map((r) => r.seq)).toStrictEqual([1, 2, 3])
+        expect(records.map((r) => decode(r.bytes))).toStrictEqual(['a', 'b', 'c'])
+      })
+
+      it('rejects an epoch below the current one, not only a different one', async () => {
+        // Asserting equality rather than ordering is what makes a
+        // restore-from-backup fail loudly instead of silently accepting a
+        // writer from before the restore.
+        const stream = runStream('conv_1', 'run_1')
+        const first = await driver.open(stream)
+        await driver.open(stream)
+        await driver.open(stream)
+
+        await expect(first.handle.append([{ seq: 1, bytes: encode('a') }])).rejects.toThrow(
+          StaleEpochError,
+        )
+      })
+    })
+
+    describe('recovery', () => {
+      it('continues the sequence from the durable tail', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        const before = await openWriter(driver, stream)
+        await before.appendDurable(encode('a'))
+        await before.appendDurable(encode('b'))
+
+        const after = await openWriter(driver, stream)
+        expect(after.append(encode('c'))).toBe(3)
+        await after.flushThrough(3)
+        expect((await readAll(driver, stream)).map((r) => r.seq)).toStrictEqual([1, 2, 3])
+      })
+
+      it('keeps a gapless prefix when the step tail is never flushed', async () => {
+        // A crash loses at most the current step. What it must never do is
+        // leave a later record durable while an earlier one is not.
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const first = await writer.appendDurable(encode('a'))
+        writer.append(encode('lost'))
+        writer.append(encode('lost too'))
+
+        expect(first).toBe(1)
+        const records = await readAll(driver, stream)
+        expect(records.map((r) => r.seq)).toStrictEqual([1])
+
+        const resumed = await openWriter(driver, stream)
+        expect(resumed.durableSeq).toBe(1)
+      })
+    })
+  })
+}
