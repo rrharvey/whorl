@@ -350,6 +350,126 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
       })
     })
 
+    describe('finding tenants', () => {
+      it('returns nothing for storage nobody has written to', async () => {
+        expect(await driver.listTenants()).toStrictEqual([])
+      })
+
+      it('finds every tenant that holds a stream', async () => {
+        // The entry point for a cold start. Every other query takes a tenant as
+        // an argument, so without this a process that did not create the data
+        // has no way in.
+        await driver.open(conversationStream('conv_1'))
+        await driver.open(conversationStream('conv_9', OTHER_TENANT))
+
+        expect(await driver.listTenants()).toStrictEqual([OTHER_TENANT, TENANT].toSorted())
+      })
+
+      it('reports a tenant once, however many streams it holds', async () => {
+        await driver.open(conversationStream('conv_1'))
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_2', 'run_1'))
+
+        expect(await driver.listTenants()).toStrictEqual([TENANT])
+      })
+
+      it('finds a tenant whose only stream was never written to', async () => {
+        await driver.open(runStream('conv_1', 'run_1'))
+        expect(await driver.listTenants()).toStrictEqual([TENANT])
+      })
+    })
+
+    describe('checkpoints', () => {
+      const AUDIT = 'audit'
+      const METRICS = 'metrics'
+
+      it('reports 0 for a reader that has never saved one', async () => {
+        // The same "nothing yet" sentinel `tailSeq` uses, so a new reader and
+        // an empty stream both start reading at 1.
+        expect(await driver.loadCheckpoint(AUDIT, runStream('conv_1', 'run_1'))).toBe(0)
+      })
+
+      it('remembers where a reader left off', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(AUDIT, stream, 7)
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(7)
+      })
+
+      it('keeps readers separate', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(AUDIT, stream, 7)
+        await driver.saveCheckpoint(METRICS, stream, 3)
+
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(7)
+        expect(await driver.loadCheckpoint(METRICS, stream)).toBe(3)
+      })
+
+      it('keeps streams separate', async () => {
+        await driver.saveCheckpoint(AUDIT, runStream('conv_1', 'run_1'), 7)
+        expect(await driver.loadCheckpoint(AUDIT, runStream('conv_1', 'run_2'))).toBe(0)
+        expect(await driver.loadCheckpoint(AUDIT, conversationStream('conv_1'))).toBe(0)
+      })
+
+      it('moves forward when a reader saves again', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(AUDIT, stream, 7)
+        await driver.saveCheckpoint(AUDIT, stream, 12)
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(12)
+      })
+
+      it('accepts a rewind, because rebuilding means folding again', async () => {
+        // Backwards is the safe direction. It only delays a deletion, and
+        // refusing it would leave no way to rebuild a projection.
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(AUDIT, stream, 12)
+        await driver.saveCheckpoint(AUDIT, stream, 0)
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(0)
+      })
+
+      it('lists every reader on a stream, ordered by name', async () => {
+        // What gates destruction. Deletion takes the lowest position here and
+        // destroys nothing above it.
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(METRICS, stream, 3)
+        await driver.saveCheckpoint(AUDIT, stream, 7)
+
+        const found = await driver.listCheckpoints(stream)
+        expect(found.map((c) => c.reader)).toStrictEqual([AUDIT, METRICS])
+        expect(found.map((c) => c.seq)).toStrictEqual([7, 3])
+      })
+
+      it('names the stream each position belongs to', async () => {
+        const stream = runStream('conv_1', 'run_1')
+        await driver.saveCheckpoint(AUDIT, stream, 7)
+
+        const found = await driver.listCheckpoints(stream)
+        expect(found[0]?.stream).toStrictEqual(stream)
+      })
+
+      it('leaves out a reader that has not touched this stream', async () => {
+        // Absent, not present at 0. The gate compares against the readers it
+        // expects and counts an absent one as behind.
+        await driver.saveCheckpoint(AUDIT, runStream('conv_1', 'run_1'), 7)
+
+        const found = await driver.listCheckpoints(runStream('conv_1', 'run_2'))
+        expect(found).toStrictEqual([])
+      })
+
+      it('is unfenced, so a reader outlives the writer that opened the stream', async () => {
+        // A reader does not own the stream, so a new epoch does not invalidate
+        // its position.
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        await writer.appendDurable(encode('a'))
+        await driver.saveCheckpoint(AUDIT, stream, 1)
+
+        await driver.open(stream)
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(1)
+        await driver.saveCheckpoint(AUDIT, stream, 2)
+        expect(await driver.loadCheckpoint(AUDIT, stream)).toBe(2)
+      })
+    })
+
     describe('streams are independent', () => {
       it('keeps a separate sequence space per stream', async () => {
         const first = await openWriter(driver, runStream('conv_1', 'run_1'))

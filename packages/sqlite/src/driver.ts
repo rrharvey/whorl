@@ -21,11 +21,18 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { conversationId, runId, tenantId, type ConversationId } from '@rharvey/whorl-events'
+import {
+  conversationId,
+  runId,
+  tenantId,
+  type ConversationId,
+  type TenantId,
+} from '@rharvey/whorl-events'
 import {
   StaleEpochError,
   streamKey,
   type AppendHandle,
+  type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
   type OpenOptions,
@@ -49,7 +56,7 @@ export interface SqliteDriverOptions {
  * error. Nothing is published yet, so there is no migration path: delete the
  * development database and let it rebuild.
  */
-const SCHEMA_VERSION = 1
+const SCHEMA_VERSION = 2
 
 /**
  * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go
@@ -88,6 +95,19 @@ CREATE TABLE IF NOT EXISTS records (
   bytes      BLOB    NOT NULL,
   PRIMARY KEY (stream_key, seq)
 ) STRICT;
+
+-- No foreign key to streams. A checkpoint outlives the stream it names, and
+-- deletion has to see a stale row rather than have it vanish underneath.
+CREATE TABLE IF NOT EXISTS checkpoints (
+  reader     TEXT    NOT NULL,
+  stream_key TEXT    NOT NULL,
+  seq        INTEGER NOT NULL,
+  updated    INTEGER NOT NULL,
+  PRIMARY KEY (reader, stream_key)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS checkpoints_by_stream
+  ON checkpoints (stream_key);
 `
 
 export class SqliteDriver implements StorageDriver {
@@ -225,6 +245,59 @@ export class SqliteDriver implements StorageDriver {
       .all(query.tenantId, query.principal ?? null, limit)
 
     return rows.map((row) => conversationId(asText(row['conversation'])))
+  }
+
+  async listTenants(): Promise<readonly TenantId[]> {
+    this.#assertOpen()
+    // From `streams` again, so a tenant appears the moment it opens anything.
+    // Waiting for a record would hide a tenant whose first run died early.
+    const rows = this.database.prepare('SELECT DISTINCT tenant FROM streams ORDER BY tenant').all()
+    return rows.map((row) => tenantId(asText(row['tenant'])))
+  }
+
+  async loadCheckpoint(reader: string, stream: StreamId): Promise<number> {
+    this.#assertOpen()
+    const row = this.database
+      .prepare('SELECT seq FROM checkpoints WHERE reader = ? AND stream_key = ?')
+      .get(reader, streamKey(stream))
+    return row === undefined ? 0 : asInteger(row['seq'])
+  }
+
+  async saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void> {
+    this.#assertOpen()
+    if (reader.length === 0) {
+      throw new TypeError('reader must be a non-empty string')
+    }
+    if (!Number.isInteger(seq) || seq < 0) {
+      throw new RangeError(`seq must be a non-negative integer, got ${seq}`)
+    }
+
+    // Plain assignment, not MAX. A rewind is how a projection gets rebuilt, and
+    // the driver has no way to tell one from a mistake.
+    this.#transaction(() => {
+      this.database
+        .prepare(
+          `INSERT INTO checkpoints (reader, stream_key, seq, updated)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT (reader, stream_key) DO UPDATE SET
+             seq = excluded.seq,
+             updated = excluded.updated`,
+        )
+        .run(reader, streamKey(stream), seq, this.#tick())
+    })
+  }
+
+  async listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]> {
+    this.#assertOpen()
+    const rows = this.database
+      .prepare('SELECT reader, seq FROM checkpoints WHERE stream_key = ? ORDER BY reader')
+      .all(streamKey(stream))
+
+    return rows.map((row) => ({
+      reader: asText(row['reader']),
+      stream,
+      seq: asInteger(row['seq']),
+    }))
   }
 
   async close(): Promise<void> {

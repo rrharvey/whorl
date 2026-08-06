@@ -45,6 +45,9 @@ const writer = await openWriter(driver, ${JSON.stringify(STREAM)})
 
 for (let n = 1; n <= 20; n += 1) {
   await writer.appendDurable(new TextEncoder().encode('event-' + n))
+  // A reader folding along behind the writer, saving its place only after the
+  // record it just folded is durable. That order is what the crash checks.
+  await driver.saveCheckpoint('audit', ${JSON.stringify(STREAM)}, n)
   if (n === Number(killAfter)) {
     // No close, no flush, no exit handler. The hardest stop available.
     process.kill(process.pid, 'SIGKILL')
@@ -97,6 +100,13 @@ describe('a process killed mid-write', () => {
       // nothing missing in the middle.
       expect(seqs).toStrictEqual(Array.from({ length: seqs.length }, (_, i) => i + 1))
       expect(seqs.length).toBeGreaterThanOrEqual(7)
+
+      // A checkpoint that survives a crash claiming more than the log holds is
+      // the dangerous failure. Deletion destroys records once every reader has
+      // passed them, so an optimistic checkpoint destroys data nobody read.
+      const checkpoint = await driver.loadCheckpoint('audit', STREAM)
+      expect(checkpoint).toBeGreaterThanOrEqual(7)
+      expect(checkpoint).toBeLessThanOrEqual(seqs.length)
 
       // And a resumed writer picks up exactly where the durable tail ends.
       const resumed = await openWriter(driver, STREAM)

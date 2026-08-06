@@ -1,8 +1,15 @@
-import { conversationId, runId, tenantId, type ConversationId } from '@rharvey/whorl-events'
+import {
+  conversationId,
+  runId,
+  tenantId,
+  type ConversationId,
+  type TenantId,
+} from '@rharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import {
   StaleEpochError,
   type AppendHandle,
+  type Checkpoint,
   type LogRecord,
   type ConversationQuery,
   type OpenOptions,
@@ -29,6 +36,8 @@ class MemoryDriver implements StorageDriver {
     string,
     { id: StreamId; epoch: number; principal: string | undefined; records: LogRecord[] }
   >()
+  /** Reader positions, by stream key and then reader name. */
+  readonly #checkpoints = new Map<string, Map<string, number>>()
   /** Every batch handed to `append`, in the order it arrived. */
   readonly batches: LogRecord[][] = []
   /** Set to fail the next append, standing in for a disk that gave out. */
@@ -89,6 +98,29 @@ class MemoryDriver implements StorageDriver {
       matching.add(state.id.conversationId)
     }
     return Promise.resolve([...matching].slice(0, query.limit ?? 100))
+  }
+
+  listTenants(): Promise<readonly TenantId[]> {
+    const tenants = new Set([...this.#streams.values()].map((state) => state.id.tenantId))
+    return Promise.resolve([...tenants].toSorted())
+  }
+
+  loadCheckpoint(reader: string, stream: StreamId): Promise<number> {
+    return Promise.resolve(this.#checkpoints.get(streamKey(stream))?.get(reader) ?? 0)
+  }
+
+  saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void> {
+    const key = streamKey(stream)
+    const byReader = this.#checkpoints.get(key) ?? new Map<string, number>()
+    byReader.set(reader, seq)
+    this.#checkpoints.set(key, byReader)
+    return Promise.resolve()
+  }
+
+  listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]> {
+    const byReader = this.#checkpoints.get(streamKey(stream)) ?? new Map<string, number>()
+    const found = [...byReader].map(([reader, seq]) => ({ reader, stream, seq }))
+    return Promise.resolve(found.toSorted((a, b) => a.reader.localeCompare(b.reader)))
   }
 
   close(): Promise<void> {

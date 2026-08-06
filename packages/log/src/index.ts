@@ -15,6 +15,7 @@ export { sameStream, streamKey } from './stream.js'
 
 export type {
   AppendHandle,
+  Checkpoint,
   ConversationQuery,
   LogRecord,
   OpenOptions,

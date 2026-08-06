@@ -77,6 +77,21 @@ export interface OpenOptions {
   readonly principal?: PrincipalId
 }
 
+/**
+ * How far one reader has folded one stream.
+ *
+ * A reader is named by a plain string, such as `audit` or `metrics`. The name
+ * has to be stable across restarts, because that is the only way a restarted
+ * process finds its own place. Never derive it from a process id or a start
+ * time.
+ */
+export interface Checkpoint {
+  readonly reader: string
+  readonly stream: StreamId
+  /** The highest `seq` this reader has folded. 0 means it has folded nothing. */
+  readonly seq: number
+}
+
 /** Which conversations to list, and how many. */
 export interface ConversationQuery {
   readonly tenantId: TenantId
@@ -151,6 +166,66 @@ export interface StorageDriver {
    * the log, and this stays the fast path.
    */
   listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
+
+  /**
+   * Every tenant the driver holds a stream for, ordered by id.
+   *
+   * The entry point for a cold start. Every other query here takes a tenant as
+   * an argument, so a process that did not create the data has no way in
+   * without this. A projection rebuilding from scratch starts here, then walks
+   * conversations, then streams.
+   *
+   * No limit, unlike {@link listConversations}. Skipping a tenant during a
+   * rebuild does not give a smaller answer, it gives a wrong one.
+   */
+  listTenants(): Promise<readonly TenantId[]>
+
+  /**
+   * Where `reader` left off on `stream`, or 0 when it has never saved a
+   * checkpoint.
+   *
+   * Zero is the same "nothing yet" sentinel `tailSeq` uses, so a new reader and
+   * an empty stream both start reading at 1.
+   */
+  loadCheckpoint(reader: string, stream: StreamId): Promise<number>
+
+  /**
+   * Records that `reader` has folded `stream` through `seq`. Returns only once
+   * that is durable.
+   *
+   * Projections restart, and re-folding every stream from the start each time
+   * is the difference between a second and an hour. This is where a reader
+   * saves its place.
+   *
+   * Save it only after the fold's own effects are durable. A checkpoint that
+   * runs ahead of the work is the one dangerous mistake here. Deletion destroys
+   * records once every reader has passed them, so an optimistic checkpoint
+   * destroys data nobody ever read.
+   *
+   * Moving a checkpoint backwards is allowed, because rebuilding a projection
+   * means folding it again from the start. Backwards is the safe direction,
+   * since it only delays a deletion.
+   *
+   * Unfenced, like {@link read}. A reader does not own the stream. Two
+   * processes sharing one reader name will overwrite each other's position,
+   * which is why the name has to identify one reader.
+   */
+  saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
+
+  /**
+   * Every reader's position on one stream, ordered by reader name.
+   *
+   * This is what gates destruction. Two-phase deletion marks a record, then
+   * destroys it once every projection has folded past it. The gate asks this
+   * and takes the lowest position it gets back.
+   *
+   * A reader that has never checkpointed this stream is absent from the list,
+   * not present at 0. So the gate compares against the readers it expects and
+   * counts an absent one as behind. Which readers ought to exist is the
+   * framework's business. The driver reports positions and never who should
+   * have one.
+   */
+  listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
 
   /** Releases whatever the driver holds. Open handles are closed first. */
   close(): Promise<void>
