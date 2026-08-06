@@ -1,5 +1,5 @@
 #!/bin/bash
-# Claude Code status line: cwd, git branch, context usage bar (5% steps), 5h rate-limit window
+# Claude Code status line: model (+ effort), context usage bar (5% steps), 5h rate-limit window, git branch, cwd
 
 input=$(cat)
 
@@ -19,8 +19,10 @@ else
     dir_display="?"
 fi
 
-# --- model ---
+# --- model (with reasoning effort, when present) ---
 model_display=$(echo "$input" | jq -r '.model.display_name // empty')
+effort=$(echo "$input" | jq -r '.effort.level // empty')
+[ -n "$effort" ] && model_display="${model_display} (${effort})"
 
 # --- git branch (skip optional locks so we never block/contend with other git ops) ---
 branch=""
@@ -63,10 +65,21 @@ else
     five_display=""
 fi
 
-# --- assemble ---
-printf "%s%s%s" "${CYAN}" "${dir_display}" "${RESET}"
-[ -n "$branch" ] && printf " %s(%s)%s" "${YELLOW}" "${branch}" "${RESET}"
-[ -n "$model_display" ] && printf " %s%s%s" "${WHITE}" "${model_display}" "${RESET}"
-[ -n "$ctx_display" ] && printf " %s%s%s" "${GREEN}" "${ctx_display}" "${RESET}"
-[ -n "$five_display" ] && printf " %s%s%s" "${MAGENTA}" "${five_display}" "${RESET}"
+# --- assemble: model:ctx:5h:branch:cwd ---
+first=1
+emit() {
+    local color="$1" text="$2"
+    [ -z "$text" ] && return
+    if [ "$first" -eq 1 ]; then
+        printf "%s%s%s" "${color}" "${text}" "${RESET}"
+        first=0
+    else
+        printf " %s%s%s" "${color}" "${text}" "${RESET}"
+    fi
+}
+emit "${WHITE}" "${model_display}"
+emit "${GREEN}" "${ctx_display}"
+emit "${MAGENTA}" "${five_display}"
+[ -n "$branch" ] && emit "${YELLOW}" "(${branch})"
+emit "${CYAN}" "${dir_display}"
 printf "\n"
