@@ -12,17 +12,28 @@ Plain language on purpose. The design docs argue; this one just sequences.
 
 ## Where we are
 
-**Updated 2026-08-02.** The day-one list is closed as far as it can be. No stage has started.
+**Updated 2026-08-06.** The day-one list is closed as far as it can be. Stage 1 is built.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
 holds the tool declaration and the canonicalization rules that go with it. The consumer
-contract is published in `packages/events/README.md`. `pnpm check` passes against both
-packages.
+contract is published in `packages/events/README.md`.
 
-Three rows stay open, and each waits on a stage rather than on a decision. Content tags have
-their vocabulary but no emit path to apply them. `expectedHeadNodeId` needs an inbound
-command surface that has no design document yet. Per-run streams are stage 1 itself.
+Stage 1 added three more. `packages/log` holds the storage driver interface and the writer
+above it: one ordered buffer, per-scope `seq`, and `flushThrough`. `packages/sqlite` is the
+reference driver on `node:sqlite`, with every stream in one database. `packages/conformance`
+is the kit that qualifies a driver, and the reference driver passes it. `pnpm check` passes
+across all five packages.
+
+Two day-one rows stay open, and each waits on a stage rather than on a decision. Content
+tags have their vocabulary but no emit path to apply them. `expectedHeadNodeId` needs an
+inbound command surface that has no design document yet.
+
+Stage 1 also found a gap and then closed it. Nothing could list a conversation's runs,
+because `run.*` events are run-scoped and the conversation stream never records that a run
+started. The driver now answers that with `listStreams`, and answers "which conversations are
+this person's" with `listConversations`. Both are argued in design doc §4, including the one
+place the driver holds a fact with meaning rather than opaque bytes.
 
 One design decision was added while building that this plan did not originally call for:
 the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
@@ -53,6 +64,19 @@ other place they exist:
 - **The tool declaration reserves `suspensionTimeoutMs`.** Nothing reads it. Question 12 has
   not settled whether the timeout is global, per-tool, or host-configured, and the field is
   there so that answer never has to be retrofitted onto declarations hosts already wrote.
+- **Stream keys length-prefix every segment.** The identifier constructors permit `/`, so
+  joining tenant, conversation, and run with a separator alone would let a crafted id name
+  someone else's stream.
+- **A writer that fails a flush refuses everything after it.** The buffer's standing relative
+  to disk is unknown once an append fails, so writing the next record would land it on top of
+  a hole. Both later flushes and later appends throw the original error.
+- **Every reference-driver method is `async`**, though `node:sqlite` is synchronous. A method
+  typed as returning a promise that throws synchronously skips every caller's `catch`.
+- **The reference driver stamps `PRAGMA user_version`** and refuses a database written by a
+  different schema. Nothing is published, so there is no migration path — the error says to
+  delete the development database and let it rebuild.
+- **`listConversations` defaults to 100.** An unbounded listing of a whole tenant is a
+  footgun, and no caller has a reason to want one.
 
 ---
 
@@ -92,7 +116,7 @@ contract text. It is just unfixable if skipped.
 | `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **not started** — no commands exist yet; lands with stage 2                                         |
 | Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **done** — `packages/tools/src/declaration.ts`, with `canonicalize.ts` and `parse.ts`               |
 | Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **done** — published in `packages/events/README.md`; taxonomy §7 keeps the argument and links to it |
-| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **partial** — `parentRunId` is in the envelope; the streams are stage 1                             |
+| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **done** — `parentRunId` is in the envelope; the streams are `StreamId` in `packages/log`           |
 
 Everything else can move.
 
@@ -102,26 +126,30 @@ Everything else can move.
 
 ### Stage 1 — The log, alone
 
-**State: not started. This is next.** The reference driver is settled: `node:sqlite`, which
-Node 24 ships built in. So the driver gets real transactions and an atomic compare-and-set
-for the fencing epoch, and the package keeps its zero dependencies. Still open before any
-code: the storage driver interface, and how the fencing epoch is represented.
+**State: built.** The reference driver is `node:sqlite`, which Node 24 ships built in. So
+the driver gets real transactions and an atomic compare-and-set for the fencing epoch, and
+the packages keep their zero runtime dependencies. The interface is four primitives, `open`,
+`read`, `listStreams`, and `listConversations`, argued in design doc §4. `append` hangs off
+the handle `open` returns, and does not return until the batch is durable. The epoch is a
+monotonic integer the driver enforces. Every stream lives in one database.
 
 Single writer. Per-scope `seq`. One ordered buffer. The single primitive: "flush through
-seq N and wait." Epoch fencing, per the driver contract in taxonomy §6. The storage driver
-interface. The `node:sqlite` reference driver. The conformance kit, including crash
-injection and the zombie-writer scenario.
+seq N and wait." Epoch fencing, per the driver contract in taxonomy §6. All of it sits in
+`packages/log`, with the driver behind an interface and the reference driver in
+`packages/sqlite`.
 
-Build this with a **fake event producer** — no agent loop, no model, no tools. Just a test
-harness that shoves events at it and kills the process at bad moments.
+It was built with a **fake event producer** — no agent loop, no model, no tools. The
+conformance kit shoves records at a driver and kills the process at bad moments.
+`crash.test.ts` spawns a child, SIGKILLs it mid-run, and checks that what survived is a
+gapless prefix and that a resumed writer continues from the durable tail.
 
-This is first because it is the riskiest component and the only one where a subtle bug
+This went first because it is the riskiest component and the only one where a subtle bug
 breaks everything downstream _silently_. Resume, write-ahead intent, and idempotency
 reconciliation all read this. If the gapless-prefix property is only mostly true, nothing
 above it works and nothing above it will tell you.
 
 **Done when:** the conformance kit passes against the reference driver, including two live
-handles fighting over one stream.
+handles fighting over one stream. It does.
 
 ### Stage 2 — Tree and conversation scope
 
@@ -249,12 +277,14 @@ the reference driver.
 
 ## Open calls
 
-| #   | Question                                                                                   | Notes                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
-| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
-| C   | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
-| D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
+| #                                                                                  | Question                                                                                   | Notes                                                                                                         |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| A                                                                                  | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
+| B                                                                                  | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
+| C                                                                                  | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
+| D                                                                                  | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
+| These are scheduling questions. The discoverability gap stage 1 found is closed:   |
+| `listStreams` finds a conversation's runs and `listConversations` finds a person's |
+| conversations, both argued in design doc §4.                                       |
 
-These are scheduling questions, not design questions. Nothing here reopens a `[decided]`
-item in the companion documents.
+Nothing here reopens a `[decided]` item in the companion documents.

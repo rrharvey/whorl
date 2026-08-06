@@ -324,16 +324,31 @@ splits as follows:
 placement, flush discipline, epoch management (§4a). Hosts never reimplement any of it; a
 subtle bug here silently breaks resume.
 
-**The host supplies only a storage driver** behind a deliberately tiny interface — open a
-stream for append and receive a fenced epoch, append ordered bytes under that epoch, make
-durable through a point and do not return until it is, read the tail. The smaller the
-surface, the less there is to get wrong. The interface is per-stream: one stream per run
-plus one per conversation (taxonomy §1a, §6), so a barrier in one stream never waits on
-another. The epoch is the one addition this revision makes to the interface, and §4a is why
-"append ordered bytes" alone was one primitive too small.
+**The host supplies only a storage driver** behind a deliberately tiny interface. Four
+primitives: open a stream for append, read a stream forward from a given `seq`, list the
+streams under a conversation, and list a tenant's conversations. Opening returns a fenced
+epoch and the current tail together.
+The smaller the surface, the less there is to get wrong. The interface is per-stream: one
+stream per run plus one per conversation (taxonomy §1a, §6), so a barrier in one stream never
+waits on another. The epoch is the one addition this revision makes to the interface.
 
-**A reference driver ships with the framework** (local file or SQLite), known-correct, so
-most hosts never write one.
+**Append is durable, so nothing flushes separately.** `[decided]` An earlier sketch of this
+paragraph listed four primitives, splitting "make durable through a point" from the append.
+Two calls means two buffers. A driver that accepts records without making them durable is
+holding unflushed records itself. The gapless-prefix property would then depend on the
+framework's buffer and the driver's buffer both being right. The framework owns buffering
+because buffering is easy to get wrong, so the driver gets none of it.
+
+The SQLite reference driver gains from this directly. "Accepted but not durable" is an open
+transaction. Under two calls that transaction stays open for a whole step and blocks every
+other writer on the file. Under one call it is `BEGIN`, insert the batch, `COMMIT`, open for
+microseconds. The eager-write argument for splitting them does not survive the numbers
+either. One call costs N inserts plus one fsync, and N inserts is microseconds against a
+millisecond fsync.
+
+**A reference driver ships with the framework** (`node:sqlite`, built into Node 24),
+known-correct, so most hosts never write one. It keeps the framework's zero-dependency
+posture, and it gets real transactions and an atomic compare-and-set for the fencing epoch.
 
 **A conformance test kit qualifies third-party drivers**, including crash-injection tests
 that kill the process mid-write and verify the gapless-prefix property on recovery, and —
@@ -345,6 +360,150 @@ every test and fails in a real power loss. The same caveat now extends to epoch
 enforcement: a driver that accepts stale epochs passes any test that doesn't catch it in
 the act. The framework's guarantee is conditional on a truthful driver, the same caveat
 every database ships with.
+
+### The driver interface, in full `[decided]`
+
+```ts
+export type StreamId =
+  | { scope: 'conversation'; tenantId: TenantId; conversationId: ConversationId }
+  | { scope: 'run'; tenantId: TenantId; conversationId: ConversationId; runId: RunId }
+
+export interface LogRecord {
+  seq: number
+  bytes: Uint8Array
+}
+
+export interface AppendHandle {
+  epoch: number
+  append(records: readonly LogRecord[]): Promise<void> // returns when durable
+  close(): Promise<void>
+}
+
+export interface StorageDriver {
+  open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
+  read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
+}
+```
+
+**The stream key carries `tenantId`.** A driver can then route a tenant to its own database
+or disk without decoding records first. The envelope already makes `tenantId` required on
+every event, so tenancy was day-one. Adding it to the key later would break every driver
+written before then.
+
+**A record is a `seq` and opaque bytes.** The framework encodes, so exactly one encoder
+exists in the system. A SQL driver could index `type` or `ts` if it received structured
+fields, but nothing in this design queries the log that way. Projections read forward from a
+checkpoint and fold, which is the core premise.
+
+**The handle carries the epoch**, so `append` takes no epoch argument. No call site can pass
+the wrong one.
+
+**The epoch is a monotonic integer**, and the driver enforces staleness rather than the
+framework. The check is atomic with the append. In SQLite the epoch comparison and the
+inserts sit in one transaction, and a mismatch rolls the whole thing back. Rejection throws
+a distinguishable error carrying the current epoch, so the zombie halts and diagnostics can
+say what happened. An opaque token would accommodate a driver backed by etcd or S3, which
+could return a native lease ID. It was rejected because only that driver would then know
+what stale means, and the conformance kit could never test the ordering that makes fencing
+work.
+
+The kit asserts `epoch === current`, not `epoch >= current`. Restore-from-backup then fails
+loudly instead of silently accepting a writer from before the restore.
+
+**The epoch never enters an event.** It is stream metadata, recorded durably alongside the
+records. The envelope is frozen and events are permanent, so a storage-layer concern must
+not land in one.
+
+**Reads are unfenced**, taking no epoch and no handle. A projection reading the log does not
+own the stream, and fencing exists to stop two writers. Reads are batched under a limit, and
+the caller loops until a short batch comes back.
+
+**`open()` returns the tail with the epoch.** Resume needs both, and it needs them
+consistent with each other. Bumping the epoch and reading the tail in one transaction
+removes a race that would otherwise sit between them.
+
+**The driver lists a conversation's streams.** `[decided]` `listStreams` returns the
+conversation's own stream plus one per run that has ever opened. It is the only way to find
+a conversation's runs, and it belongs here rather than above.
+
+The reason is a circle. Everything else in this design is learned by folding the log, but
+"which streams exist" cannot be. A projection would have to read the streams to discover
+them. Something outside the fold has to break the circle, and the driver is the only thing
+that already knows.
+
+Taxonomy §5 settles the other half. Children are discovered by index on `parentRunId`, read
+from each run's own `run.started`. So the split is clean. The driver answers "what streams do
+you hold". The log answers "what happened, and how do these runs relate". The driver never
+becomes a second source of truth about a run, because it never decodes a record.
+
+Adding a required method later would break every driver written by then, which is why this
+is settled now while one driver exists.
+
+Two consequences worth stating. `listStreams` reports a stream that was opened and never
+written, which is the run that crashed before its first append — no event announces those, so
+nothing else could find them. And a conversation-scoped `run.started` was considered and
+rejected: taxonomy §1a makes `run.*` run-scoped only, and a parallel event type for the same
+fact is the vocabulary duplication §5 already refuses.
+
+**The driver also finds a person's conversations.** `[decided]` `listConversations` takes a
+tenant and an optional principal, and returns conversations most recently active first.
+Opening a stream may name the principal doing it, which the driver records on the stream.
+
+This one is a departure, and it is worth naming as such. Everywhere else the driver stores
+bytes and knows nothing about them. Here it holds a fact with meaning — who opened this. The
+alternative was a projection folding the log, which is where a fact about people belongs, and
+it was rejected because conversation history is a primary read path. Making it wait on a fold
+over every conversation, on every cold start, is a real cost against a routine screen.
+
+Three things bound the departure:
+
+A conversation matches a principal when **any** of its streams was opened by them, not only
+the first. A conversation handed from one person to another is findable by both. Without
+this rule, one column per stream would have quietly meant one owner per conversation.
+
+The principal is kept from the first open of a stream and never overwritten, so resuming a
+conversation does not rewrite who started it.
+
+The log stays the truth. Every event already carries `principal` (§2), so who did what is
+answerable by folding, and this index can be rebuilt or replaced without touching a stored
+event. Its limit, stated so nobody is surprised: a participant who never opened a stream is
+invisible here. Someone who only read a conversation, or who acted under a stream another
+person opened, will not match. When that matters the answer is a projection over the log, and
+this stays the fast path.
+
+**Ordering comes from a counter, not a clock.** Each stream records a `created` tick and an
+`updated` tick from a monotonic counter in the store. Runs list in the order they started, and
+conversations list by most recent activity across all their streams. A wall clock was rejected
+for the reason `seq` exists: clocks skew and go backwards across a restore, and time orders
+nothing in this design. A display that wants a real date reads it from the log.
+
+### The reference driver uses one database `[decided]`
+
+`data/whorl.db` holds every stream, keyed by `(stream_key, seq)`. WAL mode, with
+`synchronous=FULL` so a commit is a real fsync. The path is a constructor option, so tests
+open `:memory:`.
+
+The alternative was one database file per conversation. Cross-conversation reads decided it.
+Stage 6 metrics and stage 7 mode-0 scorers both read across conversations, and under
+file-per-conversation each needs an `ATTACH` fan-out or a separate aggregate store. One
+database makes them plain SQL.
+
+**This does not reverse the per-run streams of taxonomy §6.** That section carries a
+paragraph asking nobody to simplify them away, so the distinction matters. Sequence spaces,
+epochs, and barrier placement all stay per-run. Only the physical fsync is now shared.
+
+SQLite allows one writer at a time per file, so sharing that fsync is a real cost. It is a
+small one. Ten concurrent sub-agents committing at once means roughly ten milliseconds,
+inside steps that already waited seconds for a model. `node:sqlite` is also synchronous,
+exposing `DatabaseSync` and no async equivalent. A single JS thread therefore blocks on an
+fsync whichever file it targets, so splitting files never bought the independence it
+appeared to.
+
+Two costs are accepted rather than solved. One corrupt file loses every conversation. And
+deleting a conversation becomes a `DELETE` sweep under stage 6's checkpoint gates rather
+than an `unlink`. Both are scoped to a reference driver aimed at single-user development and
+test. A host that needs a different blast radius writes a different driver, which is what
+the interface above is for.
 
 ### 4a. Durability, amended: the step, the barriers, the fence `[decided]`
 
