@@ -518,9 +518,36 @@ present at 0. So the gate compares against the readers it expects and counts an 
 as behind. Which readers ought to exist is the framework's business. The driver reports
 positions and never who should have one.
 
-The one dangerous mistake is a checkpoint that runs ahead of the work it claims. Save it
-only after the fold's own effects are durable. Otherwise deletion destroys data nobody ever
-read.
+**A checkpoint holds a position and nothing else.** `[decided]` The row is a reader name, a
+stream, and a `seq`. There is no payload column. Each reader owns its own output and its own
+durability. The checkpoint only says how far that reader has got.
+
+That gives the ordering rule. **Make the fold's own output durable, then move the
+checkpoint.** Never the other way round. A checkpoint that runs ahead of the work it claims
+is the one dangerous mistake here. Deletion destroys a record once every reader has passed
+it, so an optimistic checkpoint destroys data nobody ever read.
+
+Nothing enforces the order. The driver cannot, because it has no idea what a reader writes
+or where. It stores the number it is handed, which is why the rule is written down here.
+
+**The two writes are not atomic, so a reader has to be idempotent.** A crash can land
+between them. The output is durable, the checkpoint still names an earlier `seq`, and the
+restart folds those events a second time.
+
+That is the trade, made on purpose. Duplicates are a reader's problem, and a reader can be
+built for them. A hole in an audit trail is nobody's problem to fix, because nothing knows
+it is there. So every projection has to survive folding the same event twice. Adding a cost
+to a running total does not. An upsert keyed by event id does.
+
+**The reference driver can close that gap, and leaning on it costs portability.** Every
+stream lives in one SQLite database, so a reader whose own output lives there too can write
+its rows and its checkpoint in one transaction. Then there is no gap to survive.
+
+It cannot call `saveCheckpoint` to do that. That method opens its own transaction, and
+SQLite refuses one inside another, so the reader writes the `checkpoints` row itself through
+the exposed connection. This is a property of one driver rather than of the interface. A
+driver backed by S3 could never offer it, so a projection that depends on the atomicity
+depends on SQLite.
 
 Moving a checkpoint backwards is allowed, because rebuilding a projection means folding it
 again from the start. Backwards is the safe direction, since it only delays a deletion. The

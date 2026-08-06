@@ -197,10 +197,17 @@ export interface StorageDriver {
    * is the difference between a second and an hour. This is where a reader
    * saves its place.
    *
-   * Save it only after the fold's own effects are durable. A checkpoint that
-   * runs ahead of the work is the one dangerous mistake here. Deletion destroys
-   * records once every reader has passed them, so an optimistic checkpoint
-   * destroys data nobody ever read.
+   * A checkpoint holds a position and nothing else. Each reader owns its own
+   * output and its own durability, so the ordering rule is the reader's to
+   * keep: make the fold's own output durable, then move the checkpoint. Never
+   * the other way round. A checkpoint that runs ahead of the work it claims is
+   * the one dangerous mistake here. Deletion destroys records once every reader
+   * has passed them, so an optimistic checkpoint destroys data nobody read.
+   *
+   * The two writes are not atomic, so a crash can land between them and the
+   * restart folds those events again. Duplicates are the reader's problem, and
+   * a reader can be built for them. A hole in an audit trail is nobody's
+   * problem to fix, because nothing knows it is there.
    *
    * Moving a checkpoint backwards is allowed, because rebuilding a projection
    * means folding it again from the start. Backwards is the safe direction,
