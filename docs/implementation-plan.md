@@ -35,6 +35,18 @@ started. The driver now answers that with `listStreams`, and answers "which conv
 this person's" with `listConversations`. Both are argued in design doc §4, including the one
 place the driver holds a fact with meaning rather than opaque bytes.
 
+An audit of the same kind then found two more, and both are closed. A reader had nowhere to
+record how far it had folded. Stage 6 needs that twice over. A restarted projection has to
+resume, and two-phase deletion destroys a record only once every projection has passed it.
+
+The driver now holds a reader's place with `loadCheckpoint`, `saveCheckpoint`, and
+`listCheckpoints`. The second gap was the entry point. Every query took a tenant as an
+argument, so a process that did not create the data could not find its way in. `listTenants`
+answers that. Both are argued in design doc §4.
+
+All four of these are required driver methods. Adding one after other people have written
+drivers breaks them, which is why they are settled now while one driver exists.
+
 One design decision was added while building that this plan did not originally call for:
 the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
 has been amended to include it.
@@ -77,6 +89,14 @@ other place they exist:
   delete the development database and let it rebuild.
 - **`listConversations` defaults to 100.** An unbounded listing of a whole tenant is a
   footgun, and no caller has a reason to want one.
+- **A reader is named by a plain string**, such as `audit`. It is not a branded identifier,
+  because a checkpoint call has only one string argument and nothing to swap it with. The
+  name has to be stable across restarts, so never derive it from a process id.
+- **A checkpoint may move backwards.** Rebuilding a projection means folding it again from
+  the start, and the driver cannot tell a rebuild from a mistake. Backwards is also the safe
+  direction, since it only delays a deletion.
+- **Checkpoints have no foreign key to the stream table.** A checkpoint outlives the stream
+  it names, and deletion has to see a stale row rather than have it vanish underneath.
 
 ---
 
@@ -128,10 +148,12 @@ Everything else can move.
 
 **State: built.** The reference driver is `node:sqlite`, which Node 24 ships built in. So
 the driver gets real transactions and an atomic compare-and-set for the fencing epoch, and
-the packages keep their zero runtime dependencies. The interface is four primitives, `open`,
-`read`, `listStreams`, and `listConversations`, argued in design doc §4. `append` hangs off
-the handle `open` returns, and does not return until the batch is durable. The epoch is a
-monotonic integer the driver enforces. Every stream lives in one database.
+the packages keep their zero runtime dependencies. Two methods move data, `open` and `read`.
+Three find things, `listStreams`, `listConversations`, and `listTenants`. Three hold a
+reader's place, `loadCheckpoint`, `saveCheckpoint`, and `listCheckpoints`. All of it is
+argued in design doc §4. `append` hangs off the handle `open` returns, and does not return
+until the batch is durable. The epoch is a monotonic integer the driver enforces. Every
+stream lives in one database.
 
 Single writer. Per-scope `seq`. One ordered buffer. The single primitive: "flush through
 seq N and wait." Epoch fencing, per the driver contract in taxonomy §6. All of it sits in
@@ -222,7 +244,10 @@ price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with
 window.
 
 These can be built in any order and largely in parallel, because by now they are all just
-readers.
+readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
+`saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
+`listCheckpoints` returns. What stage 6 still has to decide is which readers a gate waits
+for. The driver reports positions and never who should have one.
 
 ### Stage 7 — Eval
 
@@ -277,14 +302,15 @@ the reference driver.
 
 ## Open calls
 
-| #                                                                                  | Question                                                                                   | Notes                                                                                                         |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| A                                                                                  | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
-| B                                                                                  | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
-| C                                                                                  | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
-| D                                                                                  | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
-| These are scheduling questions. The discoverability gap stage 1 found is closed:   |
-| `listStreams` finds a conversation's runs and `listConversations` finds a person's |
-| conversations, both argued in design doc §4.                                       |
+| #                                                                                 | Question                                                                                   | Notes                                                                                                         |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| A                                                                                 | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
+| B                                                                                 | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
+| C                                                                                 | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
+| D                                                                                 | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
+| These are scheduling questions. The three discoverability gaps stage 1 found are  |
+| closed: `listStreams` finds a conversation's runs, `listConversations` finds a    |
+| person's conversations, `listTenants` gives a cold start its entry point, and the |
+| checkpoint methods hold a reader's place. All are argued in design doc §4.        |
 
 Nothing here reopens a `[decided]` item in the companion documents.

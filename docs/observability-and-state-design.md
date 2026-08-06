@@ -324,10 +324,14 @@ splits as follows:
 placement, flush discipline, epoch management (§4a). Hosts never reimplement any of it; a
 subtle bug here silently breaks resume.
 
-**The host supplies only a storage driver** behind a deliberately tiny interface. Four
-primitives: open a stream for append, read a stream forward from a given `seq`, list the
-streams under a conversation, and list a tenant's conversations. Opening returns a fenced
-epoch and the current tail together.
+**The host supplies only a storage driver** behind a deliberately tiny interface. Two
+primitives move data: open a stream for append, and read a stream forward from a given
+`seq`. Opening returns a fenced epoch and the current tail together.
+
+The rest answer questions a fold cannot. Three of them find things: the streams under a
+conversation, a tenant's conversations, and the tenants themselves. Three more hold a
+reader's place in a stream, so a projection can resume and a deletion can wait for it.
+
 The smaller the surface, the less there is to get wrong. The interface is per-stream: one
 stream per run plus one per conversation (taxonomy §1a, §6), so a barrier in one stream never
 waits on another. The epoch is the one addition this revision makes to the interface.
@@ -379,9 +383,22 @@ export interface AppendHandle {
   close(): Promise<void>
 }
 
+export interface Checkpoint {
+  reader: string
+  stream: StreamId
+  seq: number
+}
+
 export interface StorageDriver {
   open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
   read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
+  listStreams(scope: ConversationScope): Promise<readonly StreamId[]>
+  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
+  listTenants(): Promise<readonly TenantId[]>
+  loadCheckpoint(reader: string, stream: StreamId): Promise<number>
+  saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
+  listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
+  close(): Promise<void>
 }
 ```
 
@@ -476,6 +493,42 @@ this stays the fast path.
 conversations list by most recent activity across all their streams. A wall clock was rejected
 for the reason `seq` exists: clocks skew and go backwards across a restore, and time orders
 nothing in this design. A display that wants a real date reads it from the log.
+
+**The driver lists its tenants.** `[decided]` `listTenants` returns every tenant the driver
+holds a stream for. It is the entry point for a cold start. Every other query here takes a
+tenant as an argument, so a process that did not create the data has no way in without it.
+A projection rebuilding from scratch starts here, then walks conversations, then streams.
+
+It takes no limit, unlike `listConversations`. Skipping a tenant during a rebuild does not
+give a smaller answer. It gives a wrong one.
+
+**The driver stores projection checkpoints.** `[decided]` A checkpoint records that one
+reader has folded one stream through some `seq`. `loadCheckpoint` returns where a reader
+left off, and 0 when it has never saved one. That is the same "nothing yet" sentinel
+`tailSeq` uses, so a new reader and an empty stream both start reading at 1.
+
+Two things need this. A restarted projection has to resume rather than re-fold from the
+beginning, which is the difference between a second and an hour. And two-phase deletion
+destroys a record only once every projection has folded past it, so the gate has to read
+those positions. `listCheckpoints` returns every reader's position on one stream, and the
+gate takes the lowest.
+
+A reader absent from that list has never checkpointed the stream. It is absent rather than
+present at 0. So the gate compares against the readers it expects and counts an absent one
+as behind. Which readers ought to exist is the framework's business. The driver reports
+positions and never who should have one.
+
+The one dangerous mistake is a checkpoint that runs ahead of the work it claims. Save it
+only after the fold's own effects are durable. Otherwise deletion destroys data nobody ever
+read.
+
+Moving a checkpoint backwards is allowed, because rebuilding a projection means folding it
+again from the start. Backwards is the safe direction, since it only delays a deletion. The
+driver has no way to tell a rebuild from a mistake, so it stores what it is given.
+
+Checkpoints are unfenced, like reads. A reader does not own the stream, and a new writer
+epoch does not invalidate a reader's position. Two processes sharing one reader name will
+overwrite each other, so the name has to identify one reader and survive its restarts.
 
 ### The reference driver uses one database `[decided]`
 
