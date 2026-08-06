@@ -550,12 +550,68 @@ driver backed by S3 could never offer it, so a projection that depends on the at
 depends on SQLite.
 
 Moving a checkpoint backwards is allowed, because rebuilding a projection means folding it
-again from the start. Backwards is the safe direction, since it only delays a deletion. The
-driver has no way to tell a rebuild from a mistake, so it stores what it is given.
+again from the start. The driver has no way to tell a rebuild from a mistake, so it stores
+what it is given. Allowed is not advised: rewinding a projection that something is reading
+from breaks monotonic reads and stalls deletion, which is question 19 below.
 
 Checkpoints are unfenced, like reads. A reader does not own the stream, and a new writer
 epoch does not invalidate a reader's position. Two processes sharing one reader name will
 overwrite each other, so the name has to identify one reader and survive its restarts.
+
+### Reading the log is at-least-once, and that has a standard toolbox `[open]`
+
+None of this is novel, and using the settled names for it saves explaining. A checkpoint is
+a **consumer offset**, the same object Kafka, Kinesis, and logical replication all keep. The
+recipe that makes one usable is **at-least-once plus an idempotent consumer**, which
+taxonomy §7 already commits to from the other end: delivery is at-least-once and consumers
+dedupe on `id`. Writing output and offset in one transaction, which the reference driver can
+offer, is a **transactional sink**.
+
+That toolbox comes with four more ideas. One is settled here, three are open, and stage 6
+resolves them by accident if nobody resolves them on purpose.
+
+**Do not reach for the conflict-resolution half of the toolbox.** `[decided]` CRDTs, vector
+clocks, last-write-wins, and read repair all exist for concurrent conflicting writers. Every
+stream here has one fenced writer and a total order, so none of them apply. "Eventually
+consistent" invites that machinery, and the honest description is stronger and simpler: a
+totally ordered log per stream, with asynchronous views derived from it. Ordering _across_
+streams is tension 3, and `causedBy` already settles it.
+
+**Consumer lag, and a gate no livelier than its slowest reader.** `[open]` Taking the lowest
+checkpoint across readers is a **low watermark**, the same construct as a GC frontier. Its
+known failure is that one stalled reader pins it. A projection that crashes for good, or is
+decommissioned without being removed, holds the floor wherever it stopped. Every deletion
+behind that point then waits forever, silently, because the system is doing exactly what it
+was told.
+
+The mitigations are operational rather than structural, and all three are cheap. Publish lag
+as a first-class metric, which is `tailSeq` minus the checkpoint and needs nothing new.
+Provide a way to remove a reader, because a `checkpoints` row is currently immortal. Decide
+what happens when a reader falls further behind than some deadline. Stage 6 owns this, and it
+is the piece most likely to be discovered in an incident.
+
+**Read-your-writes.** `[open]` The **session guarantees** are the right frame for what a
+client needs, and read-your-writes is the one that bites. A user sends a message, the write
+returns, and the next read has to show it. Every part exists already, because the writer
+knows the `seq` it wrote and a reader's position is queryable. What is missing is the join:
+there is no "wait until this projection has folded through `seq` N".
+
+Worth naming that the design already leans on this without saying so. The eager echo a client
+renders before durability (taxonomy §3) is a read-your-writes workaround. Making the
+guarantee explicit would let it be a contract instead.
+
+**Monotonic reads, and how to rebuild a projection.** `[open]` A client that has seen an
+event must never stop seeing it. That is what makes rewinding a checkpoint in place the wrong
+way to rebuild, and it is a stronger objection than the delay to deletion. A projection
+rewound to 0 serves less and less data for the length of the rebuild, so a user watching a
+conversation sees it empty and slowly refill. The watermark drops with it, stalling every
+pending deletion.
+
+The established shape is a **blue/green rebuild**. Build the new version under a second reader
+name, let it catch up, then move reads across in one step. Never rewind something being read
+from. One wrinkle to settle with it: the shadow reader starts at 0 and pins the watermark the
+same way, so the deletion gate needs to know which readers are still catching up and exclude
+them.
 
 ### The reference driver uses one database `[decided]`
 
@@ -1204,6 +1260,16 @@ These need conscious resolution — they will otherwise be resolved by accident.
    "Conversation store down" no longer halts for correctness: the store is a projection,
    its data safe in the log and rebuildable within the retention window.
 
+5. **A checkpoint gate is no livelier than its slowest reader.** `[open]` Tension 1 makes
+   destruction wait for every registered projection, and tension 4 makes a sink outage
+   harmless. Together they hide a stall. A reader that dies for good, or is retired without
+   being removed, pins the deletion watermark where it stopped, and every deletion behind
+   that point waits forever without anyone being told. The same thing happens for a benign
+   reason during a rebuild, since a projection folding from the start sits at 0. Nothing
+   here is structural. It needs consumer lag published as a metric, a way to remove a
+   reader, a rule for a reader that falls too far behind, and a gate that can tell a
+   catching-up reader from a live one. §4 states the shape; stage 6 owes the answers.
+
 ---
 
 ## Open questions, consolidated
@@ -1222,6 +1288,9 @@ These need conscious resolution — they will otherwise be resolved by accident.
 | 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                     |
 | 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience. Now also owes a default budget estimator and a default unpaired-tool-call response (§5)     |
 | 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                            |
+| 17  | Reader liveness and the deletion watermark                                   | Open — a dead or retired reader pins the gate forever, silently. Owes lag as a metric, reader removal, and a too-far-behind rule (§4, tension 5)           |
+| 18  | Read-your-writes for the client                                              | Open — the parts exist (`seq` on write, checkpoint on read); the missing piece is "wait until this projection has folded through N" (§4)                   |
+| 19  | How a projection is rebuilt                                                  | Open — rewinding in place breaks monotonic reads and stalls deletion. Blue/green under a second reader name is the shape; the gate must exclude it (§4)    |
 
 (Questions 11–14 live in the taxonomy: 11 closed previously; 12 and 13 remain open — 13
 now explicitly covers assembly policies and best-effort hooks alongside prompt sources,

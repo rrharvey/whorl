@@ -47,6 +47,12 @@ answers that. Both are argued in design doc §4.
 All four of these are required driver methods. Adding one after other people have written
 drivers breaks them, which is why they are settled now while one driver exists.
 
+Reading the log is at-least-once, which is a well-worn shape. Design doc §4 now names the
+standard toolbox that goes with it, and leaves three things open rather than deciding them
+by accident during stage 6: reader liveness against the deletion watermark, read-your-writes
+for the client, and how a projection gets rebuilt. All three are recorded below and in the
+design doc's open questions.
+
 One design decision was added while building that this plan did not originally call for:
 the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
 has been amended to include it.
@@ -246,8 +252,28 @@ window.
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
-`listCheckpoints` returns. What stage 6 still has to decide is which readers a gate waits
-for. The driver reports positions and never who should have one.
+`listCheckpoints` returns. The driver reports positions and never who should have one.
+
+Four things stage 6 owes an answer to, all argued in design doc §4 and tension 5. None is
+structural, and all four get answered by accident if nobody answers them on purpose.
+
+- **Which readers a gate waits for.** The driver reports positions, so the register of
+  readers that ought to have one lives here.
+- **Consumer lag, published.** It is `tailSeq` minus the checkpoint and needs nothing new.
+  Without it a reader that dies for good pins the deletion watermark where it stopped, and
+  every deletion behind that point waits forever without anyone being told.
+- **How a reader is removed.** A `checkpoints` row is currently immortal, so retiring a
+  projection leaves its position holding the floor. There is also no rule yet for a reader
+  that falls further behind than some deadline.
+- **How a projection is rebuilt.** Rewinding a checkpoint in place is the wrong shape. It
+  serves less and less data for the length of the rebuild, which breaks monotonic reads for
+  anyone watching, and it drags the watermark to 0. Blue/green under a second reader name is
+  the established answer, and the gate then has to tell a catching-up reader from a live one.
+
+One more that is not stage 6's alone. A client needs read-your-writes, and every part exists
+already, because the writer knows the `seq` it wrote and a reader's position is queryable.
+What is missing is "wait until this projection has folded through `seq` N". Stage 3 will want
+it as soon as there is a client reading anything.
 
 ### Stage 7 — Eval
 
@@ -302,15 +328,22 @@ the reference driver.
 
 ## Open calls
 
-| #                                                                                 | Question                                                                                   | Notes                                                                                                         |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| A                                                                                 | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
-| B                                                                                 | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
-| C                                                                                 | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
-| D                                                                                 | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
-| These are scheduling questions. The three discoverability gaps stage 1 found are  |
-| closed: `listStreams` finds a conversation's runs, `listConversations` finds a    |
-| person's conversations, `listTenants` gives a cold start its entry point, and the |
-| checkpoint methods hold a reader's place. All are argued in design doc §4.        |
+| #   | Question                                                                                   | Notes                                                                                                         |
+| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
+| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
+| C   | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
+| D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
+| E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | Design doc question 18. The parts exist; a client reading anything will want it                               |
+
+The first four are scheduling questions. The three discoverability gaps stage 1 found are
+closed: `listStreams` finds a conversation's runs, `listConversations` finds a person's
+conversations, `listTenants` gives a cold start its entry point, and the checkpoint methods
+hold a reader's place. All are argued in design doc §4.
+
+Reading the log is at-least-once, which is a well-worn shape with a known toolbox. Design doc
+§4 now names the parts of it that apply and the three it leaves open: reader liveness against
+the deletion watermark, read-your-writes, and how a projection gets rebuilt. Stage 6 carries
+the first and third.
 
 Nothing here reopens a `[decided]` item in the companion documents.
