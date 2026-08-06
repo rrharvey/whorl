@@ -167,7 +167,7 @@ This pays for three open questions in the design doc:
 **Corollary:** the conversation store builds state from `message.appended`, never by
 accumulating deltas.
 
-**Transport follows durability.** `[decided]` Durable events go _through_ the run log —
+**Transport follows durability.** `[decided]` Durable events go _through_ the event log —
 the single writer assigns `seq` there, and every sink reads from the log. Transient
 events bypass the log entirely on a separate non-durable channel to the client projection
 (and optionally diagnostics). This is legal precisely because of the redundancy invariant:

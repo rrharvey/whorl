@@ -43,12 +43,12 @@ tier-1/tier-2, for reasons that had nothing to do with eval. The harness inherit
 inputs.
 
 ```
-  Recorded run log ──────────────┐
+  Recorded event log ────────────┐
         │                        │
    [capture]                 [scorers]  ← mode 0: no execution at all
         │                        │
-     Dataset ──► Harness ──► Eval run logs ──► [scorers] ──► Score events
-   (pinned)      (shim answers            (normal runs)        (eval store)
+     Dataset ──► Harness ──► Eval event logs ──► [scorers] ──► Score events
+   (pinned)      (shim answers              (normal runs)        (eval store)
                   tool calls
                   from fixtures)
 ```
@@ -256,7 +256,7 @@ new pipeline.
 
 **The recipe fields are the variant axes.** This is the design's nicest closure, and it
 was free: everything `context.assembled` records for explainability — model and version,
-`promptTemplateVersion`, `assemblyPolicyId`+version, `toolSchemaVersions`,
+`systemPromptVersion`, `assemblyPolicyId`+version, `toolSchemaVersions`,
 `guardrailPolicyId`, sampling params, `placementPolicy` — is precisely the space of
 things an experiment varies. A **variant** is a declared delta over the baseline
 configuration in exactly those terms; the eval run's recipe then _records_ the variant by
@@ -370,7 +370,7 @@ other two documents, in rough order of how much they'd hurt to retrofit:
 6. **Recipe: declared clock override.** `assembledAt` may be pinned by declared
    experiment policy (§4) — one sentence in the taxonomy's `assembledAt` row, hash-
    covered like everything else.
-7. **Operations record their emitter.** Appendix A already adds `hookVersions[]` for
+7. **Operations record their emitter.** Appendix A already adds `proposalHookVersions[]` for
    explainability; the harness needs the per-operation link (which hook emitted this) so
    `rerunHooks` experiments know which recorded operations to suppress. Same amendment,
    slightly stronger.

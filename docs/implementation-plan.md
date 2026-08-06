@@ -143,8 +143,8 @@ and the right rejection.
 
 One assembly, one model call, one message appended, log written, client reading it.
 Default assembly policy only — chronological transcript, slot block at a fixed position,
-token-budget truncation with drops recorded in `deviations[]`. No tools. No slots. No
-compaction.
+budget truncation under a declared estimator with drops recorded in `deviations[]`. No
+tools. No slots. No compaction.
 
 Ugly is fine. The point is to find out whether the barrier discipline survives contact
 with a real loop, and whether the recipe fields being recorded are the right ones — while
@@ -165,6 +165,11 @@ retry-with-same-key where honored, unknown-outcome surfacing where not.
 
 Suspension and expiry as a second pass inside this stage — client-side tools, `run.paused`,
 flush-through-`run.paused`, `tool.call.expired` on the conversation scope.
+
+That second pass is also where the renderer first meets an unpaired tool call, so the §5
+rule lands here rather than in stage 3. A suspended tool and an expired one both leave a
+call with no result in the tree, and the store has to keep them. Assembly is what has to
+refuse to send them.
 
 **Done when:** killing the process between intent and outcome reconciles correctly for both
 kinds of tool.
@@ -218,7 +223,7 @@ until it's done, the store and the log can disagree — which is the exact failu
 premise exists to prevent.
 
 **Sub-runs look advanced and aren't.** Compaction is a sub-run. Judges are sub-runs.
-Summarization is a sub-run. So `parentRunId`, per-run sequence spaces, and per-run log
+Summarization is a sub-run. So `parentRunId`, per-run sequence spaces, and per-run event
 streams all have to be real in stage 1, not bolted on when someone finally builds a
 delegating agent.
 

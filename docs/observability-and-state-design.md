@@ -9,11 +9,12 @@ floor, the proposal phase, the resolver verification schedule, declared slot ord
 ranged compaction and summarization-as-run, placement policy as a recipe field, the
 expanded barrier set and the definition of a step, writer fencing, dangling-causality
 tolerance, two-phase deletion against projection checkpoints, audit scope as a projection
-filter, and (via the companion) the interrupted-output node. Companion-document deltas
-these imply are listed in Appendix A pending fold-in.
+filter, estimator-keyed budget counts, the renderer-side tool-call pairing rule, the recipe
+field renames, and (via the companion) the interrupted-output node. Companion-document deltas these imply are
+listed in Appendix A pending fold-in.
 
 Scope: the four cross-cutting subsystems — client events, auditing, conversation storage,
-logging — plus (§5) conversation state and context assembly. Not covered here: the agent loop
+diagnostics — plus (§5) conversation state and context assembly. Not covered here: the agent loop
 itself, tool invocation, model adapters, packaging. The event taxonomy is a companion document.
 
 ---
@@ -33,7 +34,7 @@ point in the loop.
                     /         \
      durable events           transient events
            |                  (deltas, echoes)
-    Durable run log                  |
+    Durable event log                |
     (single writer per epoch,        |
      source of truth)                |
            |                         |
@@ -45,11 +46,11 @@ point in the loop.
 ```
 
 `[decided]` **Log-first, two kinds of event; there is no bus separate from these.** Durable events
-are written to the durable run log by a single writer; every sink is a reader of the log,
+are written to the durable event log by a single writer; every sink is a reader of the log,
 directly or by tailing it. Transient events bypass the log entirely on a separate
 non-durable channel to the client projection (and optionally diagnostics) — legal by the
 redundancy invariant (taxonomy §3), since every transient event is a duplicate by
-construction. This pins down what "the bus," "the run log," and "the audit trail" are to
+construction. This pins down what "the bus," "the event log," and "the audit trail" are to
 each other: the log is the source, fan-out is reading the log, and audit is one downstream
 projection like any other. Consequences: `seq` assignment and ordering live in exactly one
 place; write-ahead durability is a property of the log itself, not of a favored
@@ -92,7 +93,7 @@ Every design question in this document resolves to one of four axes.
 | **Diagnostics**   | Sampled              | Short                | Payload-tagged                    | Best effort             |
 
 The topology must support all four guarantees independently. Forcing the strictest
-guarantee on every sink makes logging expensive; forcing the loosest makes audit unusable —
+guarantee on every sink makes diagnostics expensive; forcing the loosest makes audit unusable —
 which is what the log-first split delivers: durability lives at the log, and each reader
 takes exactly the guarantee it needs.
 
@@ -149,7 +150,7 @@ fan-out — multiple live subscribers to one run's streams.
 
 ## 2. Auditing
 
-Audit answers _"what did it do and on whose authority."_ Logging answers _"why is it broken."_
+Audit answers _"what did it do and on whose authority."_ Diagnostics answers _"why is it broken."_
 Different schema, retention, and failure behavior. Collapsing them is the common mistake.
 
 ### Attribution chains `[proposed]`
@@ -304,7 +305,7 @@ decision is the scoping, not the cipher.
 
 ---
 
-## 4. Logging
+## 4. Diagnostics
 
 ### Posture: the framework does not own the logger `[proposed]`
 
@@ -312,14 +313,14 @@ Accept an injected logger, default to a no-op, let the host control level and de
 Libraries that install their own logging are the ones people fight with. This is a library-
 author constraint, not a preference.
 
-### The run log is not the logger `[proposed]`
+### The event log is not diagnostics `[proposed]`
 
 The hands-off posture above applies to diagnostics, whose loss is harmless. It does **not**
-apply to the run event log, which resume, write-ahead intent, and idempotency reconciliation
+apply to the event log, which resume, write-ahead intent, and idempotency reconciliation
 all read — correctness-critical storage cannot be "whatever the host wired up." Ownership
 splits as follows:
 
-**The framework owns the run log's logic** — buffering, ordering, `seq` assignment, barrier
+**The framework owns the event log's logic** — buffering, ordering, `seq` assignment, barrier
 placement, flush discipline, epoch management (§4a). Hosts never reimplement any of it; a
 subtle bug here silently breaks resume.
 
@@ -518,8 +519,8 @@ Slot declarations — host-supplied, but declarative, so nothing to get wrong. S
 drivers — host-supplied, conformance-tested. Four components, four ownership answers. And
 then the component that actually turns `(tree path, folded slot state)` into the provider
 payload — which messages to include, how transcript and slots interleave, ordering,
-token budgeting, templating — had version fields in the recipe (`policyVersion`,
-`promptTemplateVersion`) and **no stated owner**. That component _is_ context-management
+token budgeting, templating — had version fields in the recipe (`assemblyPolicyVersion`,
+`systemPromptVersion`) and **no stated owner**. That component _is_ context-management
 strategy, which makes this the most consequential gap in the previous draft, because "full
 developer control over context" was the requirement.
 
@@ -543,11 +544,12 @@ framework's own shape: the assembly pipeline is a _harness that runs host policy
 hand over inputs, verify output — not a policy with configuration points.
 
 **The zero-code floor.** The framework ships a default assembly policy — chronological
-transcript, a slot block at a fixed position, token-budget truncation with every drop
-recorded in `deviations[]` — so the simple end of the spectrum writes _nothing_: default
-policy + no slots + reference driver is a complete, reconstructible host. The sophistication
-gradient is a stated requirement, not an accident: nothing → slot declarations → resolvers
-→ custom assembly policy → raw hook, each rung paying only its own complexity. `[open]`
+transcript, a slot block at a fixed position, budget truncation under a declared estimator
+with every drop recorded in `deviations[]` — so the simple end of the spectrum writes
+_nothing_: default policy + no slots + reference driver is a complete, reconstructible
+host. The sophistication gradient is a stated requirement, not an accident: nothing → slot
+declarations → resolvers → custom assembly policy → raw hook, each rung paying only its own
+complexity. `[open]`
 The default policy's exact composition — question 15.
 
 ### The proposal phase `[decided]`
@@ -765,6 +767,85 @@ retrofitted onto shipped clients. One layer down, writer fencing (§4a) covers t
 races underneath this: `expectedHeadNodeId` gates commands, epochs gate appends — different
 layers, both needed, neither substituting for the other.
 
+### Budget accounting `[decided]`
+
+**Per-block budget counts are cached at write time, keyed by the estimator that produced
+them.** Budgeting and eviction otherwise re-measure the whole path on every step. That cost
+is paid once per step and grows with the conversation. So a block is measured once, where
+its bytes are first written, off the assembly path.
+
+**The thing doing the measuring is an estimator, and a tokenizer is only one way to build
+one.** Nothing here tokenizes in order to send. The provider does that. Measuring exists to
+decide what to cut before the call, since `usage` comes back after the decision was already
+needed.
+
+A host has three ways to answer "how big is this." Two of them count tokens: a local
+tokenizer library, or a heuristic like characters ÷ 4. The third does not count tokens at
+all, and budgets by message count or slot member count instead.
+
+All three are estimators. So the recipe field recording which one ran is
+`budgetEstimatorVersion` rather than `tokenizerVersion` (Appendix A item 9). Naming it
+after a tokenizer implies a library most hosts will not have. It also makes the field read
+as a mistake to whoever sees it next.
+
+The key is the load-bearing half of the cache. A count is valid only under the estimator
+that produced it, and this design supports switching models mid-thread (§3). An unkeyed
+cache hands the new model's budget the old model's numbers on the first assembly after a
+switch. The budget then misjudges the payload, and nothing about the failure looks like a
+bug.
+
+So the cache key is `(content hash, budgetEstimatorVersion)`, one entry per pair. A thread
+alternating between two models keeps both counts. Where the estimator wraps a tokenizer,
+its version names the tokenizer rather than the model, so adapters for models sharing a
+tokenizer report the same string. Otherwise identical counts get recomputed per model for
+no reason.
+
+Cheap estimators may skip the cache. Character count and message count are pure functions
+of bytes the store already has, so their version never changes and re-measuring costs
+nothing. The cache exists for the case that motivated it, which is a local tokenizer paying
+real CPU per block on every step.
+
+Keying on content rather than node ID is what keeps entries from going stale. Nodes are
+immutable, blobs are content-addressed, and slot members are pinned, so a block's bytes
+never change under its key. Identical content is then measured once across the whole store.
+The one way this breaks is an estimator changing behavior without changing its version,
+which is the resolver rule again: change the output, bump the version.
+
+Write time means wherever the bytes are already in hand and already being hashed. For
+transcript content that is `message.appended`. For slot members it is the rendered-output
+cache from the verification schedule above, whose entries are keyed by
+`(resolverId, version, inputHash)` and now carry a count per estimator. Measuring eagerly
+under every installed estimator is waste, so a block is measured at write under the
+conversation's current one and under any other lazily. A model switch pays one pass over
+the path, then runs warm.
+
+The resolver cache's integrity clause applies here too. An entry is written only by a real
+execution of the named estimator version. A provider's reported usage never becomes an
+entry, because it counts the whole request including provider-side scaffolding, so
+splitting it per block is a guess.
+
+**Summed counts are approximate twice over.** A heuristic estimator is approximate by
+construction. A tokenizer is too at this granularity, because it merges across block
+boundaries, so summed per-block counts are not the count of the concatenation. Use the sum
+for the eviction search, which is the part costing O(blocks) per step. Then measure the
+assembled payload once against the hard limit, which is one full measurement per assembly
+instead of one per block per step.
+
+**The estimator version is an explainability input, not a reconstruction input.** Evictions
+are recorded in `deviations[]`, so reconstruction replays the decision rather than
+re-deciding it (taxonomy §4). Reconstruction therefore never runs the estimator again. It
+reads what was dropped and drops the same things.
+
+So nobody has to keep an old tokenizer library runnable to reconstruct a payload. Worth
+stating, because the field sits next to `renderedHash` in the recipe table and looks like it
+carries the same weight. It answers "why did it drop that message," which is a debugging
+question rather than a correctness one.
+
+**The cache is not state.** It is derived, droppable, and rebuildable from content the store
+already holds. Losing it costs a re-measure and never correctness, so it stays out of the
+fold and out of the tree. It needs no day-one field, so it can be built, dropped, or rekeyed
+at any point without anything permanent depending on it.
+
 ### Rendering `[proposed]`
 
 Slot content is materialized by resolvers at assembly time and never written into a transcript
@@ -779,6 +860,29 @@ After a removal the model would otherwise see history referencing an item absent
 context, and will either hallucinate it or ask a confused question. Render a brief marker at
 the position. Whether and how loudly is host policy — which is why placement is a seam. (The
 `secret` tombstone above is the one exception: canonical, not host policy.)
+
+**Unpaired tool calls are the renderer's problem, not the store's.** `[decided]` The store
+must be able to hold a tool call with no result. A suspended client-side tool, a
+`tool.call.expired`, and a run interrupted mid-stream all produce exactly that shape. A
+pairing constraint at the storage layer would make the honest record illegal. That is the
+append-only tree's argument again, and storage is never lossy on the model's behalf.
+
+Providers reject a dangling `tool_use`, so the invariant belongs at the renderer. Assembly
+never hands the provider a path containing an unmatched tool call. Three responses are
+legal, each declared by the assembly policy and versioned with it. Synthesize a paired
+error result, drop the call along with anything referencing it, or refuse to render and
+fail the step.
+
+A drop or a synthesis is recorded in `deviations[]` like every other assembler decision, so
+reconstruction replays it rather than re-deriving it (§4a). This needs no new recipe field.
+The choice is declared configuration of the assembly policy, already covered by
+`assemblyPolicyId` and its version. What the default policy picks is part of question 15.
+
+Which response is right depends on what the model should believe. An expired or failed call
+wants `synthesize`, because the model asked and the world answered badly. A call whose
+arguments never finished streaming wants `drop`, since there is nothing honest to report
+about a request that was never fully made. `refuse` is for hosts that would rather fail
+loudly than send an altered path.
 
 **Placement policy — closed as a recipe field.** `[decided]` Removing content from the
 middle of the rendered array invalidates the provider's cached prefix from that point on;
@@ -877,12 +981,12 @@ These need conscious resolution — they will otherwise be resolved by accident.
 | 8   | Inbound command surface — now more than cancellation                         | Open, partially specced: every head-touching command carries `expectedHeadNodeId` (§5, taxonomy §6a)                                                       |
 | 9   | Cache invalidation vs. superseded marker as default                          | **Closed** — `placementPolicy` is a declared, hash-covered recipe field with default `substitute` (§5); the per-host choice remains per-host               |
 | 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                     |
-| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience                                                                                              |
+| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience. Now also owes a default budget estimator and a default unpaired-tool-call response (§5)     |
 | 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                            |
 
 (Questions 11–14 live in the taxonomy: 11 closed previously; 12 and 13 remain open — 13
-now explicitly covers assembly policies and best-effort hooks alongside templates,
-reducers, serializers, and resolvers; 14 **closed** this revision — interrupted output
+now explicitly covers assembly policies and best-effort hooks alongside prompt sources,
+reducers, renderers, and resolvers; 14 **closed** this revision — interrupted output
 becomes a tree node, §3.)
 
 ---
@@ -894,14 +998,14 @@ To fold into the companion document; listed so the two artifacts cannot silently
 **Folded so far: 5, 6, and 7.** They went in ahead of the rest because code was waiting on
 them. Item 5 is the driver contract stage 1 builds against. Item 6 is the consumer contract,
 now published in `packages/events/README.md`. Item 7 closed taxonomy question 14, which the
-two documents had been contradicting each other about. Items 1, 2, 3, 4, and 8 describe
-payloads for stages 3 and 5 and are still owed.
+two documents had been contradicting each other about. Items 1, 2, 3, 4, 8, 9, 10, and 11
+describe payloads for stages 3 and 5 and are still owed.
 
-1. **Recipe fields on `context.assembled`:** add `assemblyPolicyId` + version (making
-   explicit what `policyVersion` names now that the policy has an author), `rngSeed?`,
-   `placementPolicy`, per-slot ordering-policy versions, and optionally
-   `hookVersions[]` for proposal-phase hooks (their _outputs_ are already captured as
-   operations; the versions serve explainability).
+1. **Recipe fields on `context.assembled`:** add `assemblyPolicyId` (paired with the
+   `assemblyPolicyVersion` rename in item 11), `rngSeed?`, `placementPolicy`, per-slot
+   ordering-policy versions, and optionally `proposalHookVersions[]` for proposal-phase
+   hooks (their _outputs_ are already captured as operations; the versions serve
+   explainability).
 2. **`slots[]` amortization.** Restating full slot membership on every `context.assembled`
    is O(steps × slot size) across a long session — the fat-`turn.start` mistake in
    cumulative disguise, and the no-unbounded-collections rule as written bounds per-event
@@ -921,6 +1025,34 @@ payloads for stages 3 and 5 and are still owed.
    `interrupted`, excluded from provider rendering by default, includable by declared
    policy; the event-payload copy is retained (§3).
 8. **Canonical `secret` tombstone rendering** (§5) — fixed, deterministic, hash-covered.
+9. **Rename `tokenizerVersion` to `budgetEstimatorVersion`** on `context.assembled` (§5,
+   Budget accounting). The field records whatever produced the sizes the eviction decision
+   used, which may be a tokenizer, a heuristic, or a non-token unit like message count. It
+   stays optional and stays required whenever budgeting is size-based. The taxonomy should
+   also carry what §5 now says. The field is an explainability input, and reconstruction
+   never re-runs the estimator.
+10. **`deviations[]` kinds:** add the unpaired-tool-call resolutions, meaning a synthesized
+    error result and a dropped call, alongside drops, truncations, injected retrieval, and
+    slot budget evictions (§5, Rendering).
+11. **Recipe fields renamed to their roles.** Four fields on `context.assembled` are named
+    after one way of filling a role rather than the role. A host that fills the role
+    differently reads the field as inapplicable, and the recipe loses the record. That is
+    the `tokenizerVersion` failure in item 9, and it repeats:
+
+    - `promptTemplateVersion` → `systemPromptVersion`. A host that builds its system
+      prompt in code has no template, but something still produced the prompt.
+    - `serializerVersion` → `rendererVersion`. This names the code that turns canonical
+      form into provider wire format, which every other part of both documents calls
+      rendering. It should share a stem with `renderedHash`.
+    - `policyVersion` → `assemblyPolicyVersion`. The recipe now holds four policies:
+      placement, guardrail, per-slot ordering, and assembly. The unqualified name no
+      longer identifies one.
+    - `hookVersions[]` → `proposalHookVersions[]`. There are two kinds of hook, and this
+      field only covers the proposal phase.
+
+    The prose listing recipe inputs needs the same pass. Taxonomy §4's support-window
+    paragraph and question 13 both say "templates" and "serializers". All four renames are
+    free until stage 3 writes the first `context.assembled`, and permanent afterwards.
 
 ---
 

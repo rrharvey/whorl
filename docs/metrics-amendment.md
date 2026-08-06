@@ -161,7 +161,7 @@ run's `usage` rows explicitly, folded into question 21).
 
 **Transport posture: the diagnostics split, one level up.** The _projection_ — which
 events feed which metrics, the derivation rules, `priceSheetVersion` stamping — is
-framework logic, for the same reason the run log's logic is: a subtle bug here silently
+framework logic, for the same reason the event log's logic is: a subtle bug here silently
 misbills. The _destination_ — Prometheus, OTLP, a table, nothing — is a host-supplied
 driver behind a small interface, per "the framework does not own the logger." Default: an
 in-process aggregator over the reference driver's logs, so the zero-code floor includes
