@@ -1303,11 +1303,18 @@ becomes a tree node, §3.)
 
 To fold into the companion document; listed so the two artifacts cannot silently diverge.
 
-**Folded so far: 5, 6, and 7.** They went in ahead of the rest because code was waiting on
-them. Item 5 is the driver contract stage 1 builds against. Item 6 is the consumer contract,
-now published in `packages/events/README.md`. Item 7 closed taxonomy question 14, which the
-two documents had been contradicting each other about. Items 1, 2, 3, 4, 8, 9, 10, and 11
-describe payloads for stages 3 and 5 and are still owed.
+**All eleven are folded. Nothing here is owed.** Items 5, 6, and 7 went first, because stage
+1 code was waiting on them. Item 5 is the driver contract stage 1 builds against. Item 6 is
+the consumer contract, now published in `packages/events/README.md`. Item 7 closed taxonomy
+question 14, which the two documents had been contradicting each other about.
+
+The remaining eight followed once stage 1 was built. They describe payloads for stages 3 and
+5, so no code was waiting. But four of them rename fields on `context.assembled`, and those
+renames are free until stage 3 writes the first one and permanent afterwards. That is why
+they went in before stage 2 rather than after.
+
+The list stays here as the record of what changed and why. The taxonomy is where the
+resulting rules live.
 
 1. **Recipe fields on `context.assembled`:** add `assemblyPolicyId` (paired with the
    `assemblyPolicyVersion` rename in item 11), `rngSeed?`, `placementPolicy`, per-slot
@@ -1366,10 +1373,13 @@ describe payloads for stages 3 and 5 and are still owed.
 
 ## Next artifact
 
-The taxonomy revision folding in Appendix A, so the companion catches up to this document.
+The Appendix A fold is done, so the companion has caught up to this document.
 
-After that: the inbound command surface (question 8), which grew from cancellation into a
-real API over the course of the §5 discussion and touches the §1 transport decision. Two
-pieces of its shape are already fixed and must not be redesigned there: every head-touching
-command carries `expectedHeadNodeId` and is applied atomically at the conversation
-writer (§5, taxonomy §6a); and the writer applying it holds a fenced epoch (§4a).
+Next: the inbound command surface (question 8), which grew from cancellation into a real API
+over the course of the §5 discussion and touches the §1 transport decision. Two pieces of its
+shape are already fixed and must not be redesigned there. Every head-touching command carries
+`expectedHeadNodeId` and is applied atomically at the conversation writer (§5, taxonomy §6a).
+And the writer applying it holds a fenced epoch (§4a).
+
+Stage 2 needs only the head-touching part of that surface, and the implementation plan
+records the decision to design only that much. The rest arrives with the stages that need it.

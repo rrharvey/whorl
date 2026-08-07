@@ -6,6 +6,12 @@ recommendation not yet accepted, `[open]` needs a call. This revision ratifies t
 split, per-scope sequencing, head concurrency, pseudonymous identity, reasoning-as-state,
 the launch tag set, and nested sub-agent sequences.
 
+**Appendix A of the design doc is now empty.** Its last eight items landed here: the recipe
+fields on `context.assembled` and their renames, `slots[]` amortization, the
+`context.compacted` payload, the amended barrier tiers with a normative step definition, the
+canonical `secret` tombstone, and the unpaired-tool-call deviations. Every one of them is
+argued in the design doc and only stated here.
+
 Scope: the envelope, the naming rule, the durability split, the type list, payload conventions, and
 versioning. This is the artifact all four sinks project from — §5 of the design doc depends on
 it.
@@ -246,23 +252,66 @@ The rule is lintable against the type definitions, and it catches the same mista
 disguises — the tool registry serialized into every `step.started`, accumulated usage restated
 per event, a full config snapshot on every run event.
 
+**The rule bounds cumulative cost too, not only the size of one event.** `[decided]` A
+collection can be small in every event and still be written hundreds of times. Restating
+full slot membership on every `context.assembled` is O(steps × slot size) across a session.
+That is the same fat payload in cumulative disguise. `slots[]` is the case that forced this,
+and the amortization below is its answer.
+
 **What replaces the fat payload.** `context.assembled` carries identity plus proof:
 
-| Field                                                                               | Notes                                                                                                                                                                                                                                                        |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `headNodeId`                                                                        | The leaf; the path is recoverable by walking parents                                                                                                                                                                                                         |
-| `compactionNodeId?`                                                                 | Which summary node was substituted                                                                                                                                                                                                                           |
-| `deviations[]`                                                                      | What the assembler did that the tree doesn't imply — drops, truncations, injected retrieval, and slot budget evictions. Evictions are recorded here so reconstruction _replays_ the decision rather than re-deciding it under a possibly different tokenizer |
-| `slots[]`                                                                           | Active slot members with pins and hashes (§5)                                                                                                                                                                                                                |
-| `promptTemplateVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Explainability inputs (§2)                                                                                                                                                                                                                                   |
-| `policyVersion`, `reducerVersion`                                                   | Versioned assembly policy                                                                                                                                                                                                                                    |
-| `serializerVersion`, `resolverVersions[]`, `tokenizerVersion?`                      | The rest of the recipe — any code whose output enters the payload. `tokenizerVersion` required whenever trimming or budgeting is token-based. Resolver outputs are hash-verified against pinned member hashes at every assembly (design doc §5)              |
-| `assembledAt`                                                                       | The clock value used during assembly. If the current date/time enters the prompt in any form, it must come from this field — reading the wall clock inside assembly breaks reconstruction                                                                    |
-| `renderedHash`                                                                      | Hash of the exact provider payload sent                                                                                                                                                                                                                      |
-| `contextIntegrity`                                                                  | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                         |
+| Field                                                                             | Notes                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `headNodeId`                                                                      | The leaf; the path is recoverable by walking parents                                                                                                                                                                                                                                                        |
+| `substitutions[]`                                                                 | Which summaries stood in for which ranges — ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}` (§5, `context.compacted`)                                                                                                                                                                      |
+| `deviations[]`                                                                    | What the assembler did that the tree doesn't imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result and a dropped call (design doc §5). Recorded so reconstruction _replays_ each decision rather than re-deciding it |
+| `slots[]`                                                                         | Active slot members with pins and hashes (§5). Stated in full on membership change, and again at the cadence `slotRestatementSteps` sets                                                                                                                                                                    |
+| `slotsHash`, `slotsSeq`                                                           | Written instead of `slots[]` when membership has not changed. `slotsSeq` is the `seq` of the event carrying the last full statement                                                                                                                                                                         |
+| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Explainability inputs (§2)                                                                                                                                                                                                                                                                                  |
+| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                                            |
+| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                | The rest of the recipe — any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based. Resolver outputs are hash-verified against pinned member hashes at every assembly (design doc §5)                                                                 |
+| `placementPolicy`, `slotOrderingVersions`, `slotRestatementSteps`                 | Declared configuration that changes the rendered bytes or the record's shape. `placementPolicy` is `substitute` \| `supersede`, default `substitute` (design doc §5)                                                                                                                                        |
+| `rngSeed?`                                                                        | The only entropy assembly may read. A policy that samples takes its seed from here, so reconstruction produces the same selection                                                                                                                                                                           |
+| `proposalHookVersions[]?`                                                         | Which proposal-phase hooks ran. Optional, and an explainability input only — their _outputs_ are already recorded as operations                                                                                                                                                                             |
+| `assembledAt`                                                                     | The clock value used during assembly. If the current date/time enters the prompt in any form, it must come from this field — reading the wall clock inside assembly breaks reconstruction                                                                                                                   |
+| `renderedHash`                                                                    | Hash of the exact provider payload sent                                                                                                                                                                                                                                                                     |
+| `contextIntegrity`                                                                | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                                        |
 
-`deviations[]` and `slots[]` are the only non-O(1) fields, and both are bounded by assembler
-divergence and slot count rather than run length.
+`deviations[]` and `substitutions[]` are bounded by assembler divergence and compaction
+activity rather than run length. `slots[]` is bounded by slot count within one event, and by
+the amortization below across a session.
+
+**Recipe fields are named after roles, not after one way of filling them.** `[decided]` Four
+were renamed for this: `systemPromptVersion`, `assemblyPolicyVersion`, `rendererVersion`, and
+`budgetEstimatorVersion`. A host that fills a role differently reads a specific name as
+inapplicable, and the recipe loses the record. A host that builds its system prompt in code
+has no template, but something still produced the prompt. `rendererVersion` also shares a
+stem with `renderedHash`, which names the thing it produced.
+
+**`deviations[]` obliges assembly to decide first and render second.** `[decided]` Live
+assembly and reconstruction have to produce identical bytes, which is a classic
+silent-divergence generator. So a decision phase records the deviations, and a render phase
+produces the payload by consuming what was recorded. Reconstruction runs that same render
+phase over the same records. One render path, shared, so drift between what we did and what
+we say we did is structurally impossible rather than carefully avoided. Design doc §4a
+argues it.
+
+**Amortizing `slots[]`.** `[decided]` A full `slots[]` statement goes on every membership
+change, and again every N steps. In between, the event carries `slotsHash` and `slotsSeq`
+instead. Those name the content and the event holding the last full statement.
+
+The periodic restatement is what keeps the pointer cheap to follow. Without it, a reader
+joining mid-stream walks back to the first step of the run to resolve a hash.
+
+`slotsSeq` is a `seq` rather than an event `id`. A reader folding forward already tracks
+`seq`, so following the pointer is a read at a known position in the same stream. An `id`
+would need an index to resolve.
+
+N is host policy, because hosts differ by orders of magnitude in slot count. It rides the
+recipe as `slotRestatementSteps`, so a reader knows how far back a hash may point.
+
+The cost is taken knowingly. Reconstruction accepts a one-hop join, where the rest of this
+design says "one record, no joins". One hop, and no further.
 
 `renderedHash` is what turns "we didn't store it" into "we can prove what it was."
 Reconstruct later, hash, compare. A match proves the reconstruction is the exact input the
@@ -277,10 +326,15 @@ write time; deletion can falsify it later, and tooling must report that as "can'
 as tampering.
 
 **Reconstruction is promised for a support window, not forever.** `[open]` Every historical
-template, reducer, resolver, and serializer version must remain _runnable_ for reconstruction
-to work — a real maintenance cost. Proposed: guarantee reconstruction within a declared
-window; beyond it, the sampled-capture escape hatch is the fallback. Window length is a host
-policy call.
+system prompt, reducer, resolver, assembly policy, and renderer version must remain
+_runnable_ for reconstruction to work, which is a real maintenance cost. Proposed: guarantee
+reconstruction within a declared window; beyond it, the sampled-capture escape hatch is the
+fallback. Window length is a host policy call.
+
+The budget estimator is not on that list. Evictions are recorded in `deviations[]`, so
+reconstruction replays the decision rather than re-deciding it. Nobody has to keep an old
+tokenizer library runnable to reconstruct a payload. `budgetEstimatorVersion` answers "why
+did it drop that message", which is a debugging question rather than a correctness one.
 
 **Escape hatch.** Full capture stays available for regulated actions and error cases: sampled
 rather than universal, stored as a `ref` (never inline), and deduped at message level rather
@@ -372,6 +426,18 @@ some accidents, and nothing pretends to catch them all. The extended vocabulary 
 subtypes, compliance categories, per-field tagging — remains `[open]`; under must-ignore,
 growing it later is non-breaking.
 
+**Assembly renders a framework-canonical tombstone where a secret was.** `[decided]` The
+transcript node is permanent, the value is gone, and the model will see _something_ at that
+position. That something states kind, media type, and byte count.
+`[secret removed: text/plain, 41 bytes]` is the spirit of it.
+
+Fixed rather than host-variable, for one reason. The tombstone is deterministic, so
+`renderedHash` covers it like everything else in the payload. Let a host choose the wording
+and reconstruction of any conversation containing a secret becomes host-specific.
+
+This is the one exception to the tombstone rule in design doc §5, where a marker left in
+place of removed slot content is host policy.
+
 **`preview`** is first-N-characters, explicitly debug-only, never legal to build state from. It
 keeps a log file readable during development without reintroducing the coupling.
 
@@ -419,6 +485,20 @@ the message node as an opaque, blob-ref'd, `internal`-tagged `ContentPart` (desi
 
 **`context.assembled` is where §2's explainability inputs land** — one event per step, so
 audit's reconstruction is a single record rather than a join across five.
+
+**`context.compacted` carries ranged substitutions, not a single node.** `[decided]` The
+payload is `substitutions[]`, an ordered list of non-overlapping
+`{fromNodeId, toNodeId, summaryNodeId}` ranges. It also names the `runId` of the sub-run that
+produced the summaries.
+
+One node id can represent exactly one summary standing in for one prefix, which is the shape
+of a demo. An eight-hour coding session is compacted repeatedly, partially, and
+hierarchically. The list is bounded by compaction activity rather than run length, so §4's
+rule still holds.
+
+The `runId` is there because summarization is a model call and runs as one. It is
+nondeterministic, token-costed, and failable, so its spend is metered and its failures are
+evented like any other run's. Design doc §3 argues both halves.
 
 **The tree's structure is evented.** `[proposed]` Edits, regenerations, retries, and forks
 are `branch.created`; moving the current-path pointer is `path.moved`. Both carry `initiator`.
@@ -490,20 +570,44 @@ log. Suspension and crash-resume are one mechanism, not two.
 
 **The durability contract this buys, stated so it can't be optimized away.** `[proposed]`
 "Position reconstructible from the log" is only true if the log keeps pace with the loop.
-Not every write is synchronous — durability is required at barriers, in three tiers:
+Not every write is synchronous — durability is required at barriers, in three tiers.
 
-1. **Sync, no exceptions:** `tool.call.started` for an effectful tool is durable _before_
-   the tool executes. A lost intent record means an effect happened with no evidence it was
-   attempted, and idempotency reconciliation never triggers. One fsync per effectful call.
-   `[decided]` Also tier-1: for providers whose continuation requires signed reasoning, the
-   block is durable _before_ `run.paused` — a suspended turn without its block is
-   unresumable, same class as effectful intent for the same reason: resume cannot proceed
-   without it. And every conversation-scoped event (§1a): human-speed, effect-like, one fsync
-   per user action.
+First, what a step is, because tier 2 below is stated in terms of it. `[decided]` **A step
+begins when the loop starts assembling context. It ends when the loop begins the next
+assembly, or the run completes, fails, cancels, or suspends.** One assembly, one model
+exchange, and all the tool activity that response demanded, inclusive.
+
+The definition is normative because the whole tier-2 contract hangs on it. "A crash loses at
+most the current step" means nothing until "step" is pinned down, and implementers who pin
+it differently ship different crash semantics.
+
+The tiers:
+
+1. **Sync, no exceptions.** `[decided]` Six things:
+   - `tool.call.started` for an effectful tool, before the tool executes. A lost intent
+     record means an effect happened with no evidence it was attempted, and idempotency
+     reconciliation never triggers.
+   - Any _suspending_ `tool.call.started`, whatever its effectfulness declaration. Handing
+     work to a client is an effect on the world. A tab now holds work the durable log must
+     know exists, or resume cannot reconcile the result that comes back.
+   - A completed model response's `message.appended`, flushed at response completion. The
+     response is a paid-for fact the user already streamed and read. A crash that loses the
+     buffered record makes resume silently regenerate a _different_ answer to replace one
+     the user saw.
+   - Everything through `run.paused`, before the process may exit. "Resume reads its
+     position from the log" is only true if the position is in the log.
+   - The signed reasoning block, where the provider's continuation requires one (§3),
+     before `run.paused`. A suspended turn without its block is unresumable.
+   - Every conversation-scoped event (§1a). Human-speed and effect-like, so one fsync per
+     user action costs nothing.
 2. **Batched at step boundaries:** remaining durable events may buffer within a step and
    flush together at its boundary (group commit — one fsync per step). A crash loses at most
-   the current step's tail, and resume redoes only work with no external consequences.
+   the current step's tail, and resume redoes only work with no external consequences. The
+   tier-1 list above is what makes that true rather than approximately true.
 3. **Never sync:** transient events — they never enter the durable log at all (§3).
+
+Two of those cost an fsync the earlier draft did not charge for: one per model response, one
+per suspension. Both are dwarfed by the latency of what they record.
 
 Invariant: _the durable log may lag reality by at most the current step, except at effect
 boundaries, where it may not lag at all._ Losing a step of pure work is a nuisance; losing an
@@ -635,12 +739,12 @@ that knows only the current version. Never reuse a type name with different sema
 
 ## Open questions
 
-| #   | Question                                                                                                                                      | Status                                                                                                                                                   |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 11  | Sub-agent sequence space                                                                                                                      | **Closed — nested.** Each run has its own `seq` space and durable log stream (§6); replay tooling interleaves via spawn/completion events and `causedBy` |
-| 12  | Suspension timeout policy — global, per-tool, or host-configured?                                                                             | Open — blocks tool contract                                                                                                                              |
-| 13  | Reconstruction support window — how long must historical recipe versions (templates, reducers, serializers, **and resolvers**) stay runnable? | Open — blocks reconstruction tooling, release process                                                                                                    |
-| 14  | Interrupted partial output: tree node marked _interrupted_, or event payload only?                                                            | **Closed — tree node.** Marked `interrupted`, excluded from provider rendering by default (§3); the event-payload copy is retained                       |
+| #   | Question                                                                                                                                                            | Status                                                                                                                                                   |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 11  | Sub-agent sequence space                                                                                                                                            | **Closed — nested.** Each run has its own `seq` space and durable log stream (§6); replay tooling interleaves via spawn/completion events and `causedBy` |
+| 12  | Suspension timeout policy — global, per-tool, or host-configured?                                                                                                   | Open — blocks tool contract                                                                                                                              |
+| 13  | Reconstruction support window — how long must historical recipe versions (system prompts, reducers, renderers, resolvers, **and assembly policies**) stay runnable? | Open — blocks reconstruction tooling, release process                                                                                                    |
+| 14  | Interrupted partial output: tree node marked _interrupted_, or event payload only?                                                                                  | **Closed — tree node.** Marked `interrupted`, excluded from provider rendering by default (§3); the event-payload copy is retained                       |
 
 Continues the numbering in the design doc. With 11 and 14 closed, nothing in the event model
 is blocking. 12 and 13 shape tooling and policy, not the schema.

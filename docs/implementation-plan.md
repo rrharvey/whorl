@@ -57,6 +57,22 @@ One design decision was added while building that this plan did not originally c
 the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
 has been amended to include it.
 
+**The two design documents now agree.** Appendix A of the design doc held eleven taxonomy
+amendments, and the last eight are folded in. They cover the recipe fields on
+`context.assembled`, `slots[]` amortization, the `context.compacted` payload, the amended
+barrier tiers, the canonical `secret` tombstone, and the unpaired-tool-call deviations.
+
+Four of the eight rename fields on `context.assembled`: `promptTemplateVersion` to
+`systemPromptVersion`, `policyVersion` to `assemblyPolicyVersion`, `serializerVersion` to
+`rendererVersion`, and `tokenizerVersion` to `budgetEstimatorVersion`. Each was named after
+one way of filling a role rather than the role. The renames are free until stage 3 writes the
+first `context.assembled` and permanent afterwards, which is why they went in now.
+
+Two of those amendments needed a call this plan should record. The back-reference to a full
+`slots[]` statement is a `seq`, because a reader folding forward already tracks one and an
+event `id` would need an index. How often a full statement is forced is host policy, and it
+rides the recipe as `slotRestatementSteps` so a reader knows how far back a hash may point.
+
 Choices made in code that no design doc covers, recorded here because the code is the only
 other place they exist:
 
@@ -189,6 +205,24 @@ and the atomic compare-and-swap on `expectedHeadNodeId`.
 Testable with scripted fake commands and zero AI involvement: fork from an old node, send
 from a stale tab, resume while the user rewinds. All three should behave correctly before
 a model is ever called.
+
+Three shape decisions are settled, recorded here so they do not have to be made twice.
+
+- **One package, `@rharvey/whorl-conversation`.** It holds the node types, the three event
+  payloads, the fold that rebuilds the tree, and the writer that applies commands. Splitting
+  the pure types from the writer doubles the scaffolding for code that only ever ships
+  together. `packages/log` already pairs a driver interface with the writer above it.
+- **Only the head-touching commands get designed.** Append a message, create a branch, move
+  the path. Each carries `expectedHeadNodeId`. Cancellation, approval resolution, and
+  suspension replies wait for the stages that need them, so design doc question 8 stays open
+  in part rather than being answered against requirements that do not exist yet.
+- **The message node carries its full shape from the start.** Role, `ContentPart[]`,
+  `parentNodeId`, the `interrupted` marker, and the opaque provider-keyed reasoning slot from
+  design doc §3. Nothing reads the slot until stage 3. A message node written without it is
+  written without it forever, which is the day-one rule applied to the tree.
+
+The tree is a reader of the log from its first line of code, per the first ordering trap
+below. It is not a store that also emits events.
 
 **Done when:** the collision cases from the design doc's §5 all produce the right winner
 and the right rejection.
