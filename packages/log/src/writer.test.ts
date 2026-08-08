@@ -165,6 +165,37 @@ describe('seq assignment', () => {
   })
 })
 
+describe('a mint callback', () => {
+  it('sees the seq its own record is about to take', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    await writer.appendDurable((seq) => bytes(`record ${seq}`))
+    await writer.appendDurable((seq) => bytes(`record ${seq}`))
+
+    const records = await driver.read(STREAM, 1, 100)
+    expect(records.map((r) => new TextDecoder().decode(r.bytes))).toStrictEqual([
+      'record 1',
+      'record 2',
+    ])
+  })
+
+  it('leaves the sequence untouched when it throws', async () => {
+    const driver = new MemoryDriver()
+    const writer = await openWriter(driver, STREAM)
+
+    expect(() =>
+      writer.append(() => {
+        throw new Error('could not encode')
+      }),
+    ).toThrow('could not encode')
+
+    // The failed mint took no number, so the next append gets 1 and the prefix
+    // stays gapless.
+    expect(await writer.appendDurable(bytes('a'))).toBe(1)
+  })
+})
+
 describe('flushThrough', () => {
   it('buffers until a barrier', async () => {
     const driver = new MemoryDriver()

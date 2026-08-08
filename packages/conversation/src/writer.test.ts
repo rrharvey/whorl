@@ -1,0 +1,321 @@
+import {
+  conversationId,
+  nodeId,
+  principalId,
+  tenantId,
+  traceId,
+  type ContentHash,
+  type ContentPart,
+  type NodeId,
+} from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { AppendMessageCommand, CommandContext } from './commands.js'
+import { currentPath } from './fold.js'
+import type { MessageNode } from './node.js'
+import { openConversation, type ConversationWriter } from './writer.js'
+
+const SCOPE: ConversationScope = {
+  tenantId: tenantId('acme'),
+  conversationId: conversationId('conv_1'),
+}
+
+const CONTEXT: CommandContext = {
+  traceId: traceId('trace_1'),
+  initiator: 'user',
+  principal: principalId('usr_8f3k2'),
+}
+
+const open = (store: StorageDriver): Promise<ConversationWriter> =>
+  // A fixed clock, so a test never depends on how long it took to run.
+  openConversation(store, SCOPE, { now: () => 1_700_000_000_000 })
+
+const text = (value: string, hash: ContentHash = 'sha256:d1g3st'): ContentPart => ({
+  kind: 'inline',
+  mediaType: 'text/plain',
+  bytes: value.length,
+  hash,
+  tags: [],
+  data: value,
+})
+
+const send = (
+  head: NodeId | undefined,
+  value: string,
+  extra: Partial<AppendMessageCommand> = {},
+): AppendMessageCommand => ({
+  ...CONTEXT,
+  expectedHeadNodeId: head,
+  role: 'user',
+  parts: [text(value)],
+  ...extra,
+})
+
+/** Every driver a test opened, closed afterwards whatever the test did. */
+const opened: StorageDriver[] = []
+
+function driver(): StorageDriver {
+  const made = new SqliteDriver({ path: ':memory:' })
+  opened.push(made)
+  return made
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((store) => store.close()))
+})
+
+const said = (node: MessageNode): string =>
+  node.parts.map((part) => (part.kind === 'inline' ? part.data : `<${part.kind}>`)).join('')
+
+const transcript = (writer: ConversationWriter): string[] => currentPath(writer.tree).map(said)
+
+describe('appendMessage', () => {
+  it('appends at the head and moves it', async () => {
+    const writer = await open(driver())
+
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+    expect(writer.head).toBe(first.head)
+
+    const second = await writer.appendMessage(send(first.head, 'again'))
+    expect(second.ok).toBe(true)
+    expect(transcript(writer)).toStrictEqual(['hello', 'again'])
+  })
+
+  it('rejects a send from a stale tab, and says what the head actually is', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    await writer.appendMessage(send(first.head, 'from tab one'))
+
+    // Tab two still believes the head is the first message.
+    const stale = await writer.appendMessage(send(first.head, 'from tab two'))
+    expect(stale).toStrictEqual({
+      ok: false,
+      reason: 'stale-head',
+      actualHead: writer.head,
+    })
+    expect(transcript(writer)).toStrictEqual(['hello', 'from tab one'])
+  })
+
+  it('rejects a first send when the conversation is not empty after all', async () => {
+    const writer = await open(driver())
+    await writer.appendMessage(send(undefined, 'hello'))
+
+    const stale = await writer.appendMessage(send(undefined, 'I thought this was new'))
+    expect(stale.ok).toBe(false)
+  })
+
+  it('writes nothing when it rejects', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.appendMessage(send(undefined, 'hello'))
+    await writer.appendMessage(send(nodeId('never-existed'), 'rejected'))
+
+    expect(await store.read(writer.stream, 1, 100)).toHaveLength(1)
+  })
+
+  it('keeps concurrent sends from both landing on the same head', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+
+    // Both are issued before either has landed. One has to lose.
+    const [a, b] = await Promise.all([
+      writer.appendMessage(send(first.head, 'tab one')),
+      writer.appendMessage(send(first.head, 'tab two')),
+    ])
+    expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
+    expect(transcript(writer)).toHaveLength(2)
+  })
+})
+
+describe('createBranch', () => {
+  it('forks from an old node and moves the head to the new message', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    const second = await writer.appendMessage(send(first.head, 'the answer'))
+    if (!second.ok) throw new Error('setup failed')
+
+    const forked = await writer.createBranch({
+      ...CONTEXT,
+      expectedHeadNodeId: second.head,
+      fromNodeId: first.head,
+      reason: 'regenerate',
+      role: 'user',
+      parts: [text('another answer')],
+    })
+    expect(forked.ok).toBe(true)
+    expect(writer.tree.branches).toStrictEqual([{ fromNodeId: first.head, reason: 'regenerate' }])
+    expect(transcript(writer)).toStrictEqual(['hello', 'another answer'])
+    // The abandoned branch is still there. The tree is append-only.
+    expect(writer.tree.nodes.size).toBe(3)
+  })
+
+  it('costs one flush for both events', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+
+    const forked = await writer.createBranch({
+      ...CONTEXT,
+      expectedHeadNodeId: first.head,
+      fromNodeId: first.head,
+      reason: 'fork',
+      role: 'user',
+      parts: [text('down another road')],
+    })
+    if (!forked.ok) throw new Error('the fork should have applied')
+    // `branch.created` took seq 2 and `message.appended` took seq 3.
+    expect(forked.seq).toBe(3)
+  })
+
+  it('rejects a fork issued against a stale head', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    await writer.appendMessage(send(first.head, 'the answer'))
+
+    const forked = await writer.createBranch({
+      ...CONTEXT,
+      expectedHeadNodeId: first.head,
+      fromNodeId: first.head,
+      reason: 'edit',
+      role: 'user',
+      parts: [text('edited')],
+    })
+    expect(forked.ok).toBe(false)
+  })
+})
+
+describe('movePath', () => {
+  it('rewinds the head without appending', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    const second = await writer.appendMessage(send(first.head, 'the answer'))
+    if (!second.ok) throw new Error('setup failed')
+
+    const moved = await writer.movePath({
+      ...CONTEXT,
+      expectedHeadNodeId: second.head,
+      toNodeId: first.head,
+    })
+    expect(moved.ok).toBe(true)
+    expect(writer.head).toBe(first.head)
+    expect(writer.tree.nodes.size).toBe(2)
+  })
+
+  it('rejects a resume that arrives after the user rewound', async () => {
+    const writer = await open(driver())
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    const second = await writer.appendMessage(send(first.head, 'the answer'))
+    if (!second.ok) throw new Error('setup failed')
+    await writer.movePath({ ...CONTEXT, expectedHeadNodeId: second.head, toNodeId: first.head })
+
+    // A suspended run wakes up and tries to continue from where it left off.
+    const resumed = await writer.appendMessage(
+      send(second.head, 'continuing', { initiator: 'model' }),
+    )
+    expect(resumed).toStrictEqual({ ok: false, reason: 'stale-head', actualHead: first.head })
+    expect(writer.tree.nodes.size).toBe(2)
+  })
+
+  it('throws on a node this conversation never had', async () => {
+    const writer = await open(driver())
+    await expect(
+      writer.movePath({ ...CONTEXT, expectedHeadNodeId: undefined, toNodeId: nodeId('elsewhere') }),
+    ).rejects.toThrow('is not a node in this conversation')
+  })
+})
+
+describe('reopening', () => {
+  it('rebuilds the same tree from the log', async () => {
+    const store = driver()
+    const first = await open(store)
+    const a = await first.appendMessage(send(undefined, 'hello'))
+    if (!a.ok) throw new Error('setup failed')
+    const b = await first.appendMessage(send(a.head, 'the answer'))
+    if (!b.ok) throw new Error('setup failed')
+    await first.createBranch({
+      ...CONTEXT,
+      expectedHeadNodeId: b.head,
+      fromNodeId: a.head,
+      reason: 'regenerate',
+      role: 'user',
+      parts: [text('another answer')],
+    })
+    await first.close()
+
+    const resumed = await open(store)
+    expect(resumed.head).toBe(first.head)
+    expect(resumed.tree.nodes.size).toBe(first.tree.nodes.size)
+    expect(resumed.tree.branches).toStrictEqual(first.tree.branches)
+    expect(transcript(resumed)).toStrictEqual(transcript(first))
+  })
+
+  it('appends after the tail it recovered', async () => {
+    const store = driver()
+    const first = await open(store)
+    const a = await first.appendMessage(send(undefined, 'hello'))
+    if (!a.ok) throw new Error('setup failed')
+    await first.close()
+
+    const resumed = await open(store)
+    const next = await resumed.appendMessage(send(a.head, 'again'))
+    expect(next.ok).toBe(true)
+    if (!next.ok) return
+    expect(next.seq).toBe(2)
+  })
+})
+
+describe('content tags at emit', () => {
+  it('tags an untagged part with what its role implies', async () => {
+    const writer = await open(driver())
+    await writer.appendMessage(send(undefined, 'hello'))
+    expect(currentPath(writer.tree)[0]?.parts[0]?.tags).toStrictEqual(['user-content'])
+  })
+
+  it('leaves a tag the caller set alone, because hosts may be stricter', async () => {
+    const writer = await open(driver())
+    await writer.appendMessage(
+      send(undefined, 'hello', { parts: [{ ...text('hello'), tags: ['internal'] }] }),
+    )
+    expect(currentPath(writer.tree)[0]?.parts[0]?.tags).toStrictEqual(['internal'])
+  })
+
+  it('drops a secret before it reaches the log, keeping the proof', async () => {
+    const store = driver()
+    const writer = await open(store)
+    // A keyed hash, which is what audit keeps once the content is gone. A plain
+    // hash of something short and guessable can be undone by hashing guesses.
+    const secret = { ...text('hunter2', 'hmac-sha256:k3y3d'), tags: ['secret' as const] }
+    await writer.appendMessage(send(undefined, 'hunter2', { parts: [secret] }))
+
+    const part = currentPath(writer.tree)[0]?.parts[0]
+    expect(part?.kind).toBe('dropped')
+    expect(part?.hash).toBe('hmac-sha256:k3y3d')
+    expect(part?.bytes).toBe(7)
+
+    const [record] = await store.read(writer.stream, 1, 10)
+    expect(new TextDecoder().decode(record?.bytes)).not.toContain('hunter2')
+  })
+
+  it('tags a reasoning block internal whatever the role', async () => {
+    const writer = await open(driver())
+    await writer.appendMessage(
+      send(undefined, 'the answer', {
+        role: 'assistant',
+        reasoning: { provider: 'anthropic', block: text('signed thinking') },
+      }),
+    )
+    const node = currentPath(writer.tree)[0]
+    expect(node?.parts[0]?.tags).toStrictEqual(['model-output'])
+    expect(node?.reasoning?.block.tags).toStrictEqual(['internal'])
+  })
+})

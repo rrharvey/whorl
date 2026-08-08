@@ -161,10 +161,11 @@ not a user ID. "Acting on behalf of" is what gets the framework through a securi
 The chain is carried by the envelope's `initiator` + `principal` fields plus `parentRunId`
 (taxonomy §1) — the principal names the specific actor, not just the kind. `[decided]`
 Principals are pseudonymous — host-issued codes, never raw identities — with the
-code-to-person mapping held outside the event system and deletable (taxonomy §1). Erasure
-is satisfied by deleting the mapping; events are never edited. Pseudonymization covers the
-envelope; PII inside payloads is governed by content tags. Neither substitutes for the
-other.
+code-to-person mapping held outside the event system and deletable (taxonomy §1). Events are
+never edited; erasure begins with deleting the mapping. That unlinks the envelope from a
+person. It does not on its own make the person unidentifiable, because retained payload
+content can identify them (taxonomy §1, question 24). Pseudonymization covers the envelope;
+PII inside payloads is governed by content tags. Neither substitutes for the other.
 
 ### Write-ahead on effects `[proposed]`
 
@@ -1219,8 +1220,9 @@ These need conscious resolution — they will otherwise be resolved by accident.
 1. **Deletion vs. retention.** `[decided]` A user deleting a conversation cascades to
    content, blobs, and (eventually) log segments; the audit projection retains pseudonymous
    principals and _keyed_ hashes (taxonomy §4) — proof of what happened and that records
-   weren't altered, with nothing brute-forceable and no raw identity. Erasure requests are
-   satisfied by deleting the host's pseudonym mapping; audit records are never edited.
+   weren't altered, holding no raw identity. Erasure requests start with deleting the host's
+   pseudonym mapping; audit records are never edited. What survives is still a per-person
+   trail under a pseudonym, so re-identification from it stays possible (question 24).
    Legal basis for what survives: regulated retention. **Amended this revision — deletion
    is two-phase, gated on projection checkpoints.** Audit reads the log at-least-once,
    which means a prompt physical deletion can outrun a lagging reader and destroy evidence
@@ -1274,23 +1276,24 @@ These need conscious resolution — they will otherwise be resolved by accident.
 
 ## Open questions, consolidated
 
-| #   | Question                                                                     | Status                                                                                                                                                     |
-| --- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Is the client stream resumable?                                              | Open, but no longer blocks the event model — per-scope `seq` and the durable log supply the prerequisites; the remaining call is replay window + transport |
-| 2   | Which actions warrant an audit record?                                       | **Closed** — emission is total on the durable log; audit scope is a versioned projection filter, retroactively widenable within log retention (§2)         |
-| 3   | Which failures halt a run?                                                   | **Closed** — a tier-1 log barrier failure halts, per the amended barrier set (§4a); no sink outage halts                                                   |
-| 4   | Backpressure strategy for slow clients                                       | Largely closed by the redundancy invariant; residual knobs are client-projection tuning                                                                    |
-| 5   | Redaction primitive shape                                                    | Launch tag set **closed** (taxonomy §4); extended vocabulary open                                                                                          |
-| 6   | Deletion cascade vs. audit retention                                         | **Closed** — keyed hashes + pseudonymous principals survive; erasure = mapping deletion; **destruction is two-phase, checkpoint-gated** (tension 1)        |
-| 7   | Sequence shape now, or deferred?                                             | Open — deferral stands, and declared slot ordering (§5) removes most of the pressure                                                                       |
-| 8   | Inbound command surface — now more than cancellation                         | Open, partially specced: every head-touching command carries `expectedHeadNodeId` (§5, taxonomy §6a)                                                       |
-| 9   | Cache invalidation vs. superseded marker as default                          | **Closed** — `placementPolicy` is a declared, hash-covered recipe field with default `substitute` (§5); the per-host choice remains per-host               |
-| 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                     |
-| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience. Now also owes a default budget estimator and a default unpaired-tool-call response (§5)     |
-| 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                            |
-| 17  | Reader liveness and the deletion watermark                                   | Open — a dead or retired reader pins the gate forever, silently. Owes lag as a metric, reader removal, and a too-far-behind rule (§4, tension 5)           |
-| 18  | Read-your-writes for the client                                              | Open — the parts exist (`seq` on write, checkpoint on read); the missing piece is "wait until this projection has folded through N" (§4)                   |
-| 19  | How a projection is rebuilt                                                  | Open — rewinding in place breaks monotonic reads and stalls deletion. Blue/green under a second reader name is the shape; the gate must exclude it (§4)    |
+| #   | Question                                                                     | Status                                                                                                                                                                                                                  |
+| --- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Is the client stream resumable?                                              | Open, but no longer blocks the event model — per-scope `seq` and the durable log supply the prerequisites; the remaining call is replay window + transport                                                              |
+| 2   | Which actions warrant an audit record?                                       | **Closed** — emission is total on the durable log; audit scope is a versioned projection filter, retroactively widenable within log retention (§2)                                                                      |
+| 3   | Which failures halt a run?                                                   | **Closed** — a tier-1 log barrier failure halts, per the amended barrier set (§4a); no sink outage halts                                                                                                                |
+| 4   | Backpressure strategy for slow clients                                       | Largely closed by the redundancy invariant; residual knobs are client-projection tuning                                                                                                                                 |
+| 5   | Redaction primitive shape                                                    | Launch tag set **closed** (taxonomy §4); extended vocabulary open                                                                                                                                                       |
+| 6   | Deletion cascade vs. audit retention                                         | **Closed** — keyed hashes + pseudonymous principals survive; **destruction is two-phase, checkpoint-gated** (tension 1). Erasure begins with mapping deletion; what that leaves identifiable is question 24             |
+| 7   | Sequence shape now, or deferred?                                             | Open — deferral stands, and declared slot ordering (§5) removes most of the pressure                                                                                                                                    |
+| 8   | Inbound command surface — now more than cancellation                         | Open, partially specced: every head-touching command carries `expectedHeadNodeId` (§5, taxonomy §6a)                                                                                                                    |
+| 9   | Cache invalidation vs. superseded marker as default                          | **Closed** — `placementPolicy` is a declared, hash-covered recipe field with default `substitute` (§5); the per-host choice remains per-host                                                                            |
+| 10  | Reducer/policy version change on replay: warn, error, or snapshot?           | Open — audit reconstruction. Write-time verification (pin-time + sampled) narrows this to _historical_ replay behavior                                                                                                  |
+| 15  | Default assembly policy composition — what does the zero-code floor include? | Open — blocks nothing structural; shapes first-run experience. Now also owes a default budget estimator and a default unpaired-tool-call response (§5)                                                                  |
+| 16  | Verification sampling rate for resolvers and policies                        | Open — pure tuning; ship a conservative default                                                                                                                                                                         |
+| 17  | Reader liveness and the deletion watermark                                   | Open — a dead or retired reader pins the gate forever, silently. Owes lag as a metric, reader removal, and a too-far-behind rule (§4, tension 5)                                                                        |
+| 18  | Read-your-writes for the client                                              | Open — the parts exist (`seq` on write, checkpoint on read); the missing piece is "wait until this projection has folded through N" (§4)                                                                                |
+| 19  | How a projection is rebuilt                                                  | Open — rewinding in place breaks monotonic reads and stalls deletion. Blue/green under a second reader name is the shape; the gate must exclude it (§4)                                                                 |
+| 24  | Residual re-identification after a mapping delete                            | Open — legal input needed. Pseudonymous principals plus retained payload content, timestamps, and conversation structure can identify a person; what erasure then requires is per-jurisdiction (tension 1, taxonomy §1) |
 
 (Questions 11–14 live in the taxonomy: 11 closed previously; 12 and 13 remain open — 13
 now explicitly covers assembly policies and best-effort hooks alongside prompt sources,

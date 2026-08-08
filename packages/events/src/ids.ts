@@ -46,7 +46,11 @@ export type TenantId = Branded<'TenantId'>
  *
  * Always a host-issued pseudonym like `usr_8f3k2`, never a raw identity. The
  * map from pseudonym to person lives outside the event system. So erasing
- * someone means deleting a row in that map, not editing permanent records.
+ * someone starts with deleting a row in that map, not editing permanent records.
+ *
+ * It does not finish there. Payload content in retained events can identify a
+ * person on its own, so the mapping delete covers the envelope and nothing more.
+ * See "Pseudonymity is a contract" in docs/event-taxonomy.md §1.
  */
 export type PrincipalId = Branded<'PrincipalId'>
 
@@ -102,10 +106,13 @@ export function tenantId(value: string): TenantId {
 }
 
 /**
- * Rejects anything with an `@` in it. That catches the mistake the pseudonymity
- * rule exists to prevent: an email address in a permanent record. The check is
- * crude on purpose. Pseudonyms never contain `@`, so it costs nothing and needs
- * no upkeep.
+ * Rejects anything with an `@` in it. That catches the most common way a raw
+ * identity reaches a permanent record: an email address. The check is crude on
+ * purpose. Pseudonyms never contain `@`, so it costs nothing and needs no upkeep.
+ *
+ * It catches that one mistake, not the rule. A bare username passes, and the
+ * taxonomy prohibits those too. Passing this check is not evidence that a value
+ * is a pseudonym.
  */
 export function principalId(value: string): PrincipalId {
   if (value.includes('@')) {

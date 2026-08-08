@@ -24,4 +24,4 @@ export type {
 } from './driver.js'
 export { StaleEpochError } from './driver.js'
 
-export { LogWriter, openWriter } from './writer.js'
+export { LogWriter, openWriter, type Appendable } from './writer.js'

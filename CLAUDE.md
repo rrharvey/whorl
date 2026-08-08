@@ -39,15 +39,25 @@ Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
 ## Writing style
 
-Applies to docs, code comments, commit messages, and chat replies.
+Applies to docs, code comments, commit messages, and chat replies, including explanations of
+code you just wrote.
 
 **One idea per sentence.** This rule fixes most of the others. A sentence with a colon or a
 dash in the middle and full clauses on both sides is two sentences. Split it.
+
+**Commas do not join clauses.** Three full clauses on commas is three sentences, even under
+25 words. Split them.
 
 **Countable limits.** Under 25 words per sentence. Under four sentences per paragraph. At
 most one dash per paragraph, and prefer none.
 
 **The point comes first.** State the conclusion, then the reason. Never the other way round.
+
+**Write it as you would say it.** Read each sentence aloud. Nobody says "the fork is a fact
+the tree's shape shows anyway" at a whiteboard. Nobody opens with "two details worth naming".
+
+**One relative clause per sentence.** "The fields the tree's shape depends on" stacks three
+nouns before the verb lands. Name the fields, or add the missing "that".
 
 **Verbs, not noun phrases.** "Branding turns a transposed field into a compile error" makes
 a noun do a verb's job. "Branding makes a swapped pair a compile error" does not.
@@ -56,7 +66,8 @@ a noun do a verb's job. "Branding makes a swapped pair a compile error" does not
 reference", "redundant by construction" each need a sentence of explanation or a rewrite.
 
 **Cut on sight:** robust, seamless, comprehensive, leverage, utilize, facilitate, holistic,
-ensure that, it is worth noting that, importantly, simply, just. Say use, add, fix.
+ensure that, it is worth noting that, importantly, simply, just, quietly, worth naming, as
+such, the whole point, is a fact, rather than being. Say use, add, fix.
 
 **Comments say _why_.** The code already says what.
 
@@ -65,18 +76,26 @@ ensure that, it is worth noting that, importantly, simply, just. Say use, add, f
 ### Reread before you finish
 
 Not optional. First drafts do not come out obeying these rules, so the rules only take
-effect on the second pass. Check each sentence: under 25 words, one idea, point first.
-Rewrite the ones that fail.
+effect on the second pass. Check each sentence: under 25 words, one main clause, one
+relative clause, point first. Then read the paragraph aloud.
 
-What that catches, from `envelope.ts` — before:
+Before:
 
-> never consumes a sequence number — which is what keeps both invariants true at once: the
-> log has no gaps because nothing droppable ever took a number, and `seq` recovery from the
-> durable tail works because the tail holds every number ever issued.
+> Two details worth naming. `readMessageNode` checks only the fields the tree's shape
+> depends on and hands the payload through by reference, like `parseEnvelope` does, so a
+> field a newer producer added survives into the tree. And a `branch.created` whose reason
+> this build does not recognize keeps its fork point rather than being dropped — must-ignore
+> is written about unknown types and fields, an unknown value in a known field is neither,
+> and the fork is a fact the tree's shape shows anyway.
+
+Every sentence there is grammatical. Each one also carries three claims wired together with
+commas. The reader has to hold all three to reach the end.
 
 After:
 
-> These never enter the durable log and never take a sequence number. Both halves matter.
-> The log has no gaps, because nothing droppable ever took a number. And a writer can
-> recover the next `seq` by reading the durable tail, because that tail holds every number
-> ever issued.
+> `readMessageNode` checks four fields: `nodeId`, `parentNodeId`, `role`, and `parts`. It
+> returns the payload by reference, so fields it never reads still reach the tree.
+>
+> `applyBranchCreated` keeps a `reason` it does not recognize. Must-ignore covers unknown
+> types and unknown fields, not unknown values in known fields. So `BranchPoint.reason` is
+> typed `string`, and `BranchReason` lists only what this build writes.

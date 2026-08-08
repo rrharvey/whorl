@@ -30,7 +30,7 @@ export {
   traceId,
 } from './ids.js'
 
-export { isUlid, newEventId, ulid, ULID_LENGTH, ulidTimestamp } from './ulid.js'
+export { isUlid, newEventId, newNodeId, ulid, ULID_LENGTH, ulidTimestamp } from './ulid.js'
 
 export { CONTENT_TAGS, type ContentTag, isContentTag } from './tags.js'
 
@@ -55,3 +55,5 @@ export type {
 } from './envelope.js'
 
 export { parseEnvelope, type ParseFailure, type ParseResult, type ParseSuccess } from './parse.js'
+
+export { decodeEvent, encodeEvent } from './codec.js'

@@ -25,6 +25,9 @@ a major version, which in practice means additions stop.
 given**, never a rebuilt copy. Rebuilding would silently drop any field a newer producer
 added, which is the one thing must-ignore promises will not happen.
 
+`decodeEvent` is the same check with the bytes read first. It never throws. Bytes that are
+not JSON come back as issues, so one unreadable record cannot stop a reader folding past it.
+
 ### Deduplicate on `id`
 
 **Delivery is at-least-once. The event `id` is your deduplication key.**

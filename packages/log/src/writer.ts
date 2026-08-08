@@ -14,6 +14,17 @@
 import type { AppendHandle, LogRecord, OpenOptions, StorageDriver } from './driver.js'
 import { streamKey, type StreamId } from './stream.js'
 
+/**
+ * What an append writes: the bytes, or a function that makes them from the
+ * `seq` this append is about to take.
+ *
+ * The callback exists because an event carries its own `seq` inside its own
+ * encoded bytes, and this writer is what assigns `seq`. Encoding first would
+ * need the number, and assigning first would need the bytes. The callback breaks
+ * that circle without teaching this package what an event is.
+ */
+export type Appendable = Uint8Array | ((seq: number) => Uint8Array)
+
 /** One writer holds one stream. Open it with {@link openWriter}. */
 export class LogWriter {
   readonly stream: StreamId
@@ -54,9 +65,13 @@ export class LogWriter {
    * Returns the assigned `seq`, which is what the caller later passes to
    * {@link flushThrough}.
    */
-  append(bytes: Uint8Array): number {
+  append(record: Appendable): number {
     if (this.#failure !== undefined) throw this.#failure
     const seq = this.#nextSeq
+    // Mint before advancing. A mint that throws must not consume a sequence
+    // number, because a number nothing ever writes is a gap the prefix can
+    // never close.
+    const bytes = typeof record === 'function' ? record(seq) : record
     this.#nextSeq += 1
     this.#buffer.push({ seq, bytes })
     return seq
@@ -97,8 +112,8 @@ export class LogWriter {
   }
 
   /** Appends one record and waits for it to land. The tier-1 barrier, in full. */
-  async appendDurable(bytes: Uint8Array): Promise<number> {
-    const seq = this.append(bytes)
+  async appendDurable(record: Appendable): Promise<number> {
+    const seq = this.append(record)
     await this.flushThrough(seq)
     return seq
   }

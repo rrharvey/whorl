@@ -12,7 +12,7 @@ Plain language on purpose. The design docs argue; this one just sequences.
 
 ## Where we are
 
-**Updated 2026-08-06.** The day-one list is closed as far as it can be. Stage 1 is built.
+**Updated 2026-08-07.** The day-one list is closed. Stages 1 and 2 are built.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -22,12 +22,15 @@ contract is published in `packages/events/README.md`.
 Stage 1 added three more. `packages/log` holds the storage driver interface and the writer
 above it: one ordered buffer, per-scope `seq`, and `flushThrough`. `packages/sqlite` is the
 reference driver on `node:sqlite`, with every stream in one database. `packages/conformance`
-is the kit that qualifies a driver, and the reference driver passes it. `pnpm check` passes
-across all five packages.
+is the kit that qualifies a driver, and the reference driver passes it.
 
-Two day-one rows stay open, and each waits on a stage rather than on a decision. Content
-tags have their vocabulary but no emit path to apply them. `expectedHeadNodeId` needs an
-inbound command surface that has no design document yet.
+Stage 2 added `packages/conversation`, the tree and the commands that move its head. It also
+added the one event encoder the system gets, `packages/events/src/codec.ts`. Before it, no
+event had ever been encoded and the log had only ever been fed fake bytes. `pnpm check`
+passes across all six packages.
+
+Stage 2 closed the last two day-one rows. Content tags are applied at emit, because stage 2
+is the first emitter. `expectedHeadNodeId` rides all three head-touching commands.
 
 Stage 1 also found a gap and then closed it. Nothing could list a conversation's runs,
 because `run.*` events are run-scoped and the conversation stream never records that a run
@@ -119,6 +122,18 @@ other place they exist:
   direction, since it only delays a deletion.
 - **Checkpoints have no foreign key to the stream table.** A checkpoint outlives the stream
   it names, and deletion has to see a stale row rather than have it vanish underneath.
+- **The event encoder does not canonicalize.** It is `JSON.stringify` and a `TextEncoder`.
+  Nothing hashes a whole event record, so sorting keys would cost every encode and buy
+  nothing. `canonicalize` in `packages/tools` is for tool arguments and stays there.
+- **A conversation's commands run one at a time.** They queue on a promise chain, so the head
+  a command checks is the head the previous one left. Checking against a tree that a flush in
+  flight is about to change would make `expectedHeadNodeId` a coin toss.
+- **A command that names a node the tree never had throws.** It does not return a rejection.
+  The tree is append-only, so a node a caller ever saw is still there. Naming one that is not
+  is a bug in the caller, not a race it lost.
+- **The fold keeps a `branch.created` reason it does not recognize.** Must-ignore is written
+  about unknown types and unknown fields. A new value in a known field is neither, and
+  dropping the fork point over one would lose a fact the tree's shape still shows.
 
 ---
 
@@ -154,8 +169,8 @@ contract text. It is just unfixable if skipped.
 | Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                                  |
-| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **partial** — vocabulary fixed in `tags.ts`; nothing emits yet, so nothing applies them             |
-| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **not started** — no commands exist yet; lands with stage 2                                         |
+| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **done** — vocabulary in `tags.ts`, applied at emit by `packages/conversation/src/emit.ts`          |
+| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **done** — on all three commands in `packages/conversation/src/commands.ts`                         |
 | Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **done** — `packages/tools/src/declaration.ts`, with `canonicalize.ts` and `parse.ts`               |
 | Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **done** — published in `packages/events/README.md`; taxonomy §7 keeps the argument and links to it |
 | Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **done** — `parentRunId` is in the envelope; the streams are `StreamId` in `packages/log`           |
@@ -197,35 +212,51 @@ handles fighting over one stream. It does.
 
 ### Stage 2 — Tree and conversation scope
 
-**State: not started.** Carries the day-one `expectedHeadNodeId` item with it.
+**State: built.** It closed the day-one `expectedHeadNodeId` item and the content-tag item
+with it.
 
-Nodes, parent pointers, path walking, `branch.created`, `path.moved`, `message.appended`,
-and the atomic compare-and-swap on `expectedHeadNodeId`.
+`packages/conversation` holds the node types, the three event payloads, the fold that
+rebuilds the tree, and the writer that applies commands. Its tests run against the real
+SQLite driver on an in-memory database, not a fake one.
 
-Testable with scripted fake commands and zero AI involvement: fork from an old node, send
-from a stale tab, resume while the user rewinds. All three should behave correctly before
-a model is ever called.
+Three shape decisions were settled before the work started, and all three shipped as written.
 
-Three shape decisions are settled, recorded here so they do not have to be made twice.
+- **One package, `@rharvey/whorl-conversation`.** Splitting the pure types from the writer
+  doubles the scaffolding for code that only ever ships together. `packages/log` already
+  pairs a driver interface with the writer above it.
+- **Only the head-touching commands got designed.** `appendMessage`, `createBranch`, and
+  `movePath` are what `commands.ts` holds. Each carries `expectedHeadNodeId`, typed
+  `NodeId | undefined` on a required key so a caller cannot forget it. Cancellation, approval
+  resolution, and suspension replies wait for the stages that need them, so design doc
+  question 8 stays open in part.
+- **The message node carries its full shape.** `MessageNode` in `node.ts` is role,
+  `ContentPart[]`, `parentNodeId`, the `interrupted` marker, and the provider-bound reasoning
+  slot from design doc §3. Nothing reads the slot until stage 3. It is there because a node
+  written without it is written without it forever.
 
-- **One package, `@rharvey/whorl-conversation`.** It holds the node types, the three event
-  payloads, the fold that rebuilds the tree, and the writer that applies commands. Splitting
-  the pure types from the writer doubles the scaffolding for code that only ever ships
-  together. `packages/log` already pairs a driver interface with the writer above it.
-- **Only the head-touching commands get designed.** Append a message, create a branch, move
-  the path. Each carries `expectedHeadNodeId`. Cancellation, approval resolution, and
-  suspension replies wait for the stages that need them, so design doc question 8 stays open
-  in part rather than being answered against requirements that do not exist yet.
-- **The message node carries its full shape from the start.** Role, `ContentPart[]`,
-  `parentNodeId`, the `interrupted` marker, and the opaque provider-keyed reasoning slot from
-  design doc §3. Nothing reads the slot until stage 3. A message node written without it is
-  written without it forever, which is the day-one rule applied to the tree.
+Four more decisions were taken while planning, and each fixed something permanent.
+
+- **A message append moves the head.** `path.moved` is written only when the pointer moves
+  and nothing is appended. Taxonomy §5 now states the rule, because a fold written in another
+  language has to know it.
+- **`LogWriter.append` also accepts `(seq) => Uint8Array`.** An event's `seq` lives inside its
+  own encoded bytes, and the writer is what assigns `seq`. The mint callback breaks that
+  circle without teaching `packages/log` what an event is.
+- **A stale-head rejection is returned, not evented.** Taxonomy §6a marks evented rejections
+  `[proposed]` and §5's type list has no type for one. Adding a type is a taxonomy change,
+  better made when audit exists to read it.
+- **`branch.created` carries a `reason`**, one of `edit`, `regenerate`, `retry`, or `fork`.
+  It is what audit reads to answer "the user edited this message and regenerated". A
+  vocabulary in a permanent event has to be fixed before the first event.
 
 The tree is a reader of the log from its first line of code, per the first ordering trap
-below. It is not a store that also emits events.
+below. `ConversationWriter` folds with the same `applyEvent` a cold reader uses, so there is
+one code path and nothing to keep in step.
 
 **Done when:** the collision cases from the design doc's §5 all produce the right winner
-and the right rejection.
+and the right rejection. They do. `writer.test.ts` covers a fork from an old node, a send
+from a stale tab, a resume that arrives after the user rewound, two concurrent sends where
+one has to lose, and a reopen that rebuilds the same tree.
 
 ### Stage 3 — The walking skeleton
 

@@ -24,6 +24,9 @@ import type { ContentTag } from './tags.js'
  * guessable content can be undone by hashing guesses until one matches. Without
  * a key, audit's proof would turn into that guessing tool the moment the
  * content went away.
+ *
+ * A keyed hash is not anonymity. Equal hashes still mean equal content to anyone
+ * holding two records, and the key protects nothing once it leaks.
  */
 export type ContentHash = `${string}:${string}`
 

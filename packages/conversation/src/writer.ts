@@ -1,0 +1,271 @@
+/**
+ * The conversation writer: one per conversation, and the only thing that moves
+ * the head.
+ *
+ * Four rules hold it together.
+ *
+ * - **Open the log writer first, then fold.** `openWriter` mints the epoch,
+ *   which fences any other writer. Folding first leaves a window where someone
+ *   else appends and the tree is born stale.
+ * - **The tree is updated by the same `applyEvent` a cold reader uses.** Never
+ *   by a second mutation path. The tree is a reader of the log from its first
+ *   line of code.
+ * - **Apply to the tree only after the flush returns.** A failed flush has to
+ *   leave the head where it was.
+ * - **One command at a time.** Commands queue, so the head a command checks is
+ *   the head the previous one left. Checking against a tree that a flush in
+ *   flight is about to change would make `expectedHeadNodeId` a coin toss.
+ *
+ * Every command awaits its flush. Conversation-scoped events are tier-1 sync,
+ * one fsync per event (taxonomy §1a), because a user's edit that the client
+ * shows and the log lost is exactly the divergence this design exists to stop.
+ */
+
+import {
+  encodeEvent,
+  ENVELOPE_VERSION,
+  newEventId,
+  newNodeId,
+  type ConversationScopedEvent,
+  type DurableEvent,
+  type NodeId,
+  type PrincipalId,
+} from '@rharvey/whorl-events'
+import {
+  openWriter,
+  type ConversationScope,
+  type LogWriter,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
+import type {
+  AppendMessageCommand,
+  ApplyResult,
+  CommandContext,
+  CreateBranchCommand,
+  MessageDraft,
+  MovePathCommand,
+} from './commands.js'
+import { tagNodeAtEmit } from './emit.js'
+import {
+  BRANCH_CREATED,
+  MESSAGE_APPENDED,
+  PATH_MOVED,
+  TREE_EVENT_VERSIONS,
+  type BranchCreatedPayload,
+  type PathMovedPayload,
+  type TreeEventType,
+} from './events.js'
+import { applyEvent, foldStream, type ConversationTree } from './fold.js'
+import type { MessageNode } from './node.js'
+
+export interface ConversationWriterOptions {
+  /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
+  readonly now?: () => number
+  /** Recorded on the stream, so a driver can list this person's conversations. */
+  readonly principal?: PrincipalId
+}
+
+/** Builds the node a draft describes, under `parentNodeId`. */
+function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): MessageNode {
+  const base: MessageNode = { nodeId: newNodeId(), role: draft.role, parts: draft.parts }
+  const placed = parentNodeId === undefined ? base : { ...base, parentNodeId }
+  const marked = draft.interrupted === undefined ? placed : { ...placed, interrupted: true }
+  return draft.reasoning === undefined ? marked : { ...marked, reasoning: draft.reasoning }
+}
+
+export class ConversationWriter {
+  readonly scope: ConversationScope
+  readonly #log: LogWriter
+  readonly #now: () => number
+  #tree: ConversationTree
+  /** Serializes commands, so a head check never races a flush in flight. */
+  #queue: Promise<unknown> = Promise.resolve()
+
+  constructor(scope: ConversationScope, log: LogWriter, tree: ConversationTree, now: () => number) {
+    this.scope = scope
+    this.#log = log
+    this.#tree = tree
+    this.#now = now
+  }
+
+  /** The stream this conversation's events live on. */
+  get stream(): StreamId {
+    return this.#log.stream
+  }
+
+  /** The tree as of the last command that landed. */
+  get tree(): ConversationTree {
+    return this.#tree
+  }
+
+  get head(): NodeId | undefined {
+    return this.#tree.head
+  }
+
+  /** Appends a message under the current head, and moves the head to it. */
+  appendMessage(command: AppendMessageCommand): Promise<ApplyResult> {
+    return this.#serialize(async () => {
+      const stale = this.#staleHead(command.expectedHeadNodeId)
+      if (stale !== undefined) return stale
+
+      const node = tagNodeAtEmit(draftNode(command, this.#tree.head))
+      const message = this.#stage(MESSAGE_APPENDED, command, node)
+      await this.#log.flushThrough(message.seq)
+      this.#tree = applyEvent(this.#tree, message.event)
+      return { ok: true, head: node.nodeId, seq: message.seq }
+    })
+  }
+
+  /**
+   * Cuts a branch at an older node and appends the first message on it.
+   *
+   * Both events go in one batch and one flush, so a fork costs one fsync. A
+   * crash between them cannot happen, but a torn write would leave
+   * `branch.created` alone — which the fold reads as a fork point with nothing
+   * on it, and nothing downstream changes.
+   */
+  createBranch(command: CreateBranchCommand): Promise<ApplyResult> {
+    return this.#serialize(async () => {
+      const stale = this.#staleHead(command.expectedHeadNodeId)
+      if (stale !== undefined) return stale
+      this.#requireNode(command.fromNodeId, 'fromNodeId')
+
+      const payload: BranchCreatedPayload = {
+        fromNodeId: command.fromNodeId,
+        reason: command.reason,
+      }
+      const branch = this.#stage(BRANCH_CREATED, command, payload)
+      const node = tagNodeAtEmit(draftNode(command, command.fromNodeId))
+      const message = this.#stage(MESSAGE_APPENDED, command, node)
+
+      await this.#log.flushThrough(message.seq)
+      this.#tree = applyEvent(applyEvent(this.#tree, branch.event), message.event)
+      return { ok: true, head: node.nodeId, seq: message.seq }
+    })
+  }
+
+  /** Moves the head without appending anything. */
+  movePath(command: MovePathCommand): Promise<ApplyResult> {
+    return this.#serialize(async () => {
+      const stale = this.#staleHead(command.expectedHeadNodeId)
+      if (stale !== undefined) return stale
+      this.#requireNode(command.toNodeId, 'toNodeId')
+
+      const from = this.#tree.head
+      const payload: PathMovedPayload =
+        from === undefined
+          ? { toNodeId: command.toNodeId }
+          : { fromNodeId: from, toNodeId: command.toNodeId }
+      const moved = this.#stage(PATH_MOVED, command, payload)
+      await this.#log.flushThrough(moved.seq)
+      this.#tree = applyEvent(this.#tree, moved.event)
+      return { ok: true, head: command.toNodeId, seq: moved.seq }
+    })
+  }
+
+  /** Flushes what is buffered and releases the stream. */
+  async close(): Promise<void> {
+    await this.#log.close()
+  }
+
+  #serialize<T>(run: () => Promise<T>): Promise<T> {
+    // `then(run, run)` rather than `then(run)`: an earlier command's rejection
+    // belongs to whoever awaited it, and must not skip this one's turn in line.
+    const queued = this.#queue.then(run, run)
+    this.#queue = queued.catch(() => {})
+    return queued
+  }
+
+  /** The comparison taxonomy §6a asks for. Undefined means the caller was right. */
+  #staleHead(expected: NodeId | undefined): ApplyResult | undefined {
+    if (expected === this.#tree.head) return undefined
+    return { ok: false, reason: 'stale-head', actualHead: this.#tree.head }
+  }
+
+  /**
+   * Throws rather than rejecting. The tree is append-only, so a node a caller
+   * ever saw is still here. Naming one that is not is a bug in the caller, not
+   * a race it lost.
+   */
+  #requireNode(node: NodeId, field: string): void {
+    if (!this.#tree.nodes.has(node)) {
+      throw new TypeError(`${field} ${node} is not a node in this conversation`)
+    }
+  }
+
+  /**
+   * Buffers one event and hands back the object that was written.
+   *
+   * The envelope is minted inside the log writer's callback, because `seq` lives
+   * inside the bytes it numbers.
+   */
+  #stage(
+    type: TreeEventType,
+    context: CommandContext,
+    payload: unknown,
+  ): { readonly seq: number; readonly event: DurableEvent } {
+    const minted: DurableEvent[] = []
+    const seq = this.#log.append((assigned) => {
+      const event = this.#envelope(type, context, payload, assigned)
+      minted.push(event)
+      return encodeEvent(event)
+    })
+    const event = minted[0]
+    if (event === undefined) {
+      throw new TypeError('the log writer did not mint the event')
+    }
+    return { seq, event }
+  }
+
+  #envelope<TPayload>(
+    type: TreeEventType,
+    context: CommandContext,
+    payload: TPayload,
+    seq: number,
+  ): ConversationScopedEvent<TreeEventType, TPayload> {
+    const event: ConversationScopedEvent<TreeEventType, TPayload> = {
+      id: newEventId(),
+      type,
+      ev: ENVELOPE_VERSION,
+      v: TREE_EVENT_VERSIONS[type],
+      conversationId: this.scope.conversationId,
+      ts: this.#now(),
+      traceId: context.traceId,
+      tenantId: this.scope.tenantId,
+      initiator: context.initiator,
+      principal: context.principal,
+      durability: 'durable',
+      seq,
+      payload,
+    }
+    // `runId` stays absent, which is what makes the event conversation-scoped.
+    return context.causedBy === undefined ? event : { ...event, causedBy: context.causedBy }
+  }
+}
+
+/**
+ * Opens a conversation for writing and folds its tree.
+ *
+ * The order matters and is not an implementation detail. `openWriter` mints the
+ * epoch first, fencing any other writer, so nothing can append between the fold
+ * and the first command.
+ */
+export async function openConversation(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  options: ConversationWriterOptions = {},
+): Promise<ConversationWriter> {
+  const stream: StreamId = {
+    scope: 'conversation',
+    tenantId: scope.tenantId,
+    conversationId: scope.conversationId,
+  }
+  const log = await openWriter(
+    driver,
+    stream,
+    options.principal === undefined ? undefined : { principal: options.principal },
+  )
+  const tree = await foldStream(driver, stream, log.durableSeq)
+  return new ConversationWriter(scope, log, tree, options.now ?? Date.now)
+}

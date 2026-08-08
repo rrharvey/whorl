@@ -1,0 +1,67 @@
+/**
+ * The three conversation-scoped events that build the tree.
+ *
+ * All three are conversation-scoped, which taxonomy §1a settles: they are facts
+ * about the conversation and outlive any run that happened to be in flight. The
+ * envelope says so by leaving `runId` out.
+ *
+ * No event carries `expectedHeadNodeId`. That field gates a command before it is
+ * written (taxonomy §6a). A rejected command writes nothing, and on an accepted
+ * one the field would only repeat the head the log already shows.
+ */
+
+import type { ConversationScopedEvent, NodeId } from '@rharvey/whorl-events'
+import type { BranchReason, MessageNode } from './node.js'
+
+export const MESSAGE_APPENDED = 'message.appended'
+export const BRANCH_CREATED = 'branch.created'
+export const PATH_MOVED = 'path.moved'
+
+/**
+ * A message joined the tree, and the head now points at it.
+ *
+ * The append moves the head. A normal send is one event, not a
+ * `message.appended` chased by a `path.moved` that says the obvious.
+ */
+export type MessageAppended = ConversationScopedEvent<typeof MESSAGE_APPENDED, MessageNode>
+
+/**
+ * A fork was cut at `fromNodeId`. It moves nothing on its own — the
+ * `message.appended` that follows it does.
+ */
+export interface BranchCreatedPayload {
+  readonly fromNodeId: NodeId
+  readonly reason: BranchReason
+}
+
+export type BranchCreated = ConversationScopedEvent<typeof BRANCH_CREATED, BranchCreatedPayload>
+
+/**
+ * The head moved and nothing was appended: a rewind, or a switch between two
+ * branches that both already have messages.
+ *
+ * `fromNodeId` is derivable by folding, but §4's rule is one record and no
+ * joins. Audit reads "moved from X to Y" off this record alone. It is absent
+ * when the conversation had no head yet.
+ */
+export interface PathMovedPayload {
+  readonly fromNodeId?: NodeId
+  readonly toNodeId: NodeId
+}
+
+export type PathMoved = ConversationScopedEvent<typeof PATH_MOVED, PathMovedPayload>
+
+export type TreeEvent = MessageAppended | BranchCreated | PathMoved
+
+export type TreeEventType = TreeEvent['type']
+
+/**
+ * The `v` each type writes: its payload's schema version, not the envelope's and
+ * not the stream's. Each one bumps on its own, which is why this is a table
+ * rather than a single number.
+ */
+export const TREE_EVENT_VERSIONS: Record<TreeEventType, number> = {
+  [MESSAGE_APPENDED]: 1,
+  [BRANCH_CREATED]: 1,
+  [PATH_MOVED]: 1,
+}

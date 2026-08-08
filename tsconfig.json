@@ -17,6 +17,7 @@
     { "path": "./packages/tools" },
     { "path": "./packages/log" },
     { "path": "./packages/sqlite" },
-    { "path": "./packages/conformance" }
+    { "path": "./packages/conformance" },
+    { "path": "./packages/conversation" }
   ]
 }

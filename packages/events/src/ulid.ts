@@ -9,7 +9,7 @@
  */
 
 import { randomFillSync } from 'node:crypto'
-import { type EventId, eventId } from './ids.js'
+import { type EventId, eventId, type NodeId, nodeId } from './ids.js'
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const TIME_CHARS = 10
@@ -57,6 +57,17 @@ export function ulid(atMs: number = Date.now()): string {
 /** Mints an event ID. */
 export function newEventId(atMs?: number): EventId {
   return eventId(atMs === undefined ? ulid() : ulid(atMs))
+}
+
+/**
+ * Mints a conversation tree node ID.
+ *
+ * A ULID like every other minted id here, so a raw log file still sorts nodes
+ * into the order they were written. The tree's shape comes from `parentNodeId`,
+ * never from comparing two of these.
+ */
+export function newNodeId(atMs?: number): NodeId {
+  return nodeId(atMs === undefined ? ulid() : ulid(atMs))
 }
 
 export function isUlid(value: string): boolean {

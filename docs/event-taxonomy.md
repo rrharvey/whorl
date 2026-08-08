@@ -69,10 +69,20 @@ law is not optional. A raw identity inside an uneditable record is a collision b
 promises. So `principal` must be a pseudonym (`usr_8f3k2`, never an email address), and the
 pseudonym-to-person mapping is host-owned, stored _outside_ the event system, and deletable.
 Erasure is performed by deleting the mapping — never by editing events. Erasure-by-rewriting
-(per-event crypto-shredding, record surgery) is explicitly rejected: it breaks the
-records-never-change property everything else leans on, for no legal outcome the mapping
-delete doesn't already achieve. Pseudonymization covers the envelope; PII inside _payloads_
-is governed by content tags (§4). Neither substitutes for the other.
+(per-event crypto-shredding, record surgery) is explicitly rejected. It breaks the
+records-never-change property everything else leans on. And it buys nothing for the envelope
+that the mapping delete does not already cover. Pseudonymization covers the envelope; PII
+inside _payloads_ is governed by content tags (§4). Neither substitutes for the other.
+
+**What the mapping delete does not buy.** `[decided]` It severs the envelope's link to a
+person. It does not make that person unidentifiable. Retained payload content can name
+someone outright, and timestamps plus conversation structure can single someone out by
+combination.
+
+So pseudonymized events stay personal data for as long as that content survives. The mapping
+delete is one control, with content deletion (design doc, tension 1) and content tags (§4)
+carrying the rest. Whether that combination satisfies a given erasure request is a host call
+that needs legal review (design doc, open question 24).
 
 ### 1b. The envelope carries its own version `[decided]`
 
@@ -379,13 +389,19 @@ the hash in the event still proves content and within-tenant dedup still works.
 
 **Two kinds of hashes: plain for machinery, keyed for what outlives deletion.** `[decided]`
 Hashes used for content addressing, dedup, and reconstruction verification (`renderedHash`,
-blob addresses) are plain content hashes — that is how the machinery works, and after a
-deletion they point at unguessable-length content that is not practically brute-forceable.
+blob addresses) are plain content hashes, because that is how the machinery works. Plain
+hashes are not a privacy control. Guessing what one pointed at after a deletion is
+impractical only if the content had length and variety, which nothing enforces.
+
 Hashes retained in the _audit projection_ past content deletion are keyed (HMAC, host-held
-key): a plain hash of short, guessable content — an email address — can be reversed by
+key). A plain hash of short, guessable content — an email address — can be reversed by
 hashing candidate guesses, and can itself constitute personal data. A keyed hash of deleted
-content proves integrity to the key-holder and nothing to anyone else, so audit's
-tamper-evidence survives erasure without becoming an oracle.
+content proves integrity to the key-holder and resists guessing by anyone without the key.
+So audit's tamper-evidence survives erasure without becoming a guessing tool.
+
+Two limits on the keyed hash. It is still a stable correlator, so equal hashes mean equal
+content to anyone holding two records. And it protects nothing once the key leaks, so key
+rotation and destruction are host policy these documents do not settle.
 
 **Untagged means restricted.** `[decided]` The extended tag vocabulary is deferred, but
 events persisted before it ships are permanent — so the meaning of _absent_ tags must be
@@ -506,6 +522,22 @@ are `branch.created`; moving the current-path pointer is `path.moved`. Both carr
 implying a flat list. Without these, the current path is state that changes with no record —
 resume can't find it in the log, resume validation has nothing to check against, and audit
 can't answer "the user edited this message and regenerated."
+
+**`message.appended` moves the head.** `[decided]` A send at the current head writes one
+event. It is not a `message.appended` chased by a `path.moved` that says the obvious.
+`path.moved` is for a move that appends nothing. That means a rewind, or a switch between two
+branches that both already have messages. A fold written in another language has to know this
+rule, which is why it is written here and not left to the reference implementation.
+
+Its payload is `{fromNodeId?, toNodeId}`. The `fromNodeId` is derivable by folding, and it is
+carried anyway under §4's one-record rule. Audit reads "moved from X to Y" off the single
+record rather than joining. It is absent when the conversation had no head yet.
+
+**`branch.created` carries a `reason`.** `[decided]` One of `edit`, `regenerate`, `retry`, or
+`fork`. The four moves are the same write, so the reason is the only thing that tells them
+apart afterwards. It is what audit reads to answer the question above. The vocabulary may
+grow, so a reader that meets a reason it does not know keeps the fork point rather than
+dropping it.
 
 **`guardrail.evaluated` records allow _and_ deny.** `[proposed]` Outcome (`allowed` \|
 `blocked`) lives in the payload, subsuming the earlier `guardrail.triggered` — a block is one
