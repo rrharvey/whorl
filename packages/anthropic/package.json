@@ -18,11 +18,14 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "catalog:",
     "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-run": "workspace:^"
   },
   "devDependencies": {
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-sqlite": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

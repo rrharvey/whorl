@@ -8,3 +8,5 @@
  */
 
 export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from './render.js'
+
+export { anthropicAdapter, type AnthropicAdapterOptions } from './adapter.js'

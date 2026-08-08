@@ -1,0 +1,236 @@
+/**
+ * The Anthropic model adapter: bytes out, a response back, deltas along the
+ * way.
+ *
+ * **Timing is measured here and nowhere else.** `firstTokenAt` and
+ * `lastTokenAt` are stamped as each delta arrives from the provider, before it
+ * reaches the sink. That is one clock with no skew — measure it in the loop
+ * instead and the number would say how busy our event loop was, not how fast
+ * the model answered. It is also why `onDelta` is never awaited.
+ *
+ * The adapter re-parses the renderer's bytes rather than building params of its
+ * own. What `renderedHash` promises is that the recorded hash covers what went
+ * out, and the only way to keep that true is for the renderer to be the single
+ * author of the request body.
+ */
+
+import Anthropic, { APIError } from '@anthropic-ai/sdk'
+import type { ProviderReasoning } from '@rharvey/whorl-conversation'
+import type { ContentPart } from '@rharvey/whorl-events'
+import {
+  inlineText,
+  ModelStreamError,
+  type ModelAdapter,
+  type ModelResponse,
+  type ModelUsage,
+  type PartialResponse,
+  type ProviderRequest,
+  type SendOptions,
+  type StopReason,
+} from '@rharvey/whorl-run'
+import { PROVIDER_ID } from './render.js'
+
+/**
+ * The provider's stop reasons, mapped onto ours.
+ *
+ * Everything we have no word for becomes `other` rather than being invented a
+ * name here — a new provider reason must never make an event unreadable, and
+ * the raw value survives in `usage.provider` for anyone who needs it.
+ */
+function stopReason(reason: string | null): StopReason {
+  switch (reason) {
+    case 'end_turn':
+      return 'end'
+    case 'max_tokens':
+    case 'model_context_window_exceeded':
+      return 'max-tokens'
+    case 'stop_sequence':
+      return 'stop-sequence'
+    case 'tool_use':
+      return 'tool-use'
+    default:
+      return 'other'
+  }
+}
+
+/**
+ * Usage, normalized, with the provider's own object carried verbatim beside it.
+ *
+ * The framework never reads the verbatim copy. It is there so a host's metrics
+ * projection can find a field the normalized shape does not have, without that
+ * shape quietly stopping being the contract.
+ */
+function usage(raw: Anthropic.Usage): ModelUsage {
+  const normalized = {
+    inputTokens: raw.input_tokens,
+    outputTokens: raw.output_tokens,
+    ...(raw.cache_read_input_tokens === null
+      ? {}
+      : { cacheReadTokens: raw.cache_read_input_tokens }),
+    ...(raw.cache_creation_input_tokens === null
+      ? {}
+      : { cacheWriteTokens: raw.cache_creation_input_tokens }),
+  }
+  return { normalized, provider: raw }
+}
+
+/**
+ * A signed reasoning block, stored so the renderer can hand it back verbatim.
+ *
+ * The whole block is serialized, not just its text. The provider signs it and
+ * refuses a turn that edits it, so the framework keeps it opaque rather than
+ * modelling fields it has no business understanding.
+ */
+function reasoning(block: Anthropic.ContentBlock): ProviderReasoning | undefined {
+  if (block.type !== 'thinking' && block.type !== 'redacted_thinking') return undefined
+  return { provider: PROVIDER_ID, block: inlineText(JSON.stringify(block), ['internal']) }
+}
+
+function textParts(content: readonly Anthropic.ContentBlock[]): readonly ContentPart[] {
+  return content
+    .filter((block) => block.type === 'text')
+    .map((block) => inlineText(block.text, ['model-output']))
+}
+
+/**
+ * The renderer's bytes, back as params.
+ *
+ * The round trip is lossless — `JSON.parse` keeps key order, and the SDK
+ * serializes what it is given — so the request that leaves is the request
+ * `renderedHash` covers.
+ */
+function paramsOf(request: ProviderRequest): Anthropic.MessageStreamParams {
+  const decoded: unknown = JSON.parse(new TextDecoder().decode(request.body))
+  if (typeof decoded !== 'object' || decoded === null) {
+    throw new TypeError('a rendered request body must be a JSON object')
+  }
+  // The renderer built these bytes and the renderer is in this package. There
+  // is no untrusted input here to validate against.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return decoded as Anthropic.MessageStreamParams
+}
+
+/** What `client.messages.stream` hands back. */
+export interface MessageStreamLike extends AsyncIterable<Anthropic.MessageStreamEvent> {
+  finalMessage(): Promise<Anthropic.Message>
+}
+
+/**
+ * The whole of the SDK this adapter uses.
+ *
+ * Stated as an interface rather than taking `Anthropic` itself, so the surface
+ * we depend on is written down and a test can supply it without a network. A
+ * real client satisfies it structurally.
+ */
+export interface MessagesClient {
+  readonly messages: {
+    stream(
+      params: Anthropic.MessageStreamParams,
+      options?: { readonly signal?: AbortSignal },
+    ): MessageStreamLike
+  }
+}
+
+export interface AnthropicAdapterOptions {
+  /** Bring your own, for retries, a base URL, or a test double. */
+  readonly client?: MessagesClient
+  /** Falls back to `ANTHROPIC_API_KEY`, the way the SDK does. */
+  readonly apiKey?: string
+  /** Injectable so tests get deterministic timing. Defaults to `Date.now`. */
+  readonly now?: () => number
+}
+
+export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAdapter {
+  const client =
+    options.client ?? new Anthropic(options.apiKey === undefined ? {} : { apiKey: options.apiKey })
+  const now = options.now ?? Date.now
+
+  return {
+    providerId: PROVIDER_ID,
+
+    async send(request: ProviderRequest, sendOptions: SendOptions): Promise<ModelResponse> {
+      const text: string[] = []
+      let deltaCount = 0
+      let firstTokenAt: number | undefined
+      let lastTokenAt: number | undefined
+
+      /** What we can honestly say arrived, at any moment. */
+      const partial = (): PartialResponse => ({
+        parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
+        deltaCount,
+        ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
+        ...(lastTokenAt === undefined ? {} : { lastTokenAt }),
+      })
+
+      const stream = client.messages.stream(
+        paramsOf(request),
+        sendOptions.signal === undefined ? undefined : { signal: sendOptions.signal },
+      )
+
+      try {
+        for await (const event of stream) {
+          if (event.type !== 'content_block_delta') continue
+          const { delta } = event
+          const arrived =
+            delta.type === 'text_delta'
+              ? { kind: 'output' as const, text: delta.text }
+              : delta.type === 'thinking_delta'
+                ? { kind: 'reasoning' as const, text: delta.thinking }
+                : undefined
+          if (arrived === undefined) continue
+
+          // Stamped before the sink sees it, so a slow consumer cannot skew it.
+          const at = now()
+          firstTokenAt ??= at
+          lastTokenAt = at
+          deltaCount += 1
+          if (arrived.kind === 'output') text.push(arrived.text)
+          sendOptions.onDelta?.(arrived)
+        }
+
+        const message = await stream.finalMessage()
+        const found = message.content.map(reasoning).find((block) => block !== undefined)
+        return {
+          parts: textParts(message.content),
+          ...(found === undefined ? {} : { reasoning: found }),
+          stopReason: stopReason(message.stop_reason),
+          usage: usage(message.usage),
+          deltaCount,
+          ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
+          ...(lastTokenAt === undefined ? {} : { lastTokenAt }),
+        }
+      } catch (error) {
+        throw new ModelStreamError(codeOf(error), messageOf(error), partial(), {
+          retriable: isRetriable(error),
+          cause: error,
+        })
+      }
+    },
+  }
+}
+
+/** Stable and machine-readable. The provider's own type where it gave us one. */
+function codeOf(error: unknown): string {
+  if (error instanceof APIError) return error.type ?? `http-${String(error.status)}`
+  if (error instanceof Error && error.name === 'AbortError') return 'cancelled'
+  return 'stream-broken'
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Whether trying again could work.
+ *
+ * Rate limits, overloads, and server errors are the retriable ones; a bad
+ * request is not, and neither is a cancellation, which succeeded at what it
+ * was asked to do.
+ */
+function isRetriable(error: unknown): boolean {
+  if (!(error instanceof APIError)) return false
+  const { status } = error
+  return (
+    status === 408 || status === 409 || status === 429 || (status !== undefined && status >= 500)
+  )
+}

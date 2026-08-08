@@ -7,5 +7,14 @@
     "declaration": false,
     "declarationMap": false
   },
-  "exclude": []
+  "exclude": [],
+  // Only the live test reaches for the SQLite driver. The build config stays
+  // without it, so nothing in `dist` depends on one driver.
+  "references": [
+    { "path": "../events" },
+    { "path": "../log" },
+    { "path": "../conversation" },
+    { "path": "../run" },
+    { "path": "../sqlite" }
+  ]
 }
