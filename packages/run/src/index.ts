@@ -108,6 +108,16 @@ export {
 export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
 
 export {
+  runTurn,
+  type TurnFailed,
+  type TurnRequest,
+  type TurnResult,
+  type TurnSucceeded,
+} from './loop.js'
+
+export { readStream } from './read.js'
+
+export {
   openRun,
   RunWriter,
   type DurableStageType,
