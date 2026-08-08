@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // `render.ts` hashes the rendered payload with `node:crypto`, and the
+    // estimator measures UTF-8 bytes with `TextEncoder`.
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "references": [{ "path": "../events" }, { "path": "../log" }, { "path": "../conversation" }]
+}

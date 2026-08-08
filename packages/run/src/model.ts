@@ -1,0 +1,113 @@
+/**
+ * The model adapter: bytes out, a response back, deltas along the way.
+ *
+ * Two rules keep this provider-agnostic, and both are load-bearing rather than
+ * stylistic.
+ *
+ * - **`providerId` is compared, never switched on.** The framework asks "does
+ *   this reasoning block belong to the provider we are about to call", and
+ *   nothing else. The moment a `switch` on it appears, every new provider is a
+ *   change to the framework instead of a new package.
+ * - **`usage.provider` is `unknown` and is never read.** It is carried so a
+ *   host's metrics projection can find a field the normalized shape does not
+ *   have. If the framework read it, the normalized shape would quietly stop
+ *   being the contract.
+ */
+
+import type { ContentPart } from '@rharvey/whorl-events'
+import type { ProviderReasoning } from '@rharvey/whorl-conversation'
+import type { ProviderRequest } from './render.js'
+
+/**
+ * Why the model stopped.
+ *
+ * Nothing else in the record tells a reader the answer was cut off rather than
+ * finished, and "the model ran out of room" and "the model was done" are
+ * different facts that look identical in the transcript. `other` is where a
+ * provider-specific reason lands, so a new one never becomes an unreadable
+ * event.
+ */
+export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
+
+/** The fields worth expecting from every provider. See `metrics-and-cost.md`. */
+export interface NormalizedUsage {
+  readonly inputTokens: number
+  readonly outputTokens: number
+  readonly cacheReadTokens?: number
+  readonly cacheWriteTokens?: number
+}
+
+export interface ModelUsage {
+  readonly normalized: NormalizedUsage
+  /** The provider's own object, verbatim. The framework never reads it. */
+  readonly provider: unknown
+}
+
+/** One piece of output as it arrived. The writer assigns its anchor and index. */
+export interface ModelDelta {
+  readonly kind: 'output' | 'reasoning'
+  readonly text: string
+}
+
+export interface SendOptions {
+  /** Called as bytes arrive, never awaited. A slow consumer must not skew timing. */
+  readonly onDelta?: (delta: ModelDelta) => void
+  readonly signal?: AbortSignal
+}
+
+/** What arrived before the stream broke. Enough to write an honest partial record. */
+export interface PartialResponse {
+  readonly parts: readonly ContentPart[]
+  readonly deltaCount: number
+  readonly usage?: ModelUsage
+  readonly firstTokenAt?: number
+  readonly lastTokenAt?: number
+}
+
+/** A whole answer. The same shape as a partial one, plus what only a finished response has. */
+export interface ModelResponse extends PartialResponse {
+  readonly reasoning?: ProviderReasoning
+  readonly stopReason: StopReason
+  /** Required here. A provider that reports nothing on success is a provider bug. */
+  readonly usage: ModelUsage
+}
+
+/**
+ * A callback plus a promise, not an async iterable.
+ *
+ * An iterable makes the adapter starvable by whoever is iterating it, and
+ * `firstTokenAt` would then measure the consumer's event loop rather than the
+ * provider. The completed response is the return value, so no caller can
+ * consume the stream and forget to ask for the result.
+ */
+export interface ModelAdapter {
+  readonly providerId: string
+  send(request: ProviderRequest, options: SendOptions): Promise<ModelResponse>
+}
+
+/**
+ * Thrown when the stream breaks part-way, carrying what had arrived.
+ *
+ * The partial travels on the error rather than in a union return type, so
+ * `send`'s success type stays a plain {@link ModelResponse} and a caller that
+ * only handles the happy path cannot silently treat half an answer as a whole
+ * one.
+ */
+export class ModelStreamError extends Error {
+  override readonly name = 'ModelStreamError'
+  readonly code: string
+  readonly retriable: boolean
+  readonly partial: PartialResponse
+
+  constructor(
+    code: string,
+    message: string,
+    partial: PartialResponse,
+    options: { readonly retriable?: boolean; readonly cause?: unknown } = {},
+  ) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause })
+    this.code = code
+    this.retriable = options.retriable ?? false
+    this.partial = partial
+  }
+}
