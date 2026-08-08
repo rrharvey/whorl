@@ -1,5 +1,6 @@
 packages:
   - packages/*
+  - examples/*
 
 # Shared dependency versions. Packages reference these with `"catalog:"` instead
 # of a version range, so every workspace package moves in lockstep.

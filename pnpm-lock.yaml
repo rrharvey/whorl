@@ -45,6 +45,34 @@ importers:
         specifier: ^4.1.10
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
 
+  examples/chat:
+    dependencies:
+      '@rharvey/whorl-anthropic':
+        specifier: workspace:^
+        version: link:../../packages/anthropic
+      '@rharvey/whorl-conversation':
+        specifier: workspace:^
+        version: link:../../packages/conversation
+      '@rharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../../packages/events
+      '@rharvey/whorl-log':
+        specifier: workspace:^
+        version: link:../../packages/log
+      '@rharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../../packages/run
+      '@rharvey/whorl-sqlite':
+        specifier: workspace:^
+        version: link:../../packages/sqlite
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/anthropic:
     dependencies:
       '@anthropic-ai/sdk':

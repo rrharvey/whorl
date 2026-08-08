@@ -1,0 +1,24 @@
+{
+  "name": "@rharvey/whorl-example-chat",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A chat you can step through, and verify afterwards",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json",
+    "start": "node --env-file-if-exists=../../.env dist/main.js"
+  },
+  "dependencies": {
+    "@rharvey/whorl-anthropic": "workspace:^",
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-sqlite": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

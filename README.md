@@ -42,6 +42,12 @@ Every package but `whorl-anthropic` has no runtime dependencies. That one has ex
 one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host
 that ships its own provider package never installs it.
 
+## Examples
+
+[`examples/chat`](./examples/chat) is a terminal chat that uses the whole stack, and the
+quickest way to see what a turn records. `pnpm chat` runs it; `/log` prints the run stream and
+`/verify` rebuilds the payload from that record and checks it against the stored hash.
+
 More land in the order the [implementation plan](./docs/implementation-plan.md) sets out.
 That plan's [Where we are](./docs/implementation-plan.md#where-we-are) section tracks what
 is built.
