@@ -30,7 +30,7 @@ export const PROVIDER_ID = 'anthropic'
 export const RENDERER_VERSION = 'anthropic/messages@1'
 
 /** What the model is called when the caller does not say. */
-export const DEFAULT_MODEL = 'claude-opus-5'
+export const DEFAULT_MODEL = 'claude-sonnet-5'
 
 const UTF8 = new TextEncoder()
 
