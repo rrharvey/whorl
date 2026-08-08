@@ -14,16 +14,17 @@ one ordered, durable log — so they can never quietly disagree with each other.
 
 Read these in roughly this order:
 
-| Document                                                            | What it covers                                                  |
-| ------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`event-log.md`](./docs/event-log.md)                               | One log, its readers, and what the client and audit each see    |
-| [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver       |
-| [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning  |
-| [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model        |
-| [`default-assembly-policy.md`](./docs/default-assembly-policy.md)   | What the framework's own assembly policy does, rule by rule     |
-| [`metrics-and-cost.md`](./docs/metrics-and-cost.md)                 | Token counts, timings, and where dollar figures come from       |
-| [`eval-harness.md`](./docs/eval-harness.md)                         | Replay modes, fixtures, matching, datasets, scoring             |
-| [`implementation-plan.md`](./docs/implementation-plan.md)           | Build order, and what must be right before the first real event |
+| Document                                                            | What it covers                                                    |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`event-log.md`](./docs/event-log.md)                               | One log, its readers, and what the client and audit each see      |
+| [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver         |
+| [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning    |
+| [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model          |
+| [`default-assembly-policy.md`](./docs/default-assembly-policy.md)   | What the framework's own assembly policy does, rule by rule       |
+| [`metrics-and-cost.md`](./docs/metrics-and-cost.md)                 | Token counts, timings, and where dollar figures come from         |
+| [`eval-harness.md`](./docs/eval-harness.md)                         | Replay modes, fixtures, matching, datasets, scoring               |
+| [`implementation-plan.md`](./docs/implementation-plan.md)           | Build order, and what must be right before the first real event   |
+| [`turn-sequence.md`](./docs/turn-sequence.md)                       | What one turn actually does today, in order, as sequence diagrams |
 
 ## Packages
 
