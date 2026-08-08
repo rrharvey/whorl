@@ -1,12 +1,35 @@
-# Agent framework — implementation plan
+# Implementation plan
 
-Status: **draft — first version (2026-08).** Companion to
-`observability-and-state-design.md`, `event-taxonomy.md`, `eval-harness-design.md`, and
-`metrics-amendment.md`. Nothing here changes any design decision. This document only
-answers: given those four documents, what order do we build things in, and what has to be
-right before we write the first real event?
+Companion to `event-log.md`, `storage-driver.md`, `event-taxonomy.md`,
+`conversation-and-context.md`, `metrics-and-cost.md`, and `eval-harness.md`. Nothing here
+changes a design decision. This document answers one question: given those six, what order do
+we build things in, and what has to be right before we write the first real event?
 
-Plain language on purpose. The design docs argue; this one just sequences.
+The design docs argue. This one sequences.
+
+---
+
+## The rule that decides most of the ordering
+
+**Write the permanent stuff down from day one. Build the things that read it whenever you
+want.**
+
+The design docs keep saying this in different words. Events are forever. Tags can't be
+backfilled. `principal` can't be reconstructed later. Turn that around and it becomes a
+build plan:
+
+- Any field that has to live in a permanent event goes in v0 — **even if nothing reads it
+  yet.**
+- Any code that _consumes_ those fields can trail by months, because must-ignore makes
+  additions non-breaking.
+
+So the reconstruction engine, the audit projection, the metrics price sheet, and the eval
+scorers are all late. But the fields they need — `renderedHash`, recipe versions, content
+tags, `usage` — are all early, quietly being written into events nobody reads yet.
+
+The cost of being wrong is lopsided, which is why the rule is worth following even when a
+field looks like dead weight. A field written early and never used costs a few bytes per
+event. A field skipped and needed later costs every event ever written.
 
 ---
 
@@ -35,7 +58,7 @@ is the first emitter. `expectedHeadNodeId` rides all three head-touching command
 Stage 1 also found a gap and then closed it. Nothing could list a conversation's runs,
 because `run.*` events are run-scoped and the conversation stream never records that a run
 started. The driver now answers that with `listStreams`, and answers "which conversations are
-this person's" with `listConversations`. Both are argued in design doc §4, including the one
+this person's" with `listConversations`. Both are argued in `storage-driver.md`, including the one
 place the driver holds a fact with meaning rather than opaque bytes.
 
 An audit of the same kind then found two more, and both are closed. A reader had nowhere to
@@ -45,36 +68,32 @@ resume, and two-phase deletion destroys a record only once every projection has 
 The driver now holds a reader's place with `loadCheckpoint`, `saveCheckpoint`, and
 `listCheckpoints`. The second gap was the entry point. Every query took a tenant as an
 argument, so a process that did not create the data could not find its way in. `listTenants`
-answers that. Both are argued in design doc §4.
+answers that. Both are argued in `storage-driver.md`.
 
 All four of these are required driver methods. Adding one after other people have written
 drivers breaks them, which is why they are settled now while one driver exists.
 
-Reading the log is at-least-once, which is a well-worn shape. Design doc §4 now names the
+Reading the log is at-least-once, which is a well-worn shape. `storage-driver.md` names the
 standard toolbox that goes with it, and leaves three things open rather than deciding them
 by accident during stage 6: reader liveness against the deletion watermark, read-your-writes
 for the client, and how a projection gets rebuilt. All three are recorded below and in the
-design doc's open questions.
+storage driver doc's "Still to decide".
 
 One design decision was added while building that this plan did not originally call for:
-the envelope carries `ev`, an envelope version, argued in taxonomy §1b. The day-one table
+the envelope carries `ev`, an envelope version, argued in the taxonomy. The day-one table
 has been amended to include it.
 
-**The two design documents now agree.** Appendix A of the design doc held eleven taxonomy
-amendments, and the last eight are folded in. They cover the recipe fields on
-`context.assembled`, `slots[]` amortization, the `context.compacted` payload, the amended
-barrier tiers, the canonical `secret` tombstone, and the unpaired-tool-call deviations.
+**Four fields on `context.assembled` were renamed** before anything wrote one:
+`promptTemplateVersion` to `systemPromptVersion`, `policyVersion` to
+`assemblyPolicyVersion`, `serializerVersion` to `rendererVersion`, and `tokenizerVersion` to
+`budgetEstimatorVersion`. Each was named after one way of filling a role rather than the role
+itself. The renames were free until stage 3 writes the first `context.assembled` and permanent
+afterwards, which is why they went in when they did.
 
-Four of the eight rename fields on `context.assembled`: `promptTemplateVersion` to
-`systemPromptVersion`, `policyVersion` to `assemblyPolicyVersion`, `serializerVersion` to
-`rendererVersion`, and `tokenizerVersion` to `budgetEstimatorVersion`. Each was named after
-one way of filling a role rather than the role. The renames are free until stage 3 writes the
-first `context.assembled` and permanent afterwards, which is why they went in now.
-
-Two of those amendments needed a call this plan should record. The back-reference to a full
-`slots[]` statement is a `seq`, because a reader folding forward already tracks one and an
-event `id` would need an index. How often a full statement is forced is host policy, and it
-rides the recipe as `slotRestatementSteps` so a reader knows how far back a hash may point.
+Two related calls belong in this record. The back-reference to a full `slots[]` statement is a
+`seq`, because a reader folding forward already tracks one and an event `id` would need an
+index. And how often a full statement is forced is host policy, riding the recipe as
+`slotRestatementSteps` so a reader knows how far back a hash may point.
 
 Choices made in code that no design doc covers, recorded here because the code is the only
 other place they exist:
@@ -98,8 +117,8 @@ other place they exist:
   Must-ignore is a promise about permanent events from someone else's producer. A
   declaration is local config, so a typo should fail at startup instead of becoming a
   matching bug found weeks later.
-- **The tool declaration reserves `suspensionTimeoutMs`.** Nothing reads it. Question 12 has
-  not settled whether the timeout is global, per-tool, or host-configured, and the field is
+- **The tool declaration reserves `suspensionTimeoutMs`.** Nothing reads it. It is not settled
+  whether the timeout is global, per-tool, or host-configured, and the field is
   there so that answer never has to be retrofitted onto declarations hosts already wrote.
 - **Stream keys length-prefix every segment.** The identifier constructors permit `/`, so
   joining tenant, conversation, and run with a separator alone would let a crafted id name
@@ -137,43 +156,19 @@ other place they exist:
 
 ---
 
-## The rule that decides most of the ordering
-
-**Write the permanent stuff down from day one. Build the things that read it whenever you
-want.**
-
-The design docs keep saying this in different words. Events are forever. Tags can't be
-backfilled. `principal` can't be reconstructed later. Turn that around and it becomes a
-build plan:
-
-- Any field that has to live in a permanent event goes in v0 — **even if nothing reads it
-  yet.**
-- Any code that _consumes_ those fields can trail by months, because must-ignore makes
-  additions non-breaking.
-
-So the reconstruction engine, the audit projection, the metrics price sheet, and the eval
-scorers are all late. But the fields they need — `renderedHash`, recipe versions, content
-tags, `usage` — are all early, quietly being written into events nobody reads yet.
-
-The cost of being wrong is lopsided, which is why the rule is worth following even when a
-field looks like dead weight. A field written early and never used costs a few bytes per
-event. A field skipped and needed later costs every event ever written.
-
----
-
 ## What must be right before the first real event
 
 Short list, and mostly cheap — it's an afternoon of type definitions plus a page of
 contract text. It is just unfixable if skipped.
 
-| Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                                  |
-| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **done** — vocabulary in `tags.ts`, applied at emit by `packages/conversation/src/emit.ts`          |
-| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **done** — on all three commands in `packages/conversation/src/commands.ts`                         |
-| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **done** — `packages/tools/src/declaration.ts`, with `canonicalize.ts` and `parse.ts`               |
-| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **done** — published in `packages/events/README.md`; taxonomy §7 keeps the argument and links to it |
-| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **done** — `parentRunId` is in the envelope; the streams are `StreamId` in `packages/log`           |
+| Thing                                                                                                                                                                      | Why it can't wait                                                                                                            | Status                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| The full envelope — `id`, `type`, `ev`, `v`, `conversationId`, `seq`, `ts`, correlation ids, `causedBy`, `tenantId`, `durability`, `initiator`, `principal`, `fulfilledBy` | Events are permanent; "who was it" and "which conversation" can't be backfilled                                              | **done** — `packages/events/src/envelope.ts`, parsed by `parse.ts`                         |
+| The five content tags, applied mechanically at emit, untagged = restricted                                                                                                 | Pre-tag events are permanent, so the meaning of _absent_ must be fixed now                                                   | **done** — vocabulary in `tags.ts`, applied at emit by `packages/conversation/src/emit.ts` |
+| `expectedHeadNodeId` on every head-touching command                                                                                                                        | Client-visible API — adding a required field to a shipped command set breaks every client                                    | **done** — on all three commands in `packages/conversation/src/commands.ts`                |
+| Tool declaration fields: `effectful`, `honorsIdempotencyKey`, `identityFields`, canonicalization rules, `safeToReplayLive`, default miss policy                            | Host-authored surface. Every tool written before these exist matches at `positional`-or-worse forever until someone edits it | **done** — `packages/tools/src/declaration.ts`, with `canonicalize.ts` and `parse.ts`      |
+| Consumer contract text: must-ignore, dedupe on `id`, tolerate dangling `causedBy`                                                                                          | These are promises to other people's code. Adding them later means renegotiating with everyone                               | **done** — published in `packages/events/README.md`; the taxonomy keeps the argument       |
+| Per-run streams and `parentRunId`                                                                                                                                          | Sub-runs show up much earlier than expected — see the traps below                                                            | **done** — `parentRunId` is in the envelope; the streams are `StreamId` in `packages/log`  |
 
 Everything else can move.
 
@@ -188,12 +183,12 @@ the driver gets real transactions and an atomic compare-and-set for the fencing 
 the packages keep their zero runtime dependencies. Two methods move data, `open` and `read`.
 Three find things, `listStreams`, `listConversations`, and `listTenants`. Three hold a
 reader's place, `loadCheckpoint`, `saveCheckpoint`, and `listCheckpoints`. All of it is
-argued in design doc §4. `append` hangs off the handle `open` returns, and does not return
+argued in `storage-driver.md`. `append` hangs off the handle `open` returns, and does not return
 until the batch is durable. The epoch is a monotonic integer the driver enforces. Every
 stream lives in one database.
 
 Single writer. Per-scope `seq`. One ordered buffer. The single primitive: "flush through
-seq N and wait." Epoch fencing, per the driver contract in taxonomy §6. All of it sits in
+seq N and wait." Epoch fencing, per the driver contract in the taxonomy. All of it sits in
 `packages/log`, with the driver behind an interface and the reference driver in
 `packages/sqlite`.
 
@@ -227,23 +222,23 @@ Three shape decisions were settled before the work started, and all three shippe
 - **Only the head-touching commands got designed.** `appendMessage`, `createBranch`, and
   `movePath` are what `commands.ts` holds. Each carries `expectedHeadNodeId`, typed
   `NodeId | undefined` on a required key so a caller cannot forget it. Cancellation, approval
-  resolution, and suspension replies wait for the stages that need them, so design doc
-  question 8 stays open in part.
+  resolution, and suspension replies wait for the stages that need them, so the inbound
+  command surface stays open in part.
 - **The message node carries its full shape.** `MessageNode` in `node.ts` is role,
   `ContentPart[]`, `parentNodeId`, the `interrupted` marker, and the provider-bound reasoning
-  slot from design doc §3. Nothing reads the slot until stage 3. It is there because a node
+  slot from `conversation-and-context.md`. Nothing reads the slot until stage 3. It is there because a node
   written without it is written without it forever.
 
 Four more decisions were taken while planning, and each fixed something permanent.
 
 - **A message append moves the head.** `path.moved` is written only when the pointer moves
-  and nothing is appended. Taxonomy §5 now states the rule, because a fold written in another
+  and nothing is appended. The taxonomy states the rule, because a fold written in another
   language has to know it.
 - **`LogWriter.append` also accepts `(seq) => Uint8Array`.** An event's `seq` lives inside its
   own encoded bytes, and the writer is what assigns `seq`. The mint callback breaks that
   circle without teaching `packages/log` what an event is.
-- **A stale-head rejection is returned, not evented.** Taxonomy §6a marks evented rejections
-  `[proposed]` and §5's type list has no type for one. Adding a type is a taxonomy change,
+- **A stale-head rejection is returned, not evented.** The taxonomy leaves evented rejections unsettled,
+  and its type list has no type for one. Adding a type is a taxonomy change,
   better made when audit exists to read it.
 - **`branch.created` carries a `reason`**, one of `edit`, `regenerate`, `retry`, or `fork`.
   It is what audit reads to answer "the user edited this message and regenerated". A
@@ -253,7 +248,7 @@ The tree is a reader of the log from its first line of code, per the first order
 below. `ConversationWriter` folds with the same `applyEvent` a cold reader uses, so there is
 one code path and nothing to keep in step.
 
-**Done when:** the collision cases from the design doc's §5 all produce the right winner
+**Done when:** the collision cases from `conversation-and-context.md` all produce the right winner
 and the right rejection. They do. `writer.test.ts` covers a fork from an old node, a send
 from a stale tab, a resume that arrives after the user rewound, two concurrent sends where
 one has to lose, and a reopen that rebuilds the same tree.
@@ -277,7 +272,7 @@ looks like something a future reconstructor could actually use.
 ### Stage 4 — Tools
 
 **State: not started.** The day-one tool declaration fields are settled and live in
-`packages/tools`. This stage makes them do something. It also has to answer question 12,
+`packages/tools`. This stage makes them do something. It also has to answer the suspension timeout,
 the suspension timeout policy, which the declaration reserves a field for.
 
 The full `tool.call.*` lifecycle. The tier-1 barrier on effectful intent. The
@@ -287,7 +282,7 @@ retry-with-same-key where honored, unknown-outcome surfacing where not.
 Suspension and expiry as a second pass inside this stage — client-side tools, `run.paused`,
 flush-through-`run.paused`, `tool.call.expired` on the conversation scope.
 
-That second pass is also where the renderer first meets an unpaired tool call, so the §5
+That second pass is also where the renderer first meets an unpaired tool call, so the rendering rules
 rule lands here rather than in stage 3. A suspended tool and an expired one both leave a
 call with no result in the tree, and the store has to keep them. Assembly is what has to
 refuse to send them.
@@ -319,7 +314,7 @@ readers. The place a reader saves is already there: stage 1 built `loadCheckpoin
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
 `listCheckpoints` returns. The driver reports positions and never who should have one.
 
-Four things stage 6 owes an answer to, all argued in design doc §4 and tension 5. None is
+Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
 structural, and all four get answered by accident if nobody answers them on purpose.
 
 - **Which readers a gate waits for.** The driver reports positions, so the register of
@@ -372,7 +367,7 @@ streams all have to be real in stage 1, not bolted on when someone finally build
 delegating agent.
 
 **Reconstruction is expensive and nearly customerless.** Building the machinery that
-re-renders a historical payload and compares hashes is a lot of work, and the eval doc says
+re-renders a historical payload and compares hashes is a lot of work, and `eval-harness.md` says
 plainly that the harness is not its customer — audit is, "if that customer ever arrives."
 So: record the inputs in stage 3, ship the sampled-capture escape hatch, and build the
 actual reconstructor last or not at all. Recording is cheap and unbackfillable; the
@@ -397,18 +392,18 @@ the reference driver.
 | --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
 | A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
 | B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
-| C   | Does the default assembly policy get designed now or during stage 3?                       | Design doc question 15. Blocks nothing structural, but stage 3 needs _something_                              |
+| C   | Does the default assembly policy get designed now or during stage 3?                       | The default assembly policy. Blocks nothing structural, but stage 3 needs _something_                         |
 | D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
-| E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | Design doc question 18. The parts exist; a client reading anything will want it                               |
+| E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | Read-your-writes. The parts exist; a client reading anything will want it                                     |
 
 The first four are scheduling questions. The three discoverability gaps stage 1 found are
 closed: `listStreams` finds a conversation's runs, `listConversations` finds a person's
 conversations, `listTenants` gives a cold start its entry point, and the checkpoint methods
-hold a reader's place. All are argued in design doc §4.
+hold a reader's place. All are argued in `storage-driver.md`.
 
 Reading the log is at-least-once, which is a well-worn shape with a known toolbox. Design doc
-§4 now names the parts of it that apply and the three it leaves open: reader liveness against
+`storage-driver.md` names the parts that apply and the three it leaves open: reader liveness against
 the deletion watermark, read-your-writes, and how a projection gets rebuilt. Stage 6 carries
 the first and third.
 
-Nothing here reopens a `[decided]` item in the companion documents.
+Nothing here changes a decision made in the companion documents.

@@ -6,7 +6,7 @@
  * at it. Nothing is ever rewritten, so "what did the user actually see" stays
  * answerable long after they moved on.
  *
- * This type is also the payload of `message.appended`. Taxonomy §5 says the
+ * This type is also the payload of `message.appended`. The taxonomy says the
  * conversation store builds state from that event alone, so the event has to
  * carry the whole node. Two types would mean two things to keep in step.
  */
@@ -18,7 +18,7 @@ export type MessageRole = 'user' | 'assistant' | 'system' | 'tool'
 
 /**
  * Signed reasoning the provider hands back and demands back verbatim to
- * continue. Design doc §3 argues why it lives on the node.
+ * continue. docs/conversation-and-context.md argues why it lives on the node.
  *
  * The block is opaque to the framework and is stored as an `internal`-tagged
  * `ContentPart`. The slot names one provider rather than holding a map, because
@@ -46,7 +46,7 @@ export interface MessageNode {
 
 /**
  * Why a branch was cut. Audit reads this to answer "the user edited this message
- * and regenerated" (taxonomy §5).
+ * and regenerated" (see the taxonomy's type list).
  *
  * A closed set, fixed before the first event. The four moves that fork a tree
  * are all the same write, so the reason is the only thing that tells them apart

@@ -1,0 +1,256 @@
+# The event log
+
+Everything the framework records goes into one ordered, durable log. Conversation history,
+audit records, metrics, and the client stream are all built by reading it.
+
+This document covers the log itself, the readers built over it, what the client is allowed to
+see, what audit records, and how deletion works. The shape of an event is in
+[`event-taxonomy.md`](./event-taxonomy.md). The interface a host implements is in
+[`storage-driver.md`](./storage-driver.md).
+
+## The premise
+
+Client events, auditing, conversation storage, diagnostics, and metrics all consume the same
+thing: an ordered record of what happened during a run. So the framework builds one event log
+and five projections over it, instead of five mechanisms that each reach into the agent loop
+separately.
+
+A **projection** is a durable view built by folding the log. The driver API calls one a
+`reader`.
+
+The failure this avoids: conversation history, the UI stream, and the trace all disagreeing
+about what happened, because each was written by different code at a different point in the
+loop.
+
+```
+                     Agent run
+                    /         \
+     durable events           transient events
+           |                  (deltas, echoes)
+    Durable event log                |
+    (single writer per epoch,        |
+     source of truth)                |
+           |                         |
+   +-------+-------+---------+       |
+   |       |       |         |       |
+ Audit  Conversation  Diagnostics  Client stream
+ append-only  canonical  sampled   lossy, live
+                                   (reads log + transient channel)
+```
+
+### There is one log, and no separate bus
+
+A single writer appends durable events to the log. Every sink reads the log, directly or by
+tailing it.
+
+Transient events never enter the log. They go to the client on a separate channel that is not
+durable, and optionally to diagnostics. That is safe because every transient event repeats
+something a later durable event carries.
+
+This pins down what "the bus", "the event log", and "the audit trail" are to each other. The
+log is the source, fan-out is reading the log, and audit is one downstream projection like any
+other.
+
+Three things follow. `seq` is assigned in exactly one place. Durability belongs to the log,
+not to a favored subscriber. And only a failed durable write at a barrier can halt a run,
+because a sink being down never does.
+
+The cost is one hop of latency. A durable event reaches the client after its durable write,
+not before. Eager echoes exist to pay that back.
+
+One writer is enforced, not assumed. The writer holds an epoch, and the driver rejects any
+write under a stale one.
+
+### Eager echo
+
+A durable event may also be sent down the transient channel when it is created, before its
+durable write. Same `id`, same payload, deduped by consumers under the existing contract.
+Clients get instant "step started" feedback.
+
+Echoes are provisional. A crash after the echo and before the flush orphans one, and only the
+durable copy is ever a fact. Clients render on echoes and reconcile on reconnect, exactly as
+they already must for dropped deltas.
+
+### Log retention decides who is authoritative
+
+The conversation store is a projection while the log is retained. It becomes independently
+authoritative once the log ages out, or once deletion cascades punch holes in it.
+
+The rule: log retention must be at least as long as the resume window and the reconstruction
+support window, whichever is longer. Beyond that, projections stand on their own.
+
+This quietly decides backup policy and what "rebuild from the log" can ever promise. Because
+audit scope is a projection filter, it also bounds how far back a widened filter can reach.
+
+## The five sinks
+
+Every design question here resolves to one of five sets of needs.
+
+|                   | Fidelity             | Retention            | Redaction                         | Delivery guarantee      |
+| ----------------- | -------------------- | -------------------- | --------------------------------- | ----------------------- |
+| **Client stream** | Partial, coalescible | Ephemeral            | Heaviest — least trusted consumer | At-most-once acceptable |
+| **Audit trail**   | Structured subset    | Longest / regulatory | Minimal, but content by reference | At-least-once, durable  |
+| **Conversation**  | Canonical, complete  | User-controlled      | Tenant-scoped                     | Idempotent, crash-safe  |
+| **Diagnostics**   | Sampled              | Short                | Payload-tagged                    | Best effort             |
+| **Metrics**       | Aggregated           | Long, downsampled    | Counts only, no content           | At-least-once, additive |
+
+The topology has to support all five independently. Forcing the strictest guarantee on every
+sink makes diagnostics expensive. Forcing the loosest makes audit unusable. The log-first
+split gives each reader exactly the guarantee it needs, because durability lives at the log.
+
+## Events to the client
+
+This is the hardest surface to change later, because it is the public API.
+
+**Two kinds of event.** Durable events are step began, tool called, run finished: stable, low
+volume, cheap. Transient events are token deltas and partial tool arguments: high volume,
+optional.
+
+Consumers subscribe to one without the other. A CLI wants both. A dashboard wants only the
+first. Emitting them as one stream forces every consumer to pay for the most expensive case.
+
+**Redaction happens at the projection, never at the source.** The client is the least trusted
+consumer, so system prompts, raw tool arguments, internal reasoning, and cross-tenant data
+must not reach it by default. Redacting at the source poisons every other sink.
+
+**Backpressure applies only to the client projection**, never to audit or conversation.
+Coalescing and dropping transient events, echoes included, is already legal, so what remains
+is client-projection tuning rather than a design question.
+
+## Auditing
+
+Audit answers "what did it do and on whose authority". Diagnostics answers "why is it broken".
+They have different schemas, retention, and failure behavior. Collapsing them into one system
+is a mistake people make often.
+
+**A tool call is never attributable to one actor.** The chain runs
+`user → agent → (sub-agent) → tool → external system`, and audit records carry the whole
+chain, not a user ID. "Acting on behalf of" is what gets the framework through a security
+review.
+
+The envelope carries that chain already, through `initiator`, `principal`, and `parentRunId`.
+Principals are pseudonymous, and the mapping from code to person lives outside the event
+system where it can be deleted.
+
+**Record the intent before performing an effect, then record the outcome.** This covers
+anything with an external consequence: mutating a record, spending money, touching PII.
+Without it, a crash mid-tool-call leaves the system unable to say whether the effect happened.
+
+Under the log-first topology it is the log's barrier failure that halts a run, never the audit
+sink's. Audit is a reader that catches up. No sink outage halts anything.
+
+**Capture what determined a model decision, not the decision.** Model and version, system
+prompt version, tool schema versions, the guardrail policy in effect, retrieved context IDs,
+and sampling parameters. Model output is not reproducible, so the goal is reconstructing the
+conditions.
+
+### Audit scope is a projection filter
+
+The log already records everything, and audit is a reader. So audit scope is a versioned
+filter over the projection, not a decision about what to emit.
+
+Record broadly at the source, filter at the projection, and stamp `auditFilterVersion` on the
+projection's records. Then "why is this missing from audit" is always answerable.
+
+The default filter ships with the framework: mutating tool calls, authorization decisions both
+allowed and denied, human approvals, and `config.changed`. Changing scope is a configuration
+change, effective immediately.
+
+A filter change is also retroactive, which is the property an emission decision can never
+have. A widened filter can be re-projected over the retained log. An event never emitted is
+gone forever. An event emitted and filtered can be recovered next quarter.
+
+The limit: widening reaches back only as far as log retention. Beyond that, only what a past
+filter already projected survives.
+
+## Durability
+
+The rules live in [`event-taxonomy.md`](./event-taxonomy.md): what a step is, the three
+barrier tiers, and the gapless-prefix property. Two things belong here instead, because they
+are about the log rather than about events.
+
+**Blob GC waits for a grace window.** Writing the blob first and the event second makes
+orphans harmless, but only if GC does not collect a blob whose referencing event is seconds
+away from durable.
+
+So GC collects a blob only when no durable event references it, no registered dataset store
+references it, and it is older than a grace window at least as long as the maximum lag from
+blob write to event durable.
+
+**A conversation-scoped command is applied atomically at the conversation writer.** Each
+conversation has one writer, and every head-touching command carries `expectedHeadNodeId`.
+
+## Deleting a conversation
+
+Deleting a conversation cascades to content, blobs, and eventually log segments. The audit
+projection keeps pseudonymous principals and keyed hashes: proof of what happened and that
+records were not altered, holding no raw identity.
+
+Erasure requests start by deleting the host's pseudonym mapping. Audit records are never
+edited. What survives is still a per-person trail under a pseudonym, so re-identification from
+it stays possible. The legal basis for what survives is regulated retention.
+
+**Deletion happens in two phases, gated on projection checkpoints.** Audit reads the log
+at-least-once, so a prompt physical deletion can outrun a lagging reader and destroy evidence
+the projection was legally required to capture.
+
+1. **Mark.** Content becomes inaccessible to users and to assembly immediately. This satisfies
+   the human-facing promise.
+2. **Destroy.** Physical removal of content, blobs, and log segments proceeds only after every
+   registered durable projection confirms its checkpoint has passed the affected sequences.
+
+Audit is the projection that matters most here. Dataset stores register too, so a regression
+suite's fixtures are not destroyed out from under it. Blob GC honors the same gate, plus its
+grace window.
+
+## Diagnostics
+
+**The framework does not own the logger.** It accepts an injected logger, defaults to a no-op,
+and lets the host control level and destination. Libraries that install their own logging are
+the ones people fight with.
+
+**That posture does not extend to the event log.** Losing a diagnostic line is harmless. The
+event log is read by resume, write-ahead intent, and idempotency reconciliation, so
+correctness-critical storage cannot be whatever the host wired up. The framework owns the
+log's logic and the host supplies only a storage driver.
+
+**Correlation ids thread through every signal, including client events.** Trace ID, then run
+ID, then step ID, then tool call ID. When a user reports "it did something weird", the event
+they saw has to resolve to a trace. That single thread is worth more than any amount of log
+detail.
+
+**Metrics are their own signal.** Token counts, retries, cache hits, per-step latency, and
+cost have different cardinality, aggregation, and retention from logs, so they are not emitted
+as log lines. [`metrics-and-cost.md`](./metrics-and-cost.md) covers them.
+
+## Still to decide
+
+**Whether direct log access is a security boundary.** Redaction happens at the projections, so
+the raw log carries fully raw content: system prompts, PII, cross-tenant data. A reader
+attached directly to the log bypasses every redaction rule.
+
+The proposed rule is that new consumers go through an existing projection or get a security
+review, and that ad-hoc debug or analytics taps on the raw log are prohibited.
+
+**Resumability, as a product and transport call.** Can a client that drops mid-run reconnect
+and catch up? The event model no longer blocks it either way, because per-scope `seq`, a
+durable log to replay from, and losable echoes and deltas all exist. What remains is the
+replay-window length and the transport choice.
+
+The design already leans yes, since the durability split and the replay-window discussion both
+assume it. Deciding no should be done on purpose rather than by drift.
+
+**Read-side fan-out to multiple live subscribers on one run.** Multi-tab, human takeover, and
+supervisor views all create this. The write-side races are settled by expected-head
+concurrency and writer fencing. The read side is not.
+
+**The inbound command surface.** This grew from cancellation into a real API, and it touches
+the transport decision above. Two pieces of its shape are already fixed and must not be
+redesigned. Every head-touching command carries `expectedHeadNodeId` and is applied atomically
+at the conversation writer. And the writer applying it holds a fenced epoch.
+
+**Sampling.** The proposed default is full fidelity on error, sampled on success.
+
+**Whether pseudonymous audit records satisfy a given erasure request.** What survives deletion
+is still a per-person trail under a pseudonym. This needs legal review, not an engineering
+decision.

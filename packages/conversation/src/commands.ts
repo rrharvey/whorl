@@ -2,7 +2,7 @@
  * The three commands that touch the head, and what they answer with.
  *
  * Each carries `expectedHeadNodeId`: the head the caller believed it was writing
- * to. Taxonomy §6a settles why. Two tabs, a human takeover, and a suspended run
+ * to. The taxonomy settles why. Two tabs, a human takeover, and a suspended run
  * resuming while the user rewinds are all races on the same pointer, and
  * optimistic concurrency is the rule — match, apply; mismatch, reject with the
  * actual head.
@@ -68,9 +68,9 @@ export interface MovePathCommand extends CommandContext, HeadGuarded {
 /**
  * What a command answers with.
  *
- * A rejection is returned, not evented. Taxonomy §6a marks evented rejections
- * `[proposed]` and §5's type list has no type for one, so adding one is a
- * taxonomy change — better made when audit exists to read it.
+ * A rejection is returned, not evented. The taxonomy leaves evented
+ * rejections unsettled and its type list has no type for one, so adding one is
+ * a taxonomy change. Better made when audit exists to read it.
  */
 export type ApplyResult =
   | { readonly ok: true; readonly head: NodeId; readonly seq: number }

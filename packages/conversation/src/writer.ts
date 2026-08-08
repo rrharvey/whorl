@@ -17,7 +17,7 @@
  *   flight is about to change would make `expectedHeadNodeId` a coin toss.
  *
  * Every command awaits its flush. Conversation-scoped events are tier-1 sync,
- * one fsync per event (taxonomy §1a), because a user's edit that the client
+ * one fsync per event (the taxonomy's tier 1), because a user's edit that the client
  * shows and the log lost is exactly the divergence this design exists to stop.
  */
 
@@ -177,7 +177,7 @@ export class ConversationWriter {
     return queued
   }
 
-  /** The comparison taxonomy §6a asks for. Undefined means the caller was right. */
+  /** The comparison the taxonomy asks for. Undefined means the caller was right. */
   #staleHead(expected: NodeId | undefined): ApplyResult | undefined {
     if (expected === this.#tree.head) return undefined
     return { ok: false, reason: 'stale-head', actualHead: this.#tree.head }

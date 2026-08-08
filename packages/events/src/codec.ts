@@ -31,7 +31,7 @@ export function encodeEvent(event: WhorlEvent): Uint8Array {
  *
  * Never throws. A projection folds forward through whatever the log holds, and
  * one unreadable record must not stop it — see the must-ignore contract in
- * taxonomy §7. So malformed bytes and malformed JSON come back as issues, the
+ * the taxonomy's versioning rules. So malformed bytes and malformed JSON come back as issues, the
  * same shape a failed envelope check uses.
  */
 export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {

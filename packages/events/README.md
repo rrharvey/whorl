@@ -85,5 +85,5 @@ is a fact.
 ## Reading the design
 
 The arguments behind all of this live in [`docs/`](../../docs). The envelope, the scopes, and
-the versioning rules are in
-[`event-taxonomy.md`](../../docs/event-taxonomy.md); §7 is this contract's reasoning.
+the versioning rules are in [`event-taxonomy.md`](../../docs/event-taxonomy.md), whose
+[Versioning](../../docs/event-taxonomy.md#versioning) section is this contract's reasoning.

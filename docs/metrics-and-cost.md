@@ -1,0 +1,141 @@
+# Metrics and cost
+
+Where token counts and timings come from, and where dollar figures come from.
+
+Not covered here: dashboards, alerting, and host-side metrics transport such as Prometheus,
+OTLP, or statsd. The last of those is a driver concern, described at the end.
+
+## Metrics is the fifth projection
+
+**The metrics projection reads the durable log, like the other four.** It is not a second
+instrumentation path threaded through the loop. Metrics code sprinkled through the loop is the
+most common way frameworks end up with a latency number that disagrees with the trace.
+
+Its row in the sinks table:
+
+|             | Fidelity                                                  | Retention                              | Redaction                                                                        | Delivery guarantee            |
+| ----------- | --------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------- |
+| **Metrics** | Structured subset — counts, timings, usage; never content | Medium; aggregates long, samples short | Trivial by construction — reads numbers and versions, resolves no `ContentPart`s | At-least-once, dedupe on `id` |
+
+Most of what a metrics system wants is already derivable from durable events, so the
+projection computes it rather than recording it again:
+
+| Metric                             | Source                                                   |
+| ---------------------------------- | -------------------------------------------------------- |
+| Model latency (request → response) | `model.request.started.ts → model.response.completed.ts` |
+| Tool latency                       | `tool.call.started.ts → tool.call.completed.ts`          |
+| Step latency, steps per run        | `step.*` pairs; log structure                            |
+| Retries, failure rates             | `*.failed` counts over attempts                          |
+| Suspension dwell time              | `run.paused.ts → run.resumed.ts`                         |
+| Compaction and judge spend         | Sub-runs via `parentRunId`, already metered as runs      |
+| Token counts, cache hits           | The `usage` block on `model.response.completed`          |
+| TTFT, tokens/sec                   | Stream timing on the same event                          |
+
+**Using `ts` here is legal, and the boundary is worth stating.** The envelope bans `ts` from
+ordering. Latency within one stream is a subtraction between two timestamps from a single
+writer against a single clock, which makes no ordering claim.
+
+Timing across streams, such as parent-to-child spawn latency, inherits ordinary clock-skew
+caveats, and the projection reports it as approximate. `ts` stays observational and never
+orders anything.
+
+**At-least-once plus dedupe-on-`id` is what makes metering billable.** The consumer contract
+already says duplicates are legal and `id` is the dedup key, which is exactly the property a
+billing-grade meter usually has to build for itself. A metrics projection that double-counts a
+redelivered event has a consumer bug.
+
+**Eval isolation comes free.** Production metrics sinks are never pointed at eval streams. An
+experiment's cost query points a metering aggregation at exactly the eval streams reachable
+from its runs' `experimentRef` payloads. "Cost is a query, not an estimate" is true because
+this projection exists.
+
+**The raw-log security boundary applies unchanged.** The metrics projection is a new log
+consumer and gets the same security review as any other. It is cheap to pass, since it
+resolves no content, but it is not exempt.
+
+## The two facts the log cannot yield
+
+Both are payload additions to events that already exist. Neither touches the envelope. The
+field definitions live in [`event-taxonomy.md`](./event-taxonomy.md).
+
+**`usage` on `model.response.completed`.** `usage.normalized` carries the portable subset, and
+`usage.provider` carries the provider's raw object verbatim, because providers disagree about
+what they report.
+
+Usage is per-response, never cumulative. Run totals are a fold over per-response facts, which
+is the projection's job, not the emitter's.
+
+**Interrupted spend is not invisible spend.** `model.response.failed` and `run.cancelled`
+carry whatever partial usage the provider surfaced. Where the provider reports nothing, the
+projection may estimate from the delta count and labels the result an estimate.
+
+**Stream timing on the same events.** `firstTokenAt` and `lastTokenAt`, measured by the model
+adapter.
+
+The redundancy rule requires this rather than merely permitting it. The arrival time of the
+first delta is witnessed only by the transient channel, which is non-durable, unsequenced, and
+legally droppable. TTFT that exists only as a droppable delta's timestamp violates the rule
+the whole durability split rests on.
+
+**Measuring at the adapter is the definition, not an implementation detail.** One process, one
+clock, so there is no skew between the request timestamp and the first-token timestamp.
+
+It also fixes which TTFT this is: **provider TTFT**, from request sent to first token received
+at the adapter. Client-perceived TTFT additionally includes the transient channel, the
+network, and the client's render loop. That is a different number measured in a different
+place. When someone wants it, it is a client-side measurement reported through diagnostics,
+never retrofitted onto this field.
+
+The projection then derives TTFT as `firstTokenAt − model.request.started.ts`, and output
+tokens per second as `outputTokens / (lastTokenAt − firstTokenAt)`.
+
+**This costs no new barriers.** `model.response.completed` rides the response-completion flush
+that tier 1 already pays for. Terminating events were already tier 1 or flushed at run end.
+The fields add a few dozen bytes to two events, and nothing new fsyncs.
+
+## Cost is derived, never recorded
+
+This is a deliberate non-recording, written down so nobody helpfully adds a `costUsd` field to
+an event payload later.
+
+**Events record tokens and versions. The projection applies a price sheet.** Model and version
+are already in the recipe, and the `usage` block supplies the quantities. The metrics
+projection multiplies through a versioned price sheet and stamps `priceSheetVersion` on every
+record it emits, so "why does this number say what it says" is always answerable.
+
+The argument is permanence. Prices change, providers issue retroactive corrections, hosts
+negotiate private rates, and currencies move. A dollar figure baked into a permanent event is
+wrong the first time any of that happens, with no legal way to fix it, because events are
+never edited.
+
+Tokens are facts. Dollars are a policy applied to facts. Facts go in events and policy goes in
+projections.
+
+**The payoff:** recomputing an old experiment's cost under a corrected price sheet is a
+re-projection over retained facts, exactly like widening the audit filter and bounded the same
+way. Facts outlive the log only as far as a projection or dataset captured them.
+
+**Transport follows the diagnostics split, one level up.** The projection is framework logic:
+which events feed which metrics, the derivation rules, and `priceSheetVersion` stamping. A
+subtle bug there silently misbills.
+
+The destination is a host-supplied driver behind a small interface, for the same reason the
+framework does not own the logger. The default is an in-process aggregator over the reference
+driver's logs, so a host that writes no code still gets working per-run cost.
+
+## Still to decide
+
+**Which usage fields normalize across providers.** Reasoning tokens, cache tiers, and batch
+discounts may or may not be portable. This wants a provider survey rather than a guess.
+`usage.provider` carries the raw object either way, so nothing is lost while the normalized
+set settles. Whether dataset cases should copy the source run's `usage` rows explicitly folds
+into the same question.
+
+**Metrics retention and aggregation granularity.** Framework-shipped defaults or host-owned
+policy, and how long aggregates live against how long samples live. This shapes the driver
+interface's size. The working assumption is the diagnostics posture: framework logic, host
+destination.
+
+**Where price sheets come from.** Framework-maintained public sheets, host-supplied, or both
+with the host overriding. This is pure policy, and `priceSheetVersion` stamping makes any
+answer auditable.

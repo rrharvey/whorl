@@ -3,7 +3,7 @@
  *
  * That primitive is "flush through seq N and wait". The whole durability policy
  * is just where it gets called — awaited at effect boundaries, batched at step
- * boundaries (taxonomy §6). There is no second mechanism.
+ * boundaries (see the taxonomy on barriers). There is no second mechanism.
  *
  * The durable-log invariant this exists to hold: the log on disk is always a
  * gapless prefix of the event sequence. No record is durable while an earlier

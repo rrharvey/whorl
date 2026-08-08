@@ -34,7 +34,7 @@ export type ToolCallId = Branded<'ToolCallId'>
  *
  * The only identifier here that no event carries. It rides inbound commands as
  * `expectedHeadNodeId`, naming the head the client believed it was writing to.
- * Taxonomy §6a explains why every head-touching command needs one.
+ * The taxonomy explains why every head-touching command needs one.
  */
 export type NodeId = Branded<'NodeId'>
 
@@ -50,7 +50,7 @@ export type TenantId = Branded<'TenantId'>
  *
  * It does not finish there. Payload content in retained events can identify a
  * person on its own, so the mapping delete covers the envelope and nothing more.
- * See "Pseudonymity is a contract" in docs/event-taxonomy.md §1.
+ * See "Pseudonymity is a contract" in docs/event-taxonomy.md.
  */
 export type PrincipalId = Branded<'PrincipalId'>
 

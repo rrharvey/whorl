@@ -6,7 +6,7 @@
  * the fencing epoch, so gapless-prefix and stale-epoch rejection lean on
  * SQLite's durability rather than on hand-rolled framing.
  *
- * Every stream lives in one database (design doc §4). Cross-conversation reads
+ * Every stream lives in one database (docs/storage-driver.md). Cross-conversation reads
  * decided that: stage 6 metrics and stage 7 scorers both read across
  * conversations, and one file makes them plain SQL. The `tenant`,
  * `conversation`, and `run` columns on `streams` exist for exactly those

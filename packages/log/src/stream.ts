@@ -2,7 +2,7 @@
  * What a stream is, and how a driver names one.
  *
  * There is one stream per run and one per conversation, matching the two event
- * scopes (taxonomy §1a, §6). Each has its own sequence space and its own
+ * scopes (see the taxonomy on scopes). Each has its own sequence space and its own
  * fencing epoch, so a barrier in one stream never waits on another.
  */
 

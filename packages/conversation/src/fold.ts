@@ -9,7 +9,7 @@
  *
  * {@link applyEvent} is pure and total. It never throws on log data, and it
  * ignores an event it cannot apply. That is the must-ignore contract from
- * taxonomy §7, and it is not politeness — a fold that throws on one bad record
+ * the taxonomy, and it is not politeness — a fold that throws on one bad record
  * can never read past it.
  */
 

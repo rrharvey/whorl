@@ -48,7 +48,7 @@ interface ToolDeclarationBase {
   /**
    * How long a suspended call may wait before it expires.
    *
-   * Reserved. Nothing reads it, because taxonomy question 12 has not settled
+   * Reserved. Nothing reads it, because the suspension timeout has not settled
    * whether the timeout is global, per-tool, or host-configured. The field is
    * here so that answer never has to be retrofitted onto declarations hosts
    * already wrote.

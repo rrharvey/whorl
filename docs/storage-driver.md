@@ -1,0 +1,318 @@
+# The storage driver
+
+The framework owns the event log's logic. The host supplies storage behind a small interface.
+This document is that interface, the rules a driver has to honor, and the reference driver
+that ships with the framework.
+
+## What the framework keeps
+
+The framework owns buffering, ordering, `seq` assignment, barrier placement, flush discipline,
+and epoch management. Hosts never reimplement any of it. A subtle bug there silently breaks
+resume.
+
+The host supplies only a storage driver. Two primitives move data: open a stream for append,
+and read a stream forward from a given `seq`. Opening returns a fenced epoch and the current
+tail together.
+
+The rest answer questions a fold cannot. Three of them find things: the streams under a
+conversation, a tenant's conversations, and the tenants themselves. Three more hold a reader's
+place in a stream, so a projection can resume and a deletion can wait for it.
+
+The smaller the surface, the less there is to get wrong. The interface is per-stream, with one
+stream per run plus one per conversation, so a barrier in one stream never waits on another.
+
+**Append is durable, so nothing flushes separately.** An earlier design split "make durable
+through a point" from the append itself. Two calls means two buffers. A driver that accepts
+records without making them durable is holding unflushed records itself, and the
+gapless-prefix property would then depend on two buffers both being right. The framework owns
+buffering, so the driver gets none of it.
+
+The SQLite reference driver gains from this directly. "Accepted but not durable" is an open
+transaction. Under two calls that transaction stays open for a whole step and blocks every
+other writer on the file. Under one call it is `BEGIN`, insert the batch, `COMMIT`, open for
+microseconds.
+
+The eager-write argument for splitting them does not survive the numbers either. One call
+costs N inserts plus one fsync, and N inserts is microseconds against a millisecond fsync.
+
+**A reference driver ships with the framework**, on `node:sqlite`, built into Node 24. It is
+known-correct, so most hosts never write one. It keeps the framework's zero-dependency
+posture, and it gets real transactions and an atomic compare-and-set for the fencing epoch.
+
+**A conformance kit qualifies third-party drivers.** It includes crash-injection tests that
+kill the process mid-write and check the gapless-prefix property on recovery, plus a
+zombie-writer scenario.
+
+**No test can prove a driver honest about durability.** A driver that claims a flush completed
+while buffering, or hardware that lies about fsync, passes every test and fails in a real
+power loss. The same goes for epoch enforcement. The framework's guarantee is conditional on a
+truthful driver, which is the caveat every database ships with.
+
+## The interface
+
+```ts
+export type StreamId =
+  | { scope: 'conversation'; tenantId: TenantId; conversationId: ConversationId }
+  | { scope: 'run'; tenantId: TenantId; conversationId: ConversationId; runId: RunId }
+
+export interface LogRecord {
+  seq: number
+  bytes: Uint8Array
+}
+
+export interface AppendHandle {
+  epoch: number
+  append(records: readonly LogRecord[]): Promise<void> // returns when durable
+  close(): Promise<void>
+}
+
+export interface Checkpoint {
+  reader: string
+  stream: StreamId
+  seq: number
+}
+
+export interface StorageDriver {
+  open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
+  read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
+  listStreams(scope: ConversationScope): Promise<readonly StreamId[]>
+  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
+  listTenants(): Promise<readonly TenantId[]>
+  loadCheckpoint(reader: string, stream: StreamId): Promise<number>
+  saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
+  listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
+  close(): Promise<void>
+}
+```
+
+**The stream key carries `tenantId`**, so a driver can route a tenant to its own database or
+disk without decoding records first. Adding it to the key later would break every driver
+written before then.
+
+**A record is a `seq` and opaque bytes.** The framework encodes, so exactly one encoder exists
+in the system. A SQL driver could index `type` or `ts` if it received structured fields, but
+nothing here queries the log that way. Projections read forward from a checkpoint and fold.
+
+## Epochs and fencing
+
+**The handle carries the epoch**, so `append` takes no epoch argument and no call site can
+pass the wrong one.
+
+**The epoch is a number that only goes up, and the driver enforces staleness**, not the
+framework. The check is atomic with the append. In SQLite the epoch comparison and the inserts
+sit in one transaction, and a mismatch rolls the whole thing back. Rejection throws a
+distinguishable error carrying the current epoch, so the zombie halts and diagnostics can say
+what happened.
+
+An opaque token was rejected. It would accommodate a driver backed by etcd or S3 returning a
+native lease ID, but then only that driver would know what stale means, and the conformance
+kit could never test the ordering that makes fencing work.
+
+The kit asserts `epoch === current`, not `epoch >= current`. Restore-from-backup then fails
+loudly instead of silently accepting a writer from before the restore.
+
+**The epoch never enters an event.** It is stream metadata, recorded durably alongside the
+records. The envelope is frozen and events are permanent, so a storage-layer concern must not
+land in one.
+
+**Reads are unfenced**, taking no epoch and no handle. A projection reading the log does not
+own the stream, and fencing exists to stop two writers. Reads are batched under a limit, and
+the caller loops until a short batch comes back.
+
+**`open()` returns the tail with the epoch.** Resume needs both, and needs them consistent.
+Bumping the epoch and reading the tail in one transaction removes a race between them.
+
+## Finding things
+
+**The driver lists a conversation's streams.** `listStreams` returns the conversation's own
+stream plus one per run that has ever opened. It is the only way to find a conversation's
+runs.
+
+The reason is a circle. Everything else here is learned by folding the log, but "which streams
+exist" cannot be. A projection would have to read the streams to discover them. Something
+outside the fold has to break the circle, and the driver already knows.
+
+The split stays clean. The driver answers "what streams do you hold". The log answers "what
+happened, and how do these runs relate", with children discovered by index on `parentRunId`.
+The driver never becomes a second source of truth about a run, because it never decodes a
+record.
+
+`listStreams` reports a stream that was opened and never written, which is the run that
+crashed before its first append. No event announces those, so nothing else could find them.
+
+A conversation-scoped `run.started` was considered and rejected, because `run.*` is run-scoped
+only and a parallel event type for the same fact is vocabulary duplication.
+
+**The driver also finds a person's conversations.** `listConversations` takes a tenant and an
+optional principal, and returns conversations most recently active first. Opening a stream may
+name the principal doing it, which the driver records on the stream.
+
+Everywhere else the driver stores bytes and knows nothing about them. Here it holds one fact
+with meaning: who opened the stream.
+
+A projection over the log is the tidier home for a fact about people. It was rejected because
+conversation history is a primary read path. A fold over every conversation on every cold
+start is too slow for a screen people open all day.
+
+Three rules bound this:
+
+A conversation matches a principal when **any** of its streams was opened by them, not only
+the first. A conversation handed from one person to another is findable by both. Without this
+rule, one column per stream would have quietly meant one owner per conversation.
+
+The principal is kept from the first open of a stream and never overwritten, so resuming a
+conversation does not rewrite who started it.
+
+The log stays the truth. Every event carries `principal`, so who did what is answerable by
+folding, and this index can be rebuilt or replaced without touching a stored event. Its limit:
+a participant who never opened a stream is invisible here. Someone who only read a
+conversation, or who acted under a stream another person opened, will not match. When that
+matters the answer is a projection over the log, and this stays the fast path.
+
+**Ordering comes from a counter, not a clock.** Each stream records a `created` tick and an
+`updated` tick from a monotonic counter in the store. Runs list in the order they started, and
+conversations list by most recent activity across all their streams.
+
+A wall clock was rejected for the reason `seq` exists. Clocks skew and go backwards across a
+restore, and time orders nothing in this design. A display that wants a real date reads it
+from the log.
+
+**The driver lists its tenants.** `listTenants` returns every tenant the driver holds a stream
+for. It is the entry point for a cold start, because every other query takes a tenant as an
+argument. A projection rebuilding from scratch starts here, then walks conversations, then
+streams.
+
+It takes no limit, unlike `listConversations`. Skipping a tenant during a rebuild does not
+give a smaller answer. It gives a wrong one.
+
+## Checkpoints
+
+**The driver stores projection checkpoints.** A checkpoint records that one reader has folded
+one stream through some `seq`. `loadCheckpoint` returns where a reader left off, and 0 when it
+has never saved one. That is the same "nothing yet" sentinel `tailSeq` uses, so a new reader
+and an empty stream both start reading at 1.
+
+Two things need this. A restarted projection has to resume rather than re-fold from the
+beginning, which is the difference between a second and an hour. And two-phase deletion
+destroys a record only once every projection has folded past it, so the gate has to read those
+positions. `listCheckpoints` returns every reader's position on one stream, and the gate takes
+the lowest.
+
+A reader absent from that list has never checkpointed the stream. It is absent rather than
+present at 0, so the gate compares against the readers it expects and counts an absent one as
+behind. Which readers ought to exist is the framework's business. The driver reports positions
+and never who should have one.
+
+**A checkpoint holds a position and nothing else.** The row is a reader name, a stream, and a
+`seq`. There is no payload column. Each reader owns its own output and its own durability.
+
+That gives the ordering rule. **Make the fold's own output durable, then move the checkpoint.**
+Never the other way round. A checkpoint that runs ahead of the work it claims is the one
+dangerous mistake here, because deletion destroys a record once every reader has passed it. An
+optimistic checkpoint destroys data nobody ever read.
+
+Nothing enforces the order. The driver cannot, because it has no idea what a reader writes or
+where. It stores the number it is handed, which is why the rule is written down here.
+
+**The two writes are not atomic, so a reader has to be idempotent.** A crash can land between
+them. The output is durable, the checkpoint still names an earlier `seq`, and the restart
+folds those events a second time.
+
+That is the trade, made on purpose. Duplicates are a reader's problem, and a reader can be
+built for them. A hole in an audit trail is nobody's problem to fix, because nothing knows it
+is there. So every projection has to survive folding the same event twice. Adding a cost to a
+running total does not. An upsert keyed by event id does.
+
+**The reference driver can close that gap, and leaning on it costs portability.** Every stream
+lives in one SQLite database, so a reader whose own output lives there too can write its rows
+and its checkpoint in one transaction. Then there is no gap to survive.
+
+It cannot call `saveCheckpoint` to do that. That method opens its own transaction, and SQLite
+refuses one inside another, so the reader writes the `checkpoints` row itself through the
+exposed connection. A driver backed by S3 could never offer this, so a projection that depends
+on the atomicity depends on SQLite.
+
+Moving a checkpoint backwards is allowed, because rebuilding a projection means folding it
+again from the start. The driver has no way to tell a rebuild from a mistake, so it stores
+what it is given. Allowed is not advised, and the section below says why.
+
+Checkpoints are unfenced, like reads. A reader does not own the stream, and a new writer epoch
+does not invalidate a reader's position. Two processes sharing one reader name will overwrite
+each other, so the name has to identify one reader and survive its restarts.
+
+## Reading the log is at-least-once
+
+None of this is novel, and using the settled names saves explaining. A checkpoint is a
+consumer offset, the same object Kafka, Kinesis, and logical replication all keep. The recipe
+that makes one usable is at-least-once delivery plus an idempotent consumer, which the
+taxonomy already commits to from the other end. Writing output and checkpoint in one
+transaction is a transactional sink.
+
+**Do not reach for the conflict-resolution half of that toolbox.** CRDTs, vector clocks,
+last-write-wins, and read repair all exist for concurrent conflicting writers. Every stream
+here has one fenced writer and a total order, so none of them apply. "Eventually consistent"
+invites that machinery, and the plainer description is stronger: a totally ordered log per
+stream, with asynchronous views derived from it.
+
+## The reference driver uses one database
+
+`data/whorl.db` holds every stream, keyed by `(stream_key, seq)`. WAL mode, with
+`synchronous=FULL` so a commit is a real fsync. The path is a constructor option, so tests
+open `:memory:`.
+
+The alternative was one database file per conversation. Cross-conversation reads decided it.
+Metrics and mode-0 scorers both read across conversations, and under file-per-conversation
+each needs an `ATTACH` fan-out or a separate aggregate store. One database makes them plain
+SQL.
+
+**This does not reverse the per-run streams.** Sequence spaces, epochs, and barrier placement
+all stay per-run. Only the physical fsync is shared.
+
+SQLite allows one writer at a time per file, so sharing that fsync is a real cost. It is a
+small one. Ten concurrent sub-agents committing at once costs roughly ten milliseconds, inside
+steps that already waited seconds for a model.
+
+`node:sqlite` is also synchronous, exposing `DatabaseSync` and no async equivalent. A single
+JS thread blocks on an fsync whichever file it targets, so splitting files never bought the
+independence it appeared to.
+
+Two costs are accepted rather than solved. One corrupt file loses every conversation. And
+deleting a conversation becomes a `DELETE` sweep under the checkpoint gates rather than an
+`unlink`. Both are scoped to a reference driver aimed at single-user development and test. A
+host that needs a different blast radius writes a different driver, which is what the
+interface is for.
+
+## Still to decide
+
+**A deletion gate is no livelier than its slowest reader.** Taking the lowest checkpoint
+across readers is a low watermark, the same construct as a GC frontier, and its known failure
+is that one stalled reader pins it. A projection that crashes for good, or is decommissioned
+without being removed, holds the floor wherever it stopped. Every deletion behind that point
+then waits forever and silently, because the system is doing exactly what it was told.
+
+The mitigations are operational rather than structural, and all three are cheap. Publish lag
+as a metric, which is `tailSeq` minus the checkpoint and needs nothing new. Provide a way to
+remove a reader, because a `checkpoints` row is currently immortal. Decide what happens when a
+reader falls further behind than some deadline.
+
+This is the piece most likely to be discovered in an incident.
+
+**Read-your-writes.** A user sends a message, the write returns, and the next read has to show
+it. Every part exists already, because the writer knows the `seq` it wrote and a reader's
+position is queryable. What is missing is the join: there is no "wait until this projection
+has folded through `seq` N".
+
+The design already leans on this without saying so. The eager echo a client renders before
+durability is a read-your-writes workaround. Making the guarantee explicit would let it be a
+contract instead.
+
+**How to rebuild a projection.** A client that has seen an event must never stop seeing it,
+which is why rewinding a checkpoint in place is the wrong way to rebuild. A projection rewound
+to 0 serves less and less data for the length of the rebuild, so a user watching a
+conversation sees it empty and slowly refill. The watermark drops with it, stalling every
+pending deletion.
+
+The established shape is a blue/green rebuild. Build the new version under a second reader
+name, let it catch up, then move reads across in one step. Never rewind something being read
+from. One wrinkle comes with it: the shadow reader starts at 0 and pins the watermark the same
+way, so the deletion gate needs to know which readers are still catching up and exclude them.

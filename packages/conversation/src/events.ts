@@ -1,12 +1,12 @@
 /**
  * The three conversation-scoped events that build the tree.
  *
- * All three are conversation-scoped, which taxonomy §1a settles: they are facts
+ * All three are conversation-scoped, which the taxonomy settles: they are facts
  * about the conversation and outlive any run that happened to be in flight. The
  * envelope says so by leaving `runId` out.
  *
  * No event carries `expectedHeadNodeId`. That field gates a command before it is
- * written (taxonomy §6a). A rejected command writes nothing, and on an accepted
+ * written (see the taxonomy on head concurrency). A rejected command writes nothing, and on an accepted
  * one the field would only repeat the head the log already shows.
  */
 
@@ -40,7 +40,7 @@ export type BranchCreated = ConversationScopedEvent<typeof BRANCH_CREATED, Branc
  * The head moved and nothing was appended: a rewind, or a switch between two
  * branches that both already have messages.
  *
- * `fromNodeId` is derivable by folding, but §4's rule is one record and no
+ * `fromNodeId` is derivable by folding, but the rule is one record and no
  * joins. Audit reads "moved from X to Y" off this record alone. It is absent
  * when the conversation had no head yet.
  */

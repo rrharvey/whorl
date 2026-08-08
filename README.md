@@ -14,13 +14,15 @@ one ordered, durable log — so they can never quietly disagree with each other.
 
 Read these in roughly this order:
 
-| Document                                                                        | What it covers                                                           |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| [`observability-and-state-design.md`](./docs/observability-and-state-design.md) | The core premise, the four sinks, conversation storage, context assembly |
-| [`event-taxonomy.md`](./docs/event-taxonomy.md)                                 | The envelope, naming, layers, payload rules, the type list, versioning   |
-| [`metrics-amendment.md`](./docs/metrics-amendment.md)                           | Metrics as the fifth projection; usage and cost                          |
-| [`eval-harness-design.md`](./docs/eval-harness-design.md)                       | Modes, fixtures, matching, datasets, scoring                             |
-| [`implementation-plan.md`](./docs/implementation-plan.md)                       | Build order, and what must be right before the first real event          |
+| Document                                                            | What it covers                                                  |
+| ------------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`event-log.md`](./docs/event-log.md)                               | One log, its readers, and what the client and audit each see    |
+| [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver       |
+| [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning  |
+| [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model        |
+| [`metrics-and-cost.md`](./docs/metrics-and-cost.md)                 | Token counts, timings, and where dollar figures come from       |
+| [`eval-harness.md`](./docs/eval-harness.md)                         | Replay modes, fixtures, matching, datasets, scoring             |
+| [`implementation-plan.md`](./docs/implementation-plan.md)           | Build order, and what must be right before the first real event |
 
 ## Packages
 
