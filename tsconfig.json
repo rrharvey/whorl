@@ -9,9 +9,11 @@
     "noEmit": true,
     "composite": false,
     "declaration": false,
-    "declarationMap": false
+    "declarationMap": false,
+    // `vitest.live.config.ts` reads `.env` through `node:fs` and `process`.
+    "types": ["node"]
   },
-  "include": ["vitest.config.ts"],
+  "include": ["vitest.config.ts", "vitest.live.config.ts"],
   "references": [
     { "path": "./packages/events" },
     { "path": "./packages/tools" },

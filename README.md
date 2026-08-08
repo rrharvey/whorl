@@ -63,13 +63,20 @@ pnpm install
 pnpm check
 ```
 
-`pnpm check` runs lint, build, typecheck, type-aware lint, and tests. Individual steps:
+`pnpm check` runs lint, build, typecheck, type-aware lint, and tests. It never calls a
+provider: `*.live.test.ts` files are excluded from the default run rather than gated on a
+key, so a test that costs money is not one environment variable away from every commit.
+`pnpm test:live` is the opt-in, and reads `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) from a
+`.env` at the repo root.
+
+Individual steps:
 
 ```sh
 pnpm build          # tsc --build across the workspace
 pnpm watch          # incremental rebuild on change
 pnpm test           # run the test suite once
 pnpm test:watch     # re-run tests on change
+pnpm test:live      # the tests that call a real provider — opt-in, costs money
 pnpm typecheck      # type-check sources and tests
 pnpm lint           # lint rules and formatting
 pnpm lint:types     # the lint rules that need type information (slower)
