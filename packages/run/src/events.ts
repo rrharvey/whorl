@@ -119,19 +119,24 @@ export interface Substitution {
   readonly summaryNodeId: NodeId
 }
 
-export interface EvictedDeviation {
+/**
+ * The three deviation payloads, written as type aliases rather than interfaces
+ * on purpose: only an alias picks up an implicit index signature, and that is
+ * what lets one of these be passed where a {@link RecordedDeviation} is wanted.
+ */
+export type EvictedDeviation = {
   readonly kind: 'evicted'
   readonly nodeIds: readonly NodeId[]
   readonly estimatedTokens: number
 }
 
-export interface SynthesizedToolCallDeviation {
+export type SynthesizedToolCallDeviation = {
   readonly kind: 'unpaired-tool-call:synthesized'
   readonly toolCallId: ToolCallId
   readonly result: string
 }
 
-export interface DroppedToolCallDeviation {
+export type DroppedToolCallDeviation = {
   readonly kind: 'unpaired-tool-call:dropped'
   readonly toolCallId: ToolCallId
   readonly nodeIds: readonly NodeId[]
@@ -142,14 +147,16 @@ export type Deviation = EvictedDeviation | SynthesizedToolCallDeviation | Droppe
 
 /**
  * A deviation as it comes back off the log, where the kind may be one this
- * build has never heard of.
+ * build has never heard of and the fields beside it are whatever a newer
+ * producer wrote.
  *
- * The taxonomy's rule is to keep it. A reconstructor that meets one reports
- * "inputs unavailable" rather than re-deciding the question the recorded
- * deviation already answered.
+ * The taxonomy's rule is to keep it. A reconstructor that meets an unknown kind
+ * reports "inputs unavailable" rather than re-deciding the question the
+ * recorded deviation already answered.
  */
-export interface RecordedDeviation {
+export type RecordedDeviation = {
   readonly kind: string
+  readonly [field: string]: unknown
 }
 
 export type PlacementPolicy = 'substitute' | 'supersede'

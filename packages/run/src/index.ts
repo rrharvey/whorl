@@ -82,6 +82,31 @@ export {
   type StopReason,
 } from './model.js'
 
+export {
+  AssemblyError,
+  CHARS_4,
+  resolveConfig,
+  type AssemblyConfig,
+  type AssemblyInput,
+  type AssemblyPolicy,
+  type Decision,
+  type Estimator,
+  type PolicyRecipe,
+  type ResolvedConfig,
+  type SystemPrompt,
+} from './policy.js'
+
+export {
+  DEFAULT_POLICY,
+  DEFAULT_POLICY_ID,
+  DEFAULT_POLICY_VERSION,
+  FRAMEWORK_REDUCER_VERSION,
+  secretTombstone,
+  SLOT_RESTATEMENT_STEPS,
+} from './default.js'
+
+export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
+
 export type {
   Block,
   BlockRole,
