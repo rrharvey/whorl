@@ -19,6 +19,7 @@
     { "path": "./packages/sqlite" },
     { "path": "./packages/conformance" },
     { "path": "./packages/conversation" },
-    { "path": "./packages/run" }
+    { "path": "./packages/run" },
+    { "path": "./packages/anthropic" }
   ]
 }

@@ -15,8 +15,14 @@
 import type { NodeId } from '@rharvey/whorl-events'
 import type { ProviderReasoning } from '@rharvey/whorl-conversation'
 
-/** How much thinking to spend, named the same way at every provider. */
-export type Effort = 'low' | 'medium' | 'high'
+/**
+ * How much thinking to spend, named the same way at every provider.
+ *
+ * Five levels rather than three, because that is what Anthropic's
+ * `output_config.effort` takes and a framework vocabulary narrower than the
+ * provider's would make two of them unreachable.
+ */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
 /**
  * Sampling knobs, recorded on `context.assembled` as explainability inputs and
