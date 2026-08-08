@@ -272,27 +272,30 @@ spread out. `slots[]` is the case that forced this, and the amortization below i
 
 Identity plus proof, instead of the payload itself:
 
-| Field                                                                             | Notes                                                                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `headNodeId`                                                                      | The leaf. Walk parents to recover the path                                                                                                                                                                                                                                                 |
-| `substitutions[]`                                                                 | Which summaries stood in for which ranges. Ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                                                                |
-| `deviations[]`                                                                    | What the assembler did that the tree does not imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result, and a dropped call. Recorded so reconstruction replays each decision instead of re-deciding it |
-| `slots[]`                                                                         | Active slot members with pins and hashes. Stated in full on membership change, and again at the cadence `slotRestatementSteps` sets                                                                                                                                                        |
-| `slotsHash`, `slotsSeq`                                                           | Written instead of `slots[]` when membership has not changed. `slotsSeq` is the `seq` of the event carrying the last full statement                                                                                                                                                        |
-| `model`, `providerId`                                                             | Which model, at which provider. `eval-harness.md` already treats these as a variant axis, so the recipe states them rather than leaving a reader to guess them from `rendererVersion` — one renderer serves every model a provider offers                                                  |
-| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Explainability inputs                                                                                                                                                                                                                                                                      |
-| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                           |
-| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                | The rest of the recipe: any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based                                                                                                                                                    |
-| `placementPolicy`, `slotOrderingVersions`, `slotRestatementSteps`                 | Declared configuration that changes the rendered bytes or the record's shape. `placementPolicy` is `substitute` \| `supersede`, default `substitute`                                                                                                                                       |
-| `rngSeed?`                                                                        | The only entropy assembly may read. A policy that samples takes its seed from here, so reconstruction makes the same selection                                                                                                                                                             |
-| `proposalHookVersions[]?`                                                         | Which proposal-phase hooks ran, and which hook emitted each recorded operation. An explainability input, and what lets a rerun suppress the operations a hook produced                                                                                                                     |
-| `assembledAt`                                                                     | The clock value assembly used. If the current date or time enters the prompt in any form, it comes from this field. Reading the wall clock inside assembly breaks reconstruction. A declared experiment policy may pin it                                                                  |
-| `renderedHash`                                                                    | Hash of the exact provider payload sent                                                                                                                                                                                                                                                    |
-| `contextIntegrity`                                                                | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                       |
+| Field                                                                                             | Notes                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `headNodeId`                                                                                      | The leaf. Walk parents to recover the path                                                                                                                                                                                                                                                 |
+| `substitutions[]`                                                                                 | Which summaries stood in for which ranges. Ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                                                                |
+| `deviations[]`                                                                                    | What the assembler did that the tree does not imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result, and a dropped call. Recorded so reconstruction replays each decision instead of re-deciding it |
+| `slots[]`                                                                                         | Active slot members with pins and hashes. Stated in full on membership change, and again at the cadence `slotRestatementSteps` sets                                                                                                                                                        |
+| `slotsHash`, `slotsSeq`                                                                           | Written instead of `slots[]` when membership has not changed. `slotsSeq` is the `seq` of the event carrying the last full statement                                                                                                                                                        |
+| `model`, `providerId`                                                                             | Which model, at which provider. `eval-harness.md` already treats these as a variant axis, so the recipe states them rather than leaving a reader to guess them from `rendererVersion` — one renderer serves every model a provider offers                                                  |
+| `systemPrompt`                                                                                    | The prompt text itself. Stated in full on the first step of a run, on every change, and again at the cadence `systemPromptRestatementSteps` sets                                                                                                                                           |
+| `systemPromptHash`, `systemPromptSeq`                                                             | Written instead of `systemPrompt` when the text has not changed. `systemPromptSeq` is the `seq` of the event carrying the last full statement                                                                                                                                              |
+| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params                 | Explainability inputs. `systemPromptVersion` names which template produced the text. The text is recorded beside it, so the version no longer has to identify the bytes on its own                                                                                                         |
+| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                           |
+| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                                | The rest of the recipe: any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based                                                                                                                                                    |
+| `placementPolicy`, `slotOrderingVersions`, `slotRestatementSteps`, `systemPromptRestatementSteps` | Declared configuration that changes the rendered bytes or the record's shape. `placementPolicy` is `substitute` \| `supersede`, default `substitute`                                                                                                                                       |
+| `rngSeed?`                                                                                        | The only entropy assembly may read. A policy that samples takes its seed from here, so reconstruction makes the same selection                                                                                                                                                             |
+| `proposalHookVersions[]?`                                                                         | Which proposal-phase hooks ran, and which hook emitted each recorded operation. An explainability input, and what lets a rerun suppress the operations a hook produced                                                                                                                     |
+| `assembledAt`                                                                                     | The clock value assembly used. If the current date or time enters the prompt in any form, it comes from this field. Reading the wall clock inside assembly breaks reconstruction. A declared experiment policy may pin it                                                                  |
+| `renderedHash`                                                                                    | Hash of the exact provider payload sent                                                                                                                                                                                                                                                    |
+| `contextIntegrity`                                                                                | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                       |
 
 `deviations[]` and `substitutions[]` are bounded by assembler divergence and compaction
 activity, not by run length. `slots[]` is bounded by slot count within one event, and by the
-amortization below across a session.
+amortization below across a session. `systemPrompt` is bounded by prompt size within one
+event, and by the same amortization across a session.
 
 **Recipe fields are named after roles, not after one way of filling them.** Four were renamed
 for this: `systemPromptVersion`, `assemblyPolicyVersion`, `rendererVersion`, and
@@ -347,6 +350,52 @@ recipe as `slotRestatementSteps`, so a reader knows how far back a hash may poin
 one join during reconstruction, where the rest of this design says "one record, no joins". One
 hop, and no further.
 
+**The system prompt is recorded, not just named.** Every other input to assembly is in the log.
+The tree is. The deviations are. The sampling params are. The prompt used to be the one
+exception: the record named a version and a reconstructor had to find the text somewhere else.
+
+That made `systemPromptVersion` load-bearing in a way no other recipe field is. It had to
+identify the exact bytes, so a host templating anything into its prompt — a user name, a tenant,
+a tool list, a date — had to move the version with the text or lose the ability to rebuild. Every
+part of that failure is quiet. Nothing throws. `contextIntegrity` still says `reconstructible`.
+It surfaces months later as a hash that will not verify, with no way left to tell whether the log
+is wrong or the template moved.
+
+Prompt templating is ordinary practice, and a design that turns it into a correctness trap is
+the design's problem, not the host's. So the text goes in the record.
+
+**Amortizing `systemPrompt`.** The same shape as `slots[]`, for the same reason. A full statement
+goes on the first step of a run, on every change, and again every N steps. In between, the event
+carries `systemPromptHash` and `systemPromptSeq`. Without the periodic restatement, a reader
+joining mid-stream walks back to the first step of the run to resolve a hash.
+
+N rides the recipe as `systemPromptRestatementSteps`, a separate knob from
+`slotRestatementSteps` rather than a shared one. A host with a 200-byte prompt and forty slots
+and a host with a 60KB prompt and no slots want opposite cadences, and one number cannot serve
+both.
+
+**`systemPromptVersion` stays, with a smaller job.** It names which template produced the text,
+which is the question "did this run use the prompt revision we shipped on Tuesday" — answerable
+without diffing bytes. It is an explainability input again, not a key reconstruction depends on.
+
+**The general rule, which the prompt was only the loudest case of: declared configuration that
+changes the rendered bytes belongs in the recipe.** A policy's own settings count. Anything a
+reconstructor would otherwise have to be handed out of band is a way for a rebuild to go quietly
+wrong, and "the host will pass the same config next time" is an assumption with nothing checking
+it. Configuration that changes only which nodes survive, rather than how a surviving node
+renders, stays out — those decisions are in `deviations[]` already.
+
+**A recorded prompt is a durable copy of whatever is in it.** A credential or a piece of PII
+templated into a prompt now lives on a stream with its own retention rules, and gets carried into
+any eval fixture exported from it. The `secret` tag and its tombstone answer this the same way
+they answer it for content parts, and a host that redacts after the fact has falsified
+`reconstructible` — which reads as **inputs unavailable**, the third outcome above, never as
+tampering.
+
+A prompt large enough that recording it is the wrong trade is the escape hatch's case, not this
+one: stored as a `ref`, never inline. That needs the resolver machinery, so it is not settled
+here.
+
 **`renderedHash` turns "we didn't store it" into "we can prove what it was."** Reconstruct
 later, hash, compare. A match proves the reconstruction is the exact input the model received.
 A mismatch surfaces drift instead of quietly reporting a plausible wrong answer. A stored
@@ -357,11 +406,15 @@ third happens when a tenant cascade deleted pinned blobs, or a recipe version fa
 the support window. `contextIntegrity: reconstructible` describes write time, and a later
 deletion can falsify it. Tooling reports that as "can't try", never as tampering.
 
-**Reconstruction is promised for a support window, not forever.** Every historical system
-prompt, reducer, resolver, assembly policy, and renderer version has to stay runnable, which
-costs real maintenance. Beyond the window, the escape hatch below is the fallback.
+**Reconstruction is promised for a support window, not forever.** Every historical reducer,
+resolver, assembly policy, and renderer version has to stay runnable, which costs real
+maintenance. Beyond the window, the escape hatch below is the fallback.
 
-The budget estimator is not on that list. Evictions are recorded in `deviations[]`, so
+The system prompt came off that list when the text moved into the record. It is data now, not
+code that has to keep executing, so it ages with the stream's retention rather than with the
+support window.
+
+The budget estimator is not on that list either. Evictions are recorded in `deviations[]`, so
 reconstruction replays the decision rather than re-deciding it. Nobody has to keep an old
 tokenizer runnable. `budgetEstimatorVersion` answers "why did it drop that message", which is
 a debugging question.

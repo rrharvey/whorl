@@ -31,15 +31,16 @@ recorded event and calls the same `render`, so it never runs the estimator again
 
 Everything the host can set, and what it defaults to.
 
-| Field                | Default              | Notes                                                                                |
-| -------------------- | -------------------- | ------------------------------------------------------------------------------------ |
-| `systemPrompt`       | none                 | Text plus a version string, written as `systemPromptVersion`                         |
-| `budgetLimit`        | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start |
-| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                             |
-| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                             |
-| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                      |
-| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                       |
-| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                |
+| Field                          | Default              | Notes                                                                                                           |
+| ------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `systemPrompt`                 | none                 | Text plus a version string. Both are recorded: the text as `systemPrompt`, the version as `systemPromptVersion` |
+| `systemPromptRestatementSteps` | `20`                 | How often the full text is restated on steps where it has not changed                                           |
+| `budgetLimit`                  | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start                            |
+| `headroom`                     | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                        |
+| `estimator`                    | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                        |
+| `includeDate`                  | `false`              | When true, renders `assembledAt` as a date line                                                                 |
+| `includeInterrupted`           | `false`              | Whether `interrupted` nodes reach the provider                                                                  |
+| `placementPolicy`              | `substitute`         | The framework default, unchanged here                                                                           |
 
 `budgetLimit` has no default on purpose. A number that pretends to know the model is worse
 than a startup error.
@@ -147,23 +148,40 @@ payload depends on time.
 
 ## The recipe it writes
 
-| Field                    | What the default fills in                            |
-| ------------------------ | ---------------------------------------------------- |
-| `assemblyPolicyId`       | `whorl/default`                                      |
-| `assemblyPolicyVersion`  | `1`                                                  |
-| `systemPromptVersion`    | The host's declared version, or absent when none     |
-| `rendererVersion`        | The renderer for the target provider                 |
-| `budgetEstimatorVersion` | `whorl/chars-4@1`                                    |
-| `reducerVersion`         | The framework's, since no custom reducer is declared |
-| `resolverVersions[]`     | One per resolver a rendered slot member used         |
-| `placementPolicy`        | `substitute`                                         |
-| `slotOrderingVersions`   | One per slot with a declared `order`                 |
-| `slotRestatementSteps`   | `20`                                                 |
-| `contextIntegrity`       | `reconstructible`                                    |
-| `rngSeed`                | Absent                                               |
+| Field                                 | What the default fills in                                                                       |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `assemblyPolicyId`                    | `whorl/default`                                                                                 |
+| `assemblyPolicyVersion`               | `1`                                                                                             |
+| `systemPrompt`                        | The text, on the first step of a run, on change, and every `systemPromptRestatementSteps` steps |
+| `systemPromptHash`, `systemPromptSeq` | In place of the text on the steps in between                                                    |
+| `systemPromptVersion`                 | The host's declared version, or absent when none                                                |
+| `systemPromptRestatementSteps`        | `20`                                                                                            |
+| `rendererVersion`                     | The renderer for the target provider                                                            |
+| `budgetEstimatorVersion`              | `whorl/chars-4@1`                                                                               |
+| `reducerVersion`                      | The framework's, since no custom reducer is declared                                            |
+| `resolverVersions[]`                  | One per resolver a rendered slot member used                                                    |
+| `includeDate`                         | The host's setting, default `false`                                                             |
+| `includeInterrupted`                  | The host's setting, default `false`                                                             |
+| `placementPolicy`                     | `substitute`                                                                                    |
+| `slotOrderingVersions`                | One per slot with a declared `order`                                                            |
+| `slotRestatementSteps`                | `20`                                                                                            |
+| `contextIntegrity`                    | `reconstructible`                                                                               |
+| `rngSeed`                             | Absent                                                                                          |
 
 `contextIntegrity` is `reconstructible` unless a host resolver declares otherwise. This
 policy never downgrades it on its own.
+
+**`systemPrompt` records the configured text, not the rendered region.** With `includeDate` on,
+the system region is the text plus a date line. The line is not recorded beside it, because it
+is derived from two things that are — `assembledAt` and `includeDate`. Recording the rendered
+region instead would store the same date twice and make the text harder to compare across runs.
+
+**Declared configuration that changes the bytes is in the recipe.** `includeDate` and
+`includeInterrupted` both do, which is why they are listed above. This is the same rule that put
+the prompt text in the record: anything a reconstructor would otherwise have to be handed out of
+band is a way for a rebuild to go quietly wrong. `budgetLimit` and `headroom` are not listed,
+because they change which nodes get evicted and never how a kept node renders — and the
+evictions themselves are already in `deviations[]`.
 
 ## What it does not do
 
