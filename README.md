@@ -20,6 +20,7 @@ Read these in roughly this order:
 | [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver       |
 | [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning  |
 | [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model        |
+| [`default-assembly-policy.md`](./docs/default-assembly-policy.md)   | What the framework's own assembly policy does, rule by rule     |
 | [`metrics-and-cost.md`](./docs/metrics-and-cost.md)                 | Token counts, timings, and where dollar figures come from       |
 | [`eval-harness.md`](./docs/eval-harness.md)                         | Replay modes, fixtures, matching, datasets, scoring             |
 | [`implementation-plan.md`](./docs/implementation-plan.md)           | Build order, and what must be right before the first real event |
@@ -34,10 +35,16 @@ Read these in roughly this order:
 | [`whorl-sqlite`](./packages/sqlite)             | The reference storage driver, on `node:sqlite`                    |
 | [`whorl-conformance`](./packages/conformance)   | The kit that qualifies a storage driver                           |
 | [`whorl-conversation`](./packages/conversation) | The conversation tree, and the commands that move its head        |
+| [`whorl-run`](./packages/run)                   | Assembly, the model interface, the two streams a turn writes      |
+| [`whorl-anthropic`](./packages/anthropic)       | The Anthropic renderer and model adapter                          |
 
-More land in the order the [implementation plan](./docs/implementation-plan.md) sets out —
-the walking skeleton next. That plan's
-[Where we are](./docs/implementation-plan.md#where-we-are) section tracks what is built.
+Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly
+one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host
+that ships its own provider package never installs it.
+
+More land in the order the [implementation plan](./docs/implementation-plan.md) sets out.
+That plan's [Where we are](./docs/implementation-plan.md#where-we-are) section tracks what
+is built.
 
 ## Getting started
 

@@ -179,7 +179,9 @@ that started one would make assembly impure.
 against a real provider count.
 
 **Whether a vendored tokenizer replaces `whorl/chars-4` as the default.** Doing so adds a
-dependency and a cache, and the plan keeps runtime dependencies at zero.
+dependency and a cache to `packages/run`, which has neither. Only the provider packages
+carry runtime dependencies, and a policy that needs one stops being the default a host
+gets for free.
 
 **Whether `includeDate` belongs here or in the system prompt.** A host that templates its own
 prompt has a better place to put a date than a framework flag.

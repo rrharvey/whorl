@@ -35,7 +35,7 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-07.** The day-one list is closed. Stages 1 and 2 are built.
+**Updated 2026-08-08.** The day-one list is closed. Stages 1, 2, and 3 are built.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -54,6 +54,12 @@ passes across all six packages.
 
 Stage 2 closed the last two day-one rows. Content tags are applied at emit, because stage 2
 is the first emitter. `expectedHeadNodeId` rides all three head-touching commands.
+
+Stage 3 added two more. `packages/run` holds the run-scoped event types, the model and
+renderer interfaces, `whorl/default@1`, the run writer, and the step loop.
+`packages/anthropic` is one implementation of the two provider seams, and the first package
+in the repo with a runtime dependency. What that stage settled is recorded under stage 3
+below rather than here, because all of it is now permanent surface.
 
 Stage 1 also found a gap and then closed it. Nothing could list a conversation's runs,
 because `run.*` events are run-scoped and the conversation stream never records that a run
@@ -87,8 +93,10 @@ has been amended to include it.
 `promptTemplateVersion` to `systemPromptVersion`, `policyVersion` to
 `assemblyPolicyVersion`, `serializerVersion` to `rendererVersion`, and `tokenizerVersion` to
 `budgetEstimatorVersion`. Each was named after one way of filling a role rather than the role
-itself. The renames were free until stage 3 writes the first `context.assembled` and permanent
-afterwards, which is why they went in when they did.
+itself. The renames were free until stage 3 wrote the first `context.assembled` and are
+permanent now, which is why they went in when they did. Stage 3 added `model` and
+`providerId` to the same table on the same reasoning, and got them in just before the
+window closed.
 
 Two related calls belong in this record. The back-reference to a full `slots[]` statement is a
 `seq`, because a reader folding forward already tracks one and an event `id` would need an
@@ -180,7 +188,7 @@ Everything else can move.
 
 **State: built.** The reference driver is `node:sqlite`, which Node 24 ships built in. So
 the driver gets real transactions and an atomic compare-and-set for the fencing epoch, and
-the packages keep their zero runtime dependencies. Two methods move data, `open` and `read`.
+it needs nothing installed to get them. Two methods move data, `open` and `read`.
 Three find things, `listStreams`, `listConversations`, and `listTenants`. Three hold a
 reader's place, `loadCheckpoint`, `saveCheckpoint`, and `listCheckpoints`. All of it is
 argued in `storage-driver.md`. `append` hangs off the handle `open` returns, and does not return
@@ -255,20 +263,79 @@ one has to lose, and a reopen that rebuilds the same tree.
 
 ### Stage 3 — The walking skeleton
 
-**State: not started.** Open call C is closed — `default-assembly-policy.md` is the policy this
-stage implements.
+**State: built.** Open call C was closed first — `default-assembly-policy.md` is the policy
+this stage implements, so the stage implemented a specification rather than discovering one.
 
 One assembly, one model call, one message appended, log written, client reading it.
 Default assembly policy only — chronological transcript, slot block at a fixed position,
 budget truncation under a declared estimator with drops recorded in `deviations[]`. No
 tools. No slots. No compaction.
 
-Ugly is fine. The point is to find out whether the barrier discipline survives contact
-with a real loop, and whether the recipe fields being recorded are the right ones — while
-changing them is still cheap.
+It added `packages/run` — the run-scoped event types, the model and renderer interfaces,
+the default policy, the run writer, and the step loop — and `packages/anthropic`, which is
+one implementation of the two provider seams.
 
 **Done when:** a real conversation happens end to end and the recorded `context.assembled`
-looks like something a future reconstructor could actually use.
+looks like something a future reconstructor could actually use. That is
+`packages/anthropic/src/live.test.ts`, gated on `ANTHROPIC_API_KEY`.
+
+#### What the stage settled
+
+**A run borrows the conversation writer. It never opens its own handle on the conversation
+stream.** `open` bumps the epoch and `append` refuses a stale one, so a second writer on a
+live conversation fences the one already holding it and the next user message throws.
+Two things fall out and both are good: the assistant message goes through
+`appendMessage`, which already awaits its flush, so tier 1 costs nothing extra; and a stale
+head there comes back as a result rather than a throw, which is the real case of a user
+forking while the model streams.
+
+**The message flushes before the run stream's batch.** So `message.appended.causedBy`
+briefly points at a buffered event, and a crash in that window leaves a durable message
+whose cause never became durable. The taxonomy says that is legal and is itself a sign a
+tail was lost. Flushing the run stream first would cost a third fsync for a guarantee the
+design already declined.
+
+**`initiator` is `system` for everything the loop does on its own** — the run, the step,
+the assembly, and the request it sent. `model` only where the model did something: the
+response events, their deltas, and the assistant message.
+
+**A `*.failed` payload is `{ code, message, retriable? }`**, the same shape everywhere. No
+document fixed it, so stage 3 did. `retriable` is optional because "we do not know" is a
+real answer and is not "no".
+
+**`model.response.completed` carries `stopReason` and not the output; its failed sibling
+carries the output.** On success the output is a message, so writing it twice would double
+the cost of every turn to say the same thing. On failure there may be no message — a stale
+head loses that race — and the event is then the only record any of it existed.
+
+**The hard-limit check lives in the loop, not the policy.** The payload it measures does
+not exist until the renderer has run, and a loop between measuring and deciding would put a
+decision back inside the render pass. `context.assembled` is written even when the step
+then fails that check: a step that failed for being too big is exactly the case someone
+will want to read back.
+
+**The policy has three methods, not two.** `replay` applies recorded deviations without
+running the estimator, and it is what makes the decide/render split checkable:
+`replay(input, config, decide(...).deviations)` equals `decide(...).blocks`.
+
+**`whorl/chars-4` rounds up.** Under-counting lets a payload through that the provider then
+refuses, which is a failure with no useful record. Over-counting evicts one message too
+many, which is visible in `deviations[]`.
+
+**A `ref` part fails the step.** The policy doc says to resolve it and resolvers arrive with
+slots. A placeholder that only looks like the content is the silent divergence this design
+exists to stop.
+
+**The secret tombstone's exact wording lands here**, since the taxonomy gives the spirit and
+one example and fixes it as host-uncontrollable so that `renderedHash` covers it.
+
+**The first runtime dependency.** `packages/anthropic` depends on `@anthropic-ai/sdk`.
+Every other package still depends on nothing, and a host shipping its own provider package
+never installs it.
+
+Two things stage 3 declined to invent. It does not loop — with no tools, nothing can ask for
+a second step. And it does not regenerate: a stale head is recorded as a step failure, not
+retried under a policy nobody has argued for.
 
 ### Stage 4 — Tools
 
