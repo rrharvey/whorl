@@ -1,0 +1,343 @@
+/**
+ * The run writer: one run stream of its own, and a borrowed conversation
+ * writer.
+ *
+ * **A run never opens its own handle on the conversation stream.** This is not
+ * a style preference. `SqliteDriver.open` runs `epoch = epoch + 1` and `append`
+ * refuses a stale epoch, so a second `openWriter` on a live conversation fences
+ * the writer already holding it, and the next user message throws
+ * `StaleEpochError`. The run borrows the {@link ConversationWriter} the host
+ * already has.
+ *
+ * Two things fall out of that, and both are good. The assistant message goes
+ * through `appendMessage`, which already awaits its own flush — so tier 1 for
+ * "a completed model response's `message.appended`" costs nothing extra. And a
+ * stale head on that append comes back as `{ok: false}` rather than throwing,
+ * which is a real case: the user forked while the model was streaming.
+ *
+ * The run's own events buffer and flush once at the end, which is tier 2: one
+ * fsync per step, and a crash loses at most the current step's tail.
+ */
+
+import {
+  encodeEvent,
+  ENVELOPE_VERSION,
+  newEventId,
+  runId as toRunId,
+  ulid,
+  type ConversationId,
+  type EventId,
+  type Initiator,
+  type NodeId,
+  type RunId,
+  type RunScopedEvent,
+  type StepId,
+  type TenantId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
+import type {
+  ApplyResult,
+  CommandContext,
+  ConversationWriter,
+  MessageDraft,
+} from '@rharvey/whorl-conversation'
+import { openWriter, type LogWriter, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
+import {
+  CONTEXT_ASSEMBLED,
+  MODEL_OUTPUT_DELTA,
+  MODEL_REASONING_DELTA,
+  MODEL_REQUEST_STARTED,
+  MODEL_RESPONSE_COMPLETED,
+  MODEL_RESPONSE_FAILED,
+  RUN_CANCELLED,
+  RUN_COMPLETED,
+  RUN_EVENT_VERSIONS,
+  RUN_FAILED,
+  RUN_STARTED,
+  STEP_COMPLETED,
+  STEP_FAILED,
+  STEP_STARTED,
+  type ModelDeltaPayload,
+  type RunEvent,
+  type RunEventType,
+  type TransientRunEvent,
+  type TransientRunEventType,
+} from './events.js'
+
+/** The payload a given type carries, read straight off the event union. */
+export type RunPayload<TType extends RunEventType> = Extract<RunEvent, { type: TType }>['payload']
+
+export type DurableStageType = Exclude<RunEventType, TransientRunEventType>
+
+/**
+ * Who acted.
+ *
+ * `system` for everything the loop does on its own — it started the run, it
+ * assembled the context, it sent the request. `model` only where the model is
+ * the one that did something: the response events, their deltas, and the
+ * assistant message. A model-initiated event and a system-initiated one run
+ * through the same code and are different facts, which is the whole reason the
+ * field exists.
+ */
+const INITIATOR: Record<RunEventType, Initiator> = {
+  [RUN_STARTED]: 'system',
+  [RUN_COMPLETED]: 'system',
+  [RUN_FAILED]: 'system',
+  [RUN_CANCELLED]: 'system',
+  [STEP_STARTED]: 'system',
+  [STEP_COMPLETED]: 'system',
+  [STEP_FAILED]: 'system',
+  [CONTEXT_ASSEMBLED]: 'system',
+  [MODEL_REQUEST_STARTED]: 'system',
+  [MODEL_RESPONSE_COMPLETED]: 'model',
+  [MODEL_RESPONSE_FAILED]: 'model',
+  [MODEL_OUTPUT_DELTA]: 'model',
+  [MODEL_REASONING_DELTA]: 'model',
+}
+
+/** Correlation the caller has to supply, because the writer cannot guess it. */
+export interface StageRefs {
+  readonly stepId?: StepId
+  readonly toolCallId?: ToolCallId
+}
+
+export interface Staged {
+  readonly seq: number
+  readonly event: RunScopedEvent
+}
+
+/**
+ * Where transient events go. Never awaited, and allowed to drop everything.
+ *
+ * A sink that throws would take the model call down with it, so the writer
+ * swallows what it throws. Everything a transient event says turns up again in
+ * a later durable event, which is what makes that safe.
+ */
+export type TransientSink = (event: TransientRunEvent) => void
+
+export interface RunWriterOptions {
+  /** Minted when absent. Supplied by a resumed run, or by a test that wants a fixed id. */
+  readonly runId?: RunId
+  /** Set on a sub-agent run. Find children by index on this, never by scanning payloads. */
+  readonly parentRunId?: RunId
+  /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
+  readonly now?: () => number
+  readonly sink?: TransientSink
+}
+
+export class RunWriter {
+  readonly runId: RunId
+  readonly tenantId: TenantId
+  readonly conversationId: ConversationId
+  readonly #log: LogWriter
+  readonly #conversation: ConversationWriter
+  readonly #context: CommandContext
+  readonly #now: () => number
+  readonly #sink: TransientSink | undefined
+  readonly #parentRunId: RunId | undefined
+  /** The event the next one was caused by. Threaded automatically; see {@link cause}. */
+  #cause: EventId | undefined
+  #anchor: EventId | undefined
+  #deltaIndex = 0
+
+  constructor(
+    runId: RunId,
+    log: LogWriter,
+    conversation: ConversationWriter,
+    context: CommandContext,
+    options: RunWriterOptions,
+  ) {
+    this.runId = runId
+    this.tenantId = conversation.scope.tenantId
+    this.conversationId = conversation.scope.conversationId
+    this.#log = log
+    this.#conversation = conversation
+    this.#context = context
+    this.#now = options.now ?? Date.now
+    this.#sink = options.sink
+    this.#parentRunId = options.parentRunId
+    this.#cause = context.causedBy
+  }
+
+  /** The run's own stream. Its `seq` space is separate from the conversation's. */
+  get stream(): StreamId {
+    return this.#log.stream
+  }
+
+  /**
+   * What the next staged event will point `causedBy` at.
+   *
+   * The chain threads itself: each durable event is caused by the one before
+   * it, across both streams. A loop that had to pass this by hand would get it
+   * right until the first failure path.
+   */
+  get cause(): EventId | undefined {
+    return this.#cause
+  }
+
+  get durableSeq(): number {
+    return this.#log.durableSeq
+  }
+
+  get bufferedSeq(): number {
+    return this.#log.bufferedSeq
+  }
+
+  /**
+   * Buffers one run-scoped event. Nothing reaches disk here.
+   *
+   * The envelope is minted inside the log writer's callback, because `seq`
+   * lives inside the bytes it numbers.
+   */
+  stage<TType extends DurableStageType>(
+    type: TType,
+    payload: RunPayload<TType>,
+    refs: StageRefs = {},
+  ): Staged {
+    const minted: RunScopedEvent[] = []
+    const seq = this.#log.append((assigned) => {
+      const event = this.#envelope(type, payload, refs, assigned)
+      minted.push(event)
+      return encodeEvent(event)
+    })
+    const event = minted[0]
+    if (event === undefined) {
+      throw new TypeError('the log writer did not mint the event')
+    }
+    this.#cause = event.id
+    return { seq, event }
+  }
+
+  /** Makes everything through `seq` durable, in order, and waits. */
+  flushThrough(seq: number): Promise<void> {
+    return this.#log.flushThrough(seq)
+  }
+
+  /**
+   * One streamed delta, straight to the sink.
+   *
+   * It takes no `seq` and never touches the log. That is what keeps the durable
+   * log gapless and lets `seq` recovery read the durable tail — nothing
+   * droppable ever took a number.
+   *
+   * `deltaIndex` is one counter per anchor, shared by output and reasoning, so
+   * a consumer can order a reasoning delta against the text delta beside it.
+   * The counter lives here rather than in the loop because that invariant is
+   * easy to state and easy to break.
+   */
+  delta(anchorId: EventId, kind: 'output' | 'reasoning', text: string, refs: StageRefs = {}): void {
+    if (this.#anchor !== anchorId) {
+      this.#anchor = anchorId
+      this.#deltaIndex = 0
+    }
+    const type = kind === 'output' ? MODEL_OUTPUT_DELTA : MODEL_REASONING_DELTA
+    const payload: ModelDeltaPayload = { anchorId, deltaIndex: this.#deltaIndex, text }
+    this.#deltaIndex += 1
+    // `type` again after the spread, so the literal survives and this is a
+    // `TransientRunEvent` rather than a transient event of some type or other.
+    this.#emit({ ...this.#common(type, refs), type, durability: 'transient', payload })
+  }
+
+  /**
+   * Appends the assistant's message, through the conversation writer this run
+   * borrowed.
+   *
+   * `initiator` is `model` and `causedBy` is the response that produced it.
+   * The command awaits its own flush, so this is the turn's tier-1 barrier and
+   * there is no second one to remember.
+   *
+   * A `stale-head` result is returned, not thrown. The user forked while the
+   * model was streaming, and that is a race, not a bug.
+   */
+  async appendMessage(
+    draft: MessageDraft,
+    expectedHeadNodeId: NodeId | undefined,
+  ): Promise<ApplyResult> {
+    const result = await this.#conversation.appendMessage({
+      traceId: this.#context.traceId,
+      initiator: 'model',
+      principal: this.#context.principal,
+      ...(this.#cause === undefined ? {} : { causedBy: this.#cause }),
+      expectedHeadNodeId,
+      ...draft,
+    })
+    // The chain crosses streams here. `step.completed` is caused by the message,
+    // which lives on the conversation stream and has its own `seq` space.
+    if (result.ok) this.#cause = result.eventId
+    return result
+  }
+
+  /** Flushes what is buffered and releases the run stream. Leaves the conversation alone. */
+  async close(): Promise<void> {
+    await this.#log.close()
+  }
+
+  #emit(event: TransientRunEvent): void {
+    if (this.#sink === undefined) return
+    try {
+      this.#sink(event)
+    } catch {
+      // A sink that throws must not take the model call down with it. Every
+      // transient event repeats itself in a later durable one, so a dropped
+      // delta costs a consumer nothing it cannot recover.
+    }
+  }
+
+  #envelope<TType extends DurableStageType>(
+    type: TType,
+    payload: RunPayload<TType>,
+    refs: StageRefs,
+    seq: number,
+  ): RunScopedEvent {
+    return { ...this.#common(type, refs), durability: 'durable', seq, payload }
+  }
+
+  /** Everything both durability kinds share, which is the whole envelope but three fields. */
+  #common(
+    type: RunEventType,
+    refs: StageRefs,
+  ): Omit<RunScopedEvent, 'durability' | 'seq' | 'payload'> {
+    return {
+      id: newEventId(),
+      type,
+      ev: ENVELOPE_VERSION,
+      v: RUN_EVENT_VERSIONS[type],
+      conversationId: this.conversationId,
+      ts: this.#now(),
+      traceId: this.#context.traceId,
+      tenantId: this.tenantId,
+      initiator: INITIATOR[type],
+      principal: this.#context.principal,
+      // `runId` present is what makes the event run-scoped.
+      runId: this.runId,
+      ...(this.#parentRunId === undefined ? {} : { parentRunId: this.#parentRunId }),
+      ...(refs.stepId === undefined ? {} : { stepId: refs.stepId }),
+      ...(refs.toolCallId === undefined ? {} : { toolCallId: refs.toolCallId }),
+      ...(this.#cause === undefined ? {} : { causedBy: this.#cause }),
+    }
+  }
+}
+
+/**
+ * Opens a run's own stream and returns a writer for it.
+ *
+ * The conversation writer is borrowed, never opened here — see the note at the
+ * top of this file. `context.causedBy` is where the chain starts, and for a
+ * normal turn that is the user's `message.appended`.
+ */
+export async function openRun(
+  driver: StorageDriver,
+  conversation: ConversationWriter,
+  context: CommandContext,
+  options: RunWriterOptions = {},
+): Promise<RunWriter> {
+  const id = options.runId ?? toRunId(`run_${ulid()}`)
+  const stream: StreamId = {
+    scope: 'run',
+    tenantId: conversation.scope.tenantId,
+    conversationId: conversation.scope.conversationId,
+    runId: id,
+  }
+  const log = await openWriter(driver, stream, { principal: context.principal })
+  return new RunWriter(id, log, conversation, context, options)
+}

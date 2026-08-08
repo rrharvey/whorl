@@ -107,6 +107,17 @@ export {
 
 export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
 
+export {
+  openRun,
+  RunWriter,
+  type DurableStageType,
+  type RunPayload,
+  type RunWriterOptions,
+  type Staged,
+  type StageRefs,
+  type TransientSink,
+} from './writer.js'
+
 export type {
   Block,
   BlockRole,
