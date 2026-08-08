@@ -73,7 +73,17 @@ export interface MovePathCommand extends CommandContext, HeadGuarded {
  * a taxonomy change. Better made when audit exists to read it.
  */
 export type ApplyResult =
-  | { readonly ok: true; readonly head: NodeId; readonly seq: number }
+  | {
+      readonly ok: true
+      readonly head: NodeId
+      readonly seq: number
+      /**
+       * The event this command wrote — the one that moved the head, when it
+       * wrote two. A caller with work to attribute points `causedBy` at it, and
+       * nothing else in the return value can be turned into an event id.
+       */
+      readonly eventId: EventId
+    }
   | {
       readonly ok: false
       readonly reason: 'stale-head'

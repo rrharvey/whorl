@@ -113,7 +113,7 @@ export class ConversationWriter {
       const message = this.#stage(MESSAGE_APPENDED, command, node)
       await this.#log.flushThrough(message.seq)
       this.#tree = applyEvent(this.#tree, message.event)
-      return { ok: true, head: node.nodeId, seq: message.seq }
+      return { ok: true, head: node.nodeId, seq: message.seq, eventId: message.event.id }
     })
   }
 
@@ -141,7 +141,9 @@ export class ConversationWriter {
 
       await this.#log.flushThrough(message.seq)
       this.#tree = applyEvent(applyEvent(this.#tree, branch.event), message.event)
-      return { ok: true, head: node.nodeId, seq: message.seq }
+      // The message, not the branch. The head is what a caller attributes work
+      // to, and `branch.created` moves nothing.
+      return { ok: true, head: node.nodeId, seq: message.seq, eventId: message.event.id }
     })
   }
 
@@ -160,7 +162,7 @@ export class ConversationWriter {
       const moved = this.#stage(PATH_MOVED, command, payload)
       await this.#log.flushThrough(moved.seq)
       this.#tree = applyEvent(this.#tree, moved.event)
-      return { ok: true, head: command.toNodeId, seq: moved.seq }
+      return { ok: true, head: command.toNodeId, seq: moved.seq, eventId: moved.event.id }
     })
   }
 

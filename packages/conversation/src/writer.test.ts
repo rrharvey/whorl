@@ -1,5 +1,6 @@
 import {
   conversationId,
+  decodeEvent,
   nodeId,
   principalId,
   tenantId,
@@ -12,6 +13,7 @@ import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
+import { MESSAGE_APPENDED } from './events.js'
 import { currentPath } from './fold.js'
 import type { MessageNode } from './node.js'
 import { openConversation, type ConversationWriter } from './writer.js'
@@ -117,6 +119,18 @@ describe('appendMessage', () => {
     expect(await store.read(writer.stream, 1, 100)).toHaveLength(1)
   })
 
+  it('names the event it wrote, so a caller can point `causedBy` at it', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+
+    const [record] = await store.read(writer.stream, first.seq, 1)
+    const decoded = record === undefined ? undefined : decodeEvent(record.bytes)
+    if (decoded?.ok !== true) throw new Error('the record should decode')
+    expect(first.eventId).toBe(decoded.value.id)
+  })
+
   it('keeps concurrent sends from both landing on the same head', async () => {
     const writer = await open(driver())
     const first = await writer.appendMessage(send(undefined, 'hello'))
@@ -172,6 +186,13 @@ describe('createBranch', () => {
     if (!forked.ok) throw new Error('the fork should have applied')
     // `branch.created` took seq 2 and `message.appended` took seq 3.
     expect(forked.seq).toBe(3)
+
+    // Two events, one id back: the one that moved the head.
+    const [record] = await store.read(writer.stream, forked.seq, 1)
+    const decoded = record === undefined ? undefined : decodeEvent(record.bytes)
+    if (decoded?.ok !== true) throw new Error('the record should decode')
+    expect(decoded.value.type).toBe(MESSAGE_APPENDED)
+    expect(forked.eventId).toBe(decoded.value.id)
   })
 
   it('rejects a fork issued against a stale head', async () => {
