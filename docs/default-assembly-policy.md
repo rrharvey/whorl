@@ -133,8 +133,8 @@ Nothing exercises this until stage 4. Stage 3 has no tools, and the tree holds n
 | `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text |
 | `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it |
 
-The kind strings are new surface. They belong in the taxonomy's `deviations[]` vocabulary
-before stage 3 writes the first one.
+The strings now live in the taxonomy's `deviations[]` vocabulary, which also settles what a
+reader does with a kind it does not know: keep it, never drop it.
 
 ## Clock and entropy
 

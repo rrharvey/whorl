@@ -175,6 +175,13 @@ Deltas order locally instead. Every delta payload carries `anchorId`, naming the
 or tool call being streamed, and `deltaIndex`, which is 0-based per anchor and gap-free as
 emitted. A consumer that sees a gap is seeing coalescing or a drop, which is legal.
 
+**The anchor is an event id, and the index is one counter per anchor.** For a model response,
+`anchorId` is the `model.request.started` event's `id`; for a tool call it is the
+`tool.call.started` event's `id`. `model.output.delta` and `model.reasoning.delta` share one
+counter under that anchor, because they are two kinds of output from one request and a reader
+that wants their relative order gets it for free. Two counters would leave a consumer unable to
+tell whether a reasoning delta arrived before or after the text delta beside it.
+
 Transient events have no global ordering on purpose. Durable events establish which response
 follows which. Local-only ordering makes the transient channel useless for building state,
 which is the point.
@@ -272,6 +279,7 @@ Identity plus proof, instead of the payload itself:
 | `deviations[]`                                                                    | What the assembler did that the tree does not imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result, and a dropped call. Recorded so reconstruction replays each decision instead of re-deciding it |
 | `slots[]`                                                                         | Active slot members with pins and hashes. Stated in full on membership change, and again at the cadence `slotRestatementSteps` sets                                                                                                                                                        |
 | `slotsHash`, `slotsSeq`                                                           | Written instead of `slots[]` when membership has not changed. `slotsSeq` is the `seq` of the event carrying the last full statement                                                                                                                                                        |
+| `model`, `providerId`                                                             | Which model, at which provider. `eval-harness.md` already treats these as a variant axis, so the recipe states them rather than leaving a reader to guess them from `rendererVersion` — one renderer serves every model a provider offers                                                  |
 | `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Explainability inputs                                                                                                                                                                                                                                                                      |
 | `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                           |
 | `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                | The rest of the recipe: any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based                                                                                                                                                    |
@@ -297,6 +305,33 @@ reconstruction have to produce identical bytes, and that is a classic source of 
 divergence. So a decision phase records the deviations, and a render phase builds the payload
 from what was recorded. Reconstruction runs that same render phase over the same records. One
 render path, shared, so drift between what we did and what we say we did cannot happen.
+
+**Every deviation names its `kind`, from an open vocabulary.** The kinds the framework's own
+policies write:
+
+| Kind                             | Payload                                   |
+| -------------------------------- | ----------------------------------------- |
+| `evicted`                        | `nodeIds[]`, `estimatedTokens`            |
+| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text |
+| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it |
+
+The vocabulary grows, and a host's own assembly policy may add to it. So this is a known field
+holding a value a reader may not know, which is the same case as `branch.created`'s `reason`
+and takes the same answer: **a reader that meets a kind it does not recognize keeps the
+deviation rather than dropping it.** Dropping one would turn "the assembler did something the
+tree does not imply" into "nothing happened", which is the one reading that is never safe. A
+reader that cannot act on a kind can still count it, show it, and refuse to claim the context
+was reconstructible.
+
+The one thing an unknown kind does forbid is replaying it. A reconstructor that meets a kind it
+cannot apply reports **inputs unavailable** — the third reconstruction outcome — and never
+re-decides the question itself.
+
+Not everything an assembly policy does is a deviation. A rule that always fires the same way on
+the same tree is implied by the recipe, so it goes unrecorded: excluding `interrupted` nodes
+under `includeInterrupted: false`, rendering a `secret` part as its tombstone, and omitting a
+reasoning block that belongs to another provider. Recording those would make every event carry
+the policy's definition back to the reader that already has it.
 
 **Amortizing `slots[]`.** A full `slots[]` statement goes on every membership change, and
 again every N steps. In between, the event carries `slotsHash` and `slotsSeq`, naming the

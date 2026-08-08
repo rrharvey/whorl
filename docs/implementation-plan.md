@@ -255,7 +255,8 @@ one has to lose, and a reopen that rebuilds the same tree.
 
 ### Stage 3 — The walking skeleton
 
-**State: not started.** Blocked on open call C — the default assembly policy.
+**State: not started.** Open call C is closed — `default-assembly-policy.md` is the policy this
+stage implements.
 
 One assembly, one model call, one message appended, log written, client reading it.
 Default assembly policy only — chronological transcript, slot block at a fixed position,
@@ -332,8 +333,9 @@ structural, and all four get answered by accident if nobody answers them on purp
 
 One more that is not stage 6's alone. A client needs read-your-writes, and every part exists
 already, because the writer knows the `seq` it wrote and a reader's position is queryable.
-What is missing is "wait until this projection has folded through `seq` N". Stage 3 will want
-it as soon as there is a client reading anything.
+What is missing is "wait until this projection has folded through `seq` N". Open call E puts it
+here rather than in stage 3, because a projection is what it waits on and stage 3 has none —
+its client reads the log directly, where the guarantee already holds.
 
 ### Stage 7 — Eval
 
@@ -388,15 +390,26 @@ the reference driver.
 
 ## Open calls
 
-| #   | Question                                                                                   | Notes                                                                                                         |
-| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1 |
-| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                      |
-| C   | Does the default assembly policy get designed now or during stage 3?                       | The default assembly policy. Blocks nothing structural, but stage 3 needs _something_                         |
-| D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                      |
-| E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | Read-your-writes. The parts exist; a client reading anything will want it                                     |
+| #   | Question                                                                                   | Notes                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1            |
+| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                                 |
+| C   | Does the default assembly policy get designed now or during stage 3?                       | **Closed: now.** `default-assembly-policy.md` designs it, and stage 3 implements that document rather than inventing one |
+| D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                                 |
+| E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | **Closed: stage 6.** It is a property of a projection, and stage 3 has no projection to wait on                          |
 
-The first four are scheduling questions. The three discoverability gaps stage 1 found are
+**C, closed.** Designing it first cost a document and bought a stage that implements a
+specification instead of discovering one. The two are not the same job, and only the second
+one produces a `context.assembled` worth looking at — which is the whole reason stage 3 exists.
+
+**E, closed on stage 6.** "Wait until this projection has folded through `seq` N" needs a
+projection with a queryable position, and stage 3 builds none: its client is a direct reader of
+the log, which is already read-your-writes because the writer returns the `seq` it wrote and a
+flush has already returned before that `seq` is handed out. The primitive is worth building
+where its first real customer is, next to the other two open reader questions. Stage 3 keeps
+the door open for free by returning the `seq` on every write path.
+
+The remaining three are scheduling questions. The three discoverability gaps stage 1 found are
 closed: `listStreams` finds a conversation's runs, `listConversations` finds a person's
 conversations, `listTenants` gives a cold start its entry point, and the checkpoint methods
 hold a reader's place. All are argued in `storage-driver.md`.
