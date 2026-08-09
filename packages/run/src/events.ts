@@ -30,6 +30,7 @@ export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
 export const RUN_FAILED = 'run.failed'
 export const RUN_CANCELLED = 'run.cancelled'
+export const RUN_PAUSED = 'run.paused'
 export const STEP_STARTED = 'step.started'
 export const STEP_COMPLETED = 'step.completed'
 export const STEP_FAILED = 'step.failed'
@@ -525,6 +526,32 @@ export interface ToolCallStartedPayload {
 
 export type ToolCallStarted = RunScopedEvent<typeof TOOL_CALL_STARTED, ToolCallStartedPayload>
 
+/**
+ * The run stopped and the process may exit, waiting on a client-side tool.
+ *
+ * Closes the tier-1 barrier the taxonomy names for suspension: everything
+ * through `run.paused` flushes before the process may exit, so resume can
+ * rebuild position purely from the log. Which call it is waiting on rides
+ * `refs.toolCallId`, like `tool.call.started` — not repeated in the payload.
+ */
+export interface RunPausedPayload {
+  readonly stepIndex: number
+  /**
+   * The conversation head as it stood when the run suspended — the assistant
+   * node, or the last tool node appended before the suspending call, whichever
+   * is later.
+   *
+   * Resume submits this as `expectedHeadNodeId` on the tool node it appends.
+   * Recording it here is what lets resume propose "continue from node X" from
+   * the log alone, with no tree walk: if the user forked while suspended, this
+   * no longer matches the tree's actual head, and the submission is rejected
+   * the same way any other stale head is.
+   */
+  readonly head: NodeId
+}
+
+export type RunPaused = RunScopedEvent<typeof RUN_PAUSED, RunPausedPayload>
+
 /** Where a result came from. `eval-harness.md` owns the `fixture` block. */
 export interface FulfilledBy {
   /** `tool` ran it here, `client` sent it back, `system` synthesized or replayed it. */
@@ -572,8 +599,7 @@ export type ToolCallFailed = RunScopedEvent<typeof TOOL_CALL_FAILED, ToolCallFai
  *
  * That is also why it is not in {@link DurableRunEvent} or
  * {@link RUN_EVENT_VERSIONS}: neither is keyed by anything a conversation-scoped
- * event has. Nothing writes one until suspension ships, and the version number
- * lands with the writer that earns it.
+ * event has. Its version travels separately, as {@link TOOL_CALL_EXPIRED_VERSION}.
  */
 export interface ToolCallExpiredPayload {
   readonly name: string
@@ -589,11 +615,15 @@ export type ToolCallExpired = ConversationScopedEvent<
   ToolCallExpiredPayload
 >
 
+/** `tool.call.expired`'s payload version. Separate from {@link RUN_EVENT_VERSIONS}, which only keys run-scoped types. */
+export const TOOL_CALL_EXPIRED_VERSION = 1
+
 export type DurableRunEvent =
   | RunStarted
   | RunCompleted
   | RunFailed
   | RunCancelled
+  | RunPaused
   | StepStarted
   | StepCompleted
   | StepFailed
@@ -626,6 +656,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [RUN_COMPLETED]: 1,
   [RUN_FAILED]: 1,
   [RUN_CANCELLED]: 1,
+  [RUN_PAUSED]: 1,
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,

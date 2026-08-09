@@ -45,10 +45,21 @@ interface ToolDeclarationBase {
    * the framework's constant. There is always an answer, because a timeout that
    * could be absent is a suspension that could hang forever.
    *
-   * The resolution is built; nothing suspends yet, so nothing calls it. That is
-   * the pass-2 half of stage 4.
+   * Read once a tool sets {@link clientSide}; meaningless otherwise.
    */
   readonly suspensionTimeoutMs?: number
+
+  /**
+   * The tool has no handler here. The loop stages `tool.call.started` and
+   * `run.paused`, then the process may exit — a client somewhere else owns
+   * running it and sends the result back through resume.
+   *
+   * Declared rather than inferred from "offered but not registered," because
+   * that inference cannot tell a deliberately client-side tool from a host
+   * that forgot to register a handler. The two want opposite behavior: one
+   * waits an hour for a client, the other should fail loudly at the call site.
+   */
+  readonly clientSide?: boolean
 }
 
 /**

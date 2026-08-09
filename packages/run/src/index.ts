@@ -25,6 +25,7 @@ export {
   RUN_COMPLETED,
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
+  RUN_PAUSED,
   RUN_STARTED,
   STEP_COMPLETED,
   STEP_FAILED,
@@ -34,6 +35,7 @@ export {
   TOOL_CALL_COMPLETED,
   TOOL_CALL_DENIED,
   TOOL_CALL_EXPIRED,
+  TOOL_CALL_EXPIRED_VERSION,
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
@@ -70,6 +72,8 @@ export {
   type RunEventType,
   type RunFailed,
   type RunKind,
+  type RunPaused,
+  type RunPausedPayload,
   type RunStarted,
   type RunStartedPayload,
   type StepCompleted,
@@ -147,6 +151,7 @@ export {
   type TurnRequest,
   type TurnResult,
   type TurnSucceeded,
+  type TurnSuspended,
 } from './loop.js'
 
 export { readStream } from './read.js'
@@ -158,6 +163,8 @@ export {
   type Reconciliation,
   type RunState,
 } from './resume.js'
+
+export { resumeTurn, type ResumeTurnRequest } from './resume-turn.js'
 
 export {
   openRun,

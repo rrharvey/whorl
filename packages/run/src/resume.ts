@@ -20,12 +20,20 @@
  * command, not a check-then-act.
  */
 
-import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
+import {
+  nodeId,
+  type DurableEvent,
+  type NodeId,
+  type RunId,
+  type StepId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
 import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
 import {
   RUN_CANCELLED,
   RUN_COMPLETED,
   RUN_FAILED,
+  RUN_PAUSED,
   STEP_STARTED,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_EXPIRED,
@@ -68,6 +76,29 @@ export interface RunState {
   /** The highest `stepIndex` a `step.started` announced, or -1 for none. */
   readonly lastStepIndex: number
   readonly dangling: readonly DanglingCall[]
+  /**
+   * The call a `run.paused` is waiting on, if the most recent one is still
+   * open.
+   *
+   * A dangling call matching this id is a suspension awaiting a client
+   * result, never a crash — pass 1's `retry`/`unknown-outcome`/`re-execute`
+   * logic assumes a local handler to retry against, which a client-side call
+   * has none of. A dangling call that does *not* match this id is a genuine
+   * crash, and that logic applies to it unchanged.
+   */
+  readonly pausedToolCallId: ToolCallId | undefined
+  /**
+   * The conversation head `run.paused` recorded, paired with
+   * {@link pausedToolCallId}.
+   *
+   * What resume submits as `expectedHeadNodeId` on the tool node it appends —
+   * read back off the log rather than re-derived from the tree, so a fork
+   * that happened while suspended is caught by the same stale-head check
+   * every other command uses, not a bespoke comparison.
+   */
+  readonly pausedHead: NodeId | undefined
+  /** The `stepId` of the step `run.paused` interrupted, for `step.completed`'s refs. */
+  readonly pausedStepId: StepId | undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,6 +131,13 @@ function reconciliationFor(intent: ToolCallStartedPayload): Reconciliation {
   return intent.honorsIdempotencyKey ? 'retry' : 'unknown-outcome'
 }
 
+/** `run.paused`'s recorded head, read back the same defensive way as everything else here. */
+function readPausedHead(payload: unknown): NodeId | undefined {
+  if (!isRecord(payload)) return undefined
+  const head = payload['head']
+  return typeof head === 'string' && head !== '' ? nodeId(head) : undefined
+}
+
 /**
  * Folds a run's own events into what resume needs to know.
  *
@@ -112,6 +150,9 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
   const open = new Map<ToolCallId, DanglingCall>()
   let finished = false
   let lastStepIndex = -1
+  let pausedToolCallId: ToolCallId | undefined
+  let pausedHead: NodeId | undefined
+  let pausedStepId: StepId | undefined
 
   for (const event of events) {
     if (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) {
@@ -121,6 +162,12 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
     if (event.type === STEP_STARTED) {
       const index = isRecord(event.payload) ? event.payload['stepIndex'] : undefined
       if (typeof index === 'number' && index > lastStepIndex) lastStepIndex = index
+      continue
+    }
+    if (event.type === RUN_PAUSED) {
+      pausedToolCallId = event.toolCallId
+      pausedHead = readPausedHead(event.payload)
+      pausedStepId = event.stepId
       continue
     }
 
@@ -150,10 +197,23 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
       event.type === TOOL_CALL_EXPIRED
     ) {
       open.delete(call)
+      if (call === pausedToolCallId) {
+        pausedToolCallId = undefined
+        pausedHead = undefined
+        pausedStepId = undefined
+      }
     }
   }
 
-  return { runId, finished, lastStepIndex, dangling: [...open.values()] }
+  return {
+    runId,
+    finished,
+    lastStepIndex,
+    dangling: [...open.values()],
+    pausedToolCallId,
+    pausedHead,
+    pausedStepId,
+  }
 }
 
 /**

@@ -28,6 +28,7 @@ import {
   newNodeId,
   type ConversationScopedEvent,
   type DurableEvent,
+  type EventId,
   type NodeId,
   type PrincipalId,
 } from '@rharvey/whorl-events'
@@ -180,6 +181,32 @@ export class ConversationWriter {
     })
   }
 
+  /**
+   * Writes one conversation-scoped event that is not a tree event.
+   *
+   * It never touches `#tree` and takes no `expectedHeadNodeId`, because it
+   * does not move the head — `applyEvent` and the stale-head check are for
+   * the three commands above, which are the tree events. This is the seam
+   * for everything else that has to land on the conversation stream, tier-1
+   * sync like every other conversation-scoped write, starting with
+   * `tool.call.expired`: its type lives in `@rharvey/whorl-run`, which this
+   * package must not depend on, so the caller supplies `type` and `version`
+   * rather than this package knowing every event it might ever be asked to
+   * record.
+   */
+  recordEvent(
+    type: string,
+    version: number,
+    payload: unknown,
+    context: CommandContext,
+  ): Promise<{ readonly seq: number; readonly eventId: EventId }> {
+    return this.#serialize(async () => {
+      const staged = this.#write(type, version, context, payload)
+      await this.#log.flushThrough(staged.seq)
+      return { seq: staged.seq, eventId: staged.event.id }
+    })
+  }
+
   /** Flushes what is buffered and releases the stream. */
   async close(): Promise<void> {
     await this.#log.close()
@@ -210,20 +237,33 @@ export class ConversationWriter {
     }
   }
 
-  /**
-   * Buffers one event and hands back the object that was written.
-   *
-   * The envelope is minted inside the log writer's callback, because `seq` lives
-   * inside the bytes it numbers.
-   */
+  /** Buffers one tree event, at the version `TREE_EVENT_VERSIONS` names for it. */
   #stage(
     type: TreeEventType,
     context: CommandContext,
     payload: unknown,
   ): { readonly seq: number; readonly event: DurableEvent } {
+    return this.#write(type, TREE_EVENT_VERSIONS[type], context, payload)
+  }
+
+  /**
+   * Buffers one conversation-scoped event and hands back the object that was
+   * written.
+   *
+   * The envelope is minted inside the log writer's callback, because `seq` lives
+   * inside the bytes it numbers. `type` and `version` are generic rather than
+   * `TreeEventType`-bound, which is what lets {@link recordEvent} share this
+   * with the three tree commands.
+   */
+  #write(
+    type: string,
+    version: number,
+    context: CommandContext,
+    payload: unknown,
+  ): { readonly seq: number; readonly event: DurableEvent } {
     const minted: DurableEvent[] = []
     const seq = this.#log.append((assigned) => {
-      const event = this.#envelope(type, context, payload, assigned)
+      const event = this.#envelope(type, version, context, payload, assigned)
       minted.push(event)
       return encodeEvent(event)
     })
@@ -234,17 +274,18 @@ export class ConversationWriter {
     return { seq, event }
   }
 
-  #envelope<TPayload>(
-    type: TreeEventType,
+  #envelope(
+    type: string,
+    version: number,
     context: CommandContext,
-    payload: TPayload,
+    payload: unknown,
     seq: number,
-  ): ConversationScopedEvent<TreeEventType, TPayload> {
-    const event: ConversationScopedEvent<TreeEventType, TPayload> = {
+  ): ConversationScopedEvent {
+    const event: ConversationScopedEvent = {
       id: newEventId(),
       type,
       ev: ENVELOPE_VERSION,
-      v: TREE_EVENT_VERSIONS[type],
+      v: version,
       conversationId: this.scope.conversationId,
       ts: this.#now(),
       traceId: context.traceId,

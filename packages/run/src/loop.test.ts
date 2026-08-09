@@ -187,7 +187,9 @@ describe('a turn that works', () => {
       ],
     })
     const result = await take(store, conversation, causedBy, { adapter })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     // Folded cold, from the log, by the same code a fresh process would run.
     const tree = await foldStream(store, conversation.stream)
@@ -269,7 +271,7 @@ describe('a turn that works', () => {
     const store = driver()
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
-    expect(result.ok && result.seq).toBe(2)
+    expect(result.ok === true && result.seq).toBe(2)
   })
 })
 
@@ -538,7 +540,9 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     expect(result.stepCount).toBe(2)
     expect(types(await runEvents(store, result))).toStrictEqual([
@@ -585,7 +589,9 @@ describe('a turn with tools', () => {
         systemPrompt: { text: 'be brief', version: 'sp@7' },
       },
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     const assembled = (await runEvents(store, result)).filter(
       (event) => event.type === 'context.assembled',
@@ -615,7 +621,9 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([handler]),
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     const events = await runEvents(store, result)
     const started = events.filter((event) => event.type === 'tool.call.started')
@@ -640,7 +648,9 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([echoTool().handler]),
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     const events = await runEvents(store, result)
     expect(types(events)).toContain('tool.call.denied')
@@ -671,7 +681,9 @@ describe('a turn with tools', () => {
       adapter,
       tools: toolRegistry([angry]),
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     const events = await runEvents(store, result)
     expect(types(events)).toContain('tool.call.failed')
@@ -702,7 +714,9 @@ describe('a turn with tools', () => {
     const result = await take(store, conversation, causedBy, {
       tools: toolRegistry([echoTool().handler]),
     })
-    if (!result.ok) throw new Error(result.message)
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
 
     const assembled = (await runEvents(store, result)).find(
       (event) => event.type === 'context.assembled',

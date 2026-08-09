@@ -1,0 +1,359 @@
+/**
+ * Suspension and resume: stage 4 pass 2.
+ *
+ * A client-side tool has no handler here on purpose. `runTurn` suspends
+ * instead of running it — `tool.call.started` and `run.paused` both flush
+ * before the call returns, so the process really could exit here — and
+ * `resumeTurn` is the only way the run moves again.
+ */
+
+import {
+  openConversation,
+  type CommandContext,
+  type ConversationWriter,
+} from '@rharvey/whorl-conversation'
+import {
+  conversationId,
+  principalId,
+  tenantId,
+  toolCallId,
+  traceId,
+  type DurableEvent,
+  type NodeId,
+  type RunId,
+} from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import type { ToolDeclaration } from '@rharvey/whorl-tools'
+import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import { inlineText } from './content.js'
+import { fakeModel } from './fake-model.js'
+import { runTurn, type TurnRequest } from './loop.js'
+import { readStream } from './read.js'
+import { resumeTurn } from './resume-turn.js'
+import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+
+const SCOPE: ConversationScope = {
+  tenantId: tenantId('acme'),
+  conversationId: conversationId('conv_suspend'),
+}
+
+const USER: CommandContext = {
+  traceId: traceId('trace_1'),
+  initiator: 'user',
+  principal: principalId('usr_8f3k2'),
+}
+
+const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
+const NOW = 1_770_000_000_000
+
+const jsonRenderer: Renderer = {
+  providerId: 'fake',
+  version: 'fake/json@1',
+  render(input: RenderInput): ProviderRequest {
+    const body = new TextEncoder().encode(
+      JSON.stringify({ model: input.model, blocks: input.blocks.length }),
+    )
+    return {
+      providerId: 'fake',
+      model: input.model,
+      rendererVersion: this.version,
+      body,
+      sampling: input.sampling,
+    }
+  },
+}
+
+const APPROVE_CALL = {
+  toolCallId: toolCallId('call_approve'),
+  name: 'approve',
+  arguments: inlineText('{}', ['tool-io'], 'application/json'),
+}
+
+const CLIENT_TOOL: ToolDeclaration = {
+  name: 'approve',
+  description: 'Waits for a human to click a button',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: true,
+  honorsIdempotencyKey: false,
+  clientSide: true,
+}
+
+const opened: StorageDriver[] = []
+
+function driver(): StorageDriver {
+  const store = new SqliteDriver({ path: ':memory:' })
+  opened.push(store)
+  return store
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((store) => store.close()))
+})
+
+/** A fresh conversation with one user message in it. */
+async function asked(
+  store: StorageDriver,
+): Promise<{ conversation: ConversationWriter; userHead: NodeId }> {
+  const conversation = await openConversation(store, SCOPE, { now: () => NOW })
+  const sent = await conversation.appendMessage({
+    ...USER,
+    expectedHeadNodeId: undefined,
+    role: 'user',
+    parts: [inlineText('please approve this')],
+  })
+  if (!sent.ok) throw new Error('setup failed')
+  return { conversation, userHead: sent.head }
+}
+
+function baseRequest(
+  store: StorageDriver,
+  conversation: ConversationWriter,
+  over: Partial<TurnRequest> = {},
+): TurnRequest {
+  return {
+    driver: store,
+    conversation,
+    context: { ...USER, initiator: 'system' },
+    renderer: jsonRenderer,
+    adapter: fakeModel({ toolCalls: [APPROVE_CALL] }),
+    model: 'fake-1',
+    sampling: SAMPLING,
+    assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    now: () => NOW,
+    ...over,
+  }
+}
+
+const types = (events: readonly DurableEvent[]): string[] => events.map((event) => event.type)
+
+async function runEvents(store: StorageDriver, runId: RunId): Promise<readonly DurableEvent[]> {
+  return readStream(store, { scope: 'run', ...SCOPE, runId })
+}
+
+describe('suspending on a client-side tool', () => {
+  it('flushes the intent and run.paused, and stops before running anything', async () => {
+    const store = driver()
+    const { conversation, userHead } = await asked(store)
+
+    const result = await runTurn(baseRequest(store, conversation))
+
+    if (result.ok !== 'suspended')
+      throw new Error(`expected a suspension: ${JSON.stringify(result)}`)
+    const suspended = result
+    expect(suspended.toolCallId).toBe(APPROVE_CALL.toolCallId)
+
+    const events = await runEvents(store, suspended.runId)
+    expect(types(events)).toStrictEqual([
+      'run.started',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'tool.call.requested',
+      'tool.call.started',
+      'run.paused',
+    ])
+
+    const paused = events.find((event) => event.type === 'run.paused')
+    expect(paused?.payload).toMatchObject({ stepIndex: 0, head: suspended.head })
+    expect(paused?.toolCallId).toBe(APPROVE_CALL.toolCallId)
+
+    // No tool node yet — the client has not answered, and the assistant
+    // message is the only thing that moved the head.
+    expect(types(await readStream(store, conversation.stream))).toStrictEqual([
+      'message.appended',
+      'message.appended',
+    ])
+    expect(conversation.head).toBe(suspended.head)
+    expect(suspended.head).not.toBe(userHead)
+  })
+
+  it('denies a name nothing declared, without suspending', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const adapter = fakeModel([
+      {
+        toolCalls: [
+          { toolCallId: toolCallId('call_x'), name: 'ghost', arguments: inlineText('{}') },
+        ],
+      },
+      {},
+    ])
+    const result = await runTurn(
+      baseRequest(store, conversation, { adapter, assembly: { budgetLimit: 100_000 } }),
+    )
+
+    expect(result.ok).toBe(true)
+    const events = await runEvents(store, result.runId)
+    const denied = events.find((event) => event.type === 'tool.call.denied')
+    expect(denied?.payload).toMatchObject({ code: 'unknown-tool' })
+  })
+
+  it('denies a declared tool with no registered handler and no clientSide flag', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const unregistered: ToolDeclaration = {
+      name: 'ghost',
+      description: 'declared and forgotten',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: false,
+    }
+    const adapter = fakeModel([
+      {
+        toolCalls: [
+          { toolCallId: toolCallId('call_x'), name: 'ghost', arguments: inlineText('{}') },
+        ],
+      },
+      {},
+    ])
+    const result = await runTurn(
+      baseRequest(store, conversation, {
+        adapter,
+        assembly: { budgetLimit: 100_000, tools: [unregistered] },
+      }),
+    )
+
+    expect(result.ok).toBe(true)
+    const events = await runEvents(store, result.runId)
+    const denied = events.find((event) => event.type === 'tool.call.denied')
+    expect(denied?.payload).toMatchObject({ code: 'unregistered-tool' })
+  })
+})
+
+describe('resuming a suspended run', () => {
+  async function suspend(store: StorageDriver, conversation: ConversationWriter, script?: object) {
+    const adapter = fakeModel(
+      script ? [{ toolCalls: [APPROVE_CALL] }, script] : { toolCalls: [APPROVE_CALL] },
+    )
+    const result = await runTurn(baseRequest(store, conversation, { adapter }))
+    if (result.ok !== 'suspended') throw new Error(`setup failed: ${JSON.stringify(result)}`)
+    return { result, adapter }
+  }
+
+  it('completes the step and continues to the next one', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const { result: suspended, adapter } = await suspend(store, conversation, {
+      deltas: [{ kind: 'output', text: 'done' }],
+    })
+
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation, { adapter }),
+      runId: suspended.runId,
+      toolCallId: suspended.toolCallId,
+      result: { content: 'approved by the human' },
+      now: () => NOW + 1_000,
+    })
+
+    expect(resumed.ok).toBe(true)
+    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+    expect(resumed.stepCount).toBe(2)
+
+    const events = await runEvents(store, suspended.runId)
+    expect(types(events)).toStrictEqual([
+      'run.started',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'tool.call.requested',
+      'tool.call.started',
+      'run.paused',
+      'tool.call.completed',
+      'step.completed',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'step.completed',
+      'run.completed',
+    ])
+    const completed = events.find((event) => event.type === 'tool.call.completed')
+    expect(completed?.payload).toMatchObject({
+      isError: false,
+      fulfilledBy: { kind: 'client' },
+    })
+
+    // user, assistant (with the call), the tool result, the final answer.
+    expect(types(await readStream(store, conversation.stream))).toStrictEqual([
+      'message.appended',
+      'message.appended',
+      'message.appended',
+      'message.appended',
+    ])
+  })
+
+  it('rejects a stale head as belonging to an abandoned branch', async () => {
+    const store = driver()
+    const { conversation, userHead } = await asked(store)
+    const { result: suspended } = await suspend(store, conversation)
+
+    // The user forked while the run was suspended: the pointer moves away
+    // from the head `run.paused` recorded.
+    const moved = await conversation.movePath({
+      ...USER,
+      expectedHeadNodeId: suspended.head,
+      toNodeId: userHead,
+    })
+    expect(moved.ok).toBe(true)
+
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation),
+      runId: suspended.runId,
+      toolCallId: suspended.toolCallId,
+      result: { content: 'approved by the human' },
+      now: () => NOW + 1_000,
+    })
+
+    expect(resumed.ok).toBe(false)
+    if (resumed.ok !== false) throw new Error('expected a rejection')
+    expect(resumed.code).toBe('stale-head')
+
+    const events = await runEvents(store, suspended.runId)
+    expect(types(events).slice(-2)).toStrictEqual(['step.failed', 'run.failed'])
+  })
+
+  it('expires a call that waited past its timeout, and never asks for the result', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const shortTimeout: ToolDeclaration = { ...CLIENT_TOOL, suspensionTimeoutMs: 1_000 }
+    const adapter = fakeModel({ toolCalls: [APPROVE_CALL] })
+    const result = await runTurn(
+      baseRequest(store, conversation, {
+        adapter,
+        assembly: { budgetLimit: 100_000, tools: [shortTimeout] },
+      }),
+    )
+    if (result.ok !== 'suspended') throw new Error('setup failed')
+
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation, {
+        assembly: { budgetLimit: 100_000, tools: [shortTimeout] },
+      }),
+      runId: result.runId,
+      toolCallId: result.toolCallId,
+      result: { content: 'too late' },
+      now: () => NOW + 2_000,
+    })
+
+    expect(resumed.ok).toBe(false)
+    if (resumed.ok !== false) throw new Error('expected a rejection')
+    expect(resumed.code).toBe('expired')
+
+    // The run stream is untouched — expiry is a conversation-scoped fact.
+    const events = await runEvents(store, result.runId)
+    expect(types(events).at(-1)).toBe('run.paused')
+
+    const expired = (await readStream(store, conversation.stream)).find(
+      (event) => event.type === 'tool.call.expired',
+    )
+    expect(expired?.payload).toMatchObject({
+      name: 'approve',
+      waitedMs: 2_000,
+      timeoutMs: 1_000,
+    })
+  })
+})

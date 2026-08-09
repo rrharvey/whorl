@@ -371,22 +371,24 @@ retried under a policy nobody has argued for.
 
 ### Stage 4 — Tools
 
-**State: pass 1 built.** The `tool.call.*` lifecycle, the tier-1 barrier, derived idempotency
-keys, unpaired-call resolution, the loop that loops, and resume reconciliation. Pass 2 —
-suspension and expiry — is still to come.
+**State: built.** Pass 1 shipped the `tool.call.*` lifecycle, the tier-1 barrier, derived
+idempotency keys, unpaired-call resolution, the loop that loops, and resume reconciliation.
+Pass 2 shipped suspension and expiry on top of it.
 
 The suspension timeout is answered, ahead of the pass that reads it: a host default in run
 config, overridden by a tool's reserved `suspensionTimeoutMs`, with a framework fallback under
 both. The taxonomy carries the argument. It is recorded now because it was the item marked "this
 blocks the tool contract", and the field hosts already write does not have to change shape.
 
-Still to come, as pass 2: client-side tools, `run.paused`, flush-through-`run.paused`, and
-`tool.call.expired` on the conversation scope. `packages/tools` already resolves the three-layer
-timeout, and `ToolCallExpiredPayload` is already typed — neither has a writer yet.
+**Done when (pass 1):** killing the process between intent and outcome reconciles correctly for
+both kinds of tool. `packages/run/src/crash.test.ts` does exactly that, with a real SIGKILL
+between the barrier flush and the handler returning.
 
-**Done when:** killing the process between intent and outcome reconciles correctly for both
-kinds of tool. `packages/run/src/crash.test.ts` does exactly that, with a real SIGKILL between
-the barrier flush and the handler returning.
+**Done when (pass 2):** a client-side tool suspends a run, the process could exit at `run.paused`,
+and a separate call resumes it — completing the step and continuing, rejecting a stale head as an
+abandoned branch, or expiring a call that waited too long. `packages/run/src/suspend.test.ts`
+covers all three, plus both denial branches (`unknown-tool`, `unregistered-tool`) a client-side
+call can be mistaken for.
 
 #### What pass 1 settled
 
@@ -447,6 +449,67 @@ triggered by the content hash, so an edited schema restates itself, bump or no b
 
 `examples/chat`'s `/verify` now rebuilds the tools from the record alone — its own registry is
 not consulted, which is the point.
+
+#### What pass 2 settled
+
+**Client-side is a declared field, `clientSide`, not inferred from "offered but unregistered".**
+The inference reads the same for two different situations: a tool the host meant to hand to a
+client, and a tool the host forgot to register a handler for. The two want opposite behavior —
+one should suspend and wait, the other should fail loudly at the call site — so the declaration
+says which one a host means. A declared, unregistered, non-`clientSide` tool denies as
+`unregistered-tool`, a new code next to pass 1's `unknown-tool`, so a misconfiguration is
+diagnosable apart from a model inventing a name.
+
+**`run.paused` records the head, not just the step.** The taxonomy says resume proposes
+"continue from node X" through the same `expectedHeadNodeId` mechanism as every other
+head-touching command. Deriving X by walking the tree from the suspended call backward would
+work, but `run.paused` already runs at the moment the answer is known — the loop has just
+appended the assistant message and finished however many calls came before the one that
+suspended — so it is cheaper and more direct to record `head` on the event itself. Resume then
+reads it straight off the log with no tree walk, and a fork while suspended is caught by the
+same stale-head check every other command uses, because the recorded head simply stops matching
+the tree's actual one.
+
+**Trailing calls in a suspended batch need no resume-side handling.** If the model asked for
+calls after the one that suspended, they were never requested — the per-call loop returns the
+moment one call suspends. But pass 1's `planUnpaired` already treats any `ToolCall` with no
+answering `tool` node as unpaired at the next assembly, regardless of why it has no answer. So a
+trailing call becomes an ordinary unpaired-call synthesis or drop on the step resume produces,
+not a case resume has to know about.
+
+**The step loop is one function, `runSteps`, called by both `runTurn` and `resumeTurn`.** Before
+pass 2, the loop lived inside `runTurn` and started only at step 0 with nothing prior. Extracting
+it — parameterized on where to start, rather than always step 0 — was done as its own change,
+verified against the full suite before `resumeTurn` was written on top of it, specifically so a
+refactor of tested code and new suspension logic would never be one failure with two candidate
+causes. `runTurn` still opens the run and writes `run.started`; `resumeTurn` still does its own
+reconciliation first; neither owns the other's setup.
+
+**Resume validates before it opens anything.** A resume attempt naming the wrong call, or a
+run that is not paused at all, is answered by reading the run stream — no `openRun`, so nothing
+is fenced. Only a resume that is actually going to proceed bumps the run stream's epoch, exactly
+where the taxonomy's zombie-fencing argument expects it: a stalled process that wakes up later
+fails its next write instead of racing a resume that turned out to be invalid.
+
+**Expiry is checked on resume, not swept proactively.** A sweeper would need to open a writer on
+a conversation stream a live host process might already hold, fencing it — a coordination problem
+the design docs don't settle. Checking `waitedMs` against the three-layer timeout at the moment a
+resume arrives is enough to satisfy the taxonomy's requirement that a suspension eventually gives
+up; a proactive sweep is left for whenever that coordination gets designed.
+
+**`tool.call.expired`'s version travels on its own constant, `TOOL_CALL_EXPIRED_VERSION`, not in
+`RUN_EVENT_VERSIONS`.** That table is keyed by `RunEventType`, and a conversation-scoped event
+isn't one — forcing it in would have meant a table keyed by two different kinds of type for one
+entry.
+
+**`ConversationWriter` gained one generic write path, `recordEvent`.** `tool.call.expired` is
+conversation-scoped but its type lives in `packages/run`, which `packages/conversation` must not
+depend on. `recordEvent(type, version, payload, context)` takes a plain `string` and `unknown`
+rather than being generic over them — nothing downstream needed the literal type back, so a type
+parameter used only once would have been exactly that: unnecessary. It shares the same tier-1
+flush every other command uses, touches no tree state, and takes no `expectedHeadNodeId`, because
+it never moves the head. The same seam is there for whatever conversation-scoped event needs a
+writer next.
 
 ### Stage 5 — Slots, resolvers, proposal hook
 

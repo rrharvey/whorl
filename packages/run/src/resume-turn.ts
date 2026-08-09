@@ -1,0 +1,217 @@
+/**
+ * Resuming a run that suspended on a client-side tool.
+ *
+ * Symmetric with `runTurn` in one sense and not in another. Both share
+ * `runSteps` for "assemble, send, append, loop" — that code must not drift
+ * between a first call and a continued one. But nothing here retries a local
+ * handler: a client-side call has none, so resolving it is submitting a
+ * result, not re-executing anything.
+ *
+ * Order matters. Validation — is this run paused, on this call, still within
+ * its timeout — happens before `openRun`, so a resume attempt that turns out
+ * to be wrong (a stale toolCallId, an already-expired call) never bumps the
+ * run stream's epoch. Only a resume that is actually going to proceed fences
+ * a zombie.
+ */
+
+import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
+import type { StreamId } from '@rharvey/whorl-log'
+import { suspensionTimeoutMs, type ToolResult } from '@rharvey/whorl-tools'
+import { inlineText } from './content.js'
+import { DEFAULT_POLICY } from './default.js'
+import {
+  CONTEXT_ASSEMBLED,
+  STEP_COMPLETED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_EXPIRED,
+  TOOL_CALL_EXPIRED_VERSION,
+  TOOL_CALL_STARTED,
+  type ToolCallExpiredPayload,
+} from './events.js'
+import {
+  advance,
+  failRun,
+  runSteps,
+  type TurnFailed,
+  type TurnRequest,
+  type TurnResult,
+} from './loop.js'
+import { NO_TOOLS } from '@rharvey/whorl-tools'
+import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
+import { readStream } from './read.js'
+import { reconcile } from './resume.js'
+import { openRun, type StageRefs } from './writer.js'
+
+/**
+ * Everything `runTurn` takes, minus the two fields resuming makes required or
+ * meaningless: `runId` (there is no "mint one" case here) and `runKind`
+ * (decided when the run started, not when it resumes).
+ */
+export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'runKind'> {
+  /** The run to resume. */
+  readonly runId: RunId
+  /** The suspended call this result answers. */
+  readonly toolCallId: ToolCallId
+  /** What the client got back. `isError` covers a refusal — that is a completion, not a failure. */
+  readonly result: ToolResult
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Refolds `prior` from a run's own `context.assembled` events — purely from
+ * the log, the way resume rebuilds everything else here.
+ *
+ * Shares `advance` with the live loop rather than a second copy: two
+ * definitions of "which fields are restated and how a pointer is built" is
+ * exactly the drift the log is supposed to make impossible.
+ */
+function priorFrom(events: readonly DurableEvent[]): PriorStatements {
+  let prior: PriorStatements = {}
+  for (const event of events) {
+    if (event.type !== CONTEXT_ASSEMBLED) continue
+    if (!isRecord(event.payload) || typeof event.payload['stepIndex'] !== 'number') continue
+    // Our own writer produced this payload; `advance` only reads the two
+    // restated fields it names and does nothing when either is absent.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = event.payload as unknown as PolicyRecipe
+    prior = advance(prior, recipe, event.seq, event.payload['stepIndex'])
+  }
+  return prior
+}
+
+/**
+ * Submits a client's result for a suspended call and, if the run has more to
+ * do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+ */
+export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult> {
+  const policy = request.policy ?? DEFAULT_POLICY
+  const registry = request.tools ?? NO_TOOLS
+  const config = resolveConfig({
+    ...request.assembly,
+    tools: request.assembly.tools ?? registry.declarations,
+  })
+  const now = request.now ?? Date.now
+
+  const fail = (code: string, message: string): TurnFailed => ({
+    ok: false,
+    runId: request.runId,
+    code,
+    message,
+  })
+
+  const stream: StreamId & { readonly runId: RunId } = {
+    scope: 'run',
+    tenantId: request.conversation.scope.tenantId,
+    conversationId: request.conversation.scope.conversationId,
+    runId: request.runId,
+  }
+  const events = await readStream(request.driver, stream)
+  const state = reconcile(request.runId, events)
+
+  if (state.pausedToolCallId === undefined || state.pausedHead === undefined) {
+    return fail('not-paused', `run ${request.runId} is not suspended on any call`)
+  }
+  if (state.pausedToolCallId !== request.toolCallId) {
+    return fail(
+      'wrong-call',
+      `run ${request.runId} is suspended on ${state.pausedToolCallId}, not ${request.toolCallId}`,
+    )
+  }
+
+  const dangling = state.dangling.find((call) => call.toolCallId === request.toolCallId)
+  if (dangling === undefined) {
+    return fail('not-paused', `no readable intent record for ${request.toolCallId}`)
+  }
+
+  const started = events.find(
+    (event) => event.type === TOOL_CALL_STARTED && event.toolCallId === request.toolCallId,
+  )
+  const waitedMs = started === undefined ? 0 : now() - started.ts
+  const declaration = config.tools.find((tool) => tool.name === dangling.name)
+  const timeoutMs = suspensionTimeoutMs(
+    declaration?.suspensionTimeoutMs,
+    config.defaultSuspensionTimeoutMs,
+  )
+
+  if (waitedMs > timeoutMs) {
+    const payload: ToolCallExpiredPayload = {
+      name: dangling.name,
+      runId: request.runId,
+      waitedMs,
+      timeoutMs,
+    }
+    await request.conversation.recordEvent(
+      TOOL_CALL_EXPIRED,
+      TOOL_CALL_EXPIRED_VERSION,
+      payload,
+      request.context,
+    )
+    return fail(
+      'expired',
+      `${dangling.name} waited ${waitedMs}ms against a ${timeoutMs}ms suspension timeout`,
+    )
+  }
+
+  // Validated. From here, resuming fences a zombie the way any resumed writer
+  // does — a fresh epoch on the run stream, so a stalled process that wakes
+  // up later fails its next write instead of racing this one.
+  const run = await openRun(request.driver, request.conversation, request.context, {
+    runId: request.runId,
+    now,
+    ...(request.sink === undefined ? {} : { sink: request.sink }),
+  })
+
+  try {
+    const refs: StageRefs = {
+      ...(state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }),
+      toolCallId: request.toolCallId,
+    }
+    const isError = request.result.isError ?? false
+    run.stage(
+      TOOL_CALL_COMPLETED,
+      {
+        name: dangling.name,
+        result: inlineText(request.result.content, ['tool-io']),
+        isError,
+        durationMs: waitedMs,
+        fulfilledBy: { kind: 'client' },
+      },
+      refs,
+    )
+
+    const appended = await run.appendMessage(
+      {
+        role: 'tool',
+        parts: [inlineText(request.result.content, ['tool-io'])],
+        toolCallId: request.toolCallId,
+        ...(isError ? { isError: true } : {}),
+      },
+      state.pausedHead,
+    )
+    if (!appended.ok) {
+      // The user forked while the run was suspended. `conversation-and-context.md`
+      // calls this the arriving result belonging to an abandoned branch — the
+      // same stale-head rejection every other head-touching command gives.
+      return await failRun(
+        run,
+        state.lastStepIndex,
+        'stale-head',
+        'the head moved while the run was suspended',
+      )
+    }
+
+    run.stage(STEP_COMPLETED, { stepIndex: state.lastStepIndex }, refs)
+
+    return await runSteps(run, request, config, policy, registry, now, {
+      stepIndex: state.lastStepIndex + 1,
+      prior: priorFrom(events),
+      head: appended.head,
+      seq: appended.seq,
+    })
+  } finally {
+    await run.close()
+  }
+}

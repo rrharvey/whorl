@@ -248,6 +248,10 @@ async function turn(
 
   stdout.write('\n')
 
+  if (result.ok === 'suspended') {
+    console.log(`\n  suspended, waiting on ${result.toolCallId}`)
+    return result.runId
+  }
   if (!result.ok) {
     console.error(`\n  ${result.code}: ${result.message}`)
     return result.runId
