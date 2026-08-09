@@ -107,6 +107,28 @@ function delayedAdapter(ms: number, text: string): ModelAdapter {
   }
 }
 
+/** Requests the approve tool on the first call, then hangs — so a resumed run stays in flight until cancelled. */
+function pauseThenHangAdapter(): ModelAdapter {
+  let calls = 0
+  const hang = hangingAdapter()
+  return {
+    providerId: 'fake',
+    send(request, options): Promise<ModelResponse> {
+      calls += 1
+      if (calls === 1) {
+        return Promise.resolve({
+          parts: [],
+          deltaCount: 0,
+          toolCalls: [APPROVE_CALL],
+          stopReason: 'tool-use',
+          usage: { normalized: { inputTokens: 10, outputTokens: 5 }, provider: {} },
+        })
+      }
+      return hang.send(request, options)
+    },
+  }
+}
+
 const APPROVE_CALL = {
   toolCallId: toolCallId('call_approve'),
   name: 'approve',
@@ -368,6 +390,64 @@ describe('createHttpHost', () => {
       const state = await fetchRunState(baseUrl, runId, 't1', convo)
       return state.finished
     })
+  })
+
+  it('rejects a duplicate tool-result with 409 and cancel still reaches the live run', async () => {
+    const { baseUrl } = await setup({
+      adapter: pauseThenHangAdapter(),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'please approve',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(sendRes.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+
+    await waitFor(async () => {
+      const state = await fetchRunState(baseUrl, runId, 't1', convo)
+      return state.pausedToolCallId === APPROVE_CALL.toolCallId
+    })
+
+    const resume = (): Promise<Response> =>
+      fetch(`${baseUrl}/runs/${runId}/tool-result`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: 't1',
+          conversationId: convo,
+          principal: 'usr_1',
+          toolCallId: APPROVE_CALL.toolCallId,
+          result: { content: 'yes' },
+        }),
+      })
+
+    const first = await resume()
+    expect(first.status).toBe(202)
+
+    // The resumed run is now hanging in the adapter. A duplicate must not
+    // register a second controller over the live run's.
+    const second = await resume()
+    expect(second.status).toBe(409)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = (await second.json()) as { error: string }
+    expect(body.error).toBe('already-running')
+
+    // The bug this guards against: the duplicate's controller clobbering the
+    // live one, leaving cancel aborting the wrong run (or nothing).
+    const cancelRes = await fetch(`${baseUrl}/runs/${runId}/cancel`, { method: 'POST' })
+    expect(cancelRes.status).toBe(202)
+
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
   })
 
   it('a reconnect with sinceConversationSeq skips already-seen conversation events', async () => {

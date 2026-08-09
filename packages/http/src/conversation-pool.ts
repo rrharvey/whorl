@@ -39,8 +39,15 @@ export class ConversationPool {
     const key = poolKey(scope)
     let writer = this.#writers.get(key)
     if (writer === undefined) {
-      writer = openConversation(this.#driver, scope, this.#options)
-      this.#writers.set(key, writer)
+      const opening = openConversation(this.#driver, scope, this.#options)
+      writer = opening
+      this.#writers.set(key, opening)
+      // A failed open must not stay cached — one transient driver error would
+      // otherwise make every later request for this conversation fail with
+      // the same stale rejection. Drop it so the next request retries.
+      void opening.catch(() => {
+        if (this.#writers.get(key) === opening) this.#writers.delete(key)
+      })
     }
     return writer
   }
@@ -48,7 +55,11 @@ export class ConversationPool {
   async closeAll(): Promise<void> {
     const pending = [...this.#writers.values()]
     this.#writers.clear()
-    const writers = await Promise.all(pending)
+    // A writer whose open failed has nothing to close — skip it.
+    const settled = await Promise.allSettled(pending)
+    const writers = settled
+      .filter((result) => result.status === 'fulfilled')
+      .map((result) => result.value)
     await Promise.all(writers.map((writer) => writer.close()))
   }
 }

@@ -24,6 +24,14 @@ import {
 
 const RECONNECT_DELAY_MS = 250
 
+/**
+ * How many recent event ids to remember for duplicate filtering. The seq
+ * cursors already stop the server replaying old durable events, so dedup only
+ * has to absorb the small overlap around a reconnect — remembering every id
+ * forever would just grow without bound on a long-lived page.
+ */
+const SEEN_ID_LIMIT = 1024
+
 export interface SubscribeHandlers {
   /** Fires before every physical connection attempt, first one included. */
   onConnecting(): void
@@ -195,6 +203,11 @@ export function createTransport(options: TransportOptions): Transport {
         if (!isClientEventShaped(data)) return
         if (seen.has(data.id)) return
         seen.add(data.id)
+        if (seen.size > SEEN_ID_LIMIT) {
+          // A Set iterates in insertion order, so the first entry is the oldest.
+          const oldest = seen.values().next().value
+          if (oldest !== undefined) seen.delete(oldest)
+        }
         if (data.seq !== undefined) {
           if (data.runId === undefined)
             sinceConversationSeq = Math.max(sinceConversationSeq, data.seq)

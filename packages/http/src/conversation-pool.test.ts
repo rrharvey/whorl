@@ -68,6 +68,36 @@ describe('ConversationPool', () => {
     expect(result.ok).toBe(true)
   })
 
+  it('retries the open after a failed first attempt instead of caching the rejection', async () => {
+    const inner = driver()
+    let failNext = true
+    // Delegates everything to a real driver, except the first `open`, which
+    // fails once — the shape of a transient storage error.
+    const flaky: StorageDriver = {
+      open(stream, options) {
+        if (failNext) {
+          failNext = false
+          return Promise.reject(new Error('transient driver failure'))
+        }
+        return inner.open(stream, options)
+      },
+      read: (stream, fromSeq, limit) => inner.read(stream, fromSeq, limit),
+      listStreams: (scope) => inner.listStreams(scope),
+      listConversations: (query) => inner.listConversations(query),
+      listTenants: () => inner.listTenants(),
+      loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
+      saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
+      listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      close: () => inner.close(),
+    }
+
+    const pool = new ConversationPool(flaky, { secretHashKey: SECRET_HASH_KEY })
+    await expect(pool.get(SCOPE_A)).rejects.toThrow('transient driver failure')
+
+    const conversation = await pool.get(SCOPE_A)
+    expect(conversation.scope).toStrictEqual(SCOPE_A)
+  })
+
   it('closeAll closes every opened writer and clears the pool', async () => {
     const pool = new ConversationPool(driver(), { secretHashKey: SECRET_HASH_KEY })
     await pool.get(SCOPE_A)

@@ -203,6 +203,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   const pool = new ConversationPool(options.driver, { secretHashKey: options.secretHashKey, now })
   const bus = new RunBus()
   const abortControllers = new Map<RunId, AbortController>()
+  // Every run promise still in flight, so `close()` can wait for them to
+  // finish writing before closing the writers underneath them.
+  const runsInFlight = new Set<Promise<unknown>>()
 
   /**
    * Only transient events go on the bus. Durable events are already visible
@@ -274,6 +277,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       signal: controller.signal,
       sink: (event) => publishClientEvent(key, event),
     })
+    runsInFlight.add(run)
     void run
       .catch((error: unknown) => {
         // Nowhere left to report this to — the stream and `GET /runs/:id` are
@@ -281,7 +285,12 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         console.error('runTurn failed', error)
       })
       .finally(() => {
-        abortControllers.delete(startedRunId)
+        runsInFlight.delete(run)
+        // Only remove our own controller — a later request for the same run
+        // may have registered a newer one that must stay.
+        if (abortControllers.get(startedRunId) === controller) {
+          abortControllers.delete(startedRunId)
+        }
       })
 
     writeJson(res, 202, { runId: startedRunId, head: asked.head, seq: asked.seq })
@@ -308,6 +317,14 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       initiator: 'user',
       principal,
     }
+    // A run that is executing right now can't take a tool result — a paused
+    // run has no live controller (its promise settled when it paused), so a
+    // controller here means the run is mid-flight. Registering ours anyway
+    // would clobber the live run's, breaking cancel for it.
+    if (abortControllers.has(targetRunId)) {
+      writeJson(res, 409, { error: 'already-running' })
+      return
+    }
     const controller = new AbortController()
     abortControllers.set(targetRunId, controller)
     const key = conversationKey(scope)
@@ -329,12 +346,16 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       signal: controller.signal,
       sink: (event) => publishClientEvent(key, event),
     })
+    runsInFlight.add(run)
     void run
       .catch((error: unknown) => {
         console.error('resumeTurn failed', error)
       })
       .finally(() => {
-        abortControllers.delete(targetRunId)
+        runsInFlight.delete(run)
+        if (abortControllers.get(targetRunId) === controller) {
+          abortControllers.delete(targetRunId)
+        }
       })
 
     writeJson(res, 202, { runId: targetRunId })
@@ -539,6 +560,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     requestListener,
     async close() {
       for (const controller of abortControllers.values()) controller.abort()
+      // Let aborted runs finish writing their cancellation events before the
+      // writers underneath them are closed.
+      await Promise.allSettled(runsInFlight)
       await pool.closeAll()
     },
   }
