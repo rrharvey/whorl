@@ -42,8 +42,9 @@ provider rendering by default and includable by declared assembly policy.
 **Large results are stored by reference.** Files, images, and big tool outputs, so message
 records stay small enough to query.
 
-**The tenant partition key belongs in the schema from day one**, including tenant-scoped blob
-addressing. Encrypting content is optional host policy. The schema decision is the scoping,
+**The tenant partition key belongs in the schema from day one**, including scoped blob
+addressing — a blob address lives in its conversation's namespace, which lives in its
+tenant's. Encrypting content is optional host policy. The schema decision is the scoping,
 not the cipher.
 
 ### Compaction produces a derived artifact
@@ -452,7 +453,7 @@ context and lower tokens. `supersede` is available where cache economics dominat
 ## Integrity degradation
 
 `contextIntegrity` on `context.assembled` is either `reconstructible` or `snapshot-only`. The
-flag describes write time, and a later deletion cascade can remove pinned inputs, so
+flag describes write time, and a later redaction can remove pinned inputs, so
 reconstruction tooling distinguishes "mismatch" from "inputs unavailable".
 
 A raw transform hook, a custom reducer, a non-reconstructible resolver, or a

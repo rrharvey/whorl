@@ -345,8 +345,11 @@ the policy's definition back to the reader that already has it.
 `systemPrompt`, and `tools` are each written as either a full statement — the value plus its
 hash — or a pointer: the same hash plus the `seq` of the event carrying the last full
 statement. A full statement goes on the first step of a run, on every change, and again every
-N steps. Without the periodic restatement, a reader joining mid-stream walks back to the
-first step of the run to resolve a pointer.
+N steps. The cadence bounds how far back a pointer can reach, so a point read — "what prompt
+did step 14 use" — walks back at most N events instead of scanning to the start of the run.
+The walk always lands, because every event on the way is durable; the cadence only sets its
+length. A run shorter than its cadence never triggers one, and under the default `maxSteps`
+no run is longer, so the periodic statement earns its keep on runs a host allows to go long.
 
 The pointer is a `seq` rather than an event `id`, because a reader folding forward already
 tracks `seq`. Following it is a read at a known position in the same stream — the one join
@@ -358,6 +361,14 @@ N is host policy, per field. It rides the recipe as `restatementSteps` — one c
 restated field rather than one shared number, because a host with a 200-byte prompt and forty
 slots and a host with a 60KB prompt and no slots want opposite cadences. A reader learns how
 far back a pointer may reach from the record itself.
+
+What the cadence cannot bound is repetition across runs. A pointer is a `seq` in one run's
+stream, so every run states each restated field in full at least once, and a conversation of
+many short runs pays prompt size times run count however the cadence is set. The blob store
+answers that when it lands: a full statement's value becomes size-gated the way `ContentPart`
+already is — inline when small, a ref into the conversation's blob namespace when large, the
+cutoff host policy — and the once-per-run copy of a large prompt shrinks to a ref. The
+pointer side of the shape does not change.
 
 **The system prompt is recorded, not just named.** Every other input to assembly is in the log.
 The tree is. The deviations are. The sampling params are. The prompt used to be the one
@@ -411,8 +422,8 @@ A mismatch surfaces drift instead of quietly reporting a plausible wrong answer.
 snapshot only tells you what something claimed was sent.
 
 **Reconstruction has three outcomes, not two.** Match, mismatch, and inputs unavailable. The
-third happens when a tenant cascade deleted pinned blobs, or a recipe version falls outside
-the support window. `contextIntegrity: reconstructible` describes write time, and a later
+third happens when redaction deleted content out of a live conversation, or a recipe version
+falls outside the support window. `contextIntegrity: reconstructible` describes write time, and a later
 deletion can falsify it. Tooling reports that as "can't try", never as tampering.
 
 **Reconstruction is promised for a support window, not forever.** Every historical reducer,
@@ -461,13 +472,22 @@ exist, and nothing records what it was supposed to be.
 meaning changes after the fact. Content addressing also gives audit tamper-evidence for free,
 because the hash in the event is the proof.
 
-**Blob addresses are scoped to a tenant**, so dedup happens within a tenant and never across.
-A shared address space leaks existence: a tenant can learn that content exists elsewhere from
-dedup behavior alone, encrypted or not.
+**Blob addresses are scoped to a conversation**, so dedup happens within one conversation and
+never across. The principle: scope shared storage to the unit of deletion, and dedup only
+inside it. A shared address space leaks existence — a reader can learn that content exists
+elsewhere from dedup behavior alone, encrypted or not — and the tenant boundary is not the
+only one that matters; the same oracle sits between two conversations in one tenant.
+
+Scoping to the unit of deletion also ties a blob's lifetime to the events that reference it.
+Deleting the conversation drops the namespace, one retention clock covers blob and event
+alike, and a ref inside a live conversation always resolves. The cost is that content shared
+across conversations — a product-wide prompt, the tool schemas — stores one copy per
+conversation. That gives up the small factor. The large one, one copy per run, is what dedup
+within the conversation kills.
 
 Encrypting blob content is host policy. When it is enabled for a tenant, address by plaintext
-hash and encrypt at rest, so the hash still proves content and within-tenant dedup still
-works.
+hash and encrypt at rest, so the hash still proves content and within-conversation dedup
+still works.
 
 **Two kinds of hash: plain for machinery, keyed for what outlives deletion.** Content
 addressing, dedup, and reconstruction checks use plain content hashes, because that is how the

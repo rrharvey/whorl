@@ -13,8 +13,9 @@ It is not a subsystem.
 - A **replayed run** is a run, with its own `runId`, log stream, `seq` space, events, and
   barriers. Nothing downstream has to learn a new shape.
 - A **fixture** is a recorded `tool.call.completed` payload, read back.
-- A **dataset** is a registered durable projection plus pinned blobs, under the same two-phase
-  deletion gate as audit.
+- A **dataset** is a registered durable projection plus its own copies of the content its
+  cases need, taken at capture. It registers to receive deletion marks, not to hold blobs in
+  place.
 - An **LLM judge** is a sub-run with `parentRunId`, exactly as summarization already is:
   metered, evented, failable, provenance-linked.
 
@@ -29,7 +30,7 @@ had nothing to do with eval.
    [capture]                 [scorers]  ← mode 0: no execution at all
         │                        │
      Dataset ──► Harness ──► Eval event logs ──► [scorers] ──► Score events
-   (pinned)      (shim answers              (normal runs)        (eval store)
+   (copied)      (shim answers              (normal runs)        (eval store)
                   tool calls
                   from fixtures)
 ```
@@ -184,17 +185,20 @@ A case is:
 | `caseId`, `datasetId`, dataset version | Cases are immutable. Membership changes bump the dataset version, because a score is meaningless without the exact membership it ran over           |
 | Initial state                          | The source tree path up to the entry point, plus folded slot state at that viewpoint                                                                |
 | Inputs held constant                   | The triggering user messages, recorded approval outcomes, hook-emitted operations                                                                   |
-| Fixtures                               | The recorded tool call pairs in scope, plus pinned blobs                                                                                            |
+| Fixtures                               | The recorded tool call pairs in scope, plus copied blobs                                                                                            |
 | Reference outputs                      | Recorded assistant messages and terminal events, for taint anchoring and matches-recording scorers. Human-authored gold labels optionally alongside |
 | Provenance                             | `sourceRunId`, `sourceConversationId`, capture time, capturing principal                                                                            |
 
-**Blobs pin, and GC has to know.** A blob referenced by a live dataset case is live. This is
-the one place the harness reaches into storage semantics rather than riding existing ones.
+**Fixtures copy, they do not pin.** A case takes its own copy of the content it needs when
+it is captured, into the dataset's own store. Destroying the source conversation never waits
+on a dataset, no lagging registration can hold a deleted user's bytes in place, and the
+harness stops needing to reach into storage semantics at all.
 
-**Deletion reaches datasets, and suites rot on purpose.** Dataset stores register as durable
-projections in the two-phase deletion gate. A user-deletion mark propagates, and a case whose
-source content is erased without an independent retention basis is tombstoned: metadata and
-scores survive, content is gone, and the dataset version bumps.
+**Deletion reaches datasets, and suites rot on purpose.** Copies do not dodge erasure.
+Dataset stores register to receive deletion marks, a user-deletion mark propagates to every
+case copied from the deleted content, and a case without an independent retention basis is
+tombstoned: metadata and scores survive, the copied content is destroyed, and the dataset
+version bumps.
 
 So a regression suite built by sampling production decays as users exercise erasure. That is
 correct behavior. Plan for it rather than fight it: keep the stable core of a suite synthetic

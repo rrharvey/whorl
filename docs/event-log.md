@@ -169,13 +169,21 @@ The rules live in [`event-taxonomy.md`](./event-taxonomy.md): what a step is, th
 barrier tiers, and the gapless-prefix property. Two things belong here instead, because they
 are about the log rather than about events.
 
-**Blob GC waits for a grace window.** Writing the blob first and the event second makes
-orphans harmless, but only if GC does not collect a blob whose referencing event is seconds
-away from durable.
+**Blob GC is the deletion cascade.** Blob addresses are scoped to a conversation, so no
+event outside one can reference its blobs. Collection is the namespace drop when the
+conversation is destroyed, and nothing runs before that. A crash between blob write and
+event write leaves an orphan — unreferenced, invisible, and rare, because it takes a crash
+in that narrow window to make one. Orphans linger until the conversation dies. That costs
+bytes and removes a subsystem: no reference scan, no refcount, and no grace window, because
+a grace window only existed to keep a scan from racing an in-flight write.
 
-So GC collects a blob only when no durable event references it, no registered dataset store
-references it, and it is older than a grace window at least as long as the maximum lag from
-blob write to event durable.
+When partial redaction lands — destroying one message's content while the conversation
+lives — the question "does anything else here still reference this blob" returns, because
+dedup inside a conversation means two nodes can share one. The answer then is a
+per-conversation reference index: a projection folded from the conversation's own streams,
+under the conversation's one writer, holding no cross-conversation state. Not reference
+events. The carrying event already records the reference, and a second record of the same
+fact is the derived-facts mistake from `event-taxonomy.md` with a new face.
 
 **A conversation-scoped command is applied atomically at the conversation writer.** Each
 conversation has one writer, and every head-touching command carries `expectedHeadNodeId`.
@@ -199,9 +207,12 @@ the projection was legally required to capture.
 2. **Destroy.** Physical removal of content, blobs, and log segments proceeds only after every
    registered durable projection confirms its checkpoint has passed the affected sequences.
 
-Audit is the projection that matters most here. Dataset stores register too, so a regression
-suite's fixtures are not destroyed out from under it. Blob GC honors the same gate, plus its
-grace window.
+Audit is the projection that matters most here. Dataset stores do not gate destruction —
+they copy at capture. A case takes its own copy of the content it needs when it is captured,
+so a regression suite survives the conversation it came from, destruction never waits on a
+dataset store, and no lagging registration can hold a deleted user's bytes in place. Blob
+removal is the destroy step itself: the addresses are conversation-scoped, so the namespace
+goes with the log segments.
 
 ## Diagnostics
 

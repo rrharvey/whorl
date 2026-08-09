@@ -31,18 +31,18 @@ recorded event and calls the same `render`, so it never runs the estimator again
 
 Everything the host can set, and what it defaults to.
 
-| Field                | Default              | Notes                                                                                                           |
-| -------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `systemPrompt`       | none                 | Text plus a version string. Both are recorded: the text as `systemPrompt`, the version as `systemPromptVersion` |
-| `tools`              | none                 | The declarations the request offers, in the host's order. The request-facing slice is recorded as `tools`       |
-| `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                       |
-| `restatementSteps`   | `20` per field       | One cadence per restated field — `systemPrompt`, `tools`, `slots` — for steps where the value has not changed   |
-| `budgetLimit`        | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start                            |
-| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                        |
-| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                        |
-| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                 |
-| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                  |
-| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                           |
+| Field                | Default              | Notes                                                                                                                                                                                                                                  |
+| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `systemPrompt`       | none                 | Text plus a version string. Both are recorded: the text as `systemPrompt`, the version as `systemPromptVersion`                                                                                                                        |
+| `tools`              | none                 | The declarations the request offers, in the host's order. The request-facing slice is recorded as `tools`                                                                                                                              |
+| `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                                                                                                                                              |
+| `restatementSteps`   | `20` per field       | One cadence per restated field — `systemPrompt`, `tools`, `slots` — for steps where the value has not changed. A run shorter than the cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
+| `budgetLimit`        | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start                                                                                                                                                   |
+| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                                                                                                                                               |
+| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                                                                                                                                               |
+| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                                                                        |
+| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                                                                         |
+| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                                                                  |
 
 `budgetLimit` has no default on purpose. A number that pretends to know the model is worse
 than a startup error.

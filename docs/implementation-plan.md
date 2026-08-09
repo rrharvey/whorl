@@ -122,6 +122,17 @@ because a reader folding forward already tracks one and an event `id` would need
 how often a full statement is forced is host policy, riding the recipe as `restatementSteps`
 so a reader knows how far back a pointer may reach.
 
+**v4 is decided but not taken.** The pointer amortizes repetition within a run, and none
+across runs: every run states each restated field in full at least once, so a conversation of
+many short runs pays prompt size times run count. When the blob store lands, a full
+statement's value becomes size-gated the way `ContentPart` already is — inline when small, a
+ref when large, the cutoff host policy. Three calls travel with it, settled in
+`event-taxonomy.md` and `event-log.md`: blob addresses are scoped to the conversation (the
+unit of deletion), blob GC is the deletion cascade itself with crash-orphans left to ride
+along, and dataset stores copy on pin instead of gating destruction. The pointer side of
+`Restated` does not change, and nothing before v4 needs to know any of this — which is why
+the version is not taken now.
+
 Choices made in code that no design doc covers, recorded here because the code is the only
 other place they exist:
 

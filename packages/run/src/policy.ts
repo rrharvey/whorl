@@ -64,8 +64,11 @@ export interface SystemPrompt {
  * knob that `resolveConfig` fills in, the way it fills in `headroom` — and
  * `default.ts` reads config, so the dependency only runs one way.
  *
- * Without a periodic restatement, a reader joining mid-stream walks back to
- * the first step of the run to resolve a pointer.
+ * The cadence bounds how far back a pointer can reach, so a point read of one
+ * step walks back at most this many events instead of scanning to step 0. A
+ * run shorter than the cadence never triggers it — under the default
+ * {@link MAX_STEPS} no run is longer — so it matters only when a host raises
+ * `maxSteps` and lets runs go long.
  */
 export const RESTATEMENT_STEPS = 20
 
