@@ -20,8 +20,10 @@ import {
   ToolError,
   toolRegistry,
   type ToolArguments,
+  type ToolContext,
   type ToolDeclaration,
   type ToolHandler,
+  type ToolResult,
 } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -486,16 +488,11 @@ const ECHO_SHAPE = {
   description: 'Says back what it was given',
   inputSchema: { type: 'object' },
   schemaVersion: '1',
-  identityFields: ['say'],
-  incidentalFields: [],
-  allowPositionalMatch: false,
 } as const
 
 const ECHO: ToolDeclaration = {
   ...ECHO_SHAPE,
   effectful: false,
-  safeToReplayLive: false,
-  defaultMissPolicy: 'fail',
 }
 
 /** The same tool, declared as one that changes the world and cannot be retried. */
@@ -503,7 +500,6 @@ const RISKY_ECHO: ToolDeclaration = {
   ...ECHO_SHAPE,
   effectful: true,
   honorsIdempotencyKey: false,
-  defaultMissPolicy: 'fail',
 }
 
 /** A tool that answers, and records what it was asked. */
@@ -512,13 +508,13 @@ function echoTool(declaration: ToolDeclaration = ECHO): {
   readonly calls: { args: ToolArguments; key: string }[]
 } {
   const calls: { args: ToolArguments; key: string }[] = []
-  const handler: ToolHandler = {
-    declaration,
-    run(args, context) {
-      calls.push({ args, key: context.idempotencyKey })
-      return { content: `echo: ${String(args['say'])}` }
-    },
+  const run = (args: ToolArguments, context: ToolContext): ToolResult => {
+    calls.push({ args, key: context.idempotencyKey })
+    return { content: `echo: ${String(args['say'])}` }
   }
+  // The branch is the union doing its job: a handler is paired with its
+  // declaration shape, so one object literal cannot stand in for both.
+  const handler: ToolHandler = declaration.effectful ? { declaration, run } : { declaration, run }
   return { handler, calls }
 }
 

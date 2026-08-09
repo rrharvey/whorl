@@ -76,12 +76,9 @@ const declaration = {
   description: 'Takes money',
   inputSchema: { type: 'object' },
   schemaVersion: '1',
-  identityFields: ['amount'],
-  incidentalFields: [],
-  allowPositionalMatch: false,
   ...(effectful === 'yes'
-    ? { effectful: true, honorsIdempotencyKey: honors === 'yes', defaultMissPolicy: 'fail' }
-    : { effectful: false, safeToReplayLive: false, defaultMissPolicy: 'fail' }),
+    ? { effectful: true, honorsIdempotencyKey: honors === 'yes' }
+    : { effectful: false }),
 }
 
 const call = {

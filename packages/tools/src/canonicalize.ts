@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto'
 import type { ContentHash } from '@rharvey/whorl-events'
-import type { ToolDeclaration } from './declaration.js'
+import type { ToolEvalSpec } from './eval.js'
 
 /**
  * Sorts object keys and drops `undefined` values, top to bottom.
@@ -47,17 +47,17 @@ export function canonicalize(value: unknown): string {
 /**
  * The arguments as the `exact` tier sees them, with `incidentalFields` removed.
  *
- * Stripping is top-level only. A declaration names its own argument list, and
- * reaching into nested objects would need a path syntax that no design document
- * has asked for.
+ * Stripping is top-level only. A spec names its own argument list, and reaching
+ * into nested objects would need a path syntax that no design document has
+ * asked for.
  */
 export function canonicalArguments(
-  declaration: ToolDeclaration,
+  spec: ToolEvalSpec,
   args: Readonly<Record<string, unknown>>,
 ): string {
   const kept: Record<string, unknown> = {}
   for (const key of Object.keys(args)) {
-    if (!declaration.incidentalFields.includes(key)) {
+    if (!spec.incidentalFields.includes(key)) {
       kept[key] = args[key]
     }
   }
@@ -72,25 +72,25 @@ export function canonicalArguments(
  * `ContentHash` documents keyed hashes for.
  */
 export function canonicalArgumentsHash(
-  declaration: ToolDeclaration,
+  spec: ToolEvalSpec,
   args: Readonly<Record<string, unknown>>,
 ): ContentHash {
-  const digest = createHash('sha256').update(canonicalArguments(declaration, args)).digest('hex')
+  const digest = createHash('sha256').update(canonicalArguments(spec, args)).digest('hex')
   return `sha256:${digest}`
 }
 
 /**
- * The identity-tier key: only the arguments the tool named as `identityFields`.
+ * The identity-tier key: only the arguments the spec named as `identityFields`.
  *
  * A field the call never supplied is simply absent, so two calls that both omit
  * it still agree.
  */
 export function identityArguments(
-  declaration: ToolDeclaration,
+  spec: ToolEvalSpec,
   args: Readonly<Record<string, unknown>>,
 ): string {
   const identity: Record<string, unknown> = {}
-  for (const field of declaration.identityFields) {
+  for (const field of spec.identityFields) {
     identity[field] = args[field]
   }
   return canonicalize(identity)

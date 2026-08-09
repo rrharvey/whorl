@@ -110,9 +110,10 @@ export interface Block {
  *
  * Everything here is bytes: the renderer writes all three fields into the
  * payload, so all three are covered by `renderedHash` — and all three are what
- * `context.assembled` states when it records the tools. The rest of a
- * declaration (the matching fields, the miss policies, the effect flags) never
- * reaches the provider, so it belongs to `@rharvey/whorl-tools` and not here.
+ * `context.assembled` states when it records the tools. The rest never reaches
+ * the provider — the effect flags on the declaration, and the matching fields
+ * and miss policies in the opt-in eval spec beside it — so it belongs to
+ * `@rharvey/whorl-tools` and not here.
  */
 export interface OfferedTool {
   readonly name: string

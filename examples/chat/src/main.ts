@@ -86,10 +86,12 @@ const ASSEMBLY: AssemblyConfig = {
 /**
  * One tool, so the loop has a reason to take a second step.
  *
- * It is `offline` and not `effectful`: it reads a clock and changes nothing, so
- * it needs no intent barrier and no idempotency key. Ask "what time is it in
- * Tokyo" and watch `/log` — the run stream grows a `tool.call.requested`, a
- * `tool.call.started`, a `tool.call.completed`, and a second `step.started`.
+ * It is read-only and not `effectful`: it reads a clock and changes nothing, so
+ * it needs no intent barrier and no idempotency key. It registers no eval spec
+ * either, which is the ordinary case — a replay would match it on every
+ * argument and fail on a miss. Ask "what time is it in Tokyo" and watch `/log`
+ * — the run stream grows a `tool.call.requested`, a `tool.call.started`, a
+ * `tool.call.completed`, and a second `step.started`.
  */
 const CLOCK: ToolHandler = {
   declaration: {
@@ -101,12 +103,7 @@ const CLOCK: ToolHandler = {
       required: ['timeZone'],
     },
     schemaVersion: '1',
-    identityFields: ['timeZone'],
-    incidentalFields: [],
-    allowPositionalMatch: false,
     effectful: false,
-    safeToReplayLive: false,
-    defaultMissPolicy: 'fail',
   },
   run(args) {
     const zone = typeof args['timeZone'] === 'string' ? args['timeZone'] : 'UTC'

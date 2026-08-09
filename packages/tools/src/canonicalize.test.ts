@@ -5,17 +5,12 @@ import {
   canonicalize,
   identityArguments,
 } from './canonicalize.js'
-import type { OfflineTool } from './declaration.js'
+import type { OfflineEvalSpec } from './eval.js'
 
-const search: OfflineTool = {
-  name: 'search',
-  description: 'Search the index',
-  inputSchema: { type: 'object' },
-  schemaVersion: '1',
+const search: OfflineEvalSpec = {
   identityFields: ['query'],
   incidentalFields: ['pageSize'],
   allowPositionalMatch: false,
-  effectful: false,
   safeToReplayLive: false,
   defaultMissPolicy: 'fail',
 }

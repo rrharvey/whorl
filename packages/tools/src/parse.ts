@@ -1,10 +1,11 @@
 /**
- * Checks a tool declaration that did not come from TypeScript.
+ * Checks a tool declaration, and a tool's eval spec, that did not come from
+ * TypeScript.
  *
- * The types in `declaration.ts` make the two couplings compile errors, which
- * settles the question for hosts written in TypeScript. Declarations also
- * arrive as config a person edited, and there the compiler never ran. This file
- * is where those get the same answer.
+ * The types in `declaration.ts` and `eval.ts` make the couplings compile
+ * errors, which settles the question for hosts written in TypeScript. Both
+ * shapes also arrive as config a person edited, and there the compiler never
+ * ran. This file is where those get the same answer.
  *
  * Unlike `parseEnvelope`, this rejects unknown fields rather than ignoring
  * them. Must-ignore is a promise about permanent events written by someone
@@ -12,8 +13,9 @@
  * startup error rather than a matching bug found weeks later in a replay.
  */
 
-import { MATCH_TIERS, MISS_POLICIES, type MissPolicy } from './matching.js'
+import { MISS_POLICIES, type MissPolicy } from './matching.js'
 import type { ToolDeclaration } from './declaration.js'
+import type { ToolEvalSpec } from './eval.js'
 
 export interface ParseSuccess<T> {
   readonly ok: true
@@ -28,18 +30,21 @@ export interface ParseFailure {
 
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
-const KNOWN_FIELDS = new Set([
+const KNOWN_DECLARATION_FIELDS = new Set([
   'name',
   'description',
   'inputSchema',
   'schemaVersion',
+  'suspensionTimeoutMs',
+  'effectful',
+  'honorsIdempotencyKey',
+])
+
+const KNOWN_EVAL_FIELDS = new Set([
   'identityFields',
   'incidentalFields',
   'allowPositionalMatch',
-  'suspensionTimeoutMs',
   'simulateHint',
-  'effectful',
-  'honorsIdempotencyKey',
   'safeToReplayLive',
   'defaultMissPolicy',
 ])
@@ -78,9 +83,20 @@ function requireFieldList(source: Record<string, unknown>, field: string, issues
   }
 }
 
+function rejectUnknown(
+  value: Record<string, unknown>,
+  known: ReadonlySet<string>,
+  issues: string[],
+): void {
+  for (const key of Object.keys(value)) {
+    if (!known.has(key)) {
+      issues.push(`unknown field: ${key}`)
+    }
+  }
+}
+
 /**
- * Checks the two couplings the type system already enforces, plus the shape
- * around them.
+ * Checks the shape the runtime reads on every request.
  *
  * The unreachable-looking work here is the point. A declaration read from YAML
  * never met the compiler.
@@ -110,11 +126,54 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
     issues.push('inputSchema must be an object')
   }
 
+  const effectful = requireBoolean(value, 'effectful', issues)
+
+  if (effectful === true && typeof value['honorsIdempotencyKey'] !== 'boolean') {
+    issues.push('honorsIdempotencyKey must be a boolean on an effectful tool')
+  }
+
+  if (effectful === false && value['honorsIdempotencyKey'] !== undefined) {
+    issues.push('honorsIdempotencyKey must be absent on a read-only tool')
+  }
+
+  const timeout = value['suspensionTimeoutMs']
+  if (
+    timeout !== undefined &&
+    (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1)
+  ) {
+    issues.push('suspensionTimeoutMs must be an integer >= 1 when present')
+  }
+
+  rejectUnknown(value, KNOWN_DECLARATION_FIELDS, issues)
+
+  if (issues.length > 0) {
+    return { ok: false, issues }
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return { ok: true, value: value as unknown as ToolDeclaration }
+}
+
+/**
+ * Checks a tool's eval spec against the declaration it was registered with.
+ *
+ * The declaration is a parameter rather than something to guess at, because
+ * both couplings the spec has to honor are about the tool's effect: an
+ * effectful tool may only `fail` or `simulate`, and only a tool claiming
+ * `safeToReplayLive` may go `live`.
+ */
+export function parseToolEvalSpec(
+  value: unknown,
+  declaration: Pick<ToolDeclaration, 'effectful'>,
+): ParseResult<ToolEvalSpec> {
+  if (!isRecord(value)) {
+    return { ok: false, issues: ['eval spec must be an object'] }
+  }
+
+  const issues: string[] = []
+
   requireFieldList(value, 'identityFields', issues)
   requireFieldList(value, 'incidentalFields', issues)
   requireBoolean(value, 'allowPositionalMatch', issues)
-
-  const effectful = requireBoolean(value, 'effectful', issues)
 
   const missPolicy = value['defaultMissPolicy']
   if (
@@ -124,10 +183,7 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
     issues.push(`defaultMissPolicy must be one of: ${MISS_POLICIES.join(', ')}`)
   }
 
-  if (effectful === true) {
-    if (typeof value['honorsIdempotencyKey'] !== 'boolean') {
-      issues.push('honorsIdempotencyKey must be a boolean on an effectful tool')
-    }
+  if (declaration.effectful) {
     if (value['safeToReplayLive'] !== undefined) {
       issues.push('safeToReplayLive must be absent on an effectful tool')
     }
@@ -140,44 +196,22 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
         `defaultMissPolicy on an effectful tool must be one of: ${EFFECTFUL_MISS_POLICIES.join(', ')}`,
       )
     }
-  }
-
-  if (effectful === false) {
+  } else {
     const replayable = requireBoolean(value, 'safeToReplayLive', issues)
     if (replayable === false && missPolicy === 'live') {
       issues.push('defaultMissPolicy may only be live on a tool declaring safeToReplayLive')
     }
   }
 
-  const timeout = value['suspensionTimeoutMs']
-  if (
-    timeout !== undefined &&
-    (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1)
-  ) {
-    issues.push('suspensionTimeoutMs must be an integer >= 1 when present')
-  }
-
   if (value['simulateHint'] !== undefined && typeof value['simulateHint'] !== 'string') {
     issues.push('simulateHint must be a string when present')
   }
 
-  for (const key of Object.keys(value)) {
-    if (!KNOWN_FIELDS.has(key)) {
-      issues.push(`unknown field: ${key}`)
-    }
-  }
+  rejectUnknown(value, KNOWN_EVAL_FIELDS, issues)
 
   if (issues.length > 0) {
     return { ok: false, issues }
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { ok: true, value: value as unknown as ToolDeclaration }
-}
-
-/** Whether a declaration allows the tier a replay is about to use. */
-export function allowsTier(declaration: ToolDeclaration, tier: string): boolean {
-  if (!(MATCH_TIERS as readonly string[]).includes(tier)) {
-    return false
-  }
-  return tier !== 'positional' || declaration.allowPositionalMatch
+  return { ok: true, value: value as unknown as ToolEvalSpec }
 }

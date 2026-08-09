@@ -14,7 +14,8 @@
  * for.
  */
 
-import type { ToolDeclaration } from './declaration.js'
+import type { EffectfulTool, ReadOnlyTool, ToolDeclaration } from './declaration.js'
+import type { EffectfulEvalSpec, ReadOnlyEvalSpec } from './eval.js'
 
 /** The arguments a tool is called with, after parsing. */
 export type ToolArguments = Readonly<Record<string, unknown>>
@@ -47,10 +48,37 @@ export interface ToolResult {
   readonly isError?: boolean
 }
 
-export interface ToolHandler {
-  readonly declaration: ToolDeclaration
+interface ToolHandlerBase {
   run(args: ToolArguments, context: ToolContext): Promise<ToolResult> | ToolResult
 }
+
+/**
+ * A handler for a tool that changes the world, with the matching spec it may
+ * carry.
+ *
+ * `evalSpec` is optional because eval is opt-in — see `eval.ts` for what a tool
+ * that skips it gets.
+ */
+export interface EffectfulToolHandler extends ToolHandlerBase {
+  readonly declaration: EffectfulTool
+  readonly evalSpec?: EffectfulEvalSpec
+}
+
+/** A handler for a read-only tool, with the matching spec it may carry. */
+export interface ReadOnlyToolHandler extends ToolHandlerBase {
+  readonly declaration: ReadOnlyTool
+  readonly evalSpec?: ReadOnlyEvalSpec
+}
+
+/**
+ * A union rather than a generic, so the declaration and the spec cannot
+ * disagree: an effectful tool may only be registered with an effectful spec.
+ *
+ * A generic would say the same thing at the call site and then lose it, because
+ * `toolRegistry` takes a `readonly ToolHandler[]` and the parameter would widen
+ * to `unknown` the moment two differently-shaped handlers went into one array.
+ */
+export type ToolHandler = EffectfulToolHandler | ReadOnlyToolHandler
 
 /**
  * A failure with a code worth recording.

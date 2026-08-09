@@ -1,26 +1,36 @@
 import { describe, expect, it } from 'vitest'
-import type { OfflineTool } from './declaration.js'
-import { NO_TOOLS, parseArguments, ToolError, toolRegistry, type ToolHandler } from './execute.js'
+import type { ReadOnlyTool } from './declaration.js'
+import type { OfflineEvalSpec } from './eval.js'
+import {
+  NO_TOOLS,
+  parseArguments,
+  ToolError,
+  toolRegistry,
+  type ReadOnlyToolHandler,
+} from './execute.js'
 import {
   FRAMEWORK_SUSPENSION_TIMEOUT_MS,
   idempotencyKey,
   suspensionTimeoutMs,
 } from './idempotency.js'
 
-const READ: OfflineTool = {
+const READ: ReadOnlyTool = {
   name: 'read_file',
   description: 'Read a file from disk',
   inputSchema: { type: 'object' },
   schemaVersion: '1',
+  effectful: false,
+}
+
+const READ_EVAL: OfflineEvalSpec = {
   identityFields: ['path'],
   incidentalFields: [],
   allowPositionalMatch: false,
-  effectful: false,
   safeToReplayLive: false,
   defaultMissPolicy: 'fail',
 }
 
-const handler = (declaration = READ): ToolHandler => ({
+const handler = (declaration: ReadOnlyTool = READ): ReadOnlyToolHandler => ({
   declaration,
   run: () => ({ content: 'ok' }),
 })
@@ -48,6 +58,16 @@ describe('toolRegistry', () => {
 
   it('has an empty registry for a run with no tools', () => {
     expect(NO_TOOLS.declarations).toStrictEqual([])
+  })
+
+  it('carries an eval spec through, and leaves it undefined when a tool opted out', () => {
+    // The registry is where the spec lives, because it is the only place that
+    // holds both halves. `declarations` stays declarations-only: it feeds the
+    // renderer, and none of this reaches the provider.
+    const registry = toolRegistry([{ ...handler(), evalSpec: READ_EVAL }])
+    expect(registry.get('read_file')?.evalSpec).toBe(READ_EVAL)
+    expect(registry.declarations).toStrictEqual([READ])
+    expect(toolRegistry([handler()]).get('read_file')?.evalSpec).toBeUndefined()
   })
 })
 

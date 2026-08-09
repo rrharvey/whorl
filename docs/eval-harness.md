@@ -120,18 +120,25 @@ pool, so a fixture answers once.
 A matcher's purity buys eval reproducibility rather than audit integrity, but an eval you
 cannot rerun is noise, so the discipline is the same.
 
-`identityFields` and canonicalization rules live on the tool declaration, alongside `effectful`
-and `honorsIdempotencyKey`. Declared, not host-coded, so the framework can match, report, and
-diff tools it has never heard of.
+`identityFields` and the canonicalization rules live in a tool's **eval spec**, passed next to
+the declaration when the tool is registered. Declared, not host-coded, so the framework can
+match, report, and diff tools it has never heard of.
 
-**Miss policy**, declared per tool with a per-experiment override:
+The spec is separate from the declaration, and opt-in, on purpose: writing a tool should not
+require knowing how replay works. A tool that registers no spec still replays, at the strictest
+settings — it matches only when every argument agrees, never by position, and a miss fails. That
+is the loud failure rather than the quiet one, which is what makes opting out safe to do by
+accident.
 
-| Policy     | Semantics                               | Constraints                                                                                                       |
-| ---------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `fail`     | The step fails, evented normally        | Default for effectful tools, whose only options are `fail` and `simulate`                                         |
-| `stub`     | A declared static result                | For tools whose result rarely matters, like a clock or a feature flag                                             |
-| `simulate` | An LLM-simulated result, from a sub-run | Metered like all spend. Result tagged `simulated` so scorers can discount it                                      |
-| `live`     | Execute against the world               | Only for tools declared `safeToReplayLive`, and only when the experiment opts in. Results tagged `live-divergent` |
+**Miss policy**, declared in the tool's eval spec with a per-experiment override. A tool with no
+spec fails on a miss:
+
+| Policy     | Semantics                               | Constraints                                                                                                                |
+| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `fail`     | The step fails, evented normally        | Default for effectful tools, whose only options are `fail` and `simulate`                                                  |
+| `stub`     | A declared static result                | For tools whose result rarely matters, like a clock or a feature flag                                                      |
+| `simulate` | An LLM-simulated result, from a sub-run | Metered like all spend. Result tagged `simulated` so scorers can discount it                                               |
+| `live`     | Execute against the world               | Only for tools whose spec claims `safeToReplayLive`, and only when the experiment opts in. Results tagged `live-divergent` |
 
 **Divergence taint.** Once a replayed trajectory has materially departed from its recording,
 comparison to that recording weakens. The run stays valid and scorable.

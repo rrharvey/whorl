@@ -197,12 +197,7 @@ describe('tools', () => {
     description: 'The current time in a time zone',
     inputSchema: { type: 'object', properties: { zone: { type: 'string' } } },
     schemaVersion: '1',
-    identityFields: ['zone'],
-    incidentalFields: [],
-    allowPositionalMatch: false,
     effectful: false,
-    safeToReplayLive: false,
-    defaultMissPolicy: 'fail',
   }
 
   it('writes no `tools` key at all when the run offers none', () => {

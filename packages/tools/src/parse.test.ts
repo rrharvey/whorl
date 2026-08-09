@@ -1,19 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { allowsTier, parseToolDeclaration } from './parse.js'
-import type { EffectfulTool, OfflineTool, ReplayableTool, ToolDeclaration } from './declaration.js'
+import { parseToolDeclaration, parseToolEvalSpec } from './parse.js'
+import type { EffectfulTool, ReadOnlyTool, ToolDeclaration } from './declaration.js'
+import type {
+  EffectfulEvalSpec,
+  OfflineEvalSpec,
+  ReplayableEvalSpec,
+  ToolEvalSpec,
+} from './eval.js'
+import type { EffectfulToolHandler, ReadOnlyToolHandler, ToolHandler } from './execute.js'
 
-function offline(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function readOnly(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name: 'read_file',
     description: 'Read a file from disk',
     inputSchema: { type: 'object' },
     schemaVersion: '1',
-    identityFields: ['path'],
-    incidentalFields: [],
-    allowPositionalMatch: false,
     effectful: false,
-    safeToReplayLive: false,
-    defaultMissPolicy: 'fail',
     ...overrides,
   }
 }
@@ -24,11 +26,18 @@ function effectful(overrides: Record<string, unknown> = {}): Record<string, unkn
     description: 'Send an email',
     inputSchema: { type: 'object' },
     schemaVersion: '1',
-    identityFields: ['to', 'subject'],
-    incidentalFields: ['requestId'],
-    allowPositionalMatch: false,
     effectful: true,
     honorsIdempotencyKey: true,
+    ...overrides,
+  }
+}
+
+function spec(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    identityFields: ['path'],
+    incidentalFields: [],
+    allowPositionalMatch: false,
+    safeToReplayLive: false,
     defaultMissPolicy: 'fail',
     ...overrides,
   }
@@ -39,11 +48,15 @@ function issuesOf(value: unknown): readonly string[] {
   return result.ok ? [] : result.issues
 }
 
+function specIssuesOf(value: unknown, effectfulTool: boolean): readonly string[] {
+  const result = parseToolEvalSpec(value, { effectful: effectfulTool })
+  return result.ok ? [] : result.issues
+}
+
 describe('parseToolDeclaration', () => {
-  it('accepts each of the three shapes', () => {
-    expect(parseToolDeclaration(offline()).ok).toBe(true)
+  it('accepts both shapes', () => {
+    expect(parseToolDeclaration(readOnly()).ok).toBe(true)
     expect(parseToolDeclaration(effectful()).ok).toBe(true)
-    expect(parseToolDeclaration(offline({ safeToReplayLive: true })).ok).toBe(true)
   })
 
   it('rejects a non-object', () => {
@@ -51,22 +64,22 @@ describe('parseToolDeclaration', () => {
   })
 
   it('reports every problem, not just the first', () => {
-    const issues = issuesOf(offline({ name: '', identityFields: 'path' }))
+    const issues = issuesOf(readOnly({ name: '', effectful: 'no' }))
     expect(issues.length).toBeGreaterThan(1)
   })
 
   it('requires a non-empty name', () => {
-    expect(issuesOf(offline({ name: '' }))).toContain('name must be a non-empty string')
+    expect(issuesOf(readOnly({ name: '' }))).toContain('name must be a non-empty string')
   })
 
   it('requires the three fields that go out in the request', () => {
-    expect(issuesOf(offline({ description: '' }))).toContain(
+    expect(issuesOf(readOnly({ description: '' }))).toContain(
       'description must be a non-empty string',
     )
-    expect(issuesOf(offline({ schemaVersion: undefined }))).toContain(
+    expect(issuesOf(readOnly({ schemaVersion: undefined }))).toContain(
       'schemaVersion must be a non-empty string',
     )
-    expect(issuesOf(offline({ inputSchema: 'a string' }))).toContain(
+    expect(issuesOf(readOnly({ inputSchema: 'a string' }))).toContain(
       'inputSchema must be an object',
     )
   })
@@ -74,56 +87,120 @@ describe('parseToolDeclaration', () => {
   it('does not try to check the schema itself', () => {
     // A JSON Schema is the provider's to validate and then the tool's. Checking
     // it here would mean tracking a spec we do not own.
-    expect(parseToolDeclaration(offline({ inputSchema: { nonsense: true } })).ok).toBe(true)
-  })
-
-  it('rejects a repeated field name', () => {
-    expect(issuesOf(offline({ identityFields: ['path', 'path'] }))).toContain(
-      'identityFields must not repeat a name',
-    )
+    expect(parseToolDeclaration(readOnly({ inputSchema: { nonsense: true } })).ok).toBe(true)
   })
 
   it('rejects an unknown field, because a typo here is silent otherwise', () => {
-    expect(issuesOf(offline({ simluateHint: 'oops' }))).toContain('unknown field: simluateHint')
+    expect(issuesOf(readOnly({ efectful: false }))).toContain('unknown field: efectful')
   })
 
-  it('accepts the reserved suspension timeout', () => {
-    expect(parseToolDeclaration(offline({ suspensionTimeoutMs: 30_000 })).ok).toBe(true)
-  })
-
-  it('rejects a suspension timeout that is not a positive integer', () => {
-    expect(issuesOf(offline({ suspensionTimeoutMs: 0 }))).toContain(
-      'suspensionTimeoutMs must be an integer >= 1 when present',
+  it('rejects the eval fields, which now belong to the eval spec', () => {
+    expect(issuesOf(readOnly({ identityFields: ['path'] }))).toContain(
+      'unknown field: identityFields',
     )
-  })
-})
-
-describe('the effectful coupling', () => {
-  it('refuses a live miss policy', () => {
-    expect(issuesOf(effectful({ defaultMissPolicy: 'live' }))).toContain(
-      'defaultMissPolicy on an effectful tool must be one of: fail, simulate',
+    expect(issuesOf(readOnly({ defaultMissPolicy: 'fail' }))).toContain(
+      'unknown field: defaultMissPolicy',
     )
   })
 
-  it('refuses a stub miss policy, because a faked effect is worse than a failure', () => {
-    expect(issuesOf(effectful({ defaultMissPolicy: 'stub' }))).toContain(
-      'defaultMissPolicy on an effectful tool must be one of: fail, simulate',
-    )
-  })
-
-  it('allows simulate', () => {
-    expect(parseToolDeclaration(effectful({ defaultMissPolicy: 'simulate' })).ok).toBe(true)
-  })
-
-  it('requires honorsIdempotencyKey', () => {
+  it('requires honorsIdempotencyKey on an effectful tool', () => {
     const { honorsIdempotencyKey: _dropped, ...withoutKey } = effectful()
     expect(issuesOf(withoutKey)).toContain(
       'honorsIdempotencyKey must be a boolean on an effectful tool',
     )
   })
 
+  it('refuses honorsIdempotencyKey on a read-only tool', () => {
+    // Nothing to reconcile, so there is no question for the host to answer.
+    expect(issuesOf(readOnly({ honorsIdempotencyKey: true }))).toContain(
+      'honorsIdempotencyKey must be absent on a read-only tool',
+    )
+  })
+
+  it('accepts the reserved suspension timeout', () => {
+    expect(parseToolDeclaration(readOnly({ suspensionTimeoutMs: 30_000 })).ok).toBe(true)
+  })
+
+  it('rejects a suspension timeout that is not a positive integer', () => {
+    expect(issuesOf(readOnly({ suspensionTimeoutMs: 0 }))).toContain(
+      'suspensionTimeoutMs must be an integer >= 1 when present',
+    )
+  })
+})
+
+describe('parseToolEvalSpec', () => {
+  it('accepts each of the three shapes', () => {
+    expect(parseToolEvalSpec(spec(), { effectful: false }).ok).toBe(true)
+    expect(parseToolEvalSpec(spec({ safeToReplayLive: true }), { effectful: false }).ok).toBe(true)
+    const forEffectful = spec({ identityFields: ['to'], safeToReplayLive: undefined })
+    expect(parseToolEvalSpec(forEffectful, { effectful: true }).ok).toBe(true)
+  })
+
+  it('rejects a non-object', () => {
+    expect(specIssuesOf('exact', false)).toEqual(['eval spec must be an object'])
+  })
+
+  it('requires the field lists and the positional opt-in', () => {
+    expect(specIssuesOf(spec({ identityFields: 'path' }), false)).toContain(
+      'identityFields must be an array of non-empty strings',
+    )
+    expect(specIssuesOf(spec({ allowPositionalMatch: undefined }), false)).toContain(
+      'allowPositionalMatch must be a boolean',
+    )
+  })
+
+  it('rejects a repeated field name', () => {
+    expect(specIssuesOf(spec({ identityFields: ['path', 'path'] }), false)).toContain(
+      'identityFields must not repeat a name',
+    )
+  })
+
+  it('rejects an unknown field, because a typo here is silent otherwise', () => {
+    expect(specIssuesOf(spec({ simluateHint: 'oops' }), false)).toContain(
+      'unknown field: simluateHint',
+    )
+  })
+
+  it('rejects a miss policy nobody defined', () => {
+    expect(specIssuesOf(spec({ defaultMissPolicy: 'vibes' }), false)).toContain(
+      'defaultMissPolicy must be one of: fail, stub, simulate, live',
+    )
+  })
+
+  it('rejects a declaration field, which stays on the declaration', () => {
+    expect(specIssuesOf(spec({ schemaVersion: '1' }), false)).toContain(
+      'unknown field: schemaVersion',
+    )
+  })
+})
+
+describe('the effectful coupling', () => {
+  const forEffectful = (overrides: Record<string, unknown> = {}): Record<string, unknown> => {
+    const { safeToReplayLive: _dropped, ...rest } = spec(overrides)
+    return rest
+  }
+
+  it('refuses a live miss policy', () => {
+    expect(specIssuesOf(forEffectful({ defaultMissPolicy: 'live' }), true)).toContain(
+      'defaultMissPolicy on an effectful tool must be one of: fail, simulate',
+    )
+  })
+
+  it('refuses a stub miss policy, because a faked effect is worse than a failure', () => {
+    expect(specIssuesOf(forEffectful({ defaultMissPolicy: 'stub' }), true)).toContain(
+      'defaultMissPolicy on an effectful tool must be one of: fail, simulate',
+    )
+  })
+
+  it('allows simulate', () => {
+    const parsed = parseToolEvalSpec(forEffectful({ defaultMissPolicy: 'simulate' }), {
+      effectful: true,
+    })
+    expect(parsed.ok).toBe(true)
+  })
+
   it('refuses safeToReplayLive', () => {
-    expect(issuesOf(effectful({ safeToReplayLive: true }))).toContain(
+    expect(specIssuesOf(spec({ safeToReplayLive: true }), true)).toContain(
       'safeToReplayLive must be absent on an effectful tool',
     )
   })
@@ -131,103 +208,112 @@ describe('the effectful coupling', () => {
 
 describe('the live coupling', () => {
   it('refuses live without safeToReplayLive', () => {
-    expect(issuesOf(offline({ defaultMissPolicy: 'live' }))).toContain(
+    expect(specIssuesOf(spec({ defaultMissPolicy: 'live' }), false)).toContain(
       'defaultMissPolicy may only be live on a tool declaring safeToReplayLive',
     )
   })
 
   it('allows live when the tool claims safeToReplayLive', () => {
-    expect(
-      parseToolDeclaration(offline({ safeToReplayLive: true, defaultMissPolicy: 'live' })).ok,
-    ).toBe(true)
+    const parsed = parseToolEvalSpec(spec({ safeToReplayLive: true, defaultMissPolicy: 'live' }), {
+      effectful: false,
+    })
+    expect(parsed.ok).toBe(true)
   })
 })
 
-describe('allowsTier', () => {
-  const declaration = parseToolDeclaration(offline())
-  const value = declaration.ok ? declaration.value : undefined
-
-  it('refuses positional unless the tool opted in', () => {
-    expect(value && allowsTier(value, 'positional')).toBe(false)
-  })
-
-  it('allows positional once the tool opts in', () => {
-    const opted = parseToolDeclaration(offline({ allowPositionalMatch: true }))
-    expect(opted.ok && allowsTier(opted.value, 'positional')).toBe(true)
-  })
-
-  it('allows the stronger tiers regardless', () => {
-    expect(value && allowsTier(value, 'exact')).toBe(true)
-    expect(value && allowsTier(value, 'identity')).toBe(true)
-  })
-
-  it('refuses a tier it has never heard of', () => {
-    expect(value && allowsTier(value, 'vibes')).toBe(false)
-  })
-})
-
-describe('declaration types', () => {
-  it('makes the couplings compile errors, not review comments', () => {
-    const send: EffectfulTool = {
-      name: 'send_email',
-      description: 'Send an email',
-      inputSchema: { type: 'object' },
-      schemaVersion: '1',
+describe('declaration and spec types', () => {
+  it('keeps the couplings compile errors, not review comments', () => {
+    const send: EffectfulEvalSpec = {
       identityFields: ['to'],
       incidentalFields: [],
       allowPositionalMatch: false,
-      effectful: true,
-      honorsIdempotencyKey: true,
       // @ts-expect-error an effectful tool may only fail or simulate
       defaultMissPolicy: 'live',
     }
 
-    const index: ReplayableTool = {
-      name: 'search',
-      description: 'Search the index',
-      inputSchema: { type: 'object' },
-      schemaVersion: '1',
+    const index: ReplayableEvalSpec = {
       identityFields: ['query'],
       incidentalFields: [],
       allowPositionalMatch: false,
-      effectful: false,
       safeToReplayLive: true,
       defaultMissPolicy: 'live',
     }
 
-    const read: OfflineTool = {
-      name: 'read_file',
-      description: 'Read a file from disk',
-      inputSchema: { type: 'object' },
-      schemaVersion: '1',
+    const read: OfflineEvalSpec = {
       identityFields: ['path'],
       incidentalFields: [],
       allowPositionalMatch: false,
-      effectful: false,
       safeToReplayLive: false,
       // @ts-expect-error live needs safeToReplayLive
       defaultMissPolicy: 'live',
     }
 
-    const all: ToolDeclaration[] = [send, index, read]
+    const all: ToolEvalSpec[] = [send, index, read]
     expect(all).toHaveLength(3)
   })
 
-  it('refuses safeToReplayLive on an effectful tool at compile time', () => {
-    const send: EffectfulTool = {
-      name: 'send_email',
-      description: 'Send an email',
-      inputSchema: { type: 'object' },
-      schemaVersion: '1',
+  it('refuses safeToReplayLive on an effectful spec at compile time', () => {
+    const send: EffectfulEvalSpec = {
       identityFields: ['to'],
       incidentalFields: [],
       allowPositionalMatch: false,
-      effectful: true,
-      honorsIdempotencyKey: false,
       // @ts-expect-error meaningless on a tool that changes the world
       safeToReplayLive: true,
       defaultMissPolicy: 'fail',
     }
-    expect(send.name).toBe('send_email')
+    expect(send.defaultMissPolicy).toBe('fail')
+  })
+
+  it('refuses honorsIdempotencyKey on a read-only declaration at compile time', () => {
+    const read: ReadOnlyTool = {
+      name: 'read_file',
+      description: 'Read a file from disk',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: false,
+      // @ts-expect-error nothing for resume to reconcile, so there is no answer to give
+      honorsIdempotencyKey: true,
+    }
+    const all: ToolDeclaration[] = [read]
+    expect(all).toHaveLength(1)
+  })
+
+  it('refuses a read-only spec on an effectful handler at compile time', () => {
+    const declaration: EffectfulTool = {
+      name: 'send_email',
+      description: 'Send an email',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: true,
+      honorsIdempotencyKey: true,
+    }
+
+    const mail: EffectfulToolHandler = {
+      declaration,
+      evalSpec: {
+        identityFields: ['to'],
+        incidentalFields: [],
+        allowPositionalMatch: false,
+        // @ts-expect-error an effectful tool may only carry an effectful spec
+        safeToReplayLive: false,
+        defaultMissPolicy: 'fail',
+      },
+      run: () => ({ content: 'sent' }),
+    }
+
+    // Opting out is the ordinary case, and it needs no spec at all.
+    const read: ReadOnlyToolHandler = {
+      declaration: {
+        name: 'read_file',
+        description: 'Read a file from disk',
+        inputSchema: { type: 'object' },
+        schemaVersion: '1',
+        effectful: false,
+      },
+      run: () => ({ content: 'ok' }),
+    }
+
+    const handlers: ToolHandler[] = [mail, read]
+    expect(handlers).toHaveLength(2)
   })
 })

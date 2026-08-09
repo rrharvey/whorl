@@ -2,17 +2,15 @@
  * The tool declaration — host-authored, and the thing that has to exist before
  * the first tool does.
  *
- * The framework can match, report, and diff tools it has never heard of, but
- * only because the tool says how. That is why these fields are declared rather
- * than coded per host.
+ * Everything here is read at run time. `name`, `description`, and `inputSchema`
+ * go out in every request; `effectful` and `honorsIdempotencyKey` decide where
+ * the intent barrier goes and what resume does with a dangling record.
  *
- * The matching fields are what the eval design ranks hardest to retrofit. Every
- * tool written before they exist matches at `positional`-or-worse forever,
- * until a person edits it. Nothing reads them yet — replay arrives in stage 7.
- * `name`, `description`, and `inputSchema` are read now, on every request.
+ * What is deliberately *not* here: how a replay matches calls to this tool.
+ * Those fields live in `eval.ts`, in a spec a host passes next to the
+ * declaration at registration. Writing a tool should not require knowing how
+ * replay works.
  */
-
-import type { EffectfulMissPolicy, MissPolicy, OfflineMissPolicy } from './matching.js'
 
 interface ToolDeclarationBase {
   /** Stable across versions. Renaming a tool orphans every fixture naming it. */
@@ -40,33 +38,6 @@ interface ToolDeclarationBase {
   readonly schemaVersion: string
 
   /**
-   * The arguments that *are* the call: `path` for a file read, `query` for a
-   * search.
-   *
-   * Two calls agreeing on these are the same call, whatever else differs. Empty
-   * means the tool declines identity matching and falls back a tier.
-   */
-  readonly identityFields: readonly string[]
-
-  /**
-   * Arguments stripped before the exact-tier hash: `pageSize`, `requestId`, a
-   * caller-supplied timestamp.
-   *
-   * Without this, one incidental difference drops a call to a weaker tier for
-   * no reason a person would recognize.
-   */
-  readonly incidentalFields: readonly string[]
-
-  /**
-   * Whether "the next unconsumed call to this tool" may answer.
-   *
-   * Opt-in, never a silent default. It is right for idempotent reads in a loop
-   * and wrong nearly everywhere else, and the failure is quiet: the wrong
-   * fixture answers and the run continues.
-   */
-  readonly allowPositionalMatch: boolean
-
-  /**
    * How long a suspended call may wait before it expires.
    *
    * The most specific of three layers, resolved by `suspensionTimeoutMs` in
@@ -78,16 +49,13 @@ interface ToolDeclarationBase {
    * the pass-2 half of stage 4.
    */
   readonly suspensionTimeoutMs?: number
-
-  /** What a simulating sub-run should know about this tool. Ignored otherwise. */
-  readonly simulateHint?: string
 }
 
 /**
  * A tool that changes the world: sends mail, moves money, writes a file.
  *
- * Two consequences, both enforced below. It never executes live under the
- * replay shim, and its intent is written durably before it runs.
+ * Two consequences. It never executes live under the replay shim, and its
+ * intent is written durably before it runs.
  */
 export interface EffectfulTool extends ToolDeclarationBase {
   readonly effectful: true
@@ -100,38 +68,23 @@ export interface EffectfulTool extends ToolDeclarationBase {
    * unknown outcome and stops guessing.
    */
   readonly honorsIdempotencyKey: boolean
-
-  /** Meaningless on an effectful tool, so the type refuses it. */
-  readonly safeToReplayLive?: never
-
-  readonly defaultMissPolicy: EffectfulMissPolicy
 }
 
 /**
- * A read-only tool whose source may drift between recording and replay: a
- * search index, a document store.
+ * A tool that only reads: a clock, a search, a file read.
  *
- * The drift is the point. Holding the input constant is impossible here, so an
- * experiment may opt into running it live and accept that comparisons are no
- * longer apples to apples.
+ * No intent barrier and nothing for resume to reconcile, so the key question an
+ * effectful tool has to answer does not apply — and the type refuses it rather
+ * than letting a host answer it pointlessly.
  */
-export interface ReplayableTool extends ToolDeclarationBase {
+export interface ReadOnlyTool extends ToolDeclarationBase {
   readonly effectful: false
-  readonly safeToReplayLive: true
-  readonly defaultMissPolicy: MissPolicy
-}
-
-/** A read-only tool that may not run during replay. The common case. */
-export interface OfflineTool extends ToolDeclarationBase {
-  readonly effectful: false
-  readonly safeToReplayLive: false
-  readonly defaultMissPolicy: OfflineMissPolicy
+  readonly honorsIdempotencyKey?: never
 }
 
 /**
- * Three variants rather than one interface with optional fields, so two rules
- * from the eval design are compile errors instead of review comments:
- * an effectful tool may only `fail` or `simulate`, and only a tool claiming
- * `safeToReplayLive` may go `live`.
+ * Two variants rather than one interface with optional fields, so `effectful`
+ * narrows: a tool that changes the world must say whether the key is safe to
+ * retry, and a tool that does not may not pretend to answer.
  */
-export type ToolDeclaration = EffectfulTool | ReplayableTool | OfflineTool
+export type ToolDeclaration = EffectfulTool | ReadOnlyTool

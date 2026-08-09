@@ -2,7 +2,7 @@ import type { MessageNode, MessageRole, ToolCall } from '@rharvey/whorl-conversa
 import { nodeId, toolCallId, type ContentHash, type ContentPart } from '@rharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
-import type { OfflineTool } from '@rharvey/whorl-tools'
+import type { ReadOnlyTool } from '@rharvey/whorl-tools'
 import {
   DEFAULT_POLICY,
   secretTombstone,
@@ -328,23 +328,18 @@ describe('restating the system prompt', () => {
 })
 
 describe('restating the tools', () => {
-  const TOOL: OfflineTool = {
+  const TOOL: ReadOnlyTool = {
     name: 'read_file',
     description: 'Read a file from disk',
     inputSchema: { type: 'object' },
     schemaVersion: '1',
-    identityFields: ['path'],
-    incidentalFields: [],
-    allowPositionalMatch: false,
     effectful: false,
-    safeToReplayLive: false,
-    defaultMissPolicy: 'fail',
   }
   const OFFERED: readonly OfferedTool[] = [
     { name: 'read_file', description: 'Read a file from disk', inputSchema: { type: 'object' } },
   ]
   const HASH = toolsHash(OFFERED)
-  const recipeAt = (stepIndex: number, statement?: PriorStatement, tool: OfflineTool = TOOL) =>
+  const recipeAt = (stepIndex: number, statement?: PriorStatement, tool: ReadOnlyTool = TOOL) =>
     DEFAULT_POLICY.decide(
       input([node('n1', 'user', 'hello')], {
         stepIndex,

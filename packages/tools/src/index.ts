@@ -1,10 +1,11 @@
 /**
- * The tool declaration: what a tool is, and how a replay matches its calls.
+ * The tool declaration: what a tool is, and — separately, and only if a host
+ * asks for it — how a replay matches its calls.
  *
  * Nothing here calls a tool. Tools execute in stage 4 and replay arrives in
  * stage 7. This package exists ahead of both because the declaration is
- * host-authored surface, and a tool written before these fields exist matches
- * at `positional`-or-worse until someone edits it.
+ * host-authored surface. The eval spec is the opt-in half: a tool that never
+ * registers one still replays, just at the strictest settings.
  */
 
 export {
@@ -18,7 +19,17 @@ export {
   type OfflineMissPolicy,
 } from './matching.js'
 
-export type { EffectfulTool, OfflineTool, ReplayableTool, ToolDeclaration } from './declaration.js'
+export type { EffectfulTool, ReadOnlyTool, ToolDeclaration } from './declaration.js'
+
+export {
+  allowsTier,
+  defaultEvalSpec,
+  type EffectfulEvalSpec,
+  type OfflineEvalSpec,
+  type ReadOnlyEvalSpec,
+  type ReplayableEvalSpec,
+  type ToolEvalSpec,
+} from './eval.js'
 
 export {
   NO_TOOLS,
@@ -26,6 +37,8 @@ export {
   ToolError,
   toolRegistry,
   type ArgumentsResult,
+  type EffectfulToolHandler,
+  type ReadOnlyToolHandler,
   type ToolArguments,
   type ToolContext,
   type ToolHandler,
@@ -48,8 +61,8 @@ export {
 } from './canonicalize.js'
 
 export {
-  allowsTier,
   parseToolDeclaration,
+  parseToolEvalSpec,
   type ParseFailure,
   type ParseResult,
   type ParseSuccess,
