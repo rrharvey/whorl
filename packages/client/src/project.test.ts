@@ -1,0 +1,305 @@
+import {
+  BRANCH_CREATED,
+  MESSAGE_APPENDED,
+  type BranchCreatedPayload,
+  type MessageNode,
+} from '@rharvey/whorl-conversation'
+import {
+  conversationId,
+  eventId,
+  nodeId,
+  principalId,
+  runId,
+  tenantId,
+  toolCallId,
+  traceId,
+  type ContentTag,
+  type ConversationScopedEvent,
+  type RunScopedEvent,
+  type TransientEvent,
+} from '@rharvey/whorl-events'
+import {
+  CONTEXT_ASSEMBLED,
+  inlineText,
+  MODEL_REASONING_DELTA,
+  MODEL_RESPONSE_COMPLETED,
+  MODEL_REQUEST_STARTED,
+  MODEL_OUTPUT_DELTA,
+  RUN_STARTED,
+  TOOL_ARGUMENTS_DELTA,
+  TOOL_CALL_COMPLETED,
+  type ModelDeltaPayload,
+  type ModelResponseCompletedPayload,
+  type RunStartedPayload,
+  type ToolCallCompletedPayload,
+} from '@rharvey/whorl-run'
+import { describe, expect, it } from 'vitest'
+import { toClientEvent } from './project.js'
+
+const CONVERSATION_ID = conversationId('conv_1')
+const TENANT_ID = tenantId('tenant_1')
+const TRACE_ID = traceId('trace_1')
+const PRINCIPAL = principalId('usr_1')
+const RUN_ID = runId('run_1')
+
+function runEvent<TType extends string, TPayload>(
+  type: TType,
+  payload: TPayload,
+): RunScopedEvent<TType, TPayload> {
+  return {
+    id: eventId('evt_run'),
+    type,
+    ev: 1,
+    v: 1,
+    conversationId: CONVERSATION_ID,
+    seq: 3,
+    ts: 1000,
+    traceId: TRACE_ID,
+    tenantId: TENANT_ID,
+    initiator: 'system',
+    principal: PRINCIPAL,
+    runId: RUN_ID,
+    durability: 'durable',
+    payload,
+  }
+}
+
+function transientEvent<TType extends string, TPayload>(
+  type: TType,
+  payload: TPayload,
+): TransientEvent<TType, TPayload> {
+  return {
+    id: eventId('evt_transient'),
+    type,
+    ev: 1,
+    v: 1,
+    conversationId: CONVERSATION_ID,
+    ts: 1000,
+    traceId: TRACE_ID,
+    tenantId: TENANT_ID,
+    initiator: 'model',
+    principal: PRINCIPAL,
+    runId: RUN_ID,
+    durability: 'transient',
+    payload,
+  }
+}
+
+function conversationEvent<TType extends string, TPayload>(
+  type: TType,
+  payload: TPayload,
+): ConversationScopedEvent<TType, TPayload> {
+  return {
+    id: eventId('evt_conv'),
+    type,
+    ev: 1,
+    v: 1,
+    conversationId: CONVERSATION_ID,
+    seq: 5,
+    ts: 1000,
+    traceId: TRACE_ID,
+    tenantId: TENANT_ID,
+    initiator: 'user',
+    principal: PRINCIPAL,
+    durability: 'durable',
+    payload,
+  }
+}
+
+describe('toClientEvent — the type allowlist', () => {
+  it('drops context.assembled — the internal assembly recipe, never client surface', () => {
+    expect(toClientEvent(runEvent(CONTEXT_ASSEMBLED, {}))).toBeUndefined()
+  })
+
+  it('drops model.request.started', () => {
+    expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, {}))).toBeUndefined()
+  })
+
+  it('drops an event type this build has never heard of', () => {
+    // Simulates a newer producer's type. The safe default at a redaction
+    // boundary is to exclude what's unrecognized, not forward it.
+    expect(toClientEvent(runEvent('future.thing', { anything: 'at all' }))).toBeUndefined()
+  })
+
+  it('carries the envelope fields a client needs, and only those', () => {
+    const event = runEvent(RUN_STARTED, { runKind: 'conversation' } satisfies RunStartedPayload)
+    const client = toClientEvent(event)
+    expect(client).toStrictEqual({
+      id: event.id,
+      type: RUN_STARTED,
+      durability: 'durable',
+      ts: 1000,
+      conversationId: CONVERSATION_ID,
+      runId: RUN_ID,
+      seq: 3,
+      payload: { runKind: 'conversation' },
+    })
+  })
+})
+
+describe('toClientEvent — deltas', () => {
+  it('passes model.output.delta straight through — the one delta always visible', () => {
+    const payload: ModelDeltaPayload = {
+      anchorId: eventId('evt_anchor'),
+      deltaIndex: 0,
+      text: 'hi',
+    }
+    const client = toClientEvent(transientEvent(MODEL_OUTPUT_DELTA, payload))
+    expect(client?.payload).toStrictEqual(payload)
+    expect(client?.durability).toBe('transient')
+    expect(client?.seq).toBeUndefined()
+  })
+
+  it('drops model.reasoning.delta by default — reasoning is internal-tagged', () => {
+    const payload: ModelDeltaPayload = {
+      anchorId: eventId('evt_anchor'),
+      deltaIndex: 0,
+      text: 'thinking...',
+    }
+    expect(toClientEvent(transientEvent(MODEL_REASONING_DELTA, payload))).toBeUndefined()
+  })
+
+  it('drops tool.arguments.delta by default — same tool-io redaction as the durable events', () => {
+    const payload: ModelDeltaPayload = {
+      anchorId: eventId('evt_anchor'),
+      deltaIndex: 0,
+      text: '{"query":',
+    }
+    expect(toClientEvent(transientEvent(TOOL_ARGUMENTS_DELTA, payload))).toBeUndefined()
+  })
+})
+
+describe('toClientEvent — run.started', () => {
+  it('drops the eval provenance block', () => {
+    const payload: RunStartedPayload = {
+      runKind: 'eval',
+      eval: { sourceCaseRef: 'case_1', experimentRef: 'exp_1', variantId: 'v1', trialIndex: 2 },
+    }
+    const client = toClientEvent(runEvent(RUN_STARTED, payload))
+    expect(client?.payload).toStrictEqual({ runKind: 'eval' })
+  })
+})
+
+describe('toClientEvent — model.response.completed', () => {
+  it('carries normalized usage and drops the raw provider object', () => {
+    const payload: ModelResponseCompletedPayload = {
+      stopReason: 'end',
+      usage: {
+        normalized: { inputTokens: 100, outputTokens: 20 },
+        provider: { some_internal_field: 'raw-provider-shape', account_id: 'acct_secret' },
+      },
+      firstTokenAt: 1001,
+      lastTokenAt: 1050,
+      deltaCount: 12,
+    }
+    const client = toClientEvent(runEvent(MODEL_RESPONSE_COMPLETED, payload))
+    expect(client?.payload).toStrictEqual({
+      stopReason: 'end',
+      usage: { inputTokens: 100, outputTokens: 20 },
+      firstTokenAt: 1001,
+      lastTokenAt: 1050,
+      deltaCount: 12,
+    })
+  })
+})
+
+function toolCallCompletedPayload(): ToolCallCompletedPayload {
+  return {
+    name: 'search',
+    result: inlineText('{"results":["a","b"]}', ['tool-io']),
+    isError: false,
+    durationMs: 42,
+    fulfilledBy: {
+      kind: 'tool',
+      fixture: {
+        sourceRunId: runId('run_source'),
+        sourceToolCallId: toolCallId('call_source'),
+        matchTier: 'exact',
+      },
+    },
+  }
+}
+
+describe('toClientEvent — tool.call.completed', () => {
+  it('hides the result by default and drops the eval fixture block', () => {
+    const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, toolCallCompletedPayload()))
+    expect(client?.payload).toStrictEqual({
+      name: 'search',
+      result: {
+        kind: 'redacted',
+        mediaType: 'text/plain',
+        bytes: toolCallCompletedPayload().result.bytes,
+        hash: toolCallCompletedPayload().result.hash,
+        tags: ['tool-io'],
+      },
+      isError: false,
+      durationMs: 42,
+      fulfilledBy: { kind: 'tool' },
+    })
+  })
+
+  it('reveals the result when revealTags includes tool-io', () => {
+    const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, toolCallCompletedPayload()), {
+      revealTags: new Set<ContentTag>(['tool-io']),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const resultPayload = client?.payload as { result: { kind: string; data?: string } }
+    expect(resultPayload.result.kind).toBe('inline')
+    expect(resultPayload.result.data).toBe('{"results":["a","b"]}')
+  })
+})
+
+describe('toClientEvent — message.appended', () => {
+  it('redacts parts, a tool call’s arguments, and a reasoning block, and leaves the rest of the node alone', () => {
+    const node: MessageNode = {
+      nodeId: nodeId('node_1'),
+      parentNodeId: nodeId('node_0'),
+      role: 'assistant',
+      parts: [inlineText('here is my answer', ['model-output'])],
+      interrupted: false,
+      reasoning: {
+        provider: 'anthropic',
+        block: inlineText('internal chain of thought', ['internal']),
+      },
+      toolCalls: [
+        {
+          toolCallId: toolCallId('call_1'),
+          name: 'search',
+          arguments: inlineText('{"query":"weather"}', ['tool-io']),
+        },
+      ],
+      isError: false,
+    }
+    const client = toClientEvent(conversationEvent(MESSAGE_APPENDED, node))
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const projected = client?.payload as {
+      nodeId: string
+      parentNodeId?: string
+      role: string
+      parts: readonly { kind: string }[]
+      interrupted?: boolean
+      isError?: boolean
+      reasoning?: { provider: string; block: { kind: string } }
+      toolCalls?: readonly { name: string; arguments: { kind: string } }[]
+    }
+
+    expect(projected.nodeId).toBe(node.nodeId)
+    expect(projected.parentNodeId).toBe(node.parentNodeId)
+    expect(projected.role).toBe('assistant')
+    expect(projected.interrupted).toBe(false)
+    expect(projected.isError).toBe(false)
+    expect(projected.parts[0]?.kind).toBe('inline')
+    expect(projected.reasoning?.provider).toBe('anthropic')
+    expect(projected.reasoning?.block.kind).toBe('redacted')
+    expect(projected.toolCalls?.[0]?.name).toBe('search')
+    expect(projected.toolCalls?.[0]?.arguments.kind).toBe('redacted')
+  })
+})
+
+describe('toClientEvent — branch.created (reused unchanged)', () => {
+  it('passes the payload straight through — no content, nothing internal', () => {
+    const payload: BranchCreatedPayload = { fromNodeId: nodeId('node_1'), reason: 'edit' }
+    const client = toClientEvent(conversationEvent(BRANCH_CREATED, payload))
+    expect(client?.payload).toStrictEqual(payload)
+  })
+})

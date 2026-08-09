@@ -1,0 +1,77 @@
+/**
+ * `MessageNode`, redacted for the client.
+ *
+ * `message.appended` carries the whole node (`packages/conversation/src/node.ts`),
+ * and `ContentPart` shows up on it in three places: the message's own `parts`,
+ * each tool call's `arguments`, and a provider-bound `reasoning.block`. All
+ * three go through the same `projectContent`, so there is exactly one place
+ * that decides what content a client may see.
+ */
+
+import type { ContentTag, NodeId, ToolCallId } from '@rharvey/whorl-events'
+import type {
+  MessageNode,
+  MessageRole,
+  ProviderReasoning,
+  ToolCall,
+} from '@rharvey/whorl-conversation'
+import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
+
+export interface ClientToolCall {
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  readonly arguments: ClientContent
+}
+
+export interface ClientProviderReasoning {
+  readonly provider: string
+  readonly block: ClientContent
+}
+
+export interface ClientMessageNode {
+  readonly nodeId: NodeId
+  readonly parentNodeId?: NodeId
+  readonly role: MessageRole
+  readonly parts: readonly ClientContent[]
+  readonly interrupted?: boolean
+  readonly reasoning?: ClientProviderReasoning
+  readonly toolCalls?: readonly ClientToolCall[]
+  readonly toolCallId?: ToolCallId
+  readonly isError?: boolean
+}
+
+function projectToolCall(call: ToolCall, revealTags: ReadonlySet<ContentTag>): ClientToolCall {
+  return {
+    toolCallId: call.toolCallId,
+    name: call.name,
+    arguments: projectContent(call.arguments, revealTags),
+  }
+}
+
+function projectReasoning(
+  reasoning: ProviderReasoning,
+  revealTags: ReadonlySet<ContentTag>,
+): ClientProviderReasoning {
+  return { provider: reasoning.provider, block: projectContent(reasoning.block, revealTags) }
+}
+
+export function projectMessageNode(
+  node: MessageNode,
+  revealTags: ReadonlySet<ContentTag> = DEFAULT_REVEAL_TAGS,
+): ClientMessageNode {
+  return {
+    nodeId: node.nodeId,
+    ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
+    role: node.role,
+    parts: node.parts.map((part) => projectContent(part, revealTags)),
+    ...(node.interrupted === undefined ? {} : { interrupted: node.interrupted }),
+    ...(node.reasoning === undefined
+      ? {}
+      : { reasoning: projectReasoning(node.reasoning, revealTags) }),
+    ...(node.toolCalls === undefined
+      ? {}
+      : { toolCalls: node.toolCalls.map((call) => projectToolCall(call, revealTags)) }),
+    ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
+    ...(node.isError === undefined ? {} : { isError: node.isError }),
+  }
+}

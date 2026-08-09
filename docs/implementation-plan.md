@@ -783,11 +783,49 @@ original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 
-**State: not started.**
+**State: started.** `packages/client`, the client-stream projection, is the first piece: a
+pure function that redacts one raw event down to what the client — the least trusted consumer
+— may see, or drops it. Nothing else in this stage is built yet.
 
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
 window.
+
+#### What `packages/client` settled
+
+**Redaction is content-tag-driven, not a second vocabulary.** A `revealTags` allow-set,
+default `{user-content, model-output}`, decides whether a `ContentPart`'s bytes reach the
+client or come back as metadata only. This reuses the five tags `docs/event-taxonomy.md`
+already settled for storage, so "untagged or unrecognized means restricted" holds at the
+client boundary for free — an allow-set a caller didn't widen was never going to contain a tag
+this build has never heard of.
+
+**The type allowlist is fixed, not host-configurable, for this pass.** `run.*`, `step.*`,
+`message.appended`, `branch.created`, `path.moved`, `tool.call.*`, `context.compacted`, and
+`model.response.completed`/`failed` reach the client, redacted per the content rule above.
+`context.assembled` and `model.request.started` never do — they are the internal assembly
+recipe. `context.state.*`, `guardrail.evaluated`, `approval.*`, and `config.changed` are left
+out because nothing in the codebase emits them yet, the same "don't guess a shape before a
+real emitter exists" reasoning stage 5 already used for slot tombstones and `SlotOrder`.
+
+**Only `model.output.delta` passes through the transient channel by default.**
+`model.reasoning.delta` is dropped — reasoning is `internal`-tagged — and `tool.arguments.delta`
+is dropped too, under the same tool-io redaction the durable tool-call events get. Neither even
+becomes a content-free presence signal in this pass.
+
+**This is the one place in the codebase where "ignore what you don't recognize" reads
+backwards.** Every reader elsewhere treats an unknown type or field as safe to keep, per the
+must-ignore contract in `packages/events/README.md` — that's what lets the framework grow
+without breaking consumers. A redaction boundary is the opposite: a type or tag this build has
+never heard of has to be _excluded_, not forwarded, because passing it through unredacted is
+exactly how something sensitive would leak the moment the vocabulary grows. `toClientEvent`'s
+default case documents this explicitly, since it's the one spot the codebase's normal rule
+would give the wrong answer if applied unthinkingly.
+
+**No transport, no checkpoint, no resumability yet.** `packages/client` produces one redacted
+event at a time and has no notion of a subscriber — it doesn't need to answer the fan-out or
+resumability questions `docs/event-log.md`'s "Still to decide" section leaves open. Those, plus
+wiring this into an actual HTTP host, are next.
 
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,

@@ -1,0 +1,38 @@
+/**
+ * The client-stream projection.
+ *
+ * Turns a raw durable or transient event into what the least trusted
+ * consumer — a client the framework did not author — may see, or drops it
+ * entirely. No transport, no persistence, no checkpoint: this package decides
+ * what a client may see, not how an event reaches one. See `project.ts` for
+ * the reasoning.
+ */
+
+export {
+  DEFAULT_REVEAL_TAGS,
+  projectContent,
+  type ClientContent,
+  type RedactedContent,
+  type VisibleInlineContent,
+  type VisibleRefContent,
+} from './content.js'
+
+export {
+  projectMessageNode,
+  type ClientMessageNode,
+  type ClientProviderReasoning,
+  type ClientToolCall,
+} from './message.js'
+
+export {
+  toClientEvent,
+  type ClientEvent,
+  type ClientModelResponseCompletedPayload,
+  type ClientModelResponseFailedPayload,
+  type ClientProjectionOptions,
+  type ClientRunCancelledPayload,
+  type ClientRunStartedPayload,
+  type ClientToolCallCompletedPayload,
+  type ClientToolCallRequestedPayload,
+  type ClientToolCallStartedPayload,
+} from './project.js'

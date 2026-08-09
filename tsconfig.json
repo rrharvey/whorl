@@ -23,6 +23,7 @@
     { "path": "./packages/conformance" },
     { "path": "./packages/conversation" },
     { "path": "./packages/run" },
+    { "path": "./packages/client" },
     { "path": "./packages/anthropic" },
     { "path": "./examples/chat" }
   ]

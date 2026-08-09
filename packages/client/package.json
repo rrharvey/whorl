@@ -1,0 +1,30 @@
+{
+  "name": "@rharvey/whorl-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The client-stream projection: redacts a raw event down to what the least trusted consumer may see",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
