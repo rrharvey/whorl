@@ -60,11 +60,16 @@ describe('RUN_EVENT_VERSIONS', () => {
     // The `Record<RunEventType, number>` type already forces this at build
     // time. The test is here for the transient half, which is easy to forget
     // because it never reaches the log — but still carries `v`.
-    expect(Object.keys(RUN_EVENT_VERSIONS)).toHaveLength(13)
+    expect(Object.keys(RUN_EVENT_VERSIONS)).toHaveLength(20)
     expect(RUN_EVENT_VERSIONS[MODEL_OUTPUT_DELTA]).toBe(1)
   })
 
-  it('starts every payload schema at 1', () => {
-    expect(Object.values(RUN_EVENT_VERSIONS).every((version) => version === 1)).toBe(true)
+  it('holds a positive integer for every type', () => {
+    // Not "every version is 1" any more. `context.assembled` is at 3: v2 added
+    // the system prompt text, v3 made restated fields one shape and recorded
+    // the offered tools.
+    const versions = Object.values(RUN_EVENT_VERSIONS)
+    expect(versions.every((version) => Number.isInteger(version) && version >= 1)).toBe(true)
+    expect(RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]).toBe(3)
   })
 })

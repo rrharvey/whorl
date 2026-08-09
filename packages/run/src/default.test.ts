@@ -1,11 +1,30 @@
-import type { MessageNode, MessageRole } from '@rharvey/whorl-conversation'
-import { nodeId, type ContentHash, type ContentPart } from '@rharvey/whorl-events'
+import type { MessageNode, MessageRole, ToolCall } from '@rharvey/whorl-conversation'
+import { nodeId, toolCallId, type ContentHash, type ContentPart } from '@rharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
-import { DEFAULT_POLICY, secretTombstone } from './default.js'
-import type { Deviation } from './events.js'
-import { AssemblyError, resolveConfig, type AssemblyInput, type ResolvedConfig } from './policy.js'
-import type { Block, SamplingParams } from './render.js'
+import type { OfflineTool } from '@rharvey/whorl-tools'
+import {
+  DEFAULT_POLICY,
+  secretTombstone,
+  systemPromptHash,
+  toolsHash,
+  UNANSWERED_TOOL_RESULT,
+} from './default.js'
+import { isStated, type Deviation, type Restated } from './events.js'
+import {
+  AssemblyError,
+  resolveConfig,
+  type AssemblyInput,
+  type PriorStatement,
+  type ResolvedConfig,
+} from './policy.js'
+import {
+  unknownPart,
+  type Block,
+  type OfferedTool,
+  type RenderedPart,
+  type SamplingParams,
+} from './render.js'
 
 const SAMPLING: SamplingParams = { maxOutputTokens: 1024 }
 
@@ -21,14 +40,29 @@ const input = (
   providerId: 'anthropic',
   sampling: SAMPLING,
   assembledAt: 1_770_000_000_000,
+  stepIndex: 0,
   ...extra,
 })
 
 const config = (over: Partial<Parameters<typeof resolveConfig>[0]> = {}): ResolvedConfig =>
   resolveConfig({ budgetLimit: 1_000_000, ...over })
 
+/** A part as one comparable string, whichever of the three kinds it is. */
+const shown = (part: RenderedPart): string => {
+  switch (part.kind) {
+    case 'text':
+      return part.text
+    case 'tool-call':
+      return `call ${part.name}(${part.arguments})`
+    case 'tool-result':
+      return `${part.isError ? 'error' : 'result'} ${part.toolCallId}: ${part.content}`
+    default:
+      return unknownPart(part)
+  }
+}
+
 const said = (blocks: readonly Block[]): string[] =>
-  blocks.map((block) => `${block.role}:${block.parts.map((part) => part.text).join('|')}`)
+  blocks.map((block) => `${block.role}:${block.parts.map(shown).join('|')}`)
 
 describe('the three regions', () => {
   it('puts the system prompt first, then the transcript', () => {
@@ -186,11 +220,12 @@ describe('the recipe', () => {
       input([node('n1', 'user', 'hello')]),
       config({ systemPrompt: { text: 'be brief', version: 'sp@3' } }),
     )
+    // Strict equality is half the point: a run with no tools and no slots has
+    // no `tools` and no `slots` key, rather than an empty something.
     expect(decision.recipe).toStrictEqual({
       headNodeId: nodeId('n1'),
       substitutions: [],
       deviations: [],
-      slots: [],
       model: 'claude-opus-5',
       providerId: 'anthropic',
       sampling: SAMPLING,
@@ -201,10 +236,14 @@ describe('the recipe', () => {
       budgetEstimatorVersion: 'whorl/chars-4@1',
       placementPolicy: 'substitute',
       slotOrderingVersions: [],
-      slotRestatementSteps: 20,
+      restatementSteps: { systemPrompt: 20, tools: 20, slots: 20 },
+      includeDate: false,
+      includeInterrupted: false,
       assembledAt: 1_770_000_000_000,
       contextIntegrity: 'reconstructible',
+      systemPrompt: { value: 'be brief', hash: systemPromptHash('be brief') },
       systemPromptVersion: 'sp@3',
+      toolSchemaVersions: [],
     })
   })
 
@@ -213,6 +252,141 @@ describe('the recipe', () => {
     expect(DEFAULT_POLICY.decide(input(path), config())).toStrictEqual(
       DEFAULT_POLICY.decide(input(path), config()),
     )
+  })
+})
+
+/** Whether a restated field arrived in full, tolerating its absence. */
+const inFull = (field: Restated<unknown> | undefined): boolean =>
+  field !== undefined && isStated(field)
+
+describe('restating the system prompt', () => {
+  const PROMPT = { text: 'be brief', version: 'sp@3' }
+  const HASH = systemPromptHash(PROMPT.text)
+  const prior = (extra: Partial<PriorStatement> = {}): PriorStatement => ({
+    hash: HASH,
+    seq: 4,
+    stepIndex: 0,
+    ...extra,
+  })
+  const recipeAt = (stepIndex: number, statement?: PriorStatement, steps?: number) =>
+    DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        stepIndex,
+        ...(statement === undefined ? {} : { prior: { systemPrompt: statement } }),
+      }),
+      config({
+        systemPrompt: PROMPT,
+        ...(steps === undefined ? {} : { restatementSteps: { systemPrompt: steps } }),
+      }),
+    ).recipe
+
+  it('states the text in full on the first step of a run', () => {
+    expect(recipeAt(0).systemPrompt).toStrictEqual({ value: 'be brief', hash: HASH })
+  })
+
+  it('points back at the last full statement on the steps in between', () => {
+    const recipe = recipeAt(1, prior())
+    expect(recipe.systemPrompt).toStrictEqual({ hash: HASH, seq: 4 })
+    // The version rides along either way. It is an explainability input, and a
+    // reader should not have to follow the hop to learn which template ran.
+    expect(recipe.systemPromptVersion).toBe('sp@3')
+  })
+
+  it('restates in full when the text changed, whatever the cadence says', () => {
+    const recipe = recipeAt(1, prior({ hash: systemPromptHash('something else') }))
+    expect(recipe.systemPrompt).toStrictEqual({ value: 'be brief', hash: HASH })
+  })
+
+  it('restates in full again every `restatementSteps.systemPrompt` steps', () => {
+    expect(inFull(recipeAt(2, prior(), 3).systemPrompt)).toBe(false)
+    expect(inFull(recipeAt(3, prior(), 3).systemPrompt)).toBe(true)
+  })
+
+  it('counts the cadence from the last full statement, not from the run', () => {
+    // Stated at step 5, so under a cadence of 3 the next full statement is at
+    // step 8 — not at step 6, which counting from 0 would give.
+    const stated = prior({ stepIndex: 5, seq: 20 })
+    expect(recipeAt(7, stated, 3).systemPrompt).toStrictEqual({ hash: HASH, seq: 20 })
+    expect(inFull(recipeAt(8, stated, 3).systemPrompt)).toBe(true)
+  })
+
+  it('writes neither prompt field when the host declared no prompt', () => {
+    const recipe = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], { stepIndex: 3 }),
+      config(),
+    ).recipe
+    expect('systemPrompt' in recipe).toBe(false)
+    expect('systemPromptVersion' in recipe).toBe(false)
+    // The cadence is declared config, so it is recorded either way.
+    expect(recipe.restatementSteps.systemPrompt).toBe(20)
+  })
+
+  it('refuses a cadence that is not a positive integer', () => {
+    expect(() => config({ restatementSteps: { systemPrompt: 0 } })).toThrow(TypeError)
+    expect(() => config({ restatementSteps: { tools: 2.5 } })).toThrow(TypeError)
+  })
+})
+
+describe('restating the tools', () => {
+  const TOOL: OfflineTool = {
+    name: 'read_file',
+    description: 'Read a file from disk',
+    inputSchema: { type: 'object' },
+    schemaVersion: '1',
+    identityFields: ['path'],
+    incidentalFields: [],
+    allowPositionalMatch: false,
+    effectful: false,
+    safeToReplayLive: false,
+    defaultMissPolicy: 'fail',
+  }
+  const OFFERED: readonly OfferedTool[] = [
+    { name: 'read_file', description: 'Read a file from disk', inputSchema: { type: 'object' } },
+  ]
+  const HASH = toolsHash(OFFERED)
+  const recipeAt = (stepIndex: number, statement?: PriorStatement, tool: OfflineTool = TOOL) =>
+    DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        stepIndex,
+        ...(statement === undefined ? {} : { prior: { tools: statement } }),
+      }),
+      config({ tools: [tool] }),
+    ).recipe
+
+  it('states the request-facing slice in full on the first step', () => {
+    // Exactly what the renderer reads — none of the matching or effect fields,
+    // which never enter the bytes.
+    const recipe = recipeAt(0)
+    expect(recipe.tools).toStrictEqual({ value: OFFERED, hash: HASH })
+    expect(recipe.toolSchemaVersions).toStrictEqual(['read_file@1'])
+  })
+
+  it('points back in between, with the versions still on every record', () => {
+    const recipe = recipeAt(1, { hash: HASH, seq: 9, stepIndex: 0 })
+    expect(recipe.tools).toStrictEqual({ hash: HASH, seq: 9 })
+    expect(recipe.toolSchemaVersions).toStrictEqual(['read_file@1'])
+  })
+
+  it('restates when a schema changes, even though nobody bumped the version', () => {
+    // The old design trusted `schemaVersion` to identify the bytes, and a
+    // forgotten bump was a quiet correctness trap. The hash does not trust:
+    // an edited description moves it, bump or no bump.
+    const recipe = recipeAt(
+      1,
+      { hash: HASH, seq: 9, stepIndex: 0 },
+      {
+        ...TOOL,
+        description: 'Read a file',
+      },
+    )
+    expect(inFull(recipe.tools)).toBe(true)
+    expect(recipe.toolSchemaVersions).toStrictEqual(['read_file@1'])
+  })
+
+  it('writes no `tools` field at all for a run with no tools', () => {
+    const recipe = DEFAULT_POLICY.decide(input([node('n1', 'user', 'hello')]), config()).recipe
+    expect('tools' in recipe).toBe(false)
+    expect(recipe.toolSchemaVersions).toStrictEqual([])
   })
 })
 
@@ -252,5 +426,165 @@ describe('replay', () => {
     expect(() =>
       DEFAULT_POLICY.replay(input(path), config(), [{ kind: 'reordered-by-a-newer-build' }]),
     ).toThrow(/unknown-deviation|cannot replay/)
+  })
+})
+
+const call = (id: string, name: string, args: string): ToolCall => ({
+  toolCallId: toolCallId(id),
+  name,
+  arguments: inlineText(args, ['tool-io'], 'application/json'),
+})
+
+/** An assistant node whose only content is the calls it asked for. */
+const asking = (id: string, calls: readonly ToolCall[]): MessageNode => ({
+  nodeId: nodeId(id),
+  role: 'assistant',
+  parts: [],
+  toolCalls: calls,
+})
+
+const answering = (id: string, forCall: string, text: string, isError = false): MessageNode => ({
+  nodeId: nodeId(id),
+  role: 'tool',
+  parts: [inlineText(text)],
+  toolCallId: toolCallId(forCall),
+  ...(isError ? { isError: true } : {}),
+})
+
+describe('tool calls in the transcript', () => {
+  it('renders a call and its result as paired parts, not as text', () => {
+    const path = [
+      node('n1', 'user', 'what time is it'),
+      asking('n2', [call('c1', 'clock', '{"zone":"UTC"}')]),
+      answering('n3', 'c1', '12:00'),
+      node('n4', 'assistant', 'noon'),
+    ]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:what time is it',
+      'assistant:call clock({"zone":"UTC"})',
+      'tool:result c1: 12:00',
+      'assistant:noon',
+    ])
+    expect(decision.deviations).toStrictEqual([])
+  })
+
+  it('keeps an error result marked as one', () => {
+    const path = [
+      node('n1', 'user', 'go'),
+      asking('n2', [call('c1', 'clock', '{}')]),
+      answering('n3', 'c1', 'no such zone', true),
+    ]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+    expect(said(decision.blocks)).toContain('tool:error c1: no such zone')
+  })
+})
+
+describe('unpaired tool calls', () => {
+  it('synthesizes a result when the arguments parsed', () => {
+    const path = [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{"zone":"UTC"}')])]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+
+    // The call still goes out, now with an answer beside it. A provider refuses
+    // a dangling call, and the model asked a question the world answered badly.
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:go',
+      'assistant:call clock({"zone":"UTC"})',
+      `tool:error c1: ${UNANSWERED_TOOL_RESULT}`,
+    ])
+    expect(decision.deviations).toStrictEqual([
+      {
+        kind: 'unpaired-tool-call:synthesized',
+        toolCallId: toolCallId('c1'),
+        result: UNANSWERED_TOOL_RESULT,
+      },
+    ])
+  })
+
+  it('drops the call when the arguments never finished streaming', () => {
+    const path = [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{"zone":"U')])]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+
+    // Nothing honest to report about a question that was never fully asked, so
+    // the node goes with it — it held nothing else.
+    expect(said(decision.blocks)).toStrictEqual(['user:go'])
+    expect(decision.deviations).toStrictEqual([
+      {
+        kind: 'unpaired-tool-call:dropped',
+        toolCallId: toolCallId('c1'),
+        nodeIds: [nodeId('n2')],
+      },
+    ])
+  })
+
+  it('keeps the message when only one of its calls is broken', () => {
+    const path = [
+      node('n1', 'user', 'go'),
+      {
+        ...asking('n2', [call('c1', 'clock', '{"zone":"UTC"}'), call('c2', 'clock', '{"zone')]),
+        parts: [inlineText('checking two zones')],
+      },
+    ]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:go',
+      'assistant:checking two zones|call clock({"zone":"UTC"})',
+      `tool:error c1: ${UNANSWERED_TOOL_RESULT}`,
+    ])
+    expect(decision.deviations).toHaveLength(2)
+  })
+
+  it('leaves an answered call alone', () => {
+    const path = [
+      node('n1', 'user', 'go'),
+      asking('n2', [call('c1', 'clock', '{}')]),
+      answering('n3', 'c1', '12:00'),
+    ]
+    expect(DEFAULT_POLICY.decide(input(path), config()).deviations).toStrictEqual([])
+  })
+})
+
+describe('replay, with tool calls', () => {
+  const cases: readonly (readonly [string, readonly MessageNode[]])[] = [
+    [
+      'a paired call',
+      [
+        node('n1', 'user', 'go'),
+        asking('n2', [call('c1', 'clock', '{}')]),
+        answering('n3', 'c1', '12:00'),
+      ],
+    ],
+    ['a synthesized result', [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{}')])]],
+    ['a dropped call', [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{"z')])]],
+  ]
+
+  for (const [name, path] of cases) {
+    it(`reaches the same blocks for ${name}`, () => {
+      const settings = config()
+      const decision = DEFAULT_POLICY.decide(input(path), settings)
+      expect(DEFAULT_POLICY.replay(input(path), settings, decision.deviations)).toStrictEqual(
+        decision.blocks,
+      )
+    })
+  }
+
+  it('rebuilds the recorded wording, not today’s', () => {
+    const path = [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{}')])]
+    const blocks = DEFAULT_POLICY.replay(input(path), config(), [
+      { kind: 'unpaired-tool-call:synthesized', toolCallId: 'c1', result: 'what v1 used to say' },
+    ])
+    // A record written under an older policy version carries that version's
+    // text. Rebuilding with today's would produce bytes the run never sent.
+    expect(said(blocks)).toContain('tool:error c1: what v1 used to say')
+  })
+
+  it('refuses a deviation it cannot read', () => {
+    expect(() =>
+      DEFAULT_POLICY.replay(input([node('n1', 'user', 'go')]), config(), [
+        { kind: 'unpaired-tool-call:dropped' },
+      ]),
+    ).toThrow(/needs a toolCallId/)
   })
 })

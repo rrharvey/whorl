@@ -21,6 +21,26 @@ export {
 export type { EffectfulTool, OfflineTool, ReplayableTool, ToolDeclaration } from './declaration.js'
 
 export {
+  NO_TOOLS,
+  parseArguments,
+  ToolError,
+  toolRegistry,
+  type ArgumentsResult,
+  type ToolArguments,
+  type ToolContext,
+  type ToolHandler,
+  type ToolRegistry,
+  type ToolResult,
+} from './execute.js'
+
+export {
+  FRAMEWORK_SUSPENSION_TIMEOUT_MS,
+  idempotencyKey,
+  suspensionTimeoutMs,
+  type IdempotencyInput,
+} from './idempotency.js'
+
+export {
   canonicalize,
   canonicalArguments,
   canonicalArgumentsHash,

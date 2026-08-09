@@ -176,8 +176,13 @@ or tool call being streamed, and `deltaIndex`, which is 0-based per anchor and g
 emitted. A consumer that sees a gap is seeing coalescing or a drop, which is legal.
 
 **The anchor is an event id, and the index is one counter per anchor.** For a model response,
-`anchorId` is the `model.request.started` event's `id`; for a tool call it is the
-`tool.call.started` event's `id`. `model.output.delta` and `model.reasoning.delta` share one
+`anchorId` is the `model.request.started` event's `id`; for output streamed by a running tool it
+is the `tool.call.started` event's `id`.
+
+`tool.arguments.delta` is the exception, and anchors on `model.request.started` like the rest of
+the response. It has to: the arguments arrive while the model is still answering, before the
+call has been requested, let alone started. Which call they belong to rides the envelope's
+`toolCallId`, which the provider supplies when the block opens. `model.output.delta` and `model.reasoning.delta` share one
 counter under that anchor, because they are two kinds of output from one request and a reader
 that wants their relative order gets it for free. Two counters would leave a consumer unable to
 tell whether a reasoning delta arrived before or after the text delta beside it.
@@ -266,36 +271,36 @@ per event, a running cost total, a full config snapshot on every run event.
 **The rule bounds cumulative cost, not just the size of one event.** A collection can be small
 in every event and still be written hundreds of times. Restating full slot membership on every
 `context.assembled` costs steps × slot size across a session. That is the same fat payload,
-spread out. `slots[]` is the case that forced this, and the amortization below is its answer.
+spread out. `slots[]` is the case that forced this, and the restated-field shape below is its
+answer.
 
 ### What `context.assembled` carries
 
 Identity plus proof, instead of the payload itself:
 
-| Field                                                                                             | Notes                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `headNodeId`                                                                                      | The leaf. Walk parents to recover the path                                                                                                                                                                                                                                                 |
-| `substitutions[]`                                                                                 | Which summaries stood in for which ranges. Ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                                                                |
-| `deviations[]`                                                                                    | What the assembler did that the tree does not imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result, and a dropped call. Recorded so reconstruction replays each decision instead of re-deciding it |
-| `slots[]`                                                                                         | Active slot members with pins and hashes. Stated in full on membership change, and again at the cadence `slotRestatementSteps` sets                                                                                                                                                        |
-| `slotsHash`, `slotsSeq`                                                                           | Written instead of `slots[]` when membership has not changed. `slotsSeq` is the `seq` of the event carrying the last full statement                                                                                                                                                        |
-| `model`, `providerId`                                                                             | Which model, at which provider. `eval-harness.md` already treats these as a variant axis, so the recipe states them rather than leaving a reader to guess them from `rendererVersion` — one renderer serves every model a provider offers                                                  |
-| `systemPrompt`                                                                                    | The prompt text itself. Stated in full on the first step of a run, on every change, and again at the cadence `systemPromptRestatementSteps` sets                                                                                                                                           |
-| `systemPromptHash`, `systemPromptSeq`                                                             | Written instead of `systemPrompt` when the text has not changed. `systemPromptSeq` is the `seq` of the event carrying the last full statement                                                                                                                                              |
-| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params                 | Explainability inputs. `systemPromptVersion` names which template produced the text. The text is recorded beside it, so the version no longer has to identify the bytes on its own                                                                                                         |
-| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                           |
-| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                                | The rest of the recipe: any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based                                                                                                                                                    |
-| `placementPolicy`, `slotOrderingVersions`, `slotRestatementSteps`, `systemPromptRestatementSteps` | Declared configuration that changes the rendered bytes or the record's shape. `placementPolicy` is `substitute` \| `supersede`, default `substitute`                                                                                                                                       |
-| `rngSeed?`                                                                                        | The only entropy assembly may read. A policy that samples takes its seed from here, so reconstruction makes the same selection                                                                                                                                                             |
-| `proposalHookVersions[]?`                                                                         | Which proposal-phase hooks ran, and which hook emitted each recorded operation. An explainability input, and what lets a rerun suppress the operations a hook produced                                                                                                                     |
-| `assembledAt`                                                                                     | The clock value assembly used. If the current date or time enters the prompt in any form, it comes from this field. Reading the wall clock inside assembly breaks reconstruction. A declared experiment policy may pin it                                                                  |
-| `renderedHash`                                                                                    | Hash of the exact provider payload sent                                                                                                                                                                                                                                                    |
-| `contextIntegrity`                                                                                | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                       |
+| Field                                                                             | Notes                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `headNodeId`                                                                      | The leaf. Walk parents to recover the path                                                                                                                                                                                                                                                 |
+| `substitutions[]`                                                                 | Which summaries stood in for which ranges. Ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                                                                |
+| `deviations[]`                                                                    | What the assembler did that the tree does not imply. Drops, truncations, injected retrieval, slot budget evictions, and the two unpaired-tool-call resolutions: a synthesized error result, and a dropped call. Recorded so reconstruction replays each decision instead of re-deciding it |
+| `slots`                                                                           | Active slot members with pins and hashes, once slots exist. A restated field, like the two below                                                                                                                                                                                           |
+| `model`, `providerId`                                                             | Which model, at which provider. `eval-harness.md` already treats these as a variant axis, so the recipe states them rather than leaving a reader to guess them from `rendererVersion` — one renderer serves every model a provider offers                                                  |
+| `systemPrompt`                                                                    | The prompt text itself, restated: the text and its hash in full on the first step of a run, on every change, and again at the cadence `restatementSteps.systemPrompt` sets; a `{hash, seq}` pointer back to the last full statement in between                                             |
+| `tools`                                                                           | The offered tools, restated the same way under `restatementSteps.tools` — for each one, exactly the request-facing slice: name, description, input schema. Recorded because the schemas enter the payload and so `renderedHash`, and a version string cannot rebuild those bytes           |
+| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Explainability inputs, on every record. `systemPromptVersion` names which template produced the text; `toolSchemaVersions` is `name@schemaVersion` per offered tool. The values are recorded beside them, so neither has to identify the bytes on its own                                  |
+| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                     | Which assembly policy ran, and under which reducers. The id names which policy it was. The version names how that policy behaved                                                                                                                                                           |
+| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                | The rest of the recipe: any code whose output enters the payload. `budgetEstimatorVersion` is required whenever budgeting is size-based                                                                                                                                                    |
+| `placementPolicy`, `slotOrderingVersions`, `restatementSteps`                     | Declared configuration that changes the rendered bytes or the record's shape. `restatementSteps` carries one cadence per restated field. `placementPolicy` is `substitute` \| `supersede`, default `substitute`                                                                            |
+| `rngSeed?`                                                                        | The only entropy assembly may read. A policy that samples takes its seed from here, so reconstruction makes the same selection                                                                                                                                                             |
+| `proposalHookVersions[]?`                                                         | Which proposal-phase hooks ran, and which hook emitted each recorded operation. An explainability input, and what lets a rerun suppress the operations a hook produced                                                                                                                     |
+| `assembledAt`                                                                     | The clock value assembly used. If the current date or time enters the prompt in any form, it comes from this field. Reading the wall clock inside assembly breaks reconstruction. A declared experiment policy may pin it                                                                  |
+| `renderedHash`                                                                    | Hash of the exact provider payload sent                                                                                                                                                                                                                                                    |
+| `contextIntegrity`                                                                | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                       |
 
 `deviations[]` and `substitutions[]` are bounded by assembler divergence and compaction
-activity, not by run length. `slots[]` is bounded by slot count within one event, and by the
-amortization below across a session. `systemPrompt` is bounded by prompt size within one
-event, and by the same amortization across a session.
+activity, not by run length. The restated fields — `slots`, `systemPrompt`, `tools` — are
+each bounded by their own size within one event, and by the restatement cadence across a
+session.
 
 **Recipe fields are named after roles, not after one way of filling them.** Four were renamed
 for this: `systemPromptVersion`, `assemblyPolicyVersion`, `rendererVersion`, and
@@ -336,19 +341,23 @@ under `includeInterrupted: false`, rendering a `secret` part as its tombstone, a
 reasoning block that belongs to another provider. Recording those would make every event carry
 the policy's definition back to the reader that already has it.
 
-**Amortizing `slots[]`.** A full `slots[]` statement goes on every membership change, and
-again every N steps. In between, the event carries `slotsHash` and `slotsSeq`, naming the
-content and the event holding the last full statement. Without the periodic restatement, a
-reader joining mid-stream walks back to the first step of the run to resolve a hash.
+**Restated fields: one shape for everything too big to write on every step.** `slots`,
+`systemPrompt`, and `tools` are each written as either a full statement — the value plus its
+hash — or a pointer: the same hash plus the `seq` of the event carrying the last full
+statement. A full statement goes on the first step of a run, on every change, and again every
+N steps. Without the periodic restatement, a reader joining mid-stream walks back to the
+first step of the run to resolve a pointer.
 
-`slotsSeq` is a `seq` rather than an event `id`, because a reader folding forward already
-tracks `seq`. Following the pointer is a read at a known position in the same stream. An `id`
-would need an index.
+The pointer is a `seq` rather than an event `id`, because a reader folding forward already
+tracks `seq`. Following it is a read at a known position in the same stream — the one join
+this design allows, where the rest of it says "one record, no joins". One hop, and no
+further, because a pointer always names a full statement. The hash rides both sides of the
+shape, so the reader checks the statement it lands on instead of trusting the join.
 
-N is host policy, because hosts differ by orders of magnitude in slot count. It rides the
-recipe as `slotRestatementSteps`, so a reader knows how far back a hash may point. The cost is
-one join during reconstruction, where the rest of this design says "one record, no joins". One
-hop, and no further.
+N is host policy, per field. It rides the recipe as `restatementSteps` — one cadence per
+restated field rather than one shared number, because a host with a 200-byte prompt and forty
+slots and a host with a 60KB prompt and no slots want opposite cadences. A reader learns how
+far back a pointer may reach from the record itself.
 
 **The system prompt is recorded, not just named.** Every other input to assembly is in the log.
 The tree is. The deviations are. The sampling params are. The prompt used to be the one
@@ -364,19 +373,19 @@ is wrong or the template moved.
 Prompt templating is ordinary practice, and a design that turns it into a correctness trap is
 the design's problem, not the host's. So the text goes in the record.
 
-**Amortizing `systemPrompt`.** The same shape as `slots[]`, for the same reason. A full statement
-goes on the first step of a run, on every change, and again every N steps. In between, the event
-carries `systemPromptHash` and `systemPromptSeq`. Without the periodic restatement, a reader
-joining mid-stream walks back to the first step of the run to resolve a hash.
+**The tools are recorded for the same reason.** The schemas go out in the request, so they
+are bytes `renderedHash` covers, and `toolSchemaVersions` alone put reconstruction back where
+the prompt used to be: dependent on a registry keyed by `name@version`, with a forgotten
+version bump as the quiet failure. So the record states the request-facing slice of each
+declaration — name, description, input schema — and nothing else, because the matching and
+effect fields never reach the provider. And since restatement is triggered by the hash, an
+edited schema restates itself, bump or no bump.
 
-N rides the recipe as `systemPromptRestatementSteps`, a separate knob from
-`slotRestatementSteps` rather than a shared one. A host with a 200-byte prompt and forty slots
-and a host with a 60KB prompt and no slots want opposite cadences, and one number cannot serve
-both.
-
-**`systemPromptVersion` stays, with a smaller job.** It names which template produced the text,
-which is the question "did this run use the prompt revision we shipped on Tuesday" — answerable
-without diffing bytes. It is an explainability input again, not a key reconstruction depends on.
+**`systemPromptVersion` and `toolSchemaVersions` stay, with smaller jobs.** They name which
+template and which schema revisions produced the values — "did this run use the prompt we
+shipped on Tuesday" — answerable without diffing bytes, and present on every record so the
+question needs no pointer to follow. They are explainability inputs again, not keys
+reconstruction depends on.
 
 **The general rule, which the prompt was only the loudest case of: declared configuration that
 changes the rendered bytes belongs in the recipe.** A policy's own settings count. Anything a
@@ -791,6 +800,18 @@ is true.
    writer.
 2. **Suspensions expire**, through `tool.call.expired`. Otherwise runs accumulate forever
    waiting on clients that closed the tab.
+
+   **The deadline is a host default that a tool may override.** The host sets one number in run
+   config. A tool that knows better states `suspensionTimeoutMs` on its declaration and wins.
+   Under both sits a framework fallback, so there is never no answer and a host that configures
+   nothing still gets expiry.
+
+   Three layers rather than one, because the two ends want different things. A host wants one
+   number it can reason about across every tool it ships. A confirm dialog and a human approval
+   that waits for someone to come back from lunch do not want the same deadline, and a single
+   global number gives the second one the first one's answer. The declaration already reserved
+   the field for exactly this, so no tool anyone has written has to change shape.
+
 3. **Resume reconciles rather than re-executes.** A dangling intent is resolved through the
    `idempotencyKey`: retry with the same key where the tool honors it, unknown-outcome
    surfacing where it does not. "Re-executes nothing" is not achievable from an intent record
@@ -867,9 +888,6 @@ that knows only the current version. Never reuse a type name with different sema
 ---
 
 ## Still to decide
-
-**Suspension timeout policy.** Global, per-tool, or host-configured? This blocks the tool
-contract.
 
 **How long historical recipe versions stay runnable.** Reconstruction needs old system
 prompts, reducers, renderers, resolvers, and assembly policies to still run. The window length

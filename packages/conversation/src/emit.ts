@@ -42,15 +42,32 @@ export function tagAtEmit(part: ContentPart, implied: ContentTag): ContentPart {
   }
 }
 
-/** Runs {@link tagAtEmit} over every part of a node, reasoning block included. */
+/**
+ * Runs {@link tagAtEmit} over every part of a node: the body, the reasoning
+ * block, and the arguments of every tool call.
+ *
+ * Tool arguments go through the same door as everything else. The model is not
+ * supposed to be able to put a credential there — `conversation-and-context.md`
+ * says secrets are injected by the tool from host config and never travel in
+ * arguments — but "supposed to" is not a mechanism, and this is.
+ */
 export function tagNodeAtEmit(node: MessageNode): MessageNode {
   const implied = IMPLIED[node.role]
-  const tagged: MessageNode = { ...node, parts: node.parts.map((part) => tagAtEmit(part, implied)) }
-  if (node.reasoning === undefined) return tagged
-  // Reasoning is `internal` whatever the role, because it is never the answer
-  // the user was shown.
+  let tagged: MessageNode = { ...node, parts: node.parts.map((part) => tagAtEmit(part, implied)) }
+  if (node.reasoning !== undefined) {
+    // Reasoning is `internal` whatever the role, because it is never the answer
+    // the user was shown.
+    tagged = {
+      ...tagged,
+      reasoning: { ...node.reasoning, block: tagAtEmit(node.reasoning.block, 'internal') },
+    }
+  }
+  if (node.toolCalls === undefined) return tagged
   return {
     ...tagged,
-    reasoning: { ...node.reasoning, block: tagAtEmit(node.reasoning.block, 'internal') },
+    toolCalls: node.toolCalls.map((call) => ({
+      ...call,
+      arguments: tagAtEmit(call.arguments, 'tool-io'),
+    })),
   }
 }

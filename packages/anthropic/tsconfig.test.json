@@ -12,6 +12,7 @@
   // without it, so nothing in `dist` depends on one driver.
   "references": [
     { "path": "../events" },
+    { "path": "../tools" },
     { "path": "../log" },
     { "path": "../conversation" },
     { "path": "../run" },

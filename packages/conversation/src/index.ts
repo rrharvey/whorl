@@ -8,7 +8,7 @@
  * an older parent, and a head that now points at it.
  */
 
-export type { BranchReason, MessageNode, MessageRole, ProviderReasoning } from './node.js'
+export type { BranchReason, MessageNode, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 
 export {
   BRANCH_CREATED,

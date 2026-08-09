@@ -13,10 +13,18 @@
  * estimator.
  */
 
-import type { MessageNode } from '@rharvey/whorl-conversation'
-import { nodeId, type ContentPart, type NodeId } from '@rharvey/whorl-events'
-import { utf8Bytes } from './content.js'
-import type { Deviation, RecordedDeviation } from './events.js'
+import type { MessageNode, ToolCall } from '@rharvey/whorl-conversation'
+import {
+  nodeId,
+  toolCallId as toToolCallId,
+  type ContentHash,
+  type ContentPart,
+  type NodeId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
+import { parseArguments } from '@rharvey/whorl-tools'
+import { textHash, utf8Bytes } from './content.js'
+import type { Deviation, RecordedDeviation, Restated } from './events.js'
 import { evict, evictionTarget, groupBlocks } from './evict.js'
 import {
   AssemblyError,
@@ -25,18 +33,22 @@ import {
   type Decision,
   type Estimator,
   type PolicyRecipe,
+  type PriorStatement,
   type ResolvedConfig,
 } from './policy.js'
-import type { Block, BlockRole, RenderedPart } from './render.js'
+import {
+  unknownPart,
+  type Block,
+  type BlockRole,
+  type OfferedTool,
+  type RenderedPart,
+} from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
 export const DEFAULT_POLICY_VERSION = 1
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
-
-/** How often full slot membership is restated. Nothing has slots yet. */
-export const SLOT_RESTATEMENT_STEPS = 20
 
 /**
  * The fixed tombstone that stands where a secret was.
@@ -70,6 +82,43 @@ function renderPart(part: ContentPart): RenderedPart {
   )
 }
 
+/** The text of a part, for the places that need a string rather than a part. */
+function partText(part: ContentPart): string {
+  const rendered = renderPart(part)
+  return rendered.kind === 'text' ? rendered.text : ''
+}
+
+/**
+ * A tool node becomes one `tool-result` part, not a run of text parts.
+ *
+ * Providers pair a result to its call by id and take one payload for it, so
+ * several parts have to become one string here rather than several blocks
+ * there. A node missing its `toolCallId` cannot be paired at all and falls back
+ * to plain text — the tree should not produce one, and refusing to render the
+ * whole path over it would lose more than it protects.
+ */
+function toolResultParts(node: MessageNode): readonly RenderedPart[] {
+  if (node.toolCallId === undefined) return node.parts.map(renderPart)
+  return [
+    {
+      kind: 'tool-result',
+      toolCallId: node.toolCallId,
+      content: node.parts.map(partText).join(''),
+      isError: node.isError ?? false,
+    },
+  ]
+}
+
+/** A call the assistant asked for, as the renderer wants it. */
+function toolCallPart(call: ToolCall): RenderedPart {
+  return {
+    kind: 'tool-call',
+    toolCallId: call.toolCallId,
+    name: call.name,
+    arguments: partText(call.arguments),
+  }
+}
+
 /**
  * One node, one block.
  *
@@ -77,15 +126,134 @@ function renderPart(part: ContentPart): RenderedPart {
  * called. A block minted by one provider is meaningless to another, and the
  * omission is not a deviation — the node names its provider and the request
  * names its own, so the decision replays from what is already recorded.
+ *
+ * `keep` filters the node's tool calls. It is how a dropped unpaired call
+ * leaves without the rest of the message leaving with it.
  */
-function toBlock(node: MessageNode, providerId: string): Block {
-  const base: Block = {
-    role: node.role satisfies BlockRole,
-    parts: node.parts.map(renderPart),
-    nodeId: node.nodeId,
-  }
+function toBlock(node: MessageNode, providerId: string, keep: (call: ToolCall) => boolean): Block {
+  const parts =
+    node.role === 'tool'
+      ? toolResultParts(node)
+      : [...node.parts.map(renderPart), ...(node.toolCalls ?? []).filter(keep).map(toolCallPart)]
+  const base: Block = { role: node.role satisfies BlockRole, parts, nodeId: node.nodeId }
   if (node.reasoning === undefined || node.reasoning.provider !== providerId) return base
   return { ...base, reasoning: node.reasoning }
+}
+
+/**
+ * The result that stands where an unanswered call's answer should be.
+ *
+ * Fixed wording, like the secret tombstone and for the same reason:
+ * `renderedHash` covers it, so a host choosing its own text would make two
+ * runs of the same path produce different bytes. Changing it is an
+ * `assemblyPolicyVersion` bump.
+ */
+export const UNANSWERED_TOOL_RESULT = '[no result: this call was never answered]'
+
+/**
+ * What to do about the calls in this path that no `tool` node answers.
+ *
+ * `decide` works it out; `replay` reads it back off the recorded deviations.
+ * Both then hand it to the same {@link buildTranscript}, which is the whole
+ * point — one render path, so what we did and what we say we did cannot drift.
+ */
+interface UnpairedPlan {
+  /** Calls that get a synthesized error result, and the text it carries. */
+  readonly synthesized: ReadonlyMap<ToolCallId, string>
+  /** Calls struck from the assistant node that asked for them. */
+  readonly droppedCalls: ReadonlySet<ToolCallId>
+  /** Nodes that left entirely, because dropping their calls left nothing behind. */
+  readonly droppedNodes: ReadonlySet<NodeId>
+}
+
+/**
+ * Decides what happens to every call the path leaves unanswered.
+ *
+ * The rule `default-assembly-policy.md` fixes: synthesize an error result when
+ * the arguments parsed, drop the call when they did not. A call that reached
+ * the tool and got no answer is a question the world answered badly and the
+ * model should see that. A call whose arguments never finished streaming was
+ * never fully asked, so there is nothing honest to report.
+ *
+ * Eviction cannot create one of these. `groupBlocks` keeps a call and its
+ * result in one group, so a result never leaves without its call.
+ */
+function planUnpaired(nodes: readonly MessageNode[]): {
+  readonly plan: UnpairedPlan
+  readonly deviations: readonly Deviation[]
+} {
+  const answered = new Set<ToolCallId>()
+  for (const node of nodes) {
+    if (node.toolCallId !== undefined) answered.add(node.toolCallId)
+  }
+
+  const synthesized = new Map<ToolCallId, string>()
+  const droppedCalls = new Set<ToolCallId>()
+  const droppedNodes = new Set<NodeId>()
+  const deviations: Deviation[] = []
+
+  for (const node of nodes) {
+    const calls = node.toolCalls ?? []
+    const unpaired = calls.filter((call) => !answered.has(call.toolCallId))
+    if (unpaired.length === 0) continue
+
+    const dropped = unpaired.filter((call) => !parseArguments(partText(call.arguments)).ok)
+    // The node goes only when nothing of it survives: no text, and every call
+    // it asked for is being struck. A node with one good call and one broken
+    // one keeps the good one.
+    const nodeLeaves = dropped.length === calls.length && node.parts.length === 0
+    if (nodeLeaves) droppedNodes.add(node.nodeId)
+
+    for (const call of unpaired) {
+      if (dropped.includes(call)) {
+        droppedCalls.add(call.toolCallId)
+        deviations.push({
+          kind: 'unpaired-tool-call:dropped',
+          toolCallId: call.toolCallId,
+          nodeIds: nodeLeaves ? [node.nodeId] : [],
+        })
+        continue
+      }
+      synthesized.set(call.toolCallId, UNANSWERED_TOOL_RESULT)
+      deviations.push({
+        kind: 'unpaired-tool-call:synthesized',
+        toolCallId: call.toolCallId,
+        result: UNANSWERED_TOOL_RESULT,
+      })
+    }
+  }
+
+  return { plan: { synthesized, droppedCalls, droppedNodes }, deviations }
+}
+
+/**
+ * The transcript blocks, with a plan applied.
+ *
+ * A synthesized result becomes a `tool` block with no `nodeId`, sitting right
+ * after the assistant block that asked. No node, because nothing was ever
+ * appended to the tree — the record of it is the deviation.
+ */
+function buildTranscript(
+  nodes: readonly MessageNode[],
+  providerId: string,
+  plan: UnpairedPlan,
+): readonly Block[] {
+  const blocks: Block[] = []
+  for (const node of nodes) {
+    if (plan.droppedNodes.has(node.nodeId)) continue
+    blocks.push(toBlock(node, providerId, (call) => !plan.droppedCalls.has(call.toolCallId)))
+    for (const call of node.toolCalls ?? []) {
+      const result = plan.synthesized.get(call.toolCallId)
+      if (result === undefined) continue
+      blocks.push({
+        role: 'tool',
+        parts: [
+          { kind: 'tool-result', toolCallId: call.toolCallId, content: result, isError: true },
+        ],
+      })
+    }
+  }
+  return blocks
 }
 
 /** The system prompt and the date line. The slot block joins them once slots exist. */
@@ -98,25 +266,117 @@ function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Bl
 }
 
 /**
- * The transcript, before eviction.
+ * The nodes that are in play, before anything is rendered.
  *
  * `interrupted` nodes are excluded unless the host asked for them, and the
  * exclusion is not recorded. A reader has the flag on the node and the policy
  * version, so replaying the decision needs nothing else.
  */
-function transcript(input: AssemblyInput, config: ResolvedConfig): readonly Block[] {
-  return input.path
-    .filter((node) => config.includeInterrupted || node.interrupted !== true)
-    .map((node) => toBlock(node, input.providerId))
+function inPlay(input: AssemblyInput, config: ResolvedConfig): readonly MessageNode[] {
+  return input.path.filter((node) => config.includeInterrupted || node.interrupted !== true)
+}
+
+/** What a part weighs, which is every string that ends up in the payload. */
+function partBytes(part: RenderedPart): number {
+  switch (part.kind) {
+    case 'text':
+      return utf8Bytes(part.text)
+    // The id and the name are bytes too. A dozen calls with long names is real
+    // budget, and undercounting is the direction that gets a payload refused.
+    case 'tool-call':
+      return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
+    case 'tool-result':
+      return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+    default:
+      return unknownPart(part)
+  }
 }
 
 function blockCost(estimator: Estimator, block: Block): number {
-  const parts = block.parts.reduce((sum, part) => sum + estimator.measure(utf8Bytes(part.text)), 0)
+  const parts = block.parts.reduce((sum, part) => sum + estimator.measure(partBytes(part)), 0)
   // A ref is measured by the `bytes` it already carries, so a reasoning block
   // held in the blob store never has to be fetched to be counted.
   return block.reasoning === undefined
     ? parts
     : parts + estimator.measure(block.reasoning.block.bytes)
+}
+
+/** The hash a restated `systemPrompt` carries, over the configured text and nothing else. */
+export function systemPromptHash(text: string): ContentHash {
+  return textHash(text)
+}
+
+/**
+ * The hash a restated `tools` carries, over exactly what the record states.
+ *
+ * `JSON.stringify` writes keys in insertion order, so a reader recomputing this
+ * from the recorded statement — a JSON round trip — gets the same bytes.
+ */
+export function toolsHash(tools: readonly OfferedTool[]): ContentHash {
+  return textHash(JSON.stringify(tools))
+}
+
+/**
+ * Full statement or pointer, for one restated field.
+ *
+ * In full when there is no prior statement on this run, when the value changed,
+ * and again every `cadence` steps. The cadence counts from the last full
+ * statement rather than from the start of the run, so a change resets it —
+ * counting from the start would put a restatement one step after a change that
+ * had just stated the value in full.
+ */
+function restated<T>(
+  value: T,
+  hash: ContentHash,
+  prior: PriorStatement | undefined,
+  stepIndex: number,
+  cadence: number,
+): Restated<T> {
+  const inFull =
+    prior === undefined || prior.hash !== hash || stepIndex - prior.stepIndex >= cadence
+  return inFull ? { value, hash } : { hash: prior.hash, seq: prior.seq }
+}
+
+/**
+ * The prompt fields. The version rides along either way — it is an
+ * explainability input, and a reader should not have to follow the hop to
+ * learn which template ran.
+ */
+function promptFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
+  const prompt = config.systemPrompt
+  if (prompt === undefined) return {}
+  return {
+    systemPrompt: restated(
+      prompt.text,
+      systemPromptHash(prompt.text),
+      input.prior?.systemPrompt,
+      input.stepIndex,
+      config.restatementSteps.systemPrompt,
+    ),
+    systemPromptVersion: prompt.version,
+  }
+}
+
+/**
+ * The tools, restated: for each declaration, exactly the slice the renderer
+ * writes into the request. Recorded so a rebuild needs no registry — and
+ * because the hash is over the content, a host that edits a schema without
+ * bumping `schemaVersion` still gets a full statement.
+ */
+function toolFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
+  if (config.tools.length === 0) return {}
+  const offered = config.tools.map(
+    ({ name, description, inputSchema }): OfferedTool => ({ name, description, inputSchema }),
+  )
+  return {
+    tools: restated(
+      offered,
+      toolsHash(offered),
+      input.prior?.tools,
+      input.stepIndex,
+      config.restatementSteps.tools,
+    ),
+  }
 }
 
 function recipe(
@@ -125,31 +385,47 @@ function recipe(
   headNodeId: NodeId,
   deviations: readonly Deviation[],
 ): PolicyRecipe {
-  const base: PolicyRecipe = {
+  // Grouped in the order `ContextAssembledPayload` declares, so the record and
+  // the type read the same way.
+  return {
+    // What was assembled. No `slots` key until slots exist.
     headNodeId,
     substitutions: [],
     deviations,
-    slots: [],
+
+    // Where it went.
     model: input.model,
     providerId: input.providerId,
     sampling: input.sampling,
+
+    // The two restated fields. Spread rather than keys set to undefined:
+    // `exactOptionalPropertyTypes` makes "absent" and "present and undefined"
+    // different, and the event should not carry a key it has nothing to say
+    // about.
+    ...promptFields(input, config),
+    ...toolFields(input, config),
+
+    // The tools by name and schema version, on every record.
+    toolSchemaVersions: config.tools.map((tool) => `${tool.name}@${tool.schemaVersion}`),
+
+    // Which code ran.
     assemblyPolicyId: DEFAULT_POLICY_ID,
     assemblyPolicyVersion: DEFAULT_POLICY_VERSION,
     reducerVersion: FRAMEWORK_REDUCER_VERSION,
     resolverVersions: [],
     budgetEstimatorVersion: config.estimator.version,
+
+    // Declared configuration.
     placementPolicy: config.placementPolicy,
     slotOrderingVersions: [],
-    slotRestatementSteps: SLOT_RESTATEMENT_STEPS,
+    restatementSteps: config.restatementSteps,
+    includeDate: config.includeDate,
+    includeInterrupted: config.includeInterrupted,
+
+    // What varied when this ran, and the result.
     assembledAt: input.assembledAt,
     contextIntegrity: 'reconstructible',
   }
-  // Spread rather than a key set to undefined: `exactOptionalPropertyTypes`
-  // makes "absent" and "present and undefined" different, and the event should
-  // not carry a key it has nothing to say about.
-  return config.systemPrompt === undefined
-    ? base
-    : { ...base, systemPromptVersion: config.systemPrompt.version }
 }
 
 /**
@@ -170,6 +446,17 @@ function readNodeIds(value: unknown): readonly NodeId[] {
   return ids
 }
 
+/**
+ * Reads a `toolCallId` off a recorded deviation, which came from JSON.
+ *
+ * Undefined rather than a skip, unlike {@link readNodeIds}. A deviation that
+ * cannot name the call it is about says nothing usable, and applying it to no
+ * call would silently produce a payload missing a result the run did send.
+ */
+function readToolCallId(value: unknown): ToolCallId | undefined {
+  return typeof value === 'string' && value.length > 0 ? toToolCallId(value) : undefined
+}
+
 function headOf(input: AssemblyInput): NodeId {
   const head = input.path.at(-1)
   if (head === undefined) {
@@ -188,24 +475,32 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const cost = (block: Block): number => blockCost(config.estimator, block)
     const fixedCost = system.reduce((sum, block) => sum + cost(block), 0)
 
+    // Unpaired calls are resolved before eviction, not after. Providers refuse
+    // a dangling call, and the eviction search must measure what would actually
+    // go out — including a synthesized result, which is not free.
+    const nodes = inPlay(input, config)
+    const unpaired = planUnpaired(nodes)
+
     const result = evict(
-      groupBlocks(transcript(input, config), cost),
+      groupBlocks(buildTranscript(nodes, input.providerId, unpaired.plan), cost),
       fixedCost,
       evictionTarget(config.budgetLimit, config.headroom),
     )
 
     // One deviation for the whole search, carrying every dropped node. The
     // payload the taxonomy names is `nodeIds[]`, not one record per node.
-    const deviations: readonly Deviation[] =
-      result.dropped.length === 0
+    const deviations: readonly Deviation[] = [
+      ...unpaired.deviations,
+      ...(result.dropped.length === 0
         ? []
         : [
             {
-              kind: 'evicted',
+              kind: 'evicted' as const,
               nodeIds: result.dropped.flatMap((group) => group.nodeIds),
               estimatedTokens: result.droppedEstimate,
             },
-          ]
+          ]),
+    ]
 
     return {
       blocks: [...system, ...result.kept.flatMap((group) => group.blocks)],
@@ -222,25 +517,62 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
   ): readonly Block[] {
     headOf(input)
     const evicted = new Set<string>()
+    const synthesized = new Map<ToolCallId, string>()
+    const droppedCalls = new Set<ToolCallId>()
+    const droppedNodes = new Set<NodeId>()
+
     for (const deviation of deviations) {
-      if (deviation.kind === 'evicted') {
-        for (const node of readNodeIds(deviation['nodeIds'])) evicted.add(node)
-        continue
+      switch (deviation.kind) {
+        case 'evicted':
+          for (const node of readNodeIds(deviation['nodeIds'])) evicted.add(node)
+          continue
+        case 'unpaired-tool-call:synthesized': {
+          const call = readToolCallId(deviation['toolCallId'])
+          const result = deviation['result']
+          if (call === undefined || typeof result !== 'string') {
+            throw new AssemblyError(
+              'unreadable-deviation',
+              'an unpaired-tool-call:synthesized record needs a toolCallId and a result',
+            )
+          }
+          // The recorded text, not `UNANSWERED_TOOL_RESULT`. A record written
+          // under an older policy version carries the wording that policy used,
+          // and rebuilding it with today's wording would produce bytes the run
+          // never sent.
+          synthesized.set(call, result)
+          continue
+        }
+        case 'unpaired-tool-call:dropped': {
+          const call = readToolCallId(deviation['toolCallId'])
+          if (call === undefined) {
+            throw new AssemblyError(
+              'unreadable-deviation',
+              'an unpaired-tool-call:dropped record needs a toolCallId',
+            )
+          }
+          droppedCalls.add(call)
+          for (const node of readNodeIds(deviation['nodeIds'])) droppedNodes.add(node)
+          continue
+        }
+        default:
+          // The taxonomy's third reconstruction outcome: inputs unavailable.
+          // Not "no deviation", and certainly not a fresh decision — the
+          // recorded one already answered a question this build cannot ask
+          // again.
+          throw new AssemblyError(
+            'unknown-deviation',
+            `cannot replay a deviation of kind ${deviation.kind}`,
+          )
       }
-      // The taxonomy's third reconstruction outcome: inputs unavailable. Not
-      // "no deviation", and certainly not a fresh decision — the recorded one
-      // already answered a question this build cannot ask again.
-      throw new AssemblyError(
-        'unknown-deviation',
-        `cannot replay a deviation of kind ${deviation.kind}`,
-      )
     }
 
     return [
       ...systemRegion(input, config),
-      ...transcript(input, config).filter(
-        (block) => block.nodeId === undefined || !evicted.has(block.nodeId),
-      ),
+      ...buildTranscript(inPlay(input, config), input.providerId, {
+        synthesized,
+        droppedCalls,
+        droppedNodes,
+      }).filter((block) => block.nodeId === undefined || !evicted.has(block.nodeId)),
     ]
   },
 }

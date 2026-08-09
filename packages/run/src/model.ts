@@ -14,8 +14,8 @@
  *   being the contract.
  */
 
-import type { ContentPart } from '@rharvey/whorl-events'
-import type { ProviderReasoning } from '@rharvey/whorl-conversation'
+import type { ContentPart, ToolCallId } from '@rharvey/whorl-events'
+import type { ProviderReasoning, ToolCall } from '@rharvey/whorl-conversation'
 import type { ProviderRequest } from './render.js'
 
 /**
@@ -45,8 +45,10 @@ export interface ModelUsage {
 
 /** One piece of output as it arrived. The writer assigns its anchor and index. */
 export interface ModelDelta {
-  readonly kind: 'output' | 'reasoning'
+  readonly kind: 'output' | 'reasoning' | 'tool-arguments'
   readonly text: string
+  /** Which call the JSON belongs to. Set on `tool-arguments` and nothing else. */
+  readonly toolCallId?: ToolCallId
 }
 
 export interface SendOptions {
@@ -62,6 +64,15 @@ export interface PartialResponse {
   readonly usage?: ModelUsage
   readonly firstTokenAt?: number
   readonly lastTokenAt?: number
+  /**
+   * The calls the model asked for, whole or not.
+   *
+   * On a partial response these may hold arguments whose JSON never finished.
+   * That is deliberate: a half-asked question is still something the model did,
+   * and dropping it here would leave the tree unable to say so. The policy is
+   * what decides what to do with one.
+   */
+  readonly toolCalls?: readonly ToolCall[]
 }
 
 /** A whole answer. The same shape as a partial one, plus what only a finished response has. */

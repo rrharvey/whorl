@@ -11,11 +11,14 @@
  */
 
 import type { MessageNode } from '@rharvey/whorl-conversation'
+import type { ContentHash } from '@rharvey/whorl-events'
+import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import type {
   ContextAssembledPayload,
   Deviation,
   PlacementPolicy,
   RecordedDeviation,
+  RestatementSteps,
 } from './events.js'
 import type { Block, SamplingParams } from './render.js'
 
@@ -53,9 +56,51 @@ export interface SystemPrompt {
   readonly version: string
 }
 
+/**
+ * How often a restated field is stated in full on steps where it has not
+ * changed, when the host does not set its own cadence for that field.
+ *
+ * The default lives here rather than in `default.ts`, because it is a host
+ * knob that `resolveConfig` fills in, the way it fills in `headroom` — and
+ * `default.ts` reads config, so the dependency only runs one way.
+ *
+ * Without a periodic restatement, a reader joining mid-stream walks back to
+ * the first step of the run to resolve a pointer.
+ */
+export const RESTATEMENT_STEPS = 20
+
+/**
+ * How many steps one turn may take before the loop gives up.
+ *
+ * A tool loop that never converges is the failure mode this exists for: the
+ * model calls a tool, reads the result, calls it again, forever. Twenty is
+ * generous for real work and short enough that a runaway costs a few dollars
+ * rather than a few hundred.
+ */
+export const MAX_STEPS = 20
+
 /** Everything a host can set. See the config table in `default-assembly-policy.md`. */
 export interface AssemblyConfig {
   readonly systemPrompt?: SystemPrompt
+  /**
+   * The tools this run offers, in the order they go out.
+   *
+   * Declared configuration rather than a per-call argument, because the schemas
+   * enter the payload and so are covered by `renderedHash` — which makes them
+   * the same kind of thing as the system prompt, not the same kind of thing as
+   * the user's message.
+   */
+  readonly tools?: readonly ToolDeclaration[]
+  /** How many steps one turn may take. Defaults to {@link MAX_STEPS}. */
+  readonly maxSteps?: number
+  /**
+   * How long a suspended call may wait when its declaration does not say.
+   *
+   * The middle of the three layers in `@rharvey/whorl-tools`: a tool's own
+   * `suspensionTimeoutMs` wins over this, and the framework's constant is
+   * underneath both. Nothing reads it until suspension ships.
+   */
+  readonly defaultSuspensionTimeoutMs?: number
   /**
    * In the estimator's own units, and required. A number that pretends to know
    * the model is worse than a startup error, so there is no default.
@@ -64,6 +109,11 @@ export interface AssemblyConfig {
   /** Fraction of `budgetLimit` the eviction search holds back. */
   readonly headroom?: number
   readonly estimator?: Estimator
+  /**
+   * The cadence of each restated field. Any key left out gets
+   * {@link RESTATEMENT_STEPS}.
+   */
+  readonly restatementSteps?: Partial<RestatementSteps>
   readonly includeDate?: boolean
   readonly includeInterrupted?: boolean
   readonly placementPolicy?: PlacementPolicy
@@ -78,9 +128,13 @@ export interface AssemblyConfig {
  */
 export interface ResolvedConfig {
   readonly systemPrompt: SystemPrompt | undefined
+  readonly tools: readonly ToolDeclaration[]
+  readonly maxSteps: number
+  readonly defaultSuspensionTimeoutMs: number | undefined
   readonly budgetLimit: number
   readonly headroom: number
   readonly estimator: Estimator
+  readonly restatementSteps: RestatementSteps
   readonly includeDate: boolean
   readonly includeInterrupted: boolean
   readonly placementPolicy: PlacementPolicy
@@ -94,11 +148,37 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   if (!(headroom >= 0 && headroom < 1)) {
     throw new TypeError(`headroom must be in [0, 1), got ${headroom}`)
   }
+  const restatementSteps: RestatementSteps = {
+    systemPrompt: config.restatementSteps?.systemPrompt ?? RESTATEMENT_STEPS,
+    tools: config.restatementSteps?.tools ?? RESTATEMENT_STEPS,
+    slots: config.restatementSteps?.slots ?? RESTATEMENT_STEPS,
+  }
+  // Zero or less would mean a full statement on every step, which a host can
+  // already ask for with 1. A non-integer would make "every N steps" depend on
+  // how the comparison rounds.
+  for (const [field, steps] of Object.entries(restatementSteps)) {
+    if (!Number.isInteger(steps) || steps < 1) {
+      throw new TypeError(`restatementSteps.${field} must be a positive integer, got ${steps}`)
+    }
+  }
+  const maxSteps = config.maxSteps ?? MAX_STEPS
+  if (!Number.isInteger(maxSteps) || maxSteps < 1) {
+    throw new TypeError(`maxSteps must be a positive integer, got ${maxSteps}`)
+  }
+  const tools = config.tools ?? []
+  const names = new Set(tools.map((tool) => tool.name))
+  if (names.size !== tools.length) {
+    throw new TypeError('two tools are declared with the same name')
+  }
   return {
     systemPrompt: config.systemPrompt,
+    tools,
+    maxSteps,
+    defaultSuspensionTimeoutMs: config.defaultSuspensionTimeoutMs,
     budgetLimit: config.budgetLimit,
     headroom,
     estimator: config.estimator ?? CHARS_4,
+    restatementSteps,
     includeDate: config.includeDate ?? false,
     includeInterrupted: config.includeInterrupted ?? false,
     placementPolicy: config.placementPolicy ?? 'substitute',
@@ -120,6 +200,33 @@ export interface AssemblyInput {
   readonly providerId: string
   readonly sampling: SamplingParams
   readonly assembledAt: number
+  /** Which step of the run this is, counting from 0. */
+  readonly stepIndex: number
+  /**
+   * The last full statement of each restated field on this run, or absent on
+   * the first step.
+   *
+   * The loop threads it, because the loop is what knows where the run has
+   * been. A policy that tracked it in a field of its own would be a policy
+   * with state, and two runs sharing one policy object would restate on each
+   * other's cadence.
+   */
+  readonly prior?: PriorStatements
+}
+
+/** What a pointer needs to point back at an earlier full statement. */
+export interface PriorStatement {
+  readonly hash: ContentHash
+  /** The `seq` of the event that carried the value. */
+  readonly seq: number
+  /** Which step wrote it, which is what the restatement cadence counts from. */
+  readonly stepIndex: number
+}
+
+/** One entry per restated field, keyed the way the recipe keys them. */
+export interface PriorStatements {
+  readonly systemPrompt?: PriorStatement
+  readonly tools?: PriorStatement
 }
 
 /**

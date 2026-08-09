@@ -33,12 +33,14 @@ import {
   tenantId,
   traceId,
   ulid,
+  type DurableEvent,
   type RunId,
 } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import {
   DEFAULT_POLICY,
   inlineText,
+  isStated,
   MODEL_OUTPUT_DELTA,
   readStream,
   renderedHash,
@@ -47,7 +49,9 @@ import {
   type AssemblyConfig,
   type ContextAssembledPayload,
   type ModelAdapter,
+  type Restated,
 } from '@rharvey/whorl-run'
+import { toolRegistry, type ToolHandler } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 
 const DATABASE = process.env['WHORL_DB'] ?? 'data/chat.db'
@@ -66,17 +70,61 @@ const SYSTEM_PROMPT = {
 }
 
 /**
- * One constant, used by both the turn and `/verify`.
+ * What the turn is sent with. `/verify` does not read it.
  *
- * It has to be. Assembly config is not in the record, so a rebuild trusts the
- * host to hand back the same values it used at send time. Holding it in one
- * place is how this example keeps that promise; a host that templates its
- * system prompt per turn has to work harder.
+ * Everything here that changes the rendered bytes is recorded on
+ * `context.assembled`, so a rebuild reads it back off the log instead of
+ * trusting this constant to still hold what the turn was sent with. That is
+ * what lets a host template its prompt per turn without losing the ability to
+ * rebuild.
  */
 const ASSEMBLY: AssemblyConfig = {
   budgetLimit: 200_000,
   systemPrompt: SYSTEM_PROMPT,
 }
+
+/**
+ * One tool, so the loop has a reason to take a second step.
+ *
+ * It is `offline` and not `effectful`: it reads a clock and changes nothing, so
+ * it needs no intent barrier and no idempotency key. Ask "what time is it in
+ * Tokyo" and watch `/log` — the run stream grows a `tool.call.requested`, a
+ * `tool.call.started`, a `tool.call.completed`, and a second `step.started`.
+ */
+const CLOCK: ToolHandler = {
+  declaration: {
+    name: 'current_time',
+    description: 'The current time in a given IANA time zone, such as Asia/Tokyo.',
+    inputSchema: {
+      type: 'object',
+      properties: { timeZone: { type: 'string', description: 'An IANA time zone name' } },
+      required: ['timeZone'],
+    },
+    schemaVersion: '1',
+    identityFields: ['timeZone'],
+    incidentalFields: [],
+    allowPositionalMatch: false,
+    effectful: false,
+    safeToReplayLive: false,
+    defaultMissPolicy: 'fail',
+  },
+  run(args) {
+    const zone = typeof args['timeZone'] === 'string' ? args['timeZone'] : 'UTC'
+    try {
+      // `sv-SE` because it formats as `2026-08-08 08:13:00`. The obvious choice,
+      // `en-GB`, gives `08/08/2026` — and a model handed `08/09/2026` reads it
+      // as September if it happens to be thinking in American. Unambiguous
+      // output is a tool's job, not something to hope the model gets right.
+      return { content: `${new Date().toLocaleString('sv-SE', { timeZone: zone })} (${zone})` }
+    } catch {
+      // A result, not a throw. The tool ran and the answer is "no such zone",
+      // which is something the model can act on.
+      return { content: `unknown time zone: ${zone}`, isError: true }
+    }
+  },
+}
+
+const TOOLS = toolRegistry([CLOCK])
 
 /**
  * The Anthropic SDK reads `ANTHROPIC_API_KEY` on its own. `CLAUDE_API_KEY` is
@@ -117,7 +165,7 @@ async function main(): Promise<void> {
       // A REPL is sequential by definition, so this is the one place the
       // await-in-loop rule is wrong.
       // oxlint-disable-next-line eslint/no-await-in-loop
-      const line = (await io.question('\nyou> ')).trim()
+      const line = (await io.question('\nyou> ').catch(() => '/quit')).trim()
 
       if (line === '') continue
       if (line === '/quit') break
@@ -193,6 +241,7 @@ async function turn(
     model: DEFAULT_MODEL,
     sampling: { maxOutputTokens: 1024, effort: 'low' },
     assembly: ASSEMBLY,
+    tools: TOOLS,
     // Deltas are transient. They never reach the log, which is why printing
     // them here is the only place they exist.
     sink: (event) => {
@@ -241,13 +290,46 @@ async function showLog(store: StorageDriver, runId: RunId | undefined): Promise<
 }
 
 /**
- * Rebuild the last turn's payload from the record, and check the hash.
+ * The recorded value of one restated field.
+ *
+ * A record either states the value in full or points back at the step that
+ * did. Following the pointer is the one join the taxonomy allows during
+ * reconstruction — one hop, and no further — and the hash on the pointer has
+ * to match the hash on the statement it names, or the honest answer is
+ * `unavailable` rather than a guess. `undefined` means the record carries no
+ * such field, which is different from a hop this stream cannot follow.
+ */
+function resolveRestated<T>(
+  events: readonly DurableEvent[],
+  field: Restated<T> | undefined,
+  read: (recipe: ContextAssembledPayload) => Restated<T> | undefined,
+): T | undefined | 'unavailable' {
+  if (field === undefined) return undefined
+  if (isStated(field)) return field.value
+
+  const carrier = events.find((event) => event.seq === field.seq)
+  const stated =
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    carrier === undefined ? undefined : read(carrier.payload as ContextAssembledPayload)
+  if (stated === undefined || !isStated(stated) || stated.hash !== field.hash) {
+    return 'unavailable'
+  }
+  return stated.value
+}
+
+/**
+ * Rebuild every step of the last turn from the record, and check the hashes.
  *
  * This is the claim the design rests on: the log did not store the bytes, but
  * it stored enough to produce them again. `replay` runs no estimator — it
  * applies the deviations that were recorded — and the renderer is the same one
  * the live turn used. A match means the recorded hash covers the exact payload
  * the model saw.
+ *
+ * Every step, not just the first. A turn with a tool call has two, and the
+ * second is the interesting one: it carries the call and its result, and its
+ * `context.assembled` points back at the first for the prompt text rather than
+ * restating it.
  *
  * A mismatch is worth more than an error would be. It says the record and the
  * code have drifted apart, which is the thing that would otherwise go unnoticed.
@@ -263,17 +345,46 @@ async function verify(
   }
 
   const events = await readStream(store, { scope: 'run', ...SCOPE, runId })
-  const assembled = events.find((event) => event.type === 'context.assembled')
-  if (assembled === undefined) {
+  const steps = events.filter((event) => event.type === 'context.assembled')
+  if (steps.length === 0) {
     console.log('  that run assembled nothing')
     return
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  const recipe = assembled.payload as ContextAssembledPayload
 
-  // Everything here comes off the record, except the config. That asymmetry is
-  // real and worth seeing: the prompt text is not in the log, so the rebuild
-  // trusts `ASSEMBLY` to still hold what the turn was sent with.
+  console.log('')
+  for (const [stepIndex, assembled] of steps.entries()) {
+    // Older records have an older shape, and pretending to rebuild them would
+    // report a mismatch that is really a schema difference.
+    if (assembled.v !== 3) {
+      console.log(
+        `  step ${stepIndex}  recorded as context.assembled v${assembled.v}; this build rebuilds v3`,
+      )
+      continue
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled.payload as ContextAssembledPayload
+    const line = rebuild(events, conversation, recipe, stepIndex)
+    console.log(`  step ${stepIndex}  ${line}`)
+  }
+}
+
+/** One step, rebuilt and compared. Returns the line to print about it. */
+function rebuild(
+  events: readonly DurableEvent[],
+  conversation: ConversationWriter,
+  recipe: ContextAssembledPayload,
+  stepIndex: number,
+): string {
+  const prompt = resolveRestated(events, recipe.systemPrompt, (step) => step.systemPrompt)
+  const tools = resolveRestated(events, recipe.tools, (step) => step.tools)
+  if (prompt === 'unavailable' || tools === 'unavailable') {
+    return 'the record points back at a full statement this stream does not hold'
+  }
+
+  // Every input that changes the bytes comes off the record — the tools
+  // included, so the rebuild no longer needs this host's registry, or any
+  // registry. `budgetLimit` does not: `replay` runs no estimator, so it cannot
+  // reach the payload.
   const blocks = DEFAULT_POLICY.replay(
     {
       path: pathTo(conversation.tree, recipe.headNodeId),
@@ -281,8 +392,18 @@ async function verify(
       providerId: recipe.providerId,
       sampling: recipe.sampling,
       assembledAt: recipe.assembledAt,
+      stepIndex,
     },
-    resolveConfig(ASSEMBLY),
+    resolveConfig({
+      budgetLimit: ASSEMBLY.budgetLimit,
+      ...(prompt === undefined
+        ? {}
+        : { systemPrompt: { text: prompt, version: recipe.systemPromptVersion ?? '' } }),
+      includeDate: recipe.includeDate,
+      includeInterrupted: recipe.includeInterrupted,
+      restatementSteps: recipe.restatementSteps,
+      placementPolicy: recipe.placementPolicy,
+    }),
     recipe.deviations,
   )
 
@@ -290,17 +411,21 @@ async function verify(
     model: recipe.model,
     blocks,
     sampling: recipe.sampling,
+    tools: tools ?? [],
   })
   const hash = renderedHash(rebuilt.body)
+  const how = [shape('prompt', recipe.systemPrompt), shape('tools', recipe.tools)]
+    .filter((part): part is string => part !== undefined)
+    .join(' · ')
+  return hash === recipe.renderedHash
+    ? `match · ${rebuilt.body.byteLength} bytes${how === '' ? '' : ` · ${how}`}`
+    : `MISMATCH\n           recorded ${recipe.renderedHash}\n           rebuilt  ${hash}`
+}
 
-  console.log('')
-  console.log(`  recorded  ${recipe.renderedHash}`)
-  console.log(`  rebuilt   ${hash}  (${rebuilt.body.byteLength} bytes)`)
-  console.log(
-    hash === recipe.renderedHash
-      ? '\n  match — this is the exact payload the model was sent'
-      : '\n  MISMATCH — the record and the renderer have drifted apart',
-  )
+/** `prompt in full`, `tools by pointer` — how each restated field was recorded. */
+function shape(name: string, field: Restated<unknown> | undefined): string | undefined {
+  if (field === undefined) return undefined
+  return isStated(field) ? `${name} in full` : `${name} by pointer`
 }
 
 /** The path the next turn will assemble from. Abandoned branches are not on it. */

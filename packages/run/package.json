@@ -20,7 +20,8 @@
   "dependencies": {
     "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^"
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@rharvey/whorl-sqlite": "workspace:^",

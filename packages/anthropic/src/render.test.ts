@@ -1,6 +1,7 @@
 import type { ProviderReasoning } from '@rharvey/whorl-conversation'
-import { nodeId } from '@rharvey/whorl-events'
+import { nodeId, toolCallId } from '@rharvey/whorl-events'
 import { inlineText, renderedHash, type Block, type RenderInput } from '@rharvey/whorl-run'
+import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { anthropicRenderer, RENDERER_VERSION } from './render.js'
 
@@ -19,6 +20,7 @@ const input = (blocks: readonly Block[], over: Partial<RenderInput> = {}): Rende
   model: 'claude-opus-5',
   blocks,
   sampling: { maxOutputTokens: 1024 },
+  tools: [],
   ...over,
 })
 
@@ -186,5 +188,119 @@ describe('the renderer contract', () => {
     expect(renderedHash(request.body)).toBe(
       'sha256:4a935de6679177d412bfc72368ad12524ccd53770a391646fbfc2e89a71c354b',
     )
+  })
+})
+
+describe('tools', () => {
+  const clock: ToolDeclaration = {
+    name: 'current_time',
+    description: 'The current time in a time zone',
+    inputSchema: { type: 'object', properties: { zone: { type: 'string' } } },
+    schemaVersion: '1',
+    identityFields: ['zone'],
+    incidentalFields: [],
+    allowPositionalMatch: false,
+    effectful: false,
+    safeToReplayLive: false,
+    defaultMissPolicy: 'fail',
+  }
+
+  it('writes no `tools` key at all when the run offers none', () => {
+    // An empty array is still bytes. Writing one would move `renderedHash` for
+    // every host that has no tools.
+    expect(decode(input([text('user', 'n1', 'hi')]))).not.toHaveProperty('tools')
+  })
+
+  it('sends name, description, and schema, in the order the host declared', () => {
+    const body = decode(input([text('user', 'n1', 'hi')], { tools: [clock] }))
+    expect(body['tools']).toStrictEqual([
+      {
+        name: 'current_time',
+        description: 'The current time in a time zone',
+        input_schema: { type: 'object', properties: { zone: { type: 'string' } } },
+      },
+    ])
+  })
+
+  it('renders a call as tool_use with a parsed input object', () => {
+    const body = decode(
+      input([
+        {
+          role: 'assistant',
+          nodeId: nodeId('n1'),
+          parts: [
+            { kind: 'text', text: 'checking' },
+            {
+              kind: 'tool-call',
+              toolCallId: toolCallId('c1'),
+              name: 'current_time',
+              arguments: '{"zone":"Asia/Tokyo"}',
+            },
+          ],
+        },
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'checking' },
+          {
+            type: 'tool_use',
+            id: 'c1',
+            name: 'current_time',
+            input: { zone: 'Asia/Tokyo' },
+          },
+        ],
+      },
+    ])
+  })
+
+  it('renders a result as a tool_result on a user turn, and flags an error one', () => {
+    const body = decode(
+      input([
+        {
+          role: 'tool',
+          nodeId: nodeId('n2'),
+          parts: [
+            { kind: 'tool-result', toolCallId: toolCallId('c1'), content: '12:00', isError: false },
+            { kind: 'tool-result', toolCallId: toolCallId('c2'), content: 'nope', isError: true },
+          ],
+        },
+      ]),
+    )
+    // `tool` is not one of the API's roles. Results live on a user turn.
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'c1', content: '12:00' },
+          { type: 'tool_result', tool_use_id: 'c2', content: 'nope', is_error: true },
+        ],
+      },
+    ])
+  })
+
+  it('refuses to render a call whose arguments are not JSON', () => {
+    // The policy drops one of these and records the deviation. Reaching the
+    // renderer means whoever assembled the path has a bug.
+    expect(() =>
+      anthropicRenderer.render(
+        input([
+          {
+            role: 'assistant',
+            nodeId: nodeId('n1'),
+            parts: [
+              {
+                kind: 'tool-call',
+                toolCallId: toolCallId('c1'),
+                name: 'current_time',
+                arguments: '{"zone":"Asia',
+              },
+            ],
+          },
+        ]),
+      ),
+    ).toThrow(/not JSON/)
   })
 })

@@ -66,12 +66,26 @@ export interface ConversationWriterOptions {
   readonly principal?: PrincipalId
 }
 
-/** Builds the node a draft describes, under `parentNodeId`. */
+/**
+ * Builds the node a draft describes, under `parentNodeId`.
+ *
+ * Spread-when-set rather than keys assigned `undefined`.
+ * `exactOptionalPropertyTypes` makes absent and present-undefined different
+ * types, and a node carrying `toolCallId: undefined` writes a key into a
+ * permanent event to say nothing.
+ */
 function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): MessageNode {
-  const base: MessageNode = { nodeId: newNodeId(), role: draft.role, parts: draft.parts }
-  const placed = parentNodeId === undefined ? base : { ...base, parentNodeId }
-  const marked = draft.interrupted === undefined ? placed : { ...placed, interrupted: true }
-  return draft.reasoning === undefined ? marked : { ...marked, reasoning: draft.reasoning }
+  return {
+    nodeId: newNodeId(),
+    role: draft.role,
+    parts: draft.parts,
+    ...(parentNodeId === undefined ? {} : { parentNodeId }),
+    ...(draft.interrupted === undefined ? {} : { interrupted: true }),
+    ...(draft.reasoning === undefined ? {} : { reasoning: draft.reasoning }),
+    ...(draft.toolCalls === undefined ? {} : { toolCalls: draft.toolCalls }),
+    ...(draft.toolCallId === undefined ? {} : { toolCallId: draft.toolCallId }),
+    ...(draft.isError === undefined ? {} : { isError: draft.isError }),
+  }
 }
 
 export class ConversationWriter {

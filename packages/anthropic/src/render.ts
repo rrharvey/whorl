@@ -16,7 +16,15 @@
  *   The provider signed it and refuses a turn that edits it.
  */
 
-import type { Block, ProviderRequest, RenderInput, Renderer } from '@rharvey/whorl-run'
+import {
+  unknownPart,
+  type Block,
+  type OfferedTool,
+  type ProviderRequest,
+  type RenderedPart,
+  type Renderer,
+  type RenderInput,
+} from '@rharvey/whorl-run'
 
 export const PROVIDER_ID = 'anthropic'
 
@@ -85,10 +93,60 @@ function reasoningContent(block: Block): OpaqueContent | undefined {
  * Maps a block's role onto one of the two the API accepts.
  *
  * `tool` blocks become `user` turns, which is where tool results live in the
- * Messages API. Nothing produces one until stage 4.
+ * Messages API.
  */
 function messageRole(block: Block): MessageRole {
   return block.role === 'assistant' ? 'assistant' : 'user'
+}
+
+/**
+ * One rendered part, as a content block.
+ *
+ * `tool_use.input` is an object here and JSON text everywhere else, because the
+ * API takes an object. The round trip is `JSON.parse` then `JSON.stringify`,
+ * which preserves key order — so the bytes that go out are the bytes the model
+ * produced, reordered only where the model itself used integer-like keys.
+ *
+ * A call whose arguments do not parse never reaches this point: the assembly
+ * policy drops it and records an `unpaired-tool-call:dropped` deviation. One
+ * arriving anyway is a bug in whoever assembled the path, so it throws.
+ */
+function contentBlock(part: RenderedPart): TextContent | OpaqueContent {
+  switch (part.kind) {
+    case 'text':
+      return { type: 'text', text: part.text }
+    case 'tool-call': {
+      let input: unknown
+      try {
+        input = JSON.parse(part.arguments === '' ? '{}' : part.arguments)
+      } catch (error) {
+        throw new TypeError(`tool call ${part.toolCallId} has arguments that are not JSON`, {
+          cause: error,
+        })
+      }
+      return { type: 'tool_use', id: part.toolCallId, name: part.name, input }
+    }
+    case 'tool-result':
+      return {
+        type: 'tool_result',
+        tool_use_id: part.toolCallId,
+        content: part.content,
+        // Written only when true. A key set to `false` is still bytes, and
+        // `renderedHash` stays stable for hosts whose tools never fail.
+        ...(part.isError ? { is_error: true } : {}),
+      }
+    default:
+      return unknownPart(part)
+  }
+}
+
+/** The `tools` parameter, in the order the host declared them. */
+function toolParams(tools: readonly OfferedTool[]): readonly OpaqueContent[] {
+  return tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.inputSchema,
+  }))
 }
 
 /**
@@ -111,16 +169,22 @@ function messages(blocks: readonly Block[]): readonly Message[] {
     // produced, and a turn that reorders them is refused.
     const reasoning = reasoningContent(block)
     if (reasoning !== undefined) message.content.push(reasoning)
-    for (const part of block.parts) message.content.push({ type: 'text', text: part.text })
+    for (const part of block.parts) message.content.push(contentBlock(part))
   }
   return built
 }
 
-/** The system region, joined. Absent when the policy produced none. */
+/**
+ * The system region, joined.
+ *
+ * Text parts only. The policy never puts a call or a result in the system
+ * region, and one appearing there would be a bug worth losing rather than
+ * rendering into a prompt.
+ */
 function systemPrompt(blocks: readonly Block[]): string | undefined {
   const lines = blocks
     .filter((block) => block.role === 'system')
-    .flatMap((block) => block.parts.map((part) => part.text))
+    .flatMap((block) => block.parts.filter((part) => part.kind === 'text').map((part) => part.text))
   return lines.length === 0 ? undefined : lines.join('\n\n')
 }
 
@@ -143,6 +207,10 @@ function body(input: RenderInput): Record<string, unknown> {
   if (system !== undefined) built['system'] = system
 
   built['messages'] = messages(input.blocks)
+
+  // No key at all when the run offers none. An empty array is still bytes, and
+  // it would change `renderedHash` for every host that has no tools.
+  if (input.tools.length > 0) built['tools'] = toolParams(input.tools)
 
   // Adaptive is the whole point: the model decides how much to think, and
   // `effort` is the dial. A token budget would be a number we invented.

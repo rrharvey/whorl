@@ -12,7 +12,7 @@
  * payload.
  */
 
-import type { NodeId } from '@rharvey/whorl-events'
+import type { NodeId, ToolCallId } from '@rharvey/whorl-events'
 import type { ProviderReasoning } from '@rharvey/whorl-conversation'
 
 /**
@@ -51,7 +51,42 @@ export interface RenderedText {
   readonly text: string
 }
 
-export type RenderedPart = RenderedText
+/** A call the assistant asked for, on its way back out to the provider. */
+export interface RenderedToolCall {
+  readonly kind: 'tool-call'
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  /**
+   * The arguments as JSON text, exactly as the model produced them.
+   *
+   * Text, not a parsed object. Re-serializing a parse would reorder keys, and
+   * `renderedHash` covers the bytes — so the round trip has to be the identity
+   * function or reconstruction stops matching.
+   */
+  readonly arguments: string
+}
+
+/** A tool's answer, paired back to the call it answers. */
+export interface RenderedToolResult {
+  readonly kind: 'tool-result'
+  readonly toolCallId: ToolCallId
+  readonly content: string
+  readonly isError: boolean
+}
+
+export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult
+
+/**
+ * The `default` arm of a switch over {@link RenderedPart}.
+ *
+ * The `never` parameter is what makes adding a fourth variant a compile error
+ * in every switch that forgot it, rather than a runtime surprise found by
+ * whoever was unlucky. It also gives those switches the fallthrough return that
+ * `consistent-return` asks for.
+ */
+export function unknownPart(part: never): never {
+  throw new TypeError(`unknown rendered part: ${JSON.stringify(part)}`)
+}
 
 export type BlockRole = 'system' | 'user' | 'assistant' | 'tool'
 
@@ -70,11 +105,37 @@ export interface Block {
   readonly reasoning?: ProviderReasoning
 }
 
+/**
+ * The slice of a tool declaration that enters the request.
+ *
+ * Everything here is bytes: the renderer writes all three fields into the
+ * payload, so all three are covered by `renderedHash` — and all three are what
+ * `context.assembled` states when it records the tools. The rest of a
+ * declaration (the matching fields, the miss policies, the effect flags) never
+ * reaches the provider, so it belongs to `@rharvey/whorl-tools` and not here.
+ */
+export interface OfferedTool {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: Readonly<Record<string, unknown>>
+}
+
 /** Everything a renderer needs, and nothing that would let it call anyone. */
 export interface RenderInput {
   readonly model: string
   readonly blocks: readonly Block[]
   readonly sampling: SamplingParams
+  /**
+   * The tools the request offers, in the order the host declared them.
+   *
+   * Order is part of the bytes, so it is the host's to fix and not the
+   * renderer's to sort. Empty means the request offers none, and a renderer
+   * writes no `tools` key at all rather than an empty array — an empty array is
+   * still bytes. A full `ToolDeclaration` satisfies the shape, which is what a
+   * live turn passes; a reconstructor passes the `OfferedTool[]` it read off
+   * the record.
+   */
+  readonly tools: readonly OfferedTool[]
 }
 
 export interface ProviderRequest {

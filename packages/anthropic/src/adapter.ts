@@ -15,8 +15,12 @@
  */
 
 import Anthropic, { APIError } from '@anthropic-ai/sdk'
-import type { ProviderReasoning } from '@rharvey/whorl-conversation'
-import type { ContentPart } from '@rharvey/whorl-events'
+import type { ProviderReasoning, ToolCall } from '@rharvey/whorl-conversation'
+import {
+  toolCallId as toToolCallId,
+  type ContentPart,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
 import {
   inlineText,
   ModelStreamError,
@@ -93,6 +97,24 @@ function textParts(content: readonly Anthropic.ContentBlock[]): readonly Content
 }
 
 /**
+ * The calls the model asked for, off the finished message.
+ *
+ * `input` comes back as a parsed object, so it is re-serialized here. The
+ * arguments are stored as text because that is what the tree holds and what the
+ * renderer sends back; a parsed object stored on the node would have to be
+ * re-serialized on every later step instead of once here.
+ */
+function toolCalls(content: readonly Anthropic.ContentBlock[]): readonly ToolCall[] {
+  return content
+    .filter((block) => block.type === 'tool_use')
+    .map((block) => ({
+      toolCallId: toToolCallId(block.id),
+      name: block.name,
+      arguments: inlineText(JSON.stringify(block.input), ['tool-io'], 'application/json'),
+    }))
+}
+
+/**
  * The renderer's bytes, back as params.
  *
  * The round trip is lossless — `JSON.parse` keeps key order, and the SDK
@@ -150,17 +172,34 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
 
     async send(request: ProviderRequest, sendOptions: SendOptions): Promise<ModelResponse> {
       const text: string[] = []
+      /** Tool calls under construction, by the stream's own block index. */
+      const building = new Map<number, { id: ToolCallId; name: string; json: string[] }>()
       let deltaCount = 0
       let firstTokenAt: number | undefined
       let lastTokenAt: number | undefined
 
-      /** What we can honestly say arrived, at any moment. */
-      const partial = (): PartialResponse => ({
-        parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
-        deltaCount,
-        ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
-        ...(lastTokenAt === undefined ? {} : { lastTokenAt }),
-      })
+      /**
+       * What we can honestly say arrived, at any moment.
+       *
+       * A half-streamed call is included, arguments and all. The tree has to be
+       * able to say the model asked something it never finished asking — that
+       * is the case `unpaired-tool-call:dropped` exists for, and discarding it
+       * here would make the deviation unreachable.
+       */
+      const partial = (): PartialResponse => {
+        const calls = [...building.values()].map((call) => ({
+          toolCallId: call.id,
+          name: call.name,
+          arguments: inlineText(call.json.join(''), ['tool-io'], 'application/json'),
+        }))
+        return {
+          parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
+          deltaCount,
+          ...(calls.length === 0 ? {} : { toolCalls: calls }),
+          ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
+          ...(lastTokenAt === undefined ? {} : { lastTokenAt }),
+        }
+      }
 
       const stream = client.messages.stream(
         paramsOf(request),
@@ -169,14 +208,29 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
 
       try {
         for await (const event of stream) {
+          // The block header is where the call's id and name arrive. Every
+          // `input_json_delta` after it carries only an index, so without this
+          // there is nothing to attribute the arguments to.
+          if (event.type === 'content_block_start' && event.content_block.type === 'tool_use') {
+            const { id, name } = event.content_block
+            building.set(event.index, { id: toToolCallId(id), name, json: [] })
+            continue
+          }
           if (event.type !== 'content_block_delta') continue
           const { delta } = event
+          const call = building.get(event.index)
           const arrived =
             delta.type === 'text_delta'
               ? { kind: 'output' as const, text: delta.text }
               : delta.type === 'thinking_delta'
                 ? { kind: 'reasoning' as const, text: delta.thinking }
-                : undefined
+                : delta.type === 'input_json_delta' && call !== undefined
+                  ? {
+                      kind: 'tool-arguments' as const,
+                      text: delta.partial_json,
+                      toolCallId: call.id,
+                    }
+                  : undefined
           if (arrived === undefined) continue
 
           // Stamped before the sink sees it, so a slow consumer cannot skew it.
@@ -185,14 +239,19 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
           lastTokenAt = at
           deltaCount += 1
           if (arrived.kind === 'output') text.push(arrived.text)
+          if (arrived.kind === 'tool-arguments') call?.json.push(arrived.text)
           sendOptions.onDelta?.(arrived)
         }
 
         const message = await stream.finalMessage()
         const found = message.content.map(reasoning).find((block) => block !== undefined)
+        // The finished message, not what the stream accumulated. The two agree,
+        // and the one the provider signed off on is the one to trust.
+        const calls = toolCalls(message.content)
         return {
           parts: textParts(message.content),
           ...(found === undefined ? {} : { reasoning: found }),
+          ...(calls.length === 0 ? {} : { toolCalls: calls }),
           stopReason: stopReason(message.stop_reason),
           usage: usage(message.usage),
           deltaCount,

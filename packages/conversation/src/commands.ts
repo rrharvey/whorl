@@ -18,9 +18,10 @@ import type {
   Initiator,
   NodeId,
   PrincipalId,
+  ToolCallId,
   TraceId,
 } from '@rharvey/whorl-events'
-import type { BranchReason, MessageRole, ProviderReasoning } from './node.js'
+import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 
 /** Who is acting and under what trace. Every command carries it. */
 export interface CommandContext {
@@ -39,6 +40,12 @@ export interface MessageDraft {
   /** The run was cancelled or failed part-way through this message. */
   readonly interrupted?: boolean
   readonly reasoning?: ProviderReasoning
+  /** The calls this response asked for. Assistant drafts only. */
+  readonly toolCalls?: readonly ToolCall[]
+  /** Which call this answers. `tool` drafts only. */
+  readonly toolCallId?: ToolCallId
+  /** The tool answered with a failure. `tool` drafts only. */
+  readonly isError?: boolean
 }
 
 interface HeadGuarded {

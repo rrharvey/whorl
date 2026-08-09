@@ -31,16 +31,18 @@ recorded event and calls the same `render`, so it never runs the estimator again
 
 Everything the host can set, and what it defaults to.
 
-| Field                          | Default              | Notes                                                                                                           |
-| ------------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `systemPrompt`                 | none                 | Text plus a version string. Both are recorded: the text as `systemPrompt`, the version as `systemPromptVersion` |
-| `systemPromptRestatementSteps` | `20`                 | How often the full text is restated on steps where it has not changed                                           |
-| `budgetLimit`                  | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start                            |
-| `headroom`                     | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                        |
-| `estimator`                    | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                        |
-| `includeDate`                  | `false`              | When true, renders `assembledAt` as a date line                                                                 |
-| `includeInterrupted`           | `false`              | Whether `interrupted` nodes reach the provider                                                                  |
-| `placementPolicy`              | `substitute`         | The framework default, unchanged here                                                                           |
+| Field                | Default              | Notes                                                                                                           |
+| -------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `systemPrompt`       | none                 | Text plus a version string. Both are recorded: the text as `systemPrompt`, the version as `systemPromptVersion` |
+| `tools`              | none                 | The declarations the request offers, in the host's order. The request-facing slice is recorded as `tools`       |
+| `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                       |
+| `restatementSteps`   | `20` per field       | One cadence per restated field — `systemPrompt`, `tools`, `slots` — for steps where the value has not changed   |
+| `budgetLimit`        | required, no default | In the estimator's own units. Guessing a model's window is how truncation bugs start                            |
+| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                        |
+| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                        |
+| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                 |
+| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                  |
+| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                           |
 
 `budgetLimit` has no default on purpose. A number that pretends to know the model is worse
 than a startup error.
@@ -122,7 +124,9 @@ model should see that. A call whose arguments never finished streaming was never
 so there is nothing honest to report. Both resolutions are recorded, so reconstruction
 replays either one.
 
-Nothing exercises this until stage 4. Stage 3 has no tools, and the tree holds no calls.
+The two are decided before eviction, not after. The eviction search has to measure what would
+actually go out, and a synthesized result is not free. Eviction cannot produce a new unpaired
+call on its own, because rule 4 above already keeps a call and its result in one group.
 
 ## Deviation kinds
 
@@ -148,25 +152,25 @@ payload depends on time.
 
 ## The recipe it writes
 
-| Field                                 | What the default fills in                                                                       |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`                    | `whorl/default`                                                                                 |
-| `assemblyPolicyVersion`               | `1`                                                                                             |
-| `systemPrompt`                        | The text, on the first step of a run, on change, and every `systemPromptRestatementSteps` steps |
-| `systemPromptHash`, `systemPromptSeq` | In place of the text on the steps in between                                                    |
-| `systemPromptVersion`                 | The host's declared version, or absent when none                                                |
-| `systemPromptRestatementSteps`        | `20`                                                                                            |
-| `rendererVersion`                     | The renderer for the target provider                                                            |
-| `budgetEstimatorVersion`              | `whorl/chars-4@1`                                                                               |
-| `reducerVersion`                      | The framework's, since no custom reducer is declared                                            |
-| `resolverVersions[]`                  | One per resolver a rendered slot member used                                                    |
-| `includeDate`                         | The host's setting, default `false`                                                             |
-| `includeInterrupted`                  | The host's setting, default `false`                                                             |
-| `placementPolicy`                     | `substitute`                                                                                    |
-| `slotOrderingVersions`                | One per slot with a declared `order`                                                            |
-| `slotRestatementSteps`                | `20`                                                                                            |
-| `contextIntegrity`                    | `reconstructible`                                                                               |
-| `rngSeed`                             | Absent                                                                                          |
+| Field                    | What the default fills in                                                                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assemblyPolicyId`       | `whorl/default`                                                                                                                                   |
+| `assemblyPolicyVersion`  | `1`                                                                                                                                               |
+| `systemPrompt`           | The text and its hash, on the first step of a run, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
+| `systemPromptVersion`    | The host's declared version, or absent when none                                                                                                  |
+| `tools`                  | The offered tools — name, description, input schema — restated the same way under `restatementSteps.tools`; absent when the run offers none       |
+| `toolSchemaVersions`     | `name@schemaVersion` per offered tool, on every record                                                                                            |
+| `rendererVersion`        | The renderer for the target provider                                                                                                              |
+| `budgetEstimatorVersion` | `whorl/chars-4@1`                                                                                                                                 |
+| `reducerVersion`         | The framework's, since no custom reducer is declared                                                                                              |
+| `resolverVersions[]`     | One per resolver a rendered slot member used                                                                                                      |
+| `includeDate`            | The host's setting, default `false`                                                                                                               |
+| `includeInterrupted`     | The host's setting, default `false`                                                                                                               |
+| `placementPolicy`        | `substitute`                                                                                                                                      |
+| `slotOrderingVersions`   | One per slot with a declared `order`                                                                                                              |
+| `restatementSteps`       | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own cadences                                                                |
+| `contextIntegrity`       | `reconstructible`                                                                                                                                 |
+| `rngSeed`                | Absent                                                                                                                                            |
 
 `contextIntegrity` is `reconstructible` unless a host resolver declares otherwise. This
 policy never downgrades it on its own.

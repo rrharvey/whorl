@@ -30,6 +30,9 @@ export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const KNOWN_FIELDS = new Set([
   'name',
+  'description',
+  'inputSchema',
+  'schemaVersion',
   'identityFields',
   'incidentalFields',
   'allowPositionalMatch',
@@ -91,6 +94,20 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
 
   if (typeof value['name'] !== 'string' || value['name'] === '') {
     issues.push('name must be a non-empty string')
+  }
+
+  if (typeof value['description'] !== 'string' || value['description'] === '') {
+    issues.push('description must be a non-empty string')
+  }
+
+  if (typeof value['schemaVersion'] !== 'string' || value['schemaVersion'] === '') {
+    issues.push('schemaVersion must be a non-empty string')
+  }
+
+  // The shape and nothing more. A JSON Schema is the provider's to validate and
+  // then the tool's; checking it here would mean tracking a spec we do not own.
+  if (!isRecord(value['inputSchema'])) {
+    issues.push('inputSchema must be an object')
   }
 
   requireFieldList(value, 'identityFields', issues)

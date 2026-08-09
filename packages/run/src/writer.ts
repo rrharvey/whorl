@@ -57,6 +57,13 @@ import {
   STEP_COMPLETED,
   STEP_FAILED,
   STEP_STARTED,
+  TOOL_ARGUMENTS_DELTA,
+  TOOL_CALL_AUTHORIZED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_DENIED,
+  TOOL_CALL_FAILED,
+  TOOL_CALL_REQUESTED,
+  TOOL_CALL_STARTED,
   type ModelDeltaPayload,
   type RunEvent,
   type RunEventType,
@@ -93,7 +100,31 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [MODEL_RESPONSE_FAILED]: 'model',
   [MODEL_OUTPUT_DELTA]: 'model',
   [MODEL_REASONING_DELTA]: 'model',
+  // The model asked, and the framework decided and ran. A tool result is not
+  // model output, however much it ends up looking like a turn — `system` is the
+  // honest answer, and `Initiator` has no fourth value to reach for.
+  [TOOL_CALL_REQUESTED]: 'model',
+  [TOOL_ARGUMENTS_DELTA]: 'model',
+  [TOOL_CALL_AUTHORIZED]: 'system',
+  [TOOL_CALL_DENIED]: 'system',
+  [TOOL_CALL_STARTED]: 'system',
+  [TOOL_CALL_COMPLETED]: 'system',
+  [TOOL_CALL_FAILED]: 'system',
 }
+
+/**
+ * The three streams a delta can belong to, and the type each becomes.
+ *
+ * All three share one counter per anchor, because all three are output from one
+ * model request and a reader that wants their relative order gets it for free.
+ */
+const DELTA_TYPE = {
+  output: MODEL_OUTPUT_DELTA,
+  reasoning: MODEL_REASONING_DELTA,
+  'tool-arguments': TOOL_ARGUMENTS_DELTA,
+} as const
+
+export type DeltaKind = keyof typeof DELTA_TYPE
 
 /** Correlation the caller has to supply, because the writer cannot guess it. */
 export interface StageRefs {
@@ -225,12 +256,12 @@ export class RunWriter {
    * The counter lives here rather than in the loop because that invariant is
    * easy to state and easy to break.
    */
-  delta(anchorId: EventId, kind: 'output' | 'reasoning', text: string, refs: StageRefs = {}): void {
+  delta(anchorId: EventId, kind: DeltaKind, text: string, refs: StageRefs = {}): void {
     if (this.#anchor !== anchorId) {
       this.#anchor = anchorId
       this.#deltaIndex = 0
     }
-    const type = kind === 'output' ? MODEL_OUTPUT_DELTA : MODEL_REASONING_DELTA
+    const type = DELTA_TYPE[kind]
     const payload: ModelDeltaPayload = { anchorId, deltaIndex: this.#deltaIndex, text }
     this.#deltaIndex += 1
     // `type` again after the spread, so the literal survives and this is a

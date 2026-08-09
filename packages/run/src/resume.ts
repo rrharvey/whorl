@@ -1,0 +1,172 @@
+/**
+ * Reconciling a run whose process died part-way through a tool call.
+ *
+ * The whole point of the tier-1 barrier is that this file can be written at
+ * all. `tool.call.started` reaches disk before the tool runs, so a run stream
+ * that holds a `started` with no outcome after it is the log saying: we were
+ * about to do this, and we cannot see whether it happened.
+ *
+ * What to do about that is not a guess. The taxonomy branches on the tool's own
+ * declaration, and the declaration as it was **at the time** — which is why
+ * `tool.call.started` records `effectful` and `honorsIdempotencyKey` in its
+ * payload instead of leaving a reader to look up today's declaration. A tool
+ * that has since flipped its promise must not change what an old dangling
+ * intent means.
+ *
+ * Nothing here executes anything. It reads a stream and says what is owed.
+ * Acting on that is the caller's, because retrying a tool means holding the
+ * registry, the conversation writer, and a head to write under — and resume is
+ * a submission through `expectedHeadNodeId` like every other head-touching
+ * command, not a check-then-act.
+ */
+
+import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
+import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
+import {
+  RUN_CANCELLED,
+  RUN_COMPLETED,
+  RUN_FAILED,
+  STEP_STARTED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_EXPIRED,
+  TOOL_CALL_FAILED,
+  TOOL_CALL_STARTED,
+  type ToolCallStartedPayload,
+} from './events.js'
+import { readStream } from './read.js'
+
+/**
+ * What resume should do about one dangling intent.
+ *
+ * - `retry` — the tool honors the key, so running it again under the same key
+ *   is safe and reconciles to exactly-once.
+ * - `unknown-outcome` — effectful, and the key is not honored. The effect may
+ *   or may not have happened, and there is no way to find out from here. The
+ *   taxonomy's limit, stated plainly: at-least-once with unknown-outcome
+ *   detection, never exactly-once. Surface it; do not guess.
+ * - `re-execute` — not effectful, so running it again costs nothing but time.
+ */
+export type Reconciliation = 'retry' | 'unknown-outcome' | 're-execute'
+
+/** One call the log started and never finished. */
+export interface DanglingCall {
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  /** The key the intent record carried. A retry uses this one, never a fresh one. */
+  readonly idempotencyKey: string
+  readonly effectful: boolean
+  readonly honorsIdempotencyKey: boolean
+  /** The `seq` of the `tool.call.started`, so a caller can read around it. */
+  readonly seq: number
+  readonly reconciliation: Reconciliation
+}
+
+export interface RunState {
+  readonly runId: RunId
+  /** True once `run.completed`, `run.failed`, or `run.cancelled` has landed. */
+  readonly finished: boolean
+  /** The highest `stepIndex` a `step.started` announced, or -1 for none. */
+  readonly lastStepIndex: number
+  readonly dangling: readonly DanglingCall[]
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Reads the intent payload back off the log, where every field is `unknown`.
+ *
+ * A record missing `idempotencyKey` is not reconcilable — there is nothing to
+ * retry under — so it is skipped rather than reconciled with a made-up key.
+ * This build always writes one; a producer that did not is a producer whose
+ * intent records cannot be honored, and pretending otherwise would be worse.
+ */
+function readIntent(payload: unknown): ToolCallStartedPayload | undefined {
+  if (!isRecord(payload)) return undefined
+  const key = payload['idempotencyKey']
+  const name = payload['name']
+  if (typeof key !== 'string' || key === '' || typeof name !== 'string') return undefined
+  return {
+    name,
+    idempotencyKey: key,
+    effectful: payload['effectful'] === true,
+    honorsIdempotencyKey: payload['honorsIdempotencyKey'] === true,
+  }
+}
+
+function reconciliationFor(intent: ToolCallStartedPayload): Reconciliation {
+  if (!intent.effectful) return 're-execute'
+  return intent.honorsIdempotencyKey ? 'retry' : 'unknown-outcome'
+}
+
+/**
+ * Folds a run's own events into what resume needs to know.
+ *
+ * Pure and total, like `applyEvent` on the conversation side. It never throws
+ * on log data: a fold that stops at the first record it cannot read can never
+ * read past it, and the records after a bad one are the ones that say how the
+ * run ended.
+ */
+export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunState {
+  const open = new Map<ToolCallId, DanglingCall>()
+  let finished = false
+  let lastStepIndex = -1
+
+  for (const event of events) {
+    if (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) {
+      finished = true
+      continue
+    }
+    if (event.type === STEP_STARTED) {
+      const index = isRecord(event.payload) ? event.payload['stepIndex'] : undefined
+      if (typeof index === 'number' && index > lastStepIndex) lastStepIndex = index
+      continue
+    }
+
+    const call = event.toolCallId
+    if (call === undefined) continue
+
+    if (event.type === TOOL_CALL_STARTED) {
+      const intent = readIntent(event.payload)
+      if (intent === undefined) continue
+      open.set(call, {
+        toolCallId: call,
+        name: intent.name,
+        idempotencyKey: intent.idempotencyKey,
+        effectful: intent.effectful,
+        honorsIdempotencyKey: intent.honorsIdempotencyKey,
+        seq: event.durability === 'durable' ? event.seq : 0,
+        reconciliation: reconciliationFor(intent),
+      })
+      continue
+    }
+    // Any of the three closes it. `expired` arrives on the conversation stream
+    // rather than this one, but a caller that folded both together should get
+    // the same answer, so it is handled here too.
+    if (
+      event.type === TOOL_CALL_COMPLETED ||
+      event.type === TOOL_CALL_FAILED ||
+      event.type === TOOL_CALL_EXPIRED
+    ) {
+      open.delete(call)
+    }
+  }
+
+  return { runId, finished, lastStepIndex, dangling: [...open.values()] }
+}
+
+/**
+ * Reads a run's stream and reconciles it.
+ *
+ * A finished run can still hold a dangling call — a crash between the tool
+ * running and its outcome being flushed, with the outcome lost to a tier-2
+ * batch. So `finished` and `dangling` are two separate answers, and a caller
+ * has to look at both.
+ */
+export async function reconcileRun(
+  driver: StorageDriver,
+  stream: StreamId & { readonly runId: RunId },
+): Promise<RunState> {
+  return reconcile(stream.runId, await readStream(driver, stream))
+}

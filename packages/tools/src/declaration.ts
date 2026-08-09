@@ -6,10 +6,10 @@
  * only because the tool says how. That is why these fields are declared rather
  * than coded per host.
  *
- * This is the field the eval design ranks hardest to retrofit. Every tool
- * written before these fields exist matches at `positional`-or-worse forever,
- * until a person edits it. Nothing reads any of this yet. Tools do not execute
- * until stage 4 and replay does not exist until stage 7.
+ * The matching fields are what the eval design ranks hardest to retrofit. Every
+ * tool written before they exist matches at `positional`-or-worse forever,
+ * until a person edits it. Nothing reads them yet — replay arrives in stage 7.
+ * `name`, `description`, and `inputSchema` are read now, on every request.
  */
 
 import type { EffectfulMissPolicy, MissPolicy, OfflineMissPolicy } from './matching.js'
@@ -17,6 +17,27 @@ import type { EffectfulMissPolicy, MissPolicy, OfflineMissPolicy } from './match
 interface ToolDeclarationBase {
   /** Stable across versions. Renaming a tool orphans every fixture naming it. */
   readonly name: string
+
+  /** What the model reads to decide whether to call this. Goes out in the request. */
+  readonly description: string
+
+  /**
+   * JSON Schema for the arguments, handed to the provider unchanged.
+   *
+   * Opaque here. The framework never validates against it — that is the
+   * provider's job and then the tool's — but it does hash it, because it goes
+   * into the payload and so into `renderedHash`.
+   */
+  readonly inputSchema: Readonly<Record<string, unknown>>
+
+  /**
+   * Which version of {@link description} and {@link inputSchema} this is.
+   *
+   * Lands on `context.assembled` as part of `toolSchemaVersions`, as
+   * `name@schemaVersion`. Bump it whenever either field changes, for the same
+   * reason `rendererVersion` bumps: both move bytes the hash covers.
+   */
+  readonly schemaVersion: string
 
   /**
    * The arguments that *are* the call: `path` for a file read, `query` for a
@@ -48,10 +69,13 @@ interface ToolDeclarationBase {
   /**
    * How long a suspended call may wait before it expires.
    *
-   * Reserved. Nothing reads it, because the suspension timeout has not settled
-   * whether the timeout is global, per-tool, or host-configured. The field is
-   * here so that answer never has to be retrofitted onto declarations hosts
-   * already wrote.
+   * The most specific of three layers, resolved by `suspensionTimeoutMs` in
+   * `idempotency.ts`: this, then the host's `defaultSuspensionTimeoutMs`, then
+   * the framework's constant. There is always an answer, because a timeout that
+   * could be absent is a suspension that could hang forever.
+   *
+   * The resolution is built; nothing suspends yet, so nothing calls it. That is
+   * the pass-2 half of stage 4.
    */
   readonly suspensionTimeoutMs?: number
 

@@ -66,7 +66,13 @@ describe('a process killed mid-write', () => {
     rmSync(directory, { recursive: true, force: true })
   })
 
-  it.skipIf(!existsSync(logDist))('leaves a gapless prefix behind', async () => {
+  it('leaves a gapless prefix behind', async () => {
+    // A failure and not a skip. This is the one test where a subtle bug breaks
+    // everything downstream silently, so it must never disappear quietly on a
+    // fresh clone where `pnpm test` ran before `pnpm build`.
+    if (!existsSync(logDist)) {
+      throw new Error(`this test needs the workspace built: no ${logDist}. Run \`pnpm build\`.`)
+    }
     const path = join(directory, 'whorl.db')
     // The script lives inside the package, not in the temp directory. Node
     // resolves a bare specifier from the importing file's location, so a child

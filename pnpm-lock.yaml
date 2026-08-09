@@ -65,6 +65,9 @@ importers:
       '@rharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../../packages/sqlite
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../../packages/tools
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -87,6 +90,9 @@ importers:
       '@rharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../tools
     devDependencies:
       '@rharvey/whorl-log':
         specifier: workspace:^
@@ -184,6 +190,9 @@ importers:
       '@rharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../tools
     devDependencies:
       '@rharvey/whorl-sqlite':
         specifier: workspace:^

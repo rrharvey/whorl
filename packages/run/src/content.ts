@@ -23,6 +23,11 @@ export function utf8Bytes(text: string): number {
   return UTF8.encode(text).length
 }
 
+/** The hash of a string the framework holds, as UTF-8. */
+export function textHash(text: string): ContentHash {
+  return sha256(UTF8.encode(text))
+}
+
 /**
  * The hash of the exact provider payload, which is what `renderedHash` on
  * `context.assembled` promises.

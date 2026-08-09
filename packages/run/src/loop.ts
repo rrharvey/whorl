@@ -1,11 +1,19 @@
 /**
- * One turn: assemble, render, send, append, flush.
+ * One turn: assemble, render, send, append, run whatever tools the answer asked
+ * for, and go round again.
  *
  * The order below is not arbitrary and is the thing this file exists to fix.
  *
  * ```
  * decide → render → renderedHash → stage context.assembled → hard-limit check
  *        → over? stage step.failed, flush, stop
+ *        → send → model.response.completed → message.appended (tier 1)
+ *        → no calls? step.completed, run.completed, done
+ *        → per call: tool.call.requested
+ *                  → tool.call.started ── flush and wait, when effectful
+ *                  → execute
+ *                  → tool.call.completed | .failed → append the tool node
+ *        → step.completed → next step
  * ```
  *
  * `context.assembled` is written even when the step then fails the limit. The
@@ -16,17 +24,45 @@
  * The hard-limit check lives here rather than in the policy because the payload
  * it measures does not exist until the renderer has run, and a loop between
  * measuring and deciding would put a decision back inside the render pass.
+ *
+ * **The tier-1 barrier is one line and everything hangs on it.** Before an
+ * effectful tool runs, its `tool.call.started` is flushed and awaited. A failed
+ * flush halts the run rather than executing: an effect with no record of the
+ * intent is the one failure resume can never reconcile.
  */
+
+// Every await in this file is inside a loop, and every one of them has to be.
+// A step reads the tree the previous step wrote, and a tool call reads the head
+// the previous call moved. The rule's suggested fix — collect the promises and
+// `Promise.all` them — would run steps against a tree that does not exist yet.
+/* oxlint-disable eslint/no-await-in-loop */
 
 import {
   currentPath,
   type ConversationWriter,
   type MessageDraft,
+  type ToolCall,
 } from '@rharvey/whorl-conversation'
-import { stepId as toStepId, ulid, type NodeId, type RunId } from '@rharvey/whorl-events'
+import {
+  stepId as toStepId,
+  toolCallId as toToolCallId,
+  ulid,
+  type NodeId,
+  type RunId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
 import type { StorageDriver } from '@rharvey/whorl-log'
+import {
+  idempotencyKey,
+  NO_TOOLS,
+  parseArguments,
+  ToolError,
+  type ToolHandler,
+  type ToolRegistry,
+  type ToolResult,
+} from '@rharvey/whorl-tools'
 import type { CommandContext } from '@rharvey/whorl-conversation'
-import { renderedHash } from './content.js'
+import { inlineText, renderedHash } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
@@ -39,12 +75,25 @@ import {
   STEP_COMPLETED,
   STEP_FAILED,
   STEP_STARTED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_DENIED,
+  TOOL_CALL_FAILED,
+  TOOL_CALL_REQUESTED,
+  TOOL_CALL_STARTED,
   type RunKind,
 } from './events.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
-import { AssemblyError, resolveConfig, type AssemblyConfig, type AssemblyPolicy } from './policy.js'
+import {
+  AssemblyError,
+  resolveConfig,
+  type AssemblyConfig,
+  type AssemblyPolicy,
+  type PolicyRecipe,
+  type PriorStatement,
+  type PriorStatements,
+} from './policy.js'
 import type { Renderer, SamplingParams } from './render.js'
-import { openRun, type TransientSink } from './writer.js'
+import { openRun, type RunWriter, type StageRefs, type TransientSink } from './writer.js'
 
 export interface TurnRequest {
   readonly driver: StorageDriver
@@ -57,6 +106,15 @@ export interface TurnRequest {
   readonly model: string
   readonly sampling: SamplingParams
   readonly assembly: AssemblyConfig
+  /**
+   * The handlers behind the declarations.
+   *
+   * When `assembly.tools` is left out, the registry's declarations are what the
+   * request offers — which is the shape a host wants nine times in ten. Setting
+   * both is for a host that offers a tool it cannot run here, such as a
+   * client-side one.
+   */
+  readonly tools?: ToolRegistry
   readonly policy?: AssemblyPolicy
   readonly runKind?: RunKind
   readonly runId?: RunId
@@ -69,11 +127,14 @@ export interface TurnRequest {
 export interface TurnSucceeded {
   readonly ok: true
   readonly runId: RunId
-  /** The assistant node. The conversation head now points at it. */
+  /** The assistant node of the last step. The conversation head now points at it. */
   readonly head: NodeId
   /** Its `seq` on the conversation stream, which is all read-your-writes needs. */
   readonly seq: number
+  /** The last response. The earlier steps' responses are on the log. */
   readonly response: ModelResponse
+  /** How many steps ran, counting from 1. */
+  readonly stepCount: number
 }
 
 export interface TurnFailed {
@@ -88,29 +149,47 @@ export interface TurnFailed {
 export type TurnResult = TurnSucceeded | TurnFailed
 
 /** The interrupted assistant node. Partial output the user already read is a fact. */
-function interruptedDraft(response: { readonly parts: MessageDraft['parts'] }): MessageDraft {
-  return { role: 'assistant', parts: response.parts, interrupted: true }
+function interruptedDraft(response: {
+  readonly parts: MessageDraft['parts']
+  readonly toolCalls?: readonly ToolCall[]
+}): MessageDraft {
+  return {
+    role: 'assistant',
+    parts: response.parts,
+    interrupted: true,
+    ...(response.toolCalls === undefined ? {} : { toolCalls: response.toolCalls }),
+  }
+}
+
+/** What a tool call resolved to, once it has been written down. */
+interface CallOutcome {
+  readonly content: string
+  readonly isError: boolean
 }
 
 /**
- * Runs one step and closes the run.
+ * Runs steps until the model stops asking for tools.
  *
- * Stage 3 does not loop. There are no tools, so nothing can ask for a second
- * step, and inventing regeneration here would be inventing a policy nobody has
- * argued for yet.
+ * The loop terminates on three things: a response with no calls, a failure, or
+ * `maxSteps`. A model that keeps calling forever is a real failure mode and the
+ * cap is what makes it cost a few dollars rather than a few hundred.
  */
 export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   const policy = request.policy ?? DEFAULT_POLICY
-  const config = resolveConfig(request.assembly)
+  const registry = request.tools ?? NO_TOOLS
+  const config = resolveConfig({
+    ...request.assembly,
+    tools: request.assembly.tools ?? registry.declarations,
+  })
   const now = request.now ?? Date.now
-  const stepId = toStepId(`step_${ulid()}`)
-  const refs = { stepId }
 
   const run = await openRun(request.driver, request.conversation, request.context, {
     ...(request.runId === undefined ? {} : { runId: request.runId }),
     now,
     ...(request.sink === undefined ? {} : { sink: request.sink }),
   })
+
+  let stepIndex = 0
 
   /** Records the failure on both entities and makes the whole step durable. */
   const fail = async (
@@ -120,7 +199,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
     retriable?: boolean,
   ): Promise<TurnFailed> => {
     const base = retriable === undefined ? { code, message } : { code, message, retriable }
-    run.stage(STEP_FAILED, { ...base, stepIndex: 0 }, refs)
+    run.stage(STEP_FAILED, { ...base, stepIndex })
     const failed = run.stage(RUN_FAILED, base)
     await run.flushThrough(failed.seq)
     return { ok: false, runId: run.runId, code, message, ...(head === undefined ? {} : { head }) }
@@ -128,136 +207,365 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
 
   try {
     run.stage(RUN_STARTED, { runKind: request.runKind ?? 'conversation' })
-    run.stage(STEP_STARTED, { stepIndex: 0 }, refs)
 
-    const headBefore = request.conversation.head
-    const assembledAt = now()
+    let prior: PriorStatements = {}
+    let head: NodeId | undefined
+    let seq = 0
+    let response: ModelResponse | undefined
 
-    let decision
-    try {
-      decision = policy.decide(
-        {
-          path: currentPath(request.conversation.tree),
-          model: request.model,
-          providerId: request.adapter.providerId,
-          sampling: request.sampling,
-          assembledAt,
-        },
-        config,
-      )
-    } catch (error) {
-      if (!(error instanceof AssemblyError)) throw error
-      return await fail(error.code, error.message)
-    }
+    for (;;) {
+      if (stepIndex >= config.maxSteps) {
+        return await fail(
+          'max-steps',
+          `the run asked for step ${stepIndex + 1} against a limit of ${config.maxSteps}`,
+        )
+      }
 
-    const rendered = request.renderer.render({
-      model: request.model,
-      blocks: decision.blocks,
-      sampling: request.sampling,
-    })
+      const refs: StageRefs = { stepId: toStepId(`step_${ulid()}`) }
+      run.stage(STEP_STARTED, { stepIndex }, refs)
 
-    run.stage(
-      CONTEXT_ASSEMBLED,
-      {
-        ...decision.recipe,
-        rendererVersion: rendered.rendererVersion,
-        renderedHash: renderedHash(rendered.body),
-      },
-      refs,
-    )
+      const headBefore = request.conversation.head
+      const assembledAt = now()
 
-    // Measured once, against the real limit, on the bytes that would actually
-    // go out. There is no second eviction round: a loop between measuring and
-    // deciding would put a decision back inside the render pass.
-    const measured = config.estimator.measure(rendered.body.byteLength)
-    if (measured > config.budgetLimit) {
-      return await fail(
-        'over-hard-limit',
-        `the assembled payload measures ${measured} against a limit of ${config.budgetLimit}`,
-      )
-    }
+      let decision
+      try {
+        decision = policy.decide(
+          {
+            path: currentPath(request.conversation.tree),
+            model: request.model,
+            providerId: request.adapter.providerId,
+            sampling: request.sampling,
+            assembledAt,
+            stepIndex,
+            prior,
+          },
+          config,
+        )
+      } catch (error) {
+        if (!(error instanceof AssemblyError)) throw error
+        return await fail(error.code, error.message)
+      }
 
-    const started = run.stage(
-      MODEL_REQUEST_STARTED,
-      {
-        providerId: rendered.providerId,
-        model: rendered.model,
-        renderedBytes: rendered.body.byteLength,
-      },
-      refs,
-    )
-
-    let response: ModelResponse
-    try {
-      response = await request.adapter.send(rendered, {
-        onDelta: (delta) => run.delta(started.event.id, delta.kind, delta.text, refs),
-        ...(request.signal === undefined ? {} : { signal: request.signal }),
+      const rendered = request.renderer.render({
+        model: request.model,
+        blocks: decision.blocks,
+        sampling: request.sampling,
+        tools: config.tools,
       })
-    } catch (error) {
-      if (!(error instanceof ModelStreamError)) throw error
-      const { partial } = error
-      run.stage(
-        MODEL_RESPONSE_FAILED,
+
+      const assembled = run.stage(
+        CONTEXT_ASSEMBLED,
         {
-          code: error.code,
-          message: error.message,
-          retriable: error.retriable,
-          parts: partial.parts,
-          deltaCount: partial.deltaCount,
-          ...(partial.usage === undefined ? {} : { usage: partial.usage }),
-          ...(partial.firstTokenAt === undefined ? {} : { firstTokenAt: partial.firstTokenAt }),
-          ...(partial.lastTokenAt === undefined ? {} : { lastTokenAt: partial.lastTokenAt }),
+          ...decision.recipe,
+          rendererVersion: rendered.rendererVersion,
+          renderedHash: renderedHash(rendered.body),
         },
         refs,
       )
-      // Partial output the user already read is a fact, so it becomes a node —
-      // through the same tier-1 path a whole answer takes. Nothing arrived,
-      // nothing to record: an empty assistant turn would be a message that
-      // never happened.
-      let head: NodeId | undefined
-      if (partial.parts.length > 0) {
-        const appended = await run.appendMessage(interruptedDraft(partial), headBefore)
-        if (appended.ok) head = appended.head
+
+      // Whatever this step stated in full, the next one may point back at.
+      // The seq is this event's, and the policy is left stateless.
+      prior = advance(prior, decision.recipe, assembled.seq, stepIndex)
+
+      // Measured once, against the real limit, on the bytes that would actually
+      // go out. There is no second eviction round: a loop between measuring and
+      // deciding would put a decision back inside the render pass.
+      const measured = config.estimator.measure(rendered.body.byteLength)
+      if (measured > config.budgetLimit) {
+        return await fail(
+          'over-hard-limit',
+          `the assembled payload measures ${measured} against a limit of ${config.budgetLimit}`,
+        )
       }
-      return await fail(error.code, error.message, head, error.retriable)
-    }
 
-    run.stage(
-      MODEL_RESPONSE_COMPLETED,
-      {
-        stopReason: response.stopReason,
-        usage: response.usage,
-        deltaCount: response.deltaCount,
-        ...(response.firstTokenAt === undefined ? {} : { firstTokenAt: response.firstTokenAt }),
-        ...(response.lastTokenAt === undefined ? {} : { lastTokenAt: response.lastTokenAt }),
-      },
-      refs,
-    )
+      const started = run.stage(
+        MODEL_REQUEST_STARTED,
+        {
+          providerId: rendered.providerId,
+          model: rendered.model,
+          renderedBytes: rendered.body.byteLength,
+        },
+        refs,
+      )
 
-    const draft: MessageDraft = {
-      role: 'assistant',
-      parts: response.parts,
-      ...(response.reasoning === undefined ? {} : { reasoning: response.reasoning }),
-    }
-    const appended = await run.appendMessage(draft, headBefore)
-    if (!appended.ok) {
-      // The user forked while the model was streaming. Stage 3 does not invent
-      // regeneration; it records that the answer had nowhere to go.
-      return await fail('stale-head', 'the head moved while the model was answering')
-    }
+      try {
+        response = await request.adapter.send(rendered, {
+          onDelta: (delta) =>
+            run.delta(started.event.id, delta.kind, delta.text, {
+              ...refs,
+              ...(delta.toolCallId === undefined ? {} : { toolCallId: delta.toolCallId }),
+            }),
+          ...(request.signal === undefined ? {} : { signal: request.signal }),
+        })
+      } catch (error) {
+        if (!(error instanceof ModelStreamError)) throw error
+        const { partial } = error
+        run.stage(
+          MODEL_RESPONSE_FAILED,
+          {
+            code: error.code,
+            message: error.message,
+            retriable: error.retriable,
+            parts: partial.parts,
+            deltaCount: partial.deltaCount,
+            ...(partial.usage === undefined ? {} : { usage: partial.usage }),
+            ...(partial.firstTokenAt === undefined ? {} : { firstTokenAt: partial.firstTokenAt }),
+            ...(partial.lastTokenAt === undefined ? {} : { lastTokenAt: partial.lastTokenAt }),
+          },
+          refs,
+        )
+        // Partial output the user already read is a fact, so it becomes a node
+        // — through the same tier-1 path a whole answer takes. Nothing arrived,
+        // nothing to record: an empty assistant turn would be a message that
+        // never happened. A half-streamed tool call counts as something
+        // arriving, which is what leaves the policy an unpaired call to drop.
+        const anything = partial.parts.length > 0 || (partial.toolCalls?.length ?? 0) > 0
+        if (anything) {
+          const appended = await run.appendMessage(interruptedDraft(partial), headBefore)
+          if (appended.ok) head = appended.head
+        }
+        return await fail(error.code, error.message, head, error.retriable)
+      }
 
-    run.stage(STEP_COMPLETED, { stepIndex: 0 }, refs)
-    const finished = run.stage(RUN_COMPLETED, { stepCount: 1 })
-    await run.flushThrough(finished.seq)
+      run.stage(
+        MODEL_RESPONSE_COMPLETED,
+        {
+          stopReason: response.stopReason,
+          usage: response.usage,
+          deltaCount: response.deltaCount,
+          ...(response.firstTokenAt === undefined ? {} : { firstTokenAt: response.firstTokenAt }),
+          ...(response.lastTokenAt === undefined ? {} : { lastTokenAt: response.lastTokenAt }),
+        },
+        refs,
+      )
 
-    return {
-      ok: true,
-      runId: run.runId,
-      head: appended.head,
-      seq: appended.seq,
-      response,
+      const calls = response.toolCalls ?? []
+      const draft: MessageDraft = {
+        role: 'assistant',
+        parts: response.parts,
+        ...(response.reasoning === undefined ? {} : { reasoning: response.reasoning }),
+        ...(calls.length === 0 ? {} : { toolCalls: calls }),
+      }
+      const appended = await run.appendMessage(draft, headBefore)
+      if (!appended.ok) {
+        // The user forked while the model was streaming. This does not invent
+        // regeneration; it records that the answer had nowhere to go.
+        return await fail('stale-head', 'the head moved while the model was answering')
+      }
+      head = appended.head
+      seq = appended.seq
+
+      if (calls.length === 0) {
+        run.stage(STEP_COMPLETED, { stepIndex }, refs)
+        const finished = run.stage(RUN_COMPLETED, { stepCount: stepIndex + 1 })
+        await run.flushThrough(finished.seq)
+        return { ok: true, runId: run.runId, head, seq, response, stepCount: stepIndex + 1 }
+      }
+
+      // One tool at a time, in the order the model asked. Parallel execution is
+      // a real want and a separate decision: it changes what a crash mid-step
+      // leaves behind, and nothing has argued for it yet.
+      for (const call of calls) {
+        const outcome = await runCall(run, registry, call, {
+          refs,
+          stepIndex,
+          now,
+          ...(request.signal === undefined ? {} : { signal: request.signal }),
+        })
+        if (outcome === undefined) {
+          return await fail(
+            'intent-not-durable',
+            `the intent record for tool call ${call.toolCallId} could not be made durable, so it was not run`,
+            head,
+          )
+        }
+        const result = await run.appendMessage(
+          {
+            role: 'tool',
+            parts: [inlineText(outcome.content, ['tool-io'])],
+            toolCallId: call.toolCallId,
+            ...(outcome.isError ? { isError: true } : {}),
+          },
+          head,
+        )
+        if (!result.ok) {
+          return await fail('stale-head', 'the head moved while a tool was running', head)
+        }
+        head = result.head
+        seq = result.seq
+      }
+
+      run.stage(STEP_COMPLETED, { stepIndex }, refs)
+      stepIndex += 1
     }
   } finally {
     await run.close()
   }
 }
+
+/** The restated fields a recipe may carry. A new one is an entry here, not new tracking code. */
+const RESTATED_FIELDS = ['systemPrompt', 'tools'] as const
+
+/**
+ * The last full statement of every restated field, after the recipe just
+ * staged.
+ *
+ * Field-agnostic on purpose: the hash rides the full statement, so this never
+ * has to know how any field is hashed — it only looks for a `value` and copies
+ * the hash beside it.
+ */
+function advance(
+  prior: PriorStatements,
+  recipe: PolicyRecipe,
+  seq: number,
+  stepIndex: number,
+): PriorStatements {
+  const next: { -readonly [K in keyof PriorStatements]: PriorStatement } = { ...prior }
+  for (const field of RESTATED_FIELDS) {
+    const restated = recipe[field]
+    // `'value' in` rather than `isStated`, because across two fields the value
+    // types differ and there is no one `T` to name — and `hash` is on both
+    // sides of the shape anyway.
+    if (restated !== undefined && 'value' in restated) {
+      next[field] = { hash: restated.hash, seq, stepIndex }
+    }
+  }
+  return next
+}
+
+interface CallOptions {
+  readonly refs: StageRefs
+  readonly stepIndex: number
+  readonly now: () => number
+  readonly signal?: AbortSignal
+}
+
+/**
+ * The whole lifecycle of one call, from intent to outcome.
+ *
+ * Returns `undefined` for the one case the caller must halt on: the intent
+ * record for an effectful tool could not be made durable. Everything else has
+ * an outcome, because everything else is something the model should see —
+ * an unknown tool, unparsable arguments, and a tool that threw are all answers.
+ */
+async function runCall(
+  run: RunWriter,
+  registry: ToolRegistry,
+  call: ToolCall,
+  options: CallOptions,
+): Promise<CallOutcome | undefined> {
+  const refs: StageRefs = { ...options.refs, toolCallId: call.toolCallId }
+  const argumentsPart = call.arguments
+
+  run.stage(TOOL_CALL_REQUESTED, { name: call.name, arguments: argumentsPart }, refs)
+
+  const handler = registry.get(call.name)
+  if (handler === undefined) {
+    // A denial, not a failure. Nothing ran, and the framework is the one that
+    // said no. The model still gets told, because a model that invented a tool
+    // name can correct itself if it hears about it.
+    return deny(run, refs, 'unknown-tool', `no tool named ${call.name} is declared`)
+  }
+
+  const parsed = parseArguments(argumentsText(call))
+  if (!parsed.ok) {
+    return deny(
+      run,
+      refs,
+      'unparsable-arguments',
+      `the arguments are not a JSON object: ${parsed.reason}`,
+    )
+  }
+
+  const key = idempotencyKey({
+    runId: run.runId,
+    stepIndex: options.stepIndex,
+    toolCallId: call.toolCallId,
+  })
+  const { declaration } = handler
+  const effectful = declaration.effectful
+  const started = run.stage(
+    TOOL_CALL_STARTED,
+    {
+      name: call.name,
+      idempotencyKey: key,
+      effectful,
+      honorsIdempotencyKey: effectful ? declaration.honorsIdempotencyKey : false,
+    },
+    refs,
+  )
+
+  // **The barrier.** An effect with no record that it was attempted is the one
+  // thing resume can never reconcile, so the intent reaches disk before the
+  // handler is called, and a flush that fails stops the run instead.
+  if (effectful) {
+    try {
+      await run.flushThrough(started.seq)
+    } catch {
+      return undefined
+    }
+  }
+
+  const at = options.now()
+  try {
+    const result = await handler.run(parsed.value, {
+      toolCallId: call.toolCallId,
+      idempotencyKey: key,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    })
+    return complete(run, refs, call.name, result, options.now() - at)
+  } catch (error) {
+    const code = error instanceof ToolError ? error.code : 'tool-failed'
+    const message = error instanceof Error ? error.message : String(error)
+    run.stage(
+      TOOL_CALL_FAILED,
+      {
+        name: call.name,
+        code,
+        message,
+        ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
+        durationMs: options.now() - at,
+      },
+      refs,
+    )
+    // The failure becomes a `tool` node too. A model left with a call and no
+    // result cannot recover, and the transcript would be one a provider refuses.
+    return { content: `${code}: ${message}`, isError: true }
+  }
+}
+
+/** The arguments as text, which is what the model produced and what parses. */
+function argumentsText(call: ToolCall): string {
+  return call.arguments.kind === 'inline' ? call.arguments.data : ''
+}
+
+function deny(run: RunWriter, refs: StageRefs, code: string, message: string): CallOutcome {
+  run.stage(TOOL_CALL_DENIED, { code, message }, refs)
+  return { content: `${code}: ${message}`, isError: true }
+}
+
+function complete(
+  run: RunWriter,
+  refs: StageRefs,
+  name: string,
+  result: ToolResult,
+  durationMs: number,
+): CallOutcome {
+  const isError = result.isError ?? false
+  run.stage(
+    TOOL_CALL_COMPLETED,
+    {
+      name,
+      result: inlineText(result.content, ['tool-io']),
+      isError,
+      durationMs,
+      fulfilledBy: { kind: 'tool' },
+    },
+    refs,
+  )
+  return { content: result.content, isError }
+}
+
+/** Re-exported so a host can mint a call id for a tool it drives itself. */
+export { toToolCallId as toolCallId }
+export type { ToolCallId, ToolHandler }

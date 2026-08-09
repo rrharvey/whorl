@@ -6,6 +6,7 @@
  * shape something we had to keep working.
  */
 
+import type { ToolCall } from '@rharvey/whorl-conversation'
 import { inlineText } from './content.js'
 import {
   ModelStreamError,
@@ -22,6 +23,8 @@ import type { ProviderRequest } from './render.js'
 export interface FakeScript {
   /** Delivered in order, each through `onDelta` before the promise settles. */
   readonly deltas?: readonly ModelDelta[]
+  /** What the response asks for. A script with these makes the loop take another step. */
+  readonly toolCalls?: readonly ToolCall[]
   readonly stopReason?: StopReason
   readonly usage?: ModelUsage
   /** Throws a {@link ModelStreamError} after this many deltas have gone out. */
@@ -43,15 +46,25 @@ export interface FakeModel extends ModelAdapter {
   readonly sent: readonly ProviderRequest[]
 }
 
-export function fakeModel(script: FakeScript = {}): FakeModel {
+/**
+ * One script, or one per step.
+ *
+ * A list is how a test scripts a loop: step 0 asks for a tool, step 1 answers.
+ * The last entry repeats, so a two-entry script does not fall off the end if
+ * the loop takes a third step — which is itself worth asserting on.
+ */
+export function fakeModel(script: FakeScript | readonly FakeScript[] = {}): FakeModel {
   const sent: ProviderRequest[] = []
-  const deltas = script.deltas ?? [{ kind: 'output', text: 'hi there' }]
+  const scripts: readonly FakeScript[] = Array.isArray(script) ? script : [script]
 
   return {
     providerId: 'fake',
     sent,
     // eslint-disable-next-line -- the interface returns a promise; nothing here awaits
     async send(request: ProviderRequest, options: SendOptions): Promise<ModelResponse> {
+      const step = Math.min(sent.length, scripts.length - 1)
+      const current: FakeScript = scripts[step] ?? {}
+      const deltas = current.deltas ?? [{ kind: 'output', text: 'hi there' }]
       sent.push(request)
       const text: string[] = []
       let count = 0
@@ -60,12 +73,13 @@ export function fakeModel(script: FakeScript = {}): FakeModel {
       const partial = (): PartialResponse => ({
         parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
         deltaCount: count,
+        ...(current.toolCalls === undefined ? {} : { toolCalls: current.toolCalls }),
         ...(firstTokenAt === undefined ? {} : { firstTokenAt, lastTokenAt: firstTokenAt + count }),
       })
 
       for (const delta of deltas) {
-        if (script.failAfter !== undefined && count >= script.failAfter) {
-          const failure = script.failure ?? { code: 'stream-broken', message: 'the stream broke' }
+        if (current.failAfter !== undefined && count >= current.failAfter) {
+          const failure = current.failure ?? { code: 'stream-broken', message: 'the stream broke' }
           const retriable = failure.retriable ?? false
           throw new ModelStreamError(failure.code, failure.message, partial(), { retriable })
         }
@@ -79,11 +93,12 @@ export function fakeModel(script: FakeScript = {}): FakeModel {
       return {
         parts: finished.parts,
         deltaCount: finished.deltaCount,
+        ...(current.toolCalls === undefined ? {} : { toolCalls: current.toolCalls }),
         ...(finished.firstTokenAt === undefined
           ? {}
           : { firstTokenAt: finished.firstTokenAt, lastTokenAt: finished.lastTokenAt }),
-        stopReason: script.stopReason ?? 'end',
-        usage: script.usage ?? DEFAULT_USAGE,
+        stopReason: current.stopReason ?? (current.toolCalls === undefined ? 'end' : 'tool-use'),
+        usage: current.usage ?? DEFAULT_USAGE,
       }
     },
   }

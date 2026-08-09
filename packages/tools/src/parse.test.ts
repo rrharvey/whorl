@@ -5,6 +5,9 @@ import type { EffectfulTool, OfflineTool, ReplayableTool, ToolDeclaration } from
 function offline(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name: 'read_file',
+    description: 'Read a file from disk',
+    inputSchema: { type: 'object' },
+    schemaVersion: '1',
     identityFields: ['path'],
     incidentalFields: [],
     allowPositionalMatch: false,
@@ -18,6 +21,9 @@ function offline(overrides: Record<string, unknown> = {}): Record<string, unknow
 function effectful(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     name: 'send_email',
+    description: 'Send an email',
+    inputSchema: { type: 'object' },
+    schemaVersion: '1',
     identityFields: ['to', 'subject'],
     incidentalFields: ['requestId'],
     allowPositionalMatch: false,
@@ -51,6 +57,24 @@ describe('parseToolDeclaration', () => {
 
   it('requires a non-empty name', () => {
     expect(issuesOf(offline({ name: '' }))).toContain('name must be a non-empty string')
+  })
+
+  it('requires the three fields that go out in the request', () => {
+    expect(issuesOf(offline({ description: '' }))).toContain(
+      'description must be a non-empty string',
+    )
+    expect(issuesOf(offline({ schemaVersion: undefined }))).toContain(
+      'schemaVersion must be a non-empty string',
+    )
+    expect(issuesOf(offline({ inputSchema: 'a string' }))).toContain(
+      'inputSchema must be an object',
+    )
+  })
+
+  it('does not try to check the schema itself', () => {
+    // A JSON Schema is the provider's to validate and then the tool's. Checking
+    // it here would mean tracking a spec we do not own.
+    expect(parseToolDeclaration(offline({ inputSchema: { nonsense: true } })).ok).toBe(true)
   })
 
   it('rejects a repeated field name', () => {
@@ -146,6 +170,9 @@ describe('declaration types', () => {
   it('makes the couplings compile errors, not review comments', () => {
     const send: EffectfulTool = {
       name: 'send_email',
+      description: 'Send an email',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
       identityFields: ['to'],
       incidentalFields: [],
       allowPositionalMatch: false,
@@ -157,6 +184,9 @@ describe('declaration types', () => {
 
     const index: ReplayableTool = {
       name: 'search',
+      description: 'Search the index',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
       identityFields: ['query'],
       incidentalFields: [],
       allowPositionalMatch: false,
@@ -167,6 +197,9 @@ describe('declaration types', () => {
 
     const read: OfflineTool = {
       name: 'read_file',
+      description: 'Read a file from disk',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
       identityFields: ['path'],
       incidentalFields: [],
       allowPositionalMatch: false,
@@ -183,6 +216,9 @@ describe('declaration types', () => {
   it('refuses safeToReplayLive on an effectful tool at compile time', () => {
     const send: EffectfulTool = {
       name: 'send_email',
+      description: 'Send an email',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
       identityFields: ['to'],
       incidentalFields: [],
       allowPositionalMatch: false,

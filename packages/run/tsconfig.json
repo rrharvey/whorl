@@ -9,5 +9,10 @@
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../events" }, { "path": "../log" }, { "path": "../conversation" }]
+  "references": [
+    { "path": "../events" },
+    { "path": "../tools" },
+    { "path": "../log" },
+    { "path": "../conversation" }
+  ]
 }

@@ -16,7 +16,8 @@
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
     "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-sqlite": "workspace:^"
+    "@rharvey/whorl-sqlite": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

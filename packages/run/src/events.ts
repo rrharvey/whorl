@@ -15,14 +15,16 @@
 import type {
   ContentHash,
   ContentPart,
+  ConversationScopedEvent,
   EventId,
   NodeId,
+  RunId,
   RunScopedEvent,
   ToolCallId,
   TransientEvent,
 } from '@rharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
-import type { SamplingParams } from './render.js'
+import type { OfferedTool, SamplingParams } from './render.js'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -37,6 +39,14 @@ export const MODEL_RESPONSE_COMPLETED = 'model.response.completed'
 export const MODEL_RESPONSE_FAILED = 'model.response.failed'
 export const MODEL_OUTPUT_DELTA = 'model.output.delta'
 export const MODEL_REASONING_DELTA = 'model.reasoning.delta'
+export const TOOL_CALL_REQUESTED = 'tool.call.requested'
+export const TOOL_CALL_AUTHORIZED = 'tool.call.authorized'
+export const TOOL_CALL_DENIED = 'tool.call.denied'
+export const TOOL_CALL_STARTED = 'tool.call.started'
+export const TOOL_CALL_COMPLETED = 'tool.call.completed'
+export const TOOL_CALL_FAILED = 'tool.call.failed'
+export const TOOL_CALL_EXPIRED = 'tool.call.expired'
+export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
 
 /**
  * What a `*.failed` payload carries, everywhere.
@@ -163,6 +173,56 @@ export type PlacementPolicy = 'substitute' | 'supersede'
 export type ContextIntegrity = 'reconstructible' | 'snapshot-only'
 
 /**
+ * A recipe field too big to write on every step.
+ *
+ * Stated in full — the value and its hash — on the first step of a run, on
+ * every change, and again on the cadence {@link RestatementSteps} sets for it.
+ * On the steps in between it is a pointer: the same hash, plus the `seq` of the
+ * event that last stated it. One hop, and no further, because a pointer always
+ * names a full statement.
+ *
+ * One shape for every such field, so the policy, the loop, and every reader
+ * handle all of them with the same two rules. The hash rides the full statement
+ * as well as the pointer on purpose: it is what lets the loop track "last full
+ * statement" without knowing how any particular field is hashed, and what lets
+ * a reader check a pointer against the statement it names instead of trusting
+ * the join.
+ */
+export interface RestatedValue<T> {
+  readonly value: T
+  readonly hash: ContentHash
+}
+
+export interface RestatedPointer {
+  readonly hash: ContentHash
+  /** The `seq`, on this same stream, of the event carrying the last full statement. */
+  readonly seq: number
+}
+
+export type Restated<T> = RestatedValue<T> | RestatedPointer
+
+/** True when the field carries its value rather than pointing back at it. */
+export function isStated<T>(field: Restated<T>): field is RestatedValue<T> {
+  return 'value' in field
+}
+
+/**
+ * How often each restated field is stated in full on steps where it has not
+ * changed.
+ *
+ * One key per field rather than one shared number: a host with a 200-byte
+ * prompt and forty tools and a host with a 60KB prompt and no tools want
+ * opposite cadences. And one object rather than one payload field per knob, so
+ * the next restated field is a key here, not another piece of permanent
+ * top-level surface.
+ */
+export interface RestatementSteps {
+  readonly systemPrompt: number
+  readonly tools: number
+  readonly slots: number
+}
+
+/**
  * The recipe: everything whose output entered the payload, and nothing that
  * would let a reader skip re-deriving it.
  *
@@ -170,16 +230,80 @@ export type ContextIntegrity = 'reconstructible' | 'snapshot-only'
  * is what lets this event stay small enough to write on every step.
  */
 export interface ContextAssembledPayload {
+  // ── What was assembled ────────────────────────────────────────────────────
+  // The tree the payload was drawn from, and everything assembly did that the
+  // tree does not imply.
+
   /** The leaf. Walk `parentNodeId` to recover the path. */
   readonly headNodeId: NodeId
   readonly substitutions: readonly Substitution[]
   readonly deviations: readonly Deviation[]
-  /** Active slot members. Empty until slots exist. */
-  readonly slots: readonly never[]
+  /**
+   * Active slot members, once slots exist. Absent until then, and restated like
+   * the other big fields when they arrive.
+   */
+  readonly slots?: Restated<readonly never[]>
+
+  // ── Where it went ─────────────────────────────────────────────────────────
+  // `eval-harness.md` treats all three as variant axes, so the recipe states
+  // them rather than leaving a reader to guess them from `rendererVersion` —
+  // one renderer serves every model a provider offers.
+
   readonly model: string
   readonly providerId: string
-  readonly systemPromptVersion?: string
   readonly sampling: SamplingParams
+
+  // ── The system prompt ─────────────────────────────────────────────────────
+  // Either the text, or a pointer back to the step that last stated it.
+
+  /**
+   * The configured text, restated.
+   *
+   * The text and not the rendered region: the date line is derived from
+   * `assembledAt` and `includeDate`, both of which are here, so recording the
+   * rendered region would record the same fact twice and let the two disagree.
+   *
+   * Absent when the host declared no prompt.
+   */
+  readonly systemPrompt?: Restated<string>
+  /**
+   * Which template produced the text. An explainability input — the text is
+   * recorded beside it, so this no longer has to identify the bytes.
+   */
+  readonly systemPromptVersion?: string
+
+  // ── The tools ─────────────────────────────────────────────────────────────
+  // Either the offered tools, or a pointer back to the step that last stated
+  // them.
+
+  /**
+   * The request-facing slice of every offered declaration, restated.
+   *
+   * Recorded because the schemas enter the payload and so enter `renderedHash`.
+   * A record that only named their versions could not back that hash up — a
+   * reconstructor would need a registry, and "the host still has the same
+   * schemas" is an assumption with nothing checking it.
+   *
+   * Absent when the run offers no tools.
+   */
+  readonly tools?: Restated<readonly OfferedTool[]>
+  /**
+   * `name@schemaVersion` for every tool the request offered, in the order it
+   * offered them.
+   *
+   * An explainability input, on every record, so a reader can see what was on
+   * the table without following a pointer.
+   *
+   * Empty on a run with no tools, so a reader can tell "no tools" from an older
+   * record that never had the field.
+   */
+  readonly toolSchemaVersions: readonly string[]
+
+  // ── Which code ran ────────────────────────────────────────────────────────
+  // Anything whose output entered the payload. Named after roles, not after one
+  // way of filling them: a host that fills a role differently still has
+  // something to record.
+
   readonly assemblyPolicyId: string
   readonly assemblyPolicyVersion: number
   readonly reducerVersion: string
@@ -187,9 +311,27 @@ export interface ContextAssembledPayload {
   readonly resolverVersions: readonly string[]
   /** Required whenever budgeting is size-based, which it always is here. */
   readonly budgetEstimatorVersion: string
+
+  // ── Declared configuration ────────────────────────────────────────────────
+  // Host settings that change the rendered bytes or the record's own shape. A
+  // reconstructor handed none of these would have to be told them out of band,
+  // and "the host will pass the same config next time" is an assumption with
+  // nothing checking it.
+  //
+  // `budgetLimit` and `headroom` are deliberately not here. They change which
+  // nodes survive rather than how a surviving node renders, and that decision
+  // is in `deviations[]` already.
+
   readonly placementPolicy: PlacementPolicy
   readonly slotOrderingVersions: readonly string[]
-  readonly slotRestatementSteps: number
+  /** The cadence of each restated field, so a reader knows how far back a pointer may reach. */
+  readonly restatementSteps: RestatementSteps
+  readonly includeDate: boolean
+  readonly includeInterrupted: boolean
+
+  // ── What varied when this ran ─────────────────────────────────────────────
+  // The two inputs assembly cannot re-derive on its own.
+
   /** The only entropy assembly may read. Absent when the policy samples nothing. */
   readonly rngSeed?: string
   /**
@@ -198,6 +340,9 @@ export interface ContextAssembledPayload {
    * payload unreconstructible with nothing to show for it.
    */
   readonly assembledAt: number
+
+  // ── The result ────────────────────────────────────────────────────────────
+
   readonly renderedHash: ContentHash
   readonly contextIntegrity: ContextIntegrity
 }
@@ -284,6 +429,166 @@ export interface ModelDeltaPayload {
 export type ModelOutputDelta = TransientEvent<typeof MODEL_OUTPUT_DELTA, ModelDeltaPayload>
 export type ModelReasoningDelta = TransientEvent<typeof MODEL_REASONING_DELTA, ModelDeltaPayload>
 
+/**
+ * Tool arguments, as the model streams them.
+ *
+ * Its `anchorId` is the `model.request.started` event, not the
+ * `tool.call.started` the taxonomy names for tool deltas. It has to be: the
+ * arguments arrive while the model is still answering, and the call has not
+ * been requested yet, let alone started. Which call they belong to rides the
+ * envelope's `toolCallId`, which the provider gives us when the block opens.
+ */
+export type ToolArgumentsDelta = TransientEvent<typeof TOOL_ARGUMENTS_DELTA, ModelDeltaPayload>
+
+/**
+ * The model asked for a call. Written for every call in the response, before
+ * anything decides whether it may run.
+ *
+ * The arguments are recorded here exactly as they arrived, parsed or not. A
+ * call whose JSON never finished is still a thing the model did, and it is the
+ * `unpaired-tool-call:dropped` case downstream.
+ *
+ * The call's own id rides the envelope as `toolCallId`, like `stepId`. It is
+ * not repeated in the payload.
+ */
+export interface ToolCallRequestedPayload {
+  readonly name: string
+  readonly arguments: ContentPart
+  /**
+   * The ids the model was offered, where the offer was constructed rather than
+   * fixed.
+   *
+   * `conversation-and-context.md` requires it so a client-fulfilled result can
+   * be checked against what was actually on the table. Absent when nothing
+   * built a candidate set.
+   */
+  readonly candidateIds?: readonly string[]
+}
+
+export type ToolCallRequested = RunScopedEvent<typeof TOOL_CALL_REQUESTED, ToolCallRequestedPayload>
+
+/**
+ * The framework acted on an approval decision and the call may run.
+ *
+ * The decision itself is an `approval.*` event; this records acting on it, and
+ * the two are linked by `causedBy`. They are sequential, not synonyms.
+ *
+ * Nothing writes one yet. Pass 1 has no approval gate, so a declared tool goes
+ * straight from requested to started.
+ */
+export interface ToolCallAuthorizedPayload {
+  readonly decidedBy: 'policy' | 'human'
+}
+
+export type ToolCallAuthorized = RunScopedEvent<
+  typeof TOOL_CALL_AUTHORIZED,
+  ToolCallAuthorizedPayload
+>
+
+/**
+ * The call will not run, and nothing was attempted.
+ *
+ * `Failure`-shaped, because "denied" and "failed" want the same three fields
+ * and a reader rendering one can render the other. The difference is in the
+ * type: denied means the framework refused, failed means the tool broke.
+ *
+ * The loop writes one with code `unknown-tool` when the model names a tool
+ * nothing declared, which is the one denial pass 1 can reach.
+ */
+export type ToolCallDenied = RunScopedEvent<typeof TOOL_CALL_DENIED, Failure>
+
+/**
+ * **The write-ahead intent record.** Everything about the tier-1 barrier hangs
+ * on this event, so read the fields as a set: they are what a resumed process
+ * has to reconcile with, months later, with no memory and possibly a changed
+ * declaration.
+ */
+export interface ToolCallStartedPayload {
+  readonly name: string
+  /**
+   * Always present, whatever the tool declared. The framework generates it
+   * before execution and passes it to the tool, and the implementer decides
+   * whether to use it.
+   */
+  readonly idempotencyKey: string
+  /**
+   * The declaration's answers, recorded rather than looked up.
+   *
+   * Reconciliation reads these, not today's declaration. A tool that flipped
+   * `honorsIdempotencyKey` since this record was written must not cause a
+   * historical dangling intent to be retried under the new rule — the old call
+   * was made under the old promise.
+   */
+  readonly effectful: boolean
+  readonly honorsIdempotencyKey: boolean
+}
+
+export type ToolCallStarted = RunScopedEvent<typeof TOOL_CALL_STARTED, ToolCallStartedPayload>
+
+/** Where a result came from. `eval-harness.md` owns the `fixture` block. */
+export interface FulfilledBy {
+  /** `tool` ran it here, `client` sent it back, `system` synthesized or replayed it. */
+  readonly kind: 'tool' | 'client' | 'system'
+  readonly fixture?: {
+    readonly sourceRunId: RunId
+    readonly sourceToolCallId: ToolCallId
+    readonly matchTier: string
+  }
+}
+
+/**
+ * The tool answered. `isError` covers the answer being "no".
+ *
+ * A refusal is a completion, not a failure. The tool ran, the world replied,
+ * and the model needs to see the reply. {@link ToolCallFailed} is the other
+ * thing: the tool never got to answer.
+ */
+export interface ToolCallCompletedPayload {
+  readonly name: string
+  readonly result: ContentPart
+  readonly isError: boolean
+  /** `tool.call.started.ts` to now. Stated so metrics needs no join. */
+  readonly durationMs: number
+  readonly fulfilledBy: FulfilledBy
+}
+
+export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>
+
+/** The tool threw, timed out, or was cancelled. It never produced a result. */
+export interface ToolCallFailedPayload extends Failure {
+  readonly name: string
+  readonly durationMs: number
+}
+
+export type ToolCallFailed = RunScopedEvent<typeof TOOL_CALL_FAILED, ToolCallFailedPayload>
+
+/**
+ * A suspended call waited past its timeout.
+ *
+ * **Conversation-scoped**, and the only tool type that is. The taxonomy makes
+ * it the single exception because a suspension can outlive the run that started
+ * it — the process exits, the tab never comes back, and the expiry has to land
+ * somewhere the run's stream cannot reach.
+ *
+ * That is also why it is not in {@link DurableRunEvent} or
+ * {@link RUN_EVENT_VERSIONS}: neither is keyed by anything a conversation-scoped
+ * event has. Nothing writes one until suspension ships, and the version number
+ * lands with the writer that earns it.
+ */
+export interface ToolCallExpiredPayload {
+  readonly name: string
+  /** The run that started it, since the envelope's `runId` is absent on this scope. */
+  readonly runId: RunId
+  readonly waitedMs: number
+  /** What it was waiting under, per the three-layer resolution in `@rharvey/whorl-tools`. */
+  readonly timeoutMs: number
+}
+
+export type ToolCallExpired = ConversationScopedEvent<
+  typeof TOOL_CALL_EXPIRED,
+  ToolCallExpiredPayload
+>
+
 export type DurableRunEvent =
   | RunStarted
   | RunCompleted
@@ -296,8 +601,14 @@ export type DurableRunEvent =
   | ModelRequestStarted
   | ModelResponseCompleted
   | ModelResponseFailed
+  | ToolCallRequested
+  | ToolCallAuthorized
+  | ToolCallDenied
+  | ToolCallStarted
+  | ToolCallCompleted
+  | ToolCallFailed
 
-export type TransientRunEvent = ModelOutputDelta | ModelReasoningDelta
+export type TransientRunEvent = ModelOutputDelta | ModelReasoningDelta | ToolArgumentsDelta
 
 export type RunEvent = DurableRunEvent | TransientRunEvent
 
@@ -318,10 +629,23 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,
-  [CONTEXT_ASSEMBLED]: 1,
+  // v3 gives every oversized recipe field one `Restated` shape — value and
+  // hash in full, hash and seq in between — folds the cadence knobs into
+  // `restatementSteps`, and records the offered tools as one of those fields.
+  // v2 named the tool schema versions without recording the schemas, and a
+  // version string cannot rebuild bytes that `renderedHash` covers. v1 did the
+  // same to the system prompt.
+  [CONTEXT_ASSEMBLED]: 3,
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,
   [MODEL_RESPONSE_FAILED]: 1,
   [MODEL_OUTPUT_DELTA]: 1,
   [MODEL_REASONING_DELTA]: 1,
+  [TOOL_CALL_REQUESTED]: 1,
+  [TOOL_CALL_AUTHORIZED]: 1,
+  [TOOL_CALL_DENIED]: 1,
+  [TOOL_CALL_STARTED]: 1,
+  [TOOL_CALL_COMPLETED]: 1,
+  [TOOL_CALL_FAILED]: 1,
+  [TOOL_ARGUMENTS_DELTA]: 1,
 }

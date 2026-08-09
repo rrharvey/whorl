@@ -12,18 +12,32 @@ import {
   type DurableEvent,
   type EventId,
 } from '@rharvey/whorl-events'
+import type { ToolCall } from '@rharvey/whorl-conversation'
+import { toolCallId } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import {
+  idempotencyKey,
+  ToolError,
+  toolRegistry,
+  type ToolArguments,
+  type ToolDeclaration,
+  type ToolHandler,
+} from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText, renderedHash } from './content.js'
-import type {
-  ContextAssembledPayload,
-  ModelResponseFailedPayload,
-  TransientRunEvent,
+import { systemPromptHash } from './default.js'
+import {
+  isStated,
+  type ContextAssembledPayload,
+  type ModelResponseFailedPayload,
+  type ToolCallStartedPayload,
+  type TransientRunEvent,
 } from './events.js'
 import { fakeModel, type FakeModel } from './fake-model.js'
 import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
+import { reconcile } from './resume.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
 
 const SCOPE: ConversationScope = {
@@ -52,9 +66,10 @@ const jsonRenderer: Renderer = {
         model: input.model,
         blocks: input.blocks.map((block) => ({
           role: block.role,
-          text: block.parts.map((part) => part.text).join(''),
+          text: block.parts.map((part) => (part.kind === 'text' ? part.text : part.kind)).join(''),
         })),
         sampling: input.sampling,
+        tools: input.tools.map((tool) => tool.name),
       }),
     )
     return {
@@ -100,6 +115,7 @@ interface TurnOverrides {
   readonly assembly?: TurnRequest['assembly']
   readonly sink?: TurnRequest['sink']
   readonly renderer?: Renderer
+  readonly tools?: TurnRequest['tools']
 }
 
 async function take(
@@ -117,6 +133,7 @@ async function take(
     model: 'fake-1',
     sampling: SAMPLING,
     assembly: over.assembly ?? { budgetLimit: 100_000 },
+    ...(over.tools === undefined ? {} : { tools: over.tools }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -201,6 +218,36 @@ describe('a turn that works', () => {
     expect(recipe.budgetEstimatorVersion).toBe('whorl/chars-4@1')
     expect(recipe.contextIntegrity).toBe('reconstructible')
     expect(recipe.assembledAt).toBe(1_770_000_000_000)
+  })
+
+  it('records the system prompt text, not just its version', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      assembly: {
+        budgetLimit: 100_000,
+        systemPrompt: { text: 'be brief', version: 'sp@7' },
+        includeDate: true,
+      },
+    })
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+
+    // A one-step run always states it in full.
+    expect(assembled?.v).toBe(3)
+    expect(recipe.systemPrompt).toStrictEqual({
+      value: 'be brief',
+      hash: systemPromptHash('be brief'),
+    })
+    expect(recipe.systemPromptVersion).toBe('sp@7')
+    // The flags that decide what renders, so a rebuild is not handed them out
+    // of band.
+    expect(recipe.includeDate).toBe(true)
+    expect(recipe.includeInterrupted).toBe(false)
+    expect(recipe.restatementSteps).toStrictEqual({ systemPrompt: 20, tools: 20, slots: 20 })
   })
 
   it('says how big the request was, on the event that sent it', async () => {
@@ -431,5 +478,297 @@ describe('assembly that cannot run', () => {
       'step.failed',
       'run.failed',
     ])
+  })
+})
+
+const ECHO_SHAPE = {
+  name: 'echo',
+  description: 'Says back what it was given',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  identityFields: ['say'],
+  incidentalFields: [],
+  allowPositionalMatch: false,
+} as const
+
+const ECHO: ToolDeclaration = {
+  ...ECHO_SHAPE,
+  effectful: false,
+  safeToReplayLive: false,
+  defaultMissPolicy: 'fail',
+}
+
+/** The same tool, declared as one that changes the world and cannot be retried. */
+const RISKY_ECHO: ToolDeclaration = {
+  ...ECHO_SHAPE,
+  effectful: true,
+  honorsIdempotencyKey: false,
+  defaultMissPolicy: 'fail',
+}
+
+/** A tool that answers, and records what it was asked. */
+function echoTool(declaration: ToolDeclaration = ECHO): {
+  readonly handler: ToolHandler
+  readonly calls: { args: ToolArguments; key: string }[]
+} {
+  const calls: { args: ToolArguments; key: string }[] = []
+  const handler: ToolHandler = {
+    declaration,
+    run(args, context) {
+      calls.push({ args, key: context.idempotencyKey })
+      return { content: `echo: ${String(args['say'])}` }
+    },
+  }
+  return { handler, calls }
+}
+
+const CALL_ONE: ToolCall = {
+  toolCallId: toolCallId('call_1'),
+  name: 'echo',
+  arguments: inlineText('{"say":"hi"}', ['tool-io'], 'application/json'),
+}
+
+describe('a turn with tools', () => {
+  it('runs the whole lifecycle and takes a second step', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler, calls } = echoTool()
+    const adapter = fakeModel([
+      { deltas: [{ kind: 'output', text: 'let me check' }], toolCalls: [CALL_ONE] },
+      { deltas: [{ kind: 'output', text: 'it said hi' }] },
+    ])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    expect(result.stepCount).toBe(2)
+    expect(types(await runEvents(store, result))).toStrictEqual([
+      'run.started',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'tool.call.requested',
+      'tool.call.started',
+      'tool.call.completed',
+      'step.completed',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'step.completed',
+      'run.completed',
+    ])
+
+    // The tool saw parsed arguments and a key, and the tree grew four nodes:
+    // the question, the assistant turn that asked, the result, and the answer.
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.args).toStrictEqual({ say: 'hi' })
+    expect(calls[0]?.key).toMatch(/^whorl_[0-9a-f]{32}$/)
+    const tree = await foldStream(store, conversation.stream)
+    expect([...tree.nodes.values()].map((node) => node.role)).toStrictEqual([
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+    ])
+  })
+
+  it('points the second step back at the first, for the prompt and the tools', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([echoTool().handler]),
+      assembly: {
+        budgetLimit: 100_000,
+        systemPrompt: { text: 'be brief', version: 'sp@7' },
+      },
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    const assembled = (await runEvents(store, result)).filter(
+      (event) => event.type === 'context.assembled',
+    )
+    expect(assembled).toHaveLength(2)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const first = assembled[0]?.payload as ContextAssembledPayload
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const second = assembled[1]?.payload as ContextAssembledPayload
+
+    // Step 0 states both in full. Step 1 points both back at step 0's event,
+    // under the same hashes — one shape, one rule, every restated field.
+    expect(first.tools !== undefined && isStated(first.tools)).toBe(true)
+    expect(second.systemPrompt).toStrictEqual({
+      hash: systemPromptHash('be brief'),
+      seq: assembled[0]?.seq,
+    })
+    expect(second.tools).toStrictEqual({ hash: first.tools?.hash, seq: assembled[0]?.seq })
+  })
+
+  it('gives every tool.call.started an idempotency key, derived from the call', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler } = echoTool()
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    const events = await runEvents(store, result)
+    const started = events.filter((event) => event.type === 'tool.call.started')
+    expect(started).toHaveLength(1)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const intent = started[0]?.payload as ToolCallStartedPayload
+    expect(intent.idempotencyKey).toBe(
+      idempotencyKey({ runId: result.runId, stepIndex: 0, toolCallId: 'call_1' }),
+    )
+    expect(intent.effectful).toBe(false)
+    expect(started[0]?.toolCallId).toBe('call_1')
+  })
+
+  it('denies a tool nothing declared, and tells the model so', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([
+      { toolCalls: [{ ...CALL_ONE, name: 'not_a_tool' }] },
+      { deltas: [{ kind: 'output', text: 'sorry' }] },
+    ])
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([echoTool().handler]),
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    const events = await runEvents(store, result)
+    expect(types(events)).toContain('tool.call.denied')
+    expect(types(events)).not.toContain('tool.call.started')
+
+    // The model still gets an answer. A call with no result is a transcript a
+    // provider refuses, and a model that cannot see its mistake cannot fix it.
+    const tree = await foldStream(store, conversation.stream)
+    const answer = [...tree.nodes.values()].find((node) => node.role === 'tool')
+    expect(answer?.isError).toBe(true)
+    expect(answer?.parts[0]).toMatchObject({ kind: 'inline' })
+  })
+
+  it('records a tool that throws as failed, and keeps going', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const angry: ToolHandler = {
+      ...echoTool().handler,
+      run() {
+        throw new ToolError('rate-limited', 'slow down', { retriable: true })
+      },
+    }
+    const adapter = fakeModel([
+      { toolCalls: [CALL_ONE] },
+      { deltas: [{ kind: 'output', text: 'ok' }] },
+    ])
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([angry]),
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    const events = await runEvents(store, result)
+    expect(types(events)).toContain('tool.call.failed')
+    const failed = events.find((event) => event.type === 'tool.call.failed')
+    expect(failed?.payload).toMatchObject({ code: 'rate-limited', retriable: true })
+    expect(result.stepCount).toBe(2)
+  })
+
+  it('stops at maxSteps rather than looping forever', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    // One script, repeated: the model asks for a tool every single time.
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }])
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([echoTool().handler]),
+      assembly: { budgetLimit: 100_000, maxSteps: 3 },
+    })
+
+    if (result.ok) throw new Error('it should have given up')
+    expect(result.code).toBe('max-steps')
+    expect(adapter.sent).toHaveLength(3)
+  })
+
+  it('offers the registry’s declarations when the config names none', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      tools: toolRegistry([echoTool().handler]),
+    })
+    if (!result.ok) throw new Error(result.message)
+
+    const assembled = (await runEvents(store, result)).find(
+      (event) => event.type === 'context.assembled',
+    )
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(recipe.toolSchemaVersions).toStrictEqual(['echo@1'])
+  })
+})
+
+describe('resume', () => {
+  it('sees nothing owed after a clean run', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([echoTool().handler]),
+    })
+
+    const state = reconcile(result.runId, await runEvents(store, result))
+    expect(state.finished).toBe(true)
+    expect(state.dangling).toStrictEqual([])
+    expect(state.lastStepIndex).toBe(1)
+  })
+
+  it('names a started call with no outcome, and how to reconcile it', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([echoTool().handler]),
+    })
+
+    // The crash: everything from `tool.call.completed` onward is gone, which is
+    // exactly what a tier-2 batch loses when the process dies mid-step.
+    const events = await runEvents(store, result)
+    const cut = events.findIndex((event) => event.type === 'tool.call.completed')
+    const state = reconcile(result.runId, events.slice(0, cut))
+
+    expect(state.finished).toBe(false)
+    expect(state.dangling).toHaveLength(1)
+    // Not effectful, so running it again costs nothing but time.
+    expect(state.dangling[0]?.reconciliation).toBe('re-execute')
+    expect(state.dangling[0]?.toolCallId).toBe('call_1')
+  })
+
+  it('branches on the declaration as it was, not as it is now', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler } = echoTool(RISKY_ECHO)
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([handler]),
+    })
+
+    const events = await runEvents(store, result)
+    const cut = events.findIndex((event) => event.type === 'tool.call.completed')
+    const state = reconcile(result.runId, events.slice(0, cut))
+
+    // Effectful and does not honor the key: the taxonomy's stated limit. Do not
+    // retry, do not guess — say the outcome is unknown and let a human look.
+    expect(state.dangling[0]?.reconciliation).toBe('unknown-outcome')
+    expect(state.dangling[0]?.idempotencyKey).toMatch(/^whorl_/)
   })
 })

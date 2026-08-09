@@ -15,6 +15,7 @@ export { inlineText, renderedHash, sha256, utf8Bytes } from './content.js'
 
 export {
   CONTEXT_ASSEMBLED,
+  isStated,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
   MODEL_REQUEST_STARTED,
@@ -28,6 +29,14 @@ export {
   STEP_COMPLETED,
   STEP_FAILED,
   STEP_STARTED,
+  TOOL_ARGUMENTS_DELTA,
+  TOOL_CALL_AUTHORIZED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_DENIED,
+  TOOL_CALL_EXPIRED,
+  TOOL_CALL_FAILED,
+  TOOL_CALL_REQUESTED,
+  TOOL_CALL_STARTED,
   type ContextAssembled,
   type ContextAssembledPayload,
   type ContextIntegrity,
@@ -49,6 +58,10 @@ export {
   type ModelResponseFailedPayload,
   type PlacementPolicy,
   type RecordedDeviation,
+  type Restated,
+  type RestatedPointer,
+  type RestatedValue,
+  type RestatementSteps,
   type RunCancelled,
   type RunCancelledPayload,
   type RunCompleted,
@@ -64,8 +77,23 @@ export {
   type StepFailedPayload,
   type StepStarted,
   type StepStartedPayload,
+  type FulfilledBy,
   type Substitution,
   type SynthesizedToolCallDeviation,
+  type ToolArgumentsDelta,
+  type ToolCallAuthorized,
+  type ToolCallAuthorizedPayload,
+  type ToolCallCompleted,
+  type ToolCallCompletedPayload,
+  type ToolCallDenied,
+  type ToolCallExpired,
+  type ToolCallExpiredPayload,
+  type ToolCallFailed,
+  type ToolCallFailedPayload,
+  type ToolCallRequested,
+  type ToolCallRequestedPayload,
+  type ToolCallStarted,
+  type ToolCallStartedPayload,
   type TransientRunEvent,
   type TransientRunEventType,
 } from './events.js'
@@ -85,13 +113,17 @@ export {
 export {
   AssemblyError,
   CHARS_4,
+  MAX_STEPS,
   resolveConfig,
+  RESTATEMENT_STEPS,
   type AssemblyConfig,
   type AssemblyInput,
   type AssemblyPolicy,
   type Decision,
   type Estimator,
   type PolicyRecipe,
+  type PriorStatement,
+  type PriorStatements,
   type ResolvedConfig,
   type SystemPrompt,
 } from './policy.js'
@@ -102,7 +134,9 @@ export {
   DEFAULT_POLICY_VERSION,
   FRAMEWORK_REDUCER_VERSION,
   secretTombstone,
-  SLOT_RESTATEMENT_STEPS,
+  systemPromptHash,
+  toolsHash,
+  UNANSWERED_TOOL_RESULT,
 } from './default.js'
 
 export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
@@ -118,8 +152,17 @@ export {
 export { readStream } from './read.js'
 
 export {
+  reconcile,
+  reconcileRun,
+  type DanglingCall,
+  type Reconciliation,
+  type RunState,
+} from './resume.js'
+
+export {
   openRun,
   RunWriter,
+  type DeltaKind,
   type DurableStageType,
   type RunPayload,
   type RunWriterOptions,
@@ -128,14 +171,19 @@ export {
   type TransientSink,
 } from './writer.js'
 
+export { unknownPart } from './render.js'
+
 export type {
   Block,
   BlockRole,
   Effort,
+  OfferedTool,
   ProviderRequest,
   RenderInput,
   RenderedPart,
   RenderedText,
+  RenderedToolCall,
+  RenderedToolResult,
   Renderer,
   SamplingParams,
 } from './render.js'

@@ -9,6 +9,9 @@ import type { OfflineTool } from './declaration.js'
 
 const search: OfflineTool = {
   name: 'search',
+  description: 'Search the index',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
   identityFields: ['query'],
   incidentalFields: ['pageSize'],
   allowPositionalMatch: false,

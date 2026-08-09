@@ -21,7 +21,8 @@
     "@anthropic-ai/sdk": "catalog:",
     "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^"
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@rharvey/whorl-log": "workspace:^",

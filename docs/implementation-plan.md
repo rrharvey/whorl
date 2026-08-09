@@ -98,10 +98,29 @@ permanent now, which is why they went in when they did. Stage 3 added `model` an
 `providerId` to the same table on the same reasoning, and got them in just before the
 window closed.
 
-Two related calls belong in this record. The back-reference to a full `slots[]` statement is a
-`seq`, because a reader folding forward already tracks one and an event `id` would need an
-index. And how often a full statement is forced is host policy, riding the recipe as
-`slotRestatementSteps` so a reader knows how far back a hash may point.
+**`context.assembled` is at v3.** The design change that put the system prompt text in the
+record was written down before it was built, so v1 records exist that name a prompt version and
+leave the text somewhere else. v2 recorded the text with an amortization built just for it —
+`systemPromptHash`, `systemPromptSeq`, `systemPromptRestatementSteps` — plus the two config
+flags that change the rendered bytes, `includeDate` and `includeInterrupted`. v3, taken during
+stage 4, replaced the per-field cluster with one shape before a second one got stamped out:
+every oversized recipe field is `Restated<T>` — the value and its hash in full, the hash and
+the `seq` of the last full statement in between — with one `restatementSteps` object carrying
+a cadence per field. `systemPrompt` and the newly recorded `tools` use it now; `slots` joins
+when slots exist. The hash rides the full statement as well as the pointer on purpose: the
+loop tracks "last full statement" for every restated field without knowing how any of them is
+hashed, and a reader checks a pointer against the statement it names instead of trusting the
+join.
+
+The restatement needed a seam that stage 3 had no use for: `AssemblyInput` carries `stepIndex`
+and `prior`, the last full statement of each restated field. The loop threads them, rather
+than the policy keeping a field, because a policy with state would make two runs sharing one
+policy object restate on each other's cadence.
+
+Two related calls belong in this record. The back-reference to a full statement is a `seq`,
+because a reader folding forward already tracks one and an event `id` would need an index. And
+how often a full statement is forced is host policy, riding the recipe as `restatementSteps`
+so a reader knows how far back a pointer may reach.
 
 Choices made in code that no design doc covers, recorded here because the code is the only
 other place they exist:
@@ -339,24 +358,82 @@ retried under a policy nobody has argued for.
 
 ### Stage 4 — Tools
 
-**State: not started.** The day-one tool declaration fields are settled and live in
-`packages/tools`. This stage makes them do something. It also has to answer the suspension timeout,
-the suspension timeout policy, which the declaration reserves a field for.
+**State: pass 1 built.** The `tool.call.*` lifecycle, the tier-1 barrier, derived idempotency
+keys, unpaired-call resolution, the loop that loops, and resume reconciliation. Pass 2 —
+suspension and expiry — is still to come.
 
-The full `tool.call.*` lifecycle. The tier-1 barrier on effectful intent. The
-`idempotencyKey` written into the intent record before execution. Resume reconciliation:
-retry-with-same-key where honored, unknown-outcome surfacing where not.
+The suspension timeout is answered, ahead of the pass that reads it: a host default in run
+config, overridden by a tool's reserved `suspensionTimeoutMs`, with a framework fallback under
+both. The taxonomy carries the argument. It is recorded now because it was the item marked "this
+blocks the tool contract", and the field hosts already write does not have to change shape.
 
-Suspension and expiry as a second pass inside this stage — client-side tools, `run.paused`,
-flush-through-`run.paused`, `tool.call.expired` on the conversation scope.
-
-That second pass is also where the renderer first meets an unpaired tool call, so the rendering rules
-rule lands here rather than in stage 3. A suspended tool and an expired one both leave a
-call with no result in the tree, and the store has to keep them. Assembly is what has to
-refuse to send them.
+Still to come, as pass 2: client-side tools, `run.paused`, flush-through-`run.paused`, and
+`tool.call.expired` on the conversation scope. `packages/tools` already resolves the three-layer
+timeout, and `ToolCallExpiredPayload` is already typed — neither has a writer yet.
 
 **Done when:** killing the process between intent and outcome reconciles correctly for both
-kinds of tool.
+kinds of tool. `packages/run/src/crash.test.ts` does exactly that, with a real SIGKILL between
+the barrier flush and the handler returning.
+
+#### What pass 1 settled
+
+**The tree holds a call and its result as two nodes, never one.** `ToolCall` sits on the
+assistant node that asked; the answer is a separate `tool` node underneath, carrying
+`toolCallId` and `isError`. Two nodes because they are two facts written at two different
+times, and a run can crash between them. `conversation-and-context.md` already required the
+store to accept a call with no result, and this is the shape that makes that natural rather
+than an exception.
+
+**Tool arguments are a `ContentPart`, so they get hashed, measured, and drop-at-emit for free.**
+A plain string would have had none of those. The rule that credentials never travel in tool
+arguments now has a mechanism behind it: `tagNodeAtEmit` runs over every call's arguments, and
+a `secret` tag turns them into a tombstone before they reach the log.
+
+**The idempotency key is derived, not random** — `sha256(runId, stepIndex, toolCallId)`, hashed
+as a JSON array so no rearrangement of the three can collide. A resumed process mints the
+identical key from the log alone. It is still written into `tool.call.started`, because derived
+and recorded answer different questions: one is how to retry, the other is how a person tells
+whether two attempts were the same attempt.
+
+**`tool.call.started` records `effectful` and `honorsIdempotencyKey` in its payload.**
+Reconciliation reads the declaration as it was, not as it is now. A tool that has since flipped
+its promise must not change what an old dangling intent means.
+
+**`tool.call.denied` covers "the framework said no", `tool.call.failed` covers "the tool
+broke".** Pass 1 denies an unknown tool name and unparsable arguments. Both still produce a
+`tool` node with `isError`, because a model that cannot see its mistake cannot correct it — and
+a call with no result is a transcript providers refuse.
+
+**Unpaired calls are resolved before eviction, not after.** The eviction search has to measure
+what would actually go out, and a synthesized result is not free. Eviction cannot create a new
+unpaired call: `groupBlocks` already keeps a call and its result in one group.
+
+**`decide` and `replay` share one transcript builder.** `decide` computes the unpaired plan;
+`replay` reads the same plan back off the recorded deviations. That is what stops "what we did"
+and "what we say we did" from drifting — and it is why `replay` rebuilds the _recorded_ wording
+of a synthesized result rather than today's constant.
+
+**`tool.arguments.delta` anchors on `model.request.started`, not `tool.call.started`.** The
+taxonomy names the latter for tool deltas, and it has to be the former here: the arguments
+arrive while the model is still answering, before the call has even been requested. Which call
+they belong to rides the envelope's `toolCallId`.
+
+**`maxSteps` defaults to 20.** A model that calls a tool, reads the result, and calls it again
+forever is a real failure mode. Hitting the cap is a `step.failed` with code `max-steps`.
+
+#### The gap pass 1 briefly left open, now closed
+
+Pass 1 first recorded only `toolSchemaVersions` — the taxonomy's field, and an explainability
+input. But the schemas go into the payload and so into `renderedHash`, and a version string
+cannot rebuild them; a reconstructor would have needed a registry that turns `name@version`
+back into a schema, with a forgotten version bump as the quiet failure. **That was the same
+gap `systemPrompt` had**, and it is closed the same way: the record states the request-facing
+slice of each declaration — name, description, input schema — as a restated field, `tools`,
+under the shared `Restated` shape that `context.assembled` v3 introduced. Restatement is
+triggered by the content hash, so an edited schema restates itself, bump or no bump.
+
+`examples/chat`'s `/verify` now rebuilds the tools from the record alone — its own registry is
+not consulted, which is the point.
 
 ### Stage 5 — Slots, resolvers, proposal hook
 
