@@ -1,0 +1,294 @@
+import {
+  openConversation,
+  type CommandContext,
+  type ConversationWriter,
+} from '@rharvey/whorl-conversation'
+import {
+  conversationId,
+  principalId,
+  tenantId,
+  traceId,
+  type ContentHash,
+} from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import type { SlotDeclaration, SlotOperation } from '@rharvey/whorl-slots'
+import { emptySlotState } from '@rharvey/whorl-slots'
+import { afterEach, describe, expect, it } from 'vitest'
+import { resolverRegistry, type Resolver } from './resolver.js'
+import { resolveTurnSlots } from './slot-assembly.js'
+import { appendSlotOperation } from './state-writer.js'
+
+const SCOPE: ConversationScope = {
+  tenantId: tenantId('acme'),
+  conversationId: conversationId('conv_1'),
+}
+
+const USER: CommandContext = {
+  traceId: traceId('trace_1'),
+  initiator: 'user',
+  principal: principalId('usr_1'),
+}
+
+const OPEN_FILES: SlotDeclaration = {
+  name: 'open-files',
+  shape: 'set',
+  member: 'value',
+  scope: 'conversation',
+  addBy: ['model', 'user'],
+  removeBy: ['user'],
+  onRemoved: 'tombstone',
+}
+
+const TICKET: SlotDeclaration = {
+  name: 'ticket',
+  shape: 'register',
+  member: 'ref',
+  resolver: 'ticket-resolver',
+  scope: 'conversation',
+  addBy: ['user'],
+  removeBy: ['user'],
+  onRemoved: 'silent',
+}
+
+function fakeResolver(text: string, id = 'ticket-resolver', version = '1'): Resolver {
+  return {
+    id,
+    version,
+    async resolve() {
+      return {
+        kind: 'inline' as const,
+        mediaType: 'text/plain',
+        bytes: text.length,
+        hash: `sha256:${text}`,
+        tags: [],
+        data: text,
+      }
+    },
+  }
+}
+
+const value = (data: string) =>
+  ({
+    kind: 'value' as const,
+    value: {
+      kind: 'inline' as const,
+      mediaType: 'text/plain',
+      bytes: data.length,
+      hash: `sha256:${data}` as ContentHash,
+      tags: [],
+      data,
+    },
+  }) as const
+
+const opened: StorageDriver[] = []
+
+function driver(): StorageDriver {
+  const made = new SqliteDriver({ path: ':memory:' })
+  opened.push(made)
+  return made
+}
+
+afterEach(async () => {
+  await Promise.all(opened.splice(0).map((store) => store.close()))
+})
+
+async function readied(store: StorageDriver): Promise<ConversationWriter> {
+  const conversation = await openConversation(store, SCOPE, { now: () => 1_700_000_000_000 })
+  await conversation.appendMessage({
+    ...USER,
+    expectedHeadNodeId: undefined,
+    role: 'user',
+    parts: [],
+  })
+  return conversation
+}
+
+describe('resolveTurnSlots', () => {
+  it('returns nothing for a run with no declared slots', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const resolved = await resolveTurnSlots([], resolverRegistry([]), store, conversation)
+    expect(resolved).toStrictEqual([])
+  })
+
+  it('passes a value member through with no resolver call', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const op: SlotOperation = {
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+      key: 'a.ts',
+      member: value('contents of a'),
+    }
+    await appendSlotOperation(
+      conversation,
+      OPEN_FILES,
+      emptySlotState('set'),
+      op,
+      USER,
+      resolverRegistry([]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [OPEN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.slot).toBe('open-files')
+    expect(resolved?.members).toHaveLength(1)
+    expect(resolved?.members[0]?.key).toBe('a.ts')
+    expect(resolved?.members[0]?.content.kind).toBe('inline')
+    expect(resolved?.members[0]?.resolverVersion).toBeUndefined()
+  })
+
+  it('resolves a ref member and records which resolver version ran', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const pinResolver = fakeResolver('ticket contents')
+    const op: SlotOperation = {
+      op: 'state.set',
+      slot: 'ticket',
+      scope: 'conversation',
+      initiator: 'user',
+      member: { kind: 'ref', ref: 'ticket://1', versionId: 'v1' },
+    }
+    await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      op,
+      USER,
+      resolverRegistry([pinResolver]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [TICKET],
+      resolverRegistry([fakeResolver('ticket contents')]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members).toHaveLength(1)
+    const member = resolved?.members[0]
+    expect(member?.content.kind).toBe('inline')
+    expect(member?.resolverVersion).toBe('ticket-resolver@1')
+    expect(member?.pin).toStrictEqual({
+      kind: 'ref',
+      ref: 'ticket://1',
+      versionId: 'v1',
+      contentHash: 'sha256:ticket contents',
+    })
+  })
+
+  it('renders the fresh content and records drift, rather than failing the step', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const op: SlotOperation = {
+      op: 'state.set',
+      slot: 'ticket',
+      scope: 'conversation',
+      initiator: 'user',
+      member: { kind: 'ref', ref: 'ticket://1', versionId: 'v1' },
+    }
+    await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      op,
+      USER,
+      resolverRegistry([fakeResolver('the original text')]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [TICKET],
+      resolverRegistry([fakeResolver('the ticket changed underneath us')]),
+      store,
+      conversation,
+    )
+    const member = resolved?.members[0]
+    // The model still gets today's real content...
+    expect(member?.content.kind).toBe('inline')
+    expect(member?.content.hash).toBe('sha256:the ticket changed underneath us')
+    // ...but the pin on the record stays what was actually written...
+    expect(member?.pin).toStrictEqual({
+      kind: 'ref',
+      ref: 'ticket://1',
+      versionId: 'v1',
+      contentHash: 'sha256:the original text',
+    })
+    // ...and the mismatch is on the record too.
+    expect(member?.drift).toStrictEqual({
+      pinnedHash: 'sha256:the original text',
+      observedHash: 'sha256:the ticket changed underneath us',
+    })
+  })
+
+  it('throws when no resolver is registered for the declared id', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const op: SlotOperation = {
+      op: 'state.set',
+      slot: 'ticket',
+      scope: 'conversation',
+      initiator: 'user',
+      member: { kind: 'ref', ref: 'ticket://1', versionId: 'v1' },
+    }
+    await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      op,
+      USER,
+      resolverRegistry([fakeResolver('ticket contents')]),
+    )
+
+    await expect(
+      resolveTurnSlots([TICKET], resolverRegistry([]), store, conversation),
+    ).rejects.toThrow(/no resolver registered/)
+  })
+
+  it('throws on a declared order this build has not built yet', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const recency: SlotDeclaration = { ...OPEN_FILES, order: { kind: 'recency' } }
+
+    await expect(
+      resolveTurnSlots([recency], resolverRegistry([]), store, conversation),
+    ).rejects.toThrow(/not built yet/)
+  })
+
+  it('keeps a set slot in insertion order', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    for (const key of ['b.ts', 'a.ts', 'c.ts']) {
+      const op: SlotOperation = {
+        op: 'state.add',
+        slot: 'open-files',
+        scope: 'conversation',
+        initiator: 'user',
+        key,
+        member: value(key),
+      }
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await appendSlotOperation(
+        conversation,
+        OPEN_FILES,
+        emptySlotState('set'),
+        op,
+        USER,
+        resolverRegistry([]),
+      )
+    }
+
+    const [resolved] = await resolveTurnSlots(
+      [OPEN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members.map((member) => member.key)).toStrictEqual(['b.ts', 'a.ts', 'c.ts'])
+  })
+})

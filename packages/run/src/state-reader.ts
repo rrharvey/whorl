@@ -12,7 +12,13 @@
  */
 
 import { selectByPath, type ConversationTree } from '@rharvey/whorl-conversation'
-import { nodeId, type ContentPart, type DurableEvent, type NodeId } from '@rharvey/whorl-events'
+import {
+  nodeId,
+  type ContentHash,
+  type ContentPart,
+  type DurableEvent,
+  type NodeId,
+} from '@rharvey/whorl-events'
 import {
   foldSlotOperations,
   type FoldedSlotState,
@@ -38,10 +44,27 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0
 }
 
+/** A record's `contentHash` looks like `sha256:...`. Anything else is treated as missing. */
+function readContentHash(value: unknown): ContentHash | undefined {
+  if (typeof value !== 'string' || !value.includes(':')) return undefined
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return value as ContentHash
+}
+
 function readMember(value: unknown): SlotMember | undefined {
   if (!isRecord(value)) return undefined
-  if (value['kind'] === 'ref' && isNonEmptyString(value['ref'])) {
-    return { kind: 'ref', ref: value['ref'] }
+  if (
+    value['kind'] === 'ref' &&
+    isNonEmptyString(value['ref']) &&
+    isNonEmptyString(value['versionId'])
+  ) {
+    const contentHash = readContentHash(value['contentHash'])
+    return {
+      kind: 'ref',
+      ref: value['ref'],
+      versionId: value['versionId'],
+      ...(contentHash === undefined ? {} : { contentHash }),
+    }
   }
   if (value['kind'] === 'value' && isRecord(value['value'])) {
     // The content is passed through as-is, without checking every field of

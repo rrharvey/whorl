@@ -24,7 +24,7 @@ import {
 } from '@rharvey/whorl-events'
 import { parseArguments } from '@rharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
-import type { Deviation, RecordedDeviation, Restated } from './events.js'
+import type { Deviation, RecordedDeviation, RenderedSlot, Restated } from './events.js'
 import { evict, evictionTarget, groupBlocks } from './evict.js'
 import {
   AssemblyError,
@@ -49,6 +49,9 @@ export const DEFAULT_POLICY_VERSION = 1
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
+
+/** The only ordering built so far: a slot's members in the order they were added. */
+export const FRAMEWORK_SLOT_ORDER_VERSION = 'whorl/slot-order-insertion@1'
 
 /**
  * The fixed tombstone that stands where a secret was.
@@ -255,11 +258,27 @@ function buildTranscript(
   return blocks
 }
 
-/** The system prompt and the date line. The slot block joins them once slots exist. */
+/** The system prompt and the date line. */
 function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Block[] {
   const lines: string[] = []
   if (config.systemPrompt !== undefined) lines.push(config.systemPrompt.text)
   if (config.includeDate) lines.push(dateLine(input.assembledAt))
+  if (lines.length === 0) return []
+  return [{ role: 'system', parts: lines.map((text) => ({ kind: 'text', text }) as const) }]
+}
+
+/**
+ * The slot block: one line naming each slot, then its members' text, for
+ * every declared slot that has something in it right now. Empty slots and a
+ * run with no slots at all produce no block.
+ */
+function slotRegion(input: AssemblyInput): readonly Block[] {
+  const lines: string[] = []
+  for (const slot of input.slots) {
+    if (slot.members.length === 0) continue
+    lines.push(`# ${slot.slot}`)
+    for (const member of slot.members) lines.push(partText(member.content))
+  }
   if (lines.length === 0) return []
   return [{ role: 'system', parts: lines.map((text) => ({ kind: 'text', text }) as const) }]
 }
@@ -313,6 +332,11 @@ export function systemPromptHash(text: string): ContentHash {
  */
 export function toolsHash(tools: readonly OfferedTool[]): ContentHash {
   return textHash(JSON.stringify(tools))
+}
+
+/** The hash a restated `slots` carries, over exactly what the record states. */
+export function slotsHash(slots: readonly RenderedSlot[]): ContentHash {
+  return textHash(JSON.stringify(slots))
 }
 
 /**
@@ -378,6 +402,65 @@ function toolFields(input: AssemblyInput, config: ResolvedConfig): Partial<Polic
   }
 }
 
+/** The active members of every declared slot, restated the same way `systemPrompt` and `tools` are. */
+function slotFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
+  if (input.slots.length === 0) return {}
+  const rendered: readonly RenderedSlot[] = input.slots.map((slot) => ({
+    slot: slot.slot,
+    members: slot.members.map((member) => ({
+      ...(member.key === undefined ? {} : { key: member.key }),
+      member: member.pin,
+    })),
+  }))
+  return {
+    slots: restated(
+      rendered,
+      slotsHash(rendered),
+      input.prior?.slots,
+      input.stepIndex,
+      config.restatementSteps.slots,
+    ),
+  }
+}
+
+/** `id@version` of every resolver a slot actually called this step, deduped and sorted. */
+function slotResolverVersions(input: AssemblyInput): readonly string[] {
+  const versions = new Set<string>()
+  for (const slot of input.slots) {
+    for (const member of slot.members) {
+      if (member.resolverVersion !== undefined) versions.add(member.resolverVersion)
+    }
+  }
+  return [...versions].toSorted()
+}
+
+/** `slot@version` for every declared slot that has an order applied, so a reader knows which ordering code ran. */
+function slotOrderingVersions(input: AssemblyInput): readonly string[] {
+  return input.slots.map((slot) => `${slot.slot}@${FRAMEWORK_SLOT_ORDER_VERSION}`)
+}
+
+/**
+ * One deviation per `ref` member whose resolver output no longer matches
+ * what was pinned. The model still sees the fresh content — that already
+ * happened in `slotRegion` — this just says, on the record, that it happened.
+ */
+function slotDriftDeviations(input: AssemblyInput): readonly Deviation[] {
+  const deviations: Deviation[] = []
+  for (const slot of input.slots) {
+    for (const member of slot.members) {
+      if (member.drift === undefined) continue
+      deviations.push({
+        kind: 'slot-member-drifted',
+        slot: slot.slot,
+        ...(member.key === undefined ? {} : { key: member.key }),
+        pinnedHash: member.drift.pinnedHash,
+        observedHash: member.drift.observedHash,
+      })
+    }
+  }
+  return deviations
+}
+
 function recipe(
   input: AssemblyInput,
   config: ResolvedConfig,
@@ -387,7 +470,7 @@ function recipe(
   // Grouped in the order `ContextAssembledPayload` declares, so the record and
   // the type read the same way.
   return {
-    // What was assembled. No `slots` key until slots exist.
+    // What was assembled.
     headNodeId,
     substitutions: [],
     deviations,
@@ -397,12 +480,13 @@ function recipe(
     providerId: input.providerId,
     sampling: input.sampling,
 
-    // The two restated fields. Spread rather than keys set to undefined:
+    // The three restated fields. Spread rather than keys set to undefined:
     // `exactOptionalPropertyTypes` makes "absent" and "present and undefined"
     // different, and the event should not carry a key it has nothing to say
     // about.
     ...promptFields(input, config),
     ...toolFields(input, config),
+    ...slotFields(input, config),
 
     // The tools by name and schema version, on every record.
     toolSchemaVersions: config.tools.map((tool) => `${tool.name}@${tool.schemaVersion}`),
@@ -411,19 +495,25 @@ function recipe(
     assemblyPolicyId: DEFAULT_POLICY_ID,
     assemblyPolicyVersion: DEFAULT_POLICY_VERSION,
     reducerVersion: FRAMEWORK_REDUCER_VERSION,
-    resolverVersions: [],
+    resolverVersions: slotResolverVersions(input),
     budgetEstimatorVersion: config.estimator.version,
 
     // Declared configuration.
     placementPolicy: config.placementPolicy,
-    slotOrderingVersions: [],
+    slotOrderingVersions: slotOrderingVersions(input),
     restatementSteps: config.restatementSteps,
     includeDate: config.includeDate,
     includeInterrupted: config.includeInterrupted,
 
     // What varied when this ran, and the result.
     assembledAt: input.assembledAt,
-    contextIntegrity: 'reconstructible',
+    // A drifted slot member means the bytes sent this step can't be trusted
+    // to reproduce from the pin alone — the same reasoning that downgrades
+    // this for a non-reconstructible resolver, applied per step instead of
+    // per resolver.
+    contextIntegrity: deviations.some((deviation) => deviation.kind === 'slot-member-drifted')
+      ? 'snapshot-only'
+      : 'reconstructible',
   }
 }
 
@@ -470,7 +560,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
   decide(input: AssemblyInput, config: ResolvedConfig): Decision {
     const headNodeId = headOf(input)
-    const system = systemRegion(input, config)
+    const system = [...systemRegion(input, config), ...slotRegion(input)]
     const cost = (block: Block): number => blockCost(config.estimator, block)
     const fixedCost = system.reduce((sum, block) => sum + cost(block), 0)
 
@@ -489,6 +579,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // One deviation for the whole search, carrying every dropped node as a
     // single `nodeIds[]` array, rather than a separate record per node.
     const deviations: readonly Deviation[] = [
+      ...slotDriftDeviations(input),
       ...unpaired.deviations,
       ...(result.dropped.length === 0
         ? []
@@ -553,6 +644,12 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           for (const node of readNodeIds(deviation['nodeIds'])) droppedNodes.add(node)
           continue
         }
+        case 'slot-member-drifted':
+          // Nothing to rebuild from this one — `slotRegion` already renders
+          // whatever `input.slots` carries, drifted or not. The record is
+          // here so a reader knows the bytes it's looking at drifted, not so
+          // replay can do something different because of it.
+          continue
         default:
           // A deviation kind this build has never heard of. Not "no
           // deviation", and certainly not a fresh decision — the recorded one
@@ -567,6 +664,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
     return [
       ...systemRegion(input, config),
+      ...slotRegion(input),
       ...buildTranscript(inPlay(input, config), input.providerId, {
         synthesized,
         droppedCalls,

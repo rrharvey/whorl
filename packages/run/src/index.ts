@@ -43,6 +43,7 @@ export {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  type AttemptedSlotMember,
   type ContextAssembled,
   type ContextAssembledPayload,
   type ContextIntegrity,
@@ -69,6 +70,8 @@ export {
   type PlacementPolicy,
   type RecordedDeviation,
   type RecordedSlotMember,
+  type RenderedSlot,
+  type RenderedSlotMember,
   type Restated,
   type RestatedPointer,
   type RestatedValue,
@@ -164,6 +167,10 @@ export {
 } from './loop.js'
 
 export { readStream } from './read.js'
+
+export { NO_RESOLVERS, resolverRegistry, type Resolver, type ResolverRegistry } from './resolver.js'
+
+export { resolveTurnSlots, type ResolvedSlot, type ResolvedSlotMember } from './slot-assembly.js'
 
 export { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
 

@@ -6,11 +6,12 @@ import type { ReadOnlyTool } from '@rharvey/whorl-tools'
 import {
   DEFAULT_POLICY,
   secretTombstone,
+  slotsHash,
   systemPromptHash,
   toolsHash,
   UNANSWERED_TOOL_RESULT,
 } from './default.js'
-import { isStated, type Deviation, type Restated } from './events.js'
+import { isStated, type Deviation, type RenderedSlot, type Restated } from './events.js'
 import {
   AssemblyError,
   resolveConfig,
@@ -25,6 +26,7 @@ import {
   type RenderedPart,
   type SamplingParams,
 } from './render.js'
+import type { ResolvedSlot, ResolvedSlotMember } from './slot-assembly.js'
 
 const SAMPLING: SamplingParams = { maxOutputTokens: 1024 }
 
@@ -41,11 +43,40 @@ const input = (
   sampling: SAMPLING,
   assembledAt: 1_770_000_000_000,
   stepIndex: 0,
+  slots: [],
   ...extra,
 })
 
 const config = (over: Partial<Parameters<typeof resolveConfig>[0]> = {}): ResolvedConfig =>
   resolveConfig({ budgetLimit: 1_000_000, ...over })
+
+/** A resolved slot member with no resolver behind it — a `value` member, pinned to itself. */
+const slotMember = (key: string, text: string): ResolvedSlotMember => ({
+  key,
+  content: inlineText(text),
+  pin: { kind: 'value', value: inlineText(text) },
+})
+
+const resolvedSlot = (slot: string, members: readonly ResolvedSlotMember[]): ResolvedSlot => ({
+  slot,
+  members,
+})
+
+/** A `ref` member whose resolver no longer agrees with what was pinned. */
+const DRIFTED_MEMBER: ResolvedSlotMember = {
+  key: 't1',
+  content: inlineText('the ticket right now'),
+  pin: {
+    kind: 'ref',
+    ref: 'ticket://1',
+    versionId: 'v1',
+    contentHash: 'sha256:the-original-text',
+  },
+  drift: {
+    pinnedHash: 'sha256:the-original-text',
+    observedHash: 'sha256:the-ticket-right-now',
+  },
+}
 
 /** A part as one comparable string, whichever of the three kinds it is. */
 const shown = (part: RenderedPart): string => {
@@ -90,6 +121,28 @@ describe('the three regions', () => {
 
   it('refuses an empty path instead of assembling nothing', () => {
     expect(() => DEFAULT_POLICY.decide(input([]), config())).toThrow(AssemblyError)
+  })
+
+  it('renders the slot block after the system prompt, before the transcript', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])],
+      }),
+      config({ systemPrompt: { text: 'be brief', version: 'sp@3' } }),
+    )
+    expect(said(decision.blocks)).toStrictEqual([
+      'system:be brief',
+      'system:# open-files|contents of a',
+      'user:hello',
+    ])
+  })
+
+  it('writes no slot block for a declared slot with nothing in it', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], { slots: [resolvedSlot('open-files', [])] }),
+      config(),
+    )
+    expect(said(decision.blocks)).toStrictEqual(['user:hello'])
   })
 })
 
@@ -385,6 +438,99 @@ describe('restating the tools', () => {
   })
 })
 
+describe('restating the slots', () => {
+  const SLOT = resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])
+  const RENDERED: readonly RenderedSlot[] = [
+    {
+      slot: 'open-files',
+      members: [{ key: 'a.ts', member: { kind: 'value', value: inlineText('contents of a') } }],
+    },
+  ]
+  const HASH = slotsHash(RENDERED)
+  const recipeAt = (stepIndex: number, statement?: PriorStatement) =>
+    DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        stepIndex,
+        slots: [SLOT],
+        ...(statement === undefined ? {} : { prior: { slots: statement } }),
+      }),
+      config(),
+    ).recipe
+
+  it('states every slot in full on the first step', () => {
+    const recipe = recipeAt(0)
+    expect(recipe.slots).toStrictEqual({ value: RENDERED, hash: HASH })
+  })
+
+  it('points back at the last full statement in between', () => {
+    const recipe = recipeAt(1, { hash: HASH, seq: 9, stepIndex: 0 })
+    expect(recipe.slots).toStrictEqual({ hash: HASH, seq: 9 })
+  })
+
+  it('records which resolver ran, and which ordering code ran, per step', () => {
+    const resolverVersions = [
+      resolvedSlot('ticket', [
+        { ...slotMember('t1', 'ticket text'), resolverVersion: 'ticket-resolver@1' },
+      ]),
+    ]
+    const recipe = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], { slots: resolverVersions }),
+      config(),
+    ).recipe
+    expect(recipe.resolverVersions).toStrictEqual(['ticket-resolver@1'])
+    expect(recipe.slotOrderingVersions).toStrictEqual(['ticket@whorl/slot-order-insertion@1'])
+  })
+
+  it('writes no `slots` field at all for a run with no declared slots', () => {
+    const recipe = DEFAULT_POLICY.decide(input([node('n1', 'user', 'hello')]), config()).recipe
+    expect('slots' in recipe).toBe(false)
+    expect(recipe.slotOrderingVersions).toStrictEqual([])
+    expect(recipe.resolverVersions).toStrictEqual([])
+  })
+})
+
+describe('when a slot member drifts', () => {
+  it('still shows the model the fresh content', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('ticket', [DRIFTED_MEMBER])],
+      }),
+      config(),
+    )
+    expect(said(decision.blocks)).toStrictEqual([
+      'system:# ticket|the ticket right now',
+      'user:hello',
+    ])
+  })
+
+  it('records a deviation and downgrades contextIntegrity, rather than failing the step', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('ticket', [DRIFTED_MEMBER])],
+      }),
+      config(),
+    )
+    expect(decision.deviations).toContainEqual({
+      kind: 'slot-member-drifted',
+      slot: 'ticket',
+      key: 't1',
+      pinnedHash: 'sha256:the-original-text',
+      observedHash: 'sha256:the-ticket-right-now',
+    })
+    expect(decision.recipe.contextIntegrity).toBe('snapshot-only')
+  })
+
+  it('stays reconstructible when nothing drifted', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])],
+      }),
+      config(),
+    )
+    expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+})
+
 describe('replay', () => {
   const path = [
     node('n1', 'user', 'x'.repeat(40)),
@@ -421,6 +567,25 @@ describe('replay', () => {
     expect(() =>
       DEFAULT_POLICY.replay(input(path), config(), [{ kind: 'reordered-by-a-newer-build' }]),
     ).toThrow(/unknown-deviation|cannot replay/)
+  })
+
+  it('rebuilds the same slot block as decide, given the same resolved slots', () => {
+    const slots = [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])]
+    const settings = config({ budgetLimit: 1000, headroom: 0 })
+    const decision = DEFAULT_POLICY.decide(input(path, { slots }), settings)
+    expect(
+      DEFAULT_POLICY.replay(input(path, { slots }), settings, decision.deviations),
+    ).toStrictEqual(decision.blocks)
+  })
+
+  it('replays a `slot-member-drifted` deviation instead of choking on it', () => {
+    const slots = [resolvedSlot('ticket', [DRIFTED_MEMBER])]
+    const settings = config({ budgetLimit: 1000, headroom: 0 })
+    const decision = DEFAULT_POLICY.decide(input(path, { slots }), settings)
+    expect(decision.deviations.some((d) => d.kind === 'slot-member-drifted')).toBe(true)
+    expect(
+      DEFAULT_POLICY.replay(input(path, { slots }), settings, decision.deviations),
+    ).toStrictEqual(decision.blocks)
   })
 })
 

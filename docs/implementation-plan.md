@@ -514,7 +514,8 @@ writer next.
 ### Stage 5 — Slots, resolvers, proposal hook
 
 **State: in progress.** Pass 1 shipped slot declarations, the operation set, the
-framework-owned fold, permission checks, and writes made while no run is active.
+framework-owned fold, permission checks, and writes made while no run is active. Pass 2
+shipped resolvers, pinning, and slot content actually reaching the model.
 
 Register and set shapes only. Sequence stays deferred. Slot declarations, declared
 ordering, framework-owned reducers, host-supplied resolvers under the resolver contract.
@@ -531,6 +532,18 @@ conversation — no longer see a change that was made on the branch left behind.
 `packages/slots/src/*.test.ts` covers the declaration, the operation fold, and the
 permission checks on their own; `packages/run/src/state.test.ts` covers writing, reading
 back, and the fork case together.
+
+**Done when (pass 2):** a host can declare a `ref` slot, add a member with a resolver
+behind it, and have that member's text actually reach the model — pinned at write time,
+re-resolved and checked at every step, and recorded on `context.assembled` well enough
+that a reader can tell what was shown without re-running anything. If the thing the `ref`
+points at changes after it was pinned, the model still sees the current version, but the
+step says so rather than staying silent about it or refusing to run.
+`packages/run/src/slot-assembly.test.ts` covers resolution, pinning, and drift on their
+own; `packages/run/src/state.test.ts` covers a `ref` member's pin being written and a
+denied write never calling the resolver; `packages/run/src/default.test.ts` covers the
+slot block rendering, restatement, and the drift deviation; `packages/run/src/loop.test.ts`
+covers a full turn where a declared slot's content reaches the model.
 
 #### What pass 1 settled
 
@@ -572,6 +585,88 @@ and rebuilds its current state.
 changes made with no run running — the common case for pass 1's own test, a user directly
 changing something. A run needs its own way to write these events, which doesn't exist
 yet and is left for the pre-assembly hook in pass 3, its first real caller.
+
+#### What pass 2 settled
+
+**A `ref` member now carries a `versionId` and a `contentHash`.** `versionId` says which
+version of the outside thing it points to, and the caller supplies it. `contentHash` is
+what the resolver produced from it, and the framework fills that in when the write
+happens — never the caller. Both have to be on the event from the start, since neither can
+be added to an old one later. This is the same "unbackfillable field" reasoning stage 1
+already used for `expectedHeadNodeId`. `context.state.appended` and `context.state.denied`
+moved from version 1 to version 2 for it, the same way `context.assembled` has moved
+versions before.
+
+**A denied write never calls the resolver.** Checking permission happens first; only a
+write the framework is about to accept gets pinned. So a `context.state.denied` record
+carries the member as the caller wrote it, with no `contentHash` — a separate, smaller
+type, `AttemptedSlotMember`, rather than reusing the pinned one with an optional field.
+Otherwise an unauthorized write could trigger a resolver call before the framework has
+said no.
+
+**Resolvers run once per step, right before `decide`, not inside it.** `decide` has to
+stay synchronous — that was already true before pass 2, and a real resolver (reading a
+file, calling a service) is not. So a new step, `resolveTurnSlots`, runs first: it folds
+each declared slot's state, runs its resolver for every `ref` member, and hands `decide`
+already-resolved text through a new `slots` field on `AssemblyInput`. `replay` takes the
+same field, so reconstruction supplies its own resolved slots the same way it already
+supplies its own `path`.
+
+**There's no cache yet, on purpose.** Every step re-resolves every member from scratch.
+That's not free, but it means every step is also a check that nothing changed underneath —
+the resolver's fresh output is compared to the `contentHash` that was pinned when the
+member was written. A cache is worth building once a real resolver is slow enough or a
+slot big enough to make that cost matter, and it wasn't invented ahead of that need.
+
+**A resolver whose output no longer matches its pin does not fail the step — it becomes a
+deviation.** `conversation-and-context.md` is explicit that staleness should be "a visible,
+recorded state rather than silent drift," and the model still needs a real answer to keep
+going. So a mismatch renders the fresh content (never the stale pinned one — there is
+nothing to render it from, only its hash), records `slot-member-drifted` in
+`deviations[]` with both hashes, and downgrades `contextIntegrity` to `snapshot-only` for
+that step, the same downgrade a resolver that calls a live service already gets to declare
+about itself. Once the blob store lands (v4, not yet taken) a resolver reads a pinned
+snapshot instead of the live source, and this case stops happening in practice — until
+then, it is expected and handled, not a bug. The one thing that does still fail the step:
+a `ref` member with no declared resolver, no registered resolver, or no pin to check
+against at all. Those are configuration mistakes, not staleness.
+
+**`context.assembled`'s `slots` field records the pin, not the resolved text.** This is
+the opposite choice from `systemPrompt` and `tools`, which record the literal bytes
+because a version string alone can't rebuild them. A slot's `ref` member is different: the
+resolver contract already commits to being re-runnable against a pinned `(ref, versionId)`
+to check a `contentHash`, so recording the pin is enough, and it keeps the event smaller.
+No new field or version bump was needed for this — `slots` was already reserved on
+`context.assembled` v3, waiting for slots to exist.
+
+**Restatement watches the pin, not the rendered content — so drift alone never forces a
+full statement.** `tools` restates in full the moment a schema's hash changes, bump or no
+bump. A `slots` entry can't work that way: the hash it's keyed on is the pin, and drift by
+definition is the pin staying put while the resolved text moves. So a drifted member can
+still be a `Restated` pointer on a later step, pointing back at a hash that no longer
+describes what was actually shown. That's not a bug — `deviations[]` is what carries "the
+bytes moved" on the step where it happened, and `contextIntegrity: 'snapshot-only'` says so
+too. But it does mean a reader who only checks whether `slots` restated in full will miss
+drift; the deviation is the signal to watch, not the pointer.
+
+**This makes a slot-bearing payload verifiable only by a host holding its resolvers,
+unlike `systemPrompt` and `tools`.** Stage 4 built `examples/chat`'s `/verify` specifically
+so tool schemas rebuild from the record alone, no registry consulted. A `ref` slot member
+cannot get the same treatment — its text was never recorded, only its pin — so rebuilding
+it means actually running the named resolver again. `examples/chat` declares no slots, so
+its `/verify` passes `slots: []` and never meets this; a host that does declare slots
+takes on a narrower reconstruction guarantee than `systemPrompt` and `tools` have, and
+that is a deliberate trade for keeping every step's record small rather than a gap nobody
+decided on.
+
+**Only `insertion` ordering is built.** A `SlotOrder` of `recency` or `rank` can still be
+declared, but resolving a slot with one now fails the step rather than silently sorting
+the wrong way. This is the same treatment `budget.evict` already got in pass 1: declared
+and carried, not read, until something needs it.
+
+**Tombstones are not built either, for the same reason.** `onRemoved` stays a declared
+field nothing reads yet. The doc that describes tombstones leaves "how loudly" as host
+policy that hasn't been designed, so building a renderer for it now would be guessing.
 
 ### Stage 6 — The projections
 

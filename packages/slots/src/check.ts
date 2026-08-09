@@ -84,5 +84,17 @@ export function checkOperation(
     }
   }
 
+  // The member's kind has to match what the slot declared: a "ref" slot
+  // wants a ref member, a "value" slot wants a value member.
+  if (
+    (operation.op === 'state.set' || operation.op === 'state.add') &&
+    operation.member.kind !== declaration.member
+  ) {
+    return {
+      allowed: false,
+      reason: `slot "${declaration.name}" takes a "${declaration.member}" member, not "${operation.member.kind}"`,
+    }
+  }
+
   return { allowed: true }
 }

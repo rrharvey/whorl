@@ -3,12 +3,20 @@ import {
   type CommandContext,
   type ConversationWriter,
 } from '@rharvey/whorl-conversation'
-import { conversationId, principalId, tenantId, traceId } from '@rharvey/whorl-events'
+import {
+  conversationId,
+  principalId,
+  tenantId,
+  traceId,
+  type ContentHash,
+} from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ContextStateAppendedPayload } from './events.js'
 import { readStream } from './read.js'
+import { NO_RESOLVERS, resolverRegistry, type Resolver } from './resolver.js'
 import { foldConversationSlotState } from './state-reader.js'
 import { appendSlotOperation } from './state-writer.js'
 
@@ -33,6 +41,38 @@ const OPEN_FILES: SlotDeclaration = {
   addBy: ['model', 'user'],
   removeBy: ['user'],
   onRemoved: 'tombstone',
+}
+
+const TICKET: SlotDeclaration = {
+  name: 'ticket',
+  shape: 'register',
+  member: 'ref',
+  resolver: 'ticket-resolver',
+  scope: 'conversation',
+  addBy: ['user'],
+  removeBy: ['user'],
+  onRemoved: 'silent',
+}
+
+/** A resolver that always returns `text`, and remembers whether it was called. */
+function fakeResolver(text: string): Resolver & { called: boolean } {
+  const resolver = {
+    id: 'ticket-resolver',
+    version: 'test@1',
+    called: false,
+    async resolve() {
+      resolver.called = true
+      return {
+        kind: 'inline' as const,
+        mediaType: 'text/plain',
+        bytes: text.length,
+        hash: `sha256:${text}` as ContentHash,
+        tags: [],
+        data: text,
+      }
+    },
+  }
+  return resolver
 }
 
 const opened: StorageDriver[] = []
@@ -99,6 +139,7 @@ describe('appendSlotOperation while idle', () => {
       emptySlotState('set'),
       add('a.ts', 'contents of a', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
     expect(result.ok).toBe(true)
 
@@ -123,6 +164,7 @@ describe('appendSlotOperation while idle', () => {
       emptySlotState('set'),
       add('a.ts', 'a', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
 
     const state = await foldNow(conversation, store)
@@ -133,6 +175,7 @@ describe('appendSlotOperation while idle', () => {
       state,
       remove('a.ts', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
     expect(denied.ok).toBe(false)
     if (denied.ok) return
@@ -160,6 +203,7 @@ describe('appendSlotOperation while idle', () => {
       emptySlotState('set'),
       add('a.ts', 'a', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
 
     const state = await foldNow(conversation, store)
@@ -169,6 +213,7 @@ describe('appendSlotOperation while idle', () => {
       state,
       remove('a.ts', 'user'),
       USER,
+      NO_RESOLVERS,
     )
     expect(allowed.ok).toBe(true)
 
@@ -188,6 +233,7 @@ describe('appendSlotOperation while idle', () => {
       emptySlotState('set'),
       add('a.ts', 'a', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
     await first.close()
 
@@ -226,6 +272,7 @@ describe('forking excludes slot operations from the abandoned branch', () => {
       emptySlotState('set'),
       add('a.ts', 'a', 'model'),
       MODEL,
+      NO_RESOLVERS,
     )
     expect(onOldBranch.ok).toBe(true)
 
@@ -244,5 +291,76 @@ describe('forking excludes slot operations from the abandoned branch', () => {
     expect(state.shape).toBe('set')
     if (state.shape !== 'set') return
     expect(state.members.size).toBe(0)
+  })
+})
+
+const setTicket = (versionId: string): SlotOperation => ({
+  op: 'state.set',
+  slot: 'ticket',
+  scope: 'conversation',
+  initiator: 'user',
+  member: { kind: 'ref', ref: 'ticket://1', versionId },
+})
+
+describe('appendSlotOperation pins a ref member', () => {
+  it('records the resolver output hash as contentHash', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+
+    const resolver = fakeResolver('ticket contents')
+    const result = await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      setTicket('v1'),
+      USER,
+      resolverRegistry([resolver]),
+    )
+    expect(result.ok).toBe(true)
+    expect(resolver.called).toBe(true)
+
+    const events = await readStream(store, conversation.stream)
+    const appended = events.find((event) => event.type === 'context.state.appended')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const payload = appended?.payload as ContextStateAppendedPayload
+    expect(payload.op).toBe('state.set')
+    if (payload.op !== 'state.set') return
+    expect(payload.member).toStrictEqual({
+      kind: 'ref',
+      ref: 'ticket://1',
+      versionId: 'v1',
+      contentHash: 'sha256:ticket contents',
+    })
+  })
+
+  it('never calls the resolver for a write the framework denies', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+
+    const resolver = fakeResolver('ticket contents')
+    // `addBy` is ['user'], so a model-initiated set must be denied.
+    const op: SlotOperation = { ...setTicket('v1'), initiator: 'model' }
+    const result = await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      op,
+      MODEL,
+      resolverRegistry([resolver]),
+    )
+    expect(result.ok).toBe(false)
+    expect(resolver.called).toBe(false)
   })
 })

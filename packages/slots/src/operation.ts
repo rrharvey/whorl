@@ -10,17 +10,27 @@
  * doesn't recognize.
  */
 
-import type { ContentPart, Initiator } from '@rharvey/whorl-events'
+import type { ContentHash, ContentPart, Initiator } from '@rharvey/whorl-events'
 import type { SlotScope } from './declaration.js'
 
 /**
- * What a member actually is: a reference a resolver will read later, or an
- * inline value rendered as recorded. The framework never looks inside either
- * one — `ref` is an opaque string the host's resolver understands, and
- * `value` is content like any other.
+ * What a member actually is: a `ref` a resolver reads later, or an inline
+ * `value` rendered as recorded.
+ *
+ * A `ref` also carries `versionId`, which says which version of the outside
+ * thing it points to. That's needed so we can tell later if the thing
+ * changed underneath us. `contentHash` is filled in only when this member
+ * came from reading a past record back off the log — a freshly-written
+ * operation doesn't have one yet. A `value` needs neither — its content is
+ * already fully in the event.
  */
 export type SlotMember =
-  | { readonly kind: 'ref'; readonly ref: string }
+  | {
+      readonly kind: 'ref'
+      readonly ref: string
+      readonly versionId: string
+      readonly contentHash?: ContentHash
+    }
   | { readonly kind: 'value'; readonly value: ContentPart }
 
 interface SlotOperationBase {

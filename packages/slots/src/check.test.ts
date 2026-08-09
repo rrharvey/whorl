@@ -154,4 +154,19 @@ describe('checkOperation', () => {
     if (result.allowed) return
     expect(result.reason).toContain('no member')
   })
+
+  it('denies a ref member on a slot declared for value members', () => {
+    const op: SlotOperation = {
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'model',
+      key: 'a.ts',
+      member: { kind: 'ref', ref: 'file://a.ts', versionId: 'v1' },
+    }
+    const result = checkOperation(OPEN_FILES, emptySlotState('set'), op)
+    expect(result.allowed).toBe(false)
+    if (result.allowed) return
+    expect(result.reason).toContain('takes a "value" member')
+  })
 })

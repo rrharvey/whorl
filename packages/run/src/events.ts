@@ -161,8 +161,26 @@ export type DroppedToolCallDeviation = {
   readonly nodeIds: readonly NodeId[]
 }
 
+/**
+ * A resolver's fresh output didn't match the hash pinned when the member was
+ * written. The model still sees the fresh content — refusing to render it
+ * would hide a real answer — but the step is no longer safely reconstructible,
+ * which is why `contextIntegrity` drops to `snapshot-only` alongside this.
+ */
+export type SlotMemberDriftedDeviation = {
+  readonly kind: 'slot-member-drifted'
+  readonly slot: string
+  readonly key?: string
+  readonly pinnedHash: ContentHash
+  readonly observedHash: ContentHash
+}
+
 /** The kinds this build writes. The field is open, so this is not the whole vocabulary. */
-export type Deviation = EvictedDeviation | SynthesizedToolCallDeviation | DroppedToolCallDeviation
+export type Deviation =
+  | EvictedDeviation
+  | SynthesizedToolCallDeviation
+  | DroppedToolCallDeviation
+  | SlotMemberDriftedDeviation
 
 /**
  * A deviation as it comes back off the log, where the kind may be one this
@@ -248,10 +266,10 @@ export interface ContextAssembledPayload {
   readonly substitutions: readonly Substitution[]
   readonly deviations: readonly Deviation[]
   /**
-   * Active slot members, once slots exist. Absent until then, and restated like
-   * the other big fields when they arrive.
+   * Every declared slot's active members, restated like `systemPrompt` and
+   * `tools`. Absent when the run declares no slots.
    */
-  readonly slots?: Restated<readonly never[]>
+  readonly slots?: Restated<readonly RenderedSlot[]>
 
   // ── Where it went ─────────────────────────────────────────────────────────
   // These three can differ between otherwise-identical runs and change what's
@@ -319,6 +337,7 @@ export interface ContextAssembledPayload {
   readonly assemblyPolicyVersion: number
   readonly reducerVersion: string
   readonly rendererVersion: string
+  /** `id@version` for every resolver a slot actually called this step. Empty if none ran. */
   readonly resolverVersions: readonly string[]
   /** Required whenever budgeting is size-based, which it always is here. */
   readonly budgetEstimatorVersion: string
@@ -334,6 +353,7 @@ export interface ContextAssembledPayload {
   // is in `deviations[]` already.
 
   readonly placementPolicy: PlacementPolicy
+  /** `slot@version` for every declared slot, naming which ordering code laid out its members. */
   readonly slotOrderingVersions: readonly string[]
   /** The cadence of each restated field, so a reader knows how far back a pointer may reach. */
   readonly restatementSteps: RestatementSteps
@@ -643,9 +663,42 @@ export const TOOL_CALL_EXPIRED_VERSION = 1
  * because a config type in another package changed — the slots package's
  * type is free to grow fields useful for validating config, without that
  * automatically becoming part of every past event's shape.
+ *
+ * A `ref` also carries `versionId` (which version it points to) and
+ * `contentHash` (what the resolver produced from it, hashed once when it
+ * was written). Both have to be there from the start — there's no way to
+ * add them to an old event later.
  */
 export type RecordedSlotMember =
-  | { readonly kind: 'ref'; readonly ref: string }
+  | {
+      readonly kind: 'ref'
+      readonly ref: string
+      readonly versionId: string
+      readonly contentHash: ContentHash
+    }
+  | { readonly kind: 'value'; readonly value: ContentPart }
+
+/** One member of a slot, as it was pinned, in the order it was rendered. */
+export interface RenderedSlotMember {
+  /** Present for a "set" slot's member; absent for a "register" slot's one value. */
+  readonly key?: string
+  readonly member: RecordedSlotMember
+}
+
+/** One declared slot's active members at assembly time. */
+export interface RenderedSlot {
+  readonly slot: string
+  readonly members: readonly RenderedSlotMember[]
+}
+
+/**
+ * A member before it's been resolved: no `contentHash` yet.
+ *
+ * `context.state.denied` uses this. A denied write never runs the resolver
+ * — we check permission first, so a refused write never needed one.
+ */
+export type AttemptedSlotMember =
+  | { readonly kind: 'ref'; readonly ref: string; readonly versionId: string }
   | { readonly kind: 'value'; readonly value: ContentPart }
 
 interface ContextStateFields {
@@ -715,17 +768,54 @@ export type ContextStateAppended = ConversationScopedEvent<
   ContextStateAppendedPayload
 >
 
-/** The same operation shape, plus why it was refused. Never both appended and denied. */
-export type ContextStateDeniedPayload = ContextStateAppendedPayload & { readonly reason: string }
+export interface StateSetDenied extends ContextStateFields {
+  readonly op: 'state.set'
+  readonly member: AttemptedSlotMember
+  readonly reason: string
+}
+
+export interface StateClearDenied extends ContextStateFields {
+  readonly op: 'state.clear'
+  readonly reason: string
+}
+
+export interface StateAddDenied extends ContextStateFields {
+  readonly op: 'state.add'
+  readonly key: string
+  readonly member: AttemptedSlotMember
+  readonly reason: string
+}
+
+export interface StateRemoveDenied extends ContextStateFields {
+  readonly op: 'state.remove'
+  readonly key: string
+  readonly reason: string
+}
+
+/**
+ * Same four shapes as {@link ContextStateAppendedPayload}, plus a `reason`.
+ * A `ref` member here is {@link AttemptedSlotMember}, unresolved. Never both
+ * appended and denied.
+ */
+export type ContextStateDeniedPayload =
+  | StateSetDenied
+  | StateClearDenied
+  | StateAddDenied
+  | StateRemoveDenied
 
 export type ContextStateDenied = ConversationScopedEvent<
   typeof CONTEXT_STATE_DENIED,
   ContextStateDeniedPayload
 >
 
-/** Separate from {@link RUN_EVENT_VERSIONS}, for the same reason {@link TOOL_CALL_EXPIRED_VERSION} is. */
-export const CONTEXT_STATE_APPENDED_VERSION = 1
-export const CONTEXT_STATE_DENIED_VERSION = 1
+/**
+ * Separate from {@link RUN_EVENT_VERSIONS}, for the same reason
+ * {@link TOOL_CALL_EXPIRED_VERSION} is.
+ *
+ * At 2 now: a `ref` member needs `versionId` and `contentHash`.
+ */
+export const CONTEXT_STATE_APPENDED_VERSION = 2
+export const CONTEXT_STATE_DENIED_VERSION = 2
 
 export type DurableRunEvent =
   | RunStarted

@@ -17,6 +17,7 @@ import {
   checkOperation,
   type FoldedSlotState,
   type SlotDeclaration,
+  type SlotMember,
   type SlotOperation,
 } from '@rharvey/whorl-slots'
 import {
@@ -24,14 +25,56 @@ import {
   CONTEXT_STATE_APPENDED_VERSION,
   CONTEXT_STATE_DENIED,
   CONTEXT_STATE_DENIED_VERSION,
+  type AttemptedSlotMember,
   type ContextStateAppendedPayload,
   type ContextStateDeniedPayload,
+  type RecordedSlotMember,
 } from './events.js'
+import type { ResolverRegistry } from './resolver.js'
 
-function recordedOperation(
+/**
+ * `Omit` on its own merges a union's fields before dropping one, which loses
+ * the per-variant fields. This applies `Omit` to each variant separately
+ * instead, so the union's four shapes stay four shapes.
+ */
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/** A member with no pinning done. Used for a denial record. */
+function attemptedMember(member: SlotMember): AttemptedSlotMember {
+  return member.kind === 'ref'
+    ? { kind: 'ref', ref: member.ref, versionId: member.versionId }
+    : { kind: 'value', value: member.value }
+}
+
+/**
+ * Runs the resolver for a `ref` member and records what it produced. A
+ * `value` member passes through untouched.
+ *
+ * Only called for a member `checkOperation` already allowed, so a `ref`
+ * member here always has a matching resolver declared.
+ */
+async function pinMember(
+  declaration: SlotDeclaration,
+  resolvers: ResolverRegistry,
+  member: SlotMember,
+): Promise<RecordedSlotMember> {
+  if (member.kind === 'value') return { kind: 'value', value: member.value }
+  const resolverId = declaration.resolver
+  if (resolverId === undefined) {
+    throw new TypeError(`slot "${declaration.name}" declares no resolver for its ref members`)
+  }
+  const resolver = resolvers.get(resolverId)
+  if (resolver === undefined) {
+    throw new TypeError(`no resolver registered for id "${resolverId}"`)
+  }
+  const resolved = await resolver.resolve(member.ref, member.versionId)
+  return { kind: 'ref', ref: member.ref, versionId: member.versionId, contentHash: resolved.hash }
+}
+
+function attemptedPayload(
   operation: SlotOperation,
   anchor: ContextStateAppendedPayload['anchor'],
-): ContextStateAppendedPayload {
+): DistributiveOmit<ContextStateDeniedPayload, 'reason'> {
   const withAnchor = anchor === undefined ? {} : { anchor }
   switch (operation.op) {
     case 'state.set':
@@ -39,7 +82,7 @@ function recordedOperation(
         op: 'state.set',
         slot: operation.slot,
         scope: operation.scope,
-        member: operation.member,
+        member: attemptedMember(operation.member),
         ...withAnchor,
       }
     case 'state.clear':
@@ -50,7 +93,49 @@ function recordedOperation(
         slot: operation.slot,
         scope: operation.scope,
         key: operation.key,
-        member: operation.member,
+        member: attemptedMember(operation.member),
+        ...withAnchor,
+      }
+    case 'state.remove':
+      return {
+        op: 'state.remove',
+        slot: operation.slot,
+        scope: operation.scope,
+        key: operation.key,
+        ...withAnchor,
+      }
+    default: {
+      const exhaustive: never = operation
+      throw new TypeError(`unknown slot operation: ${JSON.stringify(exhaustive)}`)
+    }
+  }
+}
+
+async function pinnedPayload(
+  declaration: SlotDeclaration,
+  resolvers: ResolverRegistry,
+  operation: SlotOperation,
+  anchor: ContextStateAppendedPayload['anchor'],
+): Promise<ContextStateAppendedPayload> {
+  const withAnchor = anchor === undefined ? {} : { anchor }
+  switch (operation.op) {
+    case 'state.set':
+      return {
+        op: 'state.set',
+        slot: operation.slot,
+        scope: operation.scope,
+        member: await pinMember(declaration, resolvers, operation.member),
+        ...withAnchor,
+      }
+    case 'state.clear':
+      return { op: 'state.clear', slot: operation.slot, scope: operation.scope, ...withAnchor }
+    case 'state.add':
+      return {
+        op: 'state.add',
+        slot: operation.slot,
+        scope: operation.scope,
+        key: operation.key,
+        member: await pinMember(declaration, resolvers, operation.member),
         ...withAnchor,
       }
     case 'state.remove':
@@ -79,6 +164,9 @@ export type AppendSlotOperationResult =
  * if it's not. A denial is not an error — it's a permanent record that the
  * operation was tried and refused.
  *
+ * A denied operation is never resolved — we check first, so a refused
+ * write never calls a resolver.
+ *
  * The caller has to build `state` first — usually by calling
  * `foldConversationSlotState` in `state-reader.ts` — since this function
  * only checks and writes, it doesn't read anything back.
@@ -89,12 +177,13 @@ export async function appendSlotOperation(
   state: FoldedSlotState,
   operation: SlotOperation,
   context: CommandContext,
+  resolvers: ResolverRegistry,
 ): Promise<AppendSlotOperationResult> {
   const anchor = conversation.head
   const check = checkOperation(declaration, state, operation)
   if (!check.allowed) {
     const payload: ContextStateDeniedPayload = {
-      ...recordedOperation(operation, anchor),
+      ...attemptedPayload(operation, anchor),
       reason: check.reason,
     }
     const recorded = await conversation.recordEvent(
@@ -105,7 +194,7 @@ export async function appendSlotOperation(
     )
     return { ok: false, reason: check.reason, ...recorded }
   }
-  const payload = recordedOperation(operation, anchor)
+  const payload = await pinnedPayload(declaration, resolvers, operation, anchor)
   const recorded = await conversation.recordEvent(
     CONTEXT_STATE_APPENDED,
     CONTEXT_STATE_APPENDED_VERSION,

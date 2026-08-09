@@ -53,6 +53,7 @@ import {
   type ToolCallId,
 } from '@rharvey/whorl-events'
 import type { StorageDriver } from '@rharvey/whorl-log'
+import type { SlotDeclaration } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
   NO_TOOLS,
@@ -96,6 +97,8 @@ import {
   type PriorStatements,
 } from './policy.js'
 import type { Renderer, SamplingParams } from './render.js'
+import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
+import { resolveTurnSlots } from './slot-assembly.js'
 import { openRun, type RunWriter, type StageRefs, type TransientSink } from './writer.js'
 
 export interface TurnRequest {
@@ -118,6 +121,11 @@ export interface TurnRequest {
    * client-side one.
    */
   readonly tools?: ToolRegistry
+  /** The run's declared slots, if it has any, and the resolvers their `ref` members need. */
+  readonly slots?: {
+    readonly declarations: readonly SlotDeclaration[]
+    readonly resolvers?: ResolverRegistry
+  }
   readonly policy?: AssemblyPolicy
   readonly runKind?: RunKind
   readonly runId?: RunId
@@ -287,6 +295,12 @@ export async function runSteps(
 
     let decision
     try {
+      const slots = await resolveTurnSlots(
+        request.slots?.declarations ?? [],
+        request.slots?.resolvers ?? NO_RESOLVERS,
+        request.driver,
+        request.conversation,
+      )
       decision = policy.decide(
         {
           path: currentPath(request.conversation.tree),
@@ -295,6 +309,7 @@ export async function runSteps(
           sampling: request.sampling,
           assembledAt,
           stepIndex,
+          slots,
           prior,
         },
         config,

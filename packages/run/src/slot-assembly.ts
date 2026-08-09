@@ -1,0 +1,179 @@
+/**
+ * Reads a conversation's declared slots and runs their resolvers, so
+ * `decide` has real text to put in the prompt.
+ *
+ * `decide` can't do this itself — it has to run synchronously, and
+ * resolvers are async. So this runs once per step, right before `decide`.
+ *
+ * There's no cache yet. Every step re-resolves every member. That's a bit
+ * wasteful, but it also means every step re-checks that nothing has
+ * silently changed — a `ref` whose content moved since it was pinned shows
+ * up as drift, not as a step failure. See `SlotMemberDriftedDeviation`.
+ */
+
+import type { ConversationWriter } from '@rharvey/whorl-conversation'
+import type { ContentHash, ContentPart, DurableEvent } from '@rharvey/whorl-events'
+import type { StorageDriver } from '@rharvey/whorl-log'
+import type { SlotDeclaration } from '@rharvey/whorl-slots'
+import type { RecordedSlotMember } from './events.js'
+import { AssemblyError } from './policy.js'
+import { readStream } from './read.js'
+import type { ResolverRegistry } from './resolver.js'
+import { foldConversationSlotState } from './state-reader.js'
+
+/** The resolver's fresh output didn't match what was pinned when the member was written. */
+export interface SlotMemberDrift {
+  readonly pinnedHash: ContentHash
+  readonly observedHash: ContentHash
+}
+
+/** One member of a slot, ready to render. */
+export interface ResolvedSlotMember {
+  /** Present for a "set" slot's member; absent for a "register" slot's single value. */
+  readonly key?: string
+  /** The text (or other content) to show the model. Always the fresh resolver output, even when it drifted. */
+  readonly content: ContentPart
+  /** What to record on `context.assembled` for this member — the pin as written, unchanged by drift. */
+  readonly pin: RecordedSlotMember
+  /** `id@version` of the resolver that produced `content`. Absent for a `value` member — no resolver ran. */
+  readonly resolverVersion?: string
+  /** Set when the resolver's output no longer matches the pin. See `SlotMemberDriftedDeviation`. */
+  readonly drift?: SlotMemberDrift
+}
+
+export interface ResolvedSlot {
+  readonly slot: string
+  /** In render order. Empty means the slot has nothing in it right now. */
+  readonly members: readonly ResolvedSlotMember[]
+}
+
+/** A `value` member needs no resolver — its content and its pin are the same thing. */
+function resolvedValueMember(value: ContentPart, key: string | undefined): ResolvedSlotMember {
+  return { ...(key === undefined ? {} : { key }), content: value, pin: { kind: 'value', value } }
+}
+
+async function resolveRefMember(
+  declaration: SlotDeclaration,
+  resolvers: ResolverRegistry,
+  ref: string,
+  versionId: string,
+  pinnedHash: ContentHash | undefined,
+  key: string | undefined,
+): Promise<ResolvedSlotMember> {
+  const resolverId = declaration.resolver
+  if (resolverId === undefined) {
+    throw new AssemblyError(
+      'no-resolver-declared',
+      `slot "${declaration.name}" has a ref member but declares no resolver`,
+    )
+  }
+  const resolver = resolvers.get(resolverId)
+  if (resolver === undefined) {
+    throw new AssemblyError('unknown-resolver', `no resolver registered for id "${resolverId}"`)
+  }
+  // A normal write always pins a hash — `state-writer.ts` sets it or refuses
+  // to write at all. This only fires on a record `state-reader.ts` accepted
+  // (it has a `ref` and a `versionId`) but whose `contentHash` was missing
+  // or unreadable, which reading is deliberately lenient about.
+  if (pinnedHash === undefined) {
+    throw new AssemblyError(
+      'unpinned-ref-member',
+      `slot "${declaration.name}" has a ref member with no recorded hash to check against`,
+    )
+  }
+  const content = await resolver.resolve(ref, versionId)
+  const drift =
+    content.hash === pinnedHash
+      ? {}
+      : { drift: { pinnedHash, observedHash: content.hash } satisfies SlotMemberDrift }
+  return {
+    ...(key === undefined ? {} : { key }),
+    content,
+    pin: { kind: 'ref', ref, versionId, contentHash: pinnedHash },
+    resolverVersion: `${resolver.id}@${resolver.version}`,
+    ...drift,
+  }
+}
+
+/** Only "insertion" order works so far. "recency" and "rank" can be declared but not used yet. */
+function checkOrderSupported(declaration: SlotDeclaration): void {
+  if (declaration.order !== undefined && declaration.order.kind !== 'insertion') {
+    throw new AssemblyError(
+      'unsupported-slot-order',
+      `slot "${declaration.name}" declares order "${declaration.order.kind}", which is not built yet`,
+    )
+  }
+}
+
+/** Resolves one declared slot's current members, in render order. */
+async function resolveSlot(
+  declaration: SlotDeclaration,
+  resolvers: ResolverRegistry,
+  tree: ConversationWriter['tree'],
+  viewpoint: ConversationWriter['head'],
+  events: readonly DurableEvent[],
+): Promise<ResolvedSlot> {
+  checkOrderSupported(declaration)
+  const state = foldConversationSlotState(tree, viewpoint, declaration, events)
+
+  if (state.shape === 'register') {
+    if (state.value === undefined) return { slot: declaration.name, members: [] }
+    const member =
+      state.value.kind === 'value'
+        ? resolvedValueMember(state.value.value, undefined)
+        : await resolveRefMember(
+            declaration,
+            resolvers,
+            state.value.ref,
+            state.value.versionId,
+            state.value.contentHash,
+            undefined,
+          )
+    return { slot: declaration.name, members: [member] }
+  }
+
+  const members: ResolvedSlotMember[] = []
+  for (const [key, member] of state.members) {
+    if (member.kind === 'value') {
+      members.push(resolvedValueMember(member.value, key))
+      continue
+    }
+    // One member at a time, kept simple. Not a performance-critical path yet.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const resolved = await resolveRefMember(
+      declaration,
+      resolvers,
+      member.ref,
+      member.versionId,
+      member.contentHash,
+      key,
+    )
+    members.push(resolved)
+  }
+  return { slot: declaration.name, members }
+}
+
+/** Resolves every declared slot for the conversation `conversation` is open on, at its current head. */
+export async function resolveTurnSlots(
+  declarations: readonly SlotDeclaration[],
+  resolvers: ResolverRegistry,
+  driver: StorageDriver,
+  conversation: ConversationWriter,
+): Promise<readonly ResolvedSlot[]> {
+  if (declarations.length === 0) return []
+  const events = await readStream(driver, conversation.stream)
+  const resolved: ResolvedSlot[] = []
+  for (const declaration of declarations) {
+    // One slot at a time, same as above.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const slot = await resolveSlot(
+      declaration,
+      resolvers,
+      conversation.tree,
+      conversation.head,
+      events,
+    )
+    resolved.push(slot)
+  }
+  return resolved
+}

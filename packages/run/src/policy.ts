@@ -21,6 +21,7 @@ import type {
   RestatementSteps,
 } from './events.js'
 import type { Block, SamplingParams } from './render.js'
+import type { ResolvedSlot } from './slot-assembly.js'
 
 /**
  * How the policy measures. It takes a byte count and nothing else, which is
@@ -205,6 +206,8 @@ export interface AssemblyInput {
   readonly assembledAt: number
   /** Which step of the run this is, counting from 0. */
   readonly stepIndex: number
+  /** Every declared slot's current members, already resolved. Empty if the run declares none. */
+  readonly slots: readonly ResolvedSlot[]
   /**
    * The last full statement of each restated field on this run, or absent on
    * the first step.

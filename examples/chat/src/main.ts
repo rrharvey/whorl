@@ -394,6 +394,9 @@ function rebuild(
       sampling: recipe.sampling,
       assembledAt: recipe.assembledAt,
       stepIndex,
+      // This example declares no slots, so there is nothing recorded to
+      // re-resolve — a real host with slots would need its resolvers here.
+      slots: [],
     },
     resolveConfig({
       budgetLimit: ASSEMBLY.budgetLimit,

@@ -15,6 +15,7 @@ import {
 import type { ToolCall } from '@rharvey/whorl-conversation'
 import { toolCallId } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
   ToolError,
@@ -41,6 +42,8 @@ import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
+import { resolverRegistry } from './resolver.js'
+import { appendSlotOperation } from './state-writer.js'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
@@ -118,6 +121,7 @@ interface TurnOverrides {
   readonly sink?: TurnRequest['sink']
   readonly renderer?: Renderer
   readonly tools?: TurnRequest['tools']
+  readonly slots?: TurnRequest['slots']
 }
 
 async function take(
@@ -136,6 +140,7 @@ async function take(
     sampling: SAMPLING,
     assembly: over.assembly ?? { budgetLimit: 100_000 },
     ...(over.tools === undefined ? {} : { tools: over.tools }),
+    ...(over.slots === undefined ? {} : { slots: over.slots }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -782,5 +787,63 @@ describe('resume', () => {
     // outcome as unknown and let a human look.
     expect(state.dangling[0]?.reconciliation).toBe('unknown-outcome')
     expect(state.dangling[0]?.idempotencyKey).toMatch(/^whorl_/)
+  })
+})
+
+describe('a turn with a declared slot', () => {
+  const OPEN_FILES: SlotDeclaration = {
+    name: 'open-files',
+    shape: 'set',
+    member: 'value',
+    scope: 'conversation',
+    addBy: ['model', 'user'],
+    removeBy: ['user'],
+    onRemoved: 'tombstone',
+  }
+
+  it('shows a slot member’s text to the model, and records it on context.assembled', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+
+    const add: SlotOperation = {
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+      key: 'a.ts',
+      member: { kind: 'value', value: inlineText('contents of a') },
+    }
+    await appendSlotOperation(
+      conversation,
+      OPEN_FILES,
+      emptySlotState('set'),
+      add,
+      USER,
+      resolverRegistry([]),
+    )
+
+    const adapter = fakeModel()
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      slots: { declarations: [OPEN_FILES] },
+    })
+    expect(result.ok).toBe(true)
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(
+      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+    ).toStrictEqual([
+      {
+        slot: 'open-files',
+        members: [{ key: 'a.ts', member: { kind: 'value', value: inlineText('contents of a') } }],
+      },
+    ])
+
+    // The renderer saw it too, not just the recipe.
+    const body = new TextDecoder().decode(adapter.sent[0]?.body)
+    expect(body).toContain('contents of a')
   })
 })

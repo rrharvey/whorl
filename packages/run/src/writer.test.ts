@@ -142,6 +142,7 @@ const recipe = (head: NodeId): ContextAssembledPayload => {
       sampling: { maxOutputTokens: 64 },
       assembledAt: 1_770_000_000_000,
       stepIndex: 0,
+      slots: [],
     },
     resolveConfig({ budgetLimit: 1000 }),
   )
