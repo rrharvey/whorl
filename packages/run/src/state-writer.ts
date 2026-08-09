@@ -1,18 +1,22 @@
 /**
- * Writes a slot operation for the case where no run is active — for
- * example, the user directly changes a setting outside of any turn.
+ * Writes a slot operation, either while no run is active — for example, the
+ * user directly changes a setting outside of any turn — or during one.
  *
- * This uses `ConversationWriter.recordEvent`, the same general-purpose
- * write method `tool.call.expired` uses for events that don't fit the
- * conversation's normal append/branch/move commands. It doesn't move the
- * conversation's current message, so it doesn't need to check one first.
+ * The idle case uses `ConversationWriter.recordEvent`, the same
+ * general-purpose write method `tool.call.expired` uses for events that
+ * don't fit the conversation's normal append/branch/move commands. It
+ * doesn't move the conversation's current message, so it doesn't need to
+ * check one first.
  *
- * A slot operation that happens *during* a run needs to be written to that
- * run's own stream instead, which is separate code that doesn't exist yet.
+ * The mid-run case uses `RunWriter.recordEvent` instead, writing to the
+ * run's own stream. Both share every step of the logic below but which
+ * writer the result lands on — checking the operation, dropping a secret out
+ * of a value member, and pinning a `ref` member's resolver output all read
+ * the same either way.
  */
 
 import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import type { EventId } from '@rharvey/whorl-events'
+import type { ContentPart, EventId, Initiator, NodeId } from '@rharvey/whorl-events'
 import {
   checkOperation,
   type FoldedSlotState,
@@ -31,6 +35,7 @@ import {
   type RecordedSlotMember,
 } from './events.js'
 import type { ResolverRegistry } from './resolver.js'
+import type { RunWriter } from './writer.js'
 
 /**
  * `Omit` on its own merges a union's fields before dropping one, which loses
@@ -38,6 +43,18 @@ import type { ResolverRegistry } from './resolver.js'
  * instead, so the union's four shapes stay four shapes.
  */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/**
+ * The one capability `dropSecretMember` needs: something that can drop a
+ * secret out of a piece of content. Both `ConversationWriter` and
+ * `RunWriter` have this — `RunWriter`'s is a passthrough to the conversation
+ * writer it borrowed — so a narrow interface here is what lets the same
+ * function serve the idle write and the mid-run write, which land through
+ * two different writers.
+ */
+interface SecretDropper {
+  dropIfSecret(part: ContentPart): ContentPart
+}
 
 /**
  * Throws away a `value` member that holds a credential, keeping the size and a
@@ -56,16 +73,13 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
  * that still exists somewhere else, which is a different thing from a hash left
  * behind by content that is gone.
  */
-function dropSecretMember(
-  conversation: ConversationWriter,
-  operation: SlotOperation,
-): SlotOperation {
+function dropSecretMember(dropper: SecretDropper, operation: SlotOperation): SlotOperation {
   if (operation.op !== 'state.set' && operation.op !== 'state.add') return operation
   const member = operation.member
   if (member.kind !== 'value') return operation
   return {
     ...operation,
-    member: { kind: 'value', value: conversation.dropIfSecret(member.value) },
+    member: { kind: 'value', value: dropper.dropIfSecret(member.value) },
   }
 }
 
@@ -112,16 +126,24 @@ function attemptedPayload(
         op: 'state.set',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         member: attemptedMember(operation.member),
         ...withAnchor,
       }
     case 'state.clear':
-      return { op: 'state.clear', slot: operation.slot, scope: operation.scope, ...withAnchor }
+      return {
+        op: 'state.clear',
+        slot: operation.slot,
+        scope: operation.scope,
+        initiator: operation.initiator,
+        ...withAnchor,
+      }
     case 'state.add':
       return {
         op: 'state.add',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         key: operation.key,
         member: attemptedMember(operation.member),
         ...withAnchor,
@@ -131,6 +153,7 @@ function attemptedPayload(
         op: 'state.remove',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         key: operation.key,
         ...withAnchor,
       }
@@ -154,16 +177,24 @@ async function pinnedPayload(
         op: 'state.set',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         member: await pinMember(declaration, resolvers, operation.member),
         ...withAnchor,
       }
     case 'state.clear':
-      return { op: 'state.clear', slot: operation.slot, scope: operation.scope, ...withAnchor }
+      return {
+        op: 'state.clear',
+        slot: operation.slot,
+        scope: operation.scope,
+        initiator: operation.initiator,
+        ...withAnchor,
+      }
     case 'state.add':
       return {
         op: 'state.add',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         key: operation.key,
         member: await pinMember(declaration, resolvers, operation.member),
         ...withAnchor,
@@ -173,6 +204,7 @@ async function pinnedPayload(
         op: 'state.remove',
         slot: operation.slot,
         scope: operation.scope,
+        initiator: operation.initiator,
         key: operation.key,
         ...withAnchor,
       }
@@ -235,4 +267,56 @@ export async function appendSlotOperation(
     context,
   )
   return { ok: true, ...recorded }
+}
+
+/**
+ * The same check-then-write as {@link appendSlotOperation}, for a slot
+ * operation that happens mid-run rather than while idle. Writes to `run`'s
+ * own stream through `RunWriter.recordEvent`, instead of the conversation's.
+ *
+ * `anchor` is taken as a parameter rather than read off `run`, unlike
+ * `appendSlotOperation` reading `conversation.head` itself — `RunWriter`
+ * does not own conversation state the way `ConversationWriter` does, so the
+ * caller (which does have the conversation in hand) supplies the head it
+ * observed.
+ *
+ * `initiator` is a parameter rather than pulled from `attempted.initiator`,
+ * because it names who the *event* is attributed to — the loop stages
+ * everything a hook proposes as `system`, whatever the operation itself
+ * says about who may add or remove.
+ */
+export async function appendSlotOperationToRun(
+  run: RunWriter,
+  declaration: SlotDeclaration,
+  state: FoldedSlotState,
+  attempted: SlotOperation,
+  initiator: Initiator,
+  anchor: NodeId | undefined,
+  resolvers: ResolverRegistry,
+): Promise<AppendSlotOperationResult> {
+  // The check reads which kind of member this is and nothing inside it, so
+  // dropping first cannot change the answer.
+  const operation = dropSecretMember(run, attempted)
+  const check = checkOperation(declaration, state, operation)
+  if (!check.allowed) {
+    const payload: ContextStateDeniedPayload = {
+      ...attemptedPayload(operation, anchor),
+      reason: check.reason,
+    }
+    const staged = run.recordEvent(
+      CONTEXT_STATE_DENIED,
+      CONTEXT_STATE_DENIED_VERSION,
+      initiator,
+      payload,
+    )
+    return { ok: false, reason: check.reason, seq: staged.seq, eventId: staged.event.id }
+  }
+  const payload = await pinnedPayload(declaration, resolvers, operation, anchor)
+  const staged = run.recordEvent(
+    CONTEXT_STATE_APPENDED,
+    CONTEXT_STATE_APPENDED_VERSION,
+    initiator,
+    payload,
+  )
+  return { ok: true, seq: staged.seq, eventId: staged.event.id }
 }

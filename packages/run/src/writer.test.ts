@@ -33,6 +33,8 @@ import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
+  CONTEXT_STATE_APPENDED,
+  CONTEXT_STATE_APPENDED_VERSION,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   RUN_COMPLETED,
@@ -146,6 +148,7 @@ const recipe = (head: NodeId): ContextAssembledPayload => {
       assembledAt: 1_770_000_000_000,
       stepIndex: 0,
       slots: [],
+      substitutions: [],
     },
     resolveConfig({ budgetLimit: 1000 }),
   )
@@ -495,6 +498,44 @@ describe('a stale head', () => {
     await run.appendMessage({ role: 'assistant', parts: [inlineText('hi')] }, stale)
     // No message id to point at, so the next event still hangs off the response.
     expect(run.cause).toBe(response.event.id)
+  })
+})
+
+describe('recordEvent', () => {
+  it('buffers a run-scoped event of a type outside the fixed vocabulary, with the given initiator', async () => {
+    const store = driver()
+    const { run } = await begin(store)
+
+    const staged = run.recordEvent(
+      CONTEXT_STATE_APPENDED,
+      CONTEXT_STATE_APPENDED_VERSION,
+      'system',
+      { slot: 'ticket', scope: 'run', op: 'state.clear' },
+    )
+    // Nothing on disk yet — buffered like `stage`, not flushed like
+    // `ConversationWriter.recordEvent`.
+    expect(await runRecords(store, run)).toStrictEqual([])
+    await run.flushThrough(staged.seq)
+
+    const [record] = await runRecords(store, run)
+    expect(record?.type).toBe(CONTEXT_STATE_APPENDED)
+    expect(record?.v).toBe(CONTEXT_STATE_APPENDED_VERSION)
+    expect(record?.initiator).toBe('system')
+    expect(record?.runId).toBe(run.runId)
+  })
+
+  it('appears in `ownEvents` immediately, before any flush', async () => {
+    const store = driver()
+    const { run } = await begin(store)
+
+    const staged = run.recordEvent(
+      CONTEXT_STATE_APPENDED,
+      CONTEXT_STATE_APPENDED_VERSION,
+      'model',
+      { slot: 'ticket', scope: 'local', op: 'state.clear' },
+    )
+    expect(run.ownEvents.map((event) => event.id)).toContain(staged.event.id)
+    expect(await runRecords(store, run)).toStrictEqual([])
   })
 })
 

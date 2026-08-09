@@ -422,6 +422,7 @@ function rebuild(
       // This example declares no slots, so there is nothing recorded to
       // re-resolve — a real host with slots would need its resolvers here.
       slots: [],
+      substitutions: recipe.substitutions,
     },
     resolveConfig({
       budgetLimit: ASSEMBLY.budgetLimit,

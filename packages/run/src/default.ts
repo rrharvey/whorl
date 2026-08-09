@@ -25,7 +25,13 @@ import {
 } from '@rharvey/whorl-events'
 import { parseArguments } from '@rharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
-import type { Deviation, RecordedDeviation, RenderedSlot, Restated } from './events.js'
+import type {
+  Deviation,
+  RecordedDeviation,
+  RenderedSlot,
+  Restated,
+  Substitution,
+} from './events.js'
 import { evict, evictionTarget, groupBlocks } from './evict.js'
 import {
   AssemblyError,
@@ -303,6 +309,67 @@ function inPlay(input: AssemblyInput, config: ResolvedConfig): readonly MessageN
   return input.path.filter((node) => config.includeInterrupted || node.interrupted !== true)
 }
 
+/**
+ * Substitutes a summary node for the range of nodes it replaces — node
+ * level, before anything downstream runs. `planUnpaired`, `buildTranscript`,
+ * `groupBlocks`, and `evict` all then see the spliced path exactly as if the
+ * summary node had always been there and the range it replaced never
+ * existed on it.
+ *
+ * A substitution only takes effect when its whole shape is actually present
+ * in `nodes`: `fromNodeId` and `toNodeId` both name a node here with
+ * `fromNodeId` at or before `toNodeId`, and `summaryNodeId` names one too. A
+ * substitution this can't find the full shape of is dropped rather than
+ * guessed at — the caller (`resolveActiveSubstitutions`) already checked
+ * `toNodeId` against the tree, but the node it names can still fall outside
+ * `nodes` here, most commonly because `includeInterrupted` excluded it.
+ *
+ * The summary node's own later position in `nodes` — wherever the tree
+ * actually put it, typically well after `toNodeId` since it becomes the new
+ * head once it's produced — is skipped too. It renders exactly once, at the
+ * substitution's position, never twice.
+ */
+function spliceSubstitutions(
+  nodes: readonly MessageNode[],
+  substitutions: readonly Substitution[],
+): { readonly nodes: readonly MessageNode[]; readonly applied: readonly Substitution[] } {
+  if (substitutions.length === 0) return { nodes, applied: [] }
+
+  const indexOf = new Map(nodes.map((node, index) => [node.nodeId, index]))
+  const byNodeId = new Map(nodes.map((node) => [node.nodeId, node]))
+
+  const insertAt = new Map<number, Substitution>()
+  const skip = new Set<number>()
+  const applied: Substitution[] = []
+  for (const substitution of substitutions) {
+    const fromIndex = indexOf.get(substitution.fromNodeId)
+    const toIndex = indexOf.get(substitution.toNodeId)
+    if (fromIndex === undefined || toIndex === undefined || fromIndex > toIndex) continue
+    if (!byNodeId.has(substitution.summaryNodeId)) continue
+
+    applied.push(substitution)
+    insertAt.set(fromIndex, substitution)
+    for (let i = fromIndex; i <= toIndex; i += 1) skip.add(i)
+    const summaryIndex = indexOf.get(substitution.summaryNodeId)
+    if (summaryIndex !== undefined) skip.add(summaryIndex)
+  }
+  if (applied.length === 0) return { nodes, applied: [] }
+
+  const spliced: MessageNode[] = []
+  for (const [index, node] of nodes.entries()) {
+    const substitution = insertAt.get(index)
+    if (substitution !== undefined) {
+      const summary = byNodeId.get(substitution.summaryNodeId)
+      if (summary !== undefined) spliced.push(summary)
+      continue
+    }
+    if (skip.has(index)) continue
+    spliced.push(node)
+  }
+
+  return { nodes: spliced, applied }
+}
+
 /** What a part weighs, which is every string that ends up in the payload. */
 function partBytes(part: RenderedPart): number {
   switch (part.kind) {
@@ -479,13 +546,14 @@ function recipe(
   config: ResolvedConfig,
   headNodeId: NodeId,
   deviations: readonly Deviation[],
+  substitutions: readonly Substitution[],
 ): PolicyRecipe {
   // Grouped in the order `ContextAssembledPayload` declares, so the record and
   // the type read the same way.
   return {
     // What was assembled.
     headNodeId,
-    substitutions: [],
+    substitutions,
     deviations,
 
     // Where it went.
@@ -580,10 +648,14 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // transcript, but like the system prompt it is never evicted.
     const fixedCost = [...system, ...slotBlocks].reduce((sum, block) => sum + cost(block), 0)
 
+    // Substitutions splice in before anything else touches the path — a
+    // compacted range and its summary node are what `planUnpaired`, grouping,
+    // and eviction all see from here on, not the original nodes.
+    const { nodes, applied } = spliceSubstitutions(inPlay(input, config), input.substitutions)
+
     // Unpaired calls are resolved before eviction, not after. Providers refuse
     // a dangling call, and the eviction search must measure what would actually
     // go out — including a synthesized result, which is not free.
-    const nodes = inPlay(input, config)
     const unpaired = planUnpaired(nodes)
 
     const result = evict(
@@ -611,7 +683,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     return {
       blocks: [...system, ...result.kept.flatMap((group) => group.blocks), ...slotBlocks],
       deviations,
-      recipe: recipe(input, config, headNodeId, deviations),
+      recipe: recipe(input, config, headNodeId, deviations, applied),
       overBudget: result.overBudget,
     }
   },
@@ -626,6 +698,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const synthesized = new Map<ToolCallId, string>()
     const droppedCalls = new Set<ToolCallId>()
     const droppedNodes = new Set<NodeId>()
+    // Same splice, deterministically, from the substitutions the caller
+    // supplies — the recorded `context.assembled.substitutions`, not a fresh
+    // discovery. No estimator runs here, same as everywhere else in replay.
+    const { nodes: splicedNodes } = spliceSubstitutions(inPlay(input, config), input.substitutions)
 
     for (const deviation of deviations) {
       switch (deviation.kind) {
@@ -666,6 +742,11 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           // here so a reader knows the bytes it's looking at drifted, not so
           // replay can do something different because of it.
           continue
+        case 'proposal-hook-skipped':
+          // Loop-computed, like the substitutions splice above — a hook
+          // running or not never changed the rendered bytes, so there is
+          // nothing here to rebuild either.
+          continue
         default:
           // A deviation kind this build has never heard of. Not "no
           // deviation", and certainly not a fresh decision — the recorded one
@@ -680,7 +761,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
     return [
       ...systemRegion(input, config),
-      ...buildTranscript(inPlay(input, config), input.providerId, {
+      ...buildTranscript(splicedNodes, input.providerId, {
         synthesized,
         droppedCalls,
         droppedNodes,

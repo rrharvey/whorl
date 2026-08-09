@@ -28,6 +28,7 @@ import {
 } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { CompactionOutcome } from './compaction.js'
 import { inlineText, renderedHash } from './content.js'
 import { systemPromptHash } from './default.js'
 import {
@@ -38,12 +39,13 @@ import {
   type TransientRunEvent,
 } from './events.js'
 import { fakeModel, type FakeModel } from './fake-model.js'
+import { proposalHookRegistry, type ProposalHook } from './hook.js'
 import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
-import { resolverRegistry } from './resolver.js'
-import { appendSlotOperation } from './state-writer.js'
+import { resolverRegistry, type Resolver } from './resolver.js'
+import { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
@@ -130,6 +132,7 @@ interface TurnOverrides {
   readonly renderer?: Renderer
   readonly tools?: TurnRequest['tools']
   readonly slots?: TurnRequest['slots']
+  readonly hooks?: TurnRequest['hooks']
 }
 
 async function take(
@@ -149,6 +152,7 @@ async function take(
     assembly: over.assembly ?? { budgetLimit: 100_000 },
     ...(over.tools === undefined ? {} : { tools: over.tools }),
     ...(over.slots === undefined ? {} : { slots: over.slots }),
+    ...(over.hooks === undefined ? {} : { hooks: over.hooks }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -853,5 +857,428 @@ describe('a turn with a declared slot', () => {
     // The renderer saw it too, not just the recipe.
     const body = new TextDecoder().decode(adapter.sent[0]?.body)
     expect(body).toContain('contents of a')
+  })
+})
+
+function throwingHook(id: string, bestEffort: boolean, reason: string): ProposalHook {
+  return {
+    id,
+    version: 'test@1',
+    bestEffort,
+    async run() {
+      throw new Error(reason)
+    },
+  }
+}
+
+/**
+ * Stands in for a live index a real retrieval hook would call — a network
+ * fetch, a search service. The point is that this runs impure, host-side
+ * code, and nothing here is part of the framework's own contract.
+ */
+async function queryLiveIndex(): Promise<{ ref: string; versionId: string }> {
+  return { ref: 'ticket://whorl-42', versionId: 'v7' }
+}
+
+describe('pre-assembly hooks', () => {
+  const OPEN_FILES: SlotDeclaration = {
+    name: 'open-files',
+    shape: 'set',
+    member: 'value',
+    scope: 'conversation',
+    addBy: ['model', 'user'],
+    removeBy: ['user'],
+    onRemoved: 'tombstone',
+  }
+
+  it('a hook’s proposed write lands before decide, and shows up in the same step’s context.assembled', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+
+    let proposed: AppendSlotOperationResult | undefined
+    const hook: ProposalHook = {
+      id: 'seed-files',
+      version: 'test@1',
+      async run(ctx) {
+        proposed = await ctx.propose({
+          op: 'state.add',
+          slot: 'open-files',
+          scope: 'conversation',
+          // `open-files` only allows `model`/`user` to add — this is the
+          // slot operation's own semantic actor, distinct from the
+          // `system` initiator every hook-produced *event* carries.
+          initiator: 'model',
+          key: 'a.ts',
+          member: { kind: 'value', value: inlineText('contents of a') },
+        })
+      },
+    }
+
+    const result = await take(store, conversation, causedBy, {
+      slots: { declarations: [OPEN_FILES] },
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(true)
+    expect(proposed?.ok).toBe(true)
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(
+      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+    ).toStrictEqual([
+      {
+        slot: 'open-files',
+        members: [{ key: 'a.ts', member: { kind: 'value', value: inlineText('contents of a') } }],
+      },
+    ])
+    expect(recipe.proposalHookVersions).toStrictEqual([
+      {
+        hookId: 'seed-files',
+        hookVersion: 'test@1',
+        emittedEventIds: [proposed?.ok === true ? proposed.eventId : undefined],
+      },
+    ])
+  })
+
+  it('a hook’s write to a `scope: run` slot reaches the model through runTurn, and is invisible to a second run on the same conversation', async () => {
+    const RUN_FILES: SlotDeclaration = {
+      name: 'run-files',
+      shape: 'set',
+      member: 'value',
+      scope: 'run',
+      addBy: ['model', 'user'],
+      removeBy: ['user'],
+      onRemoved: 'tombstone',
+    }
+    const hook: ProposalHook = {
+      id: 'seed-run-files',
+      version: 'test@1',
+      async run(ctx) {
+        await ctx.propose({
+          op: 'state.add',
+          slot: 'run-files',
+          scope: 'run',
+          initiator: 'model',
+          key: 'a.ts',
+          member: { kind: 'value', value: inlineText('run-scoped contents') },
+        })
+      },
+    }
+
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel()
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      slots: { declarations: [RUN_FILES] },
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(true)
+
+    // Reaches the actual rendered bytes, not just the recorded recipe.
+    const body = new TextDecoder().decode(adapter.sent[0]?.body)
+    expect(body).toContain('run-scoped contents')
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(
+      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+    ).toStrictEqual([
+      {
+        slot: 'run-files',
+        members: [
+          { key: 'a.ts', member: { kind: 'value', value: inlineText('run-scoped contents') } },
+        ],
+      },
+    ])
+
+    // A second, later run on the same conversation has its own stream and
+    // never sees a `scope: 'run'` write from a run that isn't its own.
+    const secondAdapter = fakeModel()
+    const secondResult = await take(store, conversation, causedBy, {
+      adapter: secondAdapter,
+      slots: { declarations: [RUN_FILES] },
+    })
+    expect(secondResult.ok).toBe(true)
+    const secondBody = new TextDecoder().decode(secondAdapter.sent[0]?.body)
+    expect(secondBody).not.toContain('run-scoped contents')
+  })
+
+  it('records a proposal-hook-skipped deviation for a bestEffort hook that throws, and the step still completes', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const hook = throwingHook('flaky', true, 'transient failure')
+
+    const result = await take(store, conversation, causedBy, {
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(true)
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(recipe.deviations).toContainEqual({
+      kind: 'proposal-hook-skipped',
+      hookId: 'flaky',
+      hookVersion: 'test@1',
+      reason: 'transient failure',
+    })
+  })
+
+  it('keeps a bestEffort hook’s provenance even when it writes and then throws', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    let proposed: AppendSlotOperationResult | undefined
+    const hook: ProposalHook = {
+      id: 'writes-then-throws',
+      version: 'test@1',
+      bestEffort: true,
+      async run(ctx) {
+        proposed = await ctx.propose({
+          op: 'state.add',
+          slot: 'open-files',
+          scope: 'conversation',
+          initiator: 'model',
+          key: 'a.ts',
+          member: { kind: 'value', value: inlineText('a') },
+        })
+        throw new Error('boom after writing')
+      },
+    }
+
+    const result = await take(store, conversation, causedBy, {
+      slots: { declarations: [OPEN_FILES] },
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(true)
+    expect(proposed?.ok).toBe(true)
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(recipe.deviations).toContainEqual({
+      kind: 'proposal-hook-skipped',
+      hookId: 'writes-then-throws',
+      hookVersion: 'test@1',
+      reason: 'boom after writing',
+    })
+    // The write it made before throwing is not lost from provenance just
+    // because the hook then threw — `context.state.appended` still needs to
+    // be traceable back to the hook that produced it.
+    expect(recipe.proposalHookVersions).toStrictEqual([
+      {
+        hookId: 'writes-then-throws',
+        hookVersion: 'test@1',
+        emittedEventIds: [proposed?.ok === true ? proposed.eventId : undefined],
+      },
+    ])
+  })
+
+  it('fails the step when a non-bestEffort hook throws, the same way a decide failure does', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const hook = throwingHook('strict', false, 'boom')
+
+    const result = await take(store, conversation, causedBy, {
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.code).toBe('proposal-hook-failed')
+    expect(result.message).toContain('boom')
+
+    const events = await runEvents(store, result)
+    expect(events.map((event) => event.type)).toContain('step.failed')
+  })
+
+  it('runs hooks in declared order, each seeing the effect of the one before it with no disk round trip', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    // `system` may both add and remove, unlike `OPEN_FILES` above, so a
+    // permission denial can't be mistaken for the case this test is after.
+    const SYSTEM_FILES: SlotDeclaration = {
+      ...OPEN_FILES,
+      name: 'system-files',
+      addBy: ['system'],
+      removeBy: ['system'],
+    }
+    let removed: AppendSlotOperationResult | undefined
+
+    const adds: ProposalHook = {
+      id: 'adds',
+      version: 'test@1',
+      async run(ctx) {
+        await ctx.propose({
+          op: 'state.add',
+          slot: 'system-files',
+          scope: 'conversation',
+          initiator: 'system',
+          key: 'a.ts',
+          member: { kind: 'value', value: inlineText('a') },
+        })
+      },
+    }
+    const removes: ProposalHook = {
+      id: 'removes',
+      version: 'test@1',
+      async run(ctx) {
+        // `checkOperation` refuses a remove naming a key that isn't in the
+        // folded state. Nothing was flushed to disk between the two hooks —
+        // this only succeeds if `removes` sees `adds`'s write through the
+        // emitter's in-memory local state.
+        removed = await ctx.propose({
+          op: 'state.remove',
+          slot: 'system-files',
+          scope: 'conversation',
+          initiator: 'system',
+          key: 'a.ts',
+        })
+      },
+    }
+
+    const result = await take(store, conversation, causedBy, {
+      slots: { declarations: [SYSTEM_FILES] },
+      hooks: proposalHookRegistry([adds, removes]),
+    })
+    expect(result.ok).toBe(true)
+    expect(removed?.ok).toBe(true)
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(
+      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+    ).toStrictEqual([{ slot: 'system-files', members: [] }])
+  })
+
+  it('a hook that compacts mid-turn, followed by a normal step whose context.assembled reflects the summary', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const userHead = conversation.head
+    if (userHead === undefined) throw new Error('setup failed')
+
+    const { handler } = echoTool()
+    let outcome: CompactionOutcome | undefined
+    const hook: ProposalHook = {
+      id: 'compact-once',
+      version: 'test@1',
+      async run(ctx) {
+        // Only the first step triggers it — a second call on the next step
+        // would try to compact a range that no longer matches the path.
+        if (ctx.stepIndex !== 0 || ctx.compact === undefined) return
+        outcome = await ctx.compact({
+          fromNodeId: userHead,
+          toNodeId: userHead,
+          instructions: 'summarize the above',
+        })
+      },
+    }
+
+    // The `compact` closure sends the child summarization turn through this
+    // same adapter, so its request consumes the script's first entry before
+    // the parent's own step 0 ever calls in: a plain answer for the child,
+    // then the parent's usual two-step tool round trip.
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{}, { toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([handler]),
+      hooks: proposalHookRegistry([hook]),
+    })
+    expect(result.ok).toBe(true)
+    expect(outcome?.ok).toBe(true)
+    if (outcome?.ok !== true) return
+
+    const events = await runEvents(store, result)
+    const assembledEvents = events.filter((event) => event.type === 'context.assembled')
+    // One step to ask for the tool, one to answer — both after the hook ran.
+    expect(assembledEvents).toHaveLength(2)
+    const expectedSubstitution = {
+      fromNodeId: userHead,
+      toNodeId: userHead,
+      summaryNodeId: outcome.summaryNodeId,
+    }
+    for (const event of assembledEvents) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const recipe = event.payload as ContextAssembledPayload
+      expect(recipe.substitutions).toStrictEqual([expectedSubstitution])
+    }
+
+    // The summary is a real node, and the original message is still there.
+    expect(conversation.tree.nodes.get(outcome.summaryNodeId)?.parentNodeId).toBe(userHead)
+    expect(conversation.tree.nodes.has(userHead)).toBe(true)
+  })
+
+  it('the stage 5 done-bar: a retrieval hook queries something impure, pins it, and the model sees it — with no direct call to resolveTurnSlots or appendSlotOperation', async () => {
+    const TICKET: SlotDeclaration = {
+      name: 'ticket',
+      shape: 'register',
+      member: 'ref',
+      resolver: 'ticket-index',
+      scope: 'conversation',
+      addBy: ['system'],
+      removeBy: ['system'],
+      onRemoved: 'silent',
+    }
+
+    const ticketIndex: Resolver = {
+      id: 'ticket-index',
+      version: 'test@1',
+      async resolve() {
+        return {
+          kind: 'inline' as const,
+          mediaType: 'text/plain',
+          bytes: 'ticket whorl-42: fix the flaky test'.length,
+          hash: 'sha256:ticket-whorl-42',
+          tags: [],
+          data: 'ticket whorl-42: fix the flaky test',
+        }
+      },
+    }
+
+    const retrievalHook: ProposalHook = {
+      id: 'ticket-retrieval',
+      version: 'test@1',
+      async run(ctx) {
+        if (ctx.stepIndex !== 0) return
+        const found = await queryLiveIndex()
+        await ctx.propose({
+          op: 'state.set',
+          slot: 'ticket',
+          scope: 'conversation',
+          initiator: 'system',
+          member: { kind: 'ref', ref: found.ref, versionId: found.versionId },
+        })
+      },
+    }
+
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel()
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      slots: { declarations: [TICKET], resolvers: resolverRegistry([ticketIndex]) },
+      hooks: proposalHookRegistry([retrievalHook]),
+    })
+    expect(result.ok).toBe(true)
+
+    // The very next `decide` call — this same step's, since the hook ran
+    // before it — saw the pin and rendered it. No host code anywhere in this
+    // test called `resolveTurnSlots` or `appendSlotOperation` directly.
+    const body = new TextDecoder().decode(adapter.sent[0]?.body)
+    expect(body).toContain('fix the flaky test')
+
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const recipe = assembled?.payload as ContextAssembledPayload
+    expect(recipe.resolverVersions).toContain('ticket-index@test@1')
+    expect(recipe.proposalHookVersions?.[0]?.hookId).toBe('ticket-retrieval')
   })
 })

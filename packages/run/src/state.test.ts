@@ -18,8 +18,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { ContextStateAppendedPayload } from './events.js'
 import { readStream } from './read.js'
 import { NO_RESOLVERS, resolverRegistry, type Resolver } from './resolver.js'
-import { foldConversationSlotState } from './state-reader.js'
-import { appendSlotOperation } from './state-writer.js'
+import { foldConversationSlotState, foldRunSlotState } from './state-reader.js'
+import { appendSlotOperation, appendSlotOperationToRun } from './state-writer.js'
+import { openRun } from './writer.js'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
@@ -458,5 +459,177 @@ describe('appendSlotOperation pins a ref member', () => {
     )
     expect(result.ok).toBe(false)
     expect(resolver.called).toBe(false)
+  })
+})
+
+const RUN_FILES: SlotDeclaration = {
+  name: 'run-files',
+  shape: 'set',
+  member: 'value',
+  scope: 'run',
+  addBy: ['model', 'user'],
+  removeBy: ['user'],
+  onRemoved: 'tombstone',
+}
+
+const addRunFile = (
+  key: string,
+  text: string,
+  initiator: CommandContext['initiator'],
+): SlotOperation => ({
+  op: 'state.add',
+  slot: 'run-files',
+  scope: 'run',
+  initiator,
+  key,
+  member: {
+    kind: 'value',
+    value: {
+      kind: 'inline',
+      mediaType: 'text/plain',
+      bytes: text.length,
+      hash: 'sha256:x',
+      tags: [],
+      data: text,
+    },
+  },
+})
+
+describe('appendSlotOperationToRun', () => {
+  it('records an allowed operation and folds it back via foldRunSlotState', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+    const run = await openRun(store, conversation, { ...USER, initiator: 'system' })
+
+    const result = await appendSlotOperationToRun(
+      run,
+      RUN_FILES,
+      emptySlotState('set'),
+      addRunFile('a.ts', 'contents of a', 'model'),
+      'model',
+      conversation.head,
+      NO_RESOLVERS,
+    )
+    expect(result.ok).toBe(true)
+
+    const state = foldRunSlotState(conversation.tree, conversation.head, RUN_FILES, run.ownEvents)
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    expect([...state.members.keys()]).toStrictEqual(['a.ts'])
+  })
+
+  it('is invisible to a conversation-scope fold of the same events', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+    const run = await openRun(store, conversation, { ...USER, initiator: 'system' })
+    await appendSlotOperationToRun(
+      run,
+      RUN_FILES,
+      emptySlotState('set'),
+      addRunFile('a.ts', 'a', 'model'),
+      'model',
+      conversation.head,
+      NO_RESOLVERS,
+    )
+
+    const state = foldConversationSlotState(
+      conversation.tree,
+      conversation.head,
+      RUN_FILES,
+      run.ownEvents,
+    )
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    expect(state.members.size).toBe(0)
+  })
+
+  it('is invisible to a second, fresh run on the same conversation', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+    const firstRun = await openRun(store, conversation, { ...USER, initiator: 'system' })
+    await appendSlotOperationToRun(
+      firstRun,
+      RUN_FILES,
+      emptySlotState('set'),
+      addRunFile('a.ts', 'a', 'model'),
+      'model',
+      conversation.head,
+      NO_RESOLVERS,
+    )
+    await firstRun.close()
+
+    const secondRun = await openRun(store, conversation, { ...USER, initiator: 'system' })
+    const secondRunEvents = await readStream(store, secondRun.stream)
+    const state = foldRunSlotState(conversation.tree, conversation.head, RUN_FILES, [
+      ...secondRunEvents,
+      ...secondRun.ownEvents,
+    ])
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    expect(state.members.size).toBe(0)
+  })
+
+  it('does not survive a fork away from the node it was anchored to', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    const first = await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+    if (!first.ok) throw new Error('setup failed')
+    const second = await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: first.head,
+      role: 'user',
+      parts: [],
+    })
+    if (!second.ok) throw new Error('setup failed')
+
+    const run = await openRun(store, conversation, { ...USER, initiator: 'system' })
+    // Written while the head is on the branch that is about to be abandoned.
+    await appendSlotOperationToRun(
+      run,
+      RUN_FILES,
+      emptySlotState('set'),
+      addRunFile('a.ts', 'a', 'model'),
+      'model',
+      conversation.head,
+      NO_RESOLVERS,
+    )
+
+    const forked = await conversation.createBranch({
+      ...USER,
+      expectedHeadNodeId: second.head,
+      fromNodeId: first.head,
+      reason: 'edit',
+      role: 'user',
+      parts: [],
+    })
+    expect(forked.ok).toBe(true)
+
+    const state = foldRunSlotState(conversation.tree, conversation.head, RUN_FILES, run.ownEvents)
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    expect(state.members.size).toBe(0)
   })
 })

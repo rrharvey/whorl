@@ -19,7 +19,8 @@ import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
 import type { ResolverRegistry } from './resolver.js'
-import { foldConversationSlotState } from './state-reader.js'
+import { foldConversationSlotState, foldRunSlotState, mergeRunEvents } from './state-reader.js'
+import type { RunWriter } from './writer.js'
 
 /** The resolver's fresh output didn't match what was pinned when the member was written. */
 export interface SlotMemberDrift {
@@ -112,9 +113,13 @@ async function resolveSlot(
   tree: ConversationWriter['tree'],
   viewpoint: ConversationWriter['head'],
   events: readonly DurableEvent[],
+  runEvents: readonly DurableEvent[],
 ): Promise<ResolvedSlot> {
   checkOrderSupported(declaration)
-  const state = foldConversationSlotState(tree, viewpoint, declaration, events)
+  const state =
+    declaration.scope === 'conversation'
+      ? foldConversationSlotState(tree, viewpoint, declaration, events)
+      : foldRunSlotState(tree, viewpoint, declaration, runEvents)
 
   if (state.shape === 'register') {
     if (state.value === undefined) return { slot: declaration.name, members: [] }
@@ -153,15 +158,30 @@ async function resolveSlot(
   return { slot: declaration.name, members }
 }
 
-/** Resolves every declared slot for the conversation `conversation` is open on, at its current head. */
+/**
+ * Resolves every declared slot for the conversation `conversation` is open
+ * on, at its current head.
+ *
+ * `run` is optional so a conversation-only caller — every declared slot
+ * scoped `conversation` — needs nothing new. It matters only for a
+ * declaration scoped `run` or `local`, which folds from the run's own
+ * stream instead; passing no `run` while declaring one of those resolves it
+ * as empty rather than failing, the same lenient posture the fold takes
+ * everywhere else.
+ */
 export async function resolveTurnSlots(
   declarations: readonly SlotDeclaration[],
   resolvers: ResolverRegistry,
   driver: StorageDriver,
   conversation: ConversationWriter,
+  run?: RunWriter,
 ): Promise<readonly ResolvedSlot[]> {
   if (declarations.length === 0) return []
   const events = await readStream(driver, conversation.stream)
+  const needsRunEvents = run !== undefined && declarations.some((d) => d.scope !== 'conversation')
+  const runEvents = needsRunEvents
+    ? mergeRunEvents(await readStream(driver, run.stream), run.ownEvents)
+    : []
   const resolved: ResolvedSlot[] = []
   for (const declaration of declarations) {
     // One slot at a time, same as above.
@@ -172,6 +192,7 @@ export async function resolveTurnSlots(
       conversation.tree,
       conversation.head,
       events,
+      runEvents,
     )
     resolved.push(slot)
   }

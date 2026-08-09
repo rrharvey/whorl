@@ -11,7 +11,13 @@ import {
   toolsHash,
   UNANSWERED_TOOL_RESULT,
 } from './default.js'
-import { isStated, type Deviation, type RenderedSlot, type Restated } from './events.js'
+import {
+  isStated,
+  type Deviation,
+  type RenderedSlot,
+  type Restated,
+  type Substitution,
+} from './events.js'
 import {
   AssemblyError,
   resolveConfig,
@@ -44,6 +50,7 @@ const input = (
   assembledAt: 1_770_000_000_000,
   stepIndex: 0,
   slots: [],
+  substitutions: [],
   ...extra,
 })
 
@@ -535,6 +542,79 @@ describe('when a slot member drifts', () => {
       config(),
     )
     expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+})
+
+describe('substitutions', () => {
+  const summary = node('n6', 'assistant', 'summary of n2 and n3')
+  const path = [
+    node('n1', 'user', 'hello'),
+    node('n2', 'user', 'detail one'),
+    node('n3', 'assistant', 'detail two'),
+    node('n4', 'user', 'still here'),
+    summary,
+  ]
+  const substitution: Substitution = {
+    fromNodeId: nodeId('n2'),
+    toNodeId: nodeId('n3'),
+    summaryNodeId: nodeId('n6'),
+  }
+
+  it('substitutes the summary for the range it replaces, exactly once', () => {
+    const decision = DEFAULT_POLICY.decide(input(path, { substitutions: [substitution] }), config())
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:hello',
+      'assistant:summary of n2 and n3',
+      'user:still here',
+    ])
+  })
+
+  it('echoes only substitutions whose full range and summary node are present in path', () => {
+    const missingSummary: Substitution = {
+      fromNodeId: nodeId('n2'),
+      toNodeId: nodeId('n3'),
+      summaryNodeId: nodeId('does-not-exist'),
+    }
+    const decision = DEFAULT_POLICY.decide(
+      input(path, { substitutions: [substitution, missingSummary] }),
+      config(),
+    )
+    expect(decision.recipe.substitutions).toStrictEqual([substitution])
+    // The unusable one changed nothing about the rendered blocks either.
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:hello',
+      'assistant:summary of n2 and n3',
+      'user:still here',
+    ])
+  })
+
+  it('leaves the path untouched when the range is not found in it', () => {
+    const elsewhere: Substitution = {
+      fromNodeId: nodeId('n9'),
+      toNodeId: nodeId('n9'),
+      summaryNodeId: nodeId('n6'),
+    }
+    const decision = DEFAULT_POLICY.decide(input(path, { substitutions: [elsewhere] }), config())
+    expect(decision.recipe.substitutions).toStrictEqual([])
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:hello',
+      'user:detail one',
+      'assistant:detail two',
+      'user:still here',
+      'assistant:summary of n2 and n3',
+    ])
+  })
+
+  it('replay reproduces the same blocks from `substitutions[]` alone', () => {
+    const settings = config()
+    const decision = DEFAULT_POLICY.decide(input(path, { substitutions: [substitution] }), settings)
+    expect(
+      DEFAULT_POLICY.replay(
+        input(path, { substitutions: decision.recipe.substitutions }),
+        settings,
+        decision.deviations,
+      ),
+    ).toStrictEqual(decision.blocks)
   })
 })
 

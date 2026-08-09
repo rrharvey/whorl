@@ -65,6 +65,12 @@ import {
   type ToolResult,
 } from '@rharvey/whorl-tools'
 import type { CommandContext } from '@rharvey/whorl-conversation'
+import {
+  compactRange,
+  resolveActiveSubstitutions,
+  type CompactionOutcome,
+  type CompactionRangeRequest,
+} from './compaction.js'
 import { inlineText, renderedHash } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
@@ -84,8 +90,11 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  type Deviation,
+  type ProposalHookVersion,
   type RunKind,
 } from './events.js'
+import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
   AssemblyError,
@@ -126,9 +135,13 @@ export interface TurnRequest {
     readonly declarations: readonly SlotDeclaration[]
     readonly resolvers?: ResolverRegistry
   }
+  /** Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none. */
+  readonly hooks?: ProposalHookRegistry
   readonly policy?: AssemblyPolicy
   readonly runKind?: RunKind
   readonly runId?: RunId
+  /** Set on a sub-agent run — a compaction's own summarization turn, from `compactRange`. Absent for a normal turn. */
+  readonly parentRunId?: RunId
   /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
   readonly sink?: TransientSink
@@ -208,6 +221,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
 
   const run = await openRun(request.driver, request.conversation, request.context, {
     ...(request.runId === undefined ? {} : { runId: request.runId }),
+    ...(request.parentRunId === undefined ? {} : { parentRunId: request.parentRunId }),
     now,
     ...(request.sink === undefined ? {} : { sink: request.sink }),
   })
@@ -290,16 +304,96 @@ export async function runSteps(
     const refs: StageRefs = { stepId: toStepId(`step_${ulid()}`) }
     run.stage(STEP_STARTED, { stepIndex }, refs)
 
-    const headBefore = request.conversation.head
     const assembledAt = now()
+    const hooks = request.hooks?.hooks ?? NO_HOOKS.hooks
+    const hookDeviations: Deviation[] = []
+    const proposalHookVersions: ProposalHookVersion[] = []
 
+    // Captured after the hooks run, not before: a hook's own `appendMessage`
+    // (or, from pass 3d on, a compaction it triggers) moves the head, and the
+    // model's answer has to be checked against the head the hooks left behind.
+    let headBefore: NodeId | undefined
     let decision
     try {
+      if (hooks.length > 0) {
+        const emitter = await createProposalEmitter({
+          driver: request.driver,
+          conversation: request.conversation,
+          run,
+          declarations: request.slots?.declarations ?? [],
+          resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
+          context: request.context,
+        })
+        // Built once per step, from whatever's already open — every hook this
+        // step shares the same closure, since none of it varies per hook.
+        const compact = (rangeRequest: CompactionRangeRequest): Promise<CompactionOutcome> =>
+          compactRange(run, rangeRequest, {
+            driver: request.driver,
+            conversation: request.conversation,
+            context: request.context,
+            renderer: request.renderer,
+            adapter: request.adapter,
+            model: request.model,
+            sampling: request.sampling,
+            assembly: request.assembly,
+            ...(request.now === undefined ? {} : { now: request.now }),
+            ...(request.sink === undefined ? {} : { sink: request.sink }),
+            ...(request.signal === undefined ? {} : { signal: request.signal }),
+          })
+        for (const hook of hooks) {
+          const { context: hookContext, emittedEventIds } = emitter.invocation(
+            stepIndex,
+            assembledAt,
+            currentPath(request.conversation.tree),
+          )
+          try {
+            // A hook's writes have to land before the next hook runs against
+            // them — the same reason every other await in this file is
+            // inside its loop rather than collected and run together.
+            // oxlint-disable-next-line eslint/no-await-in-loop
+            await hook.run({ ...hookContext, compact })
+          } catch (error) {
+            if (hook.bestEffort !== true) {
+              throw error instanceof AssemblyError
+                ? error
+                : new AssemblyError(
+                    'proposal-hook-failed',
+                    `pre-assembly hook "${hook.id}" failed: ${error instanceof Error ? error.message : String(error)}`,
+                  )
+            }
+            hookDeviations.push({
+              kind: 'proposal-hook-skipped',
+              hookId: hook.id,
+              hookVersion: hook.version,
+              reason: error instanceof Error ? error.message : String(error),
+            })
+          }
+          // Outside the try/catch, so it runs whether the hook succeeded or
+          // was caught as best-effort — a hook that writes and then throws
+          // still has events that need tracing back to it. A non-best-effort
+          // throw skips this: it rethrows above, and the step fails before
+          // anything here would have been staged anyway.
+          proposalHookVersions.push({
+            hookId: hook.id,
+            hookVersion: hook.version,
+            emittedEventIds: [...emittedEventIds],
+          })
+        }
+      }
+
+      headBefore = request.conversation.head
       const slots = await resolveTurnSlots(
         request.slots?.declarations ?? [],
         request.slots?.resolvers ?? NO_RESOLVERS,
         request.driver,
         request.conversation,
+        run,
+      )
+      const substitutions = await resolveActiveSubstitutions(
+        request.driver,
+        request.conversation.scope,
+        request.conversation.tree,
+        request.conversation.head,
       )
       decision = policy.decide(
         {
@@ -310,6 +404,7 @@ export async function runSteps(
           assembledAt,
           stepIndex,
           slots,
+          substitutions,
           prior,
         },
         config,
@@ -330,8 +425,12 @@ export async function runSteps(
       CONTEXT_ASSEMBLED,
       {
         ...decision.recipe,
+        // Loop-computed, never seen by `decide`/`replay` — neither changes
+        // the rendered bytes, so neither belongs in `AssemblyInput`.
+        deviations: [...hookDeviations, ...decision.recipe.deviations],
         rendererVersion: rendered.rendererVersion,
         renderedHash: renderedHash(rendered.body),
+        ...(proposalHookVersions.length === 0 ? {} : { proposalHookVersions }),
       },
       refs,
     )

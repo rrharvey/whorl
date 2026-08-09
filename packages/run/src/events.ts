@@ -16,7 +16,9 @@ import type {
   ContentHash,
   ContentPart,
   ConversationScopedEvent,
+  DurableEvent,
   EventId,
+  Initiator,
   NodeId,
   RunId,
   RunScopedEvent,
@@ -175,12 +177,29 @@ export type SlotMemberDriftedDeviation = {
   readonly observedHash: ContentHash
 }
 
+/**
+ * A `bestEffort` pre-assembly hook threw, or was skipped, and the step went
+ * on without it rather than failing.
+ *
+ * Written by the loop, not by `AssemblyPolicy` — a hook running or not
+ * changes nothing about how the rendered bytes are decided, so this never
+ * reaches `decide`/`replay`. It is spliced onto `context.assembled` the same
+ * way `proposalHookVersions` is.
+ */
+export type ProposalHookSkippedDeviation = {
+  readonly kind: 'proposal-hook-skipped'
+  readonly hookId: string
+  readonly hookVersion: string
+  readonly reason: string
+}
+
 /** The kinds this build writes. The field is open, so this is not the whole vocabulary. */
 export type Deviation =
   | EvictedDeviation
   | SynthesizedToolCallDeviation
   | DroppedToolCallDeviation
   | SlotMemberDriftedDeviation
+  | ProposalHookSkippedDeviation
 
 /**
  * A deviation as it comes back off the log, where the kind may be one this
@@ -250,6 +269,22 @@ export interface RestatementSteps {
 }
 
 /**
+ * Which pre-assembly hooks ran this step, and which event(s) each one
+ * produced.
+ *
+ * `emittedEventIds` names every event a hook's own calls to `propose`/
+ * `appendMessage` produced — a denied `context.state.denied` included, since
+ * that is exactly what a reader wants traceable back to the hook that tried
+ * it. This is what `docs/event-taxonomy.md` already reserves this name for,
+ * on `context.assembled`, ahead of this build actually writing one.
+ */
+export interface ProposalHookVersion {
+  readonly hookId: string
+  readonly hookVersion: string
+  readonly emittedEventIds: readonly EventId[]
+}
+
+/**
  * The recipe: everything whose output entered the payload, and nothing that
  * would let a reader skip re-deriving it.
  *
@@ -270,6 +305,14 @@ export interface ContextAssembledPayload {
    * `tools`. Absent when the run declares no slots.
    */
   readonly slots?: Restated<readonly RenderedSlot[]>
+  /**
+   * Which pre-assembly hooks ran this step. Absent when the run declares
+   * none. Additive to the payload — this is why `CONTEXT_ASSEMBLED`'s
+   * version does not bump for it: an older reader that has never heard of a
+   * hook just ignores the field, same as it ignores any key it doesn't
+   * recognize.
+   */
+  readonly proposalHookVersions?: readonly ProposalHookVersion[]
 
   // ── Where it went ─────────────────────────────────────────────────────────
   // These three can differ between otherwise-identical runs and change what's
@@ -725,6 +768,19 @@ interface ContextStateFields {
    * is no way to add it to an old event later.
    */
   readonly anchor?: NodeId
+  /**
+   * The operation's own actor — who `checkOperation` gated `addBy`/`removeBy`
+   * against — as opposed to the envelope's `initiator`, which since pass 3
+   * of stage 5 is who actually wrote the event. Before pass 3 the two were
+   * always the same value, because every write came straight from a direct
+   * host call with matching context. A pre-assembly hook broke that: the
+   * loop stages everything a hook proposes under `initiator: 'system'`, even
+   * when the operation the hook built says `model` or `user`. Without this
+   * field, which side of that pair a historical record meant would be
+   * unrecoverable the moment it happened, so it is recorded on every
+   * operation from here on rather than assumed to equal the envelope's.
+   */
+  readonly initiator: Initiator
 }
 
 export interface StateSetRecorded extends ContextStateFields {
@@ -750,12 +806,14 @@ export interface StateRemoveRecorded extends ContextStateFields {
 /**
  * A slot operation that was allowed and recorded.
  *
- * For now this only ever belongs to a conversation, not a run — like
- * `tool.call.expired` above, and for a similar reason. Right now a slot can
- * only be changed while no run is active, by writing straight to the
- * conversation. Changing a slot from inside a run needs its own writing
- * code, which does not exist yet and will be added once something inside a
- * run actually needs to change a slot.
+ * The first genuinely dual-scope event type. Every other type in this file
+ * belongs to exactly one scope — `tool.call.expired` above is
+ * conversation-scoped only, everything else here is run-scoped only. A slot
+ * operation can happen either way: idle, straight against the conversation,
+ * or mid-run, on the run's own stream (`scope: 'run'` or `'local'` in the
+ * payload, see {@link ContextStateFields.scope}). `DurableEvent` is the union
+ * that already covers both, so this is typed with that rather than a shape
+ * of its own.
  */
 export type ContextStateAppendedPayload =
   | StateSetRecorded
@@ -763,7 +821,7 @@ export type ContextStateAppendedPayload =
   | StateAddRecorded
   | StateRemoveRecorded
 
-export type ContextStateAppended = ConversationScopedEvent<
+export type ContextStateAppended = DurableEvent<
   typeof CONTEXT_STATE_APPENDED,
   ContextStateAppendedPayload
 >
@@ -803,7 +861,7 @@ export type ContextStateDeniedPayload =
   | StateAddDenied
   | StateRemoveDenied
 
-export type ContextStateDenied = ConversationScopedEvent<
+export type ContextStateDenied = DurableEvent<
   typeof CONTEXT_STATE_DENIED,
   ContextStateDeniedPayload
 >
@@ -812,10 +870,36 @@ export type ContextStateDenied = ConversationScopedEvent<
  * Separate from {@link RUN_EVENT_VERSIONS}, for the same reason
  * {@link TOOL_CALL_EXPIRED_VERSION} is.
  *
- * At 2 now: a `ref` member needs `versionId` and `contentHash`.
+ * At 3 now: {@link ContextStateFields.initiator} records the operation's own
+ * actor, which the pre-assembly hook (stage 5 pass 3) can now set
+ * differently from the envelope's own `initiator`. v2 gave a `ref` member
+ * `versionId` and `contentHash`.
  */
-export const CONTEXT_STATE_APPENDED_VERSION = 2
-export const CONTEXT_STATE_DENIED_VERSION = 2
+export const CONTEXT_STATE_APPENDED_VERSION = 3
+export const CONTEXT_STATE_DENIED_VERSION = 3
+
+export const CONTEXT_COMPACTED = 'context.compacted'
+
+/**
+ * What one compaction produced: an ordered, non-overlapping list of ranges a
+ * summary now stands in for. A list rather than one `Substitution`, because
+ * a single sub-run's compaction can cover more than one range in one pass.
+ *
+ * `runId` names the *producing* sub-run — distinct from whatever run's own
+ * stream this event lands on, which is always the parent, per
+ * `packages/run/src/compaction.ts`'s `compactRange`. Unlike `context.state.*`,
+ * this is run-scoped only: the taxonomy puts every `context.*` type in the
+ * run-scoped bucket except the two dual-scope slot types above, and a
+ * compaction is always produced inside a run, live, never idle.
+ */
+export interface ContextCompactedPayload {
+  readonly substitutions: readonly Substitution[]
+  readonly runId: RunId
+}
+
+export type ContextCompacted = RunScopedEvent<typeof CONTEXT_COMPACTED, ContextCompactedPayload>
+
+export const CONTEXT_COMPACTED_VERSION = 1
 
 export type DurableRunEvent =
   | RunStarted
@@ -827,6 +911,7 @@ export type DurableRunEvent =
   | StepCompleted
   | StepFailed
   | ContextAssembled
+  | ContextCompacted
   | ModelRequestStarted
   | ModelResponseCompleted
   | ModelResponseFailed
@@ -866,6 +951,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   // version string cannot rebuild bytes that `renderedHash` covers. v1 did the
   // same to the system prompt.
   [CONTEXT_ASSEMBLED]: 3,
+  [CONTEXT_COMPACTED]: CONTEXT_COMPACTED_VERSION,
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,
   [MODEL_RESPONSE_FAILED]: 1,

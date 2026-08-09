@@ -513,9 +513,11 @@ writer next.
 
 ### Stage 5 — Slots, resolvers, proposal hook
 
-**State: in progress.** Pass 1 shipped slot declarations, the operation set, the
+**State: built.** Pass 1 shipped slot declarations, the operation set, the
 framework-owned fold, permission checks, and writes made while no run is active. Pass 2
-shipped resolvers, pinning, and slot content actually reaching the model.
+shipped resolvers, pinning, and slot content actually reaching the model. Pass 3 shipped
+the pre-assembly hook, a run-stream slot-write path for it to write through, and
+compaction as a sub-run it can trigger.
 
 Register and set shapes only. Sequence stays deferred. Slot declarations, declared
 ordering, framework-owned reducers, host-supplied resolvers under the resolver contract.
@@ -544,6 +546,21 @@ own; `packages/run/src/state.test.ts` covers a `ref` member's pin being written 
 denied write never calling the resolver; `packages/run/src/default.test.ts` covers the
 slot block rendering, restatement, and the drift deviation; `packages/run/src/loop.test.ts`
 covers a full turn where a declared slot's content reaches the model.
+
+**Done when (pass 3):** a host's pre-assembly hook can declare a retrieval-style hook
+that queries something impure, pins what it finds, and has that write reach the very
+next `decide` call — and can trigger compaction of a range as a real sub-run whose
+summary reaches the model in place of the range it replaced, with the original messages
+never removed from storage and a fork to before the compaction never seeing it.
+`packages/run/src/state.test.ts` and `slot-assembly.test.ts` cover the run-stream
+write/fold path on their own; `packages/run/src/hook.test.ts` covers the emitter's
+local-fold-threading in isolation; `packages/run/src/compaction.test.ts` covers
+`resolveActiveSubstitutions` finding a compaction across run streams and a fork
+abandoning one, and `compactRange` producing a real child sub-run, refusing an invalid or
+unbalanced range, and writing no `context.compacted` when the child fails;
+`packages/run/src/loop.test.ts` covers a full turn where a hook's slot write and a hook's
+triggered compaction each reach the model, including the literal wording of the stage's
+own done-bar above.
 
 #### What pass 1 settled
 
@@ -667,6 +684,102 @@ and carried, not read, until something needs it.
 **Tombstones are not built either, for the same reason.** `onRemoved` stays a declared
 field nothing reads yet. The doc that describes tombstones leaves "how loudly" as host
 policy that hasn't been designed, so building a renderer for it now would be guessing.
+
+#### What pass 3 settled
+
+**A run-scope fold needs more than a driver read, because `LogWriter` drops a record out
+of its own buffer the moment it becomes durable.** Nothing on the run stream is durable
+until `flushThrough` runs, and the loop only flushes at a handful of barriers — so a plain
+disk read of a run's own stream, mid-step, would miss whatever that same step just wrote.
+`RunWriter` now keeps `ownEvents`, every durable event it has ever staged, flushed or not,
+for its whole lifetime. `foldRunSlotState` and the proposal emitter both fold from a
+merge of a driver read (for a resumed run's prior history) and `ownEvents` (for what this
+session staged), deduped by `seq`. This is what makes "the very next step sees a mid-run
+write" true with no second flush point added to the run — the plan's own constraint.
+
+**`RunWriter.recordEvent` is the run-stream escape hatch, shaped like `stage` rather than
+like `ConversationWriter.recordEvent`.** Sync and buffered, not async-and-flushed: a run
+stages many of these across one step and already batches everything else through one
+flush per step. It takes `initiator` as an explicit argument rather than a table lookup,
+because a slot operation's initiator varies per call — system for a hook, model for an
+augmenting tool, user for a direct mid-run write — which a fixed `Record<RunEventType,
+Initiator>` can't express. `context.state.appended`/`denied` become the first genuinely
+dual-scope event types for it, typed via `DurableEvent` rather than a shape of their own.
+
+**A slot operation's own actor is now recorded on the payload, separately from the
+envelope's `initiator`.** Before pass 3 the two were always the same value — every write
+came straight from a direct host call whose context matched the operation. The
+pre-assembly hook breaks that: the loop stages everything a hook proposes under
+`initiator: 'system'` on the envelope, even when the operation itself says `model` or
+`user` (whoever `checkOperation` actually gated `addBy`/`removeBy` against). Leaving that
+second value unrecorded would have made it permanently unrecoverable the moment a hook
+first used it, so `ContextStateFields` gained its own `initiator` field and
+`CONTEXT_STATE_APPENDED_VERSION`/`DENIED_VERSION` moved to 3 for it. A record from before
+that bump has no such field; reading one back falls to the envelope's `initiator`, which
+is exactly right for every record old enough to have been written before the two values
+could ever disagree.
+
+**The pre-assembly hook only ever sees a shared, in-memory slot-state cache — never a
+re-read — within one step.** The emitter seeds a `FoldedSlotState` per declared slot once,
+from whatever's on disk plus `ownEvents`, then updates it in place with the slots
+package's pure `foldSlotOperation` after every accepted write. Two `propose` calls
+against the same slot, in one hook or across several hooks in one step, see each other's
+effect immediately. `checkOperation` — reached through `appendSlotOperation`/
+`appendSlotOperationToRun` — always runs against state that already reflects everything
+this step has written so far.
+
+**`headBefore` moves to after the hooks run, not before.** A hook's own `appendMessage`,
+or a compaction it triggers, moves the conversation head. Capturing the pre-hook head and
+checking the model's eventual answer against it would make every step with an active hook
+fail as a stale head, even though nothing actually raced.
+
+**A hook-skip deviation and a hook's provenance are loop-computed, and never reach
+`AssemblyPolicy`.** Neither changes the rendered bytes, so neither belongs in
+`AssemblyInput` — `decide`/`replay` stay ignorant of hooks entirely. The loop prepends
+`proposal-hook-skipped` deviations onto whatever `decide` returned and splices
+`proposalHookVersions` alongside, right where `context.assembled` gets staged.
+
+**A substitution range needs no `anchor` field, unlike a slot operation.** A summary node
+is always positioned structurally after the range it replaces, so a substitution's
+`toNodeId` being on the path already implies the whole range is; `selectByPath`'s ordering
+machinery isn't needed because a substitution is either wholly live or wholly abandoned,
+never partially ordered against another one. `resolveActiveSubstitutions` has to discover
+`context.compacted` across every run stream `StorageDriver.listStreams` names, since the
+event is run-scoped only and a later run has no run-local memory of an earlier one's
+compaction.
+
+**Compaction's flush is the one deliberate exception to "a run's own events buffer until
+step end."** `compactRange` flushes `context.compacted` through immediately, unlike
+everything else a run stages. `resolveActiveSubstitutions` is a plain disk read with no
+`ownEvents`-style in-memory fallback, so without this flush the very next step on the
+_same_ run would not see the compaction it just produced — the one place in this pass
+where the buffering discipline pass 1 set (one fsync per step) is deliberately not what
+compaction wants, and the tradeoff is one extra fsync per compaction, not per step.
+
+**Compaction is `runTurn` reused, not reimplemented.** `compactRange` builds a small
+`AssemblyPolicy` that delegates to `DEFAULT_POLICY.decide`/`.replay` against a path sliced
+to the requested range, wrapping the result with a leading instructions block and its own
+`assemblyPolicyId`/`Version`. Every other field — restatement, hashes, tool bookkeeping —
+stays complete and honest for free. The child borrows the same `ConversationWriter` the
+parent has rather than opening a second handle, and its summary becomes the new head
+through the child's own ordinary `appendMessage`, which is what lets partial and
+hierarchical compaction compose with no special-casing: each later compaction targets a
+later range, earlier summaries stay put, and a fork back to before a compaction naturally
+never sees it.
+
+**A substitution splices in at the node level, before `planUnpaired` runs, not at the
+block level.** The summary `MessageNode` replaces the range's nodes in the list
+`inPlay(...)` returns; unpaired-call handling, grouping, and eviction then run unmodified
+against the spliced list, exactly as if the summary had always been there.
+
+**`compactRange` refuses a range that would split a tool call from its result** —
+`unbalanced-range`, one of the two checks it runs before ever starting the child turn
+(the other, `invalid-range`, is `fromNodeId`/`toNodeId` not both being an ancestor-or-self
+pair on the current path). A range whose `toNodeId` lands between an assistant node's
+tool call and that call's answer would otherwise compact the call away into the summary
+while leaving the answer on the parent's future path uncompacted — a `tool-result` block
+with no `tool-call` before it, which every provider refuses. This was a gap in the pass's
+original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 

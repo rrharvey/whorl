@@ -11,10 +11,19 @@
  * two seams; `@rharvey/whorl-anthropic` is one implementation of them.
  */
 
+export {
+  compactRange,
+  resolveActiveSubstitutions,
+  type CompactionOutcome,
+  type CompactionRangeRequest,
+} from './compaction.js'
+
 export { inlineText, renderedHash, sha256, utf8Bytes } from './content.js'
 
 export {
   CONTEXT_ASSEMBLED,
+  CONTEXT_COMPACTED,
+  CONTEXT_COMPACTED_VERSION,
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_APPENDED_VERSION,
   CONTEXT_STATE_DENIED,
@@ -46,6 +55,8 @@ export {
   type AttemptedSlotMember,
   type ContextAssembled,
   type ContextAssembledPayload,
+  type ContextCompacted,
+  type ContextCompactedPayload,
   type ContextIntegrity,
   type ContextStateAppended,
   type ContextStateAppendedPayload,
@@ -68,6 +79,8 @@ export {
   type ModelResponseFailed,
   type ModelResponseFailedPayload,
   type PlacementPolicy,
+  type ProposalHookSkippedDeviation,
+  type ProposalHookVersion,
   type RecordedDeviation,
   type RecordedSlotMember,
   type RenderedSlot,
@@ -113,6 +126,18 @@ export {
   type TransientRunEvent,
   type TransientRunEventType,
 } from './events.js'
+
+export {
+  createProposalEmitter,
+  NO_HOOKS,
+  proposalHookRegistry,
+  type ProposalEmitter,
+  type ProposalEmitterOptions,
+  type ProposalHook,
+  type ProposalHookContext,
+  type ProposalHookInvocation,
+  type ProposalHookRegistry,
+} from './hook.js'
 
 export {
   ModelStreamError,
@@ -172,9 +197,13 @@ export { NO_RESOLVERS, resolverRegistry, type Resolver, type ResolverRegistry } 
 
 export { resolveTurnSlots, type ResolvedSlot, type ResolvedSlotMember } from './slot-assembly.js'
 
-export { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
+export {
+  appendSlotOperation,
+  appendSlotOperationToRun,
+  type AppendSlotOperationResult,
+} from './state-writer.js'
 
-export { foldConversationSlotState } from './state-reader.js'
+export { foldConversationSlotState, foldRunSlotState } from './state-reader.js'
 
 export {
   reconcile,

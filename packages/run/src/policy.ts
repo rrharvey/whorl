@@ -19,6 +19,7 @@ import type {
   PlacementPolicy,
   RecordedDeviation,
   RestatementSteps,
+  Substitution,
 } from './events.js'
 import type { Block, SamplingParams } from './render.js'
 import type { ResolvedSlot } from './slot-assembly.js'
@@ -208,6 +209,12 @@ export interface AssemblyInput {
   readonly stepIndex: number
   /** Every declared slot's current members, already resolved. Empty if the run declares none. */
   readonly slots: readonly ResolvedSlot[]
+  /**
+   * Every substitution still active on this path — resolved the same way as
+   * `slots`, by the loop, before `decide` runs. Empty on a run that has never
+   * compacted, or where every past compaction was abandoned by a fork.
+   */
+  readonly substitutions: readonly Substitution[]
   /**
    * The last full statement of each restated field on this run, or absent on
    * the first step.

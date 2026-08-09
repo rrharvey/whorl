@@ -18,7 +18,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { secretTombstone } from './default.js'
 import { resolverRegistry, type Resolver } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
-import { appendSlotOperation } from './state-writer.js'
+import { appendSlotOperation, appendSlotOperationToRun } from './state-writer.js'
+import { openRun } from './writer.js'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
@@ -331,5 +332,118 @@ describe('resolveTurnSlots', () => {
       conversation,
     )
     expect(resolved?.members.map((member) => member.key)).toStrictEqual(['b.ts', 'a.ts', 'c.ts'])
+  })
+})
+
+const RUN_FILES: SlotDeclaration = {
+  name: 'run-files',
+  shape: 'set',
+  member: 'value',
+  scope: 'run',
+  addBy: ['model', 'user'],
+  removeBy: ['user'],
+  onRemoved: 'tombstone',
+}
+
+describe('resolveTurnSlots against a run-scoped slot', () => {
+  it('resolves nothing before any run-scope write', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const run = await openRun(store, conversation, {
+      ...USER,
+      initiator: 'system',
+    })
+
+    const [resolved] = await resolveTurnSlots(
+      [RUN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+      run,
+    )
+    expect(resolved?.members).toStrictEqual([])
+  })
+
+  it('picks up a mid-run write on the very next call, with nothing flushed', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const run = await openRun(store, conversation, {
+      ...USER,
+      initiator: 'system',
+    })
+
+    // Step 0: nothing declared yet.
+    const stepZero = await resolveTurnSlots(
+      [RUN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+      run,
+    )
+    expect(stepZero[0]?.members).toStrictEqual([])
+
+    // Written mid-run, through the run's own stream — never flushed.
+    const written = await appendSlotOperationToRun(
+      run,
+      RUN_FILES,
+      emptySlotState('set'),
+      {
+        op: 'state.add',
+        slot: 'run-files',
+        scope: 'run',
+        initiator: 'model',
+        key: 'a.ts',
+        member: value('contents of a'),
+      },
+      'model',
+      conversation.head,
+      resolverRegistry([]),
+    )
+    expect(written.ok).toBe(true)
+    expect(run.durableSeq).toBe(0)
+
+    // Step 1: the very next call picks it up automatically, no flush needed.
+    const stepOne = await resolveTurnSlots(
+      [RUN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+      run,
+    )
+    expect(stepOne[0]?.members).toHaveLength(1)
+    expect(stepOne[0]?.members[0]?.key).toBe('a.ts')
+  })
+
+  it('is invisible to a run with no `run` passed at all', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const run = await openRun(store, conversation, {
+      ...USER,
+      initiator: 'system',
+    })
+    await appendSlotOperationToRun(
+      run,
+      RUN_FILES,
+      emptySlotState('set'),
+      {
+        op: 'state.add',
+        slot: 'run-files',
+        scope: 'run',
+        initiator: 'model',
+        key: 'a.ts',
+        member: value('contents of a'),
+      },
+      'model',
+      conversation.head,
+      resolverRegistry([]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [RUN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members).toStrictEqual([])
   })
 })

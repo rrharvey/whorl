@@ -26,6 +26,7 @@ import {
   newEventId,
   runId as toRunId,
   ulid,
+  type ContentPart,
   type ConversationId,
   type EventId,
   type Initiator,
@@ -45,6 +46,7 @@ import type {
 import { openWriter, type LogWriter, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
+  CONTEXT_COMPACTED,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
   MODEL_REQUEST_STARTED,
@@ -98,6 +100,7 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [STEP_COMPLETED]: 'system',
   [STEP_FAILED]: 'system',
   [CONTEXT_ASSEMBLED]: 'system',
+  [CONTEXT_COMPACTED]: 'system',
   [MODEL_REQUEST_STARTED]: 'system',
   [MODEL_RESPONSE_COMPLETED]: 'model',
   [MODEL_RESPONSE_FAILED]: 'model',
@@ -173,6 +176,18 @@ export class RunWriter {
   #cause: EventId | undefined
   #anchor: EventId | undefined
   #deltaIndex = 0
+  /**
+   * Every durable event this writer has staged, kept for the run's whole
+   * lifetime rather than just until it flushes.
+   *
+   * `LogWriter` drops a record out of its own buffer the moment it becomes
+   * durable — there is no way to ask it "what has this stream got, flushed or
+   * not". A run-scope fold needs exactly that: `foldRunSlotState` has to see
+   * a slot write from three steps ago just as well as one from this step,
+   * whether or not a flush has happened in between. This list is what makes
+   * that true without a second flush point.
+   */
+  readonly #own: RunScopedEvent[] = []
 
   constructor(
     runId: RunId,
@@ -217,6 +232,11 @@ export class RunWriter {
     return this.#log.bufferedSeq
   }
 
+  /** Every durable event this writer has staged so far, flushed or not. See {@link #own}. */
+  get ownEvents(): readonly RunScopedEvent[] {
+    return this.#own
+  }
+
   /**
    * Buffers one run-scoped event. Nothing reaches disk here.
    *
@@ -239,7 +259,62 @@ export class RunWriter {
       throw new TypeError('the log writer did not mint the event')
     }
     this.#cause = event.id
+    this.#own.push(event)
     return { seq, event }
+  }
+
+  /**
+   * Buffers one run-scoped event of a type outside the run's fixed
+   * vocabulary — the run-stream equivalent of `ConversationWriter.recordEvent`.
+   *
+   * Sync and buffered like {@link stage}, not async-and-flushed like the
+   * conversation writer's version: a run writes many of these across one
+   * step's lifetime, and everything else the run stages already batches
+   * through one flush per step. `type`, `v`, and `initiator` are explicit
+   * parameters rather than table lookups, because the caller — a slot
+   * operation today — is not drawn from the fixed vocabulary {@link stage}
+   * covers, and its initiator varies per call in a way a fixed table can't
+   * express (system for a hook, model for an augmenting tool, user for a
+   * direct mid-run write).
+   */
+  recordEvent(
+    type: string,
+    version: number,
+    initiator: Initiator,
+    payload: unknown,
+    refs: StageRefs = {},
+  ): Staged {
+    const minted: RunScopedEvent[] = []
+    const seq = this.#log.append((assigned) => {
+      const event: RunScopedEvent = {
+        ...this.#commonFields(type, version, initiator, refs),
+        durability: 'durable',
+        seq: assigned,
+        payload,
+      }
+      minted.push(event)
+      return encodeEvent(event)
+    })
+    const event = minted[0]
+    if (event === undefined) {
+      throw new TypeError('the log writer did not mint the event')
+    }
+    this.#cause = event.id
+    this.#own.push(event)
+    return { seq, event }
+  }
+
+  /**
+   * Drops a secret out of one piece of content, for a caller building a
+   * payload for {@link recordEvent}.
+   *
+   * Forwards to the borrowed {@link ConversationWriter}, which is the only
+   * thing holding the secret-hashing key. A run never gets one of its own —
+   * see the note at the top of this file about why the conversation writer
+   * is borrowed rather than opened twice.
+   */
+  dropIfSecret(part: ContentPart): ContentPart {
+    return this.#conversation.dropIfSecret(part)
   }
 
   /** Makes everything through `seq` durable, in order, and waits. */
@@ -332,16 +407,30 @@ export class RunWriter {
     type: RunEventType,
     refs: StageRefs,
   ): Omit<RunScopedEvent, 'durability' | 'seq' | 'payload'> {
+    return this.#commonFields(type, RUN_EVENT_VERSIONS[type], INITIATOR[type], refs)
+  }
+
+  /**
+   * The same shared envelope fields as {@link #common}, but taking `v` and
+   * `initiator` as arguments instead of looking them up in the fixed tables —
+   * the seam {@link recordEvent} needs, since its type is not in either table.
+   */
+  #commonFields(
+    type: string,
+    v: number,
+    initiator: Initiator,
+    refs: StageRefs,
+  ): Omit<RunScopedEvent, 'durability' | 'seq' | 'payload'> {
     return {
       id: newEventId(),
       type,
       ev: ENVELOPE_VERSION,
-      v: RUN_EVENT_VERSIONS[type],
+      v,
       conversationId: this.conversationId,
       ts: this.#now(),
       traceId: this.#context.traceId,
       tenantId: this.tenantId,
-      initiator: INITIATOR[type],
+      initiator,
       principal: this.#context.principal,
       // `runId` present is what makes the event run-scoped.
       runId: this.runId,
