@@ -29,7 +29,10 @@ import type { ProviderRequest } from './render.js'
  */
 export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
 
-/** The fields worth expecting from every provider. See `metrics-and-cost.md`. */
+/**
+ * Token counts every provider is expected to report, normalized to one shape
+ * so cost and metrics code never has to branch per provider.
+ */
 export interface NormalizedUsage {
   readonly inputTokens: number
   readonly outputTokens: number

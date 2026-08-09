@@ -192,9 +192,9 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       state.pausedHead,
     )
     if (!appended.ok) {
-      // The user forked while the run was suspended. `conversation-and-context.md`
-      // calls this the arriving result belonging to an abandoned branch — the
-      // same stale-head rejection every other head-touching command gives.
+      // The user forked while the run was suspended, so the arriving result
+      // now belongs to an abandoned branch. This gets the same stale-head
+      // rejection as any other command that tries to touch the head.
       return await failRun(
         run,
         state.lastStepIndex,

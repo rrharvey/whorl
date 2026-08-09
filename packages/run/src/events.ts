@@ -69,12 +69,15 @@ export interface Failure {
  * What kind of work this run is. The vocabulary grows; a reader that meets an
  * unknown kind keeps the run.
  *
- * Sub-agents get no kind of their own — a sub-agent is a `run.started` with
- * `parentRunId` set, which the taxonomy settles.
+ * Sub-agents get no kind of their own — a sub-agent run is just a
+ * `run.started` event with `parentRunId` set, not a different `runKind`.
  */
 export type RunKind = 'conversation' | 'eval'
 
-/** Where an eval run came from. `eval-harness.md` owns these fields. */
+/**
+ * Which eval case, experiment, and trial this run came from, so a result can
+ * be traced back to the setup that produced it.
+ */
 export interface EvalProvenance {
   readonly sourceCaseRef: string
   readonly experimentRef?: string
@@ -84,7 +87,10 @@ export interface EvalProvenance {
 
 export interface RunStartedPayload {
   readonly runKind: RunKind
-  /** The taxonomy calls this a block, so it nests rather than spreading four fields. */
+  /**
+   * Nested as one object rather than four separate top-level fields, since
+   * the four eval fields are always read together.
+   */
   readonly eval?: EvalProvenance
 }
 
@@ -161,9 +167,9 @@ export type Deviation = EvictedDeviation | SynthesizedToolCallDeviation | Droppe
  * build has never heard of and the fields beside it are whatever a newer
  * producer wrote.
  *
- * The taxonomy's rule is to keep it. A reconstructor that meets an unknown kind
- * reports "inputs unavailable" rather than re-deciding the question the
- * recorded deviation already answered.
+ * The rule is to keep it as recorded: a reconstructor that meets an unknown
+ * kind reports "inputs unavailable" rather than trying to re-decide the
+ * question the recorded deviation already answered.
  */
 export type RecordedDeviation = {
   readonly kind: string
@@ -246,9 +252,11 @@ export interface ContextAssembledPayload {
   readonly slots?: Restated<readonly never[]>
 
   // ── Where it went ─────────────────────────────────────────────────────────
-  // `eval-harness.md` treats all three as variant axes, so the recipe states
-  // them rather than leaving a reader to guess them from `rendererVersion` —
-  // one renderer serves every model a provider offers.
+  // These three can differ between otherwise-identical runs and change what's
+  // being compared, so the recipe states them explicitly rather than leaving a
+  // reader to guess them from `rendererVersion` — one renderer serves every
+  // model a provider offers, so its version alone doesn't say which model,
+  // provider, or sampling settings were actually used.
 
   readonly model: string
   readonly providerId: string
@@ -433,11 +441,12 @@ export type ModelReasoningDelta = TransientEvent<typeof MODEL_REASONING_DELTA, M
 /**
  * Tool arguments, as the model streams them.
  *
- * Its `anchorId` is the `model.request.started` event, not the
- * `tool.call.started` the taxonomy names for tool deltas. It has to be: the
- * arguments arrive while the model is still answering, and the call has not
- * been requested yet, let alone started. Which call they belong to rides the
- * envelope's `toolCallId`, which the provider gives us when the block opens.
+ * Its `anchorId` is the `model.request.started` event, not
+ * `tool.call.started` — even though this is a tool-related delta. It has to
+ * be `model.request.started`: the arguments arrive while the model is still
+ * answering, before the call has even been requested, let alone started.
+ * Which call they belong to rides the envelope's `toolCallId`, which the
+ * provider gives us when the block opens.
  */
 export type ToolArgumentsDelta = TransientEvent<typeof TOOL_ARGUMENTS_DELTA, ModelDeltaPayload>
 
@@ -459,9 +468,9 @@ export interface ToolCallRequestedPayload {
    * The ids the model was offered, where the offer was constructed rather than
    * fixed.
    *
-   * `conversation-and-context.md` requires it so a client-fulfilled result can
-   * be checked against what was actually on the table. Absent when nothing
-   * built a candidate set.
+   * Recorded so that when a client fulfills the result itself, it can be
+   * checked against what was actually offered to the model, instead of being
+   * trusted blindly. Absent when nothing built a candidate set.
    */
   readonly candidateIds?: readonly string[]
 }
@@ -499,10 +508,11 @@ export type ToolCallAuthorized = RunScopedEvent<
 export type ToolCallDenied = RunScopedEvent<typeof TOOL_CALL_DENIED, Failure>
 
 /**
- * **The write-ahead intent record.** Everything about the tier-1 barrier hangs
- * on this event, so read the fields as a set: they are what a resumed process
- * has to reconcile with, months later, with no memory and possibly a changed
- * declaration.
+ * The record that a tool call is about to run, written to disk before it
+ * actually runs. If the process crashes right after, this is the only
+ * evidence the call was attempted — read the fields as a set: they are what
+ * a resumed process has to reconcile with, months later, with no memory and
+ * possibly a changed declaration.
  */
 export interface ToolCallStartedPayload {
   readonly name: string
@@ -529,10 +539,10 @@ export type ToolCallStarted = RunScopedEvent<typeof TOOL_CALL_STARTED, ToolCallS
 /**
  * The run stopped and the process may exit, waiting on a client-side tool.
  *
- * Closes the tier-1 barrier the taxonomy names for suspension: everything
- * through `run.paused` flushes before the process may exit, so resume can
- * rebuild position purely from the log. Which call it is waiting on rides
- * `refs.toolCallId`, like `tool.call.started` — not repeated in the payload.
+ * Every event up to and including this one is written to the log first, so
+ * on resume the process can figure out where it left off just by reading the
+ * log back. The tool call being waited on is identified by `refs.toolCallId`
+ * (same as on `tool.call.started`), not repeated here.
  */
 export interface RunPausedPayload {
   readonly stepIndex: number
@@ -552,7 +562,11 @@ export interface RunPausedPayload {
 
 export type RunPaused = RunScopedEvent<typeof RUN_PAUSED, RunPausedPayload>
 
-/** Where a result came from. `eval-harness.md` owns the `fixture` block. */
+/**
+ * Where a result came from. The `fixture` block is set when the result was
+ * replayed from a previously recorded eval run instead of produced live, and
+ * records which run and call it came from and how closely it matched.
+ */
 export interface FulfilledBy {
   /** `tool` ran it here, `client` sent it back, `system` synthesized or replayed it. */
   readonly kind: 'tool' | 'client' | 'system'
@@ -592,10 +606,10 @@ export type ToolCallFailed = RunScopedEvent<typeof TOOL_CALL_FAILED, ToolCallFai
 /**
  * A suspended call waited past its timeout.
  *
- * **Conversation-scoped**, and the only tool type that is. The taxonomy makes
- * it the single exception because a suspension can outlive the run that started
- * it — the process exits, the tab never comes back, and the expiry has to land
- * somewhere the run's stream cannot reach.
+ * **Conversation-scoped**, and the only tool event that is — every other tool
+ * event is scoped to the run. This is the one exception because a suspension
+ * can outlive the run that started it: the process exits, the tab never comes
+ * back, and the expiry has to land somewhere the run's stream cannot reach.
  *
  * That is also why it is not in {@link DurableRunEvent} or
  * {@link RUN_EVENT_VERSIONS}: neither is keyed by anything a conversation-scoped

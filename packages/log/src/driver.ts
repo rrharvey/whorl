@@ -7,8 +7,8 @@
  * what is below, which is deliberately tiny: the smaller the surface, the less
  * there is to get wrong.
  *
- * docs/storage-driver.md argues every choice made here. A conformance kit qualifies an
- * implementation, and `@rharvey/whorl-conformance` holds it.
+ * A conformance test kit checks that a driver implementation follows all these
+ * rules correctly, and `@rharvey/whorl-conformance` holds it.
  */
 
 import type { ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
@@ -136,8 +136,8 @@ export interface StorageDriver {
    *
    * That does not make the driver a second source of truth. It answers "what
    * streams do you hold", never "what happened in them". How runs relate to each
-   * other is `parentRunId` in each run's own `run.started`, read from the log
-   * like everything else (see the taxonomy's type list).
+   * other is `parentRunId` in each run's own `run.started` event, read from the
+   * log like everything else.
    *
    * Includes a stream that was opened and never written, which is exactly the
    * run that crashed before its first append. Recovery has to see those.

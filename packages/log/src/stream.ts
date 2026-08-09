@@ -1,9 +1,10 @@
 /**
  * What a stream is, and how a driver names one.
  *
- * There is one stream per run and one per conversation, matching the two event
- * scopes (see the taxonomy on scopes). Each has its own sequence space and its own
- * fencing epoch, so a barrier in one stream never waits on another.
+ * There is one stream per run and one per conversation, matching the two kinds
+ * of event: conversation-scoped and run-scoped. Each stream has its own
+ * sequence space and its own fencing epoch, so a barrier in one stream never
+ * waits on another.
  */
 
 import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'

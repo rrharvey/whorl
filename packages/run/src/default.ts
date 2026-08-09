@@ -53,10 +53,9 @@ export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
 /**
  * The fixed tombstone that stands where a secret was.
  *
- * `event-taxonomy.md` fixes the wording rather than letting a host choose it,
- * so that `renderedHash` covers it like everything else in the payload. It
- * gives the spirit and one example; this is the exact string, and changing it
- * is an `assemblyPolicyVersion` bump.
+ * The wording is fixed here rather than left for a host to choose, so it's
+ * covered by `renderedHash` the same as everything else in the payload.
+ * Changing this exact string later is an `assemblyPolicyVersion` bump.
  */
 export function secretTombstone(part: ContentPart): string {
   return `[secret removed: ${part.mediaType}, ${part.bytes} bytes]`
@@ -487,8 +486,8 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
       evictionTarget(config.budgetLimit, config.headroom),
     )
 
-    // One deviation for the whole search, carrying every dropped node. The
-    // payload the taxonomy names is `nodeIds[]`, not one record per node.
+    // One deviation for the whole search, carrying every dropped node as a
+    // single `nodeIds[]` array, rather than a separate record per node.
     const deviations: readonly Deviation[] = [
       ...unpaired.deviations,
       ...(result.dropped.length === 0
@@ -555,10 +554,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           continue
         }
         default:
-          // The taxonomy's third reconstruction outcome: inputs unavailable.
-          // Not "no deviation", and certainly not a fresh decision — the
-          // recorded one already answered a question this build cannot ask
-          // again.
+          // A deviation kind this build has never heard of. Not "no
+          // deviation", and certainly not a fresh decision — the recorded one
+          // already answered a question this build cannot ask again, so all
+          // it can do is report that its inputs are unavailable.
           throw new AssemblyError(
             'unknown-deviation',
             `cannot replay a deviation of kind ${deviation.kind}`,

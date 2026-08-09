@@ -271,9 +271,9 @@ describe('the two streams', () => {
     expect(store.appends.filter((key) => key === runStream)).toHaveLength(0)
     await run.flushThrough(finished.seq)
 
-    // Seven records, one call. That is tier 2: one fsync per step, carrying
-    // everything the step buffered. The eighth event of the turn is the
-    // assistant message, which is on the other stream and already synced.
+    // Seven records, one call: one disk write for the whole step, carrying
+    // everything it buffered. The eighth event of the turn is the assistant
+    // message, which is on the other stream and already synced.
     expect(store.appends.filter((key) => key === runStream)).toHaveLength(1)
     expect(await runRecords(store, run)).toHaveLength(7)
   })

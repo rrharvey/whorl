@@ -6,17 +6,18 @@
  * survives a real process death on a real file, and the only honest way to test
  * it is to cause one.
  *
- * The three cases below are the whole of the tier-1 argument:
+ * The three cases below are the whole argument for flushing the intent
+ * record to disk before running an effectful tool:
  *
  * - An effectful tool that honors the key crashes to a `retry`, under the key
  *   the log recorded, which reconciles to exactly-once.
- * - An effectful tool that does not crashes to `unknown-outcome`. That is the
- *   taxonomy's stated limit, and the test exists to stop someone quietly
- *   turning it into a retry.
- * - A tool that is not effectful never passed a barrier, so the crash leaves no
- *   intent record at all. This is the control: it shows the barrier is what
- *   makes the other two answerable, rather than something the batching happened
- *   to give us for free.
+ * - An effectful tool that does not crashes to `unknown-outcome`. That's the
+ *   best we can do here, and the test exists to stop someone quietly turning
+ *   it into a retry.
+ * - A tool that is not effectful never gets its intent record flushed early,
+ *   so the crash leaves no intent record at all. This is the control: it
+ *   shows the early flush is what makes the other two cases answerable,
+ *   rather than something the batching happened to give us for free.
  */
 
 import { spawnSync } from 'node:child_process'

@@ -46,10 +46,12 @@ export function tagAtEmit(part: ContentPart, implied: ContentTag): ContentPart {
  * Runs {@link tagAtEmit} over every part of a node: the body, the reasoning
  * block, and the arguments of every tool call.
  *
- * Tool arguments go through the same door as everything else. The model is not
- * supposed to be able to put a credential there — `conversation-and-context.md`
- * says secrets are injected by the tool from host config and never travel in
- * arguments — but "supposed to" is not a mechanism, and this is.
+ * Tool arguments go through the same door as everything else. Normally the
+ * model should never be able to put a credential there — tools are meant to
+ * pull secrets from host configuration when they run, not receive them from
+ * the model — but "meant to" is not a guarantee. This tagging step is the
+ * actual mechanism that catches one if it slips through and drops it before
+ * it reaches the log.
  */
 export function tagNodeAtEmit(node: MessageNode): MessageNode {
   const implied = IMPLIED[node.role]

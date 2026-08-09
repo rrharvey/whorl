@@ -7,7 +7,7 @@
  * ```
  * decide → render → renderedHash → stage context.assembled → hard-limit check
  *        → over? stage step.failed, flush, stop
- *        → send → model.response.completed → message.appended (tier 1)
+ *        → send → model.response.completed → message.appended (flushed immediately)
  *        → no calls? step.completed, run.completed, done
  *        → per call: tool.call.requested
  *                  → tool.call.started ── flush and wait, when effectful
@@ -25,10 +25,11 @@
  * it measures does not exist until the renderer has run, and a loop between
  * measuring and deciding would put a decision back inside the render pass.
  *
- * **The tier-1 barrier is one line and everything hangs on it.** Before an
- * effectful tool runs, its `tool.call.started` is flushed and awaited. A failed
- * flush halts the run rather than executing: an effect with no record of the
- * intent is the one failure resume can never reconcile.
+ * **One flush matters more than the rest, and everything hangs on it.**
+ * Before an effectful tool runs, its `tool.call.started` is written to disk
+ * and awaited. A failed flush halts the run rather than executing: an effect
+ * with no record of the intent is the one failure resume can never
+ * reconcile.
  */
 
 // Every await in this file is inside a loop, and every one of them has to be.
@@ -372,10 +373,11 @@ export async function runSteps(
         refs,
       )
       // Partial output the user already read is a fact, so it becomes a node
-      // — through the same tier-1 path a whole answer takes. Nothing arrived,
-      // nothing to record: an empty assistant turn would be a message that
-      // never happened. A half-streamed tool call counts as something
-      // arriving, which is what leaves the policy an unpaired call to drop.
+      // and gets flushed immediately, same as a whole answer. Nothing
+      // arrived, nothing to record: an empty assistant turn would be a
+      // message that never happened. A half-streamed tool call counts as
+      // something arriving, which is what leaves the policy an unpaired call
+      // to drop.
       const anything = partial.parts.length > 0 || (partial.toolCalls?.length ?? 0) > 0
       if (anything) {
         const appended = await run.appendMessage(interruptedDraft(partial), headBefore)
@@ -510,12 +512,13 @@ interface CallSuspended {
 /**
  * The whole lifecycle of one call, from intent to outcome.
  *
- * Returns `undefined` for the one case the caller must halt on: a tier-1
- * barrier — the intent record for an effectful tool, or for a suspending one,
- * or `run.paused` itself — could not be made durable. Everything else has an
- * outcome or a suspension, because everything else is something the model or
- * a resuming client should see: an unknown tool, an unregistered one,
- * unparsable arguments, and a tool that threw are all answers.
+ * Returns `undefined` for the one case the caller must halt on: a write to
+ * disk that must not be skipped — the intent record for an effectful tool,
+ * or for a suspending one, or `run.paused` itself — failed to be made
+ * durable. Everything else has an outcome or a suspension, because
+ * everything else is something the model or a resuming client should see: an
+ * unknown tool, an unregistered one, unparsable arguments, and a tool that
+ * threw are all answers.
  */
 async function runCall(
   run: RunWriter,
@@ -624,11 +627,11 @@ function argumentsText(call: ToolCall): string {
 }
 
 /**
- * Hands a call to a client. `tool.call.started` and `run.paused` are both
- * tier 1, no exceptions: the taxonomy requires any suspending
- * `tool.call.started` to flush whatever the tool's `effectful` declaration
- * says, and everything through `run.paused` to flush before the process may
- * exit — resume rebuilds this position from the log alone.
+ * Hands a call to a client. `tool.call.started` and `run.paused` both flush
+ * to disk immediately, no exceptions: a suspending `tool.call.started`
+ * always flushes regardless of the tool's `effectful` declaration, and
+ * everything through `run.paused` flushes before the process may exit —
+ * resume rebuilds this position from the log alone.
  */
 async function suspend(
   run: RunWriter,

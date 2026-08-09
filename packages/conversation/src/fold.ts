@@ -8,9 +8,11 @@
  * uses, so there is one code path and nothing to keep in step.
  *
  * {@link applyEvent} is pure and total. It never throws on log data, and it
- * ignores an event it cannot apply. That is the must-ignore contract from
- * the taxonomy, and it is not politeness — a fold that throws on one bad record
- * can never read past it.
+ * ignores an event it cannot apply. This is not just politeness about bad
+ * data: it is what lets a newer event type or a newer field be added later
+ * without breaking a reader built before that change existed — an older
+ * reader just skips what it does not recognize. It also means a fold that hit
+ * one bad record could still read everything after it.
  */
 
 import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '@rharvey/whorl-events'

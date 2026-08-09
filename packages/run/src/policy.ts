@@ -280,8 +280,9 @@ export interface AssemblyPolicy {
    * The same blocks, from recorded deviations instead of a fresh decision.
    *
    * Runs no estimator. A deviation kind this build does not know is not
-   * something to guess at — it throws, which is the taxonomy's third
-   * reconstruction outcome, "inputs unavailable".
+   * something to guess at — it throws and reports its inputs as unavailable
+   * rather than re-deciding a question the recorded deviation already
+   * answered.
    */
   replay(
     input: AssemblyInput,

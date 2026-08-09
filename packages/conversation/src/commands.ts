@@ -2,10 +2,10 @@
  * The three commands that touch the head, and what they answer with.
  *
  * Each carries `expectedHeadNodeId`: the head the caller believed it was writing
- * to. The taxonomy settles why. Two tabs, a human takeover, and a suspended run
- * resuming while the user rewinds are all races on the same pointer, and
- * optimistic concurrency is the rule — match, apply; mismatch, reject with the
- * actual head.
+ * to. Two tabs open on the same conversation, a human taking over from an
+ * agent, and a suspended run resuming while the user rewinds are all races on
+ * the same pointer. The rule for all of them is optimistic concurrency —
+ * match, apply; mismatch, reject with the actual head.
  *
  * The field is typed `NodeId | undefined` on a *required* key, so a caller has
  * to write it. `undefined` is a claim, not an omission: it says "I believe this
@@ -75,9 +75,10 @@ export interface MovePathCommand extends CommandContext, HeadGuarded {
 /**
  * What a command answers with.
  *
- * A rejection is returned, not evented. The taxonomy leaves evented
- * rejections unsettled and its type list has no type for one, so adding one is
- * a taxonomy change. Better made when audit exists to read it.
+ * A rejection is just returned to the caller as a value; it is not written to
+ * the log as an event. There is no event type defined for "this command was
+ * rejected" yet, and adding one is a bigger design decision than it sounds —
+ * better made once there is an audit trail that would actually read it.
  */
 export type ApplyResult =
   | {

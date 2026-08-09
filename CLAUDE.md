@@ -42,4 +42,9 @@ Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
 ## Writing style
 
-Use simple language. No jargon or overly acedemic speach
+Use simple language. No jargon.
+
+Code comments must stand alone. Explain the fact in plain terms right there —
+don't make the reader go read a design doc, a taxonomy, or another file to
+understand what the comment means. If a term needs a doc to make sense,
+either explain it inline or don't use it.

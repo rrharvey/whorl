@@ -2,8 +2,10 @@
  * The writer: one ordered buffer, per-scope `seq`, and one primitive.
  *
  * That primitive is "flush through seq N and wait". The whole durability policy
- * is just where it gets called — awaited at effect boundaries, batched at step
- * boundaries (see the taxonomy on barriers). There is no second mechanism.
+ * is just where it gets called: code waits for it right away after anything
+ * with a real-world effect, so that effect is never lost from the log, and
+ * lets it batch up otherwise, flushing once at the end of a processing step
+ * instead of after every record. There is no second mechanism.
  *
  * The durable-log invariant this exists to hold: the log on disk is always a
  * gapless prefix of the event sequence. No record is durable while an earlier

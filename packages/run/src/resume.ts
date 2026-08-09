@@ -1,12 +1,12 @@
 /**
  * Reconciling a run whose process died part-way through a tool call.
  *
- * The whole point of the tier-1 barrier is that this file can be written at
- * all. `tool.call.started` reaches disk before the tool runs, so a run stream
- * that holds a `started` with no outcome after it is the log saying: we were
- * about to do this, and we cannot see whether it happened.
+ * The whole point of writing `tool.call.started` to disk before the tool
+ * runs is that this file can be written at all: a run stream that holds a
+ * `started` with no outcome after it is the log saying "we were about to do
+ * this, and we cannot see whether it happened."
  *
- * What to do about that is not a guess. The taxonomy branches on the tool's own
+ * What to do about that is not a guess. It's decided by the tool's own
  * declaration, and the declaration as it was **at the time** — which is why
  * `tool.call.started` records `effectful` and `honorsIdempotencyKey` in its
  * payload instead of leaving a reader to look up today's declaration. A tool
@@ -50,8 +50,8 @@ import { readStream } from './read.js'
  *   is safe and reconciles to exactly-once.
  * - `unknown-outcome` — effectful, and the key is not honored. The effect may
  *   or may not have happened, and there is no way to find out from here. The
- *   taxonomy's limit, stated plainly: at-least-once with unknown-outcome
- *   detection, never exactly-once. Surface it; do not guess.
+ *   best we can promise is at-least-once with unknown-outcome detection,
+ *   never exactly-once. Surface it; do not guess.
  * - `re-execute` — not effectful, so running it again costs nothing but time.
  */
 export type Reconciliation = 'retry' | 'unknown-outcome' | 're-execute'
@@ -220,9 +220,9 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
  * Reads a run's stream and reconciles it.
  *
  * A finished run can still hold a dangling call — a crash between the tool
- * running and its outcome being flushed, with the outcome lost to a tier-2
- * batch. So `finished` and `dangling` are two separate answers, and a caller
- * has to look at both.
+ * running and its outcome being flushed, with the outcome lost because it was
+ * sitting in an unflushed batch. So `finished` and `dangling` are two
+ * separate answers, and a caller has to look at both.
  */
 export async function reconcileRun(
   driver: StorageDriver,

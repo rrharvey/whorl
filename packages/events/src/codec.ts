@@ -7,8 +7,11 @@
  * already on disk.
  *
  * JSON, not a binary format. The log is read by eye during development, and
- * every consumer contract in the taxonomy is written in terms of fields a reader
- * may not recognize. JSON gives both for free.
+ * readers are expected to skip fields they don't recognize, since new fields
+ * get added over time and old code must keep working when it meets one it
+ * wasn't built for. JSON's self-describing key-value objects give both of
+ * those for free: a human can read the file, and a reader can pick out the
+ * fields it knows and ignore the rest without any special handling.
  *
  * No canonicalization. Nothing hashes a whole event record — content hashes
  * cover a `ContentPart`, and `canonicalize` in `@rharvey/whorl-tools` covers
@@ -29,10 +32,11 @@ export function encodeEvent(event: WhorlEvent): Uint8Array {
 /**
  * Reads bytes back into an event, or reports why it could not.
  *
- * Never throws. A projection folds forward through whatever the log holds, and
- * one unreadable record must not stop it — see the must-ignore contract in
- * the taxonomy's versioning rules. So malformed bytes and malformed JSON come back as issues, the
- * same shape a failed envelope check uses.
+ * Never throws. A projection reads through the whole log in order to build up
+ * its state, and one bad record must not crash that process partway through.
+ * So malformed bytes and malformed JSON come back as issues instead of a
+ * thrown error, in the same `{ ok: false, issues }` shape a failed envelope
+ * check uses.
  */
 export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {
   let parsed: unknown

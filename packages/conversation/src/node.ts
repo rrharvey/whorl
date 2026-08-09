@@ -6,9 +6,10 @@
  * at it. Nothing is ever rewritten, so "what did the user actually see" stays
  * answerable long after they moved on.
  *
- * This type is also the payload of `message.appended`. The taxonomy says the
- * conversation store builds state from that event alone, so the event has to
- * carry the whole node. Two types would mean two things to keep in step.
+ * This type is also the payload of `message.appended`. The conversation store
+ * rebuilds its whole state by reading that one event type back — it never
+ * accumulates streaming deltas — so the event has to carry the complete node.
+ * Two separate types would mean two things to keep in step.
  */
 
 import type { ContentPart, NodeId, ToolCallId } from '@rharvey/whorl-events'
@@ -21,8 +22,10 @@ export type MessageRole = 'user' | 'assistant' | 'system' | 'tool'
  *
  * The arguments are a `ContentPart` like any other content, which is what gives
  * them a hash, a byte count, and the drop-at-emit path a secret takes. A plain
- * string would have none of those, and `conversation-and-context.md` is explicit
- * that a credential must never reach the log through tool arguments.
+ * string would have none of those. That matters because a credential must
+ * never end up in a tool call's arguments — tools are supposed to get secrets
+ * from host configuration when they run, not from the model — so there has to
+ * be a way to catch and drop one here if it slips through anyway.
  *
  * There is no `result` here. The result is a separate `tool` node under this
  * one, because the call and the answer are two facts written at two different
@@ -38,7 +41,10 @@ export interface ToolCall {
 
 /**
  * Signed reasoning the provider hands back and demands back verbatim to
- * continue. docs/conversation-and-context.md argues why it lives on the node.
+ * continue. It lives on the node itself, not just in a separate log of
+ * telemetry, because without it a later turn cannot be sent back to that
+ * provider at all — losing it breaks resuming the conversation, not just the
+ * observability trail.
  *
  * The block is opaque to the framework and is stored as an `internal`-tagged
  * `ContentPart`. The slot names one provider rather than holding a map, because
@@ -68,8 +74,11 @@ export interface MessageNode {
    * A node may carry calls with no `tool` node under it yet, and may keep
    * carrying them forever — a suspended client-side tool, an expired call, and
    * a run interrupted mid-stream all produce exactly that shape.
-   * `conversation-and-context.md` says a pairing constraint here would make the
-   * honest record illegal, so the store holds it and the renderer resolves it.
+   * If the store required every call to already have a matching result, it
+   * could never save this shape honestly. So the store just holds whatever
+   * actually happened, and it is up to whatever renders the conversation
+   * (for the model, or for the user) to decide how to handle a call with no
+   * result yet.
    */
   readonly toolCalls?: readonly ToolCall[]
   /** Which call this answers. `tool` nodes only. */
@@ -85,8 +94,9 @@ export interface MessageNode {
 }
 
 /**
- * Why a branch was cut. Audit reads this to answer "the user edited this message
- * and regenerated" (see the taxonomy's type list).
+ * Why a branch was cut. Audit reads this to answer questions like "the user
+ * edited this message and regenerated" — the four values below are the whole
+ * set of possible answers.
  *
  * A closed set, fixed before the first event. The four moves that fork a tree
  * are all the same write, so the reason is the only thing that tells them apart

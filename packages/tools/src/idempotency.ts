@@ -2,12 +2,14 @@
  * The idempotency key an effectful tool is handed, and the suspension timeout
  * it waits under.
  *
- * **The key is derived, never random.** That is the whole point of it. The
- * taxonomy's reconciliation rule is "retry with the same key where the tool
- * honors it", and a resumed process has no memory of a random key — it has the
- * log, and the log has `runId`, `stepIndex`, and `toolCallId`. Deriving from
- * those three means the retry mints the identical key without having to trust
- * that it read the intent record correctly.
+ * **The key is derived, never random.** That is the whole point of it. When a
+ * tool call is retried — say, after the process resumes from a crash or a
+ * suspension — the retry has to produce the exact same key as the original
+ * attempt, so a tool that checks the key can tell it's a repeat rather than a
+ * new call. A resumed process has no memory of a random key — it has the log,
+ * and the log has `runId`, `stepIndex`, and `toolCallId`. Deriving from those
+ * three means the retry mints the identical key without having to trust that
+ * it read the intent record correctly.
  *
  * It is written into `tool.call.started` anyway. Derived and recorded are not
  * redundant here: the record is what lets a person, or a tool's own dedupe

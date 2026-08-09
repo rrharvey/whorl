@@ -22,7 +22,7 @@ import {
  * months from now.
  */
 describe('the type strings', () => {
-  it('are `<entity>.<lifecycle>` from the taxonomy, verbatim', () => {
+  it('are `<entity>.<lifecycle>`, spelled exactly as written here', () => {
     expect([
       RUN_STARTED,
       RUN_COMPLETED,

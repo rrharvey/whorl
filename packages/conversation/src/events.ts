@@ -1,13 +1,14 @@
 /**
  * The three conversation-scoped events that build the tree.
  *
- * All three are conversation-scoped, which the taxonomy settles: they are facts
- * about the conversation and outlive any run that happened to be in flight. The
- * envelope says so by leaving `runId` out.
+ * All three are conversation-scoped: they are facts about the conversation
+ * itself, not about any one run, and they outlive whatever run happened to be
+ * in flight when they occurred. The envelope says so by leaving `runId` out.
  *
- * No event carries `expectedHeadNodeId`. That field gates a command before it is
- * written (see the taxonomy on head concurrency). A rejected command writes nothing, and on an accepted
- * one the field would only repeat the head the log already shows.
+ * No event carries `expectedHeadNodeId`. That field's job is to check a
+ * command against the current head before anything is written. A rejected
+ * command writes nothing, and on an accepted one the field would only repeat
+ * the head the log already shows.
  */
 
 import type { ConversationScopedEvent, NodeId } from '@rharvey/whorl-events'

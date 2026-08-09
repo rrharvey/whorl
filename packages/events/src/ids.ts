@@ -34,7 +34,11 @@ export type ToolCallId = Branded<'ToolCallId'>
  *
  * The only identifier here that no event carries. It rides inbound commands as
  * `expectedHeadNodeId`, naming the head the client believed it was writing to.
- * The taxonomy explains why every head-touching command needs one.
+ * Every command that moves the head or appends at it carries one, so the
+ * conversation writer can compare it to the real head before applying the
+ * command: a match goes through, a mismatch is rejected and the real head is
+ * sent back. That is how two clients racing to change the same conversation
+ * avoid silently overwriting each other.
  */
 export type NodeId = Branded<'NodeId'>
 
@@ -50,7 +54,6 @@ export type TenantId = Branded<'TenantId'>
  *
  * It does not finish there. Payload content in retained events can identify a
  * person on its own, so the mapping delete covers the envelope and nothing more.
- * See "Pseudonymity is a contract" in docs/event-taxonomy.md.
  */
 export type PrincipalId = Branded<'PrincipalId'>
 
@@ -110,9 +113,10 @@ export function tenantId(value: string): TenantId {
  * identity reaches a permanent record: an email address. The check is crude on
  * purpose. Pseudonyms never contain `@`, so it costs nothing and needs no upkeep.
  *
- * It catches that one mistake, not the rule. A bare username passes, and the
- * taxonomy prohibits those too. Passing this check is not evidence that a value
- * is a pseudonym.
+ * It catches that one mistake, not the rule. A bare username has no `@` and
+ * passes this check too, but it still isn't a valid pseudonym — a pseudonym
+ * has to be host-issued, like `usr_8f3k2`, not a human-recognizable name.
+ * Passing this check is not evidence that a value is a pseudonym.
  */
 export function principalId(value: string): PrincipalId {
   if (value.includes('@')) {

@@ -23,10 +23,11 @@ export type ToolArguments = Readonly<Record<string, unknown>>
 /**
  * What a handler is told about the call it is running.
  *
- * `idempotencyKey` is always present, whatever the tool declared. The taxonomy
- * is explicit that the framework always generates one and the implementer
- * decides whether to use it — a key that appeared only for effectful tools
- * would make the field something a handler has to check before trusting.
+ * `idempotencyKey` is always present, whatever the tool declared. The
+ * framework always generates one, for every tool call, and leaves it up to
+ * the handler whether to use it — a key that appeared only for effectful
+ * tools would make this a field a handler has to check for before it can
+ * trust it's there.
  */
 export interface ToolContext {
   readonly toolCallId: string

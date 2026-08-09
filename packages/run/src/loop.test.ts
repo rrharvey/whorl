@@ -751,7 +751,8 @@ describe('resume', () => {
     })
 
     // The crash: everything from `tool.call.completed` onward is gone, which is
-    // exactly what a tier-2 batch loses when the process dies mid-step.
+    // exactly what gets lost when a batch of buffered events never reaches
+    // disk because the process died mid-step.
     const events = await runEvents(store, result)
     const cut = events.findIndex((event) => event.type === 'tool.call.completed')
     const state = reconcile(result.runId, events.slice(0, cut))
@@ -776,8 +777,9 @@ describe('resume', () => {
     const cut = events.findIndex((event) => event.type === 'tool.call.completed')
     const state = reconcile(result.runId, events.slice(0, cut))
 
-    // Effectful and does not honor the key: the taxonomy's stated limit. Do not
-    // retry, do not guess — say the outcome is unknown and let a human look.
+    // Effectful, and the tool doesn't honor the idempotency key, so retrying it
+    // could run the effect twice. Don't retry, don't guess — report the
+    // outcome as unknown and let a human look.
     expect(state.dangling[0]?.reconciliation).toBe('unknown-outcome')
     expect(state.dangling[0]?.idempotencyKey).toMatch(/^whorl_/)
   })

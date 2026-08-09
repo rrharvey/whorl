@@ -10,13 +10,14 @@
  * already has.
  *
  * Two things fall out of that, and both are good. The assistant message goes
- * through `appendMessage`, which already awaits its own flush — so tier 1 for
- * "a completed model response's `message.appended`" costs nothing extra. And a
+ * through `appendMessage`, which already awaits its own flush to disk — so we
+ * get the immediate flush a completed model response needs for free. And a
  * stale head on that append comes back as `{ok: false}` rather than throwing,
  * which is a real case: the user forked while the model was streaming.
  *
- * The run's own events buffer and flush once at the end, which is tier 2: one
- * fsync per step, and a crash loses at most the current step's tail.
+ * The run's own events buffer up and flush together once at the end of the
+ * step: one disk write per step, so a crash can lose at most that step's
+ * unflushed tail.
  */
 
 import {
@@ -276,8 +277,9 @@ export class RunWriter {
    * borrowed.
    *
    * `initiator` is `model` and `causedBy` is the response that produced it.
-   * The command awaits its own flush, so this is the turn's tier-1 barrier and
-   * there is no second one to remember.
+   * The command awaits its own flush to disk, so this is the one place in
+   * the turn that has to wait for a write — there is no second one to
+   * remember.
    *
    * A `stale-head` result is returned, not thrown. The user forked while the
    * model was streaming, and that is a race, not a bug.

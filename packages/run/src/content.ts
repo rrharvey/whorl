@@ -13,7 +13,10 @@ import type { ContentHash, ContentTag, InlineContent } from '@rharvey/whorl-even
 
 const UTF8 = new TextEncoder()
 
-/** `sha256:<hex>`, the plain hash the taxonomy uses for addressing and proof. */
+/**
+ * `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and
+ * lets anyone verify it wasn't changed, without needing a secret key.
+ */
 export function sha256(bytes: Uint8Array): ContentHash {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`
 }

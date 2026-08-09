@@ -6,12 +6,14 @@
  * the fencing epoch, so gapless-prefix and stale-epoch rejection lean on
  * SQLite's durability rather than on hand-rolled framing.
  *
- * Every stream lives in one database (docs/storage-driver.md). Cross-conversation reads
- * decided that: stage 6 metrics and stage 7 scorers both read across
- * conversations, and one file makes them plain SQL. The `tenant`,
- * `conversation`, and `run` columns on `streams` exist for exactly those
- * queries. This does not reverse per-run streams. Sequence spaces, epochs, and
- * barrier placement all stay per-run, and only the physical fsync is shared.
+ * Every stream lives in one database, not split into separate files per
+ * conversation. That choice comes from needing cross-conversation reads:
+ * stage 6 metrics and stage 7 scorers both query across conversations, and
+ * keeping everything in one file lets those queries be plain SQL instead of
+ * scanning many files. The `tenant`, `conversation`, and `run` columns on
+ * `streams` exist for exactly those queries. This does not reverse per-run
+ * streams. Sequence spaces, epochs, and barrier placement all stay per-run,
+ * and only the physical fsync is shared.
  *
  * Scope: single-user development and test. One corrupt file loses every
  * conversation, and deleting a conversation is a `DELETE` sweep rather than an

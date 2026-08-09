@@ -859,8 +859,10 @@ Sends carry the field too. "Append a message" in a forked-away tab is a pointer 
 append where? In practice the field is almost always right and nobody notices it exists. It
 only speaks when it would have prevented a mess.
 
-Stale-head rejections are evented, in the same "a recorded no" family as
-`context.state.denied`, so audit can see that a client tried and was refused.
+Stale-head rejections are returned to the caller as a value, not written to the log as an
+event. There is no event type defined for "this command was rejected" yet — adding one is a
+bigger design decision than it sounds, better made once there is an audit trail that would
+actually read it.
 
 This field is client-visible API, which is why it is settled now. The client surface is the
 hardest thing to change, and adding a required field to a shipped command set breaks every
