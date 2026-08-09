@@ -31,6 +31,7 @@ export {
   EMPTY_TREE,
   foldStream,
   pathTo,
+  selectByPath,
   type BranchPoint,
   type ConversationTree,
 } from './fold.js'

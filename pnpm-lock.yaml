@@ -190,6 +190,9 @@ importers:
       '@rharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
+      '@rharvey/whorl-slots':
+        specifier: workspace:^
+        version: link:../slots
       '@rharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
@@ -197,6 +200,22 @@ importers:
       '@rharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
+
+  packages/slots:
+    dependencies:
+      '@rharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
+    devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

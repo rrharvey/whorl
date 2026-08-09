@@ -15,6 +15,10 @@ export { inlineText, renderedHash, sha256, utf8Bytes } from './content.js'
 
 export {
   CONTEXT_ASSEMBLED,
+  CONTEXT_STATE_APPENDED,
+  CONTEXT_STATE_APPENDED_VERSION,
+  CONTEXT_STATE_DENIED,
+  CONTEXT_STATE_DENIED_VERSION,
   isStated,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
@@ -42,6 +46,10 @@ export {
   type ContextAssembled,
   type ContextAssembledPayload,
   type ContextIntegrity,
+  type ContextStateAppended,
+  type ContextStateAppendedPayload,
+  type ContextStateDenied,
+  type ContextStateDeniedPayload,
   type Deviation,
   type DroppedToolCallDeviation,
   type DurableRunEvent,
@@ -60,6 +68,7 @@ export {
   type ModelResponseFailedPayload,
   type PlacementPolicy,
   type RecordedDeviation,
+  type RecordedSlotMember,
   type Restated,
   type RestatedPointer,
   type RestatedValue,
@@ -155,6 +164,10 @@ export {
 } from './loop.js'
 
 export { readStream } from './read.js'
+
+export { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
+
+export { foldConversationSlotState } from './state-reader.js'
 
 export {
   reconcile,

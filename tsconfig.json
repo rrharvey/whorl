@@ -17,6 +17,7 @@
   "references": [
     { "path": "./packages/events" },
     { "path": "./packages/tools" },
+    { "path": "./packages/slots" },
     { "path": "./packages/log" },
     { "path": "./packages/sqlite" },
     { "path": "./packages/conformance" },

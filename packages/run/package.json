@@ -21,6 +21,7 @@
     "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-slots": "workspace:^",
     "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {

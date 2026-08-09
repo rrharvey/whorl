@@ -230,6 +230,8 @@ export interface PriorStatement {
 export interface PriorStatements {
   readonly systemPrompt?: PriorStatement
   readonly tools?: PriorStatement
+  /** Unread until slot rendering exists — see `context.assembled`'s `slots` field. */
+  readonly slots?: PriorStatement
 }
 
 /**

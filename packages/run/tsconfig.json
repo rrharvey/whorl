@@ -12,6 +12,7 @@
   "references": [
     { "path": "../events" },
     { "path": "../tools" },
+    { "path": "../slots" },
     { "path": "../log" },
     { "path": "../conversation" }
   ]

@@ -11,7 +11,14 @@ import {
 } from '@rharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { BRANCH_CREATED, MESSAGE_APPENDED, PATH_MOVED } from './events.js'
-import { applyEvent, currentPath, EMPTY_TREE, pathTo, type ConversationTree } from './fold.js'
+import {
+  applyEvent,
+  currentPath,
+  EMPTY_TREE,
+  pathTo,
+  selectByPath,
+  type ConversationTree,
+} from './fold.js'
 import type { MessageNode } from './node.js'
 
 let nextSeq = 0
@@ -154,5 +161,58 @@ describe('pathTo', () => {
 
   it('is empty for a conversation with no head', () => {
     expect(currentPath(EMPTY_TREE)).toStrictEqual([])
+  })
+})
+
+interface Anchored {
+  readonly anchor?: NodeId
+  readonly label: string
+}
+
+const at = (id: string, label: string): Anchored => ({ anchor: nodeId(id), label })
+const unanchored = (label: string): Anchored => ({ label })
+
+describe('selectByPath', () => {
+  it('keeps items anchored on the path, in path order', () => {
+    const tree = chain()
+    const items = [at('c', 'third'), at('a', 'first'), at('b', 'second')]
+    expect(selectByPath(tree, nodeId('c'), items).map((i) => i.label)).toStrictEqual([
+      'first',
+      'second',
+      'third',
+    ])
+  })
+
+  it('preserves original order between two items anchored on the same node', () => {
+    const tree = chain()
+    const items = [at('a', 'first add'), at('a', 'second add'), at('b', 'later')]
+    expect(selectByPath(tree, nodeId('c'), items).map((i) => i.label)).toStrictEqual([
+      'first add',
+      'second add',
+      'later',
+    ])
+  })
+
+  it('excludes an item anchored on a node the viewpoint never reached', () => {
+    // d forks from a, so folding at d's viewpoint must not see b's anchor.
+    const tree = applyEvent(chain(), appended('d', 'a'))
+    const items = [at('a', 'before the fork'), at('b', 'on the abandoned branch')]
+    expect(selectByPath(tree, nodeId('d'), items).map((i) => i.label)).toStrictEqual([
+      'before the fork',
+    ])
+  })
+
+  it('excludes everything anchored when the viewpoint is undefined', () => {
+    const tree = chain()
+    expect(selectByPath(tree, undefined, [at('a', 'x')])).toStrictEqual([])
+  })
+
+  it('keeps an item with no anchor, ordered before every anchored item', () => {
+    const tree = chain()
+    const items = [at('b', 'anchored'), unanchored('from the start')]
+    expect(selectByPath(tree, nodeId('c'), items).map((i) => i.label)).toStrictEqual([
+      'from the start',
+      'anchored',
+    ])
   })
 })

@@ -513,14 +513,65 @@ writer next.
 
 ### Stage 5 — Slots, resolvers, proposal hook
 
-**State: not started.**
+**State: in progress.** Pass 1 shipped slot declarations, the operation set, the
+framework-owned fold, permission checks, and writes made while no run is active.
 
 Register and set shapes only. Sequence stays deferred. Slot declarations, declared
 ordering, framework-owned reducers, host-supplied resolvers under the resolver contract.
 Pinning and hashing. The pre-assembly hook. Compaction as a sub-run.
 
 **Done when:** a coding-agent-shaped host can declare an open-files slot and a retrieval
-hook without touching the raw transform hook.
+hook without touching the raw transform hook. (This bar is met once pass 3, the
+pre-assembly hook, ships — passes 1 and 2 build up to it.)
+
+**Done when (pass 1):** a host can declare a slot, add or remove a member while no run is
+active, have a disallowed change recorded with the reason it was refused, reload the
+conversation and get the same state back, and — after forking to an earlier point in the
+conversation — no longer see a change that was made on the branch left behind.
+`packages/slots/src/*.test.ts` covers the declaration, the operation fold, and the
+permission checks on their own; `packages/run/src/state.test.ts` covers writing, reading
+back, and the fork case together.
+
+#### What pass 1 settled
+
+**A slot's own identity is just its declared name.** There's no separate generated ID for
+a slot, the way there is for a conversation node or a run — the name in `slot "<name>"`
+already is the thing other code refers to, and inventing a second ID next to it would just
+be one more thing to keep in sync with no benefit. The same goes for a member inside a
+`set`-shaped slot: what makes two adds "the same member" is a plain string key the caller
+supplies (a file path, for instance), not a framework-generated one.
+
+**A slot change is recorded with the conversation node it was made against, not just a
+sequence number.** Reading the taxonomy closely: a conversation's state is worked out by
+walking the tree from the point in question, not by replaying every event in the order it
+was written. If a change were only ordered by when it was written, forking the
+conversation to an earlier point and asking "what does this slot look like here" could
+wrongly include a change made on a branch nobody is using anymore. So every slot-change
+event records which node was current when it was written, and reading a slot's state back
+only counts changes whose recorded node is still on the path being asked about. This field
+has to be there from the very first event ever written, since it can't be added to an old
+one later. `packages/conversation` gained one small helper for this,
+`selectByPath` — it takes any list of items with a node reference on them and returns only
+the ones still reachable from a given point, in the right order — and it doesn't need to
+know anything about what a "slot" is to do that.
+
+**Where a slot change happened — the whole conversation, just one run, or just one run's
+private work — is written on the event itself**, since a run's own changes and a run's
+private changes are both written to that run's own stream, and nothing else about the
+event tells them apart.
+
+**The event type names and their shapes live in `packages/run`, not
+`packages/conversation`** — the same reasoning already used for `tool.call.expired`:
+`packages/conversation` isn't allowed to depend on the package that defines what a slot
+is, so whichever package does the writing has to be the one that names the event. Two new
+files, `state-writer.ts` and `state-reader.ts`, hold that: one checks an operation and
+writes it down as accepted or refused, the other reads a slot's history back off the log
+and rebuilds its current state.
+
+**Writing a slot change while a run is active is not built yet.** Pass 1 only covers
+changes made with no run running — the common case for pass 1's own test, a user directly
+changing something. A run needs its own way to write these events, which doesn't exist
+yet and is left for the pre-assembly hook in pass 3, its first real caller.
 
 ### Stage 6 — The projections
 

@@ -48,6 +48,8 @@ export const TOOL_CALL_COMPLETED = 'tool.call.completed'
 export const TOOL_CALL_FAILED = 'tool.call.failed'
 export const TOOL_CALL_EXPIRED = 'tool.call.expired'
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
+export const CONTEXT_STATE_APPENDED = 'context.state.appended'
+export const CONTEXT_STATE_DENIED = 'context.state.denied'
 
 /**
  * What a `*.failed` payload carries, everywhere.
@@ -631,6 +633,99 @@ export type ToolCallExpired = ConversationScopedEvent<
 
 /** `tool.call.expired`'s payload version. Separate from {@link RUN_EVENT_VERSIONS}, which only keys run-scoped types. */
 export const TOOL_CALL_EXPIRED_VERSION = 1
+
+/**
+ * What kind of member a recorded slot operation carried: either a reference
+ * to something else, or a value included directly.
+ *
+ * This mirrors `SlotMember` in the slots package, but is written out again
+ * here rather than imported. A stored event's shape should not shift just
+ * because a config type in another package changed — the slots package's
+ * type is free to grow fields useful for validating config, without that
+ * automatically becoming part of every past event's shape.
+ */
+export type RecordedSlotMember =
+  | { readonly kind: 'ref'; readonly ref: string }
+  | { readonly kind: 'value'; readonly value: ContentPart }
+
+interface ContextStateFields {
+  readonly slot: string
+  /**
+   * Which of the three places this operation applies to: the whole
+   * conversation, just this run, or just this run's private sub-work.
+   * `run` and `local` operations are both written to the same run stream,
+   * so this field is what tells those two apart — nothing else on the event
+   * does.
+   */
+  readonly scope: 'conversation' | 'run' | 'local'
+  /**
+   * The conversation node this operation was written against — whatever the
+   * current message was at the moment of the write. Absent when the
+   * conversation had no messages yet, the same way `path.moved`'s
+   * `fromNodeId` is absent for that case.
+   *
+   * This field is what makes it possible to correctly answer "what does
+   * this slot look like from this point in the conversation" after someone
+   * has branched the conversation. Without it, an operation written after a
+   * fork on the old branch would wrongly still apply to the new branch. It
+   * has to be recorded on every operation from the very first one — there
+   * is no way to add it to an old event later.
+   */
+  readonly anchor?: NodeId
+}
+
+export interface StateSetRecorded extends ContextStateFields {
+  readonly op: 'state.set'
+  readonly member: RecordedSlotMember
+}
+
+export interface StateClearRecorded extends ContextStateFields {
+  readonly op: 'state.clear'
+}
+
+export interface StateAddRecorded extends ContextStateFields {
+  readonly op: 'state.add'
+  readonly key: string
+  readonly member: RecordedSlotMember
+}
+
+export interface StateRemoveRecorded extends ContextStateFields {
+  readonly op: 'state.remove'
+  readonly key: string
+}
+
+/**
+ * A slot operation that was allowed and recorded.
+ *
+ * For now this only ever belongs to a conversation, not a run — like
+ * `tool.call.expired` above, and for a similar reason. Right now a slot can
+ * only be changed while no run is active, by writing straight to the
+ * conversation. Changing a slot from inside a run needs its own writing
+ * code, which does not exist yet and will be added once something inside a
+ * run actually needs to change a slot.
+ */
+export type ContextStateAppendedPayload =
+  | StateSetRecorded
+  | StateClearRecorded
+  | StateAddRecorded
+  | StateRemoveRecorded
+
+export type ContextStateAppended = ConversationScopedEvent<
+  typeof CONTEXT_STATE_APPENDED,
+  ContextStateAppendedPayload
+>
+
+/** The same operation shape, plus why it was refused. Never both appended and denied. */
+export type ContextStateDeniedPayload = ContextStateAppendedPayload & { readonly reason: string }
+
+export type ContextStateDenied = ConversationScopedEvent<
+  typeof CONTEXT_STATE_DENIED,
+  ContextStateDeniedPayload
+>
+
+/** Separate from {@link RUN_EVENT_VERSIONS}, for the same reason {@link TOOL_CALL_EXPIRED_VERSION} is. */
+export const CONTEXT_STATE_APPENDED_VERSION = 1
+export const CONTEXT_STATE_DENIED_VERSION = 1
 
 export type DurableRunEvent =
   | RunStarted

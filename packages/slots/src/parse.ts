@@ -1,0 +1,167 @@
+/**
+ * Checks a slot declaration that was not written as TypeScript.
+ *
+ * In `declaration.ts`, the type system already stops a `ref` slot from
+ * missing a resolver, or a `value` slot from having one — but only for code
+ * a host writes in TypeScript. A declaration can also arrive as plain
+ * config: a YAML file, a database row. Nothing checked that at compile
+ * time, so this function checks it at runtime instead.
+ *
+ * This function rejects any field it doesn't recognize. That's different
+ * from how the framework reads events off the log, where an unrecognized
+ * field is quietly kept so newer and older code can both read the same
+ * stream. A declaration isn't a permanent record like that — it's config a
+ * person can fix and reload — so a typo in it should fail loudly at
+ * startup instead of silently making a slot that never accepts a member.
+ */
+
+import type { SlotDeclaration, SlotOrder, SlotScope } from './declaration.js'
+
+export interface ParseSuccess<T> {
+  readonly ok: true
+  readonly value: T
+}
+
+export interface ParseFailure {
+  /** Every problem found, not just the first. One at a time means another round trip. */
+  readonly ok: false
+  readonly issues: readonly string[]
+}
+
+export type ParseResult<T> = ParseSuccess<T> | ParseFailure
+
+const KNOWN_FIELDS = new Set([
+  'name',
+  'shape',
+  'member',
+  'resolver',
+  'order',
+  'scope',
+  'addBy',
+  'removeBy',
+  'budget',
+  'onRemoved',
+])
+
+const SHAPES = new Set(['register', 'set'])
+const MEMBER_KINDS = new Set(['ref', 'value'])
+const SCOPES: readonly SlotScope[] = ['conversation', 'run', 'local']
+const ON_REMOVED = new Set(['tombstone', 'silent'])
+const INITIATORS = new Set(['model', 'user', 'system'])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0
+}
+
+function isInitiatorList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => typeof entry === 'string' && INITIATORS.has(entry))
+  )
+}
+
+function parseOrder(value: unknown, issues: string[]): SlotOrder | undefined {
+  if (value === undefined) return undefined
+  if (!isRecord(value) || typeof value['kind'] !== 'string') {
+    issues.push('order must be an object with a kind field')
+    return undefined
+  }
+  if (value['kind'] === 'insertion' || value['kind'] === 'recency') {
+    return { kind: value['kind'] }
+  }
+  if (value['kind'] === 'rank') {
+    if (!isNonEmptyString(value['field'])) {
+      issues.push('order.field must be a non-empty string when order.kind is rank')
+      return undefined
+    }
+    return { kind: 'rank', field: value['field'] }
+  }
+  issues.push('order.kind must be one of: insertion, recency, rank')
+  return undefined
+}
+
+/**
+ * Checks a slot's declared config field by field. This looks like a lot of
+ * work TypeScript would normally do for free — and it would, if the input
+ * came from TypeScript code. It doesn't here: the input is raw data read
+ * from somewhere like YAML, so every check has to run by hand.
+ */
+export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaration> {
+  if (!isRecord(value)) {
+    return { ok: false, issues: ['declaration must be an object'] }
+  }
+
+  const issues: string[] = []
+
+  if (!isNonEmptyString(value['name'])) {
+    issues.push('name must be a non-empty string')
+  }
+
+  const shape = value['shape']
+  if (typeof shape !== 'string' || !SHAPES.has(shape)) {
+    issues.push(`shape must be one of: ${[...SHAPES].join(', ')}`)
+  }
+
+  const member = value['member']
+  if (typeof member !== 'string' || !MEMBER_KINDS.has(member)) {
+    issues.push(`member must be one of: ${[...MEMBER_KINDS].join(', ')}`)
+  }
+
+  if (member === 'ref' && !isNonEmptyString(value['resolver'])) {
+    issues.push('resolver must be a non-empty string when member is ref')
+  }
+  if (member === 'value' && value['resolver'] !== undefined) {
+    issues.push('resolver must be absent when member is value')
+  }
+
+  const order = parseOrder(value['order'], issues)
+
+  const scope = value['scope']
+  if (typeof scope !== 'string' || !(SCOPES as readonly string[]).includes(scope)) {
+    issues.push(`scope must be one of: ${SCOPES.join(', ')}`)
+  }
+
+  if (!isInitiatorList(value['addBy'])) {
+    issues.push('addBy must be an array of: model, user, system')
+  }
+  if (!isInitiatorList(value['removeBy'])) {
+    issues.push('removeBy must be an array of: model, user, system')
+  }
+
+  const budget = value['budget']
+  if (budget !== undefined) {
+    if (
+      !isRecord(budget) ||
+      typeof budget['maxMembers'] !== 'number' ||
+      !Number.isInteger(budget['maxMembers']) ||
+      budget['maxMembers'] < 1 ||
+      !isNonEmptyString(budget['evict'])
+    ) {
+      issues.push(
+        'budget must be an object with a positive integer maxMembers and a non-empty evict',
+      )
+    }
+  }
+
+  const onRemoved = value['onRemoved']
+  if (typeof onRemoved !== 'string' || !ON_REMOVED.has(onRemoved)) {
+    issues.push(`onRemoved must be one of: ${[...ON_REMOVED].join(', ')}`)
+  }
+
+  for (const key of Object.keys(value)) {
+    if (!KNOWN_FIELDS.has(key)) {
+      issues.push(`unknown field: ${key}`)
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues }
+  }
+  const parsed = { ...value, ...(order === undefined ? {} : { order }) }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return { ok: true, value: parsed as unknown as SlotDeclaration }
+}

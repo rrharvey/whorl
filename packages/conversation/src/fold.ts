@@ -213,3 +213,39 @@ export function pathTo(tree: ConversationTree, node: NodeId | undefined): readon
 export function currentPath(tree: ConversationTree): readonly MessageNode[] {
   return pathTo(tree, tree.head)
 }
+
+/**
+ * Keeps only the items anchored to a node on the path leading to
+ * `viewpoint`, and puts them in the same order as that path — the oldest
+ * node's items first. Two items anchored to the same node keep whatever
+ * order they were passed in. An item with no anchor at all is always kept,
+ * sorted before every anchored item — the same way a `path.moved` event with
+ * no `fromNodeId` means "the conversation was empty yet," this means "this
+ * applies from the very start."
+ *
+ * Why this matters: something written elsewhere in this codebase — for
+ * example, a change to a slot's state — records which node was the current
+ * head at the moment it was written. That is different from just recording
+ * when it was written. If someone forks the conversation from an older
+ * point, changes made after that point, on the branch that's no longer
+ * being used, should not apply anymore. Sorting by "when it was written"
+ * would wrongly include those changes; sorting by "which node it was
+ * anchored to, and is that node still on the path" gets it right.
+ *
+ * This function does not need to know what an item actually is, only that
+ * it has an `anchor` field — so code that isn't allowed to depend on
+ * whichever package defines that item's full type can still use this.
+ */
+export function selectByPath<T extends { readonly anchor?: NodeId }>(
+  tree: ConversationTree,
+  viewpoint: NodeId | undefined,
+  items: readonly T[],
+): readonly T[] {
+  const position = new Map<NodeId, number>()
+  pathTo(tree, viewpoint).forEach((node, index) => position.set(node.nodeId, index))
+  const rank = (item: T): number =>
+    item.anchor === undefined ? -1 : (position.get(item.anchor) ?? -1)
+  return items
+    .filter((item) => item.anchor === undefined || position.has(item.anchor))
+    .toSorted((a, b) => rank(a) - rank(b))
+}
