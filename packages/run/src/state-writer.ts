@@ -39,6 +39,36 @@ import type { ResolverRegistry } from './resolver.js'
  */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
+/**
+ * Throws away a `value` member that holds a credential, keeping the size and a
+ * keyed hash as proof, before anything here writes it down.
+ *
+ * A message goes through this on its way to the log without anyone asking. A
+ * slot operation does not: it is written with `recordEvent`, which hands the
+ * conversation an opaque payload, so the content inside one is invisible to it
+ * and has to be offered up deliberately.
+ *
+ * Done before the operation is checked, so both records get it — an operation
+ * that is refused still writes down what was attempted, and a credential in a
+ * refused write is on the log just the same.
+ *
+ * A `ref` member needs nothing here. It holds a pointer and a hash of content
+ * that still exists somewhere else, which is a different thing from a hash left
+ * behind by content that is gone.
+ */
+function dropSecretMember(
+  conversation: ConversationWriter,
+  operation: SlotOperation,
+): SlotOperation {
+  if (operation.op !== 'state.set' && operation.op !== 'state.add') return operation
+  const member = operation.member
+  if (member.kind !== 'value') return operation
+  return {
+    ...operation,
+    member: { kind: 'value', value: conversation.dropIfSecret(member.value) },
+  }
+}
+
 /** A member with no pinning done. Used for a denial record. */
 function attemptedMember(member: SlotMember): AttemptedSlotMember {
   return member.kind === 'ref'
@@ -175,11 +205,14 @@ export async function appendSlotOperation(
   conversation: ConversationWriter,
   declaration: SlotDeclaration,
   state: FoldedSlotState,
-  operation: SlotOperation,
+  attempted: SlotOperation,
   context: CommandContext,
   resolvers: ResolverRegistry,
 ): Promise<AppendSlotOperationResult> {
   const anchor = conversation.head
+  // The check reads which kind of member this is and nothing inside it, so
+  // dropping first cannot change the answer.
+  const operation = dropSecretMember(conversation, attempted)
   const check = checkOperation(declaration, state, operation)
   if (!check.allowed) {
     const payload: ContextStateDeniedPayload = {

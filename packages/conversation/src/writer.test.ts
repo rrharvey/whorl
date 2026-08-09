@@ -13,6 +13,7 @@ import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
+import { secretHasher, type SecretHashKey } from './content.js'
 import { MESSAGE_APPENDED } from './events.js'
 import { currentPath } from './fold.js'
 import type { MessageNode } from './node.js'
@@ -29,9 +30,14 @@ const CONTEXT: CommandContext = {
   principal: principalId('usr_8f3k2'),
 }
 
+const SECRET_HASH_KEY: SecretHashKey = { id: 'k1', key: new Uint8Array(32).fill(7) }
+
 const open = (store: StorageDriver): Promise<ConversationWriter> =>
   // A fixed clock, so a test never depends on how long it took to run.
-  openConversation(store, SCOPE, { now: () => 1_700_000_000_000 })
+  openConversation(store, SCOPE, {
+    now: () => 1_700_000_000_000,
+    secretHashKey: SECRET_HASH_KEY,
+  })
 
 const text = (value: string, hash: ContentHash = 'sha256:d1g3st'): ContentPart => ({
   kind: 'inline',
@@ -313,18 +319,26 @@ describe('content tags at emit', () => {
   it('drops a secret before it reaches the log, keeping the proof', async () => {
     const store = driver()
     const writer = await open(store)
-    // A keyed hash, which is what audit keeps once the content is gone. A plain
-    // hash of something short and guessable can be undone by hashing guesses.
-    const secret = { ...text('hunter2', 'hmac-sha256:k3y3d'), tags: ['secret' as const] }
+    const plain: ContentHash = `sha256:${'d'.repeat(64)}`
+    const secret = { ...text('hunter2', plain), tags: ['secret' as const] }
     await writer.appendMessage(send(undefined, 'hunter2', { parts: [secret] }))
 
     const part = currentPath(writer.tree)[0]?.parts[0]
     expect(part?.kind).toBe('dropped')
-    expect(part?.hash).toBe('hmac-sha256:k3y3d')
     expect(part?.bytes).toBe(7)
+    // The hash it keeps is keyed, so it is still proof that something was here
+    // but no longer a way to recover the value by hashing guesses.
+    expect(part?.hash).toBe(secretHasher(SECRET_HASH_KEY)(plain))
+    expect(part?.hash).not.toBe(plain)
 
     const [record] = await store.read(writer.stream, 1, 10)
     expect(new TextDecoder().decode(record?.bytes)).not.toContain('hunter2')
+  })
+
+  it('refuses to open with a key too short to protect anything', async () => {
+    await expect(
+      openConversation(driver(), SCOPE, { secretHashKey: { id: 'k1', key: new Uint8Array(8) } }),
+    ).rejects.toThrow(TypeError)
   })
 
   it('tags a reasoning block internal whatever the role', async () => {

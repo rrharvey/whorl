@@ -27,6 +27,7 @@ import {
   ENVELOPE_VERSION,
   newEventId,
   newNodeId,
+  type ContentPart,
   type ConversationScopedEvent,
   type DurableEvent,
   type EventId,
@@ -48,7 +49,7 @@ import type {
   MessageDraft,
   MovePathCommand,
 } from './commands.js'
-import { tagNodeAtEmit } from './emit.js'
+import { dropSecretAtEmit, tagNodeAtEmit } from './emit.js'
 import {
   BRANCH_CREATED,
   MESSAGE_APPENDED,
@@ -58,10 +59,17 @@ import {
   type PathMovedPayload,
   type TreeEventType,
 } from './events.js'
+import { secretHasher, type SecretHasher, type SecretHashKey } from './content.js'
 import { applyEvent, foldStream, type ConversationTree } from './fold.js'
 import type { MessageNode } from './node.js'
 
 export interface ConversationWriterOptions {
+  /**
+   * Keys the hash left behind when a secret is dropped. Required, because the
+   * only alternative is writing a plain hash that someone could undo by
+   * guessing, and that would go unnoticed until it mattered.
+   */
+  readonly secretHashKey: SecretHashKey
   /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
   /** Recorded on the stream, so a driver can list this person's conversations. */
@@ -94,15 +102,23 @@ export class ConversationWriter {
   readonly scope: ConversationScope
   readonly #log: LogWriter
   readonly #now: () => number
+  readonly #hashSecret: SecretHasher
   #tree: ConversationTree
   /** Serializes commands, so a head check never races a flush in flight. */
   #queue: Promise<unknown> = Promise.resolve()
 
-  constructor(scope: ConversationScope, log: LogWriter, tree: ConversationTree, now: () => number) {
+  constructor(
+    scope: ConversationScope,
+    log: LogWriter,
+    tree: ConversationTree,
+    now: () => number,
+    hashSecret: SecretHasher,
+  ) {
     this.scope = scope
     this.#log = log
     this.#tree = tree
     this.#now = now
+    this.#hashSecret = hashSecret
   }
 
   /** The stream this conversation's events live on. */
@@ -125,7 +141,7 @@ export class ConversationWriter {
       const stale = this.#staleHead(command.expectedHeadNodeId)
       if (stale !== undefined) return stale
 
-      const node = tagNodeAtEmit(draftNode(command, this.#tree.head))
+      const node = tagNodeAtEmit(draftNode(command, this.#tree.head), this.#hashSecret)
       const message = this.#stage(MESSAGE_APPENDED, command, node)
       await this.#log.flushThrough(message.seq)
       this.#tree = applyEvent(this.#tree, message.event)
@@ -152,7 +168,7 @@ export class ConversationWriter {
         reason: command.reason,
       }
       const branch = this.#stage(BRANCH_CREATED, command, payload)
-      const node = tagNodeAtEmit(draftNode(command, command.fromNodeId))
+      const node = tagNodeAtEmit(draftNode(command, command.fromNodeId), this.#hashSecret)
       const message = this.#stage(MESSAGE_APPENDED, command, node)
 
       await this.#log.flushThrough(message.seq)
@@ -195,6 +211,23 @@ export class ConversationWriter {
    * rather than this package knowing every event it might ever be asked to
    * record.
    */
+  /**
+   * Drops a secret out of one piece of content, for a caller assembling a
+   * payload for {@link recordEvent}.
+   *
+   * `appendMessage` and `createBranch` do this to every part they carry.
+   * `recordEvent` cannot: its payload is a shape this package does not know, so
+   * it cannot find the content inside one. A caller putting content in such a
+   * payload has to hand it through here, or nothing drops it.
+   *
+   * Only the dropping half, not the tagging half. What a piece of content *is*
+   * depends on the payload it sits in, which is the caller's knowledge, not
+   * this writer's.
+   */
+  dropIfSecret(part: ContentPart): ContentPart {
+    return dropSecretAtEmit(part, this.#hashSecret)
+  }
+
   recordEvent(
     type: string,
     version: number,
@@ -312,8 +345,11 @@ export class ConversationWriter {
 export async function openConversation(
   driver: StorageDriver,
   scope: ConversationScope,
-  options: ConversationWriterOptions = {},
+  options: ConversationWriterOptions,
 ): Promise<ConversationWriter> {
+  // Built before anything is opened, so a bad key is a startup failure rather
+  // than a surprise on the rare path that drops a secret.
+  const hashSecret = secretHasher(options.secretHashKey)
   const stream: StreamId = {
     scope: 'conversation',
     tenantId: scope.tenantId,
@@ -325,5 +361,5 @@ export async function openConversation(
     options.principal === undefined ? undefined : { principal: options.principal },
   )
   const tree = await foldStream(driver, stream, log.durableSeq)
-  return new ConversationWriter(scope, log, tree, options.now ?? Date.now)
+  return new ConversationWriter(scope, log, tree, options.now ?? Date.now, hashSecret)
 }

@@ -36,7 +36,9 @@ export {
   type ConversationTree,
 } from './fold.js'
 
-export { tagAtEmit, tagNodeAtEmit } from './emit.js'
+export { secretHasher, type SecretHasher, type SecretHashKey } from './content.js'
+
+export { dropSecretAtEmit, tagAtEmit, tagNodeAtEmit } from './emit.js'
 
 export type {
   AppendMessageCommand,

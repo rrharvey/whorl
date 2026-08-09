@@ -45,6 +45,9 @@ const SCOPE: ConversationScope = {
   conversationId: conversationId('conv_live'),
 }
 
+/** Any 32 bytes will do here; nothing in these tests reads the hash back. */
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
+
 const USER: CommandContext = {
   traceId: traceId('trace_live'),
   initiator: 'user',
@@ -69,7 +72,10 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
     // A real file, not `:memory:`. The point is that this survives the process.
     const store = new SqliteDriver({ path: join(directory, 'whorl.db') })
     try {
-      const conversation = await openConversation(store, SCOPE, { principal: USER.principal })
+      const conversation = await openConversation(store, SCOPE, {
+        secretHashKey: SECRET_HASH_KEY,
+        principal: USER.principal,
+      })
       const asked = await conversation.appendMessage({
         ...USER,
         expectedHeadNodeId: undefined,

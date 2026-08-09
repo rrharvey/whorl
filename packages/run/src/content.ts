@@ -16,6 +16,13 @@ const UTF8 = new TextEncoder()
 /**
  * `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and
  * lets anyone verify it wasn't changed, without needing a secret key.
+ *
+ * SHA-256 rather than something faster because these hashes go into permanent
+ * events and are the only proof a payload was not altered. That needs an
+ * algorithm nobody can forge a match against, and one whose output is the same
+ * bytes on every machine years from now — which a library that can change
+ * between versions is not. The cost is nothing next to the network call it sits
+ * beside, and no hashing happens in any hot loop.
  */
 export function sha256(bytes: Uint8Array): ContentHash {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`

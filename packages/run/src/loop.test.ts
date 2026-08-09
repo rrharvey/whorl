@@ -50,6 +50,9 @@ const SCOPE: ConversationScope = {
   conversationId: conversationId('conv_1'),
 }
 
+/** Any 32 bytes will do here; nothing in these tests reads the hash back. */
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
+
 const USER: CommandContext = {
   traceId: traceId('trace_1'),
   initiator: 'user',
@@ -106,7 +109,10 @@ async function asked(
   store: StorageDriver,
   text = 'hello',
 ): Promise<{ conversation: ConversationWriter; causedBy: EventId }> {
-  const conversation = await openConversation(store, SCOPE, { now: () => 1_770_000_000_000 })
+  const conversation = await openConversation(store, SCOPE, {
+    secretHashKey: SECRET_HASH_KEY,
+    now: () => 1_770_000_000_000,
+  })
   const sent = await conversation.appendMessage({
     ...USER,
     expectedHeadNodeId: undefined,
@@ -468,7 +474,7 @@ describe('a head that moved', () => {
 describe('assembly that cannot run', () => {
   it('turns an `AssemblyError` into a step failure carrying its code', async () => {
     const store = driver()
-    const conversation = await openConversation(store, SCOPE)
+    const conversation = await openConversation(store, SCOPE, { secretHashKey: SECRET_HASH_KEY })
     // No messages at all, so there is nothing to assemble.
     const result = await runTurn({
       driver: store,

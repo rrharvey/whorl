@@ -62,7 +62,9 @@ const [path, effectful, honors] = process.argv.slice(2)
 const scope = ${JSON.stringify(SCOPE)}
 
 const store = new SqliteDriver({ path })
-const conversation = await openConversation(store, scope)
+const conversation = await openConversation(store, scope, {
+  secretHashKey: { id: 'k1', key: new Uint8Array(32).fill(7) },
+})
 const context = { traceId: 'trace_crash', initiator: 'user', principal: 'usr_1' }
 
 await conversation.appendMessage({

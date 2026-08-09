@@ -15,6 +15,7 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import type { SlotDeclaration, SlotOperation } from '@rharvey/whorl-slots'
 import { emptySlotState } from '@rharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
+import { secretTombstone } from './default.js'
 import { resolverRegistry, type Resolver } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
 import { appendSlotOperation } from './state-writer.js'
@@ -23,6 +24,9 @@ const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
   conversationId: conversationId('conv_1'),
 }
+
+/** Any 32 bytes will do here; nothing in these tests reads the hash back. */
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 
 const USER: CommandContext = {
   traceId: traceId('trace_1'),
@@ -94,7 +98,10 @@ afterEach(async () => {
 })
 
 async function readied(store: StorageDriver): Promise<ConversationWriter> {
-  const conversation = await openConversation(store, SCOPE, { now: () => 1_700_000_000_000 })
+  const conversation = await openConversation(store, SCOPE, {
+    secretHashKey: SECRET_HASH_KEY,
+    now: () => 1_700_000_000_000,
+  })
   await conversation.appendMessage({
     ...USER,
     expectedHeadNodeId: undefined,
@@ -143,6 +150,40 @@ describe('resolveTurnSlots', () => {
     expect(resolved?.members[0]?.key).toBe('a.ts')
     expect(resolved?.members[0]?.content.kind).toBe('inline')
     expect(resolved?.members[0]?.resolverVersion).toBeUndefined()
+  })
+
+  it('assembles a dropped secret as a tombstone rather than the value', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const secret = value('sk-live-1234')
+    const op: SlotOperation = {
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+      key: 'creds.env',
+      member: { kind: 'value', value: { ...secret.value, tags: ['secret'] } },
+    }
+    await appendSlotOperation(
+      conversation,
+      OPEN_FILES,
+      emptySlotState('set'),
+      op,
+      USER,
+      resolverRegistry([]),
+    )
+
+    // The whole way round: written, read back off the log, folded, assembled.
+    const [resolved] = await resolveTurnSlots(
+      [OPEN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    const content = resolved?.members[0]?.content
+    expect(content?.kind).toBe('dropped')
+    if (content === undefined) return
+    expect(secretTombstone(content)).toBe('[secret removed: text/plain, 12 bytes]')
   })
 
   it('resolves a ref member and records which resolver version ran', async () => {

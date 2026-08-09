@@ -9,12 +9,24 @@ code — it is what a host writes.
 Needs an API key. The Anthropic SDK reads `ANTHROPIC_API_KEY`; `CLAUDE_API_KEY` works too,
 because that is what tends to already be in a `.env`.
 
+Also needs `WHORL_SECRET_HASH_KEY`, which is what hashes the proof left behind when content is
+thrown away for being a credential. Make one once and keep it:
+
+```sh
+echo "WHORL_SECRET_HASH_KEY=$(openssl rand -hex 32)" >> .env
+```
+
+Keep it out of the database file, since that is the thing it protects, and do not regenerate it
+per run — the hashes it produces are written into permanent events, so a new key leaves the old
+records impossible to check.
+
 ```sh
 pnpm build
 pnpm chat
 ```
 
-`pnpm chat` loads `.env` from the repo root if there is one. Without a key it stops and says so.
+`pnpm chat` loads `.env` from the repo root if there is one. Missing either value stops it with
+a message saying which.
 
 ## Commands
 
@@ -59,10 +71,11 @@ something held in memory, so there is nothing to reload.
 
 ## Settings
 
-| Variable             | Default        |
-| -------------------- | -------------- |
-| `WHORL_DB`           | `data/chat.db` |
-| `WHORL_CONVERSATION` | `conv_chat`    |
+| Variable                | Default        |
+| ----------------------- | -------------- |
+| `WHORL_DB`              | `data/chat.db` |
+| `WHORL_CONVERSATION`    | `conv_chat`    |
+| `WHORL_SECRET_HASH_KEY` | none, required |
 
 `data/` is gitignored. Delete the file to start over.
 

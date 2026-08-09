@@ -50,6 +50,9 @@ const SCOPE: ConversationScope = {
   conversationId: conversationId('conv_1'),
 }
 
+/** Any 32 bytes will do here; nothing in these tests reads the hash back. */
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
+
 const USER: CommandContext = {
   traceId: traceId('trace_1'),
   initiator: 'user',
@@ -164,7 +167,10 @@ async function begin(
   store: StorageDriver,
   sink?: (event: TransientRunEvent) => void,
 ): Promise<Turn> {
-  const conversation = await openConversation(store, SCOPE, { now: () => 1_770_000_000_000 })
+  const conversation = await openConversation(store, SCOPE, {
+    secretHashKey: SECRET_HASH_KEY,
+    now: () => 1_770_000_000_000,
+  })
   const sent = await conversation.appendMessage({
     ...USER,
     expectedHeadNodeId: undefined,
@@ -334,7 +340,7 @@ describe('causedBy', () => {
 
   it('leaves `causedBy` off when a run had no cause', async () => {
     const store = driver()
-    const conversation = await openConversation(store, SCOPE)
+    const conversation = await openConversation(store, SCOPE, { secretHashKey: SECRET_HASH_KEY })
     const run = await openRun(store, conversation, { ...USER, initiator: 'system' })
     const started = run.stage(RUN_STARTED, { runKind: 'conversation' })
     expect('causedBy' in started.event).toBe(false)

@@ -1,5 +1,6 @@
 import {
   openConversation,
+  secretHasher,
   type CommandContext,
   type ConversationWriter,
 } from '@rharvey/whorl-conversation'
@@ -24,6 +25,8 @@ const SCOPE: ConversationScope = {
   tenantId: tenantId('acme'),
   conversationId: conversationId('conv_1'),
 }
+
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 
 const USER: CommandContext = {
   traceId: traceId('trace_1'),
@@ -88,7 +91,7 @@ afterEach(async () => {
 })
 
 const open = (store: StorageDriver): Promise<ConversationWriter> =>
-  openConversation(store, SCOPE, { now: () => 1_700_000_000_000 })
+  openConversation(store, SCOPE, { secretHashKey: SECRET_HASH_KEY, now: () => 1_700_000_000_000 })
 
 const add = (key: string, text: string, initiator: CommandContext['initiator']): SlotOperation => ({
   op: 'state.add',
@@ -108,6 +111,20 @@ const add = (key: string, text: string, initiator: CommandContext['initiator']):
     },
   },
 })
+
+/** A value member holding something tagged as a credential. */
+const secretValue = (text: string) =>
+  ({
+    kind: 'value' as const,
+    value: {
+      kind: 'inline' as const,
+      mediaType: 'text/plain',
+      bytes: text.length,
+      hash: 'sha256:x' as ContentHash,
+      tags: ['secret' as const],
+      data: text,
+    },
+  }) as const
 
 const remove = (key: string, initiator: CommandContext['initiator']): SlotOperation => ({
   op: 'state.remove',
@@ -147,6 +164,85 @@ describe('appendSlotOperation while idle', () => {
     expect(state.shape).toBe('set')
     if (state.shape !== 'set') return
     expect([...state.members.keys()]).toStrictEqual(['a.ts'])
+  })
+
+  it('drops a secret out of a value member instead of writing it down', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+
+    await appendSlotOperation(
+      conversation,
+      OPEN_FILES,
+      emptySlotState('set'),
+      {
+        op: 'state.add',
+        slot: 'open-files',
+        scope: 'conversation',
+        initiator: 'user',
+        key: 'creds.env',
+        member: secretValue('sk-live-1234'),
+      },
+      USER,
+      NO_RESOLVERS,
+    )
+
+    const state = await foldNow(conversation, store)
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    const member = state.members.get('creds.env')
+    // It reads back as a member, still describing what was there — just with
+    // nothing anyone could recover the value from.
+    expect(member?.kind).toBe('value')
+    if (member?.kind !== 'value') return
+    expect(member.value.kind).toBe('dropped')
+    expect(member.value).not.toHaveProperty('data')
+    expect(member.value.bytes).toBe(12)
+    expect(member.value.hash).toBe(secretHasher(SECRET_HASH_KEY)('sha256:x'))
+
+    const events = await readStream(store, conversation.stream)
+    expect(JSON.stringify(events)).not.toContain('sk-live-1234')
+  })
+
+  it('drops a secret out of a value member the operation is refused for', async () => {
+    const store = driver()
+    const conversation = await open(store)
+    await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [],
+    })
+
+    // The ticket slot takes a ref member, so a value member is refused. The
+    // refusal is still a permanent record of what was attempted, which is the
+    // easy place to leave a credential behind.
+    const refused = await appendSlotOperation(
+      conversation,
+      TICKET,
+      emptySlotState('register'),
+      {
+        op: 'state.set',
+        slot: 'ticket',
+        scope: 'conversation',
+        initiator: 'user',
+        member: secretValue('sk-live-1234'),
+      },
+      USER,
+      NO_RESOLVERS,
+    )
+    expect(refused.ok).toBe(false)
+    if (refused.ok) return
+    expect(refused.reason).toContain('not "value"')
+
+    const events = await readStream(store, conversation.stream)
+    expect(JSON.stringify(events)).not.toContain('sk-live-1234')
+    expect(JSON.stringify(events)).toContain('hmac-sha256:k1:')
   })
 
   it('denies an operation an initiator is not allowed to make, and records why', async () => {

@@ -26,6 +26,7 @@ import {
   pathTo,
   type CommandContext,
   type ConversationWriter,
+  type SecretHashKey,
 } from '@rharvey/whorl-conversation'
 import {
   conversationId,
@@ -137,6 +138,27 @@ function apiKey(): string {
   return key
 }
 
+/**
+ * The key that hashes a dropped secret, as 32 or more bytes of hex.
+ *
+ * Read from the environment and not generated at startup, because the hash it
+ * produces is written into permanent events: a key that changed every boot
+ * would leave yesterday's records impossible to check. It also must not live in
+ * the database file, since that is the thing it protects.
+ *
+ * Hex rather than a passphrase so a short one cannot slip through looking fine.
+ */
+function secretHashKey(): SecretHashKey {
+  const advice = 'set WHORL_SECRET_HASH_KEY to 32 bytes of hex, e.g. `openssl rand -hex 32`'
+  const hex = process.env['WHORL_SECRET_HASH_KEY']
+  if (hex === undefined || hex === '') throw new Error(`no secret hash key: ${advice}`)
+  // `Buffer.from` stops at the first pair that is not hex, so a passphrase
+  // lands here as something far too short rather than as an error of its own.
+  const key = Buffer.from(hex, 'hex')
+  if (key.length < 32) throw new Error(`secret hash key is only ${key.length} bytes: ${advice}`)
+  return { id: 'k1', key }
+}
+
 const HELP = `
   /log     the run stream from the last turn, and its context.assembled
   /verify  rebuild that turn's payload from the record and check the hash
@@ -150,7 +172,10 @@ async function main(): Promise<void> {
   const io = createInterface({ input: stdin, output: stdout })
 
   try {
-    const conversation = await openConversation(store, SCOPE, { principal: PRINCIPAL })
+    const conversation = await openConversation(store, SCOPE, {
+      principal: PRINCIPAL,
+      secretHashKey: secretHashKey(),
+    })
     const adapter = anthropicAdapter({ apiKey: apiKey() })
 
     console.log(`\n  ${DATABASE} · ${SCOPE.conversationId} · ${DEFAULT_MODEL}`)

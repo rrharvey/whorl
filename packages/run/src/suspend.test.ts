@@ -38,6 +38,9 @@ const SCOPE: ConversationScope = {
   conversationId: conversationId('conv_suspend'),
 }
 
+/** Any 32 bytes will do here; nothing in these tests reads the hash back. */
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
+
 const USER: CommandContext = {
   traceId: traceId('trace_1'),
   initiator: 'user',
@@ -96,7 +99,10 @@ afterEach(async () => {
 async function asked(
   store: StorageDriver,
 ): Promise<{ conversation: ConversationWriter; userHead: NodeId }> {
-  const conversation = await openConversation(store, SCOPE, { now: () => NOW })
+  const conversation = await openConversation(store, SCOPE, {
+    secretHashKey: SECRET_HASH_KEY,
+    now: () => NOW,
+  })
   const sent = await conversation.appendMessage({
     ...USER,
     expectedHeadNodeId: undefined,
