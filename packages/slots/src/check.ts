@@ -44,9 +44,10 @@ export function checkOperation(
     }
   }
 
+  // `state.clear` fits any shape. The other three each belong to one.
   const shapeOk =
-    (declaration.shape === 'register' &&
-      (operation.op === 'state.set' || operation.op === 'state.clear')) ||
+    operation.op === 'state.clear' ||
+    (declaration.shape === 'register' && operation.op === 'state.set') ||
     (declaration.shape === 'set' &&
       (operation.op === 'state.add' || operation.op === 'state.remove'))
   if (!shapeOk) {
@@ -69,6 +70,9 @@ export function checkOperation(
     }
   }
 
+  // A remove names a key, so a key that is not there means the writer is
+  // wrong about the state and should hear so. A clear names nothing, so
+  // clearing an already-empty slot is fine and gets no such check.
   if (
     operation.op === 'state.remove' &&
     state.shape === 'set' &&

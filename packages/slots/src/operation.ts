@@ -37,6 +37,11 @@ export interface StateSet extends SlotOperationBase {
   readonly member: SlotMember
 }
 
+/**
+ * Empties a slot of either shape: a register loses its value, a set loses
+ * every member at once. It names no keys, so a writer can empty a set
+ * without first reading what it holds.
+ */
 export interface StateClear extends SlotOperationBase {
   readonly op: 'state.clear'
 }

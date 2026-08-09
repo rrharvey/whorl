@@ -47,8 +47,9 @@ export function foldSlotOperation(
       if (state.shape !== 'register') return state
       return { shape: 'register', value: operation.member }
     case 'state.clear':
-      if (state.shape !== 'register') return state
-      return { shape: 'register', value: undefined }
+      // Applies to both shapes: a register loses its value, a set loses
+      // every member at once.
+      return emptySlotState(state.shape)
     case 'state.add': {
       if (state.shape !== 'set') return state
       const members = new Map(state.members)

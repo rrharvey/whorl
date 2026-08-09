@@ -16,10 +16,11 @@ import type { Initiator } from '@rharvey/whorl-events'
 
 /**
  * Which operations a slot accepts. `register` is last-write-wins
- * (`state.set`/`state.clear`); `set` is idempotent membership
- * (`state.add`/`state.remove`). `sequence` — ordered, positional operations —
- * is a documented third shape with no operations shipped for it yet; declared
- * ordering covers the pressure that was driving it.
+ * (`state.set`); `set` is idempotent membership
+ * (`state.add`/`state.remove`). `state.clear` empties a slot of either
+ * shape. `sequence` — ordered, positional operations — is a documented
+ * third shape with no operations shipped for it yet; declared ordering
+ * covers the pressure that was driving it.
  */
 export type SlotShape = 'register' | 'set'
 

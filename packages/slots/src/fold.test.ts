@@ -106,6 +106,29 @@ describe('set shape', () => {
     expect([...state.members.keys()]).toStrictEqual(['b.ts'])
   })
 
+  it('state.clear drops every member at once', () => {
+    const base = { slot: 'open-files', scope: 'conversation', initiator: 'user' } as const
+    const ops: SlotOperation[] = [
+      { ...base, op: 'state.add', key: 'a.ts', member: value('a') },
+      { ...base, op: 'state.add', key: 'b.ts', member: value('b') },
+      { ...base, op: 'state.clear' },
+    ]
+    expect(foldSlotOperations('set', ops)).toStrictEqual(emptySlotState('set'))
+  })
+
+  it('an add after a clear starts membership over', () => {
+    const base = { slot: 'open-files', scope: 'conversation', initiator: 'user' } as const
+    const ops: SlotOperation[] = [
+      { ...base, op: 'state.add', key: 'a.ts', member: value('a') },
+      { ...base, op: 'state.clear' },
+      { ...base, op: 'state.add', key: 'b.ts', member: value('b') },
+    ]
+    const state = foldSlotOperations('set', ops)
+    expect(state.shape).toBe('set')
+    if (state.shape !== 'set') return
+    expect([...state.members.keys()]).toStrictEqual(['b.ts'])
+  })
+
   it('removing a key never added is a no-op', () => {
     const op: SlotOperation = {
       op: 'state.remove',

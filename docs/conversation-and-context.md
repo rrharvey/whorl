@@ -190,11 +190,15 @@ Closed and domain-neutral. Hosts extend the value space, never the type space. O
 union stops being closed, must-ignore becomes meaningless, and no generic consumer can work
 against an unfamiliar stream.
 
-| Shape    | Operations                        | Semantics                      |
-| -------- | --------------------------------- | ------------------------------ |
-| register | `state.set`, `state.clear`        | last write on the path wins    |
-| set      | `state.add`, `state.remove`       | membership, idempotent         |
-| sequence | `state.insert`, `state.remove_at` | ordered, positional — deferred |
+| Shape    | Operations                                 | Semantics                      |
+| -------- | ------------------------------------------ | ------------------------------ |
+| register | `state.set`, `state.clear`                 | last write on the path wins    |
+| set      | `state.add`, `state.remove`, `state.clear` | membership, idempotent         |
+| sequence | `state.insert`, `state.remove_at`          | ordered, positional — deferred |
+
+`state.clear` empties a slot of either shape. It names no keys, so "dismiss everything" is
+one blind write instead of a fold-enumerate-remove round trip — which would be the same
+read-modify-write pattern the keyed operations exist to avoid.
 
 Register and set ship first. Adding the sequence shape later is non-breaking under
 must-ignore, and declared slot ordering covers the common need that was generating pressure

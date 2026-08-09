@@ -116,6 +116,31 @@ describe('checkOperation', () => {
     expect(result.reason).toContain('does not apply')
   })
 
+  it('allows a clear on a set slot, even an empty one', () => {
+    // A clear names no keys, so unlike a remove it needs no member to
+    // already be there.
+    const op: SlotOperation = {
+      op: 'state.clear',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+    }
+    expect(checkOperation(OPEN_FILES, emptySlotState('set'), op)).toStrictEqual({ allowed: true })
+  })
+
+  it('denies a clear on a set slot from an initiator removeBy excludes', () => {
+    const op: SlotOperation = {
+      op: 'state.clear',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'model',
+    }
+    const result = checkOperation(OPEN_FILES, emptySlotState('set'), op)
+    expect(result.allowed).toBe(false)
+    if (result.allowed) return
+    expect(result.reason).toContain('may not remove')
+  })
+
   it('denies removing a member that is not there', () => {
     const op: SlotOperation = {
       op: 'state.remove',
