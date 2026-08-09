@@ -54,6 +54,7 @@ import {
   RUN_FAILED,
   RUN_PAUSED,
   RUN_STARTED,
+  RUN_STATUS_CHANGED,
   STEP_COMPLETED,
   STEP_FAILED,
   STEP_STARTED,
@@ -184,6 +185,7 @@ export function toClientEvent(
     case BRANCH_CREATED:
     case PATH_MOVED:
     case MODEL_OUTPUT_DELTA:
+    case RUN_STATUS_CHANGED:
       return envelope(event, event.payload)
 
     case RUN_STARTED: {

@@ -49,6 +49,7 @@ export const TOOL_CALL_STARTED = 'tool.call.started'
 export const TOOL_CALL_COMPLETED = 'tool.call.completed'
 export const TOOL_CALL_FAILED = 'tool.call.failed'
 export const TOOL_CALL_EXPIRED = 'tool.call.expired'
+export const RUN_STATUS_CHANGED = 'run.status.changed'
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
 export const CONTEXT_STATE_APPENDED = 'context.state.appended'
 export const CONTEXT_STATE_DENIED = 'context.state.denied'
@@ -696,6 +697,36 @@ export type ToolCallExpired = ConversationScopedEvent<
 
 /** `tool.call.expired`'s payload version. Separate from {@link RUN_EVENT_VERSIONS}, which only keys run-scoped types. */
 export const TOOL_CALL_EXPIRED_VERSION = 1
+
+/**
+ * A run started, paused, or finished — mirrored onto the conversation stream.
+ *
+ * The run's own lifecycle events live on the run stream, and a reader can only
+ * find that stream if it already knows the run's id. A fresh client watching
+ * just the conversation — a page that reloaded mid-run — has no way to learn
+ * that id, so this marker restates the bare minimum on the stream every
+ * subscriber already has. The run stream stays the source of truth for what
+ * happened inside the run; this only says which run is active right now.
+ *
+ * **Conversation-scoped**, like {@link ToolCallExpired}, and versioned
+ * separately from {@link RUN_EVENT_VERSIONS} for the same reason.
+ */
+export interface RunStatusChangedPayload {
+  /** The run this is about, since the envelope's `runId` is absent on this scope. */
+  readonly runId: RunId
+  /** `running` covers both a fresh start and a resume after a pause. */
+  readonly status: 'running' | 'paused' | 'finished'
+  /** Set when `status` is `paused`: the client-side call the run is waiting on. */
+  readonly toolCallId?: ToolCallId
+}
+
+export type RunStatusChanged = ConversationScopedEvent<
+  typeof RUN_STATUS_CHANGED,
+  RunStatusChangedPayload
+>
+
+/** `run.status.changed`'s payload version. Separate from {@link RUN_EVENT_VERSIONS}, which only keys run-scoped types. */
+export const RUN_STATUS_CHANGED_VERSION = 1
 
 /**
  * What kind of member a recorded slot operation carried: either a reference

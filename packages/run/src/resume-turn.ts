@@ -165,6 +165,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   })
 
   try {
+    await run.recordStatus('running')
     const refs: StageRefs = {
       ...(state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }),
       toolCallId: request.toolCallId,

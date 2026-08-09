@@ -113,7 +113,9 @@ const opened: {
   server: Server
   host: HttpHost
   driver: StorageDriver
-  client: ConversationClient
+  clients: ConversationClient[]
+  baseUrl: string
+  conversationId: string
 }[] = []
 
 async function setup(over: Partial<HttpHostOptions> = {}): Promise<ConversationClient> {
@@ -135,21 +137,37 @@ async function setup(over: Partial<HttpHostOptions> = {}): Promise<ConversationC
 
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('expected a network address')
+  const baseUrl = `http://127.0.0.1:${address.port}`
+  const conversationId = freshConversationId()
   const client = createConversationClient({
-    baseUrl: `http://127.0.0.1:${address.port}`,
+    baseUrl,
     tenantId: 't1',
-    conversationId: freshConversationId(),
+    conversationId,
     principal: 'usr_1',
   })
-  opened.push({ server, host, driver, client })
+  opened.push({ server, host, driver, clients: [client], baseUrl, conversationId })
+  return client
+}
+
+/** A brand-new client on the same conversation as the last `setup` — what a page reload gets. */
+function openAnotherClient(): ConversationClient {
+  const last = opened.at(-1)
+  if (last === undefined) throw new Error('call setup first')
+  const client = createConversationClient({
+    baseUrl: last.baseUrl,
+    tenantId: 't1',
+    conversationId: last.conversationId,
+    principal: 'usr_1',
+  })
+  last.clients.push(client)
   return client
 }
 
 afterEach(async () => {
   const closing = opened.splice(0)
   await Promise.all(
-    closing.map(async ({ server, host, driver, client }) => {
-      client.close()
+    closing.map(async ({ server, host, driver, clients }) => {
+      for (const client of clients) client.close()
       await host.close()
       await driver.close()
       await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -236,6 +254,40 @@ describe('createConversationClient', () => {
     const finished = client.getState()
     expect(finished.activeRun?.pausedToolCallId).toBeUndefined()
     expect(finished.pendingToolCalls).toHaveLength(0)
+  })
+
+  it('a fresh client discovers an in-flight paused run from the conversation stream', async () => {
+    const first = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    await first.sendMessage('please approve')
+    await waitFor(() => first.getState().activeRun?.pausedToolCallId === APPROVE_CALL.toolCallId)
+    const startedRunId = first.getState().activeRun?.runId
+
+    // A page reload: this client knows only the conversation id, not the run.
+    // The `run.status.changed` markers on the conversation stream are what
+    // let it find the paused run again.
+    // Generous timeouts: this test runs two clients and a mid-test
+    // reconnect, which is slow when the whole suite runs in parallel.
+    const second = openAnotherClient()
+    await waitFor(
+      () => second.getState().activeRun?.pausedToolCallId === APPROVE_CALL.toolCallId,
+      10_000,
+    )
+    expect(second.getState().activeRun?.runId).toBe(startedRunId)
+    await waitFor(
+      () =>
+        second
+          .getState()
+          .pendingToolCalls.some((call) => call.toolCallId === APPROVE_CALL.toolCallId),
+      10_000,
+    )
+
+    // The adopted run is fully usable — the new client answers the call.
+    await second.answerToolCall(APPROVE_CALL.toolCallId, { content: 'yes' })
+    await waitFor(() => second.getState().activeRun?.finished === true, 10_000)
+    await waitFor(() => first.getState().activeRun?.finished === true, 10_000)
   })
 
   it('the client adopts the real head on a 409, so an immediate retry succeeds', async () => {

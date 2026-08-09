@@ -167,11 +167,24 @@ describe('suspending on a client-side tool', () => {
     expect(paused?.toolCallId).toBe(APPROVE_CALL.toolCallId)
 
     // No tool node yet — the client has not answered, and the assistant
-    // message is the only thing that moved the head.
+    // message is the only thing that moved the head. The markers say the run
+    // started and then paused.
     expect(types(await readStream(store, conversation.stream))).toStrictEqual([
       'message.appended',
+      'run.status.changed',
       'message.appended',
+      'run.status.changed',
     ])
+    // The paused marker names the run and the call it is waiting on — that
+    // pair is how a fresh client finds a run it never started.
+    const markers = (await readStream(store, conversation.stream)).filter(
+      (event) => event.type === 'run.status.changed',
+    )
+    expect(markers.at(-1)?.payload).toStrictEqual({
+      runId: suspended.runId,
+      status: 'paused',
+      toolCallId: APPROVE_CALL.toolCallId,
+    })
     expect(conversation.head).toBe(suspended.head)
     expect(suspended.head).not.toBe(userHead)
   })
@@ -283,12 +296,17 @@ describe('resuming a suspended run', () => {
       fulfilledBy: { kind: 'client' },
     })
 
-    // user, assistant (with the call), the tool result, the final answer.
+    // user, assistant (with the call), the tool result, the final answer —
+    // with status markers tracing running → paused → running → finished.
     expect(types(await readStream(store, conversation.stream))).toStrictEqual([
       'message.appended',
+      'run.status.changed',
+      'message.appended',
+      'run.status.changed',
+      'run.status.changed',
       'message.appended',
       'message.appended',
-      'message.appended',
+      'run.status.changed',
     ])
   })
 

@@ -47,6 +47,9 @@ import { openWriter, type LogWriter, type StorageDriver, type StreamId } from '@
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,
+  RUN_STATUS_CHANGED,
+  RUN_STATUS_CHANGED_VERSION,
+  type RunStatusChangedPayload,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
   MODEL_REQUEST_STARTED,
@@ -375,6 +378,38 @@ export class RunWriter {
     // which lives on the conversation stream and has its own `seq` space.
     if (result.ok) this.#cause = result.eventId
     return result
+  }
+
+  /**
+   * Writes a `run.status.changed` marker to the conversation stream, so a
+   * client that only watches the conversation can learn which run is active.
+   *
+   * Best-effort: a run must not fail because a status note could not be
+   * written, so an error here is swallowed. A marker left stale that way
+   * self-corrects — a client that adopts the run reads the run stream, and
+   * that stream is the source of truth. Sub-agent runs write no markers; the
+   * conversation's own run is the one a client should follow.
+   */
+  async recordStatus(
+    status: RunStatusChangedPayload['status'],
+    toolCallId?: ToolCallId,
+  ): Promise<void> {
+    if (this.#parentRunId !== undefined) return
+    const payload: RunStatusChangedPayload = {
+      runId: this.runId,
+      status,
+      ...(toolCallId === undefined ? {} : { toolCallId }),
+    }
+    try {
+      await this.#conversation.recordEvent(
+        RUN_STATUS_CHANGED,
+        RUN_STATUS_CHANGED_VERSION,
+        payload,
+        this.#context,
+      )
+    } catch {
+      // Swallowed on purpose — see the doc comment above.
+    }
   }
 
   /** Flushes what is buffered and releases the run stream. Leaves the conversation alone. */

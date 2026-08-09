@@ -7,6 +7,7 @@ import {
 import {
   conversationId,
   principalId,
+  runId,
   tenantId,
   traceId,
   type DurableEvent,
@@ -172,7 +173,7 @@ async function runEvents(
 }
 
 describe('a turn that works', () => {
-  it('writes the eight events of a turn, in order, across two streams', async () => {
+  it('writes the events of a turn, in order, across two streams', async () => {
     const store = driver()
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
@@ -187,7 +188,48 @@ describe('a turn that works', () => {
       'step.completed',
       'run.completed',
     ])
-    // The eighth is the assistant message, on the conversation stream.
+    // The conversation stream gets the assistant message, bracketed by the
+    // run's status markers.
+    expect(types(await readStream(store, conversation.stream))).toStrictEqual([
+      'message.appended',
+      'run.status.changed',
+      'message.appended',
+      'run.status.changed',
+    ])
+  })
+
+  it('the status markers name the run and say what it is doing', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy)
+
+    expect(result.ok).toBe(true)
+    const markers = (await readStream(store, conversation.stream)).filter(
+      (event) => event.type === 'run.status.changed',
+    )
+    expect(markers.map((event) => event.payload)).toStrictEqual([
+      { runId: result.runId, status: 'running' },
+      { runId: result.runId, status: 'finished' },
+    ])
+  })
+
+  it('a sub-agent run writes no status markers on the conversation', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await runTurn({
+      driver: store,
+      conversation,
+      context: { ...USER, initiator: 'system', causedBy },
+      renderer: jsonRenderer,
+      adapter: fakeModel(),
+      model: 'fake-1',
+      sampling: SAMPLING,
+      assembly: { budgetLimit: 100_000 },
+      parentRunId: runId('run_parent'),
+      now: () => 1_770_000_000_000,
+    })
+
+    expect(result.ok).toBe(true)
     expect(types(await readStream(store, conversation.stream))).toStrictEqual([
       'message.appended',
       'message.appended',
@@ -288,7 +330,8 @@ describe('a turn that works', () => {
     const store = driver()
     const { conversation, causedBy } = await asked(store)
     const result = await take(store, conversation, causedBy)
-    expect(result.ok === true && result.seq).toBe(2)
+    // Seq 1 is the user message, 2 the run's `running` marker, 3 the answer.
+    expect(result.ok === true && result.seq).toBe(3)
   })
 })
 
@@ -410,8 +453,13 @@ describe('a stream that breaks', () => {
     const result = await take(store, conversation, causedBy, { adapter })
 
     expect(result.ok).toBe(false)
-    // An empty assistant turn would be a message that never happened.
-    expect(types(await readStream(store, conversation.stream))).toStrictEqual(['message.appended'])
+    // An empty assistant turn would be a message that never happened — only
+    // the user message and the run's status markers land.
+    expect(types(await readStream(store, conversation.stream))).toStrictEqual([
+      'message.appended',
+      'run.status.changed',
+      'run.status.changed',
+    ])
   })
 })
 

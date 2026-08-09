@@ -26,11 +26,13 @@ import {
   MODEL_REQUEST_STARTED,
   MODEL_OUTPUT_DELTA,
   RUN_STARTED,
+  RUN_STATUS_CHANGED,
   TOOL_ARGUMENTS_DELTA,
   TOOL_CALL_COMPLETED,
   type ModelDeltaPayload,
   type ModelResponseCompletedPayload,
   type RunStartedPayload,
+  type RunStatusChangedPayload,
   type ToolCallCompletedPayload,
 } from '@rharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
@@ -300,6 +302,18 @@ describe('toClientEvent — branch.created (reused unchanged)', () => {
   it('passes the payload straight through — no content, nothing internal', () => {
     const payload: BranchCreatedPayload = { fromNodeId: nodeId('node_1'), reason: 'edit' }
     const client = toClientEvent(conversationEvent(BRANCH_CREATED, payload))
+    expect(client?.payload).toStrictEqual(payload)
+  })
+})
+
+describe('toClientEvent — run.status.changed (reused unchanged)', () => {
+  it('passes the marker through — it exists precisely so clients can see it', () => {
+    const payload: RunStatusChangedPayload = {
+      runId: RUN_ID,
+      status: 'paused',
+      toolCallId: toolCallId('call_1'),
+    }
+    const client = toClientEvent(conversationEvent(RUN_STATUS_CHANGED, payload))
     expect(client?.payload).toStrictEqual(payload)
   })
 })

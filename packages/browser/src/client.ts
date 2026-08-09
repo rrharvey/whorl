@@ -7,7 +7,14 @@
  */
 
 import type { ClientEvent, ClientMessageNode } from '@rharvey/whorl-client'
-import { nodeId, runId, type NodeId, type RunId, type ToolCallId } from '@rharvey/whorl-events'
+import {
+  nodeId,
+  runId,
+  toolCallId as toToolCallId,
+  type NodeId,
+  type RunId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
 import {
   applyClientEvent as applyToTree,
   currentPath,
@@ -77,6 +84,34 @@ const RUN_PAUSED = 'run.paused'
 const RUN_COMPLETED = 'run.completed'
 const RUN_FAILED = 'run.failed'
 const RUN_CANCELLED = 'run.cancelled'
+const RUN_STATUS_CHANGED = 'run.status.changed'
+
+/** What a `run.status.changed` event on the conversation stream says. */
+interface RunStatusMarker {
+  readonly runId: string
+  readonly status: 'running' | 'paused' | 'finished'
+  readonly toolCallId?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
+  const payload = event.payload
+  if (!isRecord(payload)) return undefined
+  const markedRunId = payload['runId']
+  const status = payload['status']
+  if (typeof markedRunId !== 'string' || markedRunId.length === 0) return undefined
+  if (status !== 'running' && status !== 'paused' && status !== 'finished') return undefined
+  const markedToolCallId = payload['toolCallId']
+  if (markedToolCallId !== undefined && typeof markedToolCallId !== 'string') return undefined
+  return {
+    runId: markedRunId,
+    status,
+    ...(markedToolCallId === undefined ? {} : { toolCallId: markedToolCallId }),
+  }
+}
 
 export function createConversationClient(options: ConversationClientOptions): ConversationClient {
   const transport = createTransport({
@@ -92,7 +127,43 @@ export function createConversationClient(options: ConversationClientOptions): Co
   // The head just written by our own `sendMessage`, ahead of the SSE echo —
   // read-your-writes, so a second send doesn't have to wait for the stream.
   let pendingHead: NodeId | undefined
+  // The last `run.status.changed` marker seen on the conversation stream.
+  // During catch-up it is only remembered, not acted on — a history full of
+  // old runs would otherwise trigger one reconnect per marker. Once caught
+  // up, only the final word matters.
+  let latestMarker: RunStatusMarker | undefined
   const listeners = new Set<(state: ClientState) => void>()
+
+  function applyMarker(marker: RunStatusMarker): void {
+    if (activeRun !== undefined && marker.runId === activeRun.runId) {
+      if (activeRun.finished) return
+      if (marker.status === 'paused') {
+        activeRun = {
+          ...activeRun,
+          pausedToolCallId:
+            marker.toolCallId === undefined ? undefined : toToolCallId(marker.toolCallId),
+        }
+      } else if (marker.status === 'finished') {
+        activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+        subscription.setRunId(undefined)
+      }
+      return
+    }
+    // A run this client did not start — a page that reloaded mid-run, or a
+    // send from another tab. Adopt it, but never over a run of our own that
+    // is still going.
+    if ((activeRun === undefined || activeRun.finished) && marker.status !== 'finished') {
+      activeRun = {
+        runId: runId(marker.runId),
+        finished: false,
+        pausedToolCallId:
+          marker.status === 'paused' && marker.toolCallId !== undefined
+            ? toToolCallId(marker.toolCallId)
+            : undefined,
+      }
+      subscription.setRunId(marker.runId)
+    }
+  }
 
   function computeState(): ClientState {
     const run = activeRun
@@ -118,6 +189,14 @@ export function createConversationClient(options: ConversationClientOptions): Co
   }
 
   function onEvent(event: ClientEvent): void {
+    if (event.type === RUN_STATUS_CHANGED) {
+      const marker = readRunStatusMarker(event)
+      if (marker !== undefined) {
+        latestMarker = marker
+        if (connectionStatus === 'live') applyMarker(marker)
+      }
+    }
+
     const previousHead = tree.head
     tree = applyToTree(tree, event)
     reconciled = reconcileAgainstTree(applyToReconciled(reconciled, event), tree)
@@ -163,6 +242,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
     },
     onCaughtUp() {
       connectionStatus = 'live'
+      if (latestMarker !== undefined) applyMarker(latestMarker)
       emit()
     },
     onEvent,

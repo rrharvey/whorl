@@ -228,6 +228,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
 
   try {
     run.stage(RUN_STARTED, { runKind: request.runKind ?? 'conversation' })
+    await run.recordStatus('running')
     return await runSteps(run, request, config, policy, registry, now, {
       stepIndex: 0,
       prior: {},
@@ -265,6 +266,7 @@ export async function failRun(
   run.stage(STEP_FAILED, { ...base, stepIndex })
   const failed = run.stage(RUN_FAILED, base)
   await run.flushThrough(failed.seq)
+  await run.recordStatus('finished')
   return { ok: false, runId: run.runId, code, message, ...(head === undefined ? {} : { head }) }
 }
 
@@ -532,6 +534,7 @@ export async function runSteps(
       run.stage(STEP_COMPLETED, { stepIndex }, refs)
       const finished = run.stage(RUN_COMPLETED, { stepCount: stepIndex + 1 })
       await run.flushThrough(finished.seq)
+      await run.recordStatus('finished')
       return { ok: true, runId: run.runId, head, seq, response, stepCount: stepIndex + 1 }
     }
 
@@ -782,6 +785,7 @@ async function suspend(
   } catch {
     return undefined
   }
+  await run.recordStatus('paused', toolCallId)
 
   return { suspended: true }
 }
