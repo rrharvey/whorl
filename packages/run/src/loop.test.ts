@@ -71,7 +71,9 @@ const jsonRenderer: Renderer = {
         model: input.model,
         blocks: input.blocks.map((block) => ({
           role: block.role,
-          text: block.parts.map((part) => (part.kind === 'text' ? part.text : part.kind)).join(''),
+          text: block.parts
+            .map((part) => (part.kind === 'text' || part.kind === 'data' ? part.text : part.kind))
+            .join(''),
         })),
         sampling: input.sampling,
         tools: input.tools.map((tool) => tool.name),

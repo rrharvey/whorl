@@ -88,9 +88,8 @@ export function evictionTarget(budgetLimit: number, headroom: number): number {
 /**
  * Drops whole groups, oldest first, until the total fits under `target`.
  *
- * `fixedCost` is the system region — the system prompt and the slot block —
- * which is never evictable and so is charged against the target before the
- * search starts.
+ * `fixedCost` is what never leaves the payload — the system prompt and the
+ * slot block — charged against the target before the search starts.
  *
  * Whole groups, never parts of them. A reader diffing the payload against the
  * tree can see a missing node; half a message looks like corruption.

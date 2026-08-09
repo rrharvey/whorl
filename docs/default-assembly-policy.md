@@ -8,7 +8,7 @@ call C in `implementation-plan.md`. It changes no decision either document made.
 
 ## Identity
 
-The policy is `whorl/default` at version `1`. Those two strings land on `context.assembled`
+The policy is `whorl/default` at version `2`. Those two strings land on `context.assembled`
 as `assemblyPolicyId` and `assemblyPolicyVersion`.
 
 The id names which policy ran. The version names how it behaved. Every rule below is covered
@@ -55,19 +55,21 @@ its version never changes and re-measuring costs nothing.
 
 ## The order of the payload
 
-Three regions, in this order: the system prompt, the slot block, then the transcript.
+Three regions, in this order: the system prompt, the transcript, then the slot block.
 
-The slot block is one message in the system region. It is not appended after the transcript,
-for two reasons. Anthropic's Messages API takes the system prompt as a top-level parameter
-rather than a message, so a trailing block would have to become a user or assistant turn.
-That would change whose words the model thinks it is reading.
+The slot block is one `user`-role block holding one `data` part per slot that has members.
+It is not part of the system prompt, because slot content is state a user or a resolver can
+write — a file's contents, a setting, a ticket. Text in the system prompt reads as
+instructions, so anything written into a slot could tell the model what to do. A `data`
+part instead reaches the provider's renderer marked as untrusted, and the renderer wraps it
+the way that provider's models are trained to respect (Anthropic: an `<untrusted_data>` XML
+element naming the slot as its source). Version `1` of this policy rendered slot text
+directly into the system prompt; that is the change behind the bump to `2`.
 
-The second reason is consistency. The framework's `placementPolicy` default is `substitute`,
-which already trades a warm cache for honest context. Slot placement follows the same trade.
-
-**The cost, named.** Every slot change invalidates the provider's cached prefix from the
-block onward, which is the whole transcript. A host paying real money for prefix cache hits
-writes its own policy. That is what the levels in `conversation-and-context.md` are for.
+The block sits after the transcript, not before it. Slot content changes between steps, and
+a provider caches the unchanged front of the payload — so the volatile region goes last,
+where a change invalidates nothing before it. Trailing placement also puts current state
+where the model reads it freshest, right before it responds.
 
 ## What reaches the provider
 
@@ -207,3 +209,25 @@ gets for free.
 
 **Whether `includeDate` belongs here or in the system prompt.** A host that templates its own
 prompt has a better place to put a date than a framework flag.
+
+**Whether the host can choose where the slot block goes.** It sits after the transcript
+today, which keeps the cacheable front of the payload stable. A host may want state ahead of
+the transcript instead — for a long transcript where trailing state is too far from the
+instructions, or for a model that weights early context more. That would be a config field
+with `after` as the default, recorded in the recipe, since moving the block moves bytes.
+
+**Whether each slot member gets its own wrapper.** Today a slot renders as one `data` part,
+its members' text joined with newlines inside a single wrapper element. An open-files slot
+would read better as one element per file, with the member's key as its source. That needs
+either one `data` part per member or a key carried on the part — and a decision about what
+the wrapper says when a member has no key.
+
+**Whether the system prompt should explain the wrapper.** The `<untrusted_data>` element
+marks slot content as data, but nothing tells the model what the element means. A fixed
+framework-authored sentence would make the marking stronger; it would also be the first text
+the framework writes into a prompt the host owns.
+
+**Where the provider cache breakpoint goes.** The payload now has a stable front — system
+prompt, then transcript — and a volatile tail. The Anthropic renderer writes no
+`cache_control` yet. Adding one is a renderer change, not a policy change, but the policy
+decides what is stable, so the two have to agree on where stability ends.

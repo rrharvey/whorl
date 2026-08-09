@@ -74,12 +74,27 @@ export interface RenderedToolResult {
   readonly isError: boolean
 }
 
-export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult
+/**
+ * State shown to the model as data it should read but not obey.
+ *
+ * Slot content can be written by a user or pulled from a file, so rendering
+ * it as plain text would let whatever it says pass for instructions. Each
+ * provider's renderer wraps a `data` part in that provider's marking for
+ * untrusted content — for Anthropic, an XML element. `source` names where
+ * the data came from (the slot name), so the marking can say it.
+ */
+export interface RenderedData {
+  readonly kind: 'data'
+  readonly source: string
+  readonly text: string
+}
+
+export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult | RenderedData
 
 /**
  * The `default` arm of a switch over {@link RenderedPart}.
  *
- * The `never` parameter is what makes adding a fourth variant a compile error
+ * The `never` parameter is what makes adding a new variant a compile error
  * in every switch that forgot it, rather than a runtime surprise found by
  * whoever was unlucky. It also gives those switches the fallthrough return that
  * `consistent-return` asks for.

@@ -9,9 +9,8 @@
  * Two shapes here are Anthropic's rather than ours, and both are why the
  * renderer is a separate seam from the adapter:
  *
- * - **The system prompt is a top-level parameter, not a message.** That is the
- *   reason `default-assembly-policy.md` puts the slot block in the system
- *   region rather than after the transcript.
+ * - **The system prompt is a top-level parameter, not a message.** System
+ *   blocks become that parameter; every other block becomes a message.
  * - **A reasoning block goes back verbatim, ahead of the text it belongs to.**
  *   The provider signed it and refuses a turn that edits it.
  */
@@ -134,6 +133,14 @@ function contentBlock(part: RenderedPart): TextContent | OpaqueContent {
         // Written only when true. A key set to `false` is still bytes, and
         // `renderedHash` stays stable for hosts whose tools never fail.
         ...(part.isError ? { is_error: true } : {}),
+      }
+    // The wrapper is what tells the model this is data to read, not
+    // instructions to follow. `JSON.stringify` quotes and escapes the source
+    // name, so a name holding `"` or `>` cannot break out of the attribute.
+    case 'data':
+      return {
+        type: 'text',
+        text: `<untrusted_data source=${JSON.stringify(part.source)}>\n${part.text}\n</untrusted_data>`,
       }
     default:
       return unknownPart(part)

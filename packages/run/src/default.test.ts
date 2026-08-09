@@ -78,7 +78,7 @@ const DRIFTED_MEMBER: ResolvedSlotMember = {
   },
 }
 
-/** A part as one comparable string, whichever of the three kinds it is. */
+/** A part as one comparable string, whichever kind it is. */
 const shown = (part: RenderedPart): string => {
   switch (part.kind) {
     case 'text':
@@ -87,6 +87,8 @@ const shown = (part: RenderedPart): string => {
       return `call ${part.name}(${part.arguments})`
     case 'tool-result':
       return `${part.isError ? 'error' : 'result'} ${part.toolCallId}: ${part.content}`
+    case 'data':
+      return `data ${part.source}: ${part.text}`
     default:
       return unknownPart(part)
   }
@@ -123,17 +125,22 @@ describe('the three regions', () => {
     expect(() => DEFAULT_POLICY.decide(input([]), config())).toThrow(AssemblyError)
   })
 
-  it('renders the slot block after the system prompt, before the transcript', () => {
+  it('renders the slot block after the transcript, as data parts in a user block', () => {
     const decision = DEFAULT_POLICY.decide(
       input([node('n1', 'user', 'hello')], {
-        slots: [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])],
+        slots: [
+          resolvedSlot('open-files', [
+            slotMember('a.ts', 'contents of a'),
+            slotMember('b.ts', 'contents of b'),
+          ]),
+        ],
       }),
       config({ systemPrompt: { text: 'be brief', version: 'sp@3' } }),
     )
     expect(said(decision.blocks)).toStrictEqual([
       'system:be brief',
-      'system:# open-files|contents of a',
       'user:hello',
+      'user:data open-files: contents of a\ncontents of b',
     ])
   })
 
@@ -283,7 +290,7 @@ describe('the recipe', () => {
       providerId: 'anthropic',
       sampling: SAMPLING,
       assemblyPolicyId: 'whorl/default',
-      assemblyPolicyVersion: 1,
+      assemblyPolicyVersion: 2,
       reducerVersion: 'whorl/reducer@1',
       resolverVersions: [],
       budgetEstimatorVersion: 'whorl/chars-4@1',
@@ -498,8 +505,8 @@ describe('when a slot member drifts', () => {
       config(),
     )
     expect(said(decision.blocks)).toStrictEqual([
-      'system:# ticket|the ticket right now',
       'user:hello',
+      'user:data ticket: the ticket right now',
     ])
   })
 

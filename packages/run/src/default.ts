@@ -1,11 +1,12 @@
 /**
  * `whorl/default@1` — the policy a host that writes no code gets.
  *
- * Three regions in order: the system prompt, the slot block, then the
- * transcript. The slot block sits in the system region rather than after the
- * transcript, because Anthropic's Messages API takes the system prompt as a
- * top-level parameter and a trailing block would have to become somebody's
- * turn — changing whose words the model thinks it is reading.
+ * Three regions in order: the system prompt, the transcript, then the slot
+ * block. Slot content is state a user or a resolver can write, so it renders
+ * as `data` parts in a `user`-role block — the provider's renderer marks it
+ * as data to read, not instructions to follow. It sits after the transcript
+ * so a slot change leaves everything before it — the part a provider can
+ * cache — untouched.
  *
  * `decide` walks the path, measures, and works out what to leave out. `render`
  * makes no choices, which is why it lives in a provider package and not here.
@@ -45,7 +46,7 @@ import {
 } from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 1
+export const DEFAULT_POLICY_VERSION = 2
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -268,19 +269,27 @@ function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Bl
 }
 
 /**
- * The slot block: one line naming each slot, then its members' text, for
- * every declared slot that has something in it right now. Empty slots and a
- * run with no slots at all produce no block.
+ * The slot block: one `data` part per declared slot that has something in it
+ * right now, carrying the members' text. Empty slots and a run with no slots
+ * at all produce no block.
+ *
+ * The parts are `data`, not plain text, and the block's role is `user`, not
+ * `system`. Slot content can be written by a user or read from a file, so it
+ * must reach the model marked as data to read rather than instructions to
+ * follow — the provider's renderer does the marking.
  */
 function slotRegion(input: AssemblyInput): readonly Block[] {
-  const lines: string[] = []
+  const parts: RenderedPart[] = []
   for (const slot of input.slots) {
     if (slot.members.length === 0) continue
-    lines.push(`# ${slot.slot}`)
-    for (const member of slot.members) lines.push(partText(member.content))
+    parts.push({
+      kind: 'data',
+      source: slot.slot,
+      text: slot.members.map((member) => partText(member.content)).join('\n'),
+    })
   }
-  if (lines.length === 0) return []
-  return [{ role: 'system', parts: lines.map((text) => ({ kind: 'text', text }) as const) }]
+  if (parts.length === 0) return []
+  return [{ role: 'user', parts }]
 }
 
 /**
@@ -305,6 +314,10 @@ function partBytes(part: RenderedPart): number {
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+    // The provider's wrapper around the data adds a few bytes this does not
+    // count, which the headroom under the real limit already absorbs.
+    case 'data':
+      return utf8Bytes(part.source) + utf8Bytes(part.text)
     default:
       return unknownPart(part)
   }
@@ -560,9 +573,12 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
   decide(input: AssemblyInput, config: ResolvedConfig): Decision {
     const headNodeId = headOf(input)
-    const system = [...systemRegion(input, config), ...slotRegion(input)]
+    const system = systemRegion(input, config)
+    const slotBlocks = slotRegion(input)
     const cost = (block: Block): number => blockCost(config.estimator, block)
-    const fixedCost = system.reduce((sum, block) => sum + cost(block), 0)
+    // The slot block is charged with the system prompt: it renders after the
+    // transcript, but like the system prompt it is never evicted.
+    const fixedCost = [...system, ...slotBlocks].reduce((sum, block) => sum + cost(block), 0)
 
     // Unpaired calls are resolved before eviction, not after. Providers refuse
     // a dangling call, and the eviction search must measure what would actually
@@ -593,7 +609,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     ]
 
     return {
-      blocks: [...system, ...result.kept.flatMap((group) => group.blocks)],
+      blocks: [...system, ...result.kept.flatMap((group) => group.blocks), ...slotBlocks],
       deviations,
       recipe: recipe(input, config, headNodeId, deviations),
       overBudget: result.overBudget,
@@ -664,12 +680,12 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
     return [
       ...systemRegion(input, config),
-      ...slotRegion(input),
       ...buildTranscript(inPlay(input, config), input.providerId, {
         synthesized,
         droppedCalls,
         droppedNodes,
       }).filter((block) => block.nodeId === undefined || !evicted.has(block.nodeId)),
+      ...slotRegion(input),
     ]
   },
 }

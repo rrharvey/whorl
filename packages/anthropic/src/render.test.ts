@@ -41,11 +41,35 @@ const signed = (): ProviderReasoning => ({
 describe('the request body', () => {
   it('takes the system prompt as a top-level parameter, not a message', () => {
     const body = decode(input([system('be brief'), text('user', 'n1', 'hello')]))
-    // This is the shape `default-assembly-policy.md` cites for putting the slot
-    // block in the system region rather than after the transcript.
     expect(body['system']).toBe('be brief')
     expect(body['messages']).toStrictEqual([
       { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+    ])
+  })
+
+  it('wraps a data part so the model reads it as data, not instructions', () => {
+    const body = decode(
+      input([
+        text('user', 'n1', 'hello'),
+        {
+          role: 'user',
+          parts: [{ kind: 'data', source: 'open-files', text: 'contents of a' }],
+        },
+      ]),
+    )
+    // Both blocks are user role, so they merge into one message; the wrapper
+    // is what keeps the slot content apart from the user's own words.
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'hello' },
+          {
+            type: 'text',
+            text: '<untrusted_data source="open-files">\ncontents of a\n</untrusted_data>',
+          },
+        ],
+      },
     ])
   })
 

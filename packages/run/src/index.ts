@@ -207,6 +207,7 @@ export type {
   OfferedTool,
   ProviderRequest,
   RenderInput,
+  RenderedData,
   RenderedPart,
   RenderedText,
   RenderedToolCall,
