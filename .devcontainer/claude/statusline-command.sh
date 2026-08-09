@@ -10,6 +10,7 @@ YELLOW=$'\033[93m'
 GREEN=$'\033[92m'
 MAGENTA=$'\033[95m'
 WHITE=$'\033[97m'
+RED=$'\033[91m'
 
 # --- cwd ---
 cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
@@ -17,6 +18,24 @@ if [ -n "$cwd" ]; then
     dir_display="${cwd/#$HOME/~}"
 else
     dir_display="?"
+fi
+
+# --- advisor-running indicator (best-effort; relies on undocumented transcript internals,
+# verified against Claude Code 2.1.226 — degrades to no indicator if the format changes) ---
+advisor_display=""
+transcript_path=$(echo "$input" | jq -r '.transcript_path // empty')
+if [ -n "$transcript_path" ] && [ -r "$transcript_path" ]; then
+    advisor_display=$(tail -n 200 "$transcript_path" 2>/dev/null | jq -Rrn '
+        [inputs | fromjson? // empty] as $lines
+        | ([$lines[] | select(.type=="assistant") | .message.content[]?
+            | select(.type=="advisor_tool_result") | .tool_use_id]) as $done
+        | [$lines[] | select(.type=="assistant")
+            | select(any(.message.content[]?; .type=="server_tool_use" and .name=="advisor"))
+            | {id: (.message.content[] | select(.type=="server_tool_use" and .name=="advisor") | .id),
+               model: .advisorModel}]
+        | map(select(.id as $i | ($done | index($i)) | not))
+        | if length > 0 then "advising:" + (.[-1].model // "advisor") else empty end
+    ' 2>/dev/null)
 fi
 
 # --- model (with reasoning effort, when present) ---
@@ -80,6 +99,7 @@ emit() {
 emit "${WHITE}" "${model_display}"
 emit "${GREEN}" "${ctx_display}"
 emit "${MAGENTA}" "${five_display}"
+emit "${RED}" "${advisor_display}"
 [ -n "$branch" ] && emit "${YELLOW}" "(${branch})"
 emit "${CYAN}" "${dir_display}"
 printf "\n"
