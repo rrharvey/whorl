@@ -785,7 +785,8 @@ original sketch, closed during review rather than left accidental.
 
 **State: started.** `packages/client`, the client-stream projection, is the first piece: a
 pure function that redacts one raw event down to what the client — the least trusted consumer
-— may see, or drops it. Nothing else in this stage is built yet.
+— may see, or drops it. `packages/http` is the second: an HTTP host built on top of it. Audit
+projection, metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
 
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
@@ -826,6 +827,48 @@ would give the wrong answer if applied unthinkingly.
 event at a time and has no notion of a subscriber — it doesn't need to answer the fan-out or
 resumability questions `docs/event-log.md`'s "Still to decide" section leaves open. Those, plus
 wiring this into an actual HTTP host, are next.
+
+#### What `packages/http` settled
+
+**No auth.** A caller supplies `tenantId`/`principal` directly in the request, trusted as-is —
+`docs/event-taxonomy.md` already says identity is entirely the host's problem, and
+`packages/sqlite`'s own doc comment scopes it to "single-user development and test," so this
+package doesn't invent a security stance stronger than the storage layer underneath it. A real
+deployment needs an auth layer in front of it; that's explicitly out of scope here.
+
+**Transport is SSE, and durable events are read by polling, not pushed.** `StorageDriver` has
+no subscribe primitive — only `open` (append) and `read(fromSeq, limit)`. So each SSE
+connection independently pages the log forward, waiting a short interval once a batch comes
+back short, which doubles as catch-up and live tail with no special-casing between them
+(`tail.ts`). Nothing coordinates across connections watching the same conversation; for the
+single-process `SqliteDriver` this targets, that's a known, accepted scaling limit, not
+something this pass solves.
+
+**`model.output.delta` is fanned out in-process, separately from the durable poll.** It never
+touches the log, so the only place it exists is the `sink` callback on the one in-flight
+`runTurn`/`resumeTurn` call. A small pub-sub (`run-bus.ts`), keyed by conversation, carries it
+from there to every SSE connection watching that conversation. The two channels are not
+strictly interleaved — a delta and a durable event a few milliseconds apart may arrive at the
+client in either order — which matches the framework's existing stance that a client
+reconciles echoes and deltas on reconnect rather than trusting one total order across the
+durable/transient split.
+
+**Resumability is explicit per-stream cursors, not `Last-Event-ID`.** One SSE connection can
+multiplex two independently-`seq`'d streams — a conversation and, optionally, one run — which
+the browser's single-cursor reconnect doesn't model. So a client tracks the last `seq` it saw
+per stream itself, from each `ClientEvent`'s own `seq`, and passes them back as
+`sinceConversationSeq`/`sinceRunSeq` query params to resume. A synthetic `caught-up` frame
+marks the catch-up-to-live boundary either way.
+
+**One open `ConversationWriter` per conversation, for the process's life.** `openConversation`
+fences any writer already open on that conversation, so opening fresh per request would fence
+the host's own previous request out on its second call. No eviction yet — a real question for a
+long-running multi-tenant deployment, but there's no usage data yet to size one against.
+
+**Two of the five routes don't wait for the run they start.** `POST .../messages` and
+`POST .../tool-result` respond as soon as the one write they're each responsible for is
+durable, and let the SSE stream carry the rest — a turn can take a while, and there's no reason
+to hold an HTTP request open for it when SSE already exists for exactly this.
 
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,

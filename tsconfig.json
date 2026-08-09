@@ -24,6 +24,7 @@
     { "path": "./packages/conversation" },
     { "path": "./packages/run" },
     { "path": "./packages/client" },
+    { "path": "./packages/http" },
     { "path": "./packages/anthropic" },
     { "path": "./examples/chat" }
   ]

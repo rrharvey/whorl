@@ -1,0 +1,34 @@
+{
+  "name": "@rharvey/whorl-http",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An HTTP host: SSE event stream plus the request/response commands that drive a run",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-client": "workspace:^",
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-sqlite": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

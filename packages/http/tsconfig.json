@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // `host.ts`/`sse.ts` import `node:http`. Without this, that import does not resolve.
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "references": [
+    { "path": "../events" },
+    { "path": "../log" },
+    { "path": "../conversation" },
+    { "path": "../run" },
+    { "path": "../client" },
+    { "path": "../tools" }
+  ]
+}
