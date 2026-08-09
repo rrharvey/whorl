@@ -13,6 +13,9 @@ pnpm test           # vitest run
 pnpm clean          # tsc --build --clean plus dist/tsbuildinfo/coverage removal
 ```
 
+A hook auto-formats every file after Write/Edit/NotebookEdit. Don't run
+`pnpm format` by hand after an edit — the hook already did it. Still run `pnpm check` yourself before calling a task done.
+
 Single test file or case:
 
 ```sh

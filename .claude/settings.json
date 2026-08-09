@@ -5,17 +5,12 @@
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write|Edit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r '.tool_input.file_path // .tool_response.filePath // empty' | { read -r f; case \"$f\" in *.md|*.mdx) \"${CLAUDE_PROJECT_DIR:-.}/node_modules/.bin/oxfmt\" \"$f\" ;; esac; } >/dev/null 2>&1 || true",
-            "statusMessage": "Formatting docs"
-          },
-          {
-            "type": "command",
-            "command": "jq -r '.tool_input.file_path // .tool_response.filePath // empty' | { read -r f; case \"$f\" in *.ts|*.tsx|*.mts|*.cts|*.js|*.mjs|*.cjs) ;; *) exit 0 ;; esac; ox=\"${CLAUDE_PROJECT_DIR:-.}/node_modules/.bin/oxlint\"; [ -x \"$ox\" ] || exit 0; out=$(\"$ox\" \"$f\" 2>&1) || { printf '%s\\n' \"$out\" >&2; exit 2; }; }",
-            "statusMessage": "Linting",
+            "command": "jq -r '.tool_input.file_path // .tool_input.notebook_path // .tool_response.filePath // empty' | { read -r f; [ -n \"$f\" ] || exit 0; cd \"${CLAUDE_PROJECT_DIR:-.}\" || exit 0; case \"$f\" in *.ts|*.tsx|*.mts|*.cts|*.js|*.jsx|*.mjs|*.cjs) pnpm exec oxlint --fix \"$f\" >/dev/null 2>&1; pnpm exec oxfmt \"$f\" >/dev/null 2>&1 ;; *.json|*.jsonc|*.md|*.mdx) pnpm exec oxfmt \"$f\" >/dev/null 2>&1 ;; esac; } 2>/dev/null || true",
+            "statusMessage": "Formatting",
             "timeout": 30
           }
         ]
