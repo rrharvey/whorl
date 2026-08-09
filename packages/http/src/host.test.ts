@@ -87,6 +87,26 @@ function hangingAdapter(): ModelAdapter {
   }
 }
 
+/** Emits one delta immediately, then resolves after `ms` — long enough for a caller to connect an SSE stream while the run is still in flight. */
+function delayedAdapter(ms: number, text: string): ModelAdapter {
+  return {
+    providerId: 'fake',
+    send(_request, options): Promise<ModelResponse> {
+      options.onDelta?.({ kind: 'output', text })
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            parts: [inlineText(text, ['model-output'])],
+            deltaCount: 1,
+            stopReason: 'end',
+            usage: { normalized: { inputTokens: 10, outputTokens: 5 }, provider: {} },
+          })
+        }, ms)
+      })
+    },
+  }
+}
+
 const APPROVE_CALL = {
   toolCallId: toolCallId('call_approve'),
   name: 'approve',
@@ -417,5 +437,134 @@ describe('createHttpHost', () => {
     const { baseUrl } = await setup()
     const res = await fetch(`${baseUrl}/nope`)
     expect(res.status).toBe(404)
+  })
+
+  it('handles an OPTIONS preflight and sets CORS headers on success and error responses', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+
+    const preflight = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'OPTIONS',
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+
+    const send = (): Promise<Response> =>
+      fetch(`${baseUrl}/conversations/${convo}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: 't1',
+          principal: 'usr_1',
+          text: 'hi',
+          expectedHeadNodeId: null,
+        }),
+      })
+
+    const first = await send()
+    expect(first.status).toBe(202)
+    expect(first.headers.get('access-control-allow-origin')).toBe('*')
+
+    // The 409 path goes through the same `writeJson` — a fix that only
+    // touched the happy path would fail this half.
+    const second = await send()
+    expect(second.status).toBe(409)
+    expect(second.headers.get('access-control-allow-origin')).toBe('*')
+  })
+
+  it('never delivers a durable event twice over one SSE connection', async () => {
+    const { baseUrl } = await setup({ adapter: delayedAdapter(150, 'hi there') })
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'hello',
+        expectedHeadNodeId: null,
+      }),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+
+    // Connect while the run is still in flight, so a live bus delivery and
+    // the log tail's next poll both get a chance at the same durable events.
+    const streamRes = await fetch(
+      `${baseUrl}/conversations/${convo}/stream?tenantId=t1&runId=${runId}`,
+    )
+    const events = await collectSseUntil(streamRes, (seen) => hasEvent(seen, 'run.completed'))
+
+    const counts = new Map<string, number>()
+    for (const event of events) {
+      if (event.id === undefined) continue
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const id = (event.data as { id: string }).id
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+    expect(counts.size).toBeGreaterThan(0)
+    for (const [id, count] of counts) expect(count, `event ${id} delivered ${count} times`).toBe(1)
+  })
+
+  it('rejects a principal containing "@" with 400, not 500', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'a@b',
+        text: 'hi',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(sendRes.status).toBe(400)
+
+    const resumeRes = await fetch(`${baseUrl}/runs/run_x/tool-result`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        conversationId: convo,
+        principal: 'a@b',
+        toolCallId: 'call_x',
+        result: { content: 'yes' },
+      }),
+    })
+    expect(resumeRes.status).toBe(400)
+  })
+
+  it('GET /runs/:id for a run that never existed is a 404, not a 200', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+    const res = await fetch(`${baseUrl}/runs/run_never_started?tenantId=t1&conversationId=${convo}`)
+    expect(res.status).toBe(404)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = (await res.json()) as { error: string }
+    expect(body.error).toBe('no-such-run')
+  })
+
+  it('polling right after a 202 sees the in-flight run, not a 404', async () => {
+    const { baseUrl } = await setup({ adapter: hangingAdapter() })
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'hello',
+        expectedHeadNodeId: null,
+      }),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+
+    const state = await fetchRunState(baseUrl, runId, 't1', convo)
+    expect(state.finished).toBe(false)
   })
 })

@@ -1,0 +1,35 @@
+{
+  "name": "@rharvey/whorl-browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A framework-agnostic client for @rharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-client": "workspace:^",
+    "@rharvey/whorl-events": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-http": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-sqlite": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

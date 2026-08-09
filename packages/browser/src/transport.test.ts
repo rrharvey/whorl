@@ -1,0 +1,336 @@
+import { createServer, type Server } from 'node:http'
+import type { ToolCall } from '@rharvey/whorl-conversation'
+import { toolCallId } from '@rharvey/whorl-events'
+import { createHttpHost, type HttpHost, type HttpHostOptions } from '@rharvey/whorl-http'
+import type { StorageDriver } from '@rharvey/whorl-log'
+import {
+  inlineText,
+  ModelStreamError,
+  type ModelAdapter,
+  type ModelResponse,
+  type ProviderRequest,
+  type RenderInput,
+  type Renderer,
+} from '@rharvey/whorl-run'
+import type { ToolDeclaration } from '@rharvey/whorl-tools'
+import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
+import { createTransport, type Transport } from './transport.js'
+
+const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
+const NOW = 1_770_000_000_000
+
+const jsonRenderer: Renderer = {
+  providerId: 'fake',
+  version: 'fake/json@1',
+  render(input: RenderInput): ProviderRequest {
+    const body = new TextEncoder().encode(
+      JSON.stringify({ model: input.model, blocks: input.blocks.length }),
+    )
+    return {
+      providerId: 'fake',
+      model: input.model,
+      rendererVersion: this.version,
+      body,
+      sampling: input.sampling,
+    }
+  },
+}
+
+interface ScriptStep {
+  readonly text?: string
+  readonly toolCalls?: readonly ToolCall[]
+}
+
+function scriptedAdapter(steps: readonly ScriptStep[]): ModelAdapter {
+  let step = 0
+  return {
+    providerId: 'fake',
+    send(_request, options): Promise<ModelResponse> {
+      const current = steps[Math.min(step, steps.length - 1)] ?? {}
+      step += 1
+      const text = current.text ?? ''
+      if (text.length > 0) options.onDelta?.({ kind: 'output', text })
+      return Promise.resolve({
+        parts: text.length === 0 ? [] : [inlineText(text, ['model-output'])],
+        deltaCount: text.length === 0 ? 0 : 1,
+        ...(current.toolCalls === undefined ? {} : { toolCalls: current.toolCalls }),
+        stopReason: current.toolCalls === undefined ? 'end' : 'tool-use',
+        usage: { normalized: { inputTokens: 10, outputTokens: 5 }, provider: {} },
+      })
+    },
+  }
+}
+
+function hangingAdapter(): ModelAdapter {
+  return {
+    providerId: 'fake',
+    send(_request, options): Promise<ModelResponse> {
+      return new Promise((_resolve, reject) => {
+        options.signal?.addEventListener(
+          'abort',
+          () => {
+            reject(
+              new ModelStreamError(
+                'cancelled',
+                'aborted',
+                { parts: [], deltaCount: 0 },
+                { retriable: false },
+              ),
+            )
+          },
+          { once: true },
+        )
+      })
+    },
+  }
+}
+
+const APPROVE_CALL = {
+  toolCallId: toolCallId('call_approve'),
+  name: 'approve',
+  arguments: inlineText('{}', ['tool-io'], 'application/json'),
+}
+
+const CLIENT_TOOL: ToolDeclaration = {
+  name: 'approve',
+  description: 'Waits for a human to click a button',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: true,
+  honorsIdempotencyKey: false,
+  clientSide: true,
+}
+
+let convoCounter = 0
+function freshConversationId(): string {
+  convoCounter += 1
+  return `conv_${convoCounter}`
+}
+
+const opened: { server: Server; host: HttpHost; driver: StorageDriver }[] = []
+
+async function setup(
+  over: Partial<HttpHostOptions> = {},
+): Promise<{ baseUrl: string; transport: Transport; conversationId: string }> {
+  const driver = new SqliteDriver({ path: ':memory:' })
+  const host = createHttpHost({
+    driver,
+    secretHashKey: SECRET_HASH_KEY,
+    renderer: jsonRenderer,
+    adapter: scriptedAdapter([{ text: 'hi there' }]),
+    model: 'fake-1',
+    sampling: { maxOutputTokens: 64 },
+    assembly: { budgetLimit: 100_000 },
+    now: () => NOW,
+    pollIntervalMs: 15,
+    ...over,
+  })
+  const server = createServer(host.requestListener)
+  await new Promise<void>((resolve) => server.listen(0, resolve))
+  opened.push({ server, host, driver })
+
+  const address = server.address()
+  if (address === null || typeof address === 'string') throw new Error('expected a network address')
+  const baseUrl = `http://127.0.0.1:${address.port}`
+  const conversationId = freshConversationId()
+  const transport = createTransport({ baseUrl, tenantId: 't1', conversationId })
+  return { baseUrl, transport, conversationId }
+}
+
+afterEach(async () => {
+  const closing = opened.splice(0)
+  await Promise.all(
+    closing.map(async ({ server, host, driver }) => {
+      await host.close()
+      await driver.close()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }),
+  )
+})
+
+async function waitFor(
+  check: () => boolean | Promise<boolean>,
+  timeoutMs = 3000,
+  intervalMs = 15,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- polling by design
+    if (await check()) return
+    if (Date.now() > deadline) throw new Error('timed out waiting for condition')
+    // oxlint-disable-next-line eslint/no-await-in-loop -- polling by design
+    await new Promise((resolve) => setTimeout(resolve, intervalMs))
+  }
+}
+
+describe('createTransport — REST methods', () => {
+  it('sendMessage returns the accepted run/head/seq', async () => {
+    const { transport } = await setup()
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    expect(accepted.runId).toBeTypeOf('string')
+    expect(accepted.head).toBeTypeOf('string')
+  })
+
+  it('sendMessage throws StaleHeadConflict on a second empty-conversation claim', async () => {
+    const { transport } = await setup()
+    await transport.sendMessage({ principal: 'usr_1', text: 'first', expectedHeadNodeId: null })
+    await expect(
+      transport.sendMessage({ principal: 'usr_1', text: 'second', expectedHeadNodeId: null }),
+    ).rejects.toBeInstanceOf(StaleHeadConflict)
+  })
+
+  it('cancelRun throws RunNotRunningError for a run that is not in flight', async () => {
+    const { transport } = await setup()
+    await expect(transport.cancelRun('run_never_started')).rejects.toBeInstanceOf(
+      RunNotRunningError,
+    )
+  })
+
+  it('getRunState throws NoSuchRunError for a run that never existed', async () => {
+    const { transport } = await setup()
+    await expect(transport.getRunState('run_never_started')).rejects.toBeInstanceOf(NoSuchRunError)
+  })
+
+  it('cancelRun aborts an in-flight run, and getRunState reports it finished', async () => {
+    const { transport } = await setup({ adapter: hangingAdapter() })
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    const cancelled = await transport.cancelRun(accepted.runId)
+    expect(cancelled.runId).toBe(accepted.runId)
+    await waitFor(async () => (await transport.getRunState(accepted.runId)).finished)
+  })
+
+  it('answerToolCall resumes a paused run', async () => {
+    const { transport } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'please approve',
+      expectedHeadNodeId: null,
+    })
+    await waitFor(
+      async () => (await transport.getRunState(accepted.runId)).pausedToolCallId !== null,
+    )
+    const paused = await transport.getRunState(accepted.runId)
+    expect(paused.pausedToolCallId).toBe(APPROVE_CALL.toolCallId)
+
+    await transport.answerToolCall(accepted.runId, {
+      principal: 'usr_1',
+      toolCallId: APPROVE_CALL.toolCallId,
+      result: { content: 'yes' },
+    })
+    await waitFor(async () => (await transport.getRunState(accepted.runId)).finished)
+    const finished = await transport.getRunState(accepted.runId)
+    expect(finished.finished).toBe(true)
+  })
+})
+
+describe('createTransport — subscribe', () => {
+  it('delivers durable events and fires onCaughtUp', async () => {
+    const { transport } = await setup()
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+
+    const events: string[] = []
+    let caughtUp = false
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {
+        caughtUp = true
+      },
+      onEvent(event) {
+        events.push(event.type)
+      },
+      onError(error) {
+        throw error instanceof Error ? error : new Error(String(error))
+      },
+    })
+    sub.setRunId(accepted.runId)
+
+    await waitFor(() => caughtUp && events.includes('run.completed'))
+    expect(events.filter((type) => type === 'message.appended')).toHaveLength(2)
+    sub.unsubscribe()
+  })
+
+  it('never delivers the same event twice within one subscription', async () => {
+    const { transport } = await setup({
+      adapter: scriptedAdapter([{ text: 'streamed answer' }]),
+    })
+    const seen = new Map<string, number>()
+    let caughtUp = false
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {
+        caughtUp = true
+      },
+      onEvent(event) {
+        seen.set(event.id, (seen.get(event.id) ?? 0) + 1)
+      },
+    })
+
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    sub.setRunId(accepted.runId)
+
+    await waitFor(() => caughtUp && [...seen.keys()].some((id) => seen.get(id) !== undefined))
+    await waitFor(() => Array.from(seen.values()).length > 0)
+    // give any duplicate a chance to arrive before asserting
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    for (const [id, count] of seen) expect(count, `event ${id} delivered ${count} times`).toBe(1)
+    sub.unsubscribe()
+  })
+
+  it('a reconnect (forced via setRunId) does not re-deliver already-seen conversation events', async () => {
+    const { transport } = await setup()
+    const accepted = await transport.sendMessage({
+      principal: 'usr_1',
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await waitFor(async () => (await transport.getRunState(accepted.runId)).finished)
+
+    const messageAppendedCount = { value: 0 }
+    let caughtUpCount = 0
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {
+        caughtUpCount += 1
+      },
+      onEvent(event) {
+        if (event.type === 'message.appended') messageAppendedCount.value += 1
+      },
+    })
+
+    await waitFor(() => caughtUpCount >= 1 && messageAppendedCount.value === 2)
+
+    // Force a reconnect by toggling the watched run — the conversation
+    // cursor must be preserved across it, or these would double-count.
+    // Each toggle must be allowed to actually reconnect before the next one
+    // fires, or the second `setRunId` just overwrites the first before the
+    // reconnect loop (which wakes up on a delay) ever sees it.
+    sub.setRunId(accepted.runId)
+    await waitFor(() => caughtUpCount >= 2)
+    sub.setRunId(undefined)
+    await waitFor(() => caughtUpCount >= 3)
+
+    expect(messageAppendedCount.value).toBe(2)
+    sub.unsubscribe()
+  })
+})

@@ -1,0 +1,262 @@
+/**
+ * Provisional progress, superseded by a durable snapshot — one mechanism for
+ * both kinds of thing this applies to.
+ *
+ * `model.output.delta` streams a model's answer token-by-token, but is never
+ * reconciled server-side against the `message.appended` that eventually
+ * carries the full text — that's a deliberate wire-protocol stance (see
+ * `docs/implementation-plan.md`: "a client reconciles echoes and deltas on
+ * reconnect"). A tool call has the same shape of problem: `tool.call.*`
+ * events stream its lifecycle, and the assistant message that requested it
+ * never carries the outcome — the result shows up later as its own
+ * tool-role message. Both are "something in flight, until a durable event
+ * says it's done," tracked here the same way.
+ *
+ * Deltas correlate to their durable outcome by `runId`/`stepId` on the
+ * envelope, so that clearing is purely event-driven (`applyClientEvent`).
+ * Tool calls correlate to the *rendered* conversation instead
+ * (`reconcileAgainstTree`) — a pending call is only cleared once its outcome
+ * is actually visible in the tree, which is what a "pending tool calls" UI
+ * list should track.
+ */
+
+import type { ClientContent, ClientEvent } from '@rharvey/whorl-client'
+import type { EventId, RunId, StepId, ToolCallId } from '@rharvey/whorl-events'
+import type { ConversationTree } from './fold.js'
+
+const MODEL_OUTPUT_DELTA = 'model.output.delta'
+const MODEL_RESPONSE_COMPLETED = 'model.response.completed'
+const MODEL_RESPONSE_FAILED = 'model.response.failed'
+const TOOL_CALL_REQUESTED = 'tool.call.requested'
+const TOOL_CALL_STARTED = 'tool.call.started'
+const TOOL_CALL_AUTHORIZED = 'tool.call.authorized'
+const TOOL_CALL_DENIED = 'tool.call.denied'
+const TOOL_CALL_COMPLETED = 'tool.call.completed'
+const TOOL_CALL_FAILED = 'tool.call.failed'
+const TOOL_CALL_EXPIRED = 'tool.call.expired'
+
+export interface DeltaProgress {
+  readonly anchorId: EventId
+  readonly runId: RunId
+  readonly stepId?: StepId
+  /** Accumulated in `deltaIndex` order. A gap is legal (coalescing or a drop) and is not treated as an error. */
+  readonly text: string
+  readonly lastIndex: number
+}
+
+export type ToolCallStatus =
+  | 'requested'
+  | 'started'
+  | 'authorized'
+  | 'denied'
+  | 'completed'
+  | 'failed'
+  | 'expired'
+
+export interface ToolCallProgress {
+  readonly toolCallId: ToolCallId
+  readonly runId?: RunId
+  readonly name?: string
+  readonly status: ToolCallStatus
+  readonly arguments?: ClientContent
+}
+
+export interface ReconciledState {
+  readonly deltas: ReadonlyMap<EventId, DeltaProgress>
+  readonly toolCalls: ReadonlyMap<ToolCallId, ToolCallProgress>
+}
+
+export const EMPTY_RECONCILED: ReconciledState = { deltas: new Map(), toolCalls: new Map() }
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function applyDelta(state: ReconciledState, event: ClientEvent): ReconciledState {
+  const payload = event.payload
+  if (!isRecord(payload)) return state
+  const anchorId = payload['anchorId']
+  const deltaIndex = payload['deltaIndex']
+  const text = payload['text']
+  if (
+    typeof anchorId !== 'string' ||
+    typeof deltaIndex !== 'number' ||
+    typeof text !== 'string' ||
+    event.runId === undefined
+  ) {
+    return state
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- shape-checked above
+  const anchor = anchorId as EventId
+  const existing = state.deltas.get(anchor)
+  const next: DeltaProgress = {
+    anchorId: anchor,
+    runId: event.runId,
+    ...(event.stepId === undefined ? {} : { stepId: event.stepId }),
+    text: (existing?.text ?? '') + text,
+    lastIndex: deltaIndex,
+  }
+  return { ...state, deltas: new Map(state.deltas).set(anchor, next) }
+}
+
+/** A model response landing (successfully or not) means every delta for its step is now superseded. */
+function clearDeltasForStep(state: ReconciledState, event: ClientEvent): ReconciledState {
+  if (event.runId === undefined) return state
+  const deltas = new Map(state.deltas)
+  for (const [anchor, progress] of deltas) {
+    const sameRun = progress.runId === event.runId
+    const sameStep =
+      progress.stepId === undefined ||
+      event.stepId === undefined ||
+      progress.stepId === event.stepId
+    if (sameRun && sameStep) deltas.delete(anchor)
+  }
+  return deltas.size === state.deltas.size ? state : { ...state, deltas }
+}
+
+function upsertToolCall(
+  state: ReconciledState,
+  id: ToolCallId,
+  update: Partial<Omit<ToolCallProgress, 'toolCallId'>> & { readonly status: ToolCallStatus },
+  runId: RunId | undefined,
+): ReconciledState {
+  const existing = state.toolCalls.get(id)
+  const mergedRunId = runId ?? existing?.runId
+  const mergedName = update.name ?? existing?.name
+  const mergedArguments = update.arguments ?? existing?.arguments
+  const next: ToolCallProgress = {
+    toolCallId: id,
+    ...(mergedRunId === undefined ? {} : { runId: mergedRunId }),
+    ...(mergedName === undefined ? {} : { name: mergedName }),
+    ...(mergedArguments === undefined ? {} : { arguments: mergedArguments }),
+    status: update.status,
+  }
+  return { ...state, toolCalls: new Map(state.toolCalls).set(id, next) }
+}
+
+/**
+ * Folds one `ClientEvent` into provisional state. Handles deltas fully
+ * (accumulation and clearing); handles tool-call status transitions, but
+ * leaves *removing* a resolved call to `reconcileAgainstTree`.
+ */
+export function applyClientEvent(state: ReconciledState, event: ClientEvent): ReconciledState {
+  switch (event.type) {
+    case MODEL_OUTPUT_DELTA:
+      return applyDelta(state, event)
+    case MODEL_RESPONSE_COMPLETED:
+    case MODEL_RESPONSE_FAILED:
+      return clearDeltasForStep(state, event)
+    case TOOL_CALL_REQUESTED: {
+      if (event.toolCallId === undefined) return state
+      const payload = event.payload
+      const name =
+        isRecord(payload) && typeof payload['name'] === 'string' ? payload['name'] : undefined
+      const args =
+        isRecord(payload) && isRecord(payload['arguments'])
+          ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ClientEvent payloads are shape-checked, not statically typed
+            (payload['arguments'] as unknown as ClientContent)
+          : undefined
+      return upsertToolCall(
+        state,
+        event.toolCallId,
+        {
+          status: 'requested',
+          ...(name === undefined ? {} : { name }),
+          ...(args === undefined ? {} : { arguments: args }),
+        },
+        event.runId,
+      )
+    }
+    case TOOL_CALL_STARTED:
+      return event.toolCallId === undefined
+        ? state
+        : upsertToolCall(state, event.toolCallId, { status: 'started' }, event.runId)
+    case TOOL_CALL_AUTHORIZED:
+      return event.toolCallId === undefined
+        ? state
+        : upsertToolCall(state, event.toolCallId, { status: 'authorized' }, event.runId)
+    case TOOL_CALL_COMPLETED:
+      return event.toolCallId === undefined
+        ? state
+        : upsertToolCall(state, event.toolCallId, { status: 'completed' }, event.runId)
+    // `denied`/`failed`/`expired` mean the call never produced a result, so
+    // unlike `completed` there is no eventual tool-role message to wait for
+    // — drop them here instead of leaving them for `reconcileAgainstTree`,
+    // which would otherwise never see anything land and hold them forever.
+    case TOOL_CALL_DENIED:
+    case TOOL_CALL_FAILED:
+    case TOOL_CALL_EXPIRED: {
+      if (event.toolCallId === undefined || !state.toolCalls.has(event.toolCallId)) return state
+      const toolCalls = new Map(state.toolCalls)
+      toolCalls.delete(event.toolCallId)
+      return { ...state, toolCalls }
+    }
+    default:
+      return state
+  }
+}
+
+/** An assistant message whose `toolCalls` array names `id`, if one has landed. */
+function requestedCall(
+  tree: ConversationTree,
+  id: ToolCallId,
+): { readonly name: string; readonly arguments: ClientContent } | undefined {
+  for (const node of tree.nodes.values()) {
+    const call = node.toolCalls?.find((candidate) => candidate.toolCallId === id)
+    if (call !== undefined) return call
+  }
+  return undefined
+}
+
+/** A tool-role message answering `id`, if its outcome has landed. */
+function outcomeLanded(tree: ConversationTree, id: ToolCallId): boolean {
+  for (const node of tree.nodes.values()) {
+    if (node.toolCallId === id) return true
+  }
+  return false
+}
+
+/**
+ * Reconciles pending tool calls against the rendered tree.
+ *
+ * The assistant message that *requested* a call landing does not resolve
+ * it — that's exactly the moment a "pending tool calls" UI needs to show
+ * it, most often client-side tools waiting on a human. It only refreshes
+ * `name`/`arguments` from that authoritative node. A call is only dropped
+ * once its *outcome* — a tool-role message naming it — has landed.
+ *
+ * Deltas are not touched here — see `clearDeltasForStep`, called from
+ * `applyClientEvent`, which does not need the tree.
+ */
+export function reconcileAgainstTree(
+  state: ReconciledState,
+  tree: ConversationTree,
+): ReconciledState {
+  const toolCalls = new Map(state.toolCalls)
+  let changed = false
+  for (const [id, progress] of toolCalls) {
+    if (outcomeLanded(tree, id)) {
+      toolCalls.delete(id)
+      changed = true
+      continue
+    }
+    const requested = requestedCall(tree, id)
+    if (
+      requested !== undefined &&
+      (progress.name !== requested.name || progress.arguments !== requested.arguments)
+    ) {
+      toolCalls.set(id, { ...progress, name: requested.name, arguments: requested.arguments })
+      changed = true
+    }
+  }
+  return changed ? { ...state, toolCalls } : state
+}
+
+/**
+ * Deltas have no `seq` and are never replayed on reconnect, so provisional
+ * state built from a dropped connection can't be trusted. Call this every
+ * time a new physical connection is established — including the first one.
+ */
+export function resetOnReconnect(): ReconciledState {
+  return EMPTY_RECONCILED
+}

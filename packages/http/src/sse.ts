@@ -5,11 +5,12 @@
 
 import type { ServerResponse } from 'node:http'
 
-export function startSse(res: ServerResponse): void {
+export function startSse(res: ServerResponse, extraHeaders: Record<string, string> = {}): void {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
+    ...extraHeaders,
   })
 }
 

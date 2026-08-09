@@ -1,0 +1,252 @@
+/**
+ * The public facade: everything above wired into one subscribe-based
+ * object. This is what a framework adapter (React/Vue/Svelte) wraps — no
+ * framework assumptions here, just `getState`/`subscribe` and plain
+ * methods, following this repo's own `HttpHost`/`createHttpHost` shape
+ * (interface + factory function, not a bare class).
+ */
+
+import type { ClientEvent, ClientMessageNode } from '@rharvey/whorl-client'
+import { nodeId, runId, type NodeId, type RunId, type ToolCallId } from '@rharvey/whorl-events'
+import {
+  applyClientEvent as applyToTree,
+  currentPath,
+  EMPTY_TREE,
+  pathTo,
+  type ConversationTree,
+} from './fold.js'
+import {
+  applyClientEvent as applyToReconciled,
+  EMPTY_RECONCILED,
+  reconcileAgainstTree,
+  resetOnReconnect,
+  type ReconciledState,
+  type ToolCallProgress,
+} from './reconcile.js'
+import { createTransport } from './transport.js'
+import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
+
+export interface ConversationClientOptions {
+  readonly baseUrl: string
+  readonly tenantId: string
+  readonly conversationId: string
+  readonly principal: string
+}
+
+export interface ActiveRun {
+  readonly runId: RunId
+  readonly finished: boolean
+  readonly pausedToolCallId: ToolCallId | undefined
+}
+
+export interface ClientState {
+  readonly connectionStatus: 'connecting' | 'live' | 'reconnecting' | 'closed'
+  /** The current path's messages — the primary view most consumers want. */
+  readonly messages: readonly ClientMessageNode[]
+  /** The full tree, for advanced/branch UI. */
+  readonly tree: ConversationTree
+  readonly activeRun: ActiveRun | undefined
+  readonly pendingToolCalls: readonly ToolCallProgress[]
+  /** The active run's answer, accumulated from deltas, until the durable message supersedes it. */
+  readonly streamingText: string | undefined
+}
+
+export interface CancelResult {
+  readonly ok: boolean
+  readonly reason?: 'not-running' | 'unknown'
+}
+
+export interface ConversationClient {
+  getState(): ClientState
+  subscribe(listener: (state: ClientState) => void): () => void
+  sendMessage(
+    text: string,
+    options?: { readonly branchFrom?: NodeId },
+  ): Promise<{ readonly runId: RunId }>
+  answerToolCall(
+    toolCallId: ToolCallId,
+    result: { readonly content: string; readonly isError?: boolean },
+  ): Promise<void>
+  cancelActiveRun(): Promise<CancelResult>
+  /** A pure local read over the already-held tree — no server round trip. */
+  viewPath(node: NodeId): readonly ClientMessageNode[]
+  close(): void
+}
+
+const RUN_PAUSED = 'run.paused'
+const RUN_COMPLETED = 'run.completed'
+const RUN_FAILED = 'run.failed'
+const RUN_CANCELLED = 'run.cancelled'
+
+export function createConversationClient(options: ConversationClientOptions): ConversationClient {
+  const transport = createTransport({
+    baseUrl: options.baseUrl,
+    tenantId: options.tenantId,
+    conversationId: options.conversationId,
+  })
+
+  let tree: ConversationTree = EMPTY_TREE
+  let reconciled: ReconciledState = EMPTY_RECONCILED
+  let connectionStatus: ClientState['connectionStatus'] = 'connecting'
+  let activeRun: ActiveRun | undefined
+  // The head just written by our own `sendMessage`, ahead of the SSE echo —
+  // read-your-writes, so a second send doesn't have to wait for the stream.
+  let pendingHead: NodeId | undefined
+  const listeners = new Set<(state: ClientState) => void>()
+
+  function computeState(): ClientState {
+    const run = activeRun
+    const deltasForRun =
+      run === undefined
+        ? []
+        : Array.from(reconciled.deltas.values()).filter((delta) => delta.runId === run.runId)
+    return {
+      connectionStatus,
+      messages: currentPath(tree),
+      tree,
+      activeRun,
+      pendingToolCalls: Array.from(reconciled.toolCalls.values()),
+      streamingText:
+        deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),
+    }
+  }
+
+  let cachedState = computeState()
+  function emit(): void {
+    cachedState = computeState()
+    for (const listener of listeners) listener(cachedState)
+  }
+
+  function onEvent(event: ClientEvent): void {
+    const previousHead = tree.head
+    tree = applyToTree(tree, event)
+    reconciled = reconcileAgainstTree(applyToReconciled(reconciled, event), tree)
+
+    // Whenever the head actually moves — whether it lands exactly on our
+    // own guess or moves past it (e.g. the run's own assistant reply
+    // appending right after), the tree is now at least as current as any
+    // guess, so it takes over. Clearing only on an exact match would leave
+    // a stale `pendingHead` permanently winning over an advancing tree.
+    if (tree.head !== previousHead) pendingHead = undefined
+
+    if (
+      event.type === RUN_PAUSED &&
+      activeRun !== undefined &&
+      event.runId !== undefined &&
+      event.runId === activeRun.runId
+    ) {
+      activeRun = { ...activeRun, pausedToolCallId: event.toolCallId }
+    }
+
+    if (
+      (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) &&
+      activeRun !== undefined &&
+      event.runId !== undefined &&
+      event.runId === activeRun.runId
+    ) {
+      activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+      // Bounds the host's per-connection poll work to runs actually in
+      // flight, rather than tailing a finished run's stream forever.
+      subscription.setRunId(undefined)
+    }
+
+    emit()
+  }
+
+  const subscription = transport.subscribe({
+    onConnecting() {
+      connectionStatus = connectionStatus === 'connecting' ? 'connecting' : 'reconnecting'
+      // Deltas have no `seq` and are never replayed on reconnect — anything
+      // provisional from the last connection can't be trusted.
+      reconciled = resetOnReconnect()
+      emit()
+    },
+    onCaughtUp() {
+      connectionStatus = 'live'
+      emit()
+    },
+    onEvent,
+  })
+
+  async function sendMessage(
+    text: string,
+    sendOptions?: { readonly branchFrom?: NodeId },
+  ): Promise<{ readonly runId: RunId }> {
+    const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? tree.head ?? null
+    try {
+      const accepted = await transport.sendMessage({
+        principal: options.principal,
+        text,
+        expectedHeadNodeId,
+      })
+      pendingHead = nodeId(accepted.head)
+      const started = runId(accepted.runId)
+      activeRun = { runId: started, finished: false, pausedToolCallId: undefined }
+      subscription.setRunId(accepted.runId)
+      emit()
+      return { runId: started }
+    } catch (error) {
+      // Does not silently resend the caller's text — adopts the real head
+      // so a caller-initiated retry succeeds, and rethrows for the caller
+      // to decide what to do.
+      if (error instanceof StaleHeadConflict) {
+        pendingHead = error.actualHead === null ? undefined : nodeId(error.actualHead)
+        emit()
+      }
+      throw error
+    }
+  }
+
+  async function answerToolCall(
+    toolCallId: ToolCallId,
+    result: { readonly content: string; readonly isError?: boolean },
+  ): Promise<void> {
+    if (activeRun === undefined) throw new Error('no active run to answer a tool call on')
+    await transport.answerToolCall(activeRun.runId, {
+      principal: options.principal,
+      toolCallId,
+      result,
+    })
+    activeRun = { ...activeRun, pausedToolCallId: undefined }
+    emit()
+  }
+
+  async function cancelActiveRun(): Promise<CancelResult> {
+    const run = activeRun
+    if (run === undefined) return { ok: true }
+    try {
+      await transport.cancelRun(run.runId)
+      return { ok: true }
+    } catch (error) {
+      if (!(error instanceof RunNotRunningError)) throw error
+      // `cancel`'s 404 conflates "finished," "never existed," and "a
+      // different process" — disambiguate with `GET /runs/:id`.
+      try {
+        await transport.getRunState(run.runId)
+        return { ok: true }
+      } catch (innerError) {
+        if (innerError instanceof NoSuchRunError) return { ok: false, reason: 'unknown' }
+        throw innerError
+      }
+    }
+  }
+
+  return {
+    getState: () => cachedState,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    sendMessage,
+    answerToolCall,
+    cancelActiveRun,
+    viewPath: (node) => pathTo(tree, node),
+    close() {
+      subscription.unsubscribe()
+      connectionStatus = 'closed'
+      emit()
+    },
+  }
+}

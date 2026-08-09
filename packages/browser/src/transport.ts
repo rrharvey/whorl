@@ -1,0 +1,292 @@
+/**
+ * REST + a hand-rolled SSE reader/reconnect loop over `@rharvey/whorl-http`'s
+ * five routes.
+ *
+ * `EventSource` is deliberately not used: it can't set custom query params
+ * on reconnect, and this server doesn't read `Last-Event-ID` at all — the
+ * resume contract is `sinceConversationSeq`/`sinceRunSeq` query params,
+ * tracked from each event's own `seq` field, not from the SSE `id:` line
+ * (which carries no scope tag — a client would have to inspect `data.runId`
+ * anyway, so reading `seq` off the parsed envelope skips that step).
+ */
+
+import type { ClientEvent } from '@rharvey/whorl-client'
+import {
+  NoSuchRunError,
+  RunNotRunningError,
+  StaleHeadConflict,
+  WhorlHttpError,
+  type CancelAccepted,
+  type RunStateResponse,
+  type SendMessageAccepted,
+  type ToolResultAccepted,
+} from './types.js'
+
+const RECONNECT_DELAY_MS = 250
+
+export interface SubscribeHandlers {
+  /** Fires before every physical connection attempt, first one included. */
+  onConnecting(): void
+  /** Fires once per physical connection, once catch-up is complete. */
+  onCaughtUp(): void
+  onEvent(event: ClientEvent): void
+  onError?(error: unknown): void
+}
+
+export interface SubscriptionController {
+  unsubscribe(): void
+  /** Reconnects with the new run scoped in (or out); resets the run cursor, keeps the conversation cursor. */
+  setRunId(runId: string | undefined): void
+}
+
+export interface Transport {
+  sendMessage(params: {
+    readonly principal: string
+    readonly text: string
+    readonly expectedHeadNodeId: string | null
+  }): Promise<SendMessageAccepted>
+  answerToolCall(
+    runId: string,
+    params: {
+      readonly principal: string
+      readonly toolCallId: string
+      readonly result: { readonly content: string; readonly isError?: boolean }
+    },
+  ): Promise<ToolResultAccepted>
+  cancelRun(runId: string): Promise<CancelAccepted>
+  getRunState(runId: string): Promise<RunStateResponse>
+  subscribe(handlers: SubscribeHandlers): SubscriptionController
+}
+
+async function parseJsonBody(res: Response): Promise<unknown> {
+  const text = await res.text()
+  if (text.length === 0) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function errorBody(value: unknown): string | undefined {
+  return isRecord(value) && typeof value['error'] === 'string' ? value['error'] : undefined
+}
+
+/** Only the fields this file needs to trust before handing an event to a caller. */
+function isClientEventShaped(value: unknown): value is ClientEvent {
+  return (
+    isRecord(value) &&
+    typeof value['id'] === 'string' &&
+    typeof value['type'] === 'string' &&
+    (value['durability'] === 'durable' || value['durability'] === 'transient') &&
+    typeof value['conversationId'] === 'string'
+  )
+}
+
+export interface TransportOptions {
+  readonly baseUrl: string
+  readonly tenantId: string
+  readonly conversationId: string
+}
+
+export function createTransport(options: TransportOptions): Transport {
+  const baseUrl = options.baseUrl.replace(/\/$/, '')
+
+  async function post(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    return { status: res.status, body: await parseJsonBody(res) }
+  }
+
+  async function get(path: string): Promise<{ status: number; body: unknown }> {
+    const res = await fetch(`${baseUrl}${path}`)
+    return { status: res.status, body: await parseJsonBody(res) }
+  }
+
+  return {
+    async sendMessage(params) {
+      const { status, body } = await post(`/conversations/${options.conversationId}/messages`, {
+        tenantId: options.tenantId,
+        principal: params.principal,
+        text: params.text,
+        expectedHeadNodeId: params.expectedHeadNodeId,
+      })
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
+      if (status === 202) return body as SendMessageAccepted
+      if (status === 409 && isRecord(body)) {
+        const actualHead = body['actualHead']
+        throw new StaleHeadConflict(typeof actualHead === 'string' ? actualHead : null)
+      }
+      throw new WhorlHttpError(status, body, `sendMessage failed with ${status}`)
+    },
+
+    async answerToolCall(runId, params) {
+      const { status, body } = await post(`/runs/${runId}/tool-result`, {
+        tenantId: options.tenantId,
+        conversationId: options.conversationId,
+        principal: params.principal,
+        toolCallId: params.toolCallId,
+        result: params.result,
+      })
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
+      if (status === 202) return body as ToolResultAccepted
+      throw new WhorlHttpError(status, body, `answerToolCall failed with ${status}`)
+    },
+
+    async cancelRun(runId) {
+      const { status, body } = await post(`/runs/${runId}/cancel`, undefined)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
+      if (status === 202) return body as CancelAccepted
+      if (status === 404 && errorBody(body) === 'not-running') throw new RunNotRunningError(runId)
+      throw new WhorlHttpError(status, body, `cancelRun failed with ${status}`)
+    },
+
+    async getRunState(runId) {
+      const { status, body } = await get(
+        `/runs/${runId}?tenantId=${options.tenantId}&conversationId=${options.conversationId}`,
+      )
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
+      if (status === 200) return body as RunStateResponse
+      if (status === 404 && errorBody(body) === 'no-such-run') throw new NoSuchRunError(runId)
+      throw new WhorlHttpError(status, body, `getRunState failed with ${status}`)
+    },
+
+    subscribe(handlers) {
+      // Separate from `currentAbort` below: this one governs the whole
+      // subscription's lifetime, `currentAbort` just the physical connection
+      // in flight — `setRunId` aborts only the latter, to force a reconnect
+      // without ending the subscription.
+      const lifecycle = new AbortController()
+      let watchedRunId: string | undefined
+      let sinceConversationSeq = 0
+      let sinceRunSeq = 0
+      const seen = new Set<string>()
+      let currentAbort: AbortController | undefined
+      // Set right before `setRunId` aborts the current connection, so the
+      // reconnect loop can skip its backoff for a caller-requested switch —
+      // only a connection that ended on its own (drop, error) should wait.
+      let reconnectImmediately = false
+
+      function handleFrame(raw: string): void {
+        let eventName = 'message'
+        const dataLines: string[] = []
+        for (const line of raw.split('\n')) {
+          if (line.startsWith('event: ')) eventName = line.slice('event: '.length)
+          else if (line.startsWith('data: ')) dataLines.push(line.slice('data: '.length))
+        }
+        if (dataLines.length === 0) return
+        let data: unknown
+        try {
+          data = JSON.parse(dataLines.join('\n'))
+        } catch {
+          return
+        }
+        if (eventName === 'caught-up') {
+          handlers.onCaughtUp()
+          return
+        }
+        if (!isClientEventShaped(data)) return
+        if (seen.has(data.id)) return
+        seen.add(data.id)
+        if (data.seq !== undefined) {
+          if (data.runId === undefined)
+            sinceConversationSeq = Math.max(sinceConversationSeq, data.seq)
+          else if (data.runId === watchedRunId) sinceRunSeq = Math.max(sinceRunSeq, data.seq)
+        }
+        handlers.onEvent(data)
+      }
+
+      async function connectOnce(): Promise<void> {
+        const controller = new AbortController()
+        currentAbort = controller
+        handlers.onConnecting()
+
+        const params = new URLSearchParams({ tenantId: options.tenantId })
+        if (watchedRunId !== undefined) params.set('runId', watchedRunId)
+        if (sinceConversationSeq > 0) {
+          params.set('sinceConversationSeq', String(sinceConversationSeq))
+        }
+        if (watchedRunId !== undefined && sinceRunSeq > 0) {
+          params.set('sinceRunSeq', String(sinceRunSeq))
+        }
+
+        let res: Response
+        try {
+          res = await fetch(
+            `${baseUrl}/conversations/${options.conversationId}/stream?${params.toString()}`,
+            { signal: controller.signal },
+          )
+        } catch (error) {
+          if (!controller.signal.aborted) handlers.onError?.(error)
+          return
+        }
+        const body = res.body
+        if (body === null) {
+          if (!controller.signal.aborted)
+            handlers.onError?.(new Error('stream response had no body'))
+          return
+        }
+
+        const reader = body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        try {
+          for (;;) {
+            // oxlint-disable-next-line eslint/no-await-in-loop -- reading one live stream, one chunk at a time
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            let boundary = buffer.indexOf('\n\n')
+            while (boundary !== -1) {
+              handleFrame(buffer.slice(0, boundary))
+              buffer = buffer.slice(boundary + 2)
+              boundary = buffer.indexOf('\n\n')
+            }
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) handlers.onError?.(error)
+        }
+      }
+
+      async function loop(): Promise<void> {
+        // `lifecycle.signal.aborted` flips from outside this loop, via
+        // `unsubscribe()` — the linter can't see that, but the loop re-reads
+        // it every iteration.
+        // oxlint-disable-next-line eslint/no-unmodified-loop-condition
+        while (!lifecycle.signal.aborted) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- sequential reconnect loop by design
+          await connectOnce()
+          if (lifecycle.signal.aborted) return
+          if (reconnectImmediately) {
+            reconnectImmediately = false
+            continue
+          }
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
+        }
+      }
+      void loop()
+
+      return {
+        unsubscribe() {
+          lifecycle.abort()
+          currentAbort?.abort()
+        },
+        setRunId(runId) {
+          if (runId === watchedRunId) return
+          watchedRunId = runId
+          sinceRunSeq = 0
+          reconnectImmediately = true
+          currentAbort?.abort()
+        },
+      }
+    },
+  }
+}

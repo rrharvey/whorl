@@ -29,13 +29,15 @@ import {
   ulid,
   type DurableEvent,
   type NodeId,
+  type PrincipalId,
   type RunId,
   type WhorlEvent,
 } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
 import {
   inlineText,
-  reconcileRun,
+  readStream,
+  reconcile,
   resumeTurn,
   runTurn,
   type AssemblyConfig,
@@ -50,6 +52,18 @@ import { startSse, writeSseEvent } from './sse.js'
 import { tailStream } from './tail.js'
 
 const DEFAULT_POLL_INTERVAL_MS = 200
+
+/**
+ * `*` is deliberate, not an oversight: this host already trusts whatever
+ * `tenantId`/`principal` a caller sends with no auth and no cookies, so a
+ * permissive origin adds no new exposure. A host that adds real auth later
+ * should tighten this then.
+ */
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+} as const
 
 export interface HttpHostOptions {
   readonly driver: StorageDriver
@@ -113,6 +127,16 @@ function readExpectedHead(fields: Record<string, unknown>): NodeId | undefined {
   return nodeId(value)
 }
 
+/** `principalId` rejects an email-shaped value with a plain `TypeError` — turn that into a normal `400`. */
+function requirePrincipal(fields: Record<string, unknown>): PrincipalId {
+  const raw = requireString(fields, 'principal')
+  try {
+    return principalId(raw)
+  } catch (error) {
+    throw new HttpError(400, errorMessage(error))
+  }
+}
+
 function readToolResult(fields: Record<string, unknown>): ToolResult {
   const value = fields['result']
   if (!isRecord(value)) throw new HttpError(400, 'missing "result"')
@@ -141,7 +165,7 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
 }
 
 function writeJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.writeHead(status, { ...CORS_HEADERS, 'Content-Type': 'application/json' })
   res.end(JSON.stringify(body))
 }
 
@@ -180,9 +204,22 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   const bus = new RunBus()
   const abortControllers = new Map<RunId, AbortController>()
 
+  /**
+   * Only transient events go on the bus. Durable events are already visible
+   * to any reader via `tailStream` polling the log — publishing them here too
+   * would deliver every durable event twice while a stream is connected.
+   *
+   * Cost: a durable event now reaches a live-connected stream on the next
+   * poll tick (`pollIntervalMs`, default 200ms) instead of instantly. That's
+   * a latency cost on an already-polled channel, not a correctness one —
+   * worth it to make "every durable event arrives exactly once" a real
+   * guarantee instead of a best effort.
+   */
   function publishClientEvent(key: string, event: WhorlEvent): void {
     const clientEvent = toClientEvent(event)
-    if (clientEvent !== undefined) bus.publish(key, clientEvent)
+    if (clientEvent !== undefined && clientEvent.durability === 'transient') {
+      bus.publish(key, clientEvent)
+    }
   }
 
   async function handleSendMessage(
@@ -195,7 +232,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       tenantId: tenantId(requireString(fields, 'tenantId')),
       conversationId: conversationId(conversationIdParam),
     }
-    const principal = principalId(requireString(fields, 'principal'))
+    const principal = requirePrincipal(fields)
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
 
@@ -260,7 +297,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       tenantId: tenantId(requireString(fields, 'tenantId')),
       conversationId: conversationId(requireString(fields, 'conversationId')),
     }
-    const principal = principalId(requireString(fields, 'principal'))
+    const principal = requirePrincipal(fields)
     const answeredCallId = toolCallId(requireString(fields, 'toolCallId'))
     const result = readToolResult(fields)
     const targetRunId = runId(runIdParam)
@@ -329,13 +366,23 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       writeJson(res, 400, { error: 'missing tenantId or conversationId' })
       return
     }
+    const targetRunId = runId(runIdParam)
     const stream: StreamId & { readonly runId: RunId } = {
       scope: 'run',
       tenantId: tenantId(tenantParam),
       conversationId: conversationId(conversationParam),
-      runId: runId(runIdParam),
+      runId: targetRunId,
     }
-    const state = await reconcileRun(options.driver, stream)
+    const events = await readStream(options.driver, stream)
+    // A `202` from `POST .../messages` is written before the run's first
+    // event is durable, so an empty log alone does not mean "no such run" —
+    // it could just be a real run that hasn't flushed yet. Only a run this
+    // process never started AND has nothing in the log is truly unknown.
+    if (events.length === 0 && !abortControllers.has(targetRunId)) {
+      writeJson(res, 404, { error: 'no-such-run' })
+      return
+    }
+    const state = reconcile(targetRunId, events)
     writeJson(res, 200, {
       runId: state.runId,
       finished: state.finished,
@@ -362,7 +409,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const watchedRunId =
       runIdParam === null || runIdParam.length === 0 ? undefined : runId(runIdParam)
 
-    startSse(res)
+    startSse(res, CORS_HEADERS)
 
     const controller = new AbortController()
     req.on('close', () => {
@@ -428,6 +475,12 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://localhost')
     const method = req.method ?? 'GET'
+
+    if (method === 'OPTIONS') {
+      res.writeHead(204, CORS_HEADERS)
+      res.end()
+      return
+    }
 
     const messagesMatch = method === 'POST' ? MESSAGES_ROUTE.exec(url.pathname) : null
     if (messagesMatch !== null) {
