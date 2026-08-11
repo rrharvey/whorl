@@ -224,8 +224,8 @@ export function createConversationClient(options: ConversationClientOptions): Co
       event.runId === activeRun.runId
     ) {
       activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
-      // Bounds the host's per-connection poll work to runs actually in
-      // flight, rather than tailing a finished run's stream forever.
+      // Drops the host's tail on a finished run's stream, so a long-lived
+      // page holds a run subscription only while a run is in flight.
       subscription.setRunId(undefined)
     }
 

@@ -6,7 +6,7 @@
  * `resumeTurn` call. So the request handler that starts or resumes a run
  * publishes here, keyed by conversation, and every SSE connection watching
  * that conversation subscribes to the same key. Durable events do not need
- * this — they are visible to any reader independently, by polling the log
+ * this — they are on the log, so any reader can see them by tailing it
  * (see `tail.ts`).
  */
 

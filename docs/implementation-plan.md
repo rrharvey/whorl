@@ -1,9 +1,10 @@
 # Implementation plan
 
 Companion to `event-log.md`, `storage-driver.md`, `event-taxonomy.md`,
-`conversation-and-context.md`, `metrics-and-cost.md`, and `eval-harness.md`. Nothing here
-changes a design decision. This document answers one question: given those six, what order do
-we build things in, and what has to be right before we write the first real event?
+`conversation-and-context.md`, `metrics-and-cost.md`, `eval-harness.md`, and `scaling.md`.
+Nothing here changes a design decision. This document answers one question: given those seven,
+what order do we build things in, and what has to be right before we write the first real
+event?
 
 The design docs argue. This one sequences.
 
@@ -35,7 +36,8 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-08.** The day-one list is closed. Stages 1, 2, and 3 are built.
+**Updated 2026-08-11.** The day-one list is closed. Stages 1 through 5 are built and stage 6
+is under way. The rest of this section is the record of how the early stages got there.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -783,10 +785,15 @@ original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 
-**State: started.** `packages/client`, the client-stream projection, is the first piece: a
-pure function that redacts one raw event down to what the client — the least trusted consumer
-— may see, or drops it. `packages/http` is the second: an HTTP host built on top of it. Audit
-projection, metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
+**State: started.** Four pieces are built. `packages/client`, the client-stream projection, is
+a pure function that redacts one raw event down to what the client — the least trusted
+consumer — may see, or drops it. `packages/http` is an HTTP host built on top of it.
+`packages/browser` is the other end of that host: transport, a fold of the redacted stream
+back into a tree, and the bookkeeping for work still in flight. `StreamHub` in `packages/log`
+then replaced the host's per-connection polling with one shared tail per stream, and
+`packages/memory` is a second storage driver that proves the driver contract — including the
+new optional `watch` — is implementable by something other than SQLite. Audit projection,
+metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
 
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
@@ -870,10 +877,125 @@ long-running multi-tenant deployment, but there's no usage data yet to size one 
 durable, and let the SSE stream carry the rest — a turn can take a while, and there's no reason
 to hold an HTTP request open for it when SSE already exists for exactly this.
 
+#### What `packages/browser` settled
+
+**The browser's fold is its own code, not a reuse of `packages/conversation`'s.** The two look
+alike but take different input: the conversation package folds raw events straight off the
+log, and the browser only ever sees the redacted shape that survives `packages/client`. So the
+browser package depends on `packages/client` and `packages/events` and nothing else, and it
+re-declares the three event-type strings it needs rather than importing them, which is what
+keeps that dependency off. Both folds share one habit — never throw on wire data, and ignore an
+event that doesn't apply, whether it's an unknown shape, a repeat, or a parent not seen yet.
+
+**`EventSource` is not used.** It cannot set query parameters when it reconnects, and the host
+reads no `Last-Event-ID` — the resume contract is the two per-stream cursors the http pass
+settled. So the transport is a hand-written SSE reader with its own reconnect loop, tracking
+each stream's `seq` from the parsed event rather than from the SSE `id:` line, which carries no
+scope tag and would need the same parse anyway.
+
+**Streaming text and pending tool calls are one mechanism, not two.** Both are provisional
+progress waiting for a durable record to supersede it, so both are tracked in one place. They
+clear differently: a delta clears when its own run and step report a response, straight off the
+envelope, and a tool call clears only when its outcome is actually visible in the folded tree,
+which is what a "still waiting on" list in a UI should follow.
+
+**The duplicate filter remembers 1024 event ids, not all of them.** The cursors already stop
+the host from resending old events, so the only duplicates are the small overlap around a
+reconnect. An unbounded set would have grown for as long as the page stayed open.
+
+**The facade is `getState`/`subscribe` and plain methods.** No framework is assumed, so a
+React or Svelte adapter wraps it rather than being it, and it follows the same
+interface-plus-factory shape `createHttpHost` already uses.
+
+#### What the run status markers settled
+
+**A run's lifecycle events are only findable by someone who already knows the run's id.** They
+live on the run stream, so a page that reloaded in the middle of a turn saw a conversation that
+looked idle. The fix is a minimal marker mirrored onto the conversation stream — running,
+paused, finished — the same trick `tool.call.expired` already uses to put a run-scoped fact
+where a conversation reader will meet it. The payload names its own `runId`, because the
+envelope has no run on the conversation scope, and a paused marker also names the tool call
+being waited on.
+
+**A marker is a pointer, never the truth.** A failed marker write is swallowed and the run
+carries on: a run must not fail because a note about it could not be written. That is safe
+because a client that follows a marker then reads the run stream, which is the actual record —
+so a marker left stale corrects itself on the next read.
+
+**Sub-agent runs write no markers.** A compaction's own summarization turn is not the run a
+client should be following, and mirroring it would make the conversation's status flip to a run
+the user never asked about.
+
+**The client applies markers only once it is caught up.** Replaying a conversation's history
+walks past every run that ever ran, and adopting each one in turn would mean a reconnect per
+marker. So the last marker seen during catch-up is remembered and applied once, at the end.
+
+#### What the stream hub settled
+
+**One shared tail per stream, however many subscribers watch it.** `StreamHub` in
+`packages/log` runs a single read loop per stream, hands each batch to every subscriber, and
+drops the loop when the last one leaves. Three tabs on one conversation now cost one read per
+event instead of three. This replaces the per-connection polling the http pass settled above,
+along with the scaling limit that pass accepted: the SSE half is unchanged, and what drives the
+reading underneath it is not.
+
+**A wake is a hint, never data.** This is the load-bearing rule, and everything else here rests
+on it. A wake carries how far a stream now reaches; the records always come from
+`driver.read`. So a hint that is late, wrong, repeated, or lost costs a reader some latency and
+nothing else. That is what lets the wake channel be lossy — Redis pub/sub, NATS, Postgres
+`LISTEN/NOTIFY` all qualify — and it is why the log never has to become a message broker to
+scale. `scaling.md` carries the argument and the ladder from one SQLite process to many nodes.
+
+**There are three wake sources and the poll is the backstop, not the delivery.** A writer in
+this process pokes the hub through `LogNotifier` when a flush lands, which is the default and
+needs no infrastructure at all. A driver that can hear about appends from other processes feeds
+the same path through the optional `watch`. The poll is always on underneath both: fast (250 ms)
+for a stream that has never been woken, because for that stream the poll _is_ delivery, and slow
+(1 s backing off to 30 s) once a wake source has proven itself. A host that knows its wakes
+cover everything passes `trustedWake` and starts every stream slow.
+
+**`watch` is optional on the driver, and the reference driver deliberately does not have it.**
+`node:sqlite`'s change hooks only fire for writes on the same connection, so a SQLite `watch`
+would repeat what the in-process poke already said and reveal nothing about another process.
+`packages/memory` implements it instead — an in-process driver that keeps everything in a Map
+and passes the whole conformance kit. One contract, two drivers, and both the skip and the pass
+visible in one test run. The kit proves that hints arrive, reach the tail, stay isolated per
+stream, and stop on abort; no test can prove a driver never drops one, and none needs to.
+
+**Adding `watch` does not reopen the rejected opaque epoch token.** That rejection was about
+moving the meaning of a stale writer inside a driver where the kit could not test it. `watch` is
+the opposite shape: an optimization that degrades to the poll, over a mechanism the framework
+still fully owns.
+
+**The delta fan-out became an interface, `DeltaBus`.** The in-process `RunBus` is now one
+implementation of it, so a host can swap in one that crosses processes. Deltas are losable
+echoes, each superseded by a durable event, so an unreliable transport is a correct one — the
+same property the wake channel has, which is why one piece of pub/sub can carry both.
+
+**The writer pool gained exactly one eviction path: a writer another process has fenced.**
+Without it, the first time a second host opened the same conversation, this host's cached writer
+would fail every request from then on. There is still no idle eviction, for the reason the http
+pass gave. Shutdown also waits for runs still writing before it closes the writers underneath
+them.
+
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
 `listCheckpoints` returns. The driver reports positions and never who should have one.
+
+Two of them are not free to start, though. **Blob GC has nothing to collect** until the blob
+store exists, which is `context.assembled` v4 — decided above and not taken. And **two-phase
+deletion has nothing real to gate on**: the gate takes the lowest position across readers, and
+no reader keeps a position yet. `packages/client` deliberately keeps none, and neither does the
+HTTP host. Deletion could be built against a checkpoint row written by hand, but the failure
+that actually matters — one stalled reader pinning the watermark where it stopped — cannot be
+exercised until a real reader exists.
+
+That makes the **audit projection the piece that unlocks the most**. It is the first reader
+that saves its place, so it turns the first three of the four questions below — which readers a
+gate waits for, published lag, and how a reader is removed — from hypothetical into concrete.
+It also gives deletion something real to wait on, and gives read-your-writes its first
+projection with a position to wait for. Metrics and diagnostics are free choices beside it.
 
 Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
 structural, and all four get answered by accident if nobody answers them on purpose.
