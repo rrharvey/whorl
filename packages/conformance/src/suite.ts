@@ -72,6 +72,17 @@ export async function readAll(
  * Sequential on purpose. Running these in parallel would race `seq` assignment,
  * which is the property most of the suite is checking.
  */
+/** Waits up to two seconds for a condition a driver callback will flip. */
+async function waitFor(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 2000
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('watch condition never became true')
+    // Polling on purpose: the condition flips from a driver callback.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
 async function appendEach(
   writer: { appendDurable(bytes: Uint8Array): Promise<number> },
   texts: readonly string[],
@@ -621,6 +632,147 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
 
         const resumed = await openWriter(driver, stream)
         expect(resumed.durableSeq).toBe(1)
+      })
+    })
+
+    describe('watching a stream', () => {
+      // `watch` is optional, so each test here skips at runtime when the
+      // driver leaves it out — skipped, never silently green.
+      //
+      // A notification is a hint, so a driver may deliver it late, batched, or
+      // more than once. Every assertion below waits for a condition instead of
+      // counting calls. The one thing this suite cannot test is a *missed*
+      // notification — and it does not need to, because a miss only costs
+      // latency: readers still poll as a backstop.
+
+      /** Skips the test when the driver has no `watch`, else returns it bound. */
+      const watchOrSkip = (ctx: {
+        skip: () => void
+      }): ((
+        stream: StreamId,
+        onAppend: (tailSeq: number) => void,
+        signal: AbortSignal,
+      ) => Promise<void>) => {
+        const watch = driver.watch?.bind(driver)
+        if (watch === undefined) {
+          ctx.skip()
+          throw new Error('unreachable: skip() stops the test')
+        }
+        return watch
+      }
+
+      it('tells a watcher after an append', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const controller = new AbortController()
+        const hints: number[] = []
+        const watching = watch(stream, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        await writer.appendDurable(encode('a'))
+        await waitFor(() => hints.length > 0)
+        expect(hints.length).toBeGreaterThan(0)
+
+        controller.abort()
+        await watching
+      })
+
+      it('carries a hint that reaches the tail', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const controller = new AbortController()
+        const hints: number[] = []
+        const watching = watch(stream, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        await appendEach(writer, ['a', 'b', 'c'])
+        // Loose on purpose: extra, early, or repeated hints are all legal.
+        // What must eventually arrive is one that reaches the tail.
+        await waitFor(() => hints.some((tailSeq) => tailSeq >= 3))
+        expect(hints.some((tailSeq) => tailSeq >= 3)).toBe(true)
+
+        controller.abort()
+        await watching
+      })
+
+      it('keeps watches isolated per stream', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const watched = runStream('conv_1', 'run_1')
+        const controller = new AbortController()
+        const hints: number[] = []
+        const watching = watch(watched, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        // Sibling streams get tails of 2 and 3, the watched stream a tail of
+        // 1. A hint leaked from a sibling would show up as a 2 or a 3.
+        const sibling = await openWriter(driver, runStream('conv_1', 'run_2'))
+        await appendEach(sibling, ['x', 'y'])
+        const conversation = await openWriter(driver, conversationStream('conv_1'))
+        await appendEach(conversation, ['p', 'q', 'r'])
+
+        const own = await openWriter(driver, watched)
+        await own.appendDurable(encode('own'))
+        await waitFor(() => hints.length > 0)
+        expect(hints.every((tailSeq) => tailSeq === 1)).toBe(true)
+
+        controller.abort()
+        await watching
+      })
+
+      it('fires for a stream that did not exist when the watch began', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const stream = runStream('conv_1', 'run_new')
+        const controller = new AbortController()
+        const hints: number[] = []
+        // Watch first; the stream is created only afterwards.
+        const watching = watch(stream, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        const writer = await openWriter(driver, stream)
+        await writer.appendDurable(encode('a'))
+        await waitFor(() => hints.length > 0)
+        expect(hints.length).toBeGreaterThan(0)
+
+        controller.abort()
+        await watching
+      })
+
+      it('stops on abort', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const controller = new AbortController()
+        const hints: number[] = []
+        const watching = watch(stream, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        await writer.appendDurable(encode('a'))
+        await waitFor(() => hints.length > 0)
+
+        controller.abort()
+        await watching
+        const seen = hints.length
+
+        // A write after the watch ended must not reach it.
+        await writer.appendDurable(encode('b'))
+        await new Promise((resolve) => setTimeout(resolve, 50))
+        expect(hints.length).toBe(seen)
+      })
+
+      it('hands out hints, never records — data still comes from read', async (ctx) => {
+        const watch = watchOrSkip(ctx)
+        const stream = runStream('conv_1', 'run_1')
+        const writer = await openWriter(driver, stream)
+        const controller = new AbortController()
+        const hints: number[] = []
+        const watching = watch(stream, (tailSeq) => hints.push(tailSeq), controller.signal)
+
+        await writer.appendDurable(encode('payload'))
+        await waitFor(() => hints.some((tailSeq) => tailSeq >= 1))
+
+        // The hint said how far the stream reaches; the bytes come from read.
+        const records = await readAll(driver, stream)
+        expect(records.map((r) => decode(r.bytes))).toStrictEqual(['payload'])
+
+        controller.abort()
+        await watching
       })
     })
   })

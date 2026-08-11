@@ -153,10 +153,19 @@ function freshConversationId(): string {
 
 const opened: { server: Server; host: HttpHost; driver: StorageDriver }[] = []
 
+interface SetupExtras {
+  /** Leave `pollIntervalMs` unset, so the hub runs its production backstop schedule. */
+  readonly defaultIntervals?: boolean
+  /** Wraps the SQLite driver before the host sees it — e.g. to count reads. */
+  readonly wrapDriver?: (inner: StorageDriver) => StorageDriver
+}
+
 async function setup(
   over: Partial<HttpHostOptions> = {},
+  extras: SetupExtras = {},
 ): Promise<{ baseUrl: string; driver: StorageDriver }> {
-  const driver = new SqliteDriver({ path: ':memory:' })
+  const inner = new SqliteDriver({ path: ':memory:' })
+  const driver = extras.wrapDriver === undefined ? inner : extras.wrapDriver(inner)
   const host = createHttpHost({
     driver,
     secretHashKey: SECRET_HASH_KEY,
@@ -166,16 +175,41 @@ async function setup(
     sampling: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
     now: () => NOW,
-    pollIntervalMs: 15,
+    ...(extras.defaultIntervals === true ? {} : { pollIntervalMs: 15 }),
     ...over,
   })
   const server = createServer(host.requestListener)
   await new Promise<void>((resolve) => server.listen(0, resolve))
-  opened.push({ server, host, driver })
+  opened.push({ server, host, driver: inner })
 
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('expected a network address')
   return { baseUrl: `http://127.0.0.1:${address.port}`, driver }
+}
+
+/** Counts `read` calls per stream kind while delegating everything to the real driver. */
+function countReads(): {
+  counts: { conversation: number; run: number }
+  wrap: (inner: StorageDriver) => StorageDriver
+} {
+  const counts = { conversation: 0, run: 0 }
+  return {
+    counts,
+    wrap: (inner) => ({
+      open: (stream, options) => inner.open(stream, options),
+      read: (stream, fromSeq, limit) => {
+        counts[stream.scope] += 1
+        return inner.read(stream, fromSeq, limit)
+      },
+      listStreams: (scope) => inner.listStreams(scope),
+      listConversations: (query) => inner.listConversations(query),
+      listTenants: () => inner.listTenants(),
+      loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
+      saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
+      listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      close: () => inner.close(),
+    }),
+  }
 }
 
 afterEach(async () => {
@@ -216,37 +250,75 @@ async function readWithTimeout<T>(reader: { read(): Promise<T> }, ms: number): P
   ])
 }
 
-/** Reads SSE frames off `response.body` until `until` says stop, or a read stalls. */
-async function collectSseUntil(
-  response: Response,
-  until: (events: readonly SseEvent[]) => boolean,
-  perReadTimeoutMs = 2000,
-): Promise<SseEvent[]> {
+interface SseCollector {
+  collectUntil(
+    until: (events: readonly SseEvent[]) => boolean,
+    perReadTimeoutMs?: number,
+  ): Promise<SseEvent[]>
+  close(): Promise<void>
+}
+
+/** Reads SSE frames off `response.body` on demand, keeping the connection open until `close`. */
+function sseCollector(response: Response): SseCollector {
   const body = response.body
   if (body === null) throw new Error('expected a streaming body')
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   const events: SseEvent[] = []
-
-  while (!until(events)) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- reading a live stream, one chunk at a time
-    const { value, done } = await readWithTimeout(reader, perReadTimeoutMs)
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let boundary = buffer.indexOf('\n\n')
-    while (boundary !== -1 && !until(events)) {
-      events.push(parseFrame(buffer.slice(0, boundary)))
-      buffer = buffer.slice(boundary + 2)
-      boundary = buffer.indexOf('\n\n')
-    }
+  return {
+    async collectUntil(until, perReadTimeoutMs = 2000) {
+      while (!until(events)) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- reading a live stream, one chunk at a time
+        const { value, done } = await readWithTimeout(reader, perReadTimeoutMs)
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let boundary = buffer.indexOf('\n\n')
+        while (boundary !== -1 && !until(events)) {
+          events.push(parseFrame(buffer.slice(0, boundary)))
+          buffer = buffer.slice(boundary + 2)
+          boundary = buffer.indexOf('\n\n')
+        }
+      }
+      return events
+    },
+    async close() {
+      await reader.cancel()
+    },
   }
-  await reader.cancel()
-  return events
+}
+
+/** Reads SSE frames until `until` says stop or a read stalls, then closes the connection. */
+async function collectSseUntil(
+  response: Response,
+  until: (events: readonly SseEvent[]) => boolean,
+  perReadTimeoutMs = 2000,
+): Promise<SseEvent[]> {
+  const collector = sseCollector(response)
+  try {
+    return await collector.collectUntil(until, perReadTimeoutMs)
+  } finally {
+    await collector.close()
+  }
 }
 
 function hasEvent(events: readonly SseEvent[], type: string): boolean {
   return events.some((event) => event.event === type)
+}
+
+/** True once both halves of the exchange — user and assistant message — have arrived. */
+function bothMessages(seen: readonly SseEvent[]): boolean {
+  return seen.filter((event) => event.event === 'message.appended').length >= 2
+}
+
+/** True once the conversation stream carries the run's finished marker. */
+function sawFinishedMarker(seen: readonly SseEvent[]): boolean {
+  return seen.some((event) => {
+    if (event.event !== 'run.status.changed') return false
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const payload = (event.data as { payload?: { status?: string } }).payload
+    return payload?.status === 'finished'
+  })
 }
 
 async function waitFor(
@@ -646,5 +718,194 @@ describe('createHttpHost', () => {
 
     const state = await fetchRunState(baseUrl, runId, 't1', convo)
     expect(state.finished).toBe(false)
+  })
+
+  it('two SSE connections on one conversation share one tail instead of polling twice', async () => {
+    // The backstop is pushed out to 60s, so every read in this test is either
+    // the hub's initial read, a catch-up, or poke-driven — never a poll tick.
+    const counter = countReads()
+    const { baseUrl } = await setup({ pollIntervalMs: 60_000 }, { wrapDriver: counter.wrap })
+    const convo = freshConversationId()
+    const streamUrl = `${baseUrl}/conversations/${convo}/stream?tenantId=t1`
+
+    const first = await fetch(streamUrl)
+    expect(first.status).toBe(200)
+    // The first subscriber creates the shared entry, which does one read.
+    await waitFor(async () => counter.counts.conversation >= 1)
+    const afterFirst = counter.counts.conversation
+
+    const second = await fetch(streamUrl)
+    expect(second.status).toBe(200)
+    // The second subscriber joins the same entry: no new loop, no new read.
+    // Any read in this window could only come from a per-connection tail.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(counter.counts.conversation).toBe(afterFirst)
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'hello',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(sendRes.status).toBe(202)
+
+    const [firstEvents, secondEvents] = await Promise.all([
+      collectSseUntil(first, bothMessages),
+      collectSseUntil(second, bothMessages),
+    ])
+    expect(bothMessages(firstEvents)).toBe(true)
+    expect(bothMessages(secondEvents)).toBe(true)
+
+    // Delivering the whole turn to both viewers costs a handful of shared
+    // reads (fold, assembly, one per flush poke) — not a count that scales
+    // with how many connections are watching.
+    expect(counter.counts.conversation - afterFirst).toBeLessThanOrEqual(12)
+  })
+
+  it('the writer poke delivers events at production intervals, backstop staying quiet', async () => {
+    // No pollIntervalMs override: the hub runs its real schedule, where a
+    // stream that has seen a poke waits at least 800ms between empty reads.
+    // If the notifier were not threaded into the writers, the streams would
+    // sit on the fast no-poke schedule and read again within ~300ms — the
+    // idle window below is what tells those two worlds apart.
+    const counter = countReads()
+    const { baseUrl } = await setup(
+      { adapter: delayedAdapter(250, 'slow reply') },
+      { defaultIntervals: true, wrapDriver: counter.wrap },
+    )
+    const convo = freshConversationId()
+
+    const convoTail = sseCollector(
+      await fetch(`${baseUrl}/conversations/${convo}/stream?tenantId=t1`),
+    )
+    try {
+      const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: 't1',
+          principal: 'usr_1',
+          text: 'hello',
+          expectedHeadNodeId: null,
+        }),
+      })
+      expect(sendRes.status).toBe(202)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const { runId } = (await sendRes.json()) as { runId: string }
+
+      // Connect the run stream while the adapter is still mid-turn, so the
+      // run entry also sees live flush pokes and earns the slow backstop.
+      const runTail = sseCollector(
+        await fetch(`${baseUrl}/conversations/${convo}/stream?tenantId=t1&runId=${runId}`),
+      )
+      try {
+        await Promise.all([
+          runTail.collectUntil((seen) => hasEvent(seen, 'run.completed')),
+          convoTail.collectUntil(sawFinishedMarker),
+        ])
+
+        // Both connections stay open, so both stream entries stay alive.
+        // On the earned slow schedule the next backstop read is >=800ms out;
+        // a fast-schedule entry would have read at least once by now.
+        const settled = counter.counts.conversation + counter.counts.run
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        expect(counter.counts.conversation + counter.counts.run).toBe(settled)
+      } finally {
+        await runTail.close()
+      }
+    } finally {
+      await convoTail.close()
+    }
+  })
+
+  it('recovers with a clean 409 after another host fences its writer', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+
+    // A second host over the same driver stands in for a second node behind
+    // a load balancer. Closed by this test; the driver stays with afterEach.
+    const hostB = createHttpHost({
+      driver,
+      secretHashKey: SECRET_HASH_KEY,
+      renderer: jsonRenderer,
+      adapter: scriptedAdapter([{ text: 'hi there' }]),
+      model: 'fake-1',
+      sampling: { maxOutputTokens: 64 },
+      assembly: { budgetLimit: 100_000 },
+      now: () => NOW,
+      pollIntervalMs: 15,
+    })
+    const serverB = createServer(hostB.requestListener)
+    await new Promise<void>((resolve) => serverB.listen(0, resolve))
+    const addressB = serverB.address()
+    if (addressB === null || typeof addressB === 'string') {
+      throw new Error('expected a network address')
+    }
+    const baseUrlB = `http://127.0.0.1:${addressB.port}`
+
+    try {
+      const send = (base: string, expectedHeadNodeId: string | null): Promise<Response> =>
+        fetch(`${base}/conversations/${convo}/messages`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            tenantId: 't1',
+            principal: 'usr_1',
+            text: 'hi',
+            expectedHeadNodeId,
+          }),
+        })
+
+      // A full turn through host A first.
+      const firstRes = await send(baseUrl, null)
+      expect(firstRes.status).toBe(202)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const first = (await firstRes.json()) as { runId: string }
+      await waitFor(async () => (await fetchRunState(baseUrl, first.runId, 't1', convo)).finished)
+
+      // Host B opens the conversation — fencing A's pooled writer — and its
+      // stale claim gets the ordinary 409 carrying the real head.
+      const staleRes = await send(baseUrlB, null)
+      expect(staleRes.status).toBe(409)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const stale = (await staleRes.json()) as { actualHead: string | null }
+      const headAfterA = stale.actualHead
+      expect(headAfterA).not.toBeNull()
+
+      const acceptedRes = await send(baseUrlB, headAfterA)
+      expect(acceptedRes.status).toBe(202)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const accepted = (await acceptedRes.json()) as { runId: string }
+      await waitFor(
+        async () => (await fetchRunState(baseUrlB, accepted.runId, 't1', convo)).finished,
+      )
+
+      // Host A's cached writer is fenced now. Without eviction this send
+      // would 500 for this conversation forever; with it, A reopens, refolds,
+      // and answers with the ordinary stale-head 409 carrying B's new head.
+      const fencedRes = await send(baseUrl, headAfterA)
+      expect(fencedRes.status).toBe(409)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const fenced = (await fencedRes.json()) as { error: string; actualHead: string | null }
+      expect(fenced.error).toBe('stale-head')
+      expect(fenced.actualHead).not.toBeNull()
+      expect(fenced.actualHead).not.toBe(headAfterA)
+
+      // And with the fresh head, host A accepts writes again.
+      const recoveredRes = await send(baseUrl, fenced.actualHead)
+      expect(recoveredRes.status).toBe(202)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const recovered = (await recoveredRes.json()) as { runId: string }
+      await waitFor(
+        async () => (await fetchRunState(baseUrl, recovered.runId, 't1', convo)).finished,
+      )
+    } finally {
+      await hostB.close()
+      await new Promise<void>((resolve) => serverB.close(() => resolve()))
+    }
   })
 })

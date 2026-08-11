@@ -120,6 +120,11 @@ export class SqliteDriver implements StorageDriver {
    * database was chosen. Writing through it bypasses epoch fencing, so don't.
    */
   readonly database: DatabaseSync
+  // `watch` is deliberately not implemented. SQLite's change hooks only fire
+  // for writes made through this same connection, so a watch here could only
+  // repeat what the in-process notifier already says and would reveal nothing
+  // about another process. Readers on this driver rely on the notifier and
+  // the backstop poll instead.
   #closed = false
 
   constructor(options: SqliteDriverOptions = {}) {

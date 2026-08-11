@@ -37,6 +37,7 @@ import {
 import {
   openWriter,
   type ConversationScope,
+  type LogNotifier,
   type LogWriter,
   type StorageDriver,
   type StreamId,
@@ -74,6 +75,8 @@ export interface ConversationWriterOptions {
   readonly now?: () => number
   /** Recorded on the stream, so a driver can list this person's conversations. */
   readonly principal?: PrincipalId
+  /** Poked after every flush, so live readers in this process learn at once. */
+  readonly notifier?: LogNotifier
 }
 
 /**
@@ -355,11 +358,10 @@ export async function openConversation(
     tenantId: scope.tenantId,
     conversationId: scope.conversationId,
   }
-  const log = await openWriter(
-    driver,
-    stream,
-    options.principal === undefined ? undefined : { principal: options.principal },
-  )
+  const log = await openWriter(driver, stream, {
+    ...(options.principal === undefined ? {} : { principal: options.principal }),
+    ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
+  })
   const tree = await foldStream(driver, stream, log.durableSeq)
   return new ConversationWriter(scope, log, tree, options.now ?? Date.now, hashSecret)
 }

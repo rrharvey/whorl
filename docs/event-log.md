@@ -251,9 +251,12 @@ replay-window length and the transport choice.
 The design already leans yes, since the durability split and the replay-window discussion both
 assume it. Deciding no should be done on purpose rather than by drift.
 
-**Read-side fan-out to multiple live subscribers on one run.** Multi-tab, human takeover, and
-supervisor views all create this. The write-side races are settled by expected-head
-concurrency and writer fencing. The read side is not.
+**Read-side fan-out to multiple live subscribers is settled in code.** Multi-tab, human
+takeover, and supervisor views all watch one stream at once. `StreamHub` in `packages/log`
+holds one shared tail per stream and fans records out to every subscriber, woken by writer
+pokes with a slow poll as backstop. What remains open is only the transport that carries
+transient deltas between processes; [`scaling.md`](./scaling.md) lays out the options and
+why a lossy one suffices.
 
 **The inbound command surface.** This grew from cancellation into a real API, and it touches
 the transport decision above. Two pieces of its shape are already fixed and must not be

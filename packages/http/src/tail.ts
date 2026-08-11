@@ -1,91 +1,59 @@
 /**
- * Watching a stream live, on top of a driver that only offers `read(fromSeq,
- * limit)` — no subscribe, no tail primitive. So this pages forward the same
- * way `readStream` does for catch-up, and once a batch comes back short it
- * just waits a little and reads again. That single loop is both "catch up"
- * and "stay live" — there is no separate mode to switch between.
+ * Watching a stream live, as decoded events.
  *
- * Runs until `signal` aborts. Each caller (one per SSE connection) runs its
- * own independent loop against the same driver; nothing here coordinates
- * across callers.
+ * The shared tail loop lives in the hub (`@rharvey/whorl-log`), one per
+ * stream no matter how many connections watch it. This adapter is the HTTP
+ * host's half: subscribe, decode each record, and hand durable events to the
+ * caller in order.
  */
 
 import { decodeEvent, type DurableEvent } from '@rharvey/whorl-events'
-import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
-
-const DEFAULT_POLL_INTERVAL_MS = 200
-const DEFAULT_BATCH_SIZE = 256
+import type { StreamHub, StreamId } from '@rharvey/whorl-log'
 
 export interface TailOptions {
-  readonly pollIntervalMs?: number
-  readonly batchSize?: number
   readonly signal?: AbortSignal
-  /** Called once, the first time a batch comes back short — the catch-up-to-live boundary. */
+  /** Called once, when the subscriber has been handed everything the log held when it joined. */
   readonly onCaughtUp?: () => void
 }
 
-function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve) => {
-    let settled = false
-    function settle(): void {
-      if (settled) return
-      settled = true
-      resolve()
-    }
-    if (signal?.aborted === true) {
-      settle()
-      return
-    }
-    function onAbort(): void {
-      clearTimeout(timer)
-      settle()
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort)
-      settle()
-    }, ms)
-    signal?.addEventListener('abort', onAbort)
-  })
-}
-
 /**
- * Reads `stream` from `fromSeq` forward, calling `onEvent` for each durable
- * event in order, forever — until `options.signal` aborts.
+ * Delivers `stream` from `fromSeq` forward, calling `onEvent` for each
+ * durable event in order. Resolves when `options.signal` aborts or the hub
+ * shuts down, and rejects if the hub gives up on the stream.
  */
-export async function tailStream(
-  driver: StorageDriver,
+export function tailStream(
+  hub: StreamHub,
   stream: StreamId,
   fromSeq: number,
   onEvent: (event: DurableEvent) => void,
   options: TailOptions = {},
 ): Promise<void> {
-  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
-  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE
-  const signal = options.signal
-  let seq = fromSeq
-  let caughtUp = false
-
-  // `signal.aborted` flips from outside this loop — the linter can't see that
-  // through optional chaining, but the loop re-reads it every iteration.
-  // oxlint-disable-next-line eslint/no-unmodified-loop-condition
-  while (signal?.aborted !== true) {
-    // Paging: each read starts where the last one ended, so these cannot run
-    // in parallel.
-    // oxlint-disable-next-line eslint/no-await-in-loop
-    const batch = await driver.read(stream, seq, batchSize)
-    for (const record of batch) {
-      const decoded = decodeEvent(record.bytes)
-      // Transient events never enter the log, so one here is a driver's mistake.
-      if (decoded.ok && decoded.value.durability === 'durable') onEvent(decoded.value)
-      seq = record.seq + 1
+  return new Promise((resolve, reject) => {
+    const signal = options.signal
+    if (signal?.aborted === true) {
+      resolve()
+      return
     }
-    if (batch.length < batchSize) {
-      if (!caughtUp) {
-        caughtUp = true
-        options.onCaughtUp?.()
-      }
-      // oxlint-disable-next-line eslint/no-await-in-loop
-      await delay(pollIntervalMs, signal)
+    const subscription = hub.subscribe(stream, {
+      fromSeq,
+      onRecords: (records) => {
+        for (const record of records) {
+          const decoded = decodeEvent(record.bytes)
+          // Transient events never enter the log, so one here is a driver's mistake.
+          if (decoded.ok && decoded.value.durability === 'durable') onEvent(decoded.value)
+        }
+      },
+      ...(options.onCaughtUp === undefined ? {} : { onCaughtUp: options.onCaughtUp }),
+      onEnd: (reason) => {
+        signal?.removeEventListener('abort', onAbort)
+        if (reason.kind === 'closed') resolve()
+        else reject(new Error('stream tail failed', { cause: reason.error }))
+      },
+    })
+    function onAbort(): void {
+      subscription.close()
+      resolve()
     }
-  }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }

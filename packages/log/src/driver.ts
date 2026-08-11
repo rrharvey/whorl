@@ -234,6 +234,20 @@ export interface StorageDriver {
    */
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
 
+  /**
+   * Optional. Calls `onAppend` whenever records may have been added to
+   * `stream` — by this process or any other — and resolves once `signal`
+   * aborts.
+   *
+   * The number is a hint about how far the stream now reaches. Records always
+   * come from {@link read}, so a notification that is late, wrong, repeated,
+   * or lost costs a reader some latency and nothing else — readers still poll
+   * as a backstop. That is what makes this safe to leave out, and safe to
+   * build on whatever change feed a backing store happens to have. A driver
+   * that cannot do this leaves the method out.
+   */
+  watch?(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void>
+
   /** Releases whatever the driver holds. Open handles are closed first. */
   close(): Promise<void>
 }

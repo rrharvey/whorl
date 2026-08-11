@@ -52,7 +52,7 @@ import {
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+import type { LogNotifier, StorageDriver } from '@rharvey/whorl-log'
 import type { SlotDeclaration } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
@@ -145,6 +145,8 @@ export interface TurnRequest {
   /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
   readonly sink?: TransientSink
+  /** Poked as the run's events flush, so live readers in this process learn at once. */
+  readonly notifier?: LogNotifier
   readonly signal?: AbortSignal
 }
 
@@ -224,6 +226,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
     ...(request.parentRunId === undefined ? {} : { parentRunId: request.parentRunId }),
     now,
     ...(request.sink === undefined ? {} : { sink: request.sink }),
+    ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
   })
 
   try {

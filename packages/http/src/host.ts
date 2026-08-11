@@ -17,7 +17,7 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import type { ClientEvent } from '@rharvey/whorl-client'
 import { toClientEvent } from '@rharvey/whorl-client'
-import type { CommandContext, SecretHashKey } from '@rharvey/whorl-conversation'
+import type { CommandContext, ConversationWriter, SecretHashKey } from '@rharvey/whorl-conversation'
 import {
   conversationId,
   nodeId,
@@ -33,7 +33,15 @@ import {
   type RunId,
   type WhorlEvent,
 } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
+import {
+  LocalLogNotifier,
+  StaleEpochError,
+  StreamHub,
+  type ConversationScope,
+  type LogNotifier,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
 import {
   inlineText,
   readStream,
@@ -47,11 +55,9 @@ import {
 } from '@rharvey/whorl-run'
 import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rharvey/whorl-tools'
 import { ConversationPool } from './conversation-pool.js'
-import { RunBus } from './run-bus.js'
+import { RunBus, type DeltaBus } from './run-bus.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { tailStream } from './tail.js'
-
-const DEFAULT_POLL_INTERVAL_MS = 200
 
 /**
  * `*` is deliberate, not an oversight: this host already trusts whatever
@@ -75,7 +81,18 @@ export interface HttpHostOptions {
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
   readonly now?: () => number
+  /**
+   * Base backstop poll for the shared stream tails. Leave unset in real use —
+   * the hub then paces itself, slow once writer pokes prove themselves. Tests
+   * set it low to make a missed wake visible quickly.
+   */
   readonly pollIntervalMs?: number
+  /** Supplied to share one notifier across hosts, or to swap in a cross-process one. */
+  readonly notifier?: LogNotifier
+  /** Carries transient deltas to SSE connections. Defaults to in-process. */
+  readonly bus?: DeltaBus
+  /** Passed to the hub: start every stream on the slow backstop. See `StreamHubOptions`. */
+  readonly trustedWake?: boolean
 }
 
 export interface HttpHost {
@@ -198,10 +215,23 @@ const RUN_ROUTE = /^\/runs\/([^/]+)$/
 export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
   const tools = options.tools ?? NO_TOOLS
-  const pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
 
-  const pool = new ConversationPool(options.driver, { secretHashKey: options.secretHashKey, now })
-  const bus = new RunBus()
+  // The notifier connects this host's writers to its stream hub: a flush
+  // pokes the hub, and connected clients get the event without waiting for a
+  // poll. One instance must reach both sides or the wake path silently
+  // degrades to backstop polling.
+  const notifier = options.notifier ?? new LocalLogNotifier()
+  const hub = new StreamHub(options.driver, {
+    notifier,
+    ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
+    ...(options.trustedWake === undefined ? {} : { trustedWake: options.trustedWake }),
+  })
+  const pool = new ConversationPool(options.driver, {
+    secretHashKey: options.secretHashKey,
+    now,
+    notifier,
+  })
+  const bus = options.bus ?? new RunBus()
   const abortControllers = new Map<RunId, AbortController>()
   // Every run promise still in flight, so `close()` can wait for them to
   // finish writing before closing the writers underneath them.
@@ -209,19 +239,45 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
   /**
    * Only transient events go on the bus. Durable events are already visible
-   * to any reader via `tailStream` polling the log — publishing them here too
-   * would deliver every durable event twice while a stream is connected.
+   * to any reader through the stream hub — publishing them here too would
+   * deliver every durable event twice while a stream is connected.
    *
-   * Cost: a durable event now reaches a live-connected stream on the next
-   * poll tick (`pollIntervalMs`, default 200ms) instead of instantly. That's
-   * a latency cost on an already-polled channel, not a correctness one —
-   * worth it to make "every durable event arrives exactly once" a real
-   * guarantee instead of a best effort.
+   * This costs no latency in the common case: the writer's flush pokes the
+   * hub through the notifier, so a durable event reaches a connected stream
+   * as soon as it is readable. The backstop poll only matters when a wake
+   * was lost.
    */
   function publishClientEvent(key: string, event: WhorlEvent): void {
     const clientEvent = toClientEvent(event)
     if (clientEvent !== undefined && clientEvent.durability === 'transient') {
       bus.publish(key, clientEvent)
+    }
+  }
+
+  /**
+   * Runs a command against the pooled writer, retrying once when another
+   * process has fenced it — the fresh open re-fences and the command gets a
+   * clean try. Fenced twice in a row means the other process is actively
+   * writing right now, so give up with a 503 and let the client retry.
+   */
+  async function withConversation<T>(
+    scope: ConversationScope,
+    command: (conversation: ConversationWriter) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await command(await pool.get(scope))
+    } catch (error) {
+      if (!(error instanceof StaleEpochError)) throw error
+      pool.evict(scope)
+      try {
+        return await command(await pool.get(scope))
+      } catch (retried) {
+        if (retried instanceof StaleEpochError) {
+          pool.evict(scope)
+          throw new HttpError(503, 'another host is writing this conversation')
+        }
+        throw retried
+      }
     }
   }
 
@@ -239,19 +295,21 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
 
-    const conversation = await pool.get(scope)
     const context: CommandContext = {
       traceId: traceId(`trace_${ulid()}`),
       initiator: 'user',
       principal,
     }
 
-    const asked = await conversation.appendMessage({
-      ...context,
-      expectedHeadNodeId,
-      role: 'user',
-      parts: [inlineText(text, ['user-content'])],
-    })
+    const { conversation, asked } = await withConversation(scope, async (writer) => ({
+      conversation: writer,
+      asked: await writer.appendMessage({
+        ...context,
+        expectedHeadNodeId,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+      }),
+    }))
     if (!asked.ok) {
       writeJson(res, 409, { error: 'stale-head', actualHead: asked.actualHead ?? null })
       return
@@ -276,10 +334,15 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       now,
       signal: controller.signal,
       sink: (event) => publishClientEvent(key, event),
+      notifier,
     })
     runsInFlight.add(run)
     void run
       .catch((error: unknown) => {
+        // Another host fenced our writer mid-run. The run stays failed —
+        // that is fencing doing its job — but the pooled writer is dead and
+        // must not be handed to the next request.
+        if (error instanceof StaleEpochError) pool.evict(scope)
         // Nowhere left to report this to — the stream and `GET /runs/:id` are
         // how a caller learns what happened after the `202`.
         console.error('runTurn failed', error)
@@ -345,10 +408,13 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       now,
       signal: controller.signal,
       sink: (event) => publishClientEvent(key, event),
+      notifier,
     })
     runsInFlight.add(run)
     void run
       .catch((error: unknown) => {
+        // See the same branch in `handleSendMessage`.
+        if (error instanceof StaleEpochError) pool.evict(scope)
         console.error('resumeTurn failed', error)
       })
       .finally(() => {
@@ -457,12 +523,11 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const conversationStream: StreamId = { scope: 'conversation', ...scope }
     const tails = [
       tailStream(
-        options.driver,
+        hub,
         conversationStream,
         parseSeq(params.get('sinceConversationSeq')) + 1,
         forward,
         {
-          pollIntervalMs,
           signal: controller.signal,
           onCaughtUp: () => {
             noteCaughtUp('conversation')
@@ -473,8 +538,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     if (watchedRunId !== undefined) {
       const runStream: StreamId = { scope: 'run', ...scope, runId: watchedRunId }
       tails.push(
-        tailStream(options.driver, runStream, parseSeq(params.get('sinceRunSeq')) + 1, forward, {
-          pollIntervalMs,
+        tailStream(hub, runStream, parseSeq(params.get('sinceRunSeq')) + 1, forward, {
           signal: controller.signal,
           onCaughtUp: () => {
             noteCaughtUp('run')
@@ -563,6 +627,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       // Let aborted runs finish writing their cancellation events before the
       // writers underneath them are closed.
       await Promise.allSettled(runsInFlight)
+      // The hub before the pool, and both before the caller closes the
+      // driver — a tail read must never land on a closed driver.
+      await hub.close()
       await pool.closeAll()
     },
   }

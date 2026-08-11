@@ -16,6 +16,7 @@ import {
   type OpenedStream,
   type StorageDriver,
 } from './driver.js'
+import { LocalLogNotifier } from './notifier.js'
 import { streamKey, type ConversationScope, type StreamId } from './stream.js'
 import { openWriter } from './writer.js'
 
@@ -324,5 +325,60 @@ describe('close', () => {
     await writer.close()
 
     expect((await driver.read(STREAM, 1, 100)).map((r) => r.seq)).toStrictEqual([1, 2])
+  })
+})
+
+describe('the notifier poke', () => {
+  it('fires once per successful flush, carrying the durable seq', async () => {
+    const notifier = new LocalLogNotifier()
+    const hints: number[] = []
+    notifier.watch(STREAM, (tailSeq) => hints.push(tailSeq))
+    const writer = await openWriter(new MemoryDriver(), STREAM, { notifier })
+
+    writer.append(bytes('a'))
+    writer.append(bytes('b'))
+    await writer.flushThrough(2)
+    await writer.appendDurable(bytes('c'))
+
+    expect(hints).toStrictEqual([2, 3])
+  })
+
+  it('stays quiet for a flush that wrote nothing', async () => {
+    const notifier = new LocalLogNotifier()
+    const hints: number[] = []
+    notifier.watch(STREAM, (tailSeq) => hints.push(tailSeq))
+    const writer = await openWriter(new MemoryDriver(), STREAM, { notifier })
+
+    await writer.appendDurable(bytes('a'))
+    // Already durable through 1, so this flush has nothing to write.
+    await writer.flushThrough(1)
+
+    expect(hints).toStrictEqual([1])
+  })
+
+  it('stays quiet when the append fails', async () => {
+    const driver = new MemoryDriver()
+    const notifier = new LocalLogNotifier()
+    const hints: number[] = []
+    notifier.watch(STREAM, (tailSeq) => hints.push(tailSeq))
+    const writer = await openWriter(driver, STREAM, { notifier })
+
+    driver.failNextAppend = new Error('disk gave out')
+    writer.append(bytes('a'))
+    await expect(writer.flushThrough(1)).rejects.toThrow('disk gave out')
+
+    expect(hints).toStrictEqual([])
+  })
+
+  it('survives a listener that throws, without poisoning the writer', async () => {
+    const notifier = new LocalLogNotifier()
+    notifier.watch(STREAM, () => {
+      throw new Error('bad listener')
+    })
+    const writer = await openWriter(new MemoryDriver(), STREAM, { notifier })
+
+    // The flush must succeed and later flushes must keep working.
+    await expect(writer.appendDurable(bytes('a'))).resolves.toBe(1)
+    await expect(writer.appendDurable(bytes('b'))).resolves.toBe(2)
   })
 })

@@ -162,6 +162,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     runId: request.runId,
     now,
     ...(request.sink === undefined ? {} : { sink: request.sink }),
+    ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
   })
 
   try {

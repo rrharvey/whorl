@@ -1,6 +1,6 @@
 import type { SecretHashKey } from '@rharvey/whorl-conversation'
 import { conversationId, principalId, tenantId, traceId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { StaleEpochError, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ConversationPool } from './conversation-pool.js'
@@ -103,5 +103,71 @@ describe('ConversationPool', () => {
     await pool.get(SCOPE_A)
     await pool.get(SCOPE_B)
     await expect(pool.closeAll()).resolves.toBeUndefined()
+  })
+
+  it('evict drops a fenced writer so the next get opens a working one', async () => {
+    // Two pools over one driver stand in for two host processes. The second
+    // pool's open fences the first pool's writer.
+    const store = driver()
+    const poolA = new ConversationPool(store, { secretHashKey: SECRET_HASH_KEY })
+    const poolB = new ConversationPool(store, { secretHashKey: SECRET_HASH_KEY })
+
+    const fenced = await poolA.get(SCOPE_A)
+    await poolB.get(SCOPE_A)
+
+    const command = {
+      traceId: traceId('trace_1'),
+      initiator: 'user' as const,
+      principal: principalId('usr_1'),
+      expectedHeadNodeId: undefined,
+      role: 'user' as const,
+      parts: [],
+    }
+    await expect(fenced.appendMessage(command)).rejects.toThrow(StaleEpochError)
+    // Without eviction, the pool would keep returning the dead writer forever.
+    poolA.evict(SCOPE_A)
+    const reopened = await poolA.get(SCOPE_A)
+    expect(reopened).not.toBe(fenced)
+    const result = await reopened.appendMessage(command)
+    expect(result.ok).toBe(true)
+  })
+
+  it('evict on a conversation the pool never opened is a no-op', () => {
+    const pool = new ConversationPool(driver(), { secretHashKey: SECRET_HASH_KEY })
+    expect(() => pool.evict(SCOPE_A)).not.toThrow()
+  })
+
+  it('evict swallows what the dead writer throws on close', async () => {
+    const inner = driver()
+    // Delegates everything, except every handle's close rejects — the shape
+    // of a fenced writer whose cleanup fails.
+    const brokenClose: StorageDriver = {
+      open: async (stream, options) => {
+        const openedStream = await inner.open(stream, options)
+        return {
+          tailSeq: openedStream.tailSeq,
+          handle: {
+            epoch: openedStream.handle.epoch,
+            append: (records) => openedStream.handle.append(records),
+            close: () => Promise.reject(new Error('close failed')),
+          },
+        }
+      },
+      read: (stream, fromSeq, limit) => inner.read(stream, fromSeq, limit),
+      listStreams: (scope) => inner.listStreams(scope),
+      listConversations: (query) => inner.listConversations(query),
+      listTenants: () => inner.listTenants(),
+      loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
+      saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
+      listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      close: () => inner.close(),
+    }
+
+    const pool = new ConversationPool(brokenClose, { secretHashKey: SECRET_HASH_KEY })
+    await pool.get(SCOPE_A)
+    // The background close rejects; nothing here may throw or leave an
+    // unhandled rejection — vitest fails the test if one escapes.
+    expect(() => pool.evict(SCOPE_A)).not.toThrow()
+    await new Promise((resolve) => setTimeout(resolve, 10))
   })
 })

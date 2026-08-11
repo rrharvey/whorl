@@ -14,6 +14,7 @@
  */
 
 import type { AppendHandle, LogRecord, OpenOptions, StorageDriver } from './driver.js'
+import type { LogNotifier } from './notifier.js'
 import { streamKey, type StreamId } from './stream.js'
 
 /**
@@ -33,15 +34,17 @@ export class LogWriter {
   readonly #handle: AppendHandle
   /** Ordered by `seq` ascending, because appends assign and push in order. */
   readonly #buffer: LogRecord[] = []
+  readonly #notifier: LogNotifier | undefined
   #nextSeq: number
   #durableSeq: number
   /** Serializes flushes, so two batches never reach the driver out of order. */
   #chain: Promise<void> = Promise.resolve()
   #failure: unknown
 
-  constructor(stream: StreamId, handle: AppendHandle, tailSeq: number) {
+  constructor(stream: StreamId, handle: AppendHandle, tailSeq: number, notifier?: LogNotifier) {
     this.stream = stream
     this.#handle = handle
+    this.#notifier = notifier
     this.#durableSeq = tailSeq
     this.#nextSeq = tailSeq + 1
   }
@@ -104,6 +107,9 @@ export class LogWriter {
         throw error
       }
       this.#durableSeq = last.seq
+      // Poke readers only after the append resolved: the records are durable
+      // and therefore readable. Any earlier and a woken reader finds nothing.
+      this.#notifier?.notify(this.stream, last.seq)
     }
 
     // `then(run, run)` rather than `then(run)`: an earlier flush's rejection
@@ -141,6 +147,12 @@ export class LogWriter {
   }
 }
 
+/** What {@link openWriter} takes beyond what the driver's `open` understands. */
+export interface WriterOptions extends OpenOptions {
+  /** Poked after every successful flush, so readers in this process learn at once. */
+  readonly notifier?: LogNotifier
+}
+
 /**
  * Opens a stream and returns a writer positioned after its durable tail.
  *
@@ -152,13 +164,15 @@ export class LogWriter {
 export async function openWriter(
   driver: StorageDriver,
   stream: StreamId,
-  options?: OpenOptions,
+  options?: WriterOptions,
 ): Promise<LogWriter> {
-  const opened = await driver.open(stream, options)
+  // The notifier is the framework's, so it stays out of what the driver sees.
+  const { notifier, ...openOptions } = options ?? {}
+  const opened = await driver.open(stream, openOptions)
   if (!Number.isInteger(opened.tailSeq) || opened.tailSeq < 0) {
     throw new TypeError(
       `driver returned a non-integer tail ${opened.tailSeq} for stream ${streamKey(stream)}`,
     )
   }
-  return new LogWriter(stream, opened.handle, opened.tailSeq)
+  return new LogWriter(stream, opened.handle, opened.tailSeq, notifier)
 }

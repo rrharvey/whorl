@@ -81,6 +81,7 @@ export interface StorageDriver {
   loadCheckpoint(reader: string, stream: StreamId): Promise<number>
   saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
+  watch?(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void>
   close(): Promise<void>
 }
 ```
@@ -253,6 +254,36 @@ last-write-wins, and read repair all exist for concurrent conflicting writers. E
 here has one fenced writer and a total order, so none of them apply. "Eventually consistent"
 invites that machinery, and the plainer description is stronger: a totally ordered log per
 stream, with asynchronous views derived from it.
+
+## Watching a stream
+
+**`watch` is optional, and a notification is a hint, never data.** A driver that can hear
+about appends — from this process or any other — calls `onAppend` with how far the stream now
+reaches. Records still come only from `read`. A hint that is late, wrong, repeated, or lost
+costs a reader some latency and nothing else, because live readers keep a slow poll as a
+backstop. That is what makes the method safe to leave out, safe to build on whatever change
+feed a backing store happens to have, and safe to implement sloppily. Its consumer is the
+shared stream tail (`StreamHub` in `packages/log`), which folds these hints into the same
+wake path that in-process writer pokes use; [`scaling.md`](./scaling.md) has the full
+picture.
+
+**This does not reopen the rejected opaque epoch token.** That rejection was about moving a
+core concept — what a stale writer means — inside one driver, where the conformance kit could
+never test the ordering that makes fencing work. `watch` is the opposite shape: a degradable
+optimization over a mechanism the framework fully owns and fully tests. Correctness never
+depends on it; a driver without it is just slower to deliver.
+
+**The conformance kit proves delivery, not the absence of misses.** Its watch tests assert
+that a hint arrives after an append, that hints reach the tail, that streams stay isolated
+from each other, that watching a stream that does not exist yet works, and that nothing fires
+after abort. No test can prove a driver never drops a notification — and none needs to,
+because a dropped one costs latency only.
+
+**The reference SQLite driver leaves `watch` out on purpose.** `node:sqlite`'s change hooks
+only fire for writes made on the same connection, so a SQLite `watch` would repeat what the
+in-process writer poke already said and reveal nothing about another process. The in-memory
+driver (`@rharvey/whorl-memory`) implements it, which keeps the conformance block honest: one
+contract, two drivers, and both the skip and the pass visible in the same test run.
 
 ## The reference driver uses one database
 

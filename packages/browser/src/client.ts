@@ -259,7 +259,12 @@ export function createConversationClient(options: ConversationClientOptions): Co
         text,
         expectedHeadNodeId,
       })
-      pendingHead = nodeId(accepted.head)
+      const acceptedHead = nodeId(accepted.head)
+      // The SSE echo can beat this response — event delivery is push-fed, the
+      // POST is a full round trip. If the tree already holds the node we just
+      // wrote, it is at least as current as this guess, and a guess set now
+      // would go stale the moment the run appends its reply.
+      if (!tree.nodes.has(acceptedHead)) pendingHead = acceptedHead
       const started = runId(accepted.runId)
       activeRun = { runId: started, finished: false, pausedToolCallId: undefined }
       subscription.setRunId(accepted.runId)

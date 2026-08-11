@@ -24,4 +24,15 @@ export type {
 } from './driver.js'
 export { StaleEpochError } from './driver.js'
 
-export { LogWriter, openWriter, type Appendable } from './writer.js'
+export { LogWriter, openWriter, type Appendable, type WriterOptions } from './writer.js'
+
+export type { AppendListener, LogNotifier } from './notifier.js'
+export { LocalLogNotifier } from './notifier.js'
+
+export type {
+  StreamEndReason,
+  StreamHubOptions,
+  StreamSubscription,
+  SubscribeOptions,
+} from './hub.js'
+export { StreamHub } from './hub.js'

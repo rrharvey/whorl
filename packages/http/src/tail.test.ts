@@ -7,7 +7,13 @@ import {
   traceId,
   type ConversationScopedEvent,
 } from '@rharvey/whorl-events'
-import { openWriter, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
+import {
+  LocalLogNotifier,
+  openWriter,
+  StreamHub,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tailStream } from './tail.js'
@@ -42,6 +48,8 @@ function testEvent(seq: number): ConversationScopedEvent {
 }
 
 const opened: StorageDriver[] = []
+const hubs: StreamHub[] = []
+const notifier = new LocalLogNotifier()
 
 function driver(): StorageDriver {
   const store = new SqliteDriver({ path: ':memory:' })
@@ -49,19 +57,36 @@ function driver(): StorageDriver {
   return store
 }
 
+function hubFor(store: StorageDriver, pollIntervalMs = 15): StreamHub {
+  const hub = new StreamHub(store, { notifier, pollIntervalMs })
+  hubs.push(hub)
+  return hub
+}
+
 afterEach(async () => {
+  await Promise.all(hubs.splice(0).map((hub) => hub.close()))
   await Promise.all(opened.splice(0).map((store) => store.close()))
 })
 
-/** Appends `count` events starting at seq 1, flushed and durable before returning. */
+/** Appends `count` events, flushed and durable before returning. The writer pokes the shared notifier. */
 async function seed(store: StorageDriver, count: number): Promise<void> {
-  const writer = await openWriter(store, STREAM)
+  const writer = await openWriter(store, STREAM, { notifier })
   let lastSeq = 0
   for (let i = 0; i < count; i += 1) {
     lastSeq = writer.append((seq) => encodeEvent(testEvent(seq)))
   }
   await writer.flushThrough(lastSeq)
   await writer.close()
+}
+
+async function waitFor(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 2000
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('condition never became true')
+    // Polling on purpose: the condition flips from tail callbacks.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
 }
 
 describe('tailStream', () => {
@@ -71,8 +96,7 @@ describe('tailStream', () => {
 
     const seen: number[] = []
     const controller = new AbortController()
-    const done = tailStream(store, STREAM, 1, (event) => seen.push(event.seq), {
-      pollIntervalMs: 5,
+    const done = tailStream(hubFor(store), STREAM, 1, (event) => seen.push(event.seq), {
       signal: controller.signal,
       onCaughtUp: () => controller.abort(),
     })
@@ -87,18 +111,17 @@ describe('tailStream', () => {
 
     const seen: number[] = []
     const controller = new AbortController()
-    const done = tailStream(store, STREAM, 1, (event) => seen.push(event.seq), {
-      pollIntervalMs: 5,
+    const done = tailStream(hubFor(store), STREAM, 1, (event) => seen.push(event.seq), {
       signal: controller.signal,
     })
 
-    // Give the tail a moment to catch up and start polling, then append live.
+    await waitFor(() => seen.length === 1)
     // `seed` opens a fresh writer each call, but `openWriter` reads the
     // driver's real tail on open, so this continues at seq 2, not seq 1.
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Its flush pokes the notifier, which is what wakes the shared tail.
     await seed(store, 1)
 
-    await new Promise((resolve) => setTimeout(resolve, 60))
+    await waitFor(() => seen.length === 2)
     controller.abort()
     await done
 
@@ -111,8 +134,7 @@ describe('tailStream', () => {
 
     const seen: number[] = []
     const controller = new AbortController()
-    await tailStream(store, STREAM, 3, (event) => seen.push(event.seq), {
-      pollIntervalMs: 5,
+    await tailStream(hubFor(store), STREAM, 3, (event) => seen.push(event.seq), {
       signal: controller.signal,
       onCaughtUp: () => controller.abort(),
     })
@@ -120,14 +142,13 @@ describe('tailStream', () => {
     expect(seen).toStrictEqual([3])
   })
 
-  it('calls onCaughtUp exactly once, after the initial short batch', async () => {
+  it('calls onCaughtUp exactly once, after this subscriber catches up', async () => {
     const store = driver()
     await seed(store, 2)
 
     let caughtUpCount = 0
     const controller = new AbortController()
-    await tailStream(store, STREAM, 1, () => {}, {
-      pollIntervalMs: 5,
+    await tailStream(hubFor(store), STREAM, 1, () => {}, {
       signal: controller.signal,
       onCaughtUp: () => {
         caughtUpCount += 1
@@ -144,14 +165,14 @@ describe('tailStream', () => {
 
     const controller = new AbortController()
     const startedAt = Date.now()
-    const done = tailStream(store, STREAM, 1, () => {}, {
-      pollIntervalMs: 1000, // long — if abort didn't interrupt the delay, this test would hang
+    // Long backstop — if abort didn't cut the wait short, this test would drag.
+    const done = tailStream(hubFor(store, 1000), STREAM, 1, () => {}, {
       signal: controller.signal,
       onCaughtUp: () => controller.abort(),
     })
 
     await done
-    // Resolved well under the 1000ms poll interval — abort interrupted the wait rather than outlasting it.
+    // Resolved well under the poll interval: abort interrupted the wait.
     expect(Date.now() - startedAt).toBeLessThan(500)
   })
 })

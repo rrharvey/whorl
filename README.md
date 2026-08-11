@@ -18,6 +18,7 @@ Read these in roughly this order:
 | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | [`event-log.md`](./docs/event-log.md)                               | One log, its readers, and what the client and audit each see      |
 | [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver         |
+| [`scaling.md`](./docs/scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps     |
 | [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning    |
 | [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model          |
 | [`default-assembly-policy.md`](./docs/default-assembly-policy.md)   | What the framework's own assembly policy does, rule by rule       |

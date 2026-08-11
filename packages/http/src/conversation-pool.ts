@@ -7,10 +7,14 @@
  * conversation and handing back the cached one is the only way a host can
  * safely serve more than one request against the same conversation.
  *
- * No eviction here — a writer, once opened, stays open until `closeAll`
+ * No idle eviction — a writer, once opened, stays open until `closeAll`
  * (graceful shutdown). An idle-close policy is a real question for a
  * long-running multi-tenant deployment, but there is no usage data yet to
  * size one against.
+ *
+ * There is one eviction path: `evict`, for a writer another process has
+ * fenced. Without it, the first time a second host opens the same
+ * conversation, this host's cached writer fails every request forever.
  */
 
 import {
@@ -50,6 +54,24 @@ export class ConversationPool {
       })
     }
     return writer
+  }
+
+  /**
+   * Drops the cached writer so the next `get` opens a fresh one. For a writer
+   * another process has fenced — the fenced handle is closed in the
+   * background, and whatever its close throws is swallowed, because a dead
+   * writer's cleanup must not take a live request down.
+   */
+  evict(scope: ConversationScope): void {
+    const key = poolKey(scope)
+    const writer = this.#writers.get(key)
+    if (writer === undefined) return
+    this.#writers.delete(key)
+    void writer
+      .then((opened) => opened.close())
+      .catch(() => {
+        // Already fenced or already closed — either way, gone.
+      })
   }
 
   async closeAll(): Promise<void> {

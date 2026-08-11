@@ -20,6 +20,7 @@
     { "path": "./packages/slots" },
     { "path": "./packages/log" },
     { "path": "./packages/sqlite" },
+    { "path": "./packages/memory" },
     { "path": "./packages/conformance" },
     { "path": "./packages/conversation" },
     { "path": "./packages/run" },

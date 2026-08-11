@@ -14,7 +14,19 @@ import type { ClientEvent } from '@rharvey/whorl-client'
 
 export type RunBusListener = (event: ClientEvent) => void
 
-export class RunBus {
+/**
+ * Fan-out for transient client events, as an interface so a host can swap in
+ * one that crosses processes (Redis, NATS). Deltas are losable echoes — every
+ * one is superseded by a later durable event — so a lossy transport is a
+ * valid implementation.
+ */
+export interface DeltaBus {
+  /** Returns an unsubscribe function. */
+  subscribe(key: string, listener: RunBusListener): () => void
+  publish(key: string, event: ClientEvent): void
+}
+
+export class RunBus implements DeltaBus {
   readonly #subscribers = new Map<string, Set<RunBusListener>>()
 
   /** Returns an unsubscribe function. */

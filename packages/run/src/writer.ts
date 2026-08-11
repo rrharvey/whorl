@@ -43,7 +43,13 @@ import type {
   ConversationWriter,
   MessageDraft,
 } from '@rharvey/whorl-conversation'
-import { openWriter, type LogWriter, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
+import {
+  openWriter,
+  type LogNotifier,
+  type LogWriter,
+  type StorageDriver,
+  type StreamId,
+} from '@rharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,
@@ -163,6 +169,8 @@ export interface RunWriterOptions {
   /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
   readonly sink?: TransientSink
+  /** Poked after every flush, so live readers in this process learn at once. */
+  readonly notifier?: LogNotifier
 }
 
 export class RunWriter {
@@ -497,6 +505,9 @@ export async function openRun(
     conversationId: conversation.scope.conversationId,
     runId: id,
   }
-  const log = await openWriter(driver, stream, { principal: context.principal })
+  const log = await openWriter(driver, stream, {
+    principal: context.principal,
+    ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
+  })
   return new RunWriter(id, log, conversation, context, options)
 }
