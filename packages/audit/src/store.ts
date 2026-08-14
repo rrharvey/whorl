@@ -21,40 +21,16 @@
  * and never costs a record.
  */
 
-import type { StreamId } from '@rharvey/whorl-log'
+import type { ProjectionBatch, ProjectionStore } from '@rharvey/whorl-log'
 import type { AuditRecord } from './record.js'
 
-export interface AuditBatch {
-  readonly stream: StreamId
-  /** The projection's name, for a store that writes the checkpoint row itself. */
-  readonly reader: string
-  /** May be empty. A batch where nothing was in scope still moves the checkpoint. */
-  readonly records: readonly AuditRecord[]
-  /**
-   * The highest `seq` this batch covers, whether or not it produced a record.
-   * This is where the checkpoint goes once the records are durable.
-   */
-  readonly throughSeq: number
-}
+export type AuditBatch = ProjectionBatch<AuditRecord>
 
-export interface AuditStore {
-  /**
-   * Makes `batch.records` durable, returning only once they are. Keyed by
-   * record id and reader name, so folding the same event twice leaves one
-   * record.
-   */
-  append(batch: AuditBatch): Promise<void>
-  /**
-   * Set when {@link AuditStore.append} also makes `batch.throughSeq` durable as
-   * this reader's checkpoint, in the same write. Absent or false and the
-   * projection saves the checkpoint itself, after the append returns.
-   *
-   * The projection takes this at its word and never checks. A store that sets
-   * it and does not write the row loses nothing, but never advances either, so
-   * every restart folds the whole stream again.
-   */
-  readonly savesCheckpoint?: boolean
-}
+/**
+ * Where audit records go. Keyed by record id and reader name, so folding the
+ * same event twice leaves one record.
+ */
+export type AuditStore = ProjectionStore<AuditRecord>
 
 /**
  * An audit store that keeps everything in a Map. For tests and for reading a

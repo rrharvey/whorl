@@ -6,8 +6,11 @@
  * here. So this package is built first, and it is the one place where a subtle
  * bug breaks everything downstream silently.
  *
- * Nothing here knows what an event means. The writer moves ordered bytes and
- * assigns `seq`; the driver stores them.
+ * Nothing on the write side knows what an event means. The writer moves ordered
+ * bytes and assigns `seq`; the driver stores them. The projection machinery is
+ * the one exception, and it reads an event only far enough to hand it to
+ * somebody else's fold — see `projection.ts` for why that belongs here rather
+ * than in each reader.
  */
 
 export type { ConversationScope, StreamId } from './stream.js'
@@ -48,3 +51,17 @@ export type {
   SubscribeOptions,
 } from './hub.js'
 export { StreamHub } from './hub.js'
+
+export {
+  createProjection,
+  ProjectionStoppedError,
+  UnreadableRecordError,
+  type Projection,
+  type ProjectionBatch,
+  type ProjectionConfig,
+  type ProjectionStore,
+  type StreamFold,
+  type StreamStart,
+} from './projection.js'
+
+export { readerLag, type ReaderLag, type ReaderLagOptions } from './lag.js'

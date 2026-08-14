@@ -81,16 +81,20 @@ export interface DeletionGateOptions {
 const DEFAULT_BATCH_SIZE = 256
 
 /**
- * The highest `seq` a stream holds, found by reading forward rather than by
- * opening it. `open` mints a fresh epoch, so peeking that way would fence
- * whichever writer holds the stream.
+ * Walks to the end of a stream from `fromSeq`, returning the highest `seq` it
+ * found — or `fromSeq - 1` when there is nothing there.
+ *
+ * Starting part-way is what lets a caller that already knows a position pay for
+ * the distance from it rather than for the whole stream. Not exported from the
+ * package; `streamTail` and `readerLag` are the two ways in.
  */
-export async function streamTail(
+export async function walkTail(
   driver: StorageDriver,
   stream: StreamId,
-  batchSize = DEFAULT_BATCH_SIZE,
+  fromSeq: number,
+  batchSize: number,
 ): Promise<number> {
-  let tailSeq = 0
+  let tailSeq = fromSeq - 1
   for (;;) {
     // Paging to the end: each read starts where the last one stopped.
     // oxlint-disable-next-line eslint/no-await-in-loop
@@ -99,6 +103,19 @@ export async function streamTail(
     if (last !== undefined) tailSeq = last.seq
     if (batch.length < batchSize) return tailSeq
   }
+}
+
+/**
+ * The highest `seq` a stream holds, found by reading forward rather than by
+ * opening it. `open` mints a fresh epoch, so peeking that way would fence
+ * whichever writer holds the stream.
+ */
+export function streamTail(
+  driver: StorageDriver,
+  stream: StreamId,
+  batchSize = DEFAULT_BATCH_SIZE,
+): Promise<number> {
+  return walkTail(driver, stream, 1, batchSize)
 }
 
 /**
