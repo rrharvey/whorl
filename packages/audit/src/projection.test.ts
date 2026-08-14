@@ -10,6 +10,7 @@ import {
   type ConversationScopedEvent,
   type RunScopedEvent,
 } from '@rharvey/whorl-events'
+import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
 import { StreamHub, type LogRecord, type StreamId } from '@rharvey/whorl-log'
 import { MemoryDriver } from '@rharvey/whorl-memory'
 import {
@@ -415,6 +416,38 @@ describe('lag', () => {
 
     expect(await readerLag(driver, 'audit', RUN_STREAM)).toMatchObject({ tailSeq: 2, lag: 0 })
     await audit.stop()
+  })
+})
+
+describe('surviving the conversation', () => {
+  it('keeps its records after the conversation is destroyed', async () => {
+    // The whole design rests on this. Destruction takes the log, so audit's
+    // own copy is the only thing left that says what happened — and it is the
+    // reason destruction waits for audit before it runs.
+    const driver = await newDriver()
+    const store = new MemoryAuditStore()
+    await append(driver, CONVERSATION_STREAM, [
+      encoded(conversationEvent(CONVERSATION_DELETION_MARKED, 1, { reason: 'user-request' })),
+    ])
+
+    const audit = createAuditProjection({ driver, hub: newHub(driver), store })
+    await audit.follow(CONVERSATION_STREAM)
+    await audit.waitFor(CONVERSATION_STREAM, 1)
+    await audit.stop()
+
+    const folded = await driver.loadCheckpoint('audit', CONVERSATION_STREAM)
+    await driver.destroyConversation({ tenantId: TENANT_ID, conversationId: CONVERSATION_ID }, [
+      { stream: CONVERSATION_STREAM, tailSeq: folded },
+    ])
+
+    // The log is gone, including the checkpoint that said audit had read it.
+    expect(await driver.read(CONVERSATION_STREAM, 1, 10)).toStrictEqual([])
+    expect(await driver.loadCheckpoint('audit', CONVERSATION_STREAM)).toBe(0)
+    // The trail is not.
+    expect(store.records().map((record) => record.details)).toStrictEqual([
+      { kind: 'conversation.deletion.marked', reason: 'user-request' },
+    ])
+    expect(store.records()[0]?.principal).toBe(PRINCIPAL)
   })
 })
 

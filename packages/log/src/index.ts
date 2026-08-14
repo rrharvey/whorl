@@ -21,8 +21,20 @@ export type {
   OpenOptions,
   OpenedStream,
   StorageDriver,
+  VerifiedTail,
 } from './driver.js'
-export { StaleEpochError } from './driver.js'
+export { DestroyRacedError, StaleEpochError, StreamDestroyedError } from './driver.js'
+
+export {
+  checkDeletionGate,
+  streamTail,
+  type DeletionGate,
+  type DeletionGateOptions,
+  type ReaderBehind,
+  type ReaderRegister,
+  type ReaderRegistration,
+  type ReaderState,
+} from './gate.js'
 
 export { LogWriter, openWriter, type Appendable, type WriterOptions } from './writer.js'
 

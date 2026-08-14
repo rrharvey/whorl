@@ -41,7 +41,8 @@ import {
 } from './events.js'
 import { fakeModel, type FakeModel } from './fake-model.js'
 import { proposalHookRegistry, type ProposalHook } from './hook.js'
-import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
+import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
+import type { ModelAdapter } from './model.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
@@ -127,7 +128,8 @@ async function asked(
 }
 
 interface TurnOverrides {
-  readonly adapter?: FakeModel
+  /** Usually a {@link FakeModel}; any adapter does, for a test that needs one with behaviour. */
+  readonly adapter?: ModelAdapter
   readonly assembly?: TurnRequest['assembly']
   readonly sink?: TurnRequest['sink']
   readonly renderer?: Renderer
@@ -520,6 +522,47 @@ describe('a head that moved', () => {
     // The answer had nowhere to go, so no assistant node exists.
     const tree = await foldStream(store, conversation.stream)
     expect([...tree.nodes.values()].every((node) => node.role === 'user')).toBe(true)
+  })
+})
+
+describe('a deleted conversation', () => {
+  it('refuses to start a run, and opens no run stream', async () => {
+    // Opening one would mint a fresh stream under a conversation that is on
+    // its way out — and after destruction that stream would be the only thing
+    // left, bringing the conversation back into every listing.
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    await conversation.markDeleted({ ...USER, reason: 'user-request' })
+
+    const result = await take(store, conversation, causedBy)
+
+    expect(result.ok).toBe(false)
+    expect(result).toMatchObject({ code: CONVERSATION_DELETED })
+    const streams = await store.listStreams(SCOPE)
+    expect(streams).toStrictEqual([{ scope: 'conversation', ...SCOPE }])
+  })
+
+  it('fails the step when the conversation is deleted while the model answers', async () => {
+    // The freeze stops new work, but a run already in flight only finds out
+    // when its next conversation write is refused. It says what happened
+    // rather than blaming a fork nobody made.
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const deleteMidFlight: ModelAdapter = {
+      providerId: 'fake',
+      send: async (request, options) => {
+        await conversation.markDeleted({ ...USER, reason: 'user-request' })
+        return fakeModel().send(request, options)
+      },
+    }
+
+    const result = await take(store, conversation, causedBy, { adapter: deleteMidFlight })
+
+    expect(result).toMatchObject({ ok: false, code: CONVERSATION_DELETED })
+    // The run's own stream still records why it stopped. That stream is going
+    // too, but not until every registered reader has folded it.
+    const events = await runEvents(store, result)
+    expect(types(events)).toContain('run.failed')
   })
 })
 

@@ -208,10 +208,25 @@ it stays possible. The legal basis for what survives is regulated retention.
 at-least-once, so a prompt physical deletion can outrun a lagging reader and destroy evidence
 the projection was legally required to capture.
 
-1. **Mark.** Content becomes inaccessible to users and to assembly immediately. This satisfies
-   the human-facing promise.
+1. **Mark.** One event, `conversation.deletion.marked`, on the conversation's own stream.
+   Content becomes inaccessible to users and to assembly immediately, which satisfies the
+   human-facing promise. The mark also freezes the conversation: every later write is refused
+   and no run may start or resume. Without that, the stream keeps growing and phase 2 never
+   arrives.
 2. **Destroy.** Physical removal of content, blobs, and log segments proceeds only after every
    registered durable projection confirms its checkpoint has passed the affected sequences.
+   Every stream under the conversation has to be folded to its end, not only the one carrying
+   the mark, because a run's own stream holds most of what audit came for.
+
+The gate takes the lowest checkpoint across the readers the host registered, and a registered
+reader that has never checkpointed a stream counts as behind. `storage-driver.md` carries the
+register, how a reader leaves it, and why a rebuild in progress is excluded from it.
+
+**Destruction writes no event.** It takes every stream in the conversation, including the one
+that would have to hold the record. What survives is audit's own copy of the mark, in a store
+built to outlive the conversation, and the tombstone the driver keeps so the streams cannot
+come back. So the trail says a deletion was asked for and on whose authority; that the bytes
+went is the gate's mechanical consequence rather than a second record.
 
 Audit is the projection that matters most here. Dataset stores do not gate destruction —
 they copy at capture. A case takes its own copy of the content it needs when it is captured,

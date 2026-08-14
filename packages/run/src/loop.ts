@@ -45,6 +45,7 @@ import {
   type ToolCall,
 } from '@rharvey/whorl-conversation'
 import {
+  runId as toRunId,
   stepId as toStepId,
   toolCallId as toToolCallId,
   ulid,
@@ -186,6 +187,28 @@ export interface TurnSuspended {
 
 export type TurnResult = TurnSucceeded | TurnFailed | TurnSuspended
 
+/** Stable code for every refusal that comes from the conversation being deleted. */
+export const CONVERSATION_DELETED = 'conversation-deleted'
+
+/**
+ * A turn that was refused before anything opened, because the conversation is
+ * deleted.
+ *
+ * Nothing is written down. There is nowhere to write it — the conversation's
+ * stream takes no more events, and a run stream opened to record the refusal
+ * would be the very thing the refusal exists to prevent. A run id is minted
+ * only if the caller did not name one, so the result has the field its type
+ * requires.
+ */
+function deletedTurn(named: RunId | undefined): TurnFailed {
+  return {
+    ok: false,
+    runId: named ?? toRunId(`run_${ulid()}`),
+    code: CONVERSATION_DELETED,
+    message: 'the conversation was deleted',
+  }
+}
+
 /** The interrupted assistant node. Partial output the user already read is a fact. */
 function interruptedDraft(response: {
   readonly parts: MessageDraft['parts']
@@ -220,6 +243,11 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
     tools: request.assembly.tools ?? registry.declarations,
   })
   const now = request.now ?? Date.now
+
+  // Before `openRun`, which would mint a fresh run stream under a conversation
+  // that is on its way out — and after destruction that stream would be the
+  // only thing left, bringing the conversation back into every listing.
+  if (request.conversation.deleted) return deletedTurn(request.runId)
 
   const run = await openRun(request.driver, request.conversation, request.context, {
     ...(request.runId === undefined ? {} : { runId: request.runId }),
@@ -526,9 +554,12 @@ export async function runSteps(
     }
     const appended = await run.appendMessage(draft, headBefore)
     if (!appended.ok) {
-      // The user forked while the model was streaming. This does not invent
-      // regeneration; it records that the answer had nowhere to go.
-      return await fail('stale-head', 'the head moved while the model was answering')
+      // Two ways for the answer to have nowhere to go. The user forked while
+      // the model was streaming, or the conversation was deleted underneath
+      // it. Neither invents regeneration; both record what happened.
+      return appended.reason === 'deleted'
+        ? await fail(CONVERSATION_DELETED, 'the conversation was deleted while the model answered')
+        : await fail('stale-head', 'the head moved while the model was answering')
     }
     head = appended.head
     seq = appended.seq
@@ -573,7 +604,13 @@ export async function runSteps(
         head,
       )
       if (!result.ok) {
-        return await fail('stale-head', 'the head moved while a tool was running', head)
+        return result.reason === 'deleted'
+          ? await fail(
+              CONVERSATION_DELETED,
+              'the conversation was deleted while a tool was running',
+              head,
+            )
+          : await fail('stale-head', 'the head moved while a tool was running', head)
       }
       head = result.head
       seq = result.seq

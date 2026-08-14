@@ -1,6 +1,16 @@
 import { createServer, type Server } from 'node:http'
-import type { ToolCall } from '@rharvey/whorl-conversation'
-import { toolCallId } from '@rharvey/whorl-events'
+import {
+  destroyMarkedConversation,
+  openConversation,
+  type ToolCall,
+} from '@rharvey/whorl-conversation'
+import {
+  conversationId as toConversationId,
+  principalId,
+  tenantId as toTenantId,
+  toolCallId,
+  traceId,
+} from '@rharvey/whorl-events'
 import type { StorageDriver } from '@rharvey/whorl-log'
 import {
   inlineText,
@@ -207,6 +217,7 @@ function countReads(): {
       loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
       saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
       listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      destroyConversation: (scope, verified) => inner.destroyConversation(scope, verified),
       close: () => inner.close(),
     }),
   }
@@ -417,6 +428,47 @@ describe('createHttpHost', () => {
     const body = (await second.json()) as { error: string; actualHead: string | null }
     expect(body.error).toBe('stale-head')
     expect(body.actualHead).not.toBeNull()
+  })
+
+  it('answers 410 for a deleted conversation, marked or already destroyed', async () => {
+    // 410 rather than the 409 a stale head gets: a stale head is a race the
+    // caller wins by retrying, and this is not. The same answer either way,
+    // because the two fail in different places — a marked conversation fails
+    // at the command, a destroyed one at the open, where there is only a
+    // tombstone left to fold.
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+    const send = (): Promise<Response> =>
+      fetch(`${baseUrl}/conversations/${convo}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          tenantId: 't1',
+          principal: 'usr_1',
+          text: 'hi',
+          expectedHeadNodeId: null,
+        }),
+      })
+
+    const writer = await openConversation(driver, scope, { secretHashKey: SECRET_HASH_KEY })
+    await writer.markDeleted({
+      traceId: traceId('trace_delete'),
+      initiator: 'user',
+      principal: principalId('usr_1'),
+      reason: 'user-request',
+    })
+    await writer.close()
+
+    const marked = await send()
+    expect(marked.status).toBe(410)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await marked.json()) as { error: string }).toStrictEqual({ error: 'deleted' })
+
+    expect(await destroyMarkedConversation({ driver, register: [], scope })).toStrictEqual({
+      destroyed: true,
+    })
+    expect((await send()).status).toBe(410)
   })
 
   it('suspends on a client-side tool and resumes once the client answers', async () => {

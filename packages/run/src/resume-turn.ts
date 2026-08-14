@@ -30,6 +30,7 @@ import {
 } from './events.js'
 import {
   advance,
+  CONVERSATION_DELETED,
   failRun,
   runSteps,
   type TurnFailed,
@@ -101,6 +102,14 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     code,
     message,
   })
+
+  // Everything else this function validates comes off the run stream, which
+  // says nothing about whether the conversation still exists. So this check has
+  // to be its own, and it comes first: a resume that proceeded would open the
+  // run stream again and write to a conversation that is on its way out.
+  if (request.conversation.deleted) {
+    return fail(CONVERSATION_DELETED, 'the conversation was deleted')
+  }
 
   const stream: StreamId & { readonly runId: RunId } = {
     scope: 'run',
@@ -196,12 +205,16 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     if (!appended.ok) {
       // The user forked while the run was suspended, so the arriving result
       // now belongs to an abandoned branch. This gets the same stale-head
-      // rejection as any other command that tries to touch the head.
+      // rejection as any other command that tries to touch the head. A
+      // conversation deleted in the same window is the other way to get here,
+      // and it says so rather than blaming a fork nobody made.
       return await failRun(
         run,
         state.lastStepIndex,
-        'stale-head',
-        'the head moved while the run was suspended',
+        appended.reason === 'deleted' ? CONVERSATION_DELETED : 'stale-head',
+        appended.reason === 'deleted'
+          ? 'the conversation was deleted while the run was suspended'
+          : 'the head moved while the run was suspended',
       )
     }
 

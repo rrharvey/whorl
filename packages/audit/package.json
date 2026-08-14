@@ -18,6 +18,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
     "@rharvey/whorl-run": "workspace:^"

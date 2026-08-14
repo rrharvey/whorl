@@ -21,6 +21,7 @@ import type {
   ToolCallId,
   TraceId,
 } from '@rharvey/whorl-events'
+import type { DeletionReason } from './events.js'
 import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 
 /** Who is acting and under what trace. Every command carries it. */
@@ -73,12 +74,31 @@ export interface MovePathCommand extends CommandContext, HeadGuarded {
 }
 
 /**
+ * Deletes the conversation. It closes to every write from here, and the bytes
+ * go once every registered reader has folded past this point.
+ *
+ * No `expectedHeadNodeId`, because it does not touch the head and a deletion
+ * is not a claim about where the conversation got to. Marking one that is
+ * already marked is answered as `deleted` rather than written twice.
+ */
+export interface MarkDeletedCommand extends CommandContext {
+  readonly reason: DeletionReason
+}
+
+/**
  * What a command answers with.
  *
  * A rejection is just returned to the caller as a value; it is not written to
  * the log as an event. There is no event type defined for "this command was
  * rejected" yet, and adding one is a bigger design decision than it sounds —
- * better made once there is an audit trail that would actually read it.
+ * better made once there is an audit trail that would actually read it. For
+ * `deleted` there is a second reason not to write one: an event saying the
+ * conversation is closed to writes would itself be a write, and it would be
+ * destroyed along with everything else soon enough.
+ *
+ * Two ways to lose, and they want opposite things from the caller. A stale head
+ * says try again from the head you were given. A deleted conversation says stop
+ * — it is not coming back, and nothing the caller does will change that.
  */
 export type ApplyResult =
   | {
@@ -97,4 +117,30 @@ export type ApplyResult =
       readonly reason: 'stale-head'
       /** What the head actually is, so the loser refreshes instead of guessing. */
       readonly actualHead: NodeId | undefined
+    }
+  | {
+      readonly ok: false
+      readonly reason: 'deleted'
+    }
+
+/**
+ * What {@link MarkDeletedCommand} answers with.
+ *
+ * Its own type rather than {@link ApplyResult}, because a successful mark has
+ * no head to report: it does not move one, and a conversation can be deleted
+ * before anything was ever said in it.
+ *
+ * Marking an already-marked conversation is `deleted`, not an error. Two
+ * requests to delete the same thing are not a conflict, and the second one
+ * still gets what it asked for.
+ */
+export type MarkDeletedResult =
+  | {
+      readonly ok: true
+      readonly seq: number
+      readonly eventId: EventId
+    }
+  | {
+      readonly ok: false
+      readonly reason: 'deleted'
     }

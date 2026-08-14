@@ -187,6 +187,7 @@ export {
 export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
 
 export {
+  CONVERSATION_DELETED,
   runTurn,
   type TurnFailed,
   type TurnRequest,

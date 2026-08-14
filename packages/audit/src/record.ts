@@ -106,6 +106,25 @@ export interface ToolCallExpiredDetails {
 }
 
 /**
+ * A conversation was deleted.
+ *
+ * This record outlives the conversation it names, and after destruction it is
+ * the only thing that does. Who asked is the record's `principal`, so the
+ * payload adds only why. There is no matching "and then it was destroyed"
+ * record: that step destroys the stream such an event would have to live on.
+ */
+export interface ConversationDeletionMarkedDetails {
+  readonly kind: 'conversation.deletion.marked'
+  /**
+   * `user-request`, `retention`, or `admin` when this build wrote it. Kept as
+   * a plain string because a newer producer may have a reason this build has
+   * never heard of, and dropping it would lose the only thing that tells three
+   * very different deletions apart.
+   */
+  readonly reason: string
+}
+
+/**
  * What audit pulled out of the payload, or `undefined` when it has no reader
  * for this type yet.
  *
@@ -121,6 +140,7 @@ export type AuditDetails =
   | ToolCallCompletedDetails
   | ToolCallFailedDetails
   | ToolCallExpiredDetails
+  | ConversationDeletionMarkedDetails
 
 export interface AuditRecord {
   /**

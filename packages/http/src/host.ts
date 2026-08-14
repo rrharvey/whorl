@@ -36,6 +36,7 @@ import {
 import {
   LocalLogNotifier,
   StaleEpochError,
+  StreamDestroyedError,
   StreamHub,
   type ConversationScope,
   type LogNotifier,
@@ -267,6 +268,11 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     try {
       return await command(await pool.get(scope))
     } catch (error) {
+      // A conversation destroyed before this process ever opened it fails at
+      // the open, not at the command — there is no writer to fold a mark from,
+      // only a tombstone. It is the same answer either way, so a caller cannot
+      // tell whether this host happened to have the writer already.
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
       if (!(error instanceof StaleEpochError)) throw error
       pool.evict(scope)
       try {
@@ -311,6 +317,14 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       }),
     }))
     if (!asked.ok) {
+      // 410 rather than 409 for a deleted conversation. A stale head is a race
+      // the caller can win by retrying from the head it is given; a deleted
+      // conversation is not coming back, and telling a client to retry would
+      // be a lie.
+      if (asked.reason === 'deleted') {
+        writeJson(res, 410, { error: 'deleted' })
+        return
+      }
       writeJson(res, 409, { error: 'stale-head', actualHead: asked.actualHead ?? null })
       return
     }

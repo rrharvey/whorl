@@ -88,6 +88,7 @@ describe('ConversationPool', () => {
       loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
       saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
       listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      destroyConversation: (scope, verified) => inner.destroyConversation(scope, verified),
       close: () => inner.close(),
     }
 
@@ -160,6 +161,7 @@ describe('ConversationPool', () => {
       loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
       saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
       listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      destroyConversation: (scope, verified) => inner.destroyConversation(scope, verified),
       close: () => inner.close(),
     }
 

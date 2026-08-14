@@ -112,6 +112,9 @@ importers:
 
   packages/audit:
     dependencies:
+      '@rharvey/whorl-conversation':
+        specifier: workspace:^
+        version: link:../conversation
       '@rharvey/whorl-events':
         specifier: workspace:^
         version: link:../events

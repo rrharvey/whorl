@@ -17,7 +17,12 @@
 
 import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '@rharvey/whorl-events'
 import type { LogRecord, StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { BRANCH_CREATED, MESSAGE_APPENDED, PATH_MOVED } from './events.js'
+import {
+  BRANCH_CREATED,
+  CONVERSATION_DELETION_MARKED,
+  MESSAGE_APPENDED,
+  PATH_MOVED,
+} from './events.js'
 import type { MessageNode } from './node.js'
 
 /** Where a fork was cut, and why. */
@@ -40,6 +45,15 @@ export interface ConversationTree {
   readonly roots: readonly NodeId[]
   /** The current-path pointer. Undefined until the first message lands. */
   readonly head: NodeId | undefined
+  /**
+   * The conversation was deleted, so it is closed to every write.
+   *
+   * Not tree shape, but it is folded from the same stream and every writer has
+   * to know it, so it rides here rather than in a second fold nobody would
+   * remember to run. Once true it stays true: nothing un-deletes a
+   * conversation, and the bytes are going.
+   */
+  readonly deleted: boolean
 }
 
 export const EMPTY_TREE: ConversationTree = {
@@ -48,6 +62,7 @@ export const EMPTY_TREE: ConversationTree = {
   branches: [],
   roots: [],
   head: undefined,
+  deleted: false,
 }
 
 const ROLES = new Set<string>(['user', 'assistant', 'system', 'tool'])
@@ -92,9 +107,9 @@ function applyMessageAppended(tree: ConversationTree, payload: unknown): Convers
     children.set(parent, [...(children.get(parent) ?? []), node.nodeId])
   }
   return {
+    ...tree,
     nodes: new Map(tree.nodes).set(node.nodeId, node),
     children,
-    branches: tree.branches,
     roots: parent === undefined ? [...tree.roots, node.nodeId] : tree.roots,
     // The append moves the head. A normal send is one event, not two.
     head: node.nodeId,
@@ -137,6 +152,11 @@ export function applyEvent(tree: ConversationTree, event: DurableEvent): Convers
       return applyBranchCreated(tree, event.payload)
     case PATH_MOVED:
       return applyPathMoved(tree, event.payload)
+    case CONVERSATION_DELETION_MARKED:
+      // No payload check. Every field on this event says why it happened, and
+      // none of them says whether it happened — the type alone does that, so a
+      // payload this build cannot read must not turn into "not deleted".
+      return tree.deleted ? tree : { ...tree, deleted: true }
     default:
       return tree
   }

@@ -1,7 +1,8 @@
 /**
- * The three conversation-scoped events that build the tree.
+ * The three conversation-scoped events that build the tree, and the one that
+ * ends it.
  *
- * All three are conversation-scoped: they are facts about the conversation
+ * All of them are conversation-scoped: they are facts about the conversation
  * itself, not about any one run, and they outlive whatever run happened to be
  * in flight when they occurred. The envelope says so by leaving `runId` out.
  *
@@ -51,6 +52,49 @@ export interface PathMovedPayload {
 }
 
 export type PathMoved = ConversationScopedEvent<typeof PATH_MOVED, PathMovedPayload>
+
+export const CONVERSATION_DELETION_MARKED = 'conversation.deletion.marked'
+
+/**
+ * Why a conversation was deleted: a person asked, a retention clock ran out, or
+ * an operator acted.
+ *
+ * Afterwards this is the only thing that tells the three apart, which is why a
+ * fixed set of values is written down before the first event rather than left
+ * to whatever each caller passes. Who asked is on the envelope, as `principal`.
+ *
+ * The set may grow. A reader that meets a value it does not know still treats
+ * the conversation as deleted, because the reason is not what makes it true.
+ */
+export type DeletionReason = 'user-request' | 'retention' | 'admin'
+
+/**
+ * A conversation was deleted. This is the first of deletion's two phases.
+ *
+ * From here the conversation is closed: no message, no branch, no move, no run.
+ * The bytes go later, once every reader a host registered has folded past this
+ * point — and that second phase writes no event, because it destroys the stream
+ * this one is on.
+ *
+ * There is no range. It is the whole conversation, which is also the unit blobs
+ * are scoped to. Destroying part of a live conversation is redaction, a
+ * different thing that will get its own type.
+ */
+export interface ConversationDeletionMarkedPayload {
+  readonly reason: DeletionReason
+}
+
+export type ConversationDeletionMarked = ConversationScopedEvent<
+  typeof CONVERSATION_DELETION_MARKED,
+  ConversationDeletionMarkedPayload
+>
+
+/**
+ * Its own constant rather than a row in {@link TREE_EVENT_VERSIONS}, because
+ * that table is keyed by `TreeEventType` and this is not a tree event — it
+ * builds no node and moves no head.
+ */
+export const CONVERSATION_DELETION_MARKED_VERSION = 1
 
 export type TreeEvent = MessageAppended | BranchCreated | PathMoved
 

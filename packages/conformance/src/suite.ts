@@ -15,8 +15,10 @@
 
 import { conversationId, principalId, runId, tenantId } from '@rharvey/whorl-events'
 import {
+  DestroyRacedError,
   openWriter,
   StaleEpochError,
+  StreamDestroyedError,
   type LogRecord,
   type StorageDriver,
   type StreamId,
@@ -632,6 +634,166 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
 
         const resumed = await openWriter(driver, stream)
         expect(resumed.durableSeq).toBe(1)
+      })
+    })
+
+    describe('destroying a conversation', () => {
+      // Phase two of deletion. The framework decides when this is allowed by
+      // asking every registered reader how far it got; the driver's job is to
+      // remove the bytes, refuse if the conversation moved since that check,
+      // and leave behind enough that the streams cannot come back.
+
+      /** Every live stream under a conversation, with how far each one reaches. */
+      const verifyAll = async (
+        conversation: string,
+      ): Promise<{ stream: StreamId; tailSeq: number }[]> => {
+        const streams = await driver.listStreams({
+          tenantId: TENANT,
+          conversationId: conversationId(conversation),
+        })
+        const verified: { stream: StreamId; tailSeq: number }[] = []
+        for (const stream of streams) {
+          // Sequential: each read pages to the end of one stream.
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          const records = await readAll(driver, stream)
+          verified.push({ stream, tailSeq: records.at(-1)?.seq ?? 0 })
+        }
+        return verified
+      }
+
+      const scope = (conversation: string) => ({
+        tenantId: TENANT,
+        conversationId: conversationId(conversation),
+      })
+
+      it('removes the records on every stream under the conversation', async () => {
+        const conversation = conversationStream('conv_1')
+        const run = runStream('conv_1', 'run_1')
+        await appendEach(await openWriter(driver, conversation), ['a', 'b'])
+        await appendEach(await openWriter(driver, run), ['c'])
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect(await readAll(driver, conversation)).toStrictEqual([])
+        expect(await readAll(driver, run)).toStrictEqual([])
+      })
+
+      it('stops naming the conversation or its streams', async () => {
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await appendEach(await openWriter(driver, runStream('conv_1', 'run_1')), ['b'])
+        await appendEach(await openWriter(driver, conversationStream('conv_2')), ['c'])
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
+        const conversations = await driver.listConversations({ tenantId: TENANT })
+        expect(conversations).toStrictEqual([conversationId('conv_2')])
+      })
+
+      it('leaves other conversations untouched', async () => {
+        const other = conversationStream('conv_2')
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await appendEach(await openWriter(driver, other), ['keep'])
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect((await readAll(driver, other)).map((r) => decode(r.bytes))).toStrictEqual(['keep'])
+      })
+
+      it('refuses when a stream grew after the gate measured it, and removes nothing', async () => {
+        // The ordinary case: a run that was already in flight when the
+        // conversation was marked keeps writing to its own stream until its
+        // next conversation write is refused.
+        const conversation = conversationStream('conv_1')
+        const run = runStream('conv_1', 'run_1')
+        await appendEach(await openWriter(driver, conversation), ['a'])
+        const runWriter = await openWriter(driver, run)
+        await appendEach(runWriter, ['b'])
+
+        const verified = await verifyAll('conv_1')
+        await appendEach(runWriter, ['later'])
+
+        await expect(driver.destroyConversation(scope('conv_1'), verified)).rejects.toThrow(
+          /conv_1|run_1/,
+        )
+        expect((await readAll(driver, conversation)).map((r) => decode(r.bytes))).toStrictEqual([
+          'a',
+        ])
+        expect((await readAll(driver, run)).map((r) => decode(r.bytes))).toStrictEqual([
+          'b',
+          'later',
+        ])
+      })
+
+      it('refuses when it holds a stream the caller never named', async () => {
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        const verified = await verifyAll('conv_1')
+        // A run that opened after the gate looked. It has no records at all,
+        // and it still has to fail the call: nobody has folded a stream that
+        // did not exist when the readers were asked.
+        await openWriter(driver, runStream('conv_1', 'late'))
+
+        await expect(driver.destroyConversation(scope('conv_1'), verified)).rejects.toThrow(
+          DestroyRacedError,
+        )
+        expect(await driver.listStreams(scope('conv_1'))).toHaveLength(2)
+      })
+
+      it('destroys a conversation whose run stream opened and never wrote', async () => {
+        // `listStreams` reports those on purpose, and a tail of 0 is something
+        // every reader has already folded past.
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.open(runStream('conv_1', 'empty'))
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+        expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
+      })
+
+      it('takes the checkpoint rows with the streams', async () => {
+        // A position on a stream nothing can produce reads as a reader that is
+        // permanently caught up.
+        const conversation = conversationStream('conv_1')
+        await appendEach(await openWriter(driver, conversation), ['a', 'b'])
+        await driver.saveCheckpoint('audit', conversation, 2)
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect(await driver.loadCheckpoint('audit', conversation)).toBe(0)
+        expect(await driver.listCheckpoints(conversation)).toStrictEqual([])
+      })
+
+      it('refuses to open a destroyed stream', async () => {
+        // The tombstone is what makes this answerable. Without it the open
+        // would look like a brand new stream and the conversation would come
+        // back.
+        const conversation = conversationStream('conv_1')
+        await appendEach(await openWriter(driver, conversation), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        await expect(driver.open(conversation)).rejects.toThrow(StreamDestroyedError)
+      })
+
+      it('refuses an append from a handle opened before the deletion', async () => {
+        const conversation = conversationStream('conv_1')
+        const opened = await driver.open(conversation)
+        await opened.handle.append([{ seq: 1, bytes: encode('a') }])
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        await expect(opened.handle.append([{ seq: 2, bytes: encode('zombie') }])).rejects.toThrow(
+          StreamDestroyedError,
+        )
+        expect(await readAll(driver, conversation)).toStrictEqual([])
+      })
+
+      it('does nothing the second time', async () => {
+        // Nothing is left to destroy, and saying so by failing would make a
+        // retry after a crash harder than it needs to be.
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
       })
     })
 

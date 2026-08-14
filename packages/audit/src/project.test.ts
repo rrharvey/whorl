@@ -26,6 +26,7 @@ import {
   type ToolCallRequestedPayload,
   type ToolCallStartedPayload,
 } from '@rharvey/whorl-run'
+import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
 import { describe, expect, it } from 'vitest'
 import {
   APPROVAL_PREFIX,
@@ -220,17 +221,48 @@ describe('a record', () => {
   })
 })
 
+describe('a deleted conversation', () => {
+  it('records who deleted it and why', () => {
+    // This record outlives the conversation. Once the bytes are destroyed it
+    // is the only thing that says the conversation existed at all, so it has
+    // to be in the default scope rather than something a host opts into.
+    const record = toAuditRecord(
+      conversationEvent(CONVERSATION_DELETION_MARKED, { reason: 'user-request' }),
+    )
+
+    expect(record?.type).toBe(CONVERSATION_DELETION_MARKED)
+    expect(record?.principal).toBe(PRINCIPAL)
+    expect(record?.details).toEqual({
+      kind: 'conversation.deletion.marked',
+      reason: 'user-request',
+    })
+    expect(record?.auditFilterVersion).toBe(AUDIT_FILTER_VERSION)
+  })
+
+  it('keeps a reason this build has never heard of', () => {
+    // Dropping it would lose the only thing that tells an erasure request
+    // apart from a retention clock running out.
+    const record = toAuditRecord(
+      conversationEvent(CONVERSATION_DELETION_MARKED, { reason: 'court-order' }),
+    )
+    expect(record?.details).toEqual({ kind: 'conversation.deletion.marked', reason: 'court-order' })
+  })
+})
+
 describe('widening the filter', () => {
   it('stamps the widened version, so a later reader can tell the two apart', () => {
+    // One past whatever this build ships, so the test keeps meaning "a caller
+    // widened the scope and said so" however many times the default moves.
+    const widened = AUDIT_FILTER_VERSION + 1
     const wider = createAuditFilter({
-      version: 2,
+      version: widened,
       types: [...DEFAULT_AUDIT_TYPES, MODEL_RESPONSE_COMPLETED],
       typePrefixes: [APPROVAL_PREFIX],
     })
     const record = toAuditRecord(runEvent(MODEL_RESPONSE_COMPLETED, { stopReason: 'end' }), {
       filter: wider,
     })
-    expect(record?.auditFilterVersion).toBe(2)
+    expect(record?.auditFilterVersion).toBe(widened)
     expect(record?.auditFilterVersion).not.toBe(AUDIT_FILTER_VERSION)
   })
 

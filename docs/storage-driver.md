@@ -16,7 +16,8 @@ tail together.
 
 The rest answer questions a fold cannot. Three of them find things: the streams under a
 conversation, a tenant's conversations, and the tenants themselves. Three more hold a reader's
-place in a stream, so a projection can resume and a deletion can wait for it.
+place in a stream, so a projection can resume and a deletion can wait for it. One destroys a
+conversation, because storage is the only thing that can actually remove bytes.
 
 The smaller the surface, the less there is to get wrong. The interface is per-stream, with one
 stream per run plus one per conversation, so a barrier in one stream never waits on another.
@@ -72,6 +73,11 @@ export interface Checkpoint {
   seq: number
 }
 
+export interface VerifiedTail {
+  stream: StreamId
+  tailSeq: number
+}
+
 export interface StorageDriver {
   open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
   read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
@@ -81,6 +87,7 @@ export interface StorageDriver {
   loadCheckpoint(reader: string, stream: StreamId): Promise<number>
   saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
+  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void>
   watch?(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void>
   close(): Promise<void>
 }
@@ -241,6 +248,93 @@ Checkpoints are unfenced, like reads. A reader does not own the stream, and a ne
 does not invalidate a reader's position. Two processes sharing one reader name will overwrite
 each other, so the name has to identify one reader and survive its restarts.
 
+## Destroying a conversation
+
+`event-log.md` has the two phases and why they exist. This section is the storage half: what
+the driver is asked to do, and how the framework decides when to ask.
+
+**The gate is the lowest position across the readers the framework expects, not across the
+rows the driver happens to hold.** `listCheckpoints` reports positions and never who ought to
+have one, so the register of expected readers lives above the driver. It is plain host
+configuration. Storing it in the log would need a reader of its own, and a driver that held it
+would be deciding policy it has no way to know.
+
+A registered reader with no row has folded nothing, so it counts as 0 and holds everything.
+That is the safe direction, and it is already how the driver reports an absent reader.
+
+**A checkpoint is a read position, not a record position.** A reader that folds a stream and
+finds nothing it cares about still moves its checkpoint to the end. The gate depends on this
+completely: most run streams contain nothing in audit's scope, so a reader that only
+checkpointed when it wrote something would sit at 0 on them forever, and no conversation
+without a tool call could ever be destroyed. The projection this framework ships already
+behaves this way. Any other reader put in the register has to as well, which is why it is
+written here rather than left as one projection's habit.
+
+**The register is a required argument, and an empty one has to be passed on purpose.** A host
+running no projections may destroy immediately, which is correct for it and catastrophic for a
+host that simply forgot to list its projections. The two look identical to any code that
+defaults, so there is no default.
+
+**Removing a reader is an edit to the register, and needs nothing from the driver.** A
+`checkpoints` row is immortal; a reader's claim on the gate is not. Drop the name and its stale
+row stops counting, which is what retiring a projection means. No `removeCheckpoint`, no
+second way to express the same fact, and nothing to keep in step.
+
+Two things about that come with it. Removing a reader takes effect at once and does not stop
+the reader — it says only that destruction no longer waits for it. And a retired name must
+never be reused, because its old row would let the reader that inherited the name resume from a
+place it never folded.
+
+**A reader that is still catching up is registered but excluded.** Each entry says which it
+is. A rebuild under a second name starts at 0 and would otherwise drag the gate to the floor
+for as long as the rebuild takes, which is the wrinkle the blue/green shape leaves behind. It
+is excluded while it catches up and starts gating in the same step reads move across to it.
+
+The cost is real and worth stating: **a projection cannot be rebuilt from the log across a
+destruction.** A reader promoted after a conversation was destroyed has a hole where that
+conversation was, and no re-fold will fill it. For audit that means the existing store's rows
+are the only copy of what a destroyed conversation did, and a widened filter re-run recovers
+only what the log still holds. This is not a flaw in the rebuild. It is destruction working,
+and the reason destruction waits for readers in the first place.
+
+**`destroyConversation` is required, not optional.** Erasure law is not optional either, and a
+driver that cannot remove bytes cannot host a conversation someone may ask to delete. It lands
+now, while two drivers exist and the conformance kit can qualify both, for the same reason the
+checkpoint methods did.
+
+**The host asks for destruction, naming the conversation. Nothing sweeps for marks.** A
+sweeper would have to walk `listTenants` to `listConversations` and fold every conversation
+looking for a mark, which is the cold-start walk that has no paging or cadence policy sized for
+it yet — the same reason a projection rebuilding a whole deployment is not built either. A host
+already knows which conversation it marked, so it asks about that one, and asks again when the
+gate is not yet open.
+
+The consequence to know: **a marked conversation nobody comes back for keeps its bytes.** It is
+frozen and closed to users, so phase 1's promise holds, but nothing destroys it on its own. A
+host that marks and then forgets has a conversation that is invisible and still stored, and
+only the host can tell that from one that is legitimately still waiting on a lagging reader.
+
+**It takes the tails the caller verified, and refuses if any stream has moved.** The gate reads
+positions, then destruction removes records, and something can be appended in between — a run
+that was already in flight when the mark landed is the ordinary case, since it holds its own
+stream and only finds out when its next conversation write is refused. So the caller passes
+what it checked, every stream under the conversation must appear in that list, and a stream
+that has since grown, or one that appeared after the check, fails the whole call. The caller
+re-runs the gate. It is the compare-and-set the epoch already uses, pointed at a different
+race.
+
+**Destruction leaves a tombstone, not a hole.** The stream row survives, holding its final
+epoch and the fact that it was destroyed. Its records go. `open` on a destroyed stream fails,
+`read` returns nothing, and `listStreams` and `listConversations` no longer name it. Without
+the row, a writer that had been stalled since before the deletion would append, find no stream,
+and recreate the conversation from whatever it still held.
+
+**The checkpoint rows for a destroyed stream go with it.** A position on a stream that no
+longer exists can only mislead — it reads as a reader that is fully caught up on data nobody
+can produce. This does not disturb the rule that checkpoints have no foreign key to the stream
+table: that rule keeps the database from cascading the rows away underneath a gate that is
+still reading them, and by this point the gate has already read them and made its decision.
+
 ## Reading the log is at-least-once
 
 None of this is novel, and using the settled names saves explaining. A checkpoint is a
@@ -326,9 +420,15 @@ as a metric, which is `tailSeq` minus the checkpoint and needs nothing new. Prov
 remove a reader, because a `checkpoints` row is currently immortal. Decide what happens when a
 reader falls further behind than some deadline.
 
-The first of those is built: `readerLag` in `packages/audit` reads a reader's position and how
+Two of those are answered. `readerLag` in `packages/audit` reads a reader's position and how
 far it is from the end, taking the driver rather than the reader, because a reader that stopped
-for good is the case worth measuring. The other two are still open.
+for good is the case worth measuring. And removing a reader is an edit to the register of
+expected readers, which the section on destroying a conversation argues — the immortal row
+stops mattering once the gate reads a register rather than the rows.
+
+What is still open is the deadline: how far behind a reader may fall before something acts, and
+what that action is. Audit stopping at a record it cannot read is exactly this case. Nothing
+yet decides how long the gate waits for it, and the honest answer today is forever.
 
 This is the piece most likely to be discovered in an incident.
 
@@ -353,5 +453,11 @@ pending deletion.
 
 The established shape is a blue/green rebuild. Build the new version under a second reader
 name, let it catch up, then move reads across in one step. Never rewind something being read
-from. One wrinkle comes with it: the shadow reader starts at 0 and pins the watermark the same
+from. One wrinkle came with it: the shadow reader starts at 0 and pins the watermark the same
 way, so the deletion gate needs to know which readers are still catching up and exclude them.
+
+That wrinkle is now answered. The register says which readers are catching up, and the gate
+skips them until they are promoted. The limit that falls out of it is above: a reader promoted
+after a destruction has a hole where the destroyed conversation was, so the log is not a
+source a projection can always be rebuilt from. It is a source for everything that has not
+been deleted, which is the most any store can offer once deletion is real.

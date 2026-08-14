@@ -92,6 +92,23 @@ export interface Checkpoint {
   readonly seq: number
 }
 
+/**
+ * How far a stream reached when the caller checked it, on the way into
+ * {@link StorageDriver.destroyConversation}.
+ *
+ * Destruction is gated on every reader having folded a stream to its end, and
+ * the check and the removal are two separate steps. Something can be appended
+ * in between — a run that was already in flight when the conversation was
+ * marked is the ordinary case, since it holds its own stream and only finds out
+ * on its next conversation write. So the caller says what it verified and the
+ * driver refuses if reality has moved.
+ */
+export interface VerifiedTail {
+  readonly stream: StreamId
+  /** The highest `seq` the caller confirmed every reader had folded through. */
+  readonly tailSeq: number
+}
+
 /** Which conversations to list, and how many. */
 export interface ConversationQuery {
   readonly tenantId: TenantId
@@ -235,6 +252,31 @@ export interface StorageDriver {
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
 
   /**
+   * Removes every stream under one conversation, and their records with them.
+   *
+   * This is the second phase of deletion. The first is a mark on the
+   * conversation's own stream, which closes it to users and to further writes;
+   * this one removes the bytes, and only the framework knows when that is
+   * allowed. The gate is the lowest checkpoint across the readers a host
+   * registered, which is why the driver is told to destroy rather than asked
+   * whether it may.
+   *
+   * `verified` names every stream the caller checked and how far each one
+   * reached. The driver refuses the whole call when a stream has since grown,
+   * or when it holds a stream the caller did not name — both mean the gate was
+   * computed against a conversation that has changed since, and the answer is
+   * to run it again. Nothing is removed in that case.
+   *
+   * What survives is a tombstone per stream: enough for {@link open} to refuse
+   * and never enough to read. Without it a writer stalled since before the
+   * deletion would append, find no stream, and recreate the conversation from
+   * whatever it still held in memory. Checkpoint rows for the destroyed streams
+   * go too, since a position on a stream nothing can produce reads as a reader
+   * that is permanently caught up.
+   */
+  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void>
+
+  /**
    * Optional. Calls `onAppend` whenever records may have been added to
    * `stream` — by this process or any other — and resolves once `signal`
    * aborts.
@@ -271,5 +313,49 @@ export class StaleEpochError extends Error {
     this.streamKey = streamKey
     this.attemptedEpoch = attemptedEpoch
     this.currentEpoch = currentEpoch
+  }
+}
+
+/**
+ * Thrown when {@link StorageDriver.destroyConversation} finds the conversation
+ * no longer matches what the caller verified.
+ *
+ * Nothing was removed. The caller runs its gate again and asks a second time,
+ * which is the whole recovery: a stream that grew is a stream some reader has
+ * not folded yet.
+ */
+export class DestroyRacedError extends Error {
+  override readonly name = 'DestroyRacedError'
+  readonly streamKey: string
+  readonly verifiedTailSeq: number | undefined
+  readonly actualTailSeq: number
+
+  constructor(streamKey: string, verifiedTailSeq: number | undefined, actualTailSeq: number) {
+    super(
+      verifiedTailSeq === undefined
+        ? `stream ${streamKey} appeared after the deletion gate was checked, at seq ${actualTailSeq}`
+        : `stream ${streamKey} reached seq ${actualTailSeq} after the deletion gate verified it through ${verifiedTailSeq}`,
+    )
+    this.streamKey = streamKey
+    this.verifiedTailSeq = verifiedTailSeq
+    this.actualTailSeq = actualTailSeq
+  }
+}
+
+/**
+ * Thrown by {@link StorageDriver.open} for a stream whose conversation was
+ * destroyed.
+ *
+ * The tombstone outlives the records so this can be said out loud. A writer
+ * that had been stalled since before the deletion halts here instead of
+ * appending to a stream that would then look new.
+ */
+export class StreamDestroyedError extends Error {
+  override readonly name = 'StreamDestroyedError'
+  readonly streamKey: string
+
+  constructor(streamKey: string) {
+    super(`stream ${streamKey} belongs to a conversation that was destroyed`)
+    this.streamKey = streamKey
   }
 }

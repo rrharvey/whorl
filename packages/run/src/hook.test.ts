@@ -8,6 +8,7 @@ import {
   type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
+  type VerifiedTail,
   type LogRecord,
   type OpenOptions,
   type OpenedStream,
@@ -86,6 +87,10 @@ class ReadCountingDriver implements StorageDriver {
 
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]> {
     return this.#inner.listCheckpoints(stream)
+  }
+
+  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void> {
+    return this.#inner.destroyConversation(scope, verified)
   }
 
   close(): Promise<void> {

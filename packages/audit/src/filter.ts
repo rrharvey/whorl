@@ -26,6 +26,7 @@
  * the same reason.
  */
 
+import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
 import type { DurableEvent } from '@rharvey/whorl-events'
 import {
   TOOL_CALL_AUTHORIZED,
@@ -37,8 +38,15 @@ import {
   TOOL_CALL_STARTED,
 } from '@rharvey/whorl-run'
 
-/** The version of the filter this build ships. Bump it whenever the default scope changes. */
-export const AUDIT_FILTER_VERSION = 1
+/**
+ * The version of the filter this build ships. Bump it whenever the default
+ * scope changes.
+ *
+ * Version 2 added `conversation.deletion.marked`. Records stamped 1 were
+ * written by a build whose scope did not include it, which is exactly what the
+ * number is for — "why is this missing from audit" stays answerable.
+ */
+export const AUDIT_FILTER_VERSION = 2
 
 /** The type a configuration change will be written under, once something writes one. */
 export const CONFIG_CHANGED = 'config.changed'
@@ -88,6 +96,10 @@ export const DEFAULT_AUDIT_TYPES: readonly string[] = [
   TOOL_CALL_FAILED,
   TOOL_CALL_EXPIRED,
   CONFIG_CHANGED,
+  // Who deleted a conversation, when, and why. This record outlives the
+  // conversation, and once the bytes are destroyed it is the only thing that
+  // says the conversation existed at all.
+  CONVERSATION_DELETION_MARKED,
 ]
 
 export const DEFAULT_AUDIT_FILTER: AuditFilter = createAuditFilter({

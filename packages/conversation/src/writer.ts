@@ -28,6 +28,7 @@ import {
   newEventId,
   newNodeId,
   type ContentPart,
+  type ConversationId,
   type ConversationScopedEvent,
   type DurableEvent,
   type EventId,
@@ -47,16 +48,21 @@ import type {
   ApplyResult,
   CommandContext,
   CreateBranchCommand,
+  MarkDeletedCommand,
+  MarkDeletedResult,
   MessageDraft,
   MovePathCommand,
 } from './commands.js'
 import { dropSecretAtEmit, tagNodeAtEmit } from './emit.js'
 import {
   BRANCH_CREATED,
+  CONVERSATION_DELETION_MARKED,
+  CONVERSATION_DELETION_MARKED_VERSION,
   MESSAGE_APPENDED,
   PATH_MOVED,
   TREE_EVENT_VERSIONS,
   type BranchCreatedPayload,
+  type ConversationDeletionMarkedPayload,
   type PathMovedPayload,
   type TreeEventType,
 } from './events.js'
@@ -87,6 +93,27 @@ export interface ConversationWriterOptions {
  * types, and a node carrying `toolCallId: undefined` writes a key into a
  * permanent event to say nothing.
  */
+/**
+ * Thrown by {@link ConversationWriter.recordEvent} when the conversation has
+ * been deleted.
+ *
+ * The head-touching commands answer with a rejection instead. This one has no
+ * result to put a rejection in, and a silent no-op would let a caller believe
+ * its event is on the log.
+ */
+export class ConversationDeletedError extends Error {
+  override readonly name = 'ConversationDeletedError'
+  readonly conversationId: ConversationId
+
+  constructor(conversation: ConversationId) {
+    super(`conversation ${conversation} was deleted and takes no more writes`)
+    this.conversationId = conversation
+  }
+}
+
+/** One shared rejection: it carries nothing, so there is nothing to build per call. */
+const DELETED = { ok: false, reason: 'deleted' } as const
+
 function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): MessageNode {
   return {
     nodeId: newNodeId(),
@@ -138,9 +165,15 @@ export class ConversationWriter {
     return this.#tree.head
   }
 
+  /** True once this conversation has been deleted. It never goes back. */
+  get deleted(): boolean {
+    return this.#tree.deleted
+  }
+
   /** Appends a message under the current head, and moves the head to it. */
   appendMessage(command: AppendMessageCommand): Promise<ApplyResult> {
     return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
       const stale = this.#staleHead(command.expectedHeadNodeId)
       if (stale !== undefined) return stale
 
@@ -162,6 +195,7 @@ export class ConversationWriter {
    */
   createBranch(command: CreateBranchCommand): Promise<ApplyResult> {
     return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
       const stale = this.#staleHead(command.expectedHeadNodeId)
       if (stale !== undefined) return stale
       this.#requireNode(command.fromNodeId, 'fromNodeId')
@@ -185,6 +219,7 @@ export class ConversationWriter {
   /** Moves the head without appending anything. */
   movePath(command: MovePathCommand): Promise<ApplyResult> {
     return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
       const stale = this.#staleHead(command.expectedHeadNodeId)
       if (stale !== undefined) return stale
       this.#requireNode(command.toNodeId, 'toNodeId')
@@ -202,18 +237,29 @@ export class ConversationWriter {
   }
 
   /**
-   * Writes one conversation-scoped event that is not a tree event.
+   * Deletes the conversation. Every write after this one is refused, and the
+   * bytes go once every registered reader has folded past it.
    *
-   * It never touches `#tree` and takes no `expectedHeadNodeId`, because it
-   * does not move the head — `applyEvent` and the stale-head check are for
-   * the three commands above, which are the tree events. This is the seam
-   * for everything else that has to land on the conversation stream, tier-1
-   * sync like every other conversation-scoped write, starting with
-   * `tool.call.expired`: its type lives in `@rharvey/whorl-run`, which this
-   * package must not depend on, so the caller supplies `type` and `version`
-   * rather than this package knowing every event it might ever be asked to
-   * record.
+   * The refusal is the point, not politeness about a deleted conversation.
+   * Destruction waits for readers to reach the end of every stream, and a
+   * stream that keeps growing has no end to reach.
    */
+  markDeleted(command: MarkDeletedCommand): Promise<MarkDeletedResult> {
+    return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
+      const payload: ConversationDeletionMarkedPayload = { reason: command.reason }
+      const marked = this.#write(
+        CONVERSATION_DELETION_MARKED,
+        CONVERSATION_DELETION_MARKED_VERSION,
+        command,
+        payload,
+      )
+      await this.#log.flushThrough(marked.seq)
+      this.#tree = applyEvent(this.#tree, marked.event)
+      return { ok: true, seq: marked.seq, eventId: marked.event.id }
+    })
+  }
+
   /**
    * Drops a secret out of one piece of content, for a caller assembling a
    * payload for {@link recordEvent}.
@@ -231,6 +277,25 @@ export class ConversationWriter {
     return dropSecretAtEmit(part, this.#hashSecret)
   }
 
+  /**
+   * Writes one conversation-scoped event that is not a tree event.
+   *
+   * It never touches `#tree` and takes no `expectedHeadNodeId`, because it
+   * does not move the head — `applyEvent` and the stale-head check are for
+   * the three commands above, which are the tree events. This is the seam
+   * for everything else that has to land on the conversation stream, tier-1
+   * sync like every other conversation-scoped write, starting with
+   * `tool.call.expired`: its type lives in `@rharvey/whorl-run`, which this
+   * package must not depend on, so the caller supplies `type` and `version`
+   * rather than this package knowing every event it might ever be asked to
+   * record.
+   *
+   * Throws on a deleted conversation, where the three commands return a
+   * rejection. There is no result here to carry one — this hands back what it
+   * wrote, and it wrote nothing. A caller whose write was already best-effort,
+   * like the marker that says which run a conversation is following, catches it
+   * and carries on.
+   */
   recordEvent(
     type: string,
     version: number,
@@ -238,6 +303,7 @@ export class ConversationWriter {
     context: CommandContext,
   ): Promise<{ readonly seq: number; readonly eventId: EventId }> {
     return this.#serialize(async () => {
+      if (this.#tree.deleted) throw new ConversationDeletedError(this.scope.conversationId)
       const staged = this.#write(type, version, context, payload)
       await this.#log.flushThrough(staged.seq)
       return { seq: staged.seq, eventId: staged.event.id }

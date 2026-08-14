@@ -128,15 +128,23 @@ Types are dotted and lowercase, `<entity>.<lifecycle>`. Two reasons for that sha
 durability split gets implemented without a second mechanism.
 
 **The verb set is closed and small:** `requested`, `started`, `completed`, `failed`,
-`cancelled`, `denied`, `expired`, `appended`, `delta`, `evaluated`, `changed`.
+`cancelled`, `denied`, `expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`.
 
 A new type reuses an existing verb or makes a case for a new one. Without the rule you end up
 with `finished`, `done`, `ended`, and `complete` all meaning slightly different things, and no
 consumer can write generic handling.
 
-The last two verbs earn their place under that rule. `evaluated` is a point-in-time check with
-its outcome in the payload. `changed` covers mutations of standing configuration that no
+The last three verbs earn their place under that rule. `evaluated` is a point-in-time check
+with its outcome in the payload. `changed` covers mutations of standing configuration that no
 lifecycle verb fits.
+
+`marked` is the newest, and it is here because `requested` would have lied. Everywhere else
+`requested` promises a later event carrying the outcome — `tool.call.requested` and
+`approval.requested` both do — and a consumer that pairs the two is right to. A deletion mark
+has no such partner and never will, because the outcome destroys the stream the outcome would
+be written on. So `marked` says: this record put something into a state it stays in, and
+nothing further is coming. Reusing `requested` would have cost a generic consumer the one
+property the closed set exists to give it.
 
 ---
 
@@ -574,13 +582,14 @@ out of an audit record in three years needs to know now.
 
 | Entity        | Events                                                                                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run           | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`                                                             |
+| Run           | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`, `run.status.changed`                                       |
 | Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
 | Context       | `context.assembled`, `context.compacted`                                                                                                               |
 | Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
 | Model         | `model.request.started`, `model.response.completed`, `model.response.failed`                                                                           |
 | Message       | `message.appended`                                                                                                                                     |
 | Tree          | `branch.created`, `path.moved`                                                                                                                         |
+| Deletion      | `conversation.deletion.marked`                                                                                                                         |
 | Tool          | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
 | Guardrail     | `guardrail.evaluated`                                                                                                                                  |
 | Config        | `config.changed`                                                                                                                                       |
@@ -589,9 +598,12 @@ out of an audit record in three years needs to know now.
 | _Transient_   | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` and `deltaIndex`, and no `seq`                         |
 
 **Which scope a type may use is part of the spec, not the emitter's mood.** Config, Approval,
-Context state, Tree, and Message types may appear on the conversation scope. Run, Step,
-Context, Model, Tool, and Guardrail types are run-scoped only. The single exception is
-`tool.call.expired`, for suspensions whose run is gone.
+Context state, Tree, Deletion, and Message types may appear on the conversation scope. Run,
+Step, Context, Model, Tool, and Guardrail types are run-scoped only, with two exceptions:
+`tool.call.expired`, for suspensions whose run is gone, and `run.status.changed`, the marker
+that tells a conversation reader which run to follow. Deletion is the mirror image — it may
+appear on the conversation scope only, because it is a fact about the conversation and the
+streams it destroys include every run's.
 
 A fact that outlives the run is a conversation fact, even if a run happened to be executing
 when it occurred. A setting change is the example.
@@ -704,6 +716,44 @@ consumers can render replayed runs with no harness-specific knowledge.
 **`context.state.denied` records rejected operations.** Permission failures, stale removals,
 and members outside the offered candidate set. A stale client is a bug worth surfacing, not a
 silent no-op.
+
+**Deleting a conversation writes one event, `conversation.deletion.marked`.** It is the first
+of the two phases in `event-log.md`: the content is closed to users and to assembly from that
+moment, and physical removal waits for every registered reader to fold past it.
+
+**Destruction writes no event, because there is no stream left to write it on.** Deletion
+takes the whole conversation, so the stream that would carry "and then it was destroyed" is
+one of the things destroyed. What survives is audit's own copy of the mark, in a store built
+to outlive the conversation, plus whatever the driver keeps to stop the stream coming back.
+A host that needs a durable "these bytes are gone" record wants somewhere tenant-wide to put
+it, and no such stream exists. Inventing one to hold a single event would be a bigger change
+than the record is worth today.
+
+**The mark carries a `reason`:** `user-request`, `retention`, or `admin`. A person asking, a
+policy clock running out, and an operator acting are three different things, and afterwards
+the reason is the only thing that tells them apart — the same argument `branch.created`'s
+reason won. Who asked is the envelope's `principal`, not a payload field. The vocabulary may
+grow, so a reader that meets a reason it does not know still treats the conversation as
+deleted.
+
+**The mark carries no range.** It deletes the whole conversation, which is also the unit
+blobs are scoped to. Destroying part of a live conversation is partial redaction, and that
+gets its own type when it is designed, rather than an optional field here that every reader
+would have to guess the meaning of in the meantime.
+
+**The mark freezes the conversation, and that is what lets destruction finish.** After it,
+every write through the conversation's writer is refused and no run may start or resume. A
+gate that waits for readers to reach the end of a stream never gets there if the stream keeps
+growing, so the freeze is not politeness about a deleted conversation — it is the thing that
+makes the wait terminate.
+
+**A write refused by the freeze is answered, not evented.** Writing an event onto a
+conversation to record that the conversation is closed to writes contradicts itself, and the
+record that matters — that it was deleted, and on whose authority — is the mark itself. The
+head-touching commands answer the way they answer a stale head, with a rejection the caller
+reads. The generic write path has no such result to put one in, so there it throws. A caller
+that already treats its write as best-effort, like the `run.status.changed` marker, swallows
+that and carries on, which is the right behaviour and needs no change.
 
 ---
 

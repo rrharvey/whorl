@@ -794,7 +794,13 @@ then replaced the host's per-connection polling with one shared tail per stream,
 `packages/memory` is a second storage driver that proves the driver contract — including the
 new optional `watch` — is implementable by something other than SQLite. `packages/audit` is
 the first reader that saves its place: a versioned filter over the log, checkpointed per
-stream. Metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
+stream. Metrics projection, diagnostics, and blob GC are not built yet.
+
+Two-phase deletion is built. Its design calls were settled first, the way open call C settled
+the assembly policy before stage 3 implemented it: `event-taxonomy.md` holds the mark event,
+`event-log.md` the two phases, and `storage-driver.md` the gate and the driver method. The
+build then implemented that specification rather than discovering one. What both decided is
+recorded below.
 
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
@@ -1048,10 +1054,101 @@ A caught-up reader costs one short read.
 from scratch, and it needs paging and cadence policy there is no usage to size yet. A host
 follows the conversations it knows about.
 
+#### What the deletion specification settled
+
+The design calls are in the three documents named above. What belongs here is where the code
+goes and what it disturbs.
+
+**Done when:** a conversation can be deleted, refuses every write from that moment, waits for
+a registered reader that has not caught up, destroys once it has, and cannot be brought back
+by a writer that was holding it. `packages/conversation/src/destroy.test.ts` covers the mark,
+the freeze on all four write paths, and the runner's four outcomes;
+`packages/log/src/gate.test.ts` covers the watermark, the register's two states, and the
+unregistered row the gate must ignore; the conformance kit covers the driver half against
+both drivers, including the tombstone, the compare-and-set refusal, and the append from a
+handle opened before the deletion; `packages/run/src/loop.test.ts` and `suspend.test.ts`
+cover a run refused before it opens a stream, one deleted mid-answer, and a resume refused.
+
+**No new package.** The gate is a watermark over checkpoints, which is `packages/log`'s
+subject, and so is `destroyConversation` on the driver. The mark event, the command that
+writes it, the freeze, and the runner that finds marks and calls destroy are
+`packages/conversation`'s, because the mark is a conversation fact and `packages/log` must not
+depend on the package above it. This is the stage 2 call about not doubling the scaffolding,
+applied again.
+
+**The freeze has to cover every write, not only the three head-touching commands.**
+`ConversationWriter.recordEvent` takes no `expectedHeadNodeId` and touches no tree, so a
+freeze bolted onto the stale-head check would leave that path open and the tail moving —
+which is the one thing the gate cannot survive. `resumeTurn` needs its own check for the same
+reason and a worse one: it validates by reading the run stream and never folds the
+conversation, so nothing it currently reads could tell it the conversation is gone. Its
+"validates before it opens anything" rule gains one more thing to validate.
+
+**A run already in flight is why the driver method takes verified tails.** The freeze stops
+new work, but a run mid-step holds its own stream and only learns about the mark when its next
+conversation write is refused. Until then its stream grows. The compare-and-set is not
+belt-and-braces on a door the freeze already closed; it is the only thing covering that
+window, which is also why the conformance kit has to test it.
+
+**Two things the gate needs turned out to be true already, and were checked rather than
+assumed.** `packages/audit` moves its checkpoint by read position, not by how many records it
+wrote, so a run stream with no tool calls in it still advances to the end — without that, no
+conversation that never called a tool could ever be destroyed. And `RunWriter.recordStatus`
+already swallows a failed marker write, which is what the freeze now makes it meet routinely
+instead of never. Neither needs a change. Both are now stated in `storage-driver.md` and
+`event-taxonomy.md`, because the gate rests on them and a second reader has to honour the
+first one too.
+
+**`ApplyResult` gains a second rejection reason.** `stale-head` has been the only member of
+that vocabulary, and `deleted` joins it. It is client-visible surface, and it is the reason
+the field was a named vocabulary rather than a boolean from the start.
+
+**`AUDIT_FILTER_VERSION` goes to 2.** The mark joins the default scope, because "who deleted
+this conversation, and when" is exactly the question audit exists to answer. Widening the
+default filter is precisely what that version number is for, and records already written under
+version 1 correctly claim the narrower scope.
+
+**`packages/audit` gains a dependency on `packages/conversation`.** It already imports the
+tool-call type constants from `packages/run` for the same reason. `packages/browser` re-declares
+the event-type strings it needs rather than taking the dependency, and that is not the model to
+copy here: it does that to keep a browser bundle's dependency list at two packages, a constraint
+a server-side projection does not have. One constant, one definition.
+
+Three more the build settled, none of them foreseen in the write-up above.
+
+**A deleted conversation is `410 Gone` over HTTP, not the `409` a stale head gets.** The two
+rejections travel the same code path out of the writer, and answering both with 409 would tell
+a client to retry against something that will never accept a write again. `packages/browser`
+gets its own error type for it rather than a generic failure, for the same reason. There is
+still no route that deletes a conversation — the host calls `markDeleted` itself — because
+who may delete one is an authorization question, and this host has no auth to answer it with.
+
+**A refused run reports `conversation-deleted`, its own code beside `stale-head`.** Three
+places produce it: a run refused before it opens anything, one whose answer had nowhere to go
+because the conversation went while the model was streaming, and a resume that arrives after
+the conversation is gone. The last one needed its own check — `resumeTurn` validates by
+reading the run stream, which says nothing about whether the conversation still exists.
+
+**Nothing is recorded about a refused run.** A run refused before it opens writes no event at
+all, because the only places to write one are a conversation that takes no more writes and a
+run stream that opening would create — which is the thing being refused. A run refused
+mid-flight does write `run.failed` to the stream it already holds, since that stream exists
+and its own end is a fact worth having until it goes.
+
+**The mark is not in `packages/client`'s type allowlist, so a watching tab learns from the
+410 and not from the stream.** A conversation deleted under an open tab simply stops
+producing events, and the tab finds out when it next tries to write. That is a real gap and
+it is left open on purpose: what a client should be shown about a deleted conversation is a
+design question with no consumer to answer it yet, and the redaction boundary is the one
+place in this codebase where guessing at a shape is the expensive mistake. It is the same
+call `packages/client` already made about `approval.*` and `config.changed`. Widening the
+allowlist later is additive and breaks nothing.
+
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
-`listCheckpoints` returns. The driver reports positions and never who should have one.
+`listCheckpoints` returns for a reader the host registered. The driver reports positions and
+never who should have one, which is why the register sits above it.
 
 One of them still is not free to start. **Blob GC has nothing to collect** until the blob store
 exists, which is `context.assembled` v4 — decided above and not taken.
@@ -1061,28 +1158,41 @@ takes the lowest position across readers, and no reader kept a position: `packag
 deliberately keeps none, and neither does the HTTP host. Deletion could have been built against
 a checkpoint row written by hand, but the failure that actually matters — one stalled reader
 pinning the watermark where it stopped — could not be exercised without a real reader. It can
-now, so deletion is the piece to build next.
+now, and that is the shape the tests take: a conversation deleted with `audit` registered and
+behind stays put, and the same conversation destroys the moment its checkpoint reaches the end
+of every stream.
+
+**What is left in stage 6 is the metrics projection and diagnostics**, plus blob GC whenever
+`context.assembled` v4 gives it something to collect.
 
 Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
-structural, and all four get answered by accident if nobody answers them on purpose. Two are
-answered now.
+structural, and all four get answered by accident if nobody answers them on purpose. Three are
+answered now, and the fourth is answered except for one part.
 
-- **Which readers a gate waits for.** _Still owed._ The driver reports positions, so the
-  register of readers that ought to have one lives here. There is now exactly one reader to put
-  in it.
+- **Which readers a gate waits for.** _Answered._ A register of expected readers, held as host
+  configuration rather than in the log, because the driver reports positions and never who
+  should have one. A registered reader with no checkpoint counts as 0 and holds everything. An
+  empty register is legal and has to be passed on purpose, since a host with no projections and
+  a host that forgot to list them look identical to anything that defaults.
 - **Consumer lag, published.** _Answered._ `readerLag` in `packages/audit` is `tailSeq` minus
   the checkpoint, read from the driver rather than asked of the reader, because a reader that
   died for good is the case it exists to catch. Without it, every deletion behind that reader
   waits forever without anyone being told.
-- **How a reader is removed.** _Still owed._ A `checkpoints` row is immortal, so retiring a
-  projection leaves its position holding the floor. There is also no rule yet for a reader that
-  falls further behind than some deadline — audit stopping at a record it cannot read is
-  exactly that case, and nothing decides how long the gate waits.
-- **How a projection is rebuilt.** _Half answered._ A projection takes its reader name as a
+- **How a reader is removed.** _Answered, apart from the deadline._ Removal is an edit to the
+  register, so the immortal `checkpoints` row stops mattering the moment the gate reads a
+  register instead of the rows — no new driver method for it. Two things ride along: removal
+  does not stop the reader, only the waiting; and a retired name must never be reused, or its
+  stale row hands a successor a position it never folded. What is still open is what happens
+  when a reader falls further behind than some deadline. Audit stopping at a record it cannot
+  read is exactly that case, and the honest answer today is that the gate waits forever.
+- **How a projection is rebuilt.** _Answered._ A projection takes its reader name as a
   parameter, so blue/green under a second name works and rewinding a checkpoint in place — which
   serves less and less data for the length of the rebuild and drags the watermark to 0 — never
-  has to happen. The other half is the gate's: it has to tell a catching-up reader from a live
-  one, and there is no gate yet.
+  has to happen. The other half was the gate's, and the register carries it: an entry says
+  whether it is gating or still catching up, and a catching-up reader is skipped until it is
+  promoted. The limit that falls out is worth knowing before an incident teaches it — a reader
+  promoted after a destruction has a hole where the destroyed conversation was, so audit cannot
+  be rebuilt from the log across a deletion. Its existing rows are the only copy of the rest.
 
 One more that is not stage 6's alone, and is answered. A client needs read-your-writes, and
 every part existed already, because the writer knows the `seq` it wrote and a reader's position

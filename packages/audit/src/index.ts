@@ -45,6 +45,7 @@ export {
   type AuditContentRef,
   type AuditDetails,
   type AuditRecord,
+  type ConversationDeletionMarkedDetails,
   type ToolCallAuthorizedDetails,
   type ToolCallCompletedDetails,
   type ToolCallDeniedDetails,

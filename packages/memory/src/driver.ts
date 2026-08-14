@@ -13,7 +13,9 @@
 
 import type { ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
 import {
+  DestroyRacedError,
   StaleEpochError,
+  StreamDestroyedError,
   streamKey,
   type AppendHandle,
   type Checkpoint,
@@ -24,6 +26,7 @@ import {
   type OpenedStream,
   type StorageDriver,
   type StreamId,
+  type VerifiedTail,
 } from '@rharvey/whorl-log'
 
 interface StreamState {
@@ -33,6 +36,12 @@ interface StreamState {
   records: LogRecord[]
   /** Bumped on open and on append, so "most recently active" has an order. */
   updated: number
+  /**
+   * The tombstone. The entry outlives its records so a writer that was stalled
+   * since before the deletion halts instead of appending to a stream that would
+   * then look brand new.
+   */
+  destroyed: boolean
 }
 
 interface Watcher {
@@ -58,7 +67,9 @@ export class MemoryDriver implements StorageDriver {
       principal: undefined,
       records: [],
       updated: 0,
+      destroyed: false,
     }
+    if (state.destroyed) return Promise.reject(new StreamDestroyedError(key))
     state.epoch += 1
     // Kept from the first open, so resuming never rewrites who started it.
     state.principal ??= options.principal
@@ -72,6 +83,10 @@ export class MemoryDriver implements StorageDriver {
       // says, instead of throwing at the call site.
       append: async (records) => {
         const current = this.#streams.get(key)
+        // Checked before the epoch, so a writer holding a handle from before
+        // the deletion is told what actually happened rather than being told it
+        // lost a race to a writer that does not exist.
+        if (current?.destroyed === true) throw new StreamDestroyedError(key)
         if (current === undefined || current.epoch !== epoch) {
           throw new StaleEpochError(key, epoch, current?.epoch ?? 0)
         }
@@ -94,6 +109,7 @@ export class MemoryDriver implements StorageDriver {
 
   listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
     const matches = [...this.#streams.values()]
+      .filter((state) => !state.destroyed)
       .map((state) => state.id)
       .filter((id) => id.tenantId === scope.tenantId && id.conversationId === scope.conversationId)
     // Sorted by key so the order is stable across calls.
@@ -106,7 +122,7 @@ export class MemoryDriver implements StorageDriver {
     const latest = new Map<ConversationId, number>()
     const matched = new Set<ConversationId>()
     for (const state of this.#streams.values()) {
-      if (state.id.tenantId !== query.tenantId) continue
+      if (state.destroyed || state.id.tenantId !== query.tenantId) continue
       const conversation = state.id.conversationId
       latest.set(conversation, Math.max(latest.get(conversation) ?? 0, state.updated))
       if (query.principal === undefined || state.principal === query.principal) {
@@ -118,7 +134,8 @@ export class MemoryDriver implements StorageDriver {
   }
 
   listTenants(): Promise<readonly TenantId[]> {
-    const tenants = new Set([...this.#streams.values()].map((state) => state.id.tenantId))
+    const live = [...this.#streams.values()].filter((state) => !state.destroyed)
+    const tenants = new Set(live.map((state) => state.id.tenantId))
     return Promise.resolve([...tenants].toSorted())
   }
 
@@ -138,6 +155,40 @@ export class MemoryDriver implements StorageDriver {
     const byReader = this.#checkpoints.get(streamKey(stream)) ?? new Map<string, number>()
     const found = [...byReader].map(([reader, seq]) => ({ reader, stream, seq }))
     return Promise.resolve(found.toSorted((a, b) => a.reader.localeCompare(b.reader)))
+  }
+
+  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void> {
+    const promised = new Map(verified.map((one) => [streamKey(one.stream), one.tailSeq]))
+    const live = [...this.#streams].filter(
+      ([, state]) =>
+        !state.destroyed &&
+        state.id.tenantId === scope.tenantId &&
+        state.id.conversationId === scope.conversationId,
+    )
+
+    // Compare-and-set against what the gate measured, for every stream, before
+    // anything is removed. A stream that grew, or one that was not there when
+    // the gate looked, means the gate was computed against a conversation that
+    // has changed since — so the caller runs it again.
+    for (const [key, state] of live) {
+      const actual = state.records.at(-1)?.seq ?? 0
+      const claimed = promised.get(key)
+      if (claimed !== actual) {
+        return Promise.reject(new DestroyRacedError(key, claimed, actual))
+      }
+    }
+
+    for (const [key, state] of live) {
+      state.records = []
+      state.destroyed = true
+      // The principal goes with the content. It is a pseudonym rather than a
+      // name, but a tombstone that keeps it still links a person to a
+      // conversation that was erased, and nothing left here needs it.
+      state.principal = undefined
+      state.updated = this.#nextTick()
+      this.#checkpoints.delete(key)
+    }
+    return Promise.resolve()
   }
 
   watch(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void> {

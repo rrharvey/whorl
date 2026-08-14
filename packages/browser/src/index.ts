@@ -33,4 +33,10 @@ export {
   type ToolCallStatus,
 } from './reconcile.js'
 
-export { NoSuchRunError, RunNotRunningError, StaleHeadConflict, WhorlHttpError } from './types.js'
+export {
+  ConversationDeletedError,
+  NoSuchRunError,
+  RunNotRunningError,
+  StaleHeadConflict,
+  WhorlHttpError,
+} from './types.js'

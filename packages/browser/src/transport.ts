@@ -14,6 +14,7 @@ import type { ClientEvent } from '@rharvey/whorl-client'
 import {
   NoSuchRunError,
   RunNotRunningError,
+  ConversationDeletedError,
   StaleHeadConflict,
   WhorlHttpError,
   type CancelAccepted,
@@ -132,6 +133,7 @@ export function createTransport(options: TransportOptions): Transport {
         const actualHead = body['actualHead']
         throw new StaleHeadConflict(typeof actualHead === 'string' ? actualHead : null)
       }
+      if (status === 410) throw new ConversationDeletedError(options.conversationId)
       throw new WhorlHttpError(status, body, `sendMessage failed with ${status}`)
     },
 

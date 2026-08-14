@@ -106,6 +106,12 @@ class FakeDriver implements StorageDriver {
   listCheckpoints(_stream: StreamId): Promise<readonly Checkpoint[]> {
     return Promise.resolve([])
   }
+  destroyConversation(): Promise<void> {
+    // These tests are about the hub's read loop. Destruction is qualified by
+    // `@rharvey/whorl-conformance`.
+    return Promise.resolve()
+  }
+
   close(): Promise<void> {
     return Promise.resolve()
   }

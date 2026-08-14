@@ -124,6 +124,12 @@ class MemoryDriver implements StorageDriver {
     return Promise.resolve(found.toSorted((a, b) => a.reader.localeCompare(b.reader)))
   }
 
+  destroyConversation(): Promise<void> {
+    // Nothing here deletes anything. These tests are about the writer, and the
+    // real behaviour is qualified by `@rharvey/whorl-conformance`.
+    return Promise.resolve()
+  }
+
   close(): Promise<void> {
     return Promise.resolve()
   }

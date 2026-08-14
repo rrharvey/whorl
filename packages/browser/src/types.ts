@@ -71,6 +71,19 @@ export class StaleHeadConflict extends WhorlHttpError {
   }
 }
 
+/**
+ * `POST /conversations/:id/messages` — `410 {error: 'deleted'}`.
+ *
+ * Its own type rather than a generic failure, because it is the one refusal
+ * retrying cannot fix. The conversation was deleted and its bytes are on their
+ * way out.
+ */
+export class ConversationDeletedError extends WhorlHttpError {
+  constructor(conversationId: string) {
+    super(410, { error: 'deleted' }, `conversation ${conversationId} was deleted`)
+  }
+}
+
 /** `POST /runs/:id/cancel` — `404 {error: 'not-running'}`. */
 export class RunNotRunningError extends WhorlHttpError {
   constructor(runId: string) {

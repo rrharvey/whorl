@@ -31,7 +31,9 @@ import {
   type TenantId,
 } from '@rharvey/whorl-events'
 import {
+  DestroyRacedError,
   StaleEpochError,
+  StreamDestroyedError,
   streamKey,
   type AppendHandle,
   type Checkpoint,
@@ -42,6 +44,7 @@ import {
   type OpenedStream,
   type StorageDriver,
   type StreamId,
+  type VerifiedTail,
 } from '@rharvey/whorl-log'
 
 /** Where a host's log lives unless it says otherwise. */
@@ -58,7 +61,7 @@ export interface SqliteDriverOptions {
  * error. Nothing is published yet, so there is no migration path: delete the
  * development database and let it rebuild.
  */
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 /**
  * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go
@@ -74,6 +77,9 @@ CREATE TABLE IF NOT EXISTS meta (
 
 INSERT OR IGNORE INTO meta (id, tick) VALUES (1, 0);
 
+-- The destroyed column is the tombstone. The row outlives its records so a
+-- writer that was stalled since before the deletion halts instead of appending
+-- to a stream that would then look brand new.
 CREATE TABLE IF NOT EXISTS streams (
   stream_key   TEXT    NOT NULL PRIMARY KEY,
   tenant       TEXT    NOT NULL,
@@ -82,7 +88,8 @@ CREATE TABLE IF NOT EXISTS streams (
   principal    TEXT,
   epoch        INTEGER NOT NULL,
   created      INTEGER NOT NULL,
-  updated      INTEGER NOT NULL
+  updated      INTEGER NOT NULL,
+  destroyed    INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS streams_by_principal
@@ -159,6 +166,7 @@ export class SqliteDriver implements StorageDriver {
     // One transaction, because resume needs the epoch and the tail consistent
     // with each other. Bumping and reading separately leaves a race.
     const epoch = this.#transaction(() => {
+      this.#assertNotDestroyed(key)
       const tick = this.#tick()
       const bumped = this.database
         .prepare(
@@ -208,7 +216,7 @@ export class SqliteDriver implements StorageDriver {
     const rows = this.database
       .prepare(
         `SELECT tenant, conversation, run FROM streams
-         WHERE tenant = ? AND conversation = ?
+         WHERE tenant = ? AND conversation = ? AND destroyed = 0
          ORDER BY created`,
       )
       .all(scope.tenantId, scope.conversationId)
@@ -243,7 +251,7 @@ export class SqliteDriver implements StorageDriver {
       .prepare(
         `SELECT conversation, MAX(updated) AS activity
          FROM streams
-         WHERE tenant = ?
+         WHERE tenant = ? AND destroyed = 0
          GROUP BY conversation
          HAVING ?2 IS NULL OR SUM(principal = ?2) > 0
          ORDER BY activity DESC, conversation
@@ -258,7 +266,9 @@ export class SqliteDriver implements StorageDriver {
     this.#assertOpen()
     // From `streams` again, so a tenant appears the moment it opens anything.
     // Waiting for a record would hide a tenant whose first run died early.
-    const rows = this.database.prepare('SELECT DISTINCT tenant FROM streams ORDER BY tenant').all()
+    const rows = this.database
+      .prepare('SELECT DISTINCT tenant FROM streams WHERE destroyed = 0 ORDER BY tenant')
+      .all()
     return rows.map((row) => tenantId(asText(row['tenant'])))
   }
 
@@ -307,6 +317,55 @@ export class SqliteDriver implements StorageDriver {
     }))
   }
 
+  async destroyConversation(
+    scope: ConversationScope,
+    verified: readonly VerifiedTail[],
+  ): Promise<void> {
+    this.#assertOpen()
+    const promised = new Map(verified.map((one) => [streamKey(one.stream), one.tailSeq]))
+
+    // One transaction, so a conversation is never half destroyed. Records,
+    // checkpoints, and the tombstones all land together or none of them do.
+    this.#transaction(() => {
+      const live = this.database
+        .prepare(
+          `SELECT stream_key FROM streams
+           WHERE tenant = ? AND conversation = ? AND destroyed = 0`,
+        )
+        .all(scope.tenantId, scope.conversationId)
+        .map((row) => asText(row['stream_key']))
+
+      // Compare-and-set against what the gate measured. A stream that grew, or
+      // one that was not there when the gate looked, means the gate was
+      // computed against a conversation that has changed since — so nothing is
+      // removed and the caller runs it again.
+      for (const key of live) {
+        const actual = this.#tailSeq(key)
+        const claimed = promised.get(key)
+        if (claimed !== actual) {
+          throw new DestroyRacedError(key, claimed, actual)
+        }
+      }
+
+      const removeRecords = this.database.prepare('DELETE FROM records WHERE stream_key = ?')
+      const removeCheckpoints = this.database.prepare(
+        'DELETE FROM checkpoints WHERE stream_key = ?',
+      )
+      // The principal goes with the content. It is a pseudonym rather than a
+      // name, but a tombstone that keeps it still links a person to a
+      // conversation that was erased, and nothing left here needs it.
+      const tombstone = this.database.prepare(
+        'UPDATE streams SET destroyed = 1, principal = NULL, updated = ? WHERE stream_key = ?',
+      )
+      const tick = this.#tick()
+      for (const key of live) {
+        removeRecords.run(key)
+        removeCheckpoints.run(key)
+        tombstone.run(tick, key)
+      }
+    })
+  }
+
   async close(): Promise<void> {
     if (!this.#closed) {
       this.#closed = true
@@ -324,6 +383,10 @@ export class SqliteDriver implements StorageDriver {
         // The epoch check and the inserts sit in one transaction, so a
         // mismatch rolls the whole batch back and a zombie writes nothing.
         this.#transaction(() => {
+          // Checked before the epoch, so a writer holding a handle from before
+          // the deletion is told what actually happened rather than being told
+          // it lost a race to a writer that does not exist.
+          this.#assertNotDestroyed(key)
           const current = asInteger(
             this.database.prepare('SELECT epoch FROM streams WHERE stream_key = ?').get(key)?.[
               'epoch'
@@ -385,6 +448,13 @@ export class SqliteDriver implements StorageDriver {
 
   #assertOpen(): void {
     if (this.#closed) throw new Error('driver is closed')
+  }
+
+  #assertNotDestroyed(key: string): void {
+    const row = this.database.prepare('SELECT destroyed FROM streams WHERE stream_key = ?').get(key)
+    if (row !== undefined && asInteger(row['destroyed']) === 1) {
+      throw new StreamDestroyedError(key)
+    }
   }
 }
 

@@ -21,6 +21,7 @@ import {
   type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
+  type VerifiedTail,
   type LogRecord,
   type OpenOptions,
   type OpenedStream,
@@ -118,6 +119,10 @@ class CountingDriver implements StorageDriver {
 
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]> {
     return this.#inner.listCheckpoints(stream)
+  }
+
+  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void> {
+    return this.#inner.destroyConversation(scope, verified)
   }
 
   close(): Promise<void> {
@@ -471,7 +476,7 @@ describe('a stale head', () => {
     )
     expect(appended.ok).toBe(false)
     if (appended.ok) throw new Error('the fork should have won')
-    expect(appended.reason).toBe('stale-head')
+    if (appended.reason !== 'stale-head') throw new Error(`unexpected: ${appended.reason}`)
     expect(appended.actualHead).toBe(conversation.head)
   })
 

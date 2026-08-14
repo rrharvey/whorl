@@ -18,6 +18,10 @@
  * long the copy lives.
  */
 
+import {
+  CONVERSATION_DELETION_MARKED,
+  type ConversationDeletionMarkedPayload,
+} from '@rharvey/whorl-conversation'
 import type { DurableEvent } from '@rharvey/whorl-events'
 import {
   TOOL_CALL_AUTHORIZED,
@@ -127,6 +131,12 @@ function detailsFor(event: DurableEvent): AuditDetails | undefined {
         waitedMs: payload.waitedMs,
         timeoutMs: payload.timeoutMs,
       }
+    }
+
+    case CONVERSATION_DELETION_MARKED: {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const payload = event.payload as ConversationDeletionMarkedPayload
+      return { kind: 'conversation.deletion.marked', reason: payload.reason }
     }
 
     default:

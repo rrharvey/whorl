@@ -12,11 +12,16 @@ export type { BranchReason, MessageNode, MessageRole, ProviderReasoning, ToolCal
 
 export {
   BRANCH_CREATED,
+  CONVERSATION_DELETION_MARKED,
+  CONVERSATION_DELETION_MARKED_VERSION,
   MESSAGE_APPENDED,
   PATH_MOVED,
   TREE_EVENT_VERSIONS,
   type BranchCreated,
   type BranchCreatedPayload,
+  type ConversationDeletionMarked,
+  type ConversationDeletionMarkedPayload,
+  type DeletionReason,
   type MessageAppended,
   type PathMoved,
   type PathMovedPayload,
@@ -45,8 +50,17 @@ export type {
   ApplyResult,
   CommandContext,
   CreateBranchCommand,
+  MarkDeletedCommand,
+  MarkDeletedResult,
   MessageDraft,
   MovePathCommand,
 } from './commands.js'
 
-export { ConversationWriter, openConversation, type ConversationWriterOptions } from './writer.js'
+export {
+  ConversationDeletedError,
+  ConversationWriter,
+  openConversation,
+  type ConversationWriterOptions,
+} from './writer.js'
+
+export { destroyMarkedConversation, type DestroyOutcome, type DestroyRequest } from './destroy.js'

@@ -28,7 +28,7 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { fakeModel } from './fake-model.js'
-import { runTurn, type TurnRequest } from './loop.js'
+import { CONVERSATION_DELETED, runTurn, type TurnRequest } from './loop.js'
 import { readStream } from './read.js'
 import { resumeTurn } from './resume-turn.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
@@ -251,6 +251,33 @@ describe('resuming a suspended run', () => {
     if (result.ok !== 'suspended') throw new Error(`setup failed: ${JSON.stringify(result)}`)
     return { result, adapter }
   }
+
+  it('refuses when the conversation was deleted while the run was suspended', async () => {
+    // Everything else resume validates comes off the run stream, which says
+    // nothing about whether the conversation still exists. Without its own
+    // check, a resume would open the run stream again and write to a
+    // conversation whose bytes are on their way out.
+    const store = driver()
+    const { conversation } = await asked(store)
+    const { result: suspended, adapter } = await suspend(store, conversation, {
+      deltas: [{ kind: 'output', text: 'done' }],
+    })
+    await conversation.markDeleted({ ...USER, reason: 'user-request' })
+
+    const before = (await runEvents(store, suspended.runId)).length
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation, { adapter }),
+      runId: suspended.runId,
+      toolCallId: suspended.toolCallId,
+      result: { content: 'approved by the human' },
+      now: () => NOW + 1_000,
+    })
+
+    expect(resumed).toMatchObject({ ok: false, code: CONVERSATION_DELETED })
+    // Refused before anything opened, so the run stream is untouched — no new
+    // epoch, and not one more event on it.
+    expect(await runEvents(store, suspended.runId)).toHaveLength(before)
+  })
 
   it('completes the step and continues to the next one', async () => {
     const store = driver()
