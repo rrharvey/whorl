@@ -50,6 +50,9 @@ importers:
       '@rharvey/whorl-anthropic':
         specifier: workspace:^
         version: link:../../packages/anthropic
+      '@rharvey/whorl-audit':
+        specifier: workspace:^
+        version: link:../../packages/audit
       '@rharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../../packages/conversation
@@ -68,6 +71,9 @@ importers:
       '@rharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../../packages/sqlite
+      '@rharvey/whorl-sqlite-stores':
+        specifier: workspace:^
+        version: link:../../packages/sqlite-stores
       '@rharvey/whorl-tools':
         specifier: workspace:^
         version: link:../../packages/tools
@@ -412,6 +418,37 @@ importers:
       '@rharvey/whorl-conformance':
         specifier: workspace:^
         version: link:../conformance
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
+
+  packages/sqlite-stores:
+    dependencies:
+      '@rharvey/whorl-audit':
+        specifier: workspace:^
+        version: link:../audit
+      '@rharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
+      '@rharvey/whorl-log':
+        specifier: workspace:^
+        version: link:../log
+      '@rharvey/whorl-metrics':
+        specifier: workspace:^
+        version: link:../metrics
+      '@rharvey/whorl-sqlite':
+        specifier: workspace:^
+        version: link:../sqlite
+    devDependencies:
+      '@rharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../run
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

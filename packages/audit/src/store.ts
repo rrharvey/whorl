@@ -19,6 +19,10 @@
  * AuditStore.savesCheckpoint}. Leaving the flag off is the safe default: the
  * projection then saves the checkpoint separately, which costs a second write
  * and never costs a record.
+ *
+ * `@rharvey/whorl-sqlite-stores` has that store, on the reference driver's file.
+ * {@link MemoryAuditStore} below is for tests and for a process whose trail does
+ * not need to outlive it.
  */
 
 import type { ProjectionBatch, ProjectionStore } from '@rharvey/whorl-log'

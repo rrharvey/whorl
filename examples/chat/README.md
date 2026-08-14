@@ -35,6 +35,7 @@ a message saying which.
 | `/log`    | The run stream from the last turn, and its `context.assembled`   |
 | `/verify` | Rebuilds that turn's payload from the record and checks the hash |
 | `/cost`   | What the metrics projection says this conversation has spent     |
+| `/audit`  | What the audit projection kept, and on whose authority           |
 | `/tree`   | The path from the root to the head                               |
 | `/help`   | The list                                                         |
 | `/quit`   | Leave                                                            |
@@ -74,17 +75,46 @@ stream on its own, and derives latency and time-to-first-token from timestamps t
 If those numbers ever disagree with what the turn actually did, the projection is wrong and this
 is where it shows — the same reason `/verify` rebuilds a payload rather than trusting one.
 
-The rows live in memory and the log lives in a file, so the projection here claims to save its
-own checkpoint and saves none — every start folds the conversation from the beginning, and
-`/cost` covers all of it rather than just this session. Keeping a durable checkpoint against rows
-that vanish would do the opposite. It also means this reader must never be registered with the
-deletion gate: a gating reader is one that genuinely kept what it read, and this one did not.
-The example wires no deletion at all, so the question does not arise here.
+The rows go in the same file as the log, through `@rharvey/whorl-sqlite-stores`, so one path
+holds this example's whole state. That is what lets the checkpoint be real: the store writes its
+rows and its position in one transaction, and a restart picks up where it stopped rather than
+folding the conversation from the beginning every time. A store that kept its rows in memory
+could not do that — it would have to claim to save a checkpoint and save none, because a durable
+checkpoint against rows that vanish means the next start folds nothing while the checkpoint
+insists it was all read.
 
 The prices are this example's own made-up rates, in `PRICES` at the top of `main.ts`. The
 framework ships none: a price table maintained inside it would be wrong within a quarter, and
 wrong where being wrong costs money. Delete the sheet and every figure comes back as `unpriced`
 with a reason, while the tokens and timings still land.
+
+**`/audit`.** A second reader of the same log, with its own name, its own checkpoint, and its
+own table. Ask it the time somewhere and then run it: three records for one tool call, each
+naming who acted and under which run.
+
+What is not there is the point. The arguments went in and the result came back, and neither
+appears — each is a media type, a size, a hash, and the tags the content carried. That is enough
+to prove what was there after the content itself is deleted, which is what lets a trail outlive
+the conversation it describes without being a copy of it.
+
+Two filter versions get printed, and the difference is the point. The header says what this
+build filters at; the footer says what the records on screen were actually written under.
+Widening the scope means a new version, so a trail written before the widening says so rather
+than claiming a scope it was never written with — otherwise "why is this missing from audit"
+stops having an answer.
+
+`/audit` prints at most twenty records and says so when there are more. The trail is the one
+table here with no ceiling: it is meant to outlive the conversation, so it only ever grows.
+Counting it before reading it is why `SqliteAuditStore` has a `count` separate from `records`.
+
+Both projections now keep what they read, so either could be registered with the deletion gate,
+which waits for every registered reader's checkpoint before anything is physically destroyed.
+This example wires no deletion, so the question does not arise here — but the reason it _could_
+is that the rows are durable. A reader that kept nothing must never gate: a gating reader is one
+that genuinely kept what it read.
+
+Try quitting and starting again with `/audit`. The trail is still there and the projection folds
+only what is new, which is the difference a real checkpoint makes.
 
 **Quit and start again.** The conversation resumes. The tree is a fold over the log, not
 something held in memory, so there is nothing to reload.

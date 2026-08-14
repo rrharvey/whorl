@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // `node:sqlite` comes from the Node types.
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"],
+  "references": [
+    { "path": "../events" },
+    { "path": "../log" },
+    { "path": "../audit" },
+    { "path": "../metrics" },
+    { "path": "../sqlite" }
+  ]
+}

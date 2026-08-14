@@ -13,6 +13,10 @@
  * database queries them there, and a query surface here would put an index
  * requirement on every implementation to save one join.
  *
+ * `@rharvey/whorl-sqlite-stores` has a store on the reference driver's file,
+ * which keeps its rows across a restart and so can hold a real checkpoint. The
+ * two ways out described below are what a volatile store needs instead.
+ *
  * {@link MemoryMetricsStore} adds {@link MemoryMetricsStore.totals}, and that
  * is the only place it exists. Totals are a query over rows, never state the
  * fold carries: a running total held in the fold would make every figure depend

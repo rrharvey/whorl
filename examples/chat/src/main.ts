@@ -21,6 +21,12 @@ import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
 import {
+  AUDIT_FILTER_VERSION,
+  createAuditProjection,
+  type AuditContentRef,
+  type AuditDetails,
+} from '@rharvey/whorl-audit'
+import {
   currentPath,
   openConversation,
   pathTo,
@@ -38,11 +44,7 @@ import {
   type RunId,
 } from '@rharvey/whorl-events'
 import { StreamHub, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
-import {
-  createMetricsProjection,
-  MemoryMetricsStore,
-  staticPriceSheet,
-} from '@rharvey/whorl-metrics'
+import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl-metrics'
 import {
   DEFAULT_POLICY,
   inlineText,
@@ -59,6 +61,7 @@ import {
 } from '@rharvey/whorl-run'
 import { toolRegistry, type ToolHandler } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { SqliteAuditStore, SqliteMetricsStore } from '@rharvey/whorl-sqlite-stores'
 
 const DATABASE = process.env['WHORL_DB'] ?? 'data/chat.db'
 
@@ -184,10 +187,14 @@ function secretHashKey(): SecretHashKey {
   return { id: 'k1', key }
 }
 
+/** How much of the trail `/audit` prints. The table itself has no ceiling. */
+const TRAIL_LINES = 20
+
 const HELP = `
   /log     the run stream from the last turn, and its context.assembled
   /verify  rebuild that turn's payload from the record and check the hash
   /cost    what the metrics projection says this conversation has spent
+  /audit   what the audit projection kept, and on whose authority
   /tree    the path from the root to the head
   /help    this
   /quit    leave
@@ -197,21 +204,18 @@ async function main(): Promise<void> {
   const store = new SqliteDriver({ path: DATABASE })
   const io = createInterface({ input: stdin, output: stdout })
   const hub = new StreamHub(store)
-  // The projection is a reader of the log like any other. It is not wired into
-  // the turn — nothing below hands it anything, it follows the conversation and
-  // finds every run's stream on its own.
-  const meterRows = new MemoryMetricsStore()
-  // The rows live in memory and the log lives in a file, so this claims to save
-  // its own checkpoint and saves none. Every start then folds the conversation
-  // from the beginning and `/cost` covers all of it. Keeping a durable
-  // checkpoint against rows that vanish would do the opposite: the second start
-  // would fold nothing, because the checkpoint says it has all been read.
-  const meter = createMetricsProjection({
-    driver: store,
-    hub,
-    store: { append: (batch) => meterRows.append(batch), savesCheckpoint: true },
-    prices: PRICES,
-  })
+  // Two readers of the log, and neither is wired into the turn — nothing below
+  // hands them anything. Each follows the conversation, finds every run's stream
+  // on its own, and keeps its own place under its own name.
+  //
+  // Both put their rows in the same file as the log, so one path holds this
+  // example's whole state. That is what lets the checkpoints be real: each store
+  // writes its rows and its position in one transaction, and a restart picks up
+  // where it stopped instead of folding the conversation from the beginning.
+  const meterRows = new SqliteMetricsStore(store)
+  const meter = createMetricsProjection({ driver: store, hub, store: meterRows, prices: PRICES })
+  const trailRows = new SqliteAuditStore(store)
+  const trail = createAuditProjection({ driver: store, hub, store: trailRows })
 
   try {
     const conversation = await openConversation(store, SCOPE, {
@@ -220,6 +224,7 @@ async function main(): Promise<void> {
     })
     const adapter = anthropicAdapter({ apiKey: apiKey() })
     await meter.followConversation(SCOPE)
+    await trail.followConversation(SCOPE)
 
     console.log(`\n  ${DATABASE} · ${SCOPE.conversationId} · ${DEFAULT_MODEL}`)
     console.log(`  ${currentPath(conversation.tree).length} messages already here. /help for more.`)
@@ -256,6 +261,10 @@ async function main(): Promise<void> {
         showCost(meterRows)
         continue
       }
+      if (line === '/audit') {
+        showTrail(trailRows)
+        continue
+      }
 
       // oxlint-disable-next-line eslint/no-await-in-loop
       lastRun = await turn(store, conversation, adapter, line)
@@ -266,6 +275,7 @@ async function main(): Promise<void> {
     io.close()
     // The hub's reads have to settle before the driver under them closes.
     await meter.stop()
+    await trail.stop()
     await hub.close()
     await store.close()
   }
@@ -278,16 +288,20 @@ async function main(): Promise<void> {
  * value. If the two ever disagree, the projection is wrong and this is where it
  * shows — the same reason `/verify` rebuilds a payload instead of trusting one.
  */
-async function showTurnCost(rows: MemoryMetricsStore, runId: RunId | undefined): Promise<void> {
+async function showTurnCost(rows: SqliteMetricsStore, runId: RunId | undefined): Promise<void> {
   if (runId === undefined) return
+  // Named with the conversation and not only the run. The rows are a table on
+  // disk rather than a Map, and the conversation is the column the index is on,
+  // so a run on its own would read every row this meter has ever written.
+  const scope = { conversationId: SCOPE.conversationId, runId }
   // The run is over, so its stream has stopped moving and the fold is only a
   // poll behind. A projection is a reader, not a step in the turn — waiting for
   // it is this example wanting to print something, never the run needing it.
-  await until(() => rows.totals({ runId }).runs > 0)
+  await until(() => rows.totals(scope).runs > 0)
 
-  const totals = rows.totals({ runId })
+  const totals = rows.totals(scope)
   if (totals.modelCalls === 0) return
-  const call = rows.records().find((row) => row.kind === 'model-call' && row.runId === runId)
+  const call = rows.records(scope).find((row) => row.kind === 'model-call')
   const ttft = call?.kind === 'model-call' ? call.ttftMs : undefined
   console.log(
     `  metered: ${totals.inputTokens} in · ${totals.outputTokens} out` +
@@ -306,7 +320,7 @@ async function until(ready: () => boolean): Promise<void> {
 }
 
 /** Everything this conversation has spent, sub-agent runs included. */
-function showCost(rows: MemoryMetricsStore): void {
+function showCost(rows: SqliteMetricsStore): void {
   const totals = rows.totals({ conversationId: SCOPE.conversationId })
   console.log(
     `\n  ${totals.runs} runs · ${totals.modelCalls} model calls · ${totals.toolCalls} tool calls`,
@@ -323,7 +337,88 @@ function showCost(rows: MemoryMetricsStore): void {
   }
 }
 
-function money(cost: ReturnType<MemoryMetricsStore['totals']>['cost']): string {
+/**
+ * Everything the audit projection kept for this conversation.
+ *
+ * Reads the store, not the log. That is the whole point of a trail: it is a
+ * separate copy, written under a filter version that says what was in scope
+ * when it was written, and it is meant to still be here after the conversation
+ * it describes is gone.
+ */
+function showTrail(rows: SqliteAuditStore): void {
+  // Counted before it is read. This table is the one meant to outlive the
+  // conversation, so it only grows — printing all of it would be fine today and
+  // a screenful per turn after a few hundred of them.
+  const total = rows.count({ conversationId: SCOPE.conversationId })
+  const records = rows.records({ conversationId: SCOPE.conversationId, limit: TRAIL_LINES })
+
+  // Off the records, not off this build. A record says which filter version let
+  // it through, and a trail written before the scope widened will say something
+  // this build does not — which is the entire reason the version is on there.
+  const written = [...new Set(records.map((record) => record.auditFilterVersion))]
+    .toSorted((a, b) => a - b)
+    .map((version) => `v${version}`)
+    .join(', ')
+
+  console.log(`\n  ${total} records · this build filters at v${AUDIT_FILTER_VERSION}`)
+  if (total === 0) {
+    console.log('  ask it the time somewhere — tool calls are what the default filter keeps')
+    return
+  }
+  if (total > TRAIL_LINES) {
+    console.log(`  the first ${TRAIL_LINES} of them, oldest first:`)
+  }
+
+  for (const record of records) {
+    const where = record.runId === undefined ? 'conversation' : String(record.runId)
+    console.log(
+      `  ${where} ${String(record.seq).padStart(2)}  ${record.type.padEnd(21)}` +
+        `  ${record.initiator}/${record.principal}  ${describe(record.details)}`,
+    )
+  }
+  console.log(`\n  written under filter ${written}`)
+  console.log('  no arguments and no results above — only proof that they were what they were')
+}
+
+/** One line about what an audit record's payload reader pulled out, if there was one. */
+function describe(details: AuditDetails | undefined): string {
+  if (details === undefined) return 'no payload reader for this type yet'
+  switch (details.kind) {
+    case 'tool.call.requested':
+      return `${details.name}  args ${proof(details.arguments)}`
+    case 'tool.call.authorized':
+      return `decided by ${details.decidedBy}`
+    case 'tool.call.denied':
+      return `denied: ${details.code}`
+    case 'tool.call.started':
+      return (
+        `${details.name}  ${details.effectful ? 'effectful' : 'read-only'}` +
+        `  key ${details.idempotencyKey}`
+      )
+    case 'tool.call.completed':
+      return (
+        `${details.name}  ${details.durationMs}ms  ${details.isError ? 'said no' : 'ok'}` +
+        `  by ${details.fulfilledBy}  result ${proof(details.result)}`
+      )
+    case 'tool.call.failed':
+      return `${details.name}  ${details.durationMs}ms  failed: ${details.code}`
+    case 'tool.call.expired':
+      return `${details.name}  waited ${details.waitedMs}ms of ${details.timeoutMs}ms`
+    case 'conversation.deletion.marked':
+      return `deletion asked for: ${details.reason}`
+  }
+  // Every kind this build knows is above. A newer producer can write one it does
+  // not, and the record is still worth showing — the envelope is most of what
+  // audit is for, and the details are the part that needed a reader.
+  return 'a kind this build has no line for'
+}
+
+/** What a record keeps in place of content: enough to prove what it was, none of it. */
+function proof(ref: AuditContentRef): string {
+  return `${ref.bytes}b ${ref.mediaType} ${ref.hash.slice(0, 16)}… [${ref.tags.join(' ')}]`
+}
+
+function money(cost: ReturnType<SqliteMetricsStore['totals']>['cost']): string {
   if (cost === undefined) return 'nothing priced'
   return `${cost.amount.toFixed(6)} ${cost.currency} · sheet ${cost.priceSheetVersions.join(', ')}`
 }

@@ -14,7 +14,9 @@
     { "path": "../../packages/conversation" },
     { "path": "../../packages/run" },
     { "path": "../../packages/metrics" },
+    { "path": "../../packages/audit" },
     { "path": "../../packages/sqlite" },
+    { "path": "../../packages/sqlite-stores" },
     { "path": "../../packages/anthropic" }
   ]
 }

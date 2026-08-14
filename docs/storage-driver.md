@@ -240,6 +240,12 @@ refuses one inside another, so the reader writes the `checkpoints` row itself th
 exposed connection. A driver backed by S3 could never offer this, so a projection that depends
 on the atomicity depends on SQLite.
 
+`packages/sqlite-stores` is that reader, for both projections. It sits above the driver and
+above the projection packages, because writing the `checkpoints` row itself is the one thing
+that needs to know both the record shapes and the driver's tables. It reads `PRAGMA
+user_version` and refuses a driver schema it has not been checked against, so changing
+`checkpoints` or `meta` here is an error there rather than a silent break.
+
 Moving a checkpoint backwards is allowed, because rebuilding a projection means folding it
 again from the start. The driver has no way to tell a rebuild from a mistake, so it stores
 what it is given. Allowed is not advised, and the section below says why.

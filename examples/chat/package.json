@@ -12,12 +12,14 @@
   },
   "dependencies": {
     "@rharvey/whorl-anthropic": "workspace:^",
+    "@rharvey/whorl-audit": "workspace:^",
     "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
     "@rharvey/whorl-metrics": "workspace:^",
     "@rharvey/whorl-run": "workspace:^",
     "@rharvey/whorl-sqlite": "workspace:^",
+    "@rharvey/whorl-sqlite-stores": "workspace:^",
     "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {

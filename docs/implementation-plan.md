@@ -1255,6 +1255,67 @@ now, and that is the shape the tests take: a conversation deleted with `audit` r
 behind stays put, and the same conversation destroys the moment its checkpoint reaches the end
 of every stream.
 
+#### What the durable projection stores settled
+
+Both projections shipped with a store that keeps everything in a Map, which is durable for
+exactly as long as the process is. `packages/sqlite-stores` is the other half:
+`SqliteAuditStore` and `SqliteMetricsStore`, writing into the same file the log lives in, so a
+local host has one path holding its log, its checkpoints, its audit trail, and its meter.
+
+**A new package, because of what a store like this has to know.** Writing records and the
+checkpoint in one transaction means writing the driver's `checkpoints` row directly — the
+driver's own `saveCheckpoint` opens a transaction and SQLite refuses one inside another. So the
+code needs record shapes from the projection packages and table shapes from the driver.
+`packages/audit` must not know about a driver, and `packages/sqlite` must not depend on the
+projections above it, so the only place that can hold both is a package sitting over all three.
+This is the opposite call to the deletion gate's "no new package", and for the same reason that
+one went the way it did: the gate belonged to an existing package's subject, and this does not.
+
+**The atomic write buys a shorter restart, not a correct trail.** Worth stating because
+`savesCheckpoint: true` reads like it is load-bearing and is not. A record carries its source
+event's id and these stores key on it, so a crash between the two writes costs a re-fold that
+overwrites. What atomicity removes is the re-fold, not a wrong answer. A store that could not
+dedupe would need it for correctness; neither of these is that store.
+
+**Two version numbers, and only one of them is this package's.** `PRAGMA user_version` belongs
+to the driver, and these stores only read it — against a list of driver versions they have been
+checked against, refusing anything else, because a driver that changed `checkpoints` or `meta`
+would break them silently. Their own tables carry a separate version in a table they own. The
+practical rule that falls out: bumping the driver's `SCHEMA_VERSION` means coming back here and
+looking at those two tables before adding the new number.
+
+**`totals` pushes reader and conversation into SQL and nothing else.** A run's bill includes the
+runs beneath it, found by walking `parentRunId` from row to row, so a filter applied before that
+walk can cut the chain — an experiment that ran A, which spawned B with no experiment of its
+own, which spawned C, loses C the moment B's rows are filtered out ahead of the walk. Reader and
+conversation are safe because no chain crosses either. The cost is that a query naming a run but
+no conversation reads every row for that reader, which is fine for one machine and would not be
+for a real one. `MetricsStore` gained no read side either way; `totals` is the concrete store's
+own method, over the `totalUp` the memory store already exported for exactly this.
+
+**Audit and metrics get a table each rather than one table with a column saying which.** They
+are kept for different lengths of time, so keeping one and dropping the other should be dropping
+a table rather than sweeping rows out of a shared one.
+
+**The example stopped paying for the gap.** `examples/chat` wired a memory store that claimed
+`savesCheckpoint` and wrote none, so every start folded the whole conversation again — a cost
+that grew with the conversation's age. It now uses the real store, and because the old wiring
+never wrote a checkpoint row, an existing development database is picked up whole on the first
+run rather than being half-read. That is pinned by a test. The example's per-turn reads also
+had to start naming the conversation: free against a Map, a growing scan against a table.
+
+**The example now runs both projections, which is the first place they are seen side by side.**
+Two readers of one log, each with its own name, its own checkpoint, and its own table in the
+same file. `/audit` is what makes audit's own rule visible rather than only written down: three
+records for one tool call, each naming who acted, and the arguments and result present only as
+a media type, a size, a hash, and the content's tags. The header carries the filter version, so
+a record always says what was in scope when it was written.
+
+It also reverses a note this example used to carry. Both readers keep what they read now, so
+either could be registered with the deletion gate; the old memory-backed meter could not, since
+a gating reader is one that genuinely kept what it read. The example still wires no deletion, so
+the question stays hypothetical there.
+
 **What is left in stage 6 is diagnostics**, plus blob GC whenever `context.assembled` v4 gives
 it something to collect.
 

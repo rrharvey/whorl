@@ -1,0 +1,199 @@
+/**
+ * The tables these stores add, and the checks that keep them honest about
+ * living in a file somebody else owns.
+ *
+ * Two version numbers matter here and they are not the same one. `PRAGMA
+ * user_version` belongs to the driver, and these stores only ever read it: they
+ * write the driver's own `checkpoints` and `meta` rows, so a driver that changed
+ * the shape of either would break them quietly. Refusing a number this package
+ * has not been checked against turns that into an error at startup instead.
+ * Their own tables carry a separate version in a table they own, because the
+ * driver has already claimed the one `PRAGMA` slot.
+ *
+ * Audit and metrics get a table each rather than one table with a column saying
+ * which. They are kept for different lengths of time — an audit trail outlives
+ * the conversation it describes, and metrics rows are operational — so keeping
+ * one and dropping the other should be dropping a table, not sweeping rows out
+ * of a shared one.
+ */
+
+import type { DatabaseSync } from 'node:sqlite'
+import { streamKey, type StreamId } from '@rharvey/whorl-log'
+
+/**
+ * Bumped whenever the tables below change shape. Nothing is published, so there
+ * is no migration path: delete the development database and let it rebuild.
+ */
+export const STORE_SCHEMA_VERSION = 1
+
+/**
+ * The driver schema versions these tables have been checked to sit beside.
+ *
+ * Bumping `SCHEMA_VERSION` in `@rharvey/whorl-sqlite` should mean coming back
+ * here, looking at `checkpoints` and `meta`, and adding the new number once
+ * those two still line up with what {@link writeCheckpointRow} writes.
+ */
+const KNOWN_DRIVER_VERSIONS: readonly number[] = [3]
+
+/**
+ * Both record tables have the same shape. The columns are the ones a query here
+ * narrows on; everything else about a record stays in its JSON, because these
+ * stores are for one machine's development and test and a column per field would
+ * buy indexes nothing queries on.
+ *
+ * `label` is the audit record's event type, or the metrics row's kind.
+ */
+const AUDIT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS audit_records (
+  reader       TEXT    NOT NULL,
+  id           TEXT    NOT NULL,
+  tenant       TEXT    NOT NULL,
+  conversation TEXT    NOT NULL,
+  run          TEXT,
+  seq          INTEGER NOT NULL,
+  ts           INTEGER NOT NULL,
+  label        TEXT    NOT NULL,
+  principal    TEXT    NOT NULL,
+  record       TEXT    NOT NULL,
+  PRIMARY KEY (reader, id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS audit_records_by_conversation
+  ON audit_records (reader, tenant, conversation);
+`
+
+const METRICS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS metrics_records (
+  reader       TEXT    NOT NULL,
+  id           TEXT    NOT NULL,
+  tenant       TEXT    NOT NULL,
+  conversation TEXT    NOT NULL,
+  run          TEXT,
+  seq          INTEGER NOT NULL,
+  ts           INTEGER NOT NULL,
+  label        TEXT    NOT NULL,
+  principal    TEXT    NOT NULL,
+  record       TEXT    NOT NULL,
+  PRIMARY KEY (reader, id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS metrics_records_by_conversation
+  ON metrics_records (reader, tenant, conversation);
+`
+
+export type StoreTable = 'audit_records' | 'metrics_records'
+
+/**
+ * Makes sure the database can hold one of these tables, and creates it.
+ *
+ * Safe to call more than once, and it is — both stores check the same two
+ * versions, and a host may open both against one file.
+ */
+export function prepareStoreSchema(database: DatabaseSync, table: StoreTable): void {
+  assertDriverVersion(database)
+  assertStoreVersion(database)
+  database.exec(table === 'audit_records' ? AUDIT_SCHEMA : METRICS_SCHEMA)
+  database
+    .prepare('INSERT OR REPLACE INTO projection_meta (id, version) VALUES (1, ?)')
+    .run(STORE_SCHEMA_VERSION)
+}
+
+function assertDriverVersion(database: DatabaseSync): void {
+  const version = asInteger(database.prepare('PRAGMA user_version').get()?.['user_version'])
+  if (!KNOWN_DRIVER_VERSIONS.includes(version)) {
+    throw new Error(
+      `this database reports schema version ${version}, and these stores have only been checked against ${KNOWN_DRIVER_VERSIONS.join(', ')}. They write the driver's own checkpoint rows, so an unfamiliar version is refused rather than guessed at.`,
+    )
+  }
+}
+
+/**
+ * Read before the record table is created. A file written by a different version
+ * of this package holds a table whose shape `CREATE TABLE IF NOT EXISTS` would
+ * leave alone, and saying so here beats failing later on a missing column.
+ */
+function assertStoreVersion(database: DatabaseSync): void {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS projection_meta (
+      id      INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+      version INTEGER NOT NULL
+    ) STRICT;
+  `)
+  const row = database.prepare('SELECT version FROM projection_meta WHERE id = 1').get()
+  if (row === undefined) return
+  const version = asInteger(row['version'])
+  if (version !== STORE_SCHEMA_VERSION) {
+    throw new Error(
+      `this database's projection tables were written by version ${version}, and this build speaks ${STORE_SCHEMA_VERSION}. Delete it and let it rebuild.`,
+    )
+  }
+}
+
+/**
+ * Runs `body` with the write lock held.
+ *
+ * `node:sqlite` is synchronous and JS is single-threaded, so nothing else can
+ * start a transaction on this connection while one of these is open — including
+ * the driver, whose calls all return before a store's ever begins. IMMEDIATE
+ * takes the write lock up front rather than failing on upgrade partway through.
+ */
+export function transaction<T>(database: DatabaseSync, body: () => T): T {
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    const result = body()
+    database.exec('COMMIT')
+    return result
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+/**
+ * Writes the driver's `checkpoints` row directly, so it lands in the same
+ * transaction as the records it claims.
+ *
+ * The driver's own `saveCheckpoint` cannot be used for this: it opens a
+ * transaction, and SQLite refuses one inside another.
+ *
+ * Plain assignment rather than a maximum, matching the driver. A rewind is how a
+ * projection gets rebuilt and neither of us can tell one from a mistake — and
+ * the projection above already stops a batch that starts below the checkpoint
+ * from dragging it backwards.
+ */
+export function writeCheckpointRow(
+  database: DatabaseSync,
+  reader: string,
+  stream: StreamId,
+  seq: number,
+): void {
+  database
+    .prepare(
+      `INSERT INTO checkpoints (reader, stream_key, seq, updated)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT (reader, stream_key) DO UPDATE SET
+         seq = excluded.seq,
+         updated = excluded.updated`,
+    )
+    .run(reader, streamKey(stream), seq, tick(database))
+}
+
+/**
+ * The next value of the driver's monotonic counter. Call inside a transaction,
+ * so the bump rolls back with whatever it was ordering.
+ */
+function tick(database: DatabaseSync): number {
+  const row = database.prepare('UPDATE meta SET tick = tick + 1 RETURNING tick').get()
+  return asInteger(row?.['tick'])
+}
+
+export function asInteger(value: unknown): number {
+  if (typeof value === 'number') return value
+  if (typeof value === 'bigint') return Number(value)
+  throw new TypeError(`expected an integer column, got ${typeof value}`)
+}
+
+export function asText(value: unknown): string {
+  if (typeof value === 'string') return value
+  throw new TypeError(`expected a text column, got ${typeof value}`)
+}
