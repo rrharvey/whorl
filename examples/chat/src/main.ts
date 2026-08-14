@@ -37,7 +37,12 @@ import {
   type DurableEvent,
   type RunId,
 } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { StreamHub, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
+import {
+  createMetricsProjection,
+  MemoryMetricsStore,
+  staticPriceSheet,
+} from '@rharvey/whorl-metrics'
 import {
   DEFAULT_POLICY,
   inlineText,
@@ -64,6 +69,26 @@ const SCOPE: ConversationScope = {
 
 /** A host-issued pseudonym. A real one would come from your auth layer. */
 const PRINCIPAL = principalId('usr_local')
+
+/**
+ * **Made-up rates.** They are here so the example can print a dollar figure, and
+ * they are not maintained and not anybody's real prices. The framework ships no
+ * prices at all, on purpose — a table inside it would be wrong within a quarter,
+ * and wrong where being wrong costs money. A real host puts its own contract's
+ * numbers here, and every row metrics writes is stamped with the sheet's version
+ * so an old number always explains itself.
+ */
+const PRICES = staticPriceSheet({
+  version: 'example@1',
+  prices: {
+    [`anthropic/${DEFAULT_MODEL}`]: {
+      inputPerMillion: 3,
+      outputPerMillion: 15,
+      cacheReadPerMillion: 0.3,
+      cacheWritePerMillion: 3.75,
+    },
+  },
+})
 
 const SYSTEM_PROMPT = {
   text: 'You are a concise assistant. Two or three sentences unless asked for more.',
@@ -162,6 +187,7 @@ function secretHashKey(): SecretHashKey {
 const HELP = `
   /log     the run stream from the last turn, and its context.assembled
   /verify  rebuild that turn's payload from the record and check the hash
+  /cost    what the metrics projection says this conversation has spent
   /tree    the path from the root to the head
   /help    this
   /quit    leave
@@ -170,6 +196,22 @@ const HELP = `
 async function main(): Promise<void> {
   const store = new SqliteDriver({ path: DATABASE })
   const io = createInterface({ input: stdin, output: stdout })
+  const hub = new StreamHub(store)
+  // The projection is a reader of the log like any other. It is not wired into
+  // the turn — nothing below hands it anything, it follows the conversation and
+  // finds every run's stream on its own.
+  const meterRows = new MemoryMetricsStore()
+  // The rows live in memory and the log lives in a file, so this claims to save
+  // its own checkpoint and saves none. Every start then folds the conversation
+  // from the beginning and `/cost` covers all of it. Keeping a durable
+  // checkpoint against rows that vanish would do the opposite: the second start
+  // would fold nothing, because the checkpoint says it has all been read.
+  const meter = createMetricsProjection({
+    driver: store,
+    hub,
+    store: { append: (batch) => meterRows.append(batch), savesCheckpoint: true },
+    prices: PRICES,
+  })
 
   try {
     const conversation = await openConversation(store, SCOPE, {
@@ -177,6 +219,7 @@ async function main(): Promise<void> {
       secretHashKey: secretHashKey(),
     })
     const adapter = anthropicAdapter({ apiKey: apiKey() })
+    await meter.followConversation(SCOPE)
 
     console.log(`\n  ${DATABASE} · ${SCOPE.conversationId} · ${DEFAULT_MODEL}`)
     console.log(`  ${currentPath(conversation.tree).length} messages already here. /help for more.`)
@@ -209,14 +252,80 @@ async function main(): Promise<void> {
         await verify(store, conversation, lastRun)
         continue
       }
+      if (line === '/cost') {
+        showCost(meterRows)
+        continue
+      }
 
       // oxlint-disable-next-line eslint/no-await-in-loop
       lastRun = await turn(store, conversation, adapter, line)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await showTurnCost(meterRows, lastRun)
     }
   } finally {
     io.close()
+    // The hub's reads have to settle before the driver under them closes.
+    await meter.stop()
+    await hub.close()
     await store.close()
   }
+}
+
+/**
+ * What the projection says the last turn cost.
+ *
+ * Deliberately read back out of the store rather than off `runTurn`'s return
+ * value. If the two ever disagree, the projection is wrong and this is where it
+ * shows — the same reason `/verify` rebuilds a payload instead of trusting one.
+ */
+async function showTurnCost(rows: MemoryMetricsStore, runId: RunId | undefined): Promise<void> {
+  if (runId === undefined) return
+  // The run is over, so its stream has stopped moving and the fold is only a
+  // poll behind. A projection is a reader, not a step in the turn — waiting for
+  // it is this example wanting to print something, never the run needing it.
+  await until(() => rows.totals({ runId }).runs > 0)
+
+  const totals = rows.totals({ runId })
+  if (totals.modelCalls === 0) return
+  const call = rows.records().find((row) => row.kind === 'model-call' && row.runId === runId)
+  const ttft = call?.kind === 'model-call' ? call.ttftMs : undefined
+  console.log(
+    `  metered: ${totals.inputTokens} in · ${totals.outputTokens} out` +
+      (ttft === undefined ? '' : ` · ${ttft}ms to first token`) +
+      ` · ${money(totals.cost)}`,
+  )
+}
+
+/** Polls until `ready`, giving up after a second rather than holding the prompt. */
+async function until(ready: () => boolean): Promise<void> {
+  const deadline = Date.now() + 1000
+  while (!ready() && Date.now() < deadline) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one poll at a time is the point
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+/** Everything this conversation has spent, sub-agent runs included. */
+function showCost(rows: MemoryMetricsStore): void {
+  const totals = rows.totals({ conversationId: SCOPE.conversationId })
+  console.log(
+    `\n  ${totals.runs} runs · ${totals.modelCalls} model calls · ${totals.toolCalls} tool calls`,
+  )
+  console.log(
+    `  ${totals.inputTokens} in · ${totals.outputTokens} out · ` +
+      `${totals.cacheReadTokens} cache read · ${totals.cacheWriteTokens} cache write`,
+  )
+  console.log(`  ${money(totals.cost)}`)
+  if (totals.unpriced > 0) {
+    // A total that quietly dropped what it could not price would be worse than
+    // no total at all.
+    console.log(`  ${totals.unpriced} calls could not be priced, so this is not the whole bill`)
+  }
+}
+
+function money(cost: ReturnType<MemoryMetricsStore['totals']>['cost']): string {
+  if (cost === undefined) return 'nothing priced'
+  return `${cost.amount.toFixed(6)} ${cost.currency} · sheet ${cost.priceSheetVersions.join(', ')}`
 }
 
 /**

@@ -1,0 +1,55 @@
+/**
+ * The metrics projection: what a conversation cost, and how long it took.
+ *
+ * Like audit, this is a reader of the durable log rather than a second path
+ * through the run loop. Almost everything a metrics system wants is already
+ * derivable from events written for other reasons, so this computes it instead
+ * of recording it again — model latency from a request and its response, time
+ * to first token from the adapter's own stamp, tool latency from the duration
+ * the event already states, and run totals as a query over the rows.
+ *
+ * Cost is derived and never recorded. Events hold tokens and versions; a price
+ * sheet is policy applied to them, and it lives here where it can be corrected
+ * and re-run. The framework ships the mechanism and none of the numbers.
+ */
+
+export { createMetricsFold, type MetricsFoldOptions, type UsageEstimateInput } from './fold.js'
+
+export {
+  priceUsage,
+  staticPriceSheet,
+  type ModelPrice,
+  type PriceSheet,
+  type PriceSheetSpec,
+  type PricedModel,
+} from './price.js'
+
+export {
+  createMetricsProjection,
+  DEFAULT_METRICS_READER,
+  type MetricsProjection,
+  type MetricsProjectionConfig,
+} from './projection.js'
+
+export {
+  METRICS_VERSION,
+  type CostBreakdown,
+  type CostFigure,
+  type MetricsRecord,
+  type MetricsRecordCommon,
+  type ModelCallMetrics,
+  type RunMetrics,
+  type StepMetrics,
+  type ToolCallMetrics,
+  type UnpricedReason,
+  type UsageBasis,
+} from './record.js'
+
+export {
+  MemoryMetricsStore,
+  totalUp,
+  type MetricsBatch,
+  type MetricsStore,
+  type MetricsTotals,
+  type TotalsQuery,
+} from './store.js'

@@ -13,6 +13,7 @@
     { "path": "../../packages/log" },
     { "path": "../../packages/conversation" },
     { "path": "../../packages/run" },
+    { "path": "../../packages/metrics" },
     { "path": "../../packages/sqlite" },
     { "path": "../../packages/anthropic" }
   ]

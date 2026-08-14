@@ -59,6 +59,9 @@ importers:
       '@rharvey/whorl-log':
         specifier: workspace:^
         version: link:../../packages/log
+      '@rharvey/whorl-metrics':
+        specifier: workspace:^
+        version: link:../../packages/metrics
       '@rharvey/whorl-run':
         specifier: workspace:^
         version: link:../../packages/run
@@ -312,6 +315,34 @@ importers:
       '@rharvey/whorl-conformance':
         specifier: workspace:^
         version: link:../conformance
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
+
+  packages/metrics:
+    dependencies:
+      '@rharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
+      '@rharvey/whorl-log':
+        specifier: workspace:^
+        version: link:../log
+      '@rharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../run
+    devDependencies:
+      '@rharvey/whorl-conversation':
+        specifier: workspace:^
+        version: link:../conversation
+      '@rharvey/whorl-memory':
+        specifier: workspace:^
+        version: link:../memory
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

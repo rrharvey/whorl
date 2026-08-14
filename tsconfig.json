@@ -26,6 +26,7 @@
     { "path": "./packages/run" },
     { "path": "./packages/client" },
     { "path": "./packages/audit" },
+    { "path": "./packages/metrics" },
     { "path": "./packages/http" },
     { "path": "./packages/browser" },
     { "path": "./packages/anthropic" },

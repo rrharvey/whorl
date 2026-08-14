@@ -1,0 +1,32 @@
+{
+  "name": "@rharvey/whorl-metrics",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The metrics projection: tokens, latency and cost derived from the log, never recorded in it",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-memory": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

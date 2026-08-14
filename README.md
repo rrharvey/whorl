@@ -33,11 +33,18 @@ Read these in roughly this order:
 | ----------------------------------------------- | ----------------------------------------------------------------- |
 | [`whorl-events`](./packages/events)             | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
 | [`whorl-tools`](./packages/tools)               | The tool declaration, and how a replay matches its calls          |
-| [`whorl-log`](./packages/log)                   | The storage driver interface, and the writer that owns `seq`      |
+| [`whorl-slots`](./packages/slots)               | Slot declarations, the operation set, and the fold over them      |
+| [`whorl-log`](./packages/log)                   | The driver interface, the writer that owns `seq`, and projections |
 | [`whorl-sqlite`](./packages/sqlite)             | The reference storage driver, on `node:sqlite`                    |
+| [`whorl-memory`](./packages/memory)             | A second driver, in memory, that proves the contract is portable  |
 | [`whorl-conformance`](./packages/conformance)   | The kit that qualifies a storage driver                           |
 | [`whorl-conversation`](./packages/conversation) | The conversation tree, and the commands that move its head        |
 | [`whorl-run`](./packages/run)                   | Assembly, the model interface, the two streams a turn writes      |
+| [`whorl-client`](./packages/client)             | What the least trusted consumer may see, and nothing else         |
+| [`whorl-audit`](./packages/audit)               | What was done and on whose authority, kept for as long as it must |
+| [`whorl-metrics`](./packages/metrics)           | Tokens, latency, and cost, derived from the log rather than in it |
+| [`whorl-http`](./packages/http)                 | An HTTP host over the client stream, on SSE                       |
+| [`whorl-browser`](./packages/browser)           | The other end of that host: transport, and the tree it rebuilds   |
 | [`whorl-anthropic`](./packages/anthropic)       | The Anthropic renderer and model adapter                          |
 
 Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly

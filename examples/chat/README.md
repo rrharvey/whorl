@@ -34,6 +34,7 @@ a message saying which.
 | --------- | ---------------------------------------------------------------- |
 | `/log`    | The run stream from the last turn, and its `context.assembled`   |
 | `/verify` | Rebuilds that turn's payload from the record and checks the hash |
+| `/cost`   | What the metrics projection says this conversation has spent     |
 | `/tree`   | The path from the root to the head                               |
 | `/help`   | The list                                                         |
 | `/quit`   | Leave                                                            |
@@ -65,6 +66,25 @@ later. A record either states a big field in full or points back at the step tha
 `/verify` follows that one hop and checks the pointer's hash against the statement it names.
 `budgetLimit` is left out and does not matter: `replay` runs no estimator, so it cannot reach
 the bytes.
+
+**`/cost`, and the `metered:` line after every turn.** Both come out of a metrics projection
+reading the same log, never off `runTurn`'s return value. The point is that the two agree: the
+projection has no privileged access to the turn, it follows the conversation, finds each run's
+stream on its own, and derives latency and time-to-first-token from timestamps two events apart.
+If those numbers ever disagree with what the turn actually did, the projection is wrong and this
+is where it shows — the same reason `/verify` rebuilds a payload rather than trusting one.
+
+The rows live in memory and the log lives in a file, so the projection here claims to save its
+own checkpoint and saves none — every start folds the conversation from the beginning, and
+`/cost` covers all of it rather than just this session. Keeping a durable checkpoint against rows
+that vanish would do the opposite. It also means this reader must never be registered with the
+deletion gate: a gating reader is one that genuinely kept what it read, and this one did not.
+The example wires no deletion at all, so the question does not arise here.
+
+The prices are this example's own made-up rates, in `PRICES` at the top of `main.ts`. The
+framework ships none: a price table maintained inside it would be wrong within a quarter, and
+wrong where being wrong costs money. Delete the sheet and every figure comes back as `unpriced`
+with a reason, while the tokens and timings still land.
 
 **Quit and start again.** The conversation resumes. The tree is a fold over the log, not
 something held in memory, so there is nothing to reload.
