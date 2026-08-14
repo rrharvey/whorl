@@ -79,6 +79,47 @@ function usage(raw: Anthropic.Usage): ModelUsage {
 }
 
 /**
+ * Usage for a stream that broke part-way.
+ *
+ * The provider reports it in two places: `message_start` carries the input
+ * side, and every `message_delta` carries a running total of the output side.
+ * Merging them is how an interrupted turn still says what it spent, which
+ * matters because an abort takes this same path — spend that was real but
+ * unreported is spend nobody can bill or explain.
+ *
+ * It cannot reuse {@link usage}: that takes the finished `Anthropic.Usage`,
+ * whose `input_tokens` is a number, and a delta's is nullable. The merged
+ * object keeps the provider's own field names, so a metrics projection reading
+ * `usage.provider` sees the same shape it would on a response that finished.
+ */
+function mergedUsage(
+  start: Anthropic.Usage | undefined,
+  delta: Anthropic.MessageDeltaUsage | undefined,
+): ModelUsage | undefined {
+  if (start === undefined && delta === undefined) return undefined
+  const raw: Record<string, unknown> = { ...start }
+  // A later field wins, but only where the provider actually reported one.
+  for (const [key, value] of Object.entries(delta ?? {})) {
+    if (value !== null && value !== undefined) raw[key] = value
+  }
+  const cacheRead = countOf(raw['cache_read_input_tokens'])
+  const cacheWrite = countOf(raw['cache_creation_input_tokens'])
+  return {
+    normalized: {
+      inputTokens: countOf(raw['input_tokens']) ?? 0,
+      outputTokens: countOf(raw['output_tokens']) ?? 0,
+      ...(cacheRead === undefined ? {} : { cacheReadTokens: cacheRead }),
+      ...(cacheWrite === undefined ? {} : { cacheWriteTokens: cacheWrite }),
+    },
+    provider: raw,
+  }
+}
+
+function countOf(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
+}
+
+/**
  * A signed reasoning block, stored so the renderer can hand it back verbatim.
  *
  * The whole block is serialized, not just its text. The provider signs it and
@@ -177,6 +218,9 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
       let deltaCount = 0
       let firstTokenAt: number | undefined
       let lastTokenAt: number | undefined
+      /** What the provider has said about spend so far. See `mergedUsage`. */
+      let usageStart: Anthropic.Usage | undefined
+      let usageDelta: Anthropic.MessageDeltaUsage | undefined
 
       /**
        * What we can honestly say arrived, at any moment.
@@ -192,10 +236,12 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
           name: call.name,
           arguments: inlineText(call.json.join(''), ['tool-io'], 'application/json'),
         }))
+        const spent = mergedUsage(usageStart, usageDelta)
         return {
           parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
           deltaCount,
           ...(calls.length === 0 ? {} : { toolCalls: calls }),
+          ...(spent === undefined ? {} : { usage: spent }),
           ...(firstTokenAt === undefined ? {} : { firstTokenAt }),
           ...(lastTokenAt === undefined ? {} : { lastTokenAt }),
         }
@@ -208,6 +254,17 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
 
       try {
         for await (const event of stream) {
+          // Spend, as it is reported. Neither of these is a delta in the
+          // framework's sense — nothing is emitted for them — but a stream that
+          // breaks after them is the only place the numbers survive.
+          if (event.type === 'message_start') {
+            usageStart = event.message.usage
+            continue
+          }
+          if (event.type === 'message_delta') {
+            usageDelta = event.usage
+            continue
+          }
           // The block header is where the call's id and name arrive. Every
           // `input_json_delta` after it carries only an index, so without this
           // there is nothing to attribute the arguments to.

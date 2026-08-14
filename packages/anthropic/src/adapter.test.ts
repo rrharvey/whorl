@@ -301,4 +301,52 @@ describe('a stream that breaks', () => {
     expect(thrown.code).toBe('cancelled')
     expect(thrown.retriable).toBe(false)
   })
+
+  it('still says what it spent, from the two places the provider reports it', async () => {
+    const start: Anthropic.MessageStreamEvent = {
+      type: 'message_start',
+      message: message({ usage: { ...USAGE, output_tokens: 0, cache_read_input_tokens: 4 } }),
+    }
+    const spend: Anthropic.MessageStreamEvent = {
+      type: 'message_delta',
+      delta: { stop_reason: null, stop_sequence: null, stop_details: null, container: null },
+      usage: {
+        input_tokens: null,
+        output_tokens: 40,
+        cache_creation_input_tokens: null,
+        cache_read_input_tokens: null,
+        output_tokens_details: null,
+        server_tool_use: null,
+      },
+    }
+    const { model } = adapter({
+      events: [start, textDelta('half an '), spend, textDelta('answer')],
+      breakAfter: 3,
+    })
+
+    const thrown = await model.send(REQUEST, {}).catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    if (!(thrown instanceof ModelStreamError)) return
+
+    // The input side comes from `message_start` and the running output from
+    // `message_delta`. Without both, an interrupted turn is spend that really
+    // happened and that nobody can bill or explain.
+    expect(thrown.partial.usage?.normalized).toStrictEqual({
+      inputTokens: 12,
+      outputTokens: 40,
+      cacheReadTokens: 4,
+    })
+    // A `null` in the delta means "not reported", not "zero", so it must not
+    // wipe out what `message_start` already said.
+    expect(thrown.partial.usage?.provider).toMatchObject({ input_tokens: 12, output_tokens: 40 })
+  })
+
+  it('leaves usage out entirely when the provider reported none', async () => {
+    const { model } = adapter({ events: [textDelta('a'), textDelta('b')], breakAfter: 1 })
+    const thrown = await model.send(REQUEST, {}).catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    if (!(thrown instanceof ModelStreamError)) return
+    // Absent rather than zeroed. The event never fakes a fact.
+    expect(thrown.partial.usage).toBeUndefined()
+  })
 })
