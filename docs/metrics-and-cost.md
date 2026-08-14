@@ -121,7 +121,52 @@ subtle bug there silently misbills.
 
 The destination is a host-supplied driver behind a small interface, for the same reason the
 framework does not own the logger. The default is an in-process aggregator over the reference
-driver's logs, so a host that writes no code still gets working per-run cost.
+driver's logs.
+
+**The framework ships the aggregator and the sheet interface, and none of the numbers.** That
+is a narrowing of the sentence above, taken while building: what a host that writes no code
+gets is a working per-run _meter_ — every model call, its tokens, its latency and its
+time-to-first-token, rolled up by run, by conversation and by experiment — and every cost
+figure reads `unpriced` with a named reason until a sheet arrives.
+
+The reason is this document's own permanence argument, one level up. Prices change, providers
+issue corrections, and hosts negotiate private rates, so a price table maintained inside the
+framework would be wrong within a quarter and wrong in the one place where being wrong costs
+money. A host owns the prices for the same reason it owns the logger. Supplying one is about ten
+lines.
+
+**Never guess is the rule underneath it.** A model the sheet has no entry for, a usage field
+that was used and has no rate behind it, and a response with no usage at all each produce a
+named reason and no number. Pricing cache reads at the input rate overbills by a known factor
+and dropping them underbills, and either would produce a figure that looks whole and is not.
+
+## Three corrections the build made
+
+**There is no `run.resumed` event.** The table above derives suspension dwell time from
+`run.paused.ts → run.resumed.ts`, and no such event exists. What resume actually writes is a
+`tool.call.completed` whose `durationMs` _is_ the dwell, plus a `run.status.changed` marker on
+the conversation stream. So dwell is recoverable, from a different event on a different stream,
+and the projection reads it there. Inventing a span from `run.paused` to whatever came next
+would double-count it.
+
+**`run.cancelled` did not carry usage until the metrics work went in.** The field was specified
+here and in the taxonomy and was never on the payload. Nothing had ever written a
+`run.cancelled` — cancellation surfaces as `model.response.failed` plus `run.failed` — so the
+three fields went on while the shape was still free to change, and the version stayed at 1
+because there was no v1 population to speak for.
+
+**A run that dies mid-request is invisible spend, and nothing here fixes it.** Run events buffer
+and flush once per step, so a crashed run can legitimately have no terminal event, and a stream
+that ends after `model.request.started` leaves a span that never closes. Nothing in the log
+tells "abandoned" from "still waiting" — a run paused on a client-side tool looks identical for
+hours — so the projection emits no record and that spend is never metered. "Interrupted spend is
+not invisible spend" holds for a stream that broke and not for a process that died.
+
+The tempting fix is a staleness timeout, which replaces a fact with a clock and starts inventing
+spend that may not have happened. The better answer is to leave it and make it visible: the
+projection's checkpoint correctly reaches the end of that stream, so what surfaces the case is a
+run stream whose last record is a `model.request.started`. That is a diagnostics query, not a
+metrics one.
 
 ## Still to decide
 

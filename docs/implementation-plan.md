@@ -785,7 +785,7 @@ original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 
-**State: started.** Five pieces are built. `packages/client`, the client-stream projection, is
+**State: started.** Seven pieces are built. `packages/client`, the client-stream projection, is
 a pure function that redacts one raw event down to what the client — the least trusted
 consumer — may see, or drops it. `packages/http` is an HTTP host built on top of it.
 `packages/browser` is the other end of that host: transport, a fold of the redacted stream
@@ -794,7 +794,9 @@ then replaced the host's per-connection polling with one shared tail per stream,
 `packages/memory` is a second storage driver that proves the driver contract — including the
 new optional `watch` — is implementable by something other than SQLite. `packages/audit` is
 the first reader that saves its place: a versioned filter over the log, checkpointed per
-stream. Metrics projection, diagnostics, and blob GC are not built yet.
+stream. `packages/metrics` is the second, and the first that has to remember anything;
+building it moved the machinery both readers share down into `packages/log`. Diagnostics and
+blob GC are not built yet.
 
 Two-phase deletion is built. Its design calls were settled first, the way open call C settled
 the assembly policy before stage 3 implemented it: `event-taxonomy.md` holds the mark event,
@@ -1144,6 +1146,97 @@ place in this codebase where guessing at a shape is the expensive mistake. It is
 call `packages/client` already made about `approval.*` and `config.changed`. Widening the
 allowlist later is additive and breaks nothing.
 
+#### What the metrics projection settled
+
+The expensive half was already paid for. `usage` on `model.response.completed`, `firstTokenAt`
+and `lastTokenAt` beside it, and `durationMs` on every tool call were all written into events
+nobody read, stages ago. So this was purely a new reader, and the only real design work was
+what a second reader does to the first one.
+
+**Metrics is the first projection that has to remember anything, and the state it holds is
+rebuilt by reading rather than by saving.** Audit is one event in, one record out. Metrics is
+not: almost every number it wants is the distance between two events, and the model a response
+is priced against is not on the response at all — `model.response.completed` carries neither
+`model` nor `providerId`, both of which are on `model.request.started`. So the join is not a
+convenience, and a restart that landed between a request and its answer would lose it silently.
+The fold answers that by starting at the beginning of a run stream rather than at its
+checkpoint, and re-deriving what it lost. Everything below the checkpoint is folded for its
+state and produces nothing, because it was already made durable before the checkpoint passed it.
+
+**The state it is rebuilding is five fields, which is the argument for not persisting it.** One
+run start, its kind and eval provenance, one open step and one open request — because the loop
+runs one step at a time and one model call per step. Nothing grows with the length of the run.
+Persisting that beside the checkpoint would mean either widening `saveCheckpoint` past a number,
+a change to every driver for one reader's convenience, or a second durability contract in every
+host store with two crash windows where there was one.
+
+**A stream the reader has already finished is not re-read.** The fold probes one record past its
+checkpoint first: nothing there means the run is over and folded, and the stream costs the same
+one short read audit pays. Without that, following a conversation — which discovers every run
+that ever ran — would re-read the whole history on every restart, a cost that grows with the
+conversation's age instead of with the work outstanding.
+
+**The checkpoint stays a read position, and the fold has no way to hold it back.** That was the
+obvious alternative and it breaks something with nothing to do with metrics. Two spans can stay
+open forever: a run that crashed after `model.request.started`, which is ordinary because run
+events buffer and flush once per step, and a step suspended on a client-side tool waiting for a
+human. The gate has no deadline, so either one would stop that conversation ever being
+destroyed. So the seam gives a fold control over where reading starts and none over where the
+checkpoint stops.
+
+The operational corollary is worth stating beside it, because it is not obvious and it bit the
+example first: **a volatile store must not be left with a durable checkpoint.** The checkpoint
+lives in the driver and survives a restart; a memory store's rows do not, so the second start
+folds nothing while the checkpoint claims everything was read. A store that keeps nothing claims
+`savesCheckpoint` and writes none, so every start re-folds — and a reader like that must never be
+registered with the deletion gate, since a gating reader is one that genuinely kept what it read.
+
+**Totals are a query over rows, never state the fold carries.** A running total held in the fold
+would make every figure depend on having seen every earlier row in the same process, which is
+exactly what a restart breaks — and it would turn a re-fold from harmless into double-counting.
+One durable event produces at most one record, keyed on that event's id, so a re-fold overwrites.
+That is the dedupe-on-`id` property the design doc already required for a meter to be billable,
+and it cost nothing because the key was already there.
+
+**The framework ships the aggregator and the price sheet interface, and none of the numbers.**
+`metrics-and-cost.md` carries the argument and has been amended: a price table maintained here
+would be wrong within a quarter and wrong where it costs money. What a host that writes no code
+gets is a working meter with every cost figure reading `unpriced` and a named reason. Three
+reasons exist and none of them produces a number — no entry for the model, no rate for a usage
+field that was actually used, no usage at all. There is no default usage estimator either, for
+the same reason: tokens per delta vary by provider and model, so a built-in guess would misbill
+quietly.
+
+**The extraction into `packages/log` went in as its own verified pass**, with `packages/audit`'s
+suite passing byte-for-byte unchanged — the stage 4 pass 2 precedent applied again. Three things
+came out of drawing that seam.
+
+`packages/log` now decodes an event, and that is a deliberate widening of what the package
+knows. The property worth protecting was always the writer's: `append` takes a
+`(seq) => Uint8Array` callback so the log can assign `seq` without understanding what it wraps,
+and that is untouched. The read side is different — a record this build cannot decode has one
+right answer, stop the stream here, and it is the same answer for every reader.
+
+The drain now clamps its checkpoint to a running maximum. Audit never reads below its own
+checkpoint so it never needed one; a rewinding fold does, and without the clamp the first drain
+after a restart would save a position below where the reader already was. A store that writes
+the checkpoint row itself would hand that straight to the deletion gate.
+
+And a record that cannot be read below the checkpoint is reported and skipped rather than
+stopping the stream. Stopping is how a reader refuses to leave a hole in what it is about to
+write; below the checkpoint there is nothing left to write, so stopping would only wedge the
+reader on ground it had already covered.
+
+**Two unbackfillable gaps were closed on the way, and a third was written down rather than
+fixed.** `run.cancelled` gained the `usage`/`firstTokenAt`/`lastTokenAt` triple that
+`event-taxonomy.md` had specified and the payload never had — at version 1, because nothing has
+ever written one and a bump would claim a v1 population exists. The Anthropic adapter now merges
+usage from `message_start` and `message_delta`, so an interrupted stream says what it spent; an
+abort takes the same path, which is what will make those `run.cancelled` fields fillable the day
+something writes one. The third is in `metrics-and-cost.md`: a run whose process dies mid-request
+is spend nothing can meter, and the fix that suggests itself — a staleness timeout — would
+replace a fact with a clock and start inventing spend.
+
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
@@ -1162,8 +1255,8 @@ now, and that is the shape the tests take: a conversation deleted with `audit` r
 behind stays put, and the same conversation destroys the moment its checkpoint reaches the end
 of every stream.
 
-**What is left in stage 6 is the metrics projection and diagnostics**, plus blob GC whenever
-`context.assembled` v4 gives it something to collect.
+**What is left in stage 6 is diagnostics**, plus blob GC whenever `context.assembled` v4 gives
+it something to collect.
 
 Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
 structural, and all four get answered by accident if nobody answers them on purpose. Three are
