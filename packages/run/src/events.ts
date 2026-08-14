@@ -112,10 +112,21 @@ export type RunFailed = RunScopedEvent<typeof RUN_FAILED, Failure>
 /**
  * Cancelled part-way. Carries the partial output, because the transient channel
  * that streamed it is allowed to have dropped every delta.
+ *
+ * The usage and timing fields are the same three `model.response.failed`
+ * carries, and for the same reason: work that was paid for before someone
+ * pressed stop still cost money, and this event is the only durable record of
+ * it. They are optional because a provider that reports nothing is a real
+ * answer. Nothing writes a `run.cancelled` yet — cancellation surfaces today as
+ * `model.response.failed` plus `run.failed` — so these went in while the
+ * payload was still free to change.
  */
 export interface RunCancelledPayload {
   readonly parts: readonly ContentPart[]
   readonly deltaCount: number
+  readonly usage?: ModelUsage
+  readonly firstTokenAt?: number
+  readonly lastTokenAt?: number
 }
 
 export type RunCancelled = RunScopedEvent<typeof RUN_CANCELLED, RunCancelledPayload>

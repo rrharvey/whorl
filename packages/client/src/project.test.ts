@@ -25,12 +25,14 @@ import {
   MODEL_RESPONSE_COMPLETED,
   MODEL_REQUEST_STARTED,
   MODEL_OUTPUT_DELTA,
+  RUN_CANCELLED,
   RUN_STARTED,
   RUN_STATUS_CHANGED,
   TOOL_ARGUMENTS_DELTA,
   TOOL_CALL_COMPLETED,
   type ModelDeltaPayload,
   type ModelResponseCompletedPayload,
+  type RunCancelledPayload,
   type RunStartedPayload,
   type RunStatusChangedPayload,
   type ToolCallCompletedPayload,
@@ -202,6 +204,37 @@ describe('toClientEvent — model.response.completed', () => {
       lastTokenAt: 1050,
       deltaCount: 12,
     })
+  })
+})
+
+describe('toClientEvent — run.cancelled', () => {
+  it('carries what the cancelled turn cost, with the raw provider object dropped', () => {
+    const payload: RunCancelledPayload = {
+      parts: [inlineText('half an ans', ['model-output'])],
+      deltaCount: 4,
+      usage: {
+        normalized: { inputTokens: 90, outputTokens: 3 },
+        provider: { account_id: 'acct_secret' },
+      },
+      firstTokenAt: 1001,
+      lastTokenAt: 1004,
+    }
+    const client = toClientEvent(runEvent(RUN_CANCELLED, payload))
+    expect(client?.payload).toMatchObject({
+      deltaCount: 4,
+      usage: { inputTokens: 90, outputTokens: 3 },
+      firstTokenAt: 1001,
+      lastTokenAt: 1004,
+    })
+    expect(JSON.stringify(client)).not.toContain('acct_secret')
+  })
+
+  it('leaves the three out when the provider reported nothing', () => {
+    const payload: RunCancelledPayload = { parts: [], deltaCount: 0 }
+    const client = toClientEvent(runEvent(RUN_CANCELLED, payload))
+    // Absent, not zero. A cancelled turn nobody can price and one that cost
+    // nothing are different facts, and a defaulted 0 would merge them.
+    expect(client?.payload).toStrictEqual({ parts: [], deltaCount: 0 })
   })
 })
 

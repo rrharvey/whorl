@@ -122,6 +122,9 @@ export interface ClientRunStartedPayload {
 export interface ClientRunCancelledPayload {
   readonly parts: readonly ClientContent[]
   readonly deltaCount: number
+  readonly usage?: NormalizedUsage
+  readonly firstTokenAt?: number
+  readonly lastTokenAt?: number
 }
 
 export interface ClientModelResponseCompletedPayload {
@@ -198,9 +201,15 @@ export function toClientEvent(
     case RUN_CANCELLED: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as RunCancelledPayload
+      // The same three fields the two `model.response.*` arms below pass
+      // through. Counts and timestamps, never content, so the client learns
+      // what a cancelled turn cost without a second rule about who may see it.
       const projected: ClientRunCancelledPayload = {
         parts: payload.parts.map((part) => projectContent(part, revealTags)),
         deltaCount: payload.deltaCount,
+        ...(payload.usage === undefined ? {} : { usage: payload.usage.normalized }),
+        ...(payload.firstTokenAt === undefined ? {} : { firstTokenAt: payload.firstTokenAt }),
+        ...(payload.lastTokenAt === undefined ? {} : { lastTokenAt: payload.lastTokenAt }),
       }
       return envelope(event, projected)
     }
