@@ -156,6 +156,12 @@ The default filter ships with the framework: mutating tool calls, authorization 
 allowed and denied, human approvals, and `config.changed`. Changing scope is a configuration
 change, effective immediately.
 
+What `packages/audit` actually ships is one notch wider than that first line: every tool call,
+not only the mutating ones. Whether a call was mutating is recorded on `tool.call.started` and
+nowhere else, so narrowing the rest to match would mean carrying per-call state across a
+restart, and a restart that lost it would leave a hole. The record still says which calls were
+effectful, so nothing is lost but some rows about read-only calls.
+
 A filter change is also retroactive, which is the property an emission decision can never
 have. A widened filter can be re-projected over the retained log. An event never emitted is
 gone forever. An event emitted and filtered can be recovered next quarter.

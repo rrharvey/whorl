@@ -326,16 +326,24 @@ as a metric, which is `tailSeq` minus the checkpoint and needs nothing new. Prov
 remove a reader, because a `checkpoints` row is currently immortal. Decide what happens when a
 reader falls further behind than some deadline.
 
+The first of those is built: `readerLag` in `packages/audit` reads a reader's position and how
+far it is from the end, taking the driver rather than the reader, because a reader that stopped
+for good is the case worth measuring. The other two are still open.
+
 This is the piece most likely to be discovered in an incident.
 
 **Read-your-writes.** A user sends a message, the write returns, and the next read has to show
 it. Every part exists already, because the writer knows the `seq` it wrote and a reader's
-position is queryable. What is missing is the join: there is no "wait until this projection
-has folded through `seq` N".
+position is queryable. What was missing is the join: "wait until this projection has folded
+through `seq` N".
 
 The design already leans on this without saying so. The eager echo a client renders before
-durability is a read-your-writes workaround. Making the guarantee explicit would let it be a
+durability is a read-your-writes workaround. Making the guarantee explicit lets it be a
 contract instead.
+
+The audit projection has that join, as `waitFor(stream, seq)`. It is one projection's method
+rather than a framework-wide guarantee — every projection that saves a place can offer the
+same, and none of the others exists yet.
 
 **How to rebuild a projection.** A client that has seen an event must never stop seeing it,
 which is why rewinding a checkpoint in place is the wrong way to rebuild. A projection rewound

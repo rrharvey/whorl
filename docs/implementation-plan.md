@@ -785,15 +785,16 @@ original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 
-**State: started.** Four pieces are built. `packages/client`, the client-stream projection, is
+**State: started.** Five pieces are built. `packages/client`, the client-stream projection, is
 a pure function that redacts one raw event down to what the client — the least trusted
 consumer — may see, or drops it. `packages/http` is an HTTP host built on top of it.
 `packages/browser` is the other end of that host: transport, a fold of the redacted stream
 back into a tree, and the bookkeeping for work still in flight. `StreamHub` in `packages/log`
 then replaced the host's per-connection polling with one shared tail per stream, and
 `packages/memory` is a second storage driver that proves the driver contract — including the
-new optional `watch` — is implementable by something other than SQLite. Audit projection,
-metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
+new optional `watch` — is implementable by something other than SQLite. `packages/audit` is
+the first reader that saves its place: a versioned filter over the log, checkpointed per
+stream. Metrics projection, diagnostics, two-phase deletion, and blob GC are not built yet.
 
 Client stream, audit projection with its versioned filter, metrics projection with the
 price sheet, diagnostics. Two-phase deletion with checkpoint gates. Blob GC with its grace
@@ -978,46 +979,117 @@ would fail every request from then on. There is still no idle eviction, for the 
 pass gave. Shutdown also waits for runs still writing before it closes the writers underneath
 them.
 
+#### What the audit projection settled
+
+**Audit keeps every tool call, not only the mutating ones.** `event-log.md` scopes the default
+filter to "mutating tool calls", and whether a call was mutating is written on
+`tool.call.started` and nowhere else. Narrowing the other tool events to match would mean
+remembering, per call, what its start said — state that has to survive a restart, and a restart
+that lost it would leave a hole nothing would ever know about. The wider scope costs rows about
+read-only calls. `effectful` is on the record either way, so nothing loses the distinction.
+
+**A filter carries its own version, and it is not optional.** An `AuditFilter` is a version and
+a predicate together, so a caller who widens the scope has to say which version their records
+were written under. A widened filter still stamping the shipped number would make the trail
+permanently unreadable: every record would claim a scope it was not written with, and "why is
+this missing from audit" would stop having an answer — which is the whole reason the filter is
+versioned.
+
+**Approvals match on a prefix rather than a guessed name.** Nothing writes an `approval.*` or
+`config.changed` event yet, and both are in the default scope anyway, so the day something does
+write one audit keeps it instead of missing it until somebody notices. The prefix is matched
+because the rest of the name is not settled, and a guessed suffix would fail silently. This is
+the opposite of the call `packages/client` made about the same types, and both are right: a
+client needs a designed shape before it can render one, audit needs the envelope and has it
+already.
+
+**An in-scope type with no payload reader still becomes a record.** Who acted, when, under
+which trace, which run, and which run above that — that is most of what audit is for, and the
+log is retained, so a later build can re-project the same events with the details filled in.
+What does not pass through is the raw payload. `packages/client` also drops what it does not
+recognize, and this looks like the same rule but is not: the client's reason is who is reading,
+audit's is how long the copy lives. A raw payload copied into the longest-retention store would
+still be sitting there after the conversation it came from was deleted.
+
+**Content is proof, never content.** Where an event carried a `ContentPart`, the record keeps
+media type, size, hash, and tags. All four are already on every variant of `ContentPart`, put
+there for exactly this, so audit needed no new machinery and reuses nothing from
+`packages/client` — that maps a part to something renderable, this maps it to something that
+outlives the content's deletion.
+
+**The ordering rule is the reader's, and a store may take it.** Records durable first, then the
+checkpoint, never the other way round: a checkpoint ahead of its work lets deletion destroy a
+record nobody read. A store that lives in the same database as the log can write both in one
+transaction and say so; leaving that flag off costs a second write and never costs a record.
+The two writes not being atomic is why an audit record carries the source event's id — a
+restart folds those events again, and a store keyed on that id overwrites instead of doubling.
+
+**A record it cannot read stops the stream there.** Everything before the bad record is made
+durable and checkpointed, and the stream advances no further. That includes a record whose
+envelope version is newer than this build's, which is the one case the must-ignore contract
+already refuses to guess at. Reading past it would leave a hole nothing knows about; stopping
+shows up as lag.
+
+**Which streams exist is the one thing a fold cannot answer about itself.** A conversation's
+tool calls are spread across its own stream, one per run, and one per sub-agent run under
+those. So `followConversation` asks the driver through `listStreams`, and keeps asking, because
+a run that starts in a minute has no stream yet. The `run.status.changed` markers look like
+they would do instead and do not: they are written best-effort, and sub-agent runs write none —
+which are exactly the runs the "acting on behalf of" chain exists to record.
+
+**Lag is computed from outside the reader.** `readerLag` takes a driver, a reader name, and a
+stream, because the reader in question may be gone — that is the failure the number exists to
+catch. It finds the end of the stream by reading forward rather than by opening it, since
+`open` mints a fresh epoch and peeking that way would fence whichever writer holds the stream.
+A caught-up reader costs one short read.
+
+**Cold start across a whole deployment is not built.** Walking `listTenants` to
+`listConversations` to every conversation is the documented way in for a projection rebuilding
+from scratch, and it needs paging and cadence policy there is no usage to size yet. A host
+follows the conversations it knows about.
+
 These can be built in any order and largely in parallel, because by now they are all just
 readers. The place a reader saves is already there: stage 1 built `loadCheckpoint`,
 `saveCheckpoint`, and `listCheckpoints`, and the deletion gate takes the lowest position
 `listCheckpoints` returns. The driver reports positions and never who should have one.
 
-Two of them are not free to start, though. **Blob GC has nothing to collect** until the blob
-store exists, which is `context.assembled` v4 — decided above and not taken. And **two-phase
-deletion has nothing real to gate on**: the gate takes the lowest position across readers, and
-no reader keeps a position yet. `packages/client` deliberately keeps none, and neither does the
-HTTP host. Deletion could be built against a checkpoint row written by hand, but the failure
-that actually matters — one stalled reader pinning the watermark where it stopped — cannot be
-exercised until a real reader exists.
+One of them still is not free to start. **Blob GC has nothing to collect** until the blob store
+exists, which is `context.assembled` v4 — decided above and not taken.
 
-That makes the **audit projection the piece that unlocks the most**. It is the first reader
-that saves its place, so it turns the first three of the four questions below — which readers a
-gate waits for, published lag, and how a reader is removed — from hypothetical into concrete.
-It also gives deletion something real to wait on, and gives read-your-writes its first
-projection with a position to wait for. Metrics and diagnostics are free choices beside it.
+**Two-phase deletion had nothing real to gate on** until the audit projection landed. The gate
+takes the lowest position across readers, and no reader kept a position: `packages/client`
+deliberately keeps none, and neither does the HTTP host. Deletion could have been built against
+a checkpoint row written by hand, but the failure that actually matters — one stalled reader
+pinning the watermark where it stopped — could not be exercised without a real reader. It can
+now, so deletion is the piece to build next.
 
 Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
-structural, and all four get answered by accident if nobody answers them on purpose.
+structural, and all four get answered by accident if nobody answers them on purpose. Two are
+answered now.
 
-- **Which readers a gate waits for.** The driver reports positions, so the register of
-  readers that ought to have one lives here.
-- **Consumer lag, published.** It is `tailSeq` minus the checkpoint and needs nothing new.
-  Without it a reader that dies for good pins the deletion watermark where it stopped, and
-  every deletion behind that point waits forever without anyone being told.
-- **How a reader is removed.** A `checkpoints` row is currently immortal, so retiring a
-  projection leaves its position holding the floor. There is also no rule yet for a reader
-  that falls further behind than some deadline.
-- **How a projection is rebuilt.** Rewinding a checkpoint in place is the wrong shape. It
-  serves less and less data for the length of the rebuild, which breaks monotonic reads for
-  anyone watching, and it drags the watermark to 0. Blue/green under a second reader name is
-  the established answer, and the gate then has to tell a catching-up reader from a live one.
+- **Which readers a gate waits for.** _Still owed._ The driver reports positions, so the
+  register of readers that ought to have one lives here. There is now exactly one reader to put
+  in it.
+- **Consumer lag, published.** _Answered._ `readerLag` in `packages/audit` is `tailSeq` minus
+  the checkpoint, read from the driver rather than asked of the reader, because a reader that
+  died for good is the case it exists to catch. Without it, every deletion behind that reader
+  waits forever without anyone being told.
+- **How a reader is removed.** _Still owed._ A `checkpoints` row is immortal, so retiring a
+  projection leaves its position holding the floor. There is also no rule yet for a reader that
+  falls further behind than some deadline — audit stopping at a record it cannot read is
+  exactly that case, and nothing decides how long the gate waits.
+- **How a projection is rebuilt.** _Half answered._ A projection takes its reader name as a
+  parameter, so blue/green under a second name works and rewinding a checkpoint in place — which
+  serves less and less data for the length of the rebuild and drags the watermark to 0 — never
+  has to happen. The other half is the gate's: it has to tell a catching-up reader from a live
+  one, and there is no gate yet.
 
-One more that is not stage 6's alone. A client needs read-your-writes, and every part exists
-already, because the writer knows the `seq` it wrote and a reader's position is queryable.
-What is missing is "wait until this projection has folded through `seq` N". Open call E puts it
-here rather than in stage 3, because a projection is what it waits on and stage 3 has none —
-its client reads the log directly, where the guarantee already holds.
+One more that is not stage 6's alone, and is answered. A client needs read-your-writes, and
+every part existed already, because the writer knows the `seq` it wrote and a reader's position
+is queryable. What was missing is "wait until this projection has folded through `seq` N", and
+that is `waitFor` on the audit projection. Open call E put it here rather than in stage 3
+because a projection is what it waits on and stage 3 has none — its client reads the log
+directly, where the guarantee already holds.
 
 ### Stage 7 — Eval
 

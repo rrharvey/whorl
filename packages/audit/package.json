@@ -1,0 +1,31 @@
+{
+  "name": "@rharvey/whorl-audit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The audit projection: a versioned filter over the log, checkpointed per stream",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-memory": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
