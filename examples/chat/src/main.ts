@@ -35,6 +35,17 @@ import {
   type SecretHashKey,
 } from '@rharvey/whorl-conversation'
 import {
+  classifyWriteFault,
+  createDiagnosticsReader,
+  deltaSink,
+  findStalledRuns,
+  JsonlDiagnosticSink,
+  readJsonlTail,
+  tee,
+  watchReaderLag,
+  type DiagnosticRecord,
+} from '@rharvey/whorl-diagnostics'
+import {
   conversationId,
   principalId,
   tenantId,
@@ -64,6 +75,19 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { SqliteAuditStore, SqliteMetricsStore } from '@rharvey/whorl-sqlite-stores'
 
 const DATABASE = process.env['WHORL_DB'] ?? 'data/chat.db'
+
+/**
+ * Diagnostics goes to a file rather than into the database, which is the one
+ * place this example's three readers deliberately differ.
+ *
+ * Audit and metrics keep records somebody will ask about later, so their rows
+ * go in the same file as the log and each writes its position beside them.
+ * Diagnostics keeps nothing that has to survive — so it writes lines to a file
+ * that rotates, and it saves no position at all. The reference driver is
+ * `node:sqlite`, which is synchronous, so a table would also mean disk latency
+ * inside a model call.
+ */
+const DIAGNOSTICS_FILE = process.env['WHORL_DIAGNOSTICS'] ?? 'data/diagnostics.jsonl'
 
 const SCOPE: ConversationScope = {
   tenantId: tenantId('local'),
@@ -195,6 +219,8 @@ const HELP = `
   /verify  rebuild that turn's payload from the record and check the hash
   /cost    what the metrics projection says this conversation has spent
   /audit   what the audit projection kept, and on whose authority
+  /diag    the last diagnostics records, and how far the two readers are behind
+  /stalled runs whose stream ends on a model call that never came back
   /tree    the path from the root to the head
   /help    this
   /quit    leave
@@ -216,6 +242,26 @@ async function main(): Promise<void> {
   const meter = createMetricsProjection({ driver: store, hub, store: meterRows, prices: PRICES })
   const trailRows = new SqliteAuditStore(store)
   const trail = createAuditProjection({ driver: store, hub, store: trailRows })
+  // The third reader, and the one that is not a projection. It has no store and
+  // saves no checkpoint, which is exactly why it must never be named in a
+  // deletion register: a registered reader with no checkpoint counts as 0 and
+  // holds every destruction forever. This example wires no deletion, so the
+  // rule is only written down here — the lag watch below is what would show it.
+  const diagnosticsFile = new JsonlDiagnosticSink({
+    path: DIAGNOSTICS_FILE,
+    onError: (error) => console.error(`  diagnostics could not write: ${String(error)}`),
+  })
+  const diagnostics = createDiagnosticsReader({ driver: store, hub, sink: diagnosticsFile })
+  // Nothing calls `readerLag` on its own, so a stalled reader holds deletions
+  // with nobody told. This is the thing that tells someone. Only the two
+  // projections are asked about, because they are the two a gate would wait for.
+  const lag = watchReaderLag({
+    driver: store,
+    sink: diagnosticsFile,
+    readers: ['audit', 'metrics'],
+    streams: [{ scope: 'conversation', ...SCOPE }],
+    threshold: 50,
+  })
 
   try {
     const conversation = await openConversation(store, SCOPE, {
@@ -225,6 +271,7 @@ async function main(): Promise<void> {
     const adapter = anthropicAdapter({ apiKey: apiKey() })
     await meter.followConversation(SCOPE)
     await trail.followConversation(SCOPE)
+    await diagnostics.followConversation(SCOPE)
 
     console.log(`\n  ${DATABASE} · ${SCOPE.conversationId} · ${DEFAULT_MODEL}`)
     console.log(`  ${currentPath(conversation.tree).length} messages already here. /help for more.`)
@@ -265,18 +312,32 @@ async function main(): Promise<void> {
         showTrail(trailRows)
         continue
       }
+      if (line === '/diag') {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await showDiagnostics(diagnosticsFile, lag)
+        continue
+      }
+      if (line === '/stalled') {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await showStalled(store)
+        continue
+      }
 
       // oxlint-disable-next-line eslint/no-await-in-loop
-      lastRun = await turn(store, conversation, adapter, line)
+      lastRun = await turn(store, conversation, adapter, diagnosticsFile, line)
       // oxlint-disable-next-line eslint/no-await-in-loop
       await showTurnCost(meterRows, lastRun)
     }
   } finally {
     io.close()
     // The hub's reads have to settle before the driver under them closes.
+    lag.stop()
     await meter.stop()
     await trail.stop()
+    await diagnostics.stop()
     await hub.close()
+    // After the reader, so records still buffered reach the file.
+    await diagnosticsFile.close()
     await store.close()
   }
 }
@@ -345,6 +406,120 @@ function showCost(rows: SqliteMetricsStore): void {
  * when it was written, and it is meant to still be here after the conversation
  * it describes is gone.
  */
+/**
+ * Runs a turn, and reports a write that could not happen.
+ *
+ * Three of the framework's faults arrive as a thrown error rather than through
+ * a callback: a write rejected because this writer's epoch was superseded, a
+ * write to a conversation that was destroyed, and a flush that failed and left
+ * the writer refusing everything after it. None of them can become a log event
+ * — the first two are storage facts the envelope deliberately excludes, and the
+ * third is a writer that cannot write — so the only place they can be reported
+ * is wherever the host catches them. Here, that is this function.
+ *
+ * The error is rethrown. Diagnostics is a place to say what happened, never a
+ * place to make a failure look like it did not.
+ */
+async function reportingWriteFaults<T>(
+  diagnostics: JsonlDiagnosticSink,
+  trace: CommandContext['traceId'],
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    diagnostics.emit({
+      kind: 'fault',
+      at: Date.now(),
+      severity: 'error',
+      traceId: trace,
+      detail: classifyWriteFault(error),
+      error,
+    })
+    throw error
+  }
+}
+
+/** How much of the diagnostics file `/diag` prints. */
+const DIAGNOSTICS_LINES = 15
+
+/**
+ * The third reader's output, read back off disk.
+ *
+ * Read from the file rather than from a buffer in memory, for the same reason
+ * `/cost` reads the store rather than `runTurn`'s return value: if what was
+ * written and what was meant ever disagree, this is where it shows.
+ */
+async function showDiagnostics(
+  sink: JsonlDiagnosticSink,
+  lag: { sweep: () => Promise<void> },
+): Promise<void> {
+  // Records sit in memory until a batch fills or the timer fires, so a flush is
+  // what makes the last few visible. A destination that had to be flushed to be
+  // correct would be the wrong shape; this is only so the command shows them.
+  await sink.flush()
+  // On demand rather than on its interval, so the numbers are from just now.
+  await lag.sweep()
+  await sink.flush()
+
+  const records = await readJsonlTail(DIAGNOSTICS_FILE, DIAGNOSTICS_LINES)
+  console.log(`\n  ${DIAGNOSTICS_FILE} · no checkpoint, no store, never in a deletion register`)
+  if (sink.dropped > 0) console.log(`  ${sink.dropped} records dropped — the buffer filled`)
+  if (records.length === 0) {
+    console.log('  say something first — a turn is what produces records')
+    return
+  }
+  console.log(`  the last ${records.length}, oldest first:`)
+  for (const record of records) console.log(`  ${describeDiagnostic(record)}`)
+}
+
+function describeDiagnostic(record: DiagnosticRecord): string {
+  const mark = record.severity === 'error' ? '!!' : record.severity === 'warn' ? ' !' : '  '
+  switch (record.kind) {
+    case 'trace': {
+      const where = record.runId === undefined ? 'conversation' : String(record.runId)
+      const content =
+        record.content.length === 0
+          ? ''
+          : `  ${record.content.map((part) => `${part.mediaType} ${part.bytes}b`).join(', ')}`
+      const failure = record.failure === undefined ? '' : `  ${record.failure.code}`
+      return `${mark} ${where} ${String(record.seq).padStart(2)}  ${record.type.padEnd(24)}${failure}${content}`
+    }
+    case 'delta':
+      return `${mark} delta ${record.deltaIndex} · ${record.length} chars`
+    case 'fault':
+      return `${mark} fault ${record.detail.kind} · ${JSON.stringify(record.detail)}`
+    default:
+      // A measurement, and anything a newer build of the package adds. The file
+      // is read by a person, so an unknown kind should still show up.
+      return `${mark} ${JSON.stringify(record)}`
+  }
+}
+
+/**
+ * The question metrics refused to answer.
+ *
+ * A run stream ending on `model.request.started` left a span that never closed,
+ * and nothing in the log tells a process that died from a run waiting on a
+ * client-side tool. Metrics emits nothing rather than inventing spend, and the
+ * case surfaces here — as a question asked when someone asks it, holding
+ * nothing in between.
+ */
+async function showStalled(store: StorageDriver): Promise<void> {
+  const stalled = await findStalledRuns({ driver: store, scope: SCOPE })
+  if (stalled.length === 0) {
+    console.log('\n  no run is waiting on a model call that never came back')
+    return
+  }
+  console.log(`\n  ${stalled.length} stalled:`)
+  for (const run of stalled) {
+    const age = Math.round((Date.now() - run.lastTs) / 1000)
+    console.log(
+      `  ${run.stream.scope === 'run' ? run.stream.runId : ''}  ${run.lastType}  ${age}s ago`,
+    )
+  }
+}
+
 function showTrail(rows: SqliteAuditStore): void {
   // Counted before it is read. This table is the one meant to outlive the
   // conversation, so it only grows — printing all of it would be fine today and
@@ -435,6 +610,7 @@ async function turn(
   store: StorageDriver,
   conversation: ConversationWriter,
   adapter: ModelAdapter,
+  diagnostics: JsonlDiagnosticSink,
   text: string,
 ): Promise<RunId | undefined> {
   const context: CommandContext = {
@@ -457,23 +633,36 @@ async function turn(
   const startedAt = Date.now()
   stdout.write('\nclaude> ')
 
-  const result = await runTurn({
-    driver: store,
-    conversation,
-    // `causedBy` is the question. Everything the run writes threads back to it.
-    context: { ...context, initiator: 'system', causedBy: asked.eventId },
-    renderer: anthropicRenderer,
-    adapter,
-    model: DEFAULT_MODEL,
-    sampling: { maxOutputTokens: 1024, effort: 'low' },
-    assembly: ASSEMBLY,
-    tools: TOOLS,
-    // Deltas are transient. They never reach the log, which is why printing
-    // them here is the only place they exist.
-    sink: (event) => {
-      if (event.type === MODEL_OUTPUT_DELTA) stdout.write(event.payload.text)
-    },
-  })
+  const result = await reportingWriteFaults(diagnostics, context.traceId, () =>
+    runTurn({
+      driver: store,
+      conversation,
+      // `causedBy` is the question. Everything the run writes threads back to it.
+      context: { ...context, initiator: 'system', causedBy: asked.eventId },
+      renderer: anthropicRenderer,
+      adapter,
+      model: DEFAULT_MODEL,
+      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      assembly: ASSEMBLY,
+      tools: TOOLS,
+      // Deltas are transient. They never reach the log, so this callback is the
+      // only place they exist — which is why diagnostics has to be here rather
+      // than reading the log like the other two readers.
+      //
+      // `runTurn` takes one sink, so the tee is how two things watch. It also
+      // catches a sink that throws: the run writer swallows one on purpose, and
+      // before the tee that meant nobody ever heard about it.
+      sink: tee(
+        [
+          (event) => {
+            if (event.type === MODEL_OUTPUT_DELTA) stdout.write(event.payload.text)
+          },
+          deltaSink({ sink: diagnostics }),
+        ],
+        { diagnostics },
+      ),
+    }),
+  )
 
   stdout.write('\n')
 

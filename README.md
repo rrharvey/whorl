@@ -29,24 +29,25 @@ Read these in roughly this order:
 
 ## Packages
 
-| Package                                           | What it holds                                                     |
-| ------------------------------------------------- | ----------------------------------------------------------------- |
-| [`whorl-events`](./packages/events)               | The envelope, identifiers, ULIDs, content tags, and `ContentPart` |
-| [`whorl-tools`](./packages/tools)                 | The tool declaration, and how a replay matches its calls          |
-| [`whorl-slots`](./packages/slots)                 | Slot declarations, the operation set, and the fold over them      |
-| [`whorl-log`](./packages/log)                     | The driver interface, the writer that owns `seq`, and projections |
-| [`whorl-sqlite`](./packages/sqlite)               | The reference storage driver, on `node:sqlite`                    |
-| [`whorl-memory`](./packages/memory)               | A second driver, in memory, that proves the contract is portable  |
-| [`whorl-conformance`](./packages/conformance)     | The kit that qualifies a storage driver                           |
-| [`whorl-conversation`](./packages/conversation)   | The conversation tree, and the commands that move its head        |
-| [`whorl-run`](./packages/run)                     | Assembly, the model interface, the two streams a turn writes      |
-| [`whorl-client`](./packages/client)               | What the least trusted consumer may see, and nothing else         |
-| [`whorl-audit`](./packages/audit)                 | What was done and on whose authority, kept for as long as it must |
-| [`whorl-metrics`](./packages/metrics)             | Tokens, latency, and cost, derived from the log rather than in it |
-| [`whorl-sqlite-stores`](./packages/sqlite-stores) | Durable audit and metrics rows, in the file the log already uses  |
-| [`whorl-http`](./packages/http)                   | An HTTP host over the client stream, on SSE                       |
-| [`whorl-browser`](./packages/browser)             | The other end of that host: transport, and the tree it rebuilds   |
-| [`whorl-anthropic`](./packages/anthropic)         | The Anthropic renderer and model adapter                          |
+| Package                                           | What it holds                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| [`whorl-events`](./packages/events)               | The envelope, identifiers, ULIDs, content tags, and `ContentPart`    |
+| [`whorl-tools`](./packages/tools)                 | The tool declaration, and how a replay matches its calls             |
+| [`whorl-slots`](./packages/slots)                 | Slot declarations, the operation set, and the fold over them         |
+| [`whorl-log`](./packages/log)                     | The driver interface, the writer that owns `seq`, and projections    |
+| [`whorl-sqlite`](./packages/sqlite)               | The reference storage driver, on `node:sqlite`                       |
+| [`whorl-memory`](./packages/memory)               | A second driver, in memory, that proves the contract is portable     |
+| [`whorl-conformance`](./packages/conformance)     | The kit that qualifies a storage driver                              |
+| [`whorl-conversation`](./packages/conversation)   | The conversation tree, and the commands that move its head           |
+| [`whorl-run`](./packages/run)                     | Assembly, the model interface, the two streams a turn writes         |
+| [`whorl-client`](./packages/client)               | What the least trusted consumer may see, and nothing else            |
+| [`whorl-audit`](./packages/audit)                 | What was done and on whose authority, kept for as long as it must    |
+| [`whorl-metrics`](./packages/metrics)             | Tokens, latency, and cost, derived from the log rather than in it    |
+| [`whorl-diagnostics`](./packages/diagnostics)     | Sampled traces, live deltas, and the faults that never become events |
+| [`whorl-sqlite-stores`](./packages/sqlite-stores) | Durable audit and metrics rows, in the file the log already uses     |
+| [`whorl-http`](./packages/http)                   | An HTTP host over the client stream, on SSE                          |
+| [`whorl-browser`](./packages/browser)             | The other end of that host: transport, and the tree it rebuilds      |
+| [`whorl-anthropic`](./packages/anthropic)         | The Anthropic renderer and model adapter                             |
 
 Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly
 one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host
@@ -58,7 +59,8 @@ that ships its own provider package never installs it.
 quickest way to see what a turn records. `pnpm chat` runs it; `/log` prints the run stream and
 `/verify` rebuilds the payload from that record and checks it against the stored hash. `/cost`
 and `/audit` read the two projections that follow the same log, each keeping its own place in
-the same file.
+the same file. `/diag` reads the third reader, which is the one that is not a projection: it
+writes to a file that rotates, keeps no place at all, and so can never hold up a deletion.
 
 More land in the order the [implementation plan](./docs/implementation-plan.md) sets out.
 That plan's [Where we are](./docs/implementation-plan.md#where-we-are) section tracks what

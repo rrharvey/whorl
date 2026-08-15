@@ -1,10 +1,10 @@
 # Implementation plan
 
 Companion to `event-log.md`, `storage-driver.md`, `event-taxonomy.md`,
-`conversation-and-context.md`, `metrics-and-cost.md`, `eval-harness.md`, and `scaling.md`.
-Nothing here changes a design decision. This document answers one question: given those seven,
-what order do we build things in, and what has to be right before we write the first real
-event?
+`conversation-and-context.md`, `metrics-and-cost.md`, `diagnostics.md`, `eval-harness.md`, and
+`scaling.md`. Nothing here changes a design decision. This document answers one question: given
+those eight, what order do we build things in, and what has to be right before we write the
+first real event?
 
 The design docs argue. This one sequences.
 
@@ -785,7 +785,7 @@ original sketch, closed during review rather than left accidental.
 
 ### Stage 6 — The projections
 
-**State: started.** Seven pieces are built. `packages/client`, the client-stream projection, is
+**State: built.** Eight pieces are built. `packages/client`, the client-stream projection, is
 a pure function that redacts one raw event down to what the client — the least trusted
 consumer — may see, or drops it. `packages/http` is an HTTP host built on top of it.
 `packages/browser` is the other end of that host: transport, a fold of the redacted stream
@@ -795,8 +795,10 @@ then replaced the host's per-connection polling with one shared tail per stream,
 new optional `watch` — is implementable by something other than SQLite. `packages/audit` is
 the first reader that saves its place: a versioned filter over the log, checkpointed per
 stream. `packages/metrics` is the second, and the first that has to remember anything;
-building it moved the machinery both readers share down into `packages/log`. Diagnostics and
-blob GC are not built yet.
+building it moved the machinery both readers share down into `packages/log`.
+`packages/diagnostics` is the last piece and the only one that is not a projection: it reads the
+log, the transient channel, and the faults that can never become events, and it keeps no store.
+Blob GC is not built.
 
 Two-phase deletion is built. Its design calls were settled first, the way open call C settled
 the assembly policy before stage 3 implemented it: `event-taxonomy.md` holds the mark event,
@@ -1316,8 +1318,72 @@ either could be registered with the deletion gate; the old memory-backed meter c
 a gating reader is one that genuinely kept what it read. The example still wires no deletion, so
 the question stays hypothetical there.
 
-**What is left in stage 6 is diagnostics**, plus blob GC whenever `context.assembled` v4 gives
-it something to collect.
+#### What the diagnostics design settled
+
+Designed first and then built, the way open call C settled the assembly policy before stage 3 and
+two-phase deletion settled its calls before the build. `diagnostics.md` holds the argument;
+`packages/diagnostics` is the implementation of it. What follows is what the design decided and
+why it matters to the ordering, then the three things building it changed.
+
+**Diagnostics is not a sixth projection.** It reads three things: the durable log, the transient
+channel, and faults that structurally cannot be events — a write rejected for a stale epoch, a
+record nothing could decode, a writer poisoned by a failed flush, a transient sink that threw, a
+reader falling behind. All five happen today and all five are reported nowhere. That third input
+is the reason it gets a document rather than a paragraph.
+
+**It has no store, and everything else follows from that.** No store means no checkpoint, and no
+checkpoint means it is a `StreamHub` subscriber rather than a `Projection`. The third step is a
+rule rather than a consequence, and the design says so in bold: diagnostics must never be listed
+in the deletion register. A registered reader with no checkpoint counts as 0 and holds everything,
+so listing it is not a harmless entry — it freezes every conversation's destruction in the tenant,
+and the gate cannot tell it from a real reader that has never got started. The register is host
+configuration and nothing detects the mistake, which is what makes `readerLag` having no scheduled
+publisher matter more than it looks.
+
+**Sampling keys on `traceId`, hashed.** Not `runId`: conversation-scoped events do not have one,
+and a sub-run has its own, so hashing it would sample a parent and drop its compaction. `traceId`
+is required in both scopes and a sub-run inherits it. Faults are kept whatever the rate says, and
+the price — a fault in an unsampled trace arrives with nothing around it — is written down rather
+than discovered.
+
+**Metadata only, never content bytes.** This tightens the sinks table's "payload-tagged" row, and
+the tightening is stated in `diagnostics.md` rather than made quietly. The loosest sink needs the
+tightest hand on content, because it is the only one whose destination the framework knows nothing
+about. `preview` on a `ContentPart` is content and goes nowhere.
+
+**Nothing in it needs a new permanent field**, and the sampling call is what makes that true.
+Recording the decision as a flag on `run.started` is the obvious design and would have put a
+permanent field on a permanent event for the benefit of a short-retention best-effort sink.
+Deriving it costs a hash. That is the day-one rule doing its job on the last piece of stage 6
+rather than the first.
+
+Two gaps the design found in existing code, both small and neither blocking. `RunWriterOptions`
+takes one `sink`, so a host wanting a client and diagnostics needs a `tee` — the field stays
+singular, because a list would make the writer answer "one threw, do the rest run" and that is
+composition logic in the wrong place. And `packages/http` mints a fresh `traceId` per request
+rather than reading an inbound trace header, which is why sampling there is uniform over local
+traffic instead of honoring a decision made upstream.
+
+Three things the build changed, which is why the design pass is worth having and is not the whole
+job:
+
+- **"Start at the tail" splits by stream kind.** It reads as one rule and is two, and on a run
+  stream the two contradict: joining a short-lived run part-way hands over half a trace, which is
+  what sampling on `traceId` exists to prevent. So a conversation stream joins at the end and a
+  run stream starts at seq 1, where a stream discovery just found has almost nothing in it. The
+  hub already reports when a subscriber holds everything the log had when it joined, so the tail
+  costs no separate walk.
+- **The sampling hash needed a mixing step.** A plain FNV-1a spreads random ids evenly and clumped
+  ids badly, and trace ids come from the host. Measured on a counter, a requested rate of 0.25 kept
+  0.188. The fix is five operations and is pinned by a test that uses structured ids rather than
+  random ones, because random ids never would have shown it.
+- **The shipped destination is a file, not a table.** Written up in `diagnostics.md`: a synchronous
+  driver makes a database write inside `emit` into disk latency in the middle of a model call, and
+  rows beside audit's and metrics' invite exactly the deletion-register mistake the design spends
+  a section on.
+
+**Stage 6 is built.** What remains under it is blob GC, whenever `context.assembled` v4 gives it
+something to collect.
 
 Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
 structural, and all four get answered by accident if nobody answers them on purpose. Three are

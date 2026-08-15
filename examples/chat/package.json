@@ -14,6 +14,7 @@
     "@rharvey/whorl-anthropic": "workspace:^",
     "@rharvey/whorl-audit": "workspace:^",
     "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-diagnostics": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
     "@rharvey/whorl-metrics": "workspace:^",

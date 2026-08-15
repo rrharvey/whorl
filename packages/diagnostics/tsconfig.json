@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // `reader.ts` and `lag-watch.ts` use `AbortSignal` and timers from the Node types.
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  // `*.test-support.ts` is for tests only, like `*.test.ts`, so it stays out of
+  // `dist` too. `tsconfig.test.json` clears this and type-checks both.
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"],
+  "references": [{ "path": "../events" }, { "path": "../log" }, { "path": "../run" }]
+}

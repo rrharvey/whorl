@@ -33,7 +33,9 @@ Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
   `exactOptionalPropertyTypes`, `noUnusedLocals/Parameters`.
 - **Tests** are `*.test.ts` beside the source. `tsconfig.json` excludes them from `dist`;
   `tsconfig.test.json` is what type-checks them. Vitest only collects
-  `packages/*/src/**/*.test.ts`.
+  `packages/*/src/**/*.test.ts`. Helpers shared between test files go in `*.test-support.ts`,
+  which the package's `tsconfig.json` must also exclude — vitest does not collect it, and the
+  name keeps it out of `dist` alongside the tests.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
   `package.json` (`@rharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.

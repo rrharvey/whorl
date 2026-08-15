@@ -1,0 +1,32 @@
+{
+  "name": "@rharvey/whorl-diagnostics",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The diagnostics sink: sampled traces, live deltas, and the faults that never become events",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^"
+  },
+  "devDependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-memory": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
