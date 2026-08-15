@@ -495,11 +495,51 @@ is fenced. Only a resume that is actually going to proceed bumps the run stream'
 where the taxonomy's zombie-fencing argument expects it: a stalled process that wakes up later
 fails its next write instead of racing a resume that turned out to be invalid.
 
-**Expiry is checked on resume, not swept proactively.** A sweeper would need to open a writer on
+**Expiry was checked on resume, not swept proactively.** A sweeper would need to open a writer on
 a conversation stream a live host process might already hold, fencing it — a coordination problem
-the design docs don't settle. Checking `waitedMs` against the three-layer timeout at the moment a
-resume arrives is enough to satisfy the taxonomy's requirement that a suspension eventually gives
-up; a proactive sweep is left for whenever that coordination gets designed.
+the design docs didn't settle. Checking `waitedMs` against the three-layer timeout at the moment a
+resume arrives was taken as enough, and a proactive sweep was left for whenever that coordination
+got designed.
+
+**That was wrong, and the sweep is now built.** The taxonomy's requirement is that suspensions
+expire "otherwise runs accumulate forever waiting on clients that closed the tab" — and a client
+that closed the tab sends no resume, so the resume-time check never fires for the one case the
+requirement is about. It covers a client that comes back late, which was never the problem.
+
+The blocker dissolved rather than got solved, because it was a property of one shape of sweeper.
+`findExpiredSuspensions` opens nothing: it reads run streams and reports the calls past their
+deadline. `expireSuspension` does the writing through a `ConversationWriter` the caller already
+holds. That is the split `checkDeletionGate` and `destroyMarkedConversation` already use for the
+same reason, and borrowing the caller's writer is what `compactRange` already does. A host sweeps
+its own conversations with the writers it is already holding, so there is nobody to fence.
+
+Three things the build settled.
+
+**Both paths measure through one function.** `measureSuspension` is what a resume and a sweep both
+call, so a call cannot be inside its deadline to one and past it to the other. The clock is when
+the call started rather than when the run paused, because those differ by however many earlier
+calls in the same batch ran first, and a call should be measured from when it began waiting.
+
+**An expiry now ends the run, and that fixed three things at once.** Expiry used to write only the
+conversation-scoped `tool.call.expired`, leaving the run stream on `run.paused` forever — so
+`reconcile`, `GET /runs/:id`, and any search for open spans all still called the run suspended,
+because all three read the run stream and none would ever meet a conversation event. It now writes
+`run.failed` with code `suspension-expired` after the conversation event, never before: a crash
+between the two leaves the state this build had before, so the ordering costs visibility and never
+correctness. It also makes expiry idempotent with nothing checking for a duplicate, since an ended
+run is suspended on nothing.
+
+`reconcile` clears the pause on any terminal run event for the same reason. `dangling` is
+deliberately not cleared with it — a run really can end holding a call whose result was never
+written, and that gap is what reconciliation exists to find.
+
+**Opening the run stream at expiry is the one place this departs from "validation opens
+nothing."** That rule protects a resume that turns out to be _wrong_ from fencing a process that
+was in the right. An expiry is not a wrong resume; it is a decision that the run is over, and a
+stalled process waking up to continue an expired call is exactly what should be fenced.
+
+**No scheduler ships with it.** The framework computes and the host decides when to ask — the same
+call `findStalledRuns` makes for itself, and the same one the deletion deadline makes.
 
 **`tool.call.expired`'s version travels on its own constant, `TOOL_CALL_EXPIRED_VERSION`, not in
 `RUN_EVENT_VERSIONS`.** That table is keyed by `RunEventType`, and a conversation-scoped event
