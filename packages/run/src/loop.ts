@@ -53,7 +53,12 @@ import {
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import {
+  StreamDestroyedError,
+  type ConversationScope,
+  type LogNotifier,
+  type StorageDriver,
+} from '@rharvey/whorl-log'
 import type { SlotDeclaration } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
@@ -670,6 +675,13 @@ const RESTATED_FIELDS = ['systemPrompt', 'tools', 'slots'] as const
  * **The blob is written before the event that names it.** A crash the other way
  * round leaves a record pointing at content that does not exist. This way round
  * leaves a blob nothing references, which the conversation's deletion collects.
+ *
+ * A conversation destroyed since this run's last flush makes `putBlob` refuse.
+ * The value then stays in the event, which is an honest record either way, and
+ * the step carries on to fail where the loop already knows how — at the append,
+ * as `conversation-deleted`. Adding a second way to report the same fact from
+ * here would be a worse answer than reusing the one that exists. Any other
+ * driver error is a real failure and still propagates.
  */
 async function blobOversizedStatements(
   recipe: PolicyRecipe,
@@ -688,9 +700,14 @@ async function blobOversizedStatements(
     if (bytes.byteLength <= cutoff) continue
     // Sequentially, and only for the fields actually over the cutoff — usually
     // none, and at most three.
-    // oxlint-disable-next-line eslint/no-await-in-loop
-    const uri = await driver.putBlob(scope, { hash: textHash(json), bytes })
-    moved[field] = { hash: statement.hash, uri }
+    try {
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const uri = await driver.putBlob(scope, { hash: textHash(json), bytes })
+      moved[field] = { hash: statement.hash, uri }
+    } catch (error) {
+      if (!(error instanceof StreamDestroyedError)) throw error
+      return recipe
+    }
   }
   return Object.keys(moved).length === 0 ? recipe : { ...recipe, ...moved }
 }

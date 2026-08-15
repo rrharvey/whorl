@@ -15,7 +15,11 @@ import {
 } from '@rharvey/whorl-events'
 import type { ToolCall } from '@rharvey/whorl-conversation'
 import { toolCallId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import {
+  StreamDestroyedError,
+  type ConversationScope,
+  type StorageDriver,
+} from '@rharvey/whorl-log'
 import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
@@ -1447,6 +1451,36 @@ describe('a full statement bigger than the blob cutoff', () => {
     const result = await take(store, conversation, causedBy, {
       assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
     })
+
+    const recipe = await assembledOf(store, result)
+    expect(recipe.systemPrompt === undefined ? undefined : hasValue(recipe.systemPrompt)).toBe(true)
+  })
+
+  it('keeps the value in the event when the conversation went away underneath it', async () => {
+    // A conversation destroyed since this run's last flush makes `putBlob`
+    // refuse. The step must not grow a second way to report that: it carries on
+    // and fails at the append, which is where the loop already knows how.
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const refusing: StorageDriver = {
+      open: (stream, options) => store.open(stream, options),
+      read: (stream, fromSeq, limit) => store.read(stream, fromSeq, limit),
+      listStreams: (scope) => store.listStreams(scope),
+      listConversations: (query) => store.listConversations(query),
+      listTenants: () => store.listTenants(),
+      loadCheckpoint: (reader, stream) => store.loadCheckpoint(reader, stream),
+      saveCheckpoint: (reader, stream, seq) => store.saveCheckpoint(reader, stream, seq),
+      listCheckpoints: (stream) => store.listCheckpoints(stream),
+      readBlob: (scope, uri) => store.readBlob(scope, uri),
+      destroyConversation: (scope, verified) => store.destroyConversation(scope, verified),
+      close: () => Promise.resolve(),
+      putBlob: () => Promise.reject(new StreamDestroyedError('acme:conv_1')),
+    }
+    const result = await take(refusing, conversation, causedBy, {
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
+      blobStatementsOver: 100,
+    })
+    expect(result.ok).toBe(true)
 
     const recipe = await assembledOf(store, result)
     expect(recipe.systemPrompt === undefined ? undefined : hasValue(recipe.systemPrompt)).toBe(true)

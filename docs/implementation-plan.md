@@ -1730,6 +1730,23 @@ document that promises the syntax is emphatic that guessing at a shape is the ex
 mistake, which is why `rank` is deferred rather than approximated. A second bump costs one
 version number. A wrong variant costs a third.
 
+**A blob write refused because the conversation is gone leaves the value in the event.** The
+gate now runs inside the step, before anything is staged, and `putBlob` refuses a destroyed
+conversation — so a conversation destroyed since this run's last flush would have thrown from a
+place the loop has no handler for, and escaped `runTurn` as a rejected promise. It catches that
+one error and keeps the value inline instead. The record is honest either way, and the step
+carries on to fail at the append as `conversation-deleted`, which is the path that already
+exists and is already tested. A second way to report one fact would be the worse answer. Every
+other driver error still propagates.
+
+**The erasure claim is tested from the reader's side, not just the driver's.** The conformance
+kit proves `destroyConversation` drops the blobs. What that leaves unsaid is what a reader
+holding a record that still names one gets back, and the record outlives the blob in a real
+way: `context.assembled` is on the run stream, the blob is in the conversation namespace, and
+destruction takes both. `readStatement` answers `undefined`, and the example's verifier turns
+that into `unavailable` rather than a rebuilt prompt. That is the whole claim: after a
+deletion, the text cannot be recovered from a record that still points at it.
+
 **`RESTATED_FIELDS` turned out to omit `slots`.** Found while writing the blob gate, which
 needed the list of every restated field and could not use that one. Nothing recorded a prior
 statement for `slots`, so a slot-bearing run stated them in full on every step and no pointer
