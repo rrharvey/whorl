@@ -63,4 +63,11 @@ export {
   type ConversationWriterOptions,
 } from './writer.js'
 
-export { destroyMarkedConversation, type DestroyOutcome, type DestroyRequest } from './destroy.js'
+export {
+  destroyMarkedConversation,
+  findMarkedConversations,
+  type DestroyOutcome,
+  type DestroyRequest,
+  type MarkedConversation,
+  type MarkedConversationQuery,
+} from './destroy.js'

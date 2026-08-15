@@ -2,15 +2,19 @@
  * Deletion's second phase: removing the bytes, once it is allowed.
  *
  * The first phase is `ConversationWriter.markDeleted`, which closes the
- * conversation immediately. This is what comes after, and it is deliberately
- * something a host calls about a conversation it names. Nothing here sweeps for
- * marks: finding them would mean walking every tenant and folding every
- * conversation, which needs paging and a cadence policy there is no usage to
- * size yet. A host already knows which conversation it deleted.
+ * conversation immediately. This is what comes after: `destroyMarkedConversation`
+ * removes the bytes of a conversation a caller names, and `findMarkedConversations`
+ * is how a caller finds the ones it has forgotten.
  *
- * The consequence of that is worth knowing. A conversation nobody comes back
- * for keeps its bytes: frozen, invisible, and still stored. Only the host can
- * tell that apart from one that is legitimately still waiting on a slow reader.
+ * The finder came second, and the reason is worth keeping. Destroying is
+ * something a host asks for about a conversation it names, so for a while a
+ * deletion that was never followed up on was invisible: frozen, unreadable, and
+ * still stored, with only the host able to tell it apart from one legitimately
+ * waiting on a slow reader. Sweeping for marks looked like it needed a paging
+ * and cadence policy nothing had sized. It needed one of those. The cadence is
+ * still the host's — this is a query, not a schedule — but paging turned out to
+ * be a real gap in the driver rather than an unanswered question, and it is
+ * `ConversationQuery.order` now.
  *
  * Nothing here opens a stream. The fold and the gate both read, so a live
  * writer somewhere else is never fenced by asking whether destruction may
@@ -44,9 +48,9 @@
  * Overdue is returned and never reported anywhere. This function is something a
  * host calls, with no schedule and no lifetime of its own to hang a sink on,
  * and every other write path in this package answers by returning an outcome
- * too. So raising the alarm is the caller's, and it only ever reaches a host
- * that comes back to retry its deletions — which, with nothing sweeping for
- * marks, is the only kind of host that would find out anyway.
+ * too. So raising the alarm is the caller's. What changed with the finder is
+ * who can hear it: any host willing to walk a tenant now reaches every waiting
+ * deletion, not only the ones it kept its own note of.
  *
  * Worth knowing beside it: the one thing here that does run on a schedule,
  * `watchReaderLag`, has no idea any conversation is marked. A reader that is
@@ -54,6 +58,7 @@
  * it. Lag says a reader has stopped; only this says an erasure is late.
  */
 
+import type { ConversationId, TenantId } from '@rharvey/whorl-events'
 import {
   checkDeletionGate,
   type ConversationScope,
@@ -64,6 +69,15 @@ import {
 } from '@rharvey/whorl-log'
 import { DestroyRacedError } from '@rharvey/whorl-log'
 import { foldStream } from './fold.js'
+
+/** The conversation stream for a scope — the one the mark is written on. */
+function conversationStream(scope: ConversationScope): StreamId {
+  return {
+    scope: 'conversation',
+    tenantId: scope.tenantId,
+    conversationId: scope.conversationId,
+  }
+}
 
 export type DestroyOutcome =
   | { readonly destroyed: true }
@@ -142,12 +156,7 @@ export interface DestroyRequest {
  * carries no mark — there is nothing left to delete either way.
  */
 export async function destroyMarkedConversation(request: DestroyRequest): Promise<DestroyOutcome> {
-  const stream: StreamId = {
-    scope: 'conversation',
-    tenantId: request.scope.tenantId,
-    conversationId: request.scope.conversationId,
-  }
-  const tree = await foldStream(request.driver, stream)
+  const tree = await foldStream(request.driver, conversationStream(request.scope))
   if (!tree.deleted) return { destroyed: false, reason: 'not-marked' }
 
   const gate = await checkDeletionGate(request.driver, request.register, request.scope)
@@ -186,4 +195,93 @@ export async function destroyMarkedConversation(request: DestroyRequest): Promis
     throw error
   }
   return { destroyed: true }
+}
+
+/** A conversation that was marked deleted and whose bytes are still here. */
+export interface MarkedConversation {
+  readonly scope: ConversationScope
+  /** When the mark was written, off its envelope. */
+  readonly markedAt: number
+  /** How long it has been waiting since, as of the call. */
+  readonly waitedMs: number
+}
+
+export interface MarkedConversationQuery {
+  readonly driver: StorageDriver
+  readonly tenantId: TenantId
+  /**
+   * How many conversations to ask the driver for at a time. Defaults to 100.
+   *
+   * This bounds one driver call, not the answer. The walk pages to the end of
+   * the tenant either way — a deletion that fell off a page is a deletion
+   * nobody would ever come back to, which is the whole thing this looks for.
+   */
+  readonly pageSize?: number
+  /** Injectable so a test gets fixed timestamps. Defaults to `Date.now`. */
+  readonly now?: () => number
+}
+
+const DEFAULT_PAGE_SIZE = 100
+
+/**
+ * Every conversation in a tenant that is marked deleted and still stored,
+ * longest wait first.
+ *
+ * This is the question a host cannot answer for itself. `destroyMarkedConversation`
+ * is something a host calls about a conversation it names, so a deletion only
+ * ever gets retried by a host that wrote down which ones it had started — and a
+ * host that crashed between the mark and its own note has nothing left to look
+ * up. The mark is on the log, so this finds it there instead.
+ *
+ * Nothing here destroys anything, and nothing here decides when to look. It
+ * returns what is waiting and how long it has been waiting, and the host hands
+ * whichever it likes to `destroyMarkedConversation`. That split is the same one
+ * `findExpiredSuspensions` and `checkDeletionGate` take: the framework works out
+ * the facts, the host owns the schedule and the policy.
+ *
+ * **What it costs.** One read of each conversation's own stream — its runs are
+ * not touched, since the mark is never written to one. That is the price of
+ * asking the log rather than an index, and it puts this on an operator's
+ * command or a slow timer, not in a request path.
+ */
+export async function findMarkedConversations(
+  query: MarkedConversationQuery,
+): Promise<readonly MarkedConversation[]> {
+  const pageSize = query.pageSize ?? DEFAULT_PAGE_SIZE
+  const now = (query.now ?? Date.now)()
+  const found: MarkedConversation[] = []
+  let after: ConversationId | undefined
+
+  for (;;) {
+    // Paging: each call starts where the last one stopped. `id` order is what
+    // makes the walk finishable — see `ConversationQuery.order`.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const page = await query.driver.listConversations({
+      tenantId: query.tenantId,
+      order: 'id',
+      limit: pageSize,
+      ...(after === undefined ? {} : { after }),
+    })
+
+    for (const conversationId of page) {
+      const scope: ConversationScope = { tenantId: query.tenantId, conversationId }
+      // One conversation at a time. Reading a whole tenant's streams at once
+      // would turn a background sweep into a load spike.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const tree = await foldStream(query.driver, conversationStream(scope))
+      // The mark time, not the deleted flag. The fold sets the two together
+      // from the same event, so this is the same test — and it is the one that
+      // cannot hand back a wait computed from a timestamp that is not there.
+      const markedAt = tree.deletedAt
+      if (markedAt === undefined) continue
+      found.push({ scope, markedAt, waitedMs: now - markedAt })
+    }
+
+    if (page.length < pageSize) break
+    after = page.at(-1)
+  }
+
+  // Longest wait first, so the one most likely to be stuck is the one read
+  // first. Ties keep the id order the walk found them in.
+  return found.toSorted((a, b) => a.markedAt - b.markedAt)
 }

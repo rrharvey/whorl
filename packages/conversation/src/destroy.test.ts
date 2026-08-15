@@ -12,7 +12,7 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
 import type { SecretHashKey } from './content.js'
-import { destroyMarkedConversation } from './destroy.js'
+import { destroyMarkedConversation, findMarkedConversations } from './destroy.js'
 import { CONVERSATION_DELETION_MARKED } from './events.js'
 import { foldStream } from './fold.js'
 import { ConversationDeletedError, openConversation, type ConversationWriter } from './writer.js'
@@ -411,5 +411,108 @@ describe('destroyMarkedConversation', () => {
     expect(
       await destroyMarkedConversation({ driver: store, register: [], scope: SCOPE }),
     ).toStrictEqual({ destroyed: false, reason: 'not-marked' })
+  })
+})
+
+describe('finding conversations somebody deleted and left', () => {
+  const TENANT = SCOPE.tenantId
+
+  /** Opens a second, third, … conversation in the same tenant, on its own clock. */
+  const openOther = (store: StorageDriver, name: string, at: number): Promise<ConversationWriter> =>
+    openConversation(
+      store,
+      { tenantId: TENANT, conversationId: conversationId(name) },
+      { now: () => at, secretHashKey: SECRET_HASH_KEY },
+    )
+
+  it('finds nothing in a tenant where nothing was deleted', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.appendMessage(send(undefined, 'hello'))
+
+    expect(await findMarkedConversations({ driver: store, tenantId: TENANT })).toStrictEqual([])
+  })
+
+  it('finds a mark nobody kept a note of, and says how long it has waited', async () => {
+    const store = driver()
+    const writer = await openOther(store, 'conv_a', 1_000)
+    await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+
+    expect(
+      await findMarkedConversations({ driver: store, tenantId: TENANT, now: () => 5_000 }),
+    ).toStrictEqual([
+      {
+        scope: { tenantId: TENANT, conversationId: conversationId('conv_a') },
+        markedAt: 1_000,
+        waitedMs: 4_000,
+      },
+    ])
+  })
+
+  it('leaves out the live conversations around it', async () => {
+    const store = driver()
+    const alive = await openOther(store, 'conv_a', 1_000)
+    await alive.appendMessage(send(undefined, 'still talking'))
+    const dead = await openOther(store, 'conv_b', 1_000)
+    await dead.markDeleted({ ...CONTEXT, reason: 'user-request' })
+
+    const found = await findMarkedConversations({ driver: store, tenantId: TENANT })
+    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_b'])
+  })
+
+  it('puts the longest wait first', async () => {
+    const store = driver()
+    const recent = await openOther(store, 'conv_a', 9_000)
+    await recent.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    const old = await openOther(store, 'conv_b', 1_000)
+    await old.markDeleted({ ...CONTEXT, reason: 'user-request' })
+
+    const found = await findMarkedConversations({ driver: store, tenantId: TENANT })
+    // Id order would have given the other one, so this is the wait talking.
+    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_b', 'conv_a'])
+  })
+
+  it('reaches a mark past the end of the first page', async () => {
+    // The failure this exists to prevent. A frozen conversation stops being
+    // recently active, so a recency listing sinks it out of reach exactly as
+    // the wait gets long enough to matter.
+    const store = driver()
+    for (const name of ['conv_a', 'conv_b', 'conv_c']) {
+      // Sequential: each writer opens its own stream, and the clock is per
+      // conversation.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const writer = await openOther(store, name, 1_000)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      if (name === 'conv_c') await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    }
+
+    const found = await findMarkedConversations({ driver: store, tenantId: TENANT, pageSize: 1 })
+    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_c'])
+  })
+
+  it('stops naming one once it is destroyed', async () => {
+    const store = driver()
+    const writer = await openOther(store, 'conv_a', 1_000)
+    await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    const scope = { tenantId: TENANT, conversationId: conversationId('conv_a') }
+
+    expect(await findMarkedConversations({ driver: store, tenantId: TENANT })).toHaveLength(1)
+    await destroyMarkedConversation({ driver: store, register: [], scope })
+    expect(await findMarkedConversations({ driver: store, tenantId: TENANT })).toStrictEqual([])
+  })
+
+  it('leaves another tenant’s deletions alone', async () => {
+    const store = driver()
+    const mine = await openOther(store, 'conv_a', 1_000)
+    await mine.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    const theirs = await openConversation(
+      store,
+      { tenantId: tenantId('globex'), conversationId: conversationId('conv_a') },
+      { now: () => 1_000, secretHashKey: SECRET_HASH_KEY },
+    )
+    await theirs.markDeleted({ ...CONTEXT, reason: 'user-request' })
+
+    const found = await findMarkedConversations({ driver: store, tenantId: TENANT })
+    expect(found.map((one) => one.scope.tenantId)).toStrictEqual([TENANT])
   })
 })
