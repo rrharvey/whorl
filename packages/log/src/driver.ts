@@ -109,7 +109,7 @@ export interface VerifiedTail {
   readonly tailSeq: number
 }
 
-/** Which conversations to list, and how many. */
+/** Which conversations to list, in what order, and how many. */
 export interface ConversationQuery {
   readonly tenantId: TenantId
   /**
@@ -119,6 +119,25 @@ export interface ConversationQuery {
   readonly principal?: PrincipalId
   /** Defaults to 100. Listing a whole tenant unbounded is rarely what anyone wants. */
   readonly limit?: number
+  /**
+   * `activity`, the default, is most recently active first — the listing a
+   * person reads. `id` is ascending by conversation id, which is the one a
+   * program walking the whole tenant needs.
+   *
+   * The difference that matters is that only `id` can be paged to the end. A
+   * conversation's activity changes while the walk is running, so a row can move
+   * from a page not yet read to one already read, and be missed. Its id never
+   * changes.
+   */
+  readonly order?: 'activity' | 'id'
+  /**
+   * Start after this conversation id, exclusive — the last id of the previous
+   * page. Omit for the first page.
+   *
+   * Only with `order: 'id'`. Paging a recency listing is the mistake above, so
+   * asking for it is a `RangeError` rather than a page that quietly skips rows.
+   */
+  readonly after?: ConversationId
 }
 
 export interface StorageDriver {
@@ -165,7 +184,8 @@ export interface StorageDriver {
 
   /**
    * The conversations in a tenant, most recently active first, optionally
-   * narrowed to one principal.
+   * narrowed to one principal — or, with `order: 'id'`, a page of the whole
+   * tenant in id order.
    *
    * A conversation matches a principal when **any** of its streams was opened
    * by them, not only the first. A conversation handed between two people is
@@ -181,6 +201,10 @@ export interface StorageDriver {
    * conversation, or whose events were written under a stream another person
    * opened, will not match. When that matters, the answer is a projection over
    * the log, and this stays the fast path.
+   *
+   * An `id`-ordered page ends the way {@link StorageDriver.read} does: a batch
+   * shorter than `limit` means there is no more, so a caller walking the tenant
+   * loops until it gets one.
    */
   listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
 

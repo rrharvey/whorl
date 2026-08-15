@@ -116,7 +116,10 @@ export class MemoryDriver implements StorageDriver {
     return Promise.resolve(matches.toSorted((a, b) => streamKey(a).localeCompare(streamKey(b))))
   }
 
-  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]> {
+  // `async` only so a caller's mistake comes back as a rejection, the same way
+  // the SQLite driver reports it.
+  // oxlint-disable-next-line eslint/require-await
+  async listConversations(query: ConversationQuery): Promise<readonly ConversationId[]> {
     // A conversation's activity is its most recently touched stream, and it
     // matches a principal when any of its streams was opened by them.
     const latest = new Map<ConversationId, number>()
@@ -129,8 +132,18 @@ export class MemoryDriver implements StorageDriver {
         matched.add(conversation)
       }
     }
-    const ordered = [...matched].toSorted((a, b) => (latest.get(b) ?? 0) - (latest.get(a) ?? 0))
-    return Promise.resolve(ordered.slice(0, query.limit ?? 100))
+    const byId = query.order === 'id'
+    if (query.after !== undefined && !byId) {
+      throw new RangeError('after is only meaningful with order: "id"')
+    }
+    const after = query.after
+    const page = after === undefined ? [...matched] : [...matched].filter((id) => id > after)
+    // Plain string order for `id`, to match what SQLite's default collation
+    // gives the other driver. Conversation ids are ASCII, so the two agree.
+    const ordered = byId
+      ? page.toSorted()
+      : page.toSorted((a, b) => (latest.get(b) ?? 0) - (latest.get(a) ?? 0))
+    return ordered.slice(0, query.limit ?? 100)
   }
 
   listTenants(): Promise<readonly TenantId[]> {

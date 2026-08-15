@@ -243,21 +243,31 @@ export class SqliteDriver implements StorageDriver {
       throw new RangeError(`limit must be a positive integer, got ${limit}`)
     }
 
+    const byId = query.order === 'id'
+    if (query.after !== undefined && !byId) {
+      throw new RangeError('after is only meaningful with order: "id"')
+    }
+
     // `SUM(principal = ?) > 0` is the "any stream, not just the first" rule: a
     // conversation two people worked on is findable by both. Activity is the
     // newest tick across all its streams, so a conversation sorts by its runs,
     // not only by its own stream.
+    //
+    // The cursor is in the HAVING clause rather than the WHERE clause because
+    // the rows being paged are the groups, not the streams they were grouped
+    // from.
     const rows = this.database
       .prepare(
         `SELECT conversation, MAX(updated) AS activity
          FROM streams
          WHERE tenant = ? AND destroyed = 0
          GROUP BY conversation
-         HAVING ?2 IS NULL OR SUM(principal = ?2) > 0
-         ORDER BY activity DESC, conversation
+         HAVING (?2 IS NULL OR SUM(principal = ?2) > 0)
+            AND (?4 IS NULL OR conversation > ?4)
+         ORDER BY ${byId ? 'conversation' : 'activity DESC, conversation'}
          LIMIT ?3`,
       )
-      .all(query.tenantId, query.principal ?? null, limit)
+      .all(query.tenantId, query.principal ?? null, limit, query.after ?? null)
 
     return rows.map((row) => conversationId(asText(row['conversation'])))
   }

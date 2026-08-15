@@ -13,7 +13,13 @@
  * truthful driver, the same caveat every database ships with.
  */
 
-import { conversationId, principalId, runId, tenantId } from '@rharvey/whorl-events'
+import {
+  conversationId,
+  principalId,
+  runId,
+  tenantId,
+  type ConversationId,
+} from '@rharvey/whorl-events'
 import {
   DestroyRacedError,
   openWriter,
@@ -360,6 +366,123 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
           [],
         )
         expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual(['conv_1'])
+      })
+    })
+
+    describe('walking every conversation in a tenant', () => {
+      /** Pages to the end the way a caller would, and returns everything it saw. */
+      async function walk(limit: number): Promise<readonly string[]> {
+        const seen: string[] = []
+        let after: ConversationId | undefined
+        for (;;) {
+          // Paging: each call starts where the last one stopped.
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          const page = await driver.listConversations({
+            tenantId: TENANT,
+            order: 'id',
+            limit,
+            ...(after === undefined ? {} : { after }),
+          })
+          seen.push(...page)
+          if (page.length < limit) return seen
+          after = page.at(-1)
+        }
+      }
+
+      it('orders by id, not by activity', async () => {
+        await driver.open(conversationStream('conv_b'))
+        const first = await openWriter(driver, conversationStream('conv_a'))
+        await first.appendDurable(encode('newest'))
+
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual([
+          'conv_a',
+          'conv_b',
+        ])
+        expect(await driver.listConversations({ tenantId: TENANT, order: 'id' })).toStrictEqual([
+          'conv_a',
+          'conv_b',
+        ])
+
+        // Same two conversations, and now the recency listing disagrees while
+        // the id order does not.
+        const second = await openWriter(driver, conversationStream('conv_b'))
+        await second.appendDurable(encode('newer still'))
+        expect(await driver.listConversations({ tenantId: TENANT })).toStrictEqual([
+          'conv_b',
+          'conv_a',
+        ])
+        expect(await driver.listConversations({ tenantId: TENANT, order: 'id' })).toStrictEqual([
+          'conv_a',
+          'conv_b',
+        ])
+      })
+
+      it('starts after the cursor, exclusive', async () => {
+        await driver.open(conversationStream('conv_a'))
+        await driver.open(conversationStream('conv_b'))
+        await driver.open(conversationStream('conv_c'))
+
+        expect(
+          await driver.listConversations({
+            tenantId: TENANT,
+            order: 'id',
+            after: conversationId('conv_a'),
+          }),
+        ).toStrictEqual(['conv_b', 'conv_c'])
+      })
+
+      it('reaches every conversation, one page at a time', async () => {
+        const ids = ['conv_1', 'conv_2', 'conv_3', 'conv_4', 'conv_5']
+        await Promise.all(ids.map((id) => driver.open(conversationStream(id))))
+
+        // Two per page, so the last page is short and the walk stops there.
+        expect(await walk(2)).toStrictEqual(ids)
+      })
+
+      it('misses nothing when a conversation is written to mid-walk', async () => {
+        // The reason this ordering exists. Under the recency listing, touching
+        // a conversation already paged past moves it forward and pushes an
+        // unread one onto a page the walk has been through.
+        const ids = ['conv_1', 'conv_2', 'conv_3', 'conv_4']
+        await Promise.all(ids.map((id) => driver.open(conversationStream(id))))
+
+        const first = await driver.listConversations({ tenantId: TENANT, order: 'id', limit: 2 })
+        expect(first).toStrictEqual(['conv_1', 'conv_2'])
+
+        const busy = await openWriter(driver, conversationStream('conv_1'))
+        await busy.appendDurable(encode('touched'))
+
+        expect(
+          await driver.listConversations({
+            tenantId: TENANT,
+            order: 'id',
+            limit: 2,
+            after: conversationId('conv_2'),
+          }),
+        ).toStrictEqual(['conv_3', 'conv_4'])
+      })
+
+      it('still filters by tenant and principal', async () => {
+        await driver.open(conversationStream('conv_1'), { principal: principalId('usr_alex') })
+        await driver.open(conversationStream('conv_2'), { principal: principalId('usr_sam') })
+        await driver.open(conversationStream('conv_3'), { principal: principalId('usr_alex') })
+        await driver.open(conversationStream('conv_other', OTHER_TENANT))
+
+        expect(
+          await driver.listConversations({
+            tenantId: TENANT,
+            order: 'id',
+            principal: principalId('usr_alex'),
+          }),
+        ).toStrictEqual(['conv_1', 'conv_3'])
+      })
+
+      it('refuses a cursor into the recency listing', async () => {
+        // Not a page that quietly skips rows. A recency listing cannot be paged
+        // to the end, so asking is a caller bug and says so.
+        await expect(
+          driver.listConversations({ tenantId: TENANT, after: conversationId('conv_1') }),
+        ).rejects.toThrow(RangeError)
       })
     })
 
