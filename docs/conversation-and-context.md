@@ -434,8 +434,16 @@ recipe, never ad-hoc variation. Otherwise the verification schedule would be unp
 **Tombstones.** A transcript node recording a selection is permanent, and the slot content is
 not. After a removal the model would otherwise see history referencing an item absent from its
 context, and will either hallucinate it or ask a confused question. So render a brief marker
-at the position. Whether and how loudly is host policy. The `secret` tombstone is the one
-exception, and it is fixed.
+at the position. Whether is host policy, declared as `onRemoved`. How loudly is not: the
+wording is framework-fixed, for the reason the `secret` tombstone's is — text a host writes is
+text `renderedHash` covers but no version names.
+
+This is not built. A tombstone has no content, and `context.assembled`'s `slots` field records
+a member as a pinned `ref` or an inline `value`, both of which do; the field cannot hold one
+without a version bump, and a payload carrying a marker the record cannot express is a payload
+nothing can rebuild. Two smaller gaps sit behind it — the fold deletes a removed member
+outright, so there is no position left to mark, and one `state.clear` would leave a marker per
+member forever. `implementation-plan.md` carries all three.
 
 **Unpaired tool calls are the renderer's problem, not the store's.** The store has to be able
 to hold a tool call with no result. A suspended client-side tool, a `tool.call.expired`, and a

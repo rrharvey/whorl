@@ -739,9 +739,34 @@ version bump — a permanent shape change, which is the class of decision this p
 deliberately and never by accident. `conversation-and-context.md` promises the syntax, so this
 is written down where a reader meets the promise.
 
-**Tombstones are not built either, for the same reason.** `onRemoved` stays a declared
-field nothing reads yet. The doc that describes tombstones leaves "how loudly" as host
-policy that hasn't been designed, so building a renderer for it now would be guessing.
+**Tombstones are not built either.** `onRemoved` stays a declared field nothing reads yet.
+This was first written down as waiting on host policy — "how loudly" — and that was the wrong
+reason. `onRemoved` is itself the whether, `tombstone` against `silent`, and the wording is
+settled by the same argument that fixes the secret tombstone's: text a host chooses is text
+`renderedHash` covers but no version names, so the framework picks it. A later look found
+three real reasons, and the first one alone defers the feature past this stage.
+
+**A tombstone cannot be recorded on `context.assembled` as the field is shaped.** The `slots`
+field holds a `RenderedSlotMember` per member, and its `member` is a `RecordedSlotMember`,
+which is a pinned `ref` or an inline `value` — both of which carry content. A tombstone has
+none. Recording one needs a third variant, and skipping the record is not an option: the
+tombstone's text goes into the rendered bytes, `renderedHash` covers those bytes, and `slots`
+is what a rebuild reads to reproduce them. Nor can an optional flag beside the old pin do it
+under must-ignore — a reader that ignored the flag would render the removed member's content
+as though it were still there, which is worse than not rendering it. That is a reading-rules
+change, so it is a `context.assembled` v4, and it lands with the blob store's pass alongside
+`rank` rather than on its own.
+
+**The fold has no position to render the marker at.** `foldSlotOperation` does
+`members.delete(key)`, so a removed member leaves no trace in the folded state, and "a brief
+marker at the position" has no position. This one needs no permanent change — the removals are
+already on the log, in order — but it does change `SetState`'s shape, which every fold consumer
+sees.
+
+**A `state.clear` makes tombstones unbounded.** One clear of a five-hundred-member slot would
+put five hundred markers in the prompt, on every step after it, forever. This is the same
+failure the slot budget's deviation had and it is a layer up, where there is no obvious bounded
+answer: a count reads as nothing to a model, and the marker exists to be read by one.
 
 #### What pass 3 settled
 
