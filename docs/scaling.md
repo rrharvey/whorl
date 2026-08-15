@@ -70,7 +70,10 @@ sticky routing can do it. It buys three things at once, with zero new framework 
 - **Deltas reach every viewer.** Live deltas only exist in the process running the turn.
   With affinity, every viewer's stream connection lands on that process.
 - **The writer stays put.** Each conversation keeps one fenced writer in one process, instead
-  of two nodes fencing each other's writers on alternating requests.
+  of two nodes fencing each other's writers on alternating requests. A node may still close one
+  it has stopped using — a writer held forever is memory that grows with every conversation the
+  node has ever seen — and reopening costs a fold, which is why how long to keep one is a number
+  the deployment sets.
 - **Wakes stay local.** The in-process notifier covers everyone watching, so no distributed
   wake transport is needed yet.
 

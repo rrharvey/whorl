@@ -939,6 +939,25 @@ fences any writer already open on that conversation, so opening fresh per reques
 the host's own previous request out on its second call. No eviction yet — a real question for a
 long-running multi-tenant deployment, but there's no usage data yet to size one against.
 
+That reason was half right, in the way this codebase has now met twice — the deletion sweep
+under stage 6 is the other. Cadence really is the host's and stays unsized: `idleWriterSweepMs`
+is an interval a host picks, and unset means no timer at all. What was actually missing was not
+policy but a fact the code could not answer, which for the deletion sweep was which conversations
+are marked and here is which writers are free. A writer is handed out under a lease now, held for
+as long as the run that took it, and the sweep only ever touches one nobody holds. Closing one a
+run was still using would fail that run's next append, which is the whole reason this could not
+be a timestamp and a `close`.
+
+The sweep needs no clock. `closeIdle` gives an unleased writer one interval's grace and closes it
+on the next, so one survives between one and two intervals after its last use — imprecision that
+is fine for a cache and buys a pool with no timestamps to inject in a test.
+
+The safety rests on an invariant worth stating: `openConversation` is called in
+`conversation-pool.ts` and nowhere else in the package, so every writer here comes from the pool
+and every write goes through a lease. A caller handing a pooled writer to something that outlives
+its lease would break it, and that shape exists elsewhere — `expireSuspension` writes through a
+writer its caller supplies.
+
 **Two of the five routes don't wait for the run they start.** `POST .../messages` and
 `POST .../tool-result` respond as soon as the one write they're each responsible for is
 durable, and let the SSE stream carry the rest — a turn can take a while, and there's no reason
@@ -1041,9 +1060,9 @@ same property the wake channel has, which is why one piece of pub/sub can carry 
 
 **The writer pool gained exactly one eviction path: a writer another process has fenced.**
 Without it, the first time a second host opened the same conversation, this host's cached writer
-would fail every request from then on. There is still no idle eviction, for the reason the http
-pass gave. Shutdown also waits for runs still writing before it closes the writers underneath
-them.
+would fail every request from then on. Shutdown also waits for runs still writing before it
+closes the writers underneath them. Idle eviction came later, under the http pass above, once
+leases made "nobody is using this" a fact the pool held rather than a guess.
 
 #### What the audit projection settled
 
