@@ -7,6 +7,7 @@ import {
 import {
   conversationId as toConversationId,
   principalId,
+  runId as toRunId,
   tenantId as toTenantId,
   toolCallId,
   traceId,
@@ -15,6 +16,7 @@ import type { StorageDriver } from '@rharvey/whorl-log'
 import {
   inlineText,
   ModelStreamError,
+  readStream,
   type ModelAdapter,
   type ModelResponse,
   type ProviderRequest,
@@ -402,6 +404,63 @@ describe('createHttpHost', () => {
     const messageEvents = events.filter((event) => event.event === 'message.appended')
     expect(messageEvents).toHaveLength(2)
     expect(hasEvent(events, 'run.completed')).toBe(true)
+  })
+
+  it('adopts an inbound traceparent, so one trace covers the message and the run', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    const inbound = '4bf92f3577b34da6a3ce929d0e0e4736'
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        traceparent: `00-${inbound}-00f067aa0ba902b7-01`,
+      },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'hello',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(sendRes.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const sent = (await sendRes.json()) as { runId: string }
+    await waitFor(async () => (await fetchRunState(baseUrl, sent.runId, 't1', convo)).finished)
+
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+    const conversation = await readStream(driver, { scope: 'conversation', ...scope })
+    const run = await readStream(driver, { scope: 'run', ...scope, runId: toRunId(sent.runId) })
+
+    // Both streams, because a trace that stops at the message the caller sent
+    // would not join anything to what the run then did.
+    expect(conversation.length).toBeGreaterThan(0)
+    expect(run.length).toBeGreaterThan(0)
+    for (const event of [...conversation, ...run]) {
+      expect(event.traceId).toBe(inbound)
+    }
+  })
+
+  it('mints its own trace id when the caller sends no traceparent', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        principal: 'usr_1',
+        text: 'hello',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(sendRes.status).toBe(202)
+
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+    const events = await readStream(driver, { scope: 'conversation', ...scope })
+    expect(events[0]?.traceId).toMatch(/^trace_/)
   })
 
   it('rejects a second message that still claims an empty conversation with a 409', async () => {

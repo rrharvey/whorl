@@ -121,9 +121,15 @@ the run that suspended passes that run's `traceId`, and the seam for doing so al
 **A host that carries a trace in from outside gets its decision honored for free.** `traceId`
 comes from `CommandContext`, which the host fills. A host that reads an inbound trace header puts
 that value in, and its sampling and the framework's agree because they are hashing the same
-string. A host that mints one — which is what `packages/http` does today, one per request — gets
-uniform sampling over its own traffic. Both work; the first is better and costs the host a header
-read.
+string. A host that mints one instead gets uniform sampling over its own traffic. Both work; the
+first is better and costs the host a header read.
+
+`packages/http` does that read. It takes the trace id out of a `traceparent` header and adopts it
+unchanged, and mints a fresh one only when the header is missing or malformed. Two things about it
+are worth copying into another host. The id goes in exactly as sent, because the point is that one
+string finds the trace in both systems. And the parse is strict — lowercase hex, exact lengths, no
+all-zero ids — because this is untrusted input that ends up in the envelope of every event the
+request produces, and a header that cannot be trusted is better replaced than sanitized.
 
 **Faults are always kept, whatever the rate says.** A sampler set to one in a hundred that throws
 away ninety-nine faults out of a hundred is not a diagnostics system. So the rate governs the

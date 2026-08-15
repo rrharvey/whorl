@@ -1364,9 +1364,29 @@ rather than the first.
 Two gaps the design found in existing code, both small and neither blocking. `RunWriterOptions`
 takes one `sink`, so a host wanting a client and diagnostics needs a `tee` — the field stays
 singular, because a list would make the writer answer "one threw, do the rest run" and that is
-composition logic in the wrong place. And `packages/http` mints a fresh `traceId` per request
-rather than reading an inbound trace header, which is why sampling there is uniform over local
-traffic instead of honoring a decision made upstream.
+composition logic in the wrong place. And `packages/http` minted a fresh `traceId` per request
+rather than reading an inbound trace header, which made sampling there uniform over local traffic
+instead of honoring a decision made upstream.
+
+**The second gap is now closed, and what closed it settled three things.** `packages/http` reads
+`traceparent` and adopts the trace id out of it, falling back to minting when the header is absent
+or malformed — so a caller that sends nothing sees exactly the old behavior.
+
+The id is adopted with nothing added to it. The whole value is that one string finds both halves
+of a trace in two different systems, and a prefix would break that for no gain.
+
+The parse is strict where the rest of the codebase is forgiving. A trace id lands in the envelope
+of every event the request produces, permanently, so this is untrusted input on its way into the
+log. Holding it to the W3C shape to the character — lowercase hex, exact lengths, no all-zero ids,
+`ff` refused — bounds what can get in, and a bad header costs a broken trace link rather than
+arbitrary bytes in a permanent record. This is the same reasoning the redaction boundary in
+`packages/client` uses: must-ignore is a promise about events from another producer, and neither
+of these is reading one.
+
+What is not carried across is the sampled flag in `traceparent`'s trailing byte. Adopting the id
+already makes this service's sampling decision agree with every other service on that trace,
+because they all hash the same string; honoring the flag as well would mean plumbing a second
+value through `CommandContext` for a decision the hash already reproduces.
 
 Three things the build changed, which is why the design pass is worth having and is not the whole
 job:

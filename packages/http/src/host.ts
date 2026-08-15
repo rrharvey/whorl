@@ -25,7 +25,6 @@ import {
   runId,
   tenantId,
   toolCallId,
-  traceId,
   ulid,
   type DurableEvent,
   type NodeId,
@@ -59,6 +58,7 @@ import { ConversationPool } from './conversation-pool.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { tailStream } from './tail.js'
+import { traceFromRequest } from './trace.js'
 
 /**
  * `*` is deliberate, not an oversight: this host already trusts whatever
@@ -69,7 +69,9 @@ import { tailStream } from './tail.js'
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  // `traceparent` is listed so a browser's preflight lets it through. Without
+  // it a cross-origin caller cannot hand this host a trace to join.
+  'Access-Control-Allow-Headers': 'Content-Type, traceparent',
 } as const
 
 export interface HttpHostOptions {
@@ -302,7 +304,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const expectedHeadNodeId = readExpectedHead(fields)
 
     const context: CommandContext = {
-      traceId: traceId(`trace_${ulid()}`),
+      traceId: traceFromRequest(req),
       initiator: 'user',
       principal,
     }
@@ -390,7 +392,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
     const conversation = await pool.get(scope)
     const context: CommandContext = {
-      traceId: traceId(`trace_${ulid()}`),
+      traceId: traceFromRequest(req),
       initiator: 'user',
       principal,
     }
