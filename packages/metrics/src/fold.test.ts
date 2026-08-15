@@ -18,7 +18,10 @@ import {
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
   RUN_CANCELLED,
+  RUN_FAILED,
   RUN_STARTED,
+  STEP_FAILED,
+  STEP_STARTED,
   type ModelRequestStartedPayload,
 } from '@rharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
@@ -203,5 +206,53 @@ describe('an estimator', () => {
     expect(call.usageBasis).toBe('estimated')
     expect(call.usage).toStrictEqual({ inputTokens: 0, outputTokens: 80 })
     expect(call.cost).toMatchObject({ state: 'priced' })
+  })
+
+  it('meters an expired suspension as a long wait, never as a long model call', async () => {
+    const HOUR = 3_600_000
+    const records = await foldAll(
+      [
+        event(RUN_STARTED, 1, 1_000, { runKind: 'turn' }),
+        event(STEP_STARTED, 2, 1_000, { stepIndex: 0 }),
+        event(MODEL_REQUEST_STARTED, 3, 1_000, REQUEST),
+        event(MODEL_RESPONSE_COMPLETED, 4, 3_000, {
+          stopReason: 'tool_use',
+          usage: { normalized: { inputTokens: 100, outputTokens: 50 }, provider: {} },
+          deltaCount: 5,
+        }),
+        // The run then suspends on a client-side tool and waits four hours for
+        // a client that never comes back, until a sweep gives up on it.
+        event(STEP_FAILED, 5, 1_000 + HOUR * 4, {
+          stepIndex: 0,
+          code: 'suspension-expired',
+          message: 'approve waited too long',
+        }),
+        event(RUN_FAILED, 6, 1_000 + HOUR * 4, {
+          code: 'suspension-expired',
+          message: 'approve waited too long',
+        }),
+      ],
+      { prices: PRICES },
+    )
+
+    // The model call is the two seconds it actually took. It closed long before
+    // the suspension began, so nothing about the wait reaches it — which is
+    // what keeps a four-hour wait from being billed as a four-hour call.
+    const call = one(records, 'model-call')
+    expect(call.latencyMs).toBe(2_000)
+    expect(call.usage).toStrictEqual({ inputTokens: 100, outputTokens: 50 })
+
+    // The step and the run carry the wait, because that is how long they really
+    // lasted. The failure code is what tells this apart from slowness.
+    expect(one(records, 'step')).toMatchObject({
+      durationMs: HOUR * 4,
+      outcome: 'failed',
+      failureCode: 'suspension-expired',
+    })
+    expect(one(records, 'run')).toMatchObject({
+      durationMs: HOUR * 4,
+      outcome: 'failed',
+      failureCode: 'suspension-expired',
+    })
   })
 })

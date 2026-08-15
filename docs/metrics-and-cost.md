@@ -157,10 +157,21 @@ because there was no v1 population to speak for.
 
 **A run that dies mid-request is invisible spend, and nothing here fixes it.** Run events buffer
 and flush once per step, so a crashed run can legitimately have no terminal event, and a stream
-that ends after `model.request.started` leaves a span that never closes. Nothing in the log
-tells "abandoned" from "still waiting" — a run paused on a client-side tool looks identical for
-hours — so the projection emits no record and that spend is never metered. "Interrupted spend is
-not invisible spend" holds for a stream that broke and not for a process that died.
+that ends after `model.request.started` leaves a span that never closes. The projection emits no
+record and that spend is never metered. "Interrupted spend is not invisible spend" holds for a
+stream that broke and not for a process that died.
+
+A suspended run used to be part of this and is not any more. It looked identical for hours, since
+neither had a terminal event. Now a suspension that runs out ends its run with a `run.failed`, so
+those spans do close, and what is left open is genuinely a process that died or a client still
+inside its deadline.
+
+**An expired suspension meters as a long wait and never as a long model call.** The step and the
+run carry the whole wait, because that is how long they really lasted, and a four-hour step is a
+true fact worth being able to see. The model call is untouched: it closed on
+`model.response.completed` before the tool call ever started, so no cost figure moves and nothing
+is billed for the waiting. What tells this apart from ordinary slowness in a latency figure is the
+failure code, `suspension-expired`, which both rows carry.
 
 The tempting fix is a staleness timeout, which replaces a fact with a clock and starts inventing
 spend that may not have happened. The better answer is to leave it and make it visible: the

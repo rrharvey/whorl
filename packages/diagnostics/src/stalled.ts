@@ -3,9 +3,15 @@
  *
  * The metrics projection deliberately emits nothing for these. A run stream
  * whose last record is `model.request.started` has a span that never closed,
- * and nothing in the log tells a process that died from a run waiting on a
- * client-side tool that will answer in an hour. Inventing a timeout there would
- * invent spend, so metrics leaves it alone and the case surfaces here instead.
+ * and inventing a timeout to close it would invent spend — so metrics leaves it
+ * alone and the case surfaces here instead.
+ *
+ * A run waiting on a client-side tool used to be indistinguishable from this,
+ * and no longer is. A suspension that runs out now ends its run with a
+ * `run.failed`, so a stream still sitting on `run.paused` is one that is
+ * genuinely still waiting and within its deadline. Expiring those is
+ * `findExpiredSuspensions`, which is a different question with a different
+ * answer: this reports, that one gives a host something to act on.
  *
  * **This keeps nothing.** It is a question asked of the log when somebody asks
  * it, not a projection with a store and a checkpoint. That is the preferred
