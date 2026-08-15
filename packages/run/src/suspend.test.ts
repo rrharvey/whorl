@@ -21,12 +21,14 @@ import {
   type DurableEvent,
   type NodeId,
   type RunId,
+  type ToolCallId,
 } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
+import { expireSuspension, findExpiredSuspensions, type SuspensionWait } from './expire.js'
 import { fakeModel } from './fake-model.js'
 import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
@@ -454,5 +456,100 @@ describe('resuming a suspended run', () => {
       (event) => event.type === 'tool.call.expired',
     )
     expect(expiries).toHaveLength(1)
+  })
+})
+
+describe('sweeping for suspensions nobody answered', () => {
+  const shortTimeout: ToolDeclaration = { ...CLIENT_TOOL, suspensionTimeoutMs: 1_000 }
+  const assembly = { budgetLimit: 100_000, tools: [shortTimeout] }
+
+  async function suspended(
+    store: StorageDriver,
+  ): Promise<{ conversation: ConversationWriter; runId: RunId; toolCallId: ToolCallId }> {
+    const { conversation } = await asked(store)
+    const result = await runTurn(
+      baseRequest(store, conversation, {
+        adapter: fakeModel({ toolCalls: [APPROVE_CALL] }),
+        assembly,
+      }),
+    )
+    if (result.ok !== 'suspended') throw new Error('setup failed')
+    return { conversation, runId: result.runId, toolCallId: result.toolCallId }
+  }
+
+  const sweep = (store: StorageDriver, at: number): Promise<readonly SuspensionWait[]> =>
+    findExpiredSuspensions({
+      driver: store,
+      scope: SCOPE,
+      tools: [shortTimeout],
+      now: () => at,
+    })
+
+  it('finds nothing while the call is still within its deadline', async () => {
+    const store = driver()
+    await suspended(store)
+
+    expect(await sweep(store, NOW + 500)).toStrictEqual([])
+  })
+
+  it('finds the call once it is past, with what it waited and against what', async () => {
+    const store = driver()
+    const { runId, toolCallId: call } = await suspended(store)
+
+    const found = await sweep(store, NOW + 2_000)
+
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({
+      runId,
+      toolCallId: call,
+      name: 'approve',
+      waitedMs: 2_000,
+      timeoutMs: 1_000,
+    })
+  })
+
+  it('expires what it found through a writer the caller already holds', async () => {
+    const store = driver()
+    const { conversation, runId } = await suspended(store)
+    const [found] = await sweep(store, NOW + 2_000)
+    if (found === undefined) throw new Error('expected an expired call')
+
+    // The conversation writer opened at setup is still the one being used —
+    // nothing here opens a second one, which would fence the first.
+    await expireSuspension({
+      driver: store,
+      conversation,
+      expired: found,
+      context: USER,
+    })
+
+    const events = await readStream(store, {
+      scope: 'run',
+      tenantId: SCOPE.tenantId,
+      conversationId: SCOPE.conversationId,
+      runId,
+    })
+    expect(types(events).slice(-2)).toStrictEqual(['step.failed', 'run.failed'])
+    expect(reconcile(runId, events).finished).toBe(true)
+  })
+
+  it('does not find the same call again once it has been expired', async () => {
+    const store = driver()
+    const { conversation } = await suspended(store)
+    const [found] = await sweep(store, NOW + 2_000)
+    if (found === undefined) throw new Error('expected an expired call')
+    await expireSuspension({ driver: store, conversation, expired: found, context: USER })
+
+    // The property that lets a host ask on a timer: asking again writes
+    // nothing, because there is no suspension left to find.
+    expect(await sweep(store, NOW + 10_000)).toStrictEqual([])
+  })
+
+  it('leaves a conversation whose runs all finished alone', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    await runTurn(baseRequest(store, conversation, { adapter: fakeModel({}) }))
+
+    expect(await sweep(store, NOW + 10_000)).toStrictEqual([])
   })
 })

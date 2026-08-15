@@ -12,19 +12,25 @@
  */
 
 import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import type { RunId, ToolCallId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
-import type { LogNotifier } from '@rharvey/whorl-log'
+import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import { suspensionTimeoutMs, type ToolDeclaration } from '@rharvey/whorl-tools'
 import {
   TOOL_CALL_EXPIRED,
   TOOL_CALL_EXPIRED_VERSION,
+  TOOL_CALL_STARTED,
   type ToolCallExpiredPayload,
 } from './events.js'
 import { failRun } from './loop.js'
+import { readStream } from './read.js'
+import { reconcile } from './resume.js'
 import { openRun } from './writer.js'
 
-/** One suspended call that has waited past its deadline. */
-export interface ExpiredSuspension {
+/**
+ * A suspended call, how long it has waited, and the deadline it is measured
+ * against. Not necessarily expired — {@link isExpired} is what says that.
+ */
+export interface SuspensionWait {
   readonly runId: RunId
   readonly toolCallId: ToolCallId
   /** The tool the model asked for. */
@@ -45,14 +51,110 @@ export interface ExpireRequest {
    * likely holder.
    */
   readonly conversation: ConversationWriter
-  readonly expired: ExpiredSuspension
+  readonly expired: SuspensionWait
   readonly context: CommandContext
   readonly notifier?: LogNotifier
 }
 
 /** The message both paths report, so one wording describes one situation. */
-export function expiryMessage(expired: ExpiredSuspension): string {
+export function expiryMessage(expired: SuspensionWait): string {
   return `${expired.name} waited ${expired.waitedMs}ms against a ${expired.timeoutMs}ms suspension timeout`
+}
+
+/** Whether a wait is over its deadline. Exactly the deadline is not, the way a deadline reads. */
+export function isExpired(wait: SuspensionWait): boolean {
+  return wait.waitedMs > wait.timeoutMs
+}
+
+/**
+ * What a run is waiting on right now, from its own stream, or nothing when it
+ * is not suspended.
+ *
+ * Both a resume and a sweep measure through here, so neither can pick a
+ * different clock or a different deadline from the other. The clock is the
+ * moment the call started, not the moment the run paused: those differ by
+ * however many earlier calls in the same batch ran first, and a call should be
+ * measured from when it began waiting.
+ */
+export function measureSuspension(
+  runId: RunId,
+  events: readonly DurableEvent[],
+  tools: readonly ToolDeclaration[],
+  defaultSuspensionTimeoutMs: number | undefined,
+  now: () => number,
+): SuspensionWait | undefined {
+  const state = reconcile(runId, events)
+  if (state.pausedToolCallId === undefined || state.pausedHead === undefined) return undefined
+
+  const paused = state.pausedToolCallId
+  const dangling = state.dangling.find((call) => call.toolCallId === paused)
+  if (dangling === undefined) return undefined
+
+  const started = events.find(
+    (event) => event.type === TOOL_CALL_STARTED && event.toolCallId === paused,
+  )
+  const declaration = tools.find((tool) => tool.name === dangling.name)
+  return {
+    runId,
+    toolCallId: paused,
+    name: dangling.name,
+    waitedMs: started === undefined ? 0 : now() - started.ts,
+    timeoutMs: suspensionTimeoutMs(declaration?.suspensionTimeoutMs, defaultSuspensionTimeoutMs),
+    stepIndex: state.lastStepIndex,
+  }
+}
+
+export interface ExpiredSuspensionQuery {
+  readonly driver: StorageDriver
+  readonly scope: ConversationScope
+  /** The same declarations a turn runs with — a tool's own `suspensionTimeoutMs` wins from here. */
+  readonly tools?: readonly ToolDeclaration[]
+  /** The host's default. Under it sits the framework's, so there is always an answer. */
+  readonly defaultSuspensionTimeoutMs?: number
+  readonly now?: () => number
+}
+
+/**
+ * Every suspended call under one conversation that has waited past its
+ * deadline.
+ *
+ * This is the half a sweep needs that resume never did: nothing arrives to
+ * prompt it, so somebody has to go and look. It only reads — no writer is
+ * opened and nothing is fenced — so it is safe to ask from anywhere, and
+ * {@link expireSuspension} does the writing through a writer the caller already
+ * holds. Same split as the deletion gate, and for the same reason.
+ *
+ * A run that has already expired is not returned, because expiring it ended it
+ * and an ended run is suspended on nothing. So a host may ask on a timer
+ * without writing an event every time it asks.
+ *
+ * Sub-runs are included. A compaction that suspends on a client-side tool is as
+ * stuck as any other run, and its stream is under the same conversation.
+ */
+export async function findExpiredSuspensions(
+  query: ExpiredSuspensionQuery,
+): Promise<readonly SuspensionWait[]> {
+  const now = query.now ?? Date.now
+  const tools = query.tools ?? []
+  const streams = await query.driver.listStreams(query.scope)
+  const expired: SuspensionWait[] = []
+
+  for (const stream of streams) {
+    if (stream.scope !== 'run') continue
+    // One stream at a time. This reads each run in full, and doing every run at
+    // once would turn a periodic check into a load spike.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const events = await readStream(query.driver, stream)
+    const wait = measureSuspension(
+      stream.runId,
+      events,
+      tools,
+      query.defaultSuspensionTimeoutMs,
+      now,
+    )
+    if (wait !== undefined && isExpired(wait)) expired.push(wait)
+  }
+  return expired
 }
 
 /** The code a run's failure carries when its suspension ran out. */

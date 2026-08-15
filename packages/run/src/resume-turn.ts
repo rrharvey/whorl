@@ -16,16 +16,11 @@
 
 import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
 import type { StreamId } from '@rharvey/whorl-log'
-import { suspensionTimeoutMs, type ToolResult } from '@rharvey/whorl-tools'
+import type { ToolResult } from '@rharvey/whorl-tools'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
-import {
-  CONTEXT_ASSEMBLED,
-  STEP_COMPLETED,
-  TOOL_CALL_COMPLETED,
-  TOOL_CALL_STARTED,
-} from './events.js'
-import { expireSuspension, expiryMessage, type ExpiredSuspension } from './expire.js'
+import { CONTEXT_ASSEMBLED, STEP_COMPLETED, TOOL_CALL_COMPLETED } from './events.js'
+import { expireSuspension, expiryMessage, isExpired, measureSuspension } from './expire.js'
 import {
   advance,
   CONVERSATION_DELETED,
@@ -133,33 +128,29 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     return fail('not-paused', `no readable intent record for ${request.toolCallId}`)
   }
 
-  const started = events.find(
-    (event) => event.type === TOOL_CALL_STARTED && event.toolCallId === request.toolCallId,
-  )
-  const waitedMs = started === undefined ? 0 : now() - started.ts
-  const declaration = config.tools.find((tool) => tool.name === dangling.name)
-  const timeoutMs = suspensionTimeoutMs(
-    declaration?.suspensionTimeoutMs,
+  // Measured through the same function a sweep uses, so a call cannot be
+  // within its deadline to one and past it to the other.
+  const wait = measureSuspension(
+    request.runId,
+    events,
+    config.tools,
     config.defaultSuspensionTimeoutMs,
+    now,
   )
+  if (wait === undefined) {
+    return fail('not-paused', `no readable intent record for ${request.toolCallId}`)
+  }
+  const waitedMs = wait.waitedMs
 
-  if (waitedMs > timeoutMs) {
-    const expired: ExpiredSuspension = {
-      runId: request.runId,
-      toolCallId: request.toolCallId,
-      name: dangling.name,
-      waitedMs,
-      timeoutMs,
-      stepIndex: state.lastStepIndex,
-    }
+  if (isExpired(wait)) {
     await expireSuspension({
       driver: request.driver,
       conversation: request.conversation,
-      expired,
+      expired: wait,
       context: request.context,
       ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
     })
-    return fail('expired', expiryMessage(expired))
+    return fail('expired', expiryMessage(wait))
   }
 
   // Validated. From here, resuming fences a zombie the way any resumed writer

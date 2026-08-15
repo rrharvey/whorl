@@ -198,6 +198,22 @@ export {
 
 export { readStream } from './read.js'
 
+// Finding suspended calls nobody answered, and giving up on them. Two halves
+// on purpose: the search only reads, so it is safe from anywhere, and the write
+// goes through a conversation writer the caller already holds rather than
+// opening one and fencing whoever has it.
+export {
+  expireSuspension,
+  expiryMessage,
+  findExpiredSuspensions,
+  isExpired,
+  measureSuspension,
+  SUSPENSION_EXPIRED,
+  type ExpiredSuspensionQuery,
+  type ExpireRequest,
+  type SuspensionWait,
+} from './expire.js'
+
 export { NO_RESOLVERS, resolverRegistry, type Resolver, type ResolverRegistry } from './resolver.js'
 
 // `SlotMemberDrift` rides along because `ResolvedSlotMember.drift` is typed as
