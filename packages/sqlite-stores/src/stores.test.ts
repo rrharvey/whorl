@@ -12,6 +12,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAuditProjection } from '@rharvey/whorl-audit'
+import { createScoringProjection, DEFAULT_SCORING_READER, type Scorer } from '@rharvey/whorl-eval'
 import {
   conversationId,
   encodeEvent,
@@ -51,6 +52,7 @@ import {
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SqliteAuditStore } from './audit.js'
+import { SqliteEvalStore } from './eval.js'
 import { SqliteMetricsStore } from './metrics.js'
 
 const TENANT_ID = tenantId('acme')
@@ -234,6 +236,39 @@ async function foldAudit(
   const projection = createAuditProjection({ driver, hub, store })
   await projection.follow(stream)
   await projection.stop()
+}
+
+/** A scorer that says the same thing about every run it is handed. */
+function alwaysScores(id: string, version: number, value: number, passed?: boolean): Scorer {
+  return {
+    id,
+    version,
+    score: () => ({ value, ...(passed === undefined ? {} : { passed }) }),
+  }
+}
+
+/** Runs the scoring projection over `stream` once, and stops it. */
+async function foldScores(
+  driver: SqliteDriver,
+  store: SqliteEvalStore,
+  scorers: readonly Scorer[],
+  stream: StreamId = RUN_STREAM,
+): Promise<void> {
+  const hub = newHub(driver)
+  const projection = createScoringProjection({ driver, hub, store, scorers })
+  await projection.follow(stream)
+  await projection.stop()
+}
+
+/**
+ * Puts the reader back at the start of `stream`.
+ *
+ * Scoring a run again needs this. The fold reads one record to see whether its
+ * checkpoint already sits on the event that ended the run, and stops there if it
+ * does, so a second pass over a finished run gets nothing without a rewind.
+ */
+async function rewindScores(driver: SqliteDriver, stream: StreamId = RUN_STREAM): Promise<void> {
+  await driver.saveCheckpoint(DEFAULT_SCORING_READER, stream, 0)
 }
 
 describe('the metrics store', () => {
@@ -440,6 +475,163 @@ describe('the audit store', () => {
         .map((one) => one.seq)
         .toSorted((a, b) => a - b),
     )
+  })
+})
+
+describe('the eval store', () => {
+  it('keeps a score and its place across a restart', async () => {
+    const first = newDriver()
+    await write(first, RUN_STREAM, wholeTurn())
+    const firstStore = new SqliteEvalStore(first)
+    await foldScores(first, firstStore, [alwaysScores('finished', 1, 1, true)])
+
+    const scores = firstStore.records()
+    const [score] = scores
+    expect(score?.scorerId).toBe('finished')
+    expect(score?.runId).toBe(RUN_ID)
+    expect(score?.runKind).toBe('conversation')
+    // The event that closed the run, and that event's own time.
+    expect(score?.sourceEventId).toBe(eventId(`evt_${String(RUN_ID)}_8`))
+    expect(score?.seq).toBe(8)
+    expect(score?.ts).toBe(1008)
+    expect(score?.outcome).toEqual({ state: 'scored', value: 1, passed: true })
+    expect(await first.loadCheckpoint(DEFAULT_SCORING_READER, RUN_STREAM)).toBe(8)
+    await first.close()
+
+    const second = newDriver()
+    // The reason this store exists. A memory store here comes back empty while
+    // the checkpoint insists the run was already scored.
+    expect(new SqliteEvalStore(second).records()).toEqual(scores)
+  })
+
+  it('holds two versions of one scorer over one run', async () => {
+    const driver = newDriver()
+    await write(driver, RUN_STREAM, wholeTurn())
+    const store = new SqliteEvalStore(driver)
+
+    await foldScores(driver, store, [alwaysScores('steps', 1, 3)])
+    // Same scorer, same name, new version. The version is in the key, so this
+    // lands beside the old score rather than replacing it.
+    await rewindScores(driver)
+    await foldScores(driver, store, [alwaysScores('steps', 2, 7)])
+
+    expect(store.records({ scorerId: 'steps' }).map((one) => one.scorerVersion)).toEqual([1, 2])
+    expect(store.summarize()).toEqual([
+      {
+        scorerId: 'steps',
+        scorerVersion: 1,
+        scored: 1,
+        errored: 0,
+        judged: 0,
+        passed: 0,
+        mean: 3,
+        min: 3,
+        max: 3,
+      },
+      {
+        scorerId: 'steps',
+        scorerVersion: 2,
+        scored: 1,
+        errored: 0,
+        judged: 0,
+        passed: 0,
+        mean: 7,
+        min: 7,
+        max: 7,
+      },
+    ])
+  })
+
+  it('leaves one row when the same run is scored again by the same scorer', async () => {
+    const driver = newDriver()
+    await write(driver, RUN_STREAM, wholeTurn())
+    const store = new SqliteEvalStore(driver)
+    const scorers = [alwaysScores('steps', 1, 3)]
+
+    await foldScores(driver, store, scorers)
+    const summary = store.summarize()
+    await rewindScores(driver)
+    await foldScores(driver, store, scorers)
+
+    expect(store.size).toBe(1)
+    expect(store.summarize()).toEqual(summary)
+  })
+
+  it('writes an empty score for a scorer that threw, not a zero', async () => {
+    const other = runId('run_2')
+    const otherStream = runStream(other)
+    const driver = newDriver()
+    await write(driver, RUN_STREAM, wholeTurn())
+    await write(driver, otherStream, wholeTurn(otherStream))
+
+    const flaky: Scorer = {
+      id: 'flaky',
+      version: 1,
+      score: (run) => {
+        if (run.runId === other) throw new Error('scorer blew up')
+        return { value: 0 }
+      },
+    }
+    const store = new SqliteEvalStore(driver)
+    await foldScores(driver, store, [flaky])
+    await foldScores(driver, store, [flaky], otherStream)
+
+    // The check that matters, and the one the JSON alone cannot make: a host
+    // averaging in SQL gets 0 over one row, not 0 over two.
+    const row = driver.database
+      .prepare('SELECT COUNT(*) AS n, COUNT(value) AS scored, AVG(value) AS mean FROM eval_records')
+      .get()
+    expect(Number(row?.['n'])).toBe(2)
+    expect(Number(row?.['scored'])).toBe(1)
+    expect(Number(row?.['mean'])).toBe(0)
+
+    const states = driver.database
+      .prepare('SELECT state, value FROM eval_records ORDER BY run')
+      .all()
+    expect(states).toEqual([
+      { state: 'scored', value: 0 },
+      { state: 'failed', value: null },
+    ])
+
+    const [summary] = store.summarize()
+    expect(summary?.scored).toBe(1)
+    expect(summary?.errored).toBe(1)
+    expect(summary?.mean).toBe(0)
+    expect(store.records({ runId: other })[0]?.outcome).toEqual({
+      state: 'failed',
+      message: 'scorer blew up',
+    })
+  })
+
+  it('scores a sub-run as itself and leaves it out of the summary', async () => {
+    const driver = newDriver()
+    await write(driver, RUN_STREAM, wholeTurn())
+    await write(driver, CHILD_STREAM, wholeTurn(CHILD_STREAM, RUN_ID))
+
+    const store = new SqliteEvalStore(driver)
+    const scorers = [alwaysScores('steps', 1, 5)]
+    await foldScores(driver, store, scorers)
+    await foldScores(driver, store, scorers, CHILD_STREAM)
+
+    // Both rows are there, and the row for the sub-run says whose it is, so a
+    // host can group them either way.
+    expect(store.size).toBe(2)
+    expect(store.records({ runId: CHILD_RUN_ID })[0]?.parentRunId).toBe(RUN_ID)
+    // A sub-run's spend belongs to its parent's bill; its score does not.
+    expect(store.summarize()[0]?.scored).toBe(1)
+    expect(store.summarize({ includeSubRuns: true })[0]?.scored).toBe(2)
+  })
+
+  it('narrows by conversation and honours a limit', async () => {
+    const driver = newDriver()
+    await write(driver, RUN_STREAM, wholeTurn())
+    const store = new SqliteEvalStore(driver)
+    await foldScores(driver, store, [alwaysScores('a', 1, 1), alwaysScores('b', 1, 2)])
+
+    expect(store.records({ conversationId: CONVERSATION_ID })).toEqual(store.records())
+    expect(store.records({ conversationId: conversationId('conv_other') })).toEqual([])
+    expect(store.records({ limit: 1 })).toHaveLength(1)
+    expect(() => store.records({ limit: 0 })).toThrow(RangeError)
   })
 })
 

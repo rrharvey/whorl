@@ -15,8 +15,8 @@
  * adds `{ reader: 'scores' }` to the register it passes `checkDeletionGate`.
  * The consequence is that destruction then waits for one more reader, and a
  * stalled scoring reader holds a deletion exactly as a stalled audit reader
- * does. Only do that with a store whose rows actually survive — see the warning
- * in `store.ts`.
+ * does. Only do that with a store whose rows survive a restart, which
+ * `MemoryEvalStore` does not and `SqliteEvalStore` does.
  *
  * **A checkpoint stays a read position.** A stream this projection scores
  * nothing on still advances to the end, which is what the gate depends on. Most

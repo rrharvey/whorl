@@ -11,8 +11,10 @@
   "references": [
     { "path": "../events" },
     { "path": "../log" },
+    { "path": "../run" },
     { "path": "../audit" },
     { "path": "../metrics" },
+    { "path": "../eval" },
     { "path": "../sqlite" }
   ]
 }

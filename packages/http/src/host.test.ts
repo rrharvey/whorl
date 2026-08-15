@@ -1,6 +1,10 @@
 import { createServer, type Server } from 'node:http'
 import {
+  BRANCH_CREATED,
+  CONVERSATION_DELETION_MARKED,
   destroyMarkedConversation,
+  findMarkedConversations,
+  MESSAGE_APPENDED,
   openConversation,
   type ToolCall,
 } from '@rharvey/whorl-conversation'
@@ -1212,5 +1216,280 @@ describe('closing conversation writers nothing is using', () => {
     // One open, no closes: the default is exactly what every host had before
     // the option existed.
     expect(counter.counts).toStrictEqual({ opened: 1, closed: 0 })
+  })
+})
+
+/** Posts one conversation command, with the tenant and principal every one of them carries. */
+function postCommand(
+  baseUrl: string,
+  path: string,
+  body: Record<string, unknown>,
+): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId: 't1', principal: 'usr_1', ...body }),
+  })
+}
+
+function conversationEvents(
+  driver: StorageDriver,
+  convo: string,
+): Promise<readonly { type: string; payload: unknown }[]> {
+  return readStream(driver, {
+    scope: 'conversation',
+    tenantId: toTenantId('t1'),
+    conversationId: toConversationId(convo),
+  })
+}
+
+/** The node ids of the messages on a conversation, oldest first. */
+async function messageNodeIds(driver: StorageDriver, convo: string): Promise<string[]> {
+  const events = await conversationEvents(driver, convo)
+  return (
+    events
+      .filter((event) => event.type === MESSAGE_APPENDED)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a `message.appended` payload is the node
+      .map((event) => (event.payload as { nodeId: string }).nodeId)
+  )
+}
+
+describe('the conversation commands that start no run', () => {
+  it('cuts a branch at an older node and answers with the head it left', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+
+    const nodes = await messageNodeIds(driver, convo)
+    expect(nodes).toHaveLength(2)
+    const head = await currentHead(baseUrl, convo)
+    expect(head).toBe(nodes[1])
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+      expectedHeadNodeId: head,
+      fromNodeId: nodes[0],
+      reason: 'edit',
+      text: 'hello, differently',
+    })
+    expect(res.status).toBe(200)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = (await res.json()) as { head: string; seq: number }
+    expect(body.head).not.toBe(head)
+    expect(body.seq).toBeGreaterThan(0)
+
+    // Both halves of the fork are on the log, and the new message hangs off the
+    // node the caller named rather than off the old head.
+    const events = await conversationEvents(driver, convo)
+    expect(events.find((event) => event.type === BRANCH_CREATED)?.payload).toMatchObject({
+      fromNodeId: nodes[0],
+      reason: 'edit',
+    })
+    const last = events.at(-1)
+    expect(last?.type).toBe(MESSAGE_APPENDED)
+    expect(last?.payload).toMatchObject({
+      nodeId: body.head,
+      parentNodeId: nodes[0],
+      role: 'user',
+    })
+  })
+
+  it('moves the head back to a node that already exists', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+
+    const nodes = await messageNodeIds(driver, convo)
+    const head = await currentHead(baseUrl, convo)
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: head,
+      toNodeId: nodes[0],
+    })
+    expect(res.status).toBe(200)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = (await res.json()) as { head: string; seq: number }
+    expect(body.head).toBe(nodes[0])
+
+    // Not just this request's opinion: the message route, asked separately,
+    // reports the moved head too.
+    expect(await currentHead(baseUrl, convo)).toBe(nodes[0])
+  })
+
+  it('marks a conversation deleted and destroys nothing', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/deletion`, {
+      reason: 'user-request',
+    })
+    expect(res.status).toBe(200)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const body = (await res.json()) as { seq: number }
+    expect(body.seq).toBeGreaterThan(0)
+
+    // Deletion is two steps and this route is the first one. The mark is on the
+    // log, everything the conversation ever wrote is still readable, and the
+    // conversation now shows up as one waiting for the second step.
+    const events = await conversationEvents(driver, convo)
+    expect(events.at(-1)?.type).toBe(CONVERSATION_DELETION_MARKED)
+    expect(events.length).toBeGreaterThan(1)
+    const marked = await findMarkedConversations({ driver, tenantId: toTenantId('t1') })
+    expect(marked.map((one) => one.scope.conversationId)).toStrictEqual([toConversationId(convo)])
+
+    // And the mark did what it is for: the conversation takes no more writes.
+    expect((await postMessage(baseUrl, convo, 'still there?', null)).status).toBe(410)
+  })
+
+  it('answers 409 with the real head when a command claims a stale one', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const nodes = await messageNodeIds(driver, convo)
+    const before = (await conversationEvents(driver, convo)).length
+
+    // `null` claims the conversation is empty, which it is not.
+    const branchRes = await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+      expectedHeadNodeId: null,
+      fromNodeId: nodes[0],
+      reason: 'edit',
+      text: 'hello, differently',
+    })
+    expect(branchRes.status).toBe(409)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const branchBody = (await branchRes.json()) as { error: string; actualHead: string | null }
+    expect(branchBody).toStrictEqual({ error: 'stale-head', actualHead: nodes[1] })
+
+    // The same encoding on the move route: one conflict shape, not two.
+    const moveRes = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: nodes[0],
+      toNodeId: nodes[0],
+    })
+    expect(moveRes.status).toBe(409)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await moveRes.json()) as unknown).toStrictEqual({
+      error: 'stale-head',
+      actualHead: nodes[1],
+    })
+
+    // A loser writes nothing.
+    expect((await conversationEvents(driver, convo)).length).toBe(before)
+  })
+
+  it('answers 410 on every command route once the conversation is marked', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const head = await currentHead(baseUrl, convo)
+
+    expect(
+      (await postCommand(baseUrl, `/conversations/${convo}/deletion`, { reason: 'user-request' }))
+        .status,
+    ).toBe(200)
+
+    // Marking again included: a second delete is not a conflict, and the
+    // conversation really is gone, so it gets the same answer as the rest.
+    const gone = [
+      await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+        expectedHeadNodeId: head,
+        fromNodeId: head,
+        reason: 'fork',
+        text: 'anyone there',
+      }),
+      await postCommand(baseUrl, `/conversations/${convo}/path`, {
+        expectedHeadNodeId: head,
+        toNodeId: head,
+      }),
+      await postCommand(baseUrl, `/conversations/${convo}/deletion`, { reason: 'user-request' }),
+    ]
+    for (const res of gone) {
+      expect(res.status).toBe(410)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- three bodies, read one at a time
+      expect((await res.json()) as unknown).toStrictEqual({ error: 'deleted' })
+    }
+  })
+
+  it('answers 410 for a conversation destroyed before this host opened it', async () => {
+    // The other way a conversation is gone: no writer to fold a mark from, only
+    // a tombstone, so this fails at the open rather than at the command. The
+    // node id in the body is deliberately one that never existed — the 410 has
+    // to win over any complaint about it.
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+
+    const writer = await openConversation(driver, scope, { secretHashKey: SECRET_HASH_KEY })
+    await writer.markDeleted({
+      traceId: traceId('trace_delete'),
+      initiator: 'user',
+      principal: principalId('usr_1'),
+      reason: 'user-request',
+    })
+    await writer.close()
+    expect(await destroyMarkedConversation({ driver, register: [], scope })).toStrictEqual({
+      destroyed: true,
+    })
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: null,
+      toNodeId: 'node_never',
+    })
+    expect(res.status).toBe(410)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await res.json()) as { error: string }).toStrictEqual({ error: 'deleted' })
+  })
+
+  it('answers 400 for a node id this conversation has never held', async () => {
+    // The sweep is on for the same reason it is on in the test below: this is
+    // the one refusal that happens with the writer already leased, so the
+    // close proves the lease came back on it too.
+    const counter = countWriters()
+    const { baseUrl } = await setup({ idleWriterSweepMs: 10 }, { wrapDriver: counter.wrap })
+    const convo = freshConversationId()
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const head = await currentHead(baseUrl, convo)
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/path`, {
+      expectedHeadNodeId: head,
+      toNodeId: 'node_never',
+    })
+    expect(res.status).toBe(400)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect(((await res.json()) as { error: string }).error).toContain('toNodeId')
+
+    await waitFor(() => Promise.resolve(counter.counts.closed >= 1))
+  })
+
+  it('refuses a reason that is not one of the words the log accepts', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+
+    const res = await postCommand(baseUrl, `/conversations/${convo}/deletion`, {
+      reason: 'because I said so',
+    })
+    expect(res.status).toBe(400)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect(((await res.json()) as { error: string }).error).toContain('user-request')
+  })
+
+  it('gives the writer back, so an idle sweep can still close it', async () => {
+    // A lease never released pins its writer for the life of the process, and
+    // nothing else in these tests would notice. The sweep only ever closes a
+    // writer nobody holds, so a close here is the proof the route let go.
+    const counter = countWriters()
+    const { baseUrl } = await setup({ idleWriterSweepMs: 10 }, { wrapDriver: counter.wrap })
+    const convo = freshConversationId()
+
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const head = await currentHead(baseUrl, convo)
+    const res = await postCommand(baseUrl, `/conversations/${convo}/branches`, {
+      expectedHeadNodeId: head,
+      fromNodeId: head,
+      reason: 'fork',
+      text: 'a second line',
+    })
+    expect(res.status).toBe(200)
+
+    await waitFor(() => Promise.resolve(counter.counts.closed >= 1))
   })
 })

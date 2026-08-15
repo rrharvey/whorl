@@ -1,0 +1,226 @@
+/**
+ * A score store that keeps its rows in the driver's own database.
+ *
+ * Scores survive a restart here, which is the whole reason this exists:
+ * `MemoryEvalStore` keeps its rows for exactly as long as the process, and a
+ * reader that cannot show what it kept must not be registered with the deletion
+ * gate or paired with a durable checkpoint. With this store the scoring
+ * projection can be both.
+ *
+ * Rows and checkpoint go in one transaction, and the store says so through
+ * `savesCheckpoint`. As with the other two stores that buys a shorter restart
+ * rather than a correct answer: a row is keyed on the event that closed the run,
+ * so folding the same run again overwrites instead of doubling.
+ *
+ * There is no rollup table and there will not be one. How coarse a summary is,
+ * and how long it is kept, are answers about one deployment, and a summary is
+ * the hardest thing to change your mind about because the detail it replaced is
+ * gone. So the rows carry what a host needs to group them itself — the source
+ * event, the timestamp, the tenant, conversation, trace and run ids, the run's
+ * kind, and its parent — and an hourly average is a query somebody writes.
+ *
+ * Destroying a conversation does not remove these rows. `destroyConversation`
+ * takes the log records and the checkpoints for the streams it names and knows
+ * nothing about this table, so what is left afterwards is a set of scores under
+ * a pseudonym with no conversation to go with them. A host that has decided how
+ * long scores live sweeps this table itself.
+ *
+ * Scope, the same as the driver underneath it: single-user development and test.
+ */
+
+import type { DatabaseSync } from 'node:sqlite'
+import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
+import {
+  summarize as summarizeRecords,
+  type EvalStore,
+  type ScoreBatch,
+  type ScoreQuery,
+  type ScoreRecord,
+  type ScoreSummary,
+} from '@rharvey/whorl-eval'
+import type { RunKind } from '@rharvey/whorl-run'
+import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
+
+export interface EvalQuery {
+  /** Defaults to every reader in the store. */
+  readonly reader?: string
+  readonly tenantId?: TenantId
+  readonly conversationId?: ConversationId
+  /** Scores of this run, and no others. A sub-run's scores are its own. */
+  readonly runId?: RunId
+  readonly scorerId?: string
+  readonly runKind?: RunKind
+  readonly experimentRef?: string
+  /** No default. Left off, this reads every row. */
+  readonly limit?: number
+}
+
+export class SqliteEvalStore implements EvalStore {
+  /**
+   * Set, because {@link SqliteEvalStore.append} writes the checkpoint row
+   * itself. The projection above then writes none.
+   */
+  readonly savesCheckpoint = true
+
+  readonly #database: DatabaseSync
+
+  /**
+   * Takes the driver rather than a connection, so this shares the one the driver
+   * already holds. SQLite allows a single writer per file, and a second
+   * connection opened on the same path would sit behind the driver's write lock
+   * with no busy timeout to wait it out.
+   *
+   * Writing through the driver's connection skips epoch fencing, which is why
+   * the driver warns against it. Nothing written here is fenced: these are this
+   * package's own tables, plus the `checkpoints` row, and a reader's position
+   * never was fenced — it does not own the stream.
+   */
+  constructor(driver: SqliteDriver) {
+    this.#database = driver.database
+    prepareStoreSchema(this.#database, 'eval_records')
+  }
+
+  // `async` although `node:sqlite` is not, so a failure rejects the promise the
+  // interface promises rather than throwing past every caller's `catch`.
+  async append(batch: ScoreBatch): Promise<void> {
+    const insert = this.#database.prepare(
+      `INSERT INTO eval_records
+         (reader, id, source_event, scorer, scorer_version, tenant, conversation, trace,
+          run, parent_run, run_kind, principal, seq, ts, state, value, passed, experiment, record)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (reader, source_event, scorer, scorer_version) DO UPDATE SET
+         tenant = excluded.tenant,
+         conversation = excluded.conversation,
+         trace = excluded.trace,
+         run = excluded.run,
+         parent_run = excluded.parent_run,
+         run_kind = excluded.run_kind,
+         principal = excluded.principal,
+         seq = excluded.seq,
+         ts = excluded.ts,
+         state = excluded.state,
+         value = excluded.value,
+         passed = excluded.passed,
+         experiment = excluded.experiment,
+         record = excluded.record`,
+    )
+
+    transaction(this.#database, () => {
+      for (const record of batch.records) {
+        const { outcome } = record
+        insert.run(
+          record.reader,
+          record.id,
+          record.sourceEventId,
+          record.scorerId,
+          record.scorerVersion,
+          record.tenantId,
+          record.conversationId,
+          record.traceId,
+          record.runId,
+          record.parentRunId ?? null,
+          record.runKind,
+          record.principal,
+          record.seq,
+          record.ts,
+          outcome.state,
+          // Empty rather than zero when the scorer threw. A zero and a missing
+          // score are the same thing to an average, and they must not be.
+          outcome.state === 'scored' ? outcome.value : null,
+          outcome.state === 'scored' && outcome.passed !== undefined
+            ? Number(outcome.passed)
+            : null,
+          record.experimentRef ?? null,
+          JSON.stringify(record),
+        )
+      }
+      // Always, even for a batch that produced nothing. A run nobody had a
+      // scorer for still moves the reader forward.
+      writeCheckpointRow(this.#database, batch.reader, batch.stream, batch.throughSeq)
+    })
+  }
+
+  get(reader: string, id: string): ScoreRecord | undefined {
+    const row = this.#database
+      .prepare('SELECT record FROM eval_records WHERE reader = ? AND id = ?')
+      .get(reader, id)
+    return row === undefined ? undefined : parse(row['record'])
+  }
+
+  /**
+   * Every row the query selects, ordered by reader, then conversation, then run,
+   * then scorer and its version. Two versions of one scorer over one run sit
+   * next to each other and the older one comes first.
+   *
+   * Stated rather than left as whatever order the rows went in, because that one
+   * depends on which streams were folded when — two hosts holding the same
+   * scores would read them back differently, and a rebuild would reorder them.
+   *
+   * Sub-runs are included. A compaction that failed is a real fact, and it is
+   * {@link SqliteEvalStore.summarize} that leaves them out by default.
+   */
+  records(query: EvalQuery = {}): readonly ScoreRecord[] {
+    const { limit } = query
+    if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+      throw new RangeError(`limit must be a positive integer, got ${limit}`)
+    }
+    const rows = this.#database
+      .prepare(
+        `SELECT record FROM eval_records
+         WHERE (?1 IS NULL OR reader = ?1)
+           AND (?2 IS NULL OR tenant = ?2)
+           AND (?3 IS NULL OR conversation = ?3)
+           AND (?4 IS NULL OR run = ?4)
+           AND (?5 IS NULL OR scorer = ?5)
+           AND (?6 IS NULL OR run_kind = ?6)
+           AND (?7 IS NULL OR experiment = ?7)
+         ORDER BY reader, conversation, run, scorer, scorer_version, rowid
+         LIMIT ?8`,
+      )
+      .all(
+        query.reader ?? null,
+        query.tenantId ?? null,
+        query.conversationId ?? null,
+        query.runId ?? null,
+        query.scorerId ?? null,
+        query.runKind ?? null,
+        query.experimentRef ?? null,
+        limit ?? -1,
+      )
+    return rows.map((row) => parse(row['record']))
+  }
+
+  get size(): number {
+    return asInteger(this.#database.prepare('SELECT COUNT(*) AS n FROM eval_records').get()?.['n'])
+  }
+
+  /**
+   * What the query selects, grouped by scorer and version.
+   *
+   * SQL narrows on everything except sub-runs, and then the same aggregator the
+   * memory store uses adds up what came back. Reusing it is the point: a mean
+   * written here in SQL would be a second answer to "what counts as scored", and
+   * the two would drift. Sub-runs are left to it because that is where the
+   * default lives.
+   */
+  summarize(query: ScoreQuery = {}): readonly ScoreSummary[] {
+    const scoped = this.records({
+      ...(query.reader === undefined ? {} : { reader: query.reader }),
+      ...(query.conversationId === undefined ? {} : { conversationId: query.conversationId }),
+      ...(query.scorerId === undefined ? {} : { scorerId: query.scorerId }),
+      ...(query.runKind === undefined ? {} : { runKind: query.runKind }),
+      ...(query.experimentRef === undefined ? {} : { experimentRef: query.experimentRef }),
+    })
+    return summarizeRecords(scoped, query)
+  }
+}
+
+/**
+ * The rows were written by this build, and the store refuses a database whose
+ * version says otherwise, so this trusts the shape rather than re-validating it.
+ */
+function parse(value: unknown): ScoreRecord {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return JSON.parse(asText(value)) as ScoreRecord
+}

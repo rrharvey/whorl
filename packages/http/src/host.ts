@@ -1,6 +1,6 @@
 /**
- * The HTTP host: five routes over `runTurn`/`resumeTurn`, redacted through
- * `packages/client` on the way out.
+ * The HTTP host: eight routes over the conversation commands and
+ * `runTurn`/`resumeTurn`, redacted through `packages/client` on the way out.
  *
  * No auth. A caller supplies `tenantId`/`principal` directly in the request
  * body or query string, trusted as-is — see the plan this package was built
@@ -12,12 +12,24 @@
  * responsible for is durable, and let the stream endpoint carry the rest.
  * That's deliberate — a turn can take a while, and there is no reason to hold
  * an HTTP request open for it when SSE already exists for exactly this.
+ *
+ * Three routes start no run at all (`POST .../branches`, `POST .../path`,
+ * `POST .../deletion`). Each is one command against the conversation, and that
+ * command's write is on disk before the route answers, so there is nothing
+ * left in flight for the caller to wait on.
  */
 
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
 import type { ClientEvent } from '@rharvey/whorl-client'
 import { toClientEvent } from '@rharvey/whorl-client'
-import type { CommandContext, ConversationWriter, SecretHashKey } from '@rharvey/whorl-conversation'
+import type {
+  ApplyResult,
+  BranchReason,
+  CommandContext,
+  ConversationWriter,
+  DeletionReason,
+  SecretHashKey,
+} from '@rharvey/whorl-conversation'
 import {
   conversationId,
   nodeId,
@@ -145,6 +157,28 @@ function requireString(fields: Record<string, unknown>, field: string): string {
   return value
 }
 
+const BRANCH_REASONS: readonly BranchReason[] = ['edit', 'regenerate', 'retry', 'fork']
+const DELETION_REASONS: readonly DeletionReason[] = ['user-request', 'retention', 'admin']
+
+/**
+ * Reads a field that has to be one of a fixed set of words.
+ *
+ * The word is copied into an event that is never rewritten, so an unknown one
+ * is refused here rather than stored forever.
+ */
+function requireOneOf<T extends string>(
+  fields: Record<string, unknown>,
+  field: string,
+  allowed: readonly T[],
+): T {
+  const value = requireString(fields, field)
+  const match = allowed.find((option) => option === value)
+  if (match === undefined) {
+    throw new HttpError(400, `"${field}" must be one of: ${allowed.join(', ')}`)
+  }
+  return match
+}
+
 /**
  * `undefined` is a claim ("this conversation is empty"), not an omission —
  * see `AppendMessageCommand`'s `expectedHeadNodeId`. JSON has no `undefined`,
@@ -209,6 +243,76 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * The one wire encoding for a command that lost, shared by every route that
+ * runs one.
+ *
+ * 410 rather than 409 for a deleted conversation. A stale head is a race the
+ * caller can win by retrying from the head it is given; a deleted conversation
+ * is not coming back, and telling a client to retry would be a lie.
+ */
+function writeRejection(res: ServerResponse, rejection: Extract<ApplyResult, { ok: false }>): void {
+  if (rejection.reason === 'deleted') {
+    writeJson(res, 410, { error: 'deleted' })
+    return
+  }
+  writeJson(res, 409, { error: 'stale-head', actualHead: rejection.actualHead ?? null })
+}
+
+/** A command that moved the head, on the wire: where it landed, and at which sequence. */
+function writeApplyResult(res: ServerResponse, result: ApplyResult): void {
+  if (!result.ok) {
+    writeRejection(res, result)
+    return
+  }
+  writeJson(res, 200, { head: result.head, seq: result.seq })
+}
+
+/** What every route that runs a conversation command reads out of the request first. */
+interface CommandRequest {
+  readonly fields: Record<string, unknown>
+  readonly scope: ConversationScope
+  readonly context: CommandContext
+}
+
+/**
+ * Reads the parts every command request carries: which conversation, who is
+ * asking, and under what trace. The body is handed back too, since each route
+ * has its own fields left to read out of it.
+ */
+async function readCommandRequest(
+  req: IncomingMessage,
+  conversationIdParam: string,
+): Promise<CommandRequest> {
+  const fields = expectRecord(await readJsonBody(req))
+  return {
+    fields,
+    scope: {
+      tenantId: tenantId(requireString(fields, 'tenantId')),
+      conversationId: conversationId(conversationIdParam),
+    },
+    context: {
+      traceId: traceFromRequest(req),
+      initiator: 'user',
+      principal: requirePrincipal(fields),
+    },
+  }
+}
+
+/**
+ * Refuses a node id this conversation has never held.
+ *
+ * The writer throws a plain `TypeError` for one, which is right for an
+ * in-process caller that can only name a node it saw, and would reach an HTTP
+ * client as a 500. A deleted conversation is left alone on purpose, so the
+ * command itself answers and the caller gets the same 410 every other route
+ * gives instead of a complaint about the id.
+ */
+function requireKnownNode(writer: ConversationWriter, node: NodeId, field: string): void {
+  if (writer.deleted || writer.tree.nodes.has(node)) return
+  throw new HttpError(400, `"${field}" is not a node in this conversation`)
+}
+
 function conversationKey(scope: ConversationScope): string {
   return `${scope.tenantId}:${scope.conversationId}`
 }
@@ -260,6 +364,9 @@ function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () 
 }
 
 const MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
+const BRANCHES_ROUTE = /^\/conversations\/([^/]+)\/branches$/
+const PATH_ROUTE = /^\/conversations\/([^/]+)\/path$/
+const DELETION_ROUTE = /^\/conversations\/([^/]+)\/deletion$/
 const STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const TOOL_RESULT_ROUTE = /^\/runs\/([^/]+)\/tool-result$/
 const CANCEL_ROUTE = /^\/runs\/([^/]+)\/cancel$/
@@ -372,20 +479,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     res: ServerResponse,
     conversationIdParam: string,
   ): Promise<void> {
-    const fields = expectRecord(await readJsonBody(req))
-    const scope: ConversationScope = {
-      tenantId: tenantId(requireString(fields, 'tenantId')),
-      conversationId: conversationId(conversationIdParam),
-    }
-    const principal = requirePrincipal(fields)
+    const { fields, scope, context } = await readCommandRequest(req, conversationIdParam)
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
-
-    const context: CommandContext = {
-      traceId: traceFromRequest(req),
-      initiator: 'user',
-      principal,
-    }
 
     const { result: asked, lease } = await withConversation(scope, (writer) =>
       writer.appendMessage({
@@ -398,15 +494,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const conversation = lease.conversation
     if (!asked.ok) {
       lease.release()
-      // 410 rather than 409 for a deleted conversation. A stale head is a race
-      // the caller can win by retrying from the head it is given; a deleted
-      // conversation is not coming back, and telling a client to retry would
-      // be a lie.
-      if (asked.reason === 'deleted') {
-        writeJson(res, 410, { error: 'deleted' })
-        return
-      }
-      writeJson(res, 409, { error: 'stale-head', actualHead: asked.actualHead ?? null })
+      writeRejection(res, asked)
       return
     }
 
@@ -466,6 +554,96 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       lease.release()
       throw error
     }
+  }
+
+  /**
+   * Forks at an older node and puts the first message on the new branch.
+   *
+   * The role is fixed to `user` rather than read off the body, for the reason
+   * `POST .../messages` fixes it: a caller that could name a role could write
+   * words into the permanent log as the model.
+   *
+   * It starts no run. The branch and its first message are durable when this
+   * answers, and nothing here asks the model for a reply on the new branch.
+   */
+  async function handleCreateBranch(
+    req: IncomingMessage,
+    res: ServerResponse,
+    conversationIdParam: string,
+  ): Promise<void> {
+    const { fields, scope, context } = await readCommandRequest(req, conversationIdParam)
+    const text = requireString(fields, 'text')
+    const expectedHeadNodeId = readExpectedHead(fields)
+    const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
+    const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
+
+    const { result, lease } = await withConversation(scope, (writer) => {
+      requireKnownNode(writer, fromNodeId, 'fromNodeId')
+      return writer.createBranch({
+        ...context,
+        expectedHeadNodeId,
+        fromNodeId,
+        reason,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+      })
+    })
+    // Nothing holds this writer after the command — no run took it — so the
+    // lease goes back before anything else can throw and pin it.
+    lease.release()
+    writeApplyResult(res, result)
+  }
+
+  /** Moves the head to a node that already exists: a rewind, or a switch between branches. */
+  async function handleMovePath(
+    req: IncomingMessage,
+    res: ServerResponse,
+    conversationIdParam: string,
+  ): Promise<void> {
+    const { fields, scope, context } = await readCommandRequest(req, conversationIdParam)
+    const expectedHeadNodeId = readExpectedHead(fields)
+    const toNodeId = nodeId(requireString(fields, 'toNodeId'))
+
+    const { result, lease } = await withConversation(scope, (writer) => {
+      requireKnownNode(writer, toNodeId, 'toNodeId')
+      return writer.movePath({ ...context, expectedHeadNodeId, toNodeId })
+    })
+    lease.release()
+    writeApplyResult(res, result)
+  }
+
+  /**
+   * Marks the conversation deleted. It takes no further writes from here.
+   *
+   * Marking is all this does. The bytes go in a second step a host asks for
+   * separately, once every registered reader has folded past the mark, so
+   * nothing is destroyed on this request and the answer never claims it was.
+   *
+   * No `expectedHeadNodeId`: deleting a conversation is not a claim about
+   * where it got to, and there is no head in the answer for the same reason —
+   * a conversation can be deleted before anything was ever said in it.
+   *
+   * Marking one that is already marked answers 410, the same as every other
+   * route reaching a deleted conversation. The caller asked for a thing that
+   * has already happened, and there is nothing new to report about it.
+   */
+  async function handleMarkDeleted(
+    req: IncomingMessage,
+    res: ServerResponse,
+    conversationIdParam: string,
+  ): Promise<void> {
+    const { fields, scope, context } = await readCommandRequest(req, conversationIdParam)
+    const reason = requireOneOf(fields, 'reason', DELETION_REASONS)
+
+    const { result, lease } = await withConversation(scope, (writer) =>
+      writer.markDeleted({ ...context, reason }),
+    )
+    lease.release()
+    if (!result.ok) {
+      writeRejection(res, result)
+      return
+    }
+    writeJson(res, 200, { seq: result.seq })
   }
 
   async function handleToolResult(
@@ -688,6 +866,24 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const messagesMatch = method === 'POST' ? MESSAGES_ROUTE.exec(url.pathname) : null
     if (messagesMatch !== null) {
       await handleSendMessage(req, res, requireGroup(messagesMatch, 1))
+      return
+    }
+
+    const branchesMatch = method === 'POST' ? BRANCHES_ROUTE.exec(url.pathname) : null
+    if (branchesMatch !== null) {
+      await handleCreateBranch(req, res, requireGroup(branchesMatch, 1))
+      return
+    }
+
+    const pathMatch = method === 'POST' ? PATH_ROUTE.exec(url.pathname) : null
+    if (pathMatch !== null) {
+      await handleMovePath(req, res, requireGroup(pathMatch, 1))
+      return
+    }
+
+    const deletionMatch = method === 'POST' ? DELETION_ROUTE.exec(url.pathname) : null
+    if (deletionMatch !== null) {
+      await handleMarkDeleted(req, res, requireGroup(deletionMatch, 1))
       return
     }
 

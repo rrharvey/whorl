@@ -37,16 +37,19 @@ event. A field skipped and needed later costs every event ever written.
 ## Where we are
 
 **Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7
-has started: mode 0, observational scoring, is in `packages/eval`. Blob GC, the last thing open
-under stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation`
-and not a subsystem of its own. The rest of this section is the record of how the early stages
-got there.
+has started: mode 0, observational scoring, is in `packages/eval`, and its scores are durable —
+`SqliteEvalStore` joined the audit and metrics tables in `packages/sqlite-stores`, which is what
+lets a scoring reader hold a checkpoint and gate a deletion. Blob GC, the last thing open under
+stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation` and not
+a subsystem of its own. The rest of this section is the record of how the early stages got there.
 
 A pass over every companion document's "Still to decide" closed eleven of them on the same day.
-Two of those are builds this plan now carries: the three conversation commands with no HTTP
-route, and four rendering changes landing together as `whorl/default@3`. Every other one made
-something smaller — the pass added no subsystem and removed several. What is left open is listed
-at the end of each document, each with the thing that would end the deferral.
+Two of those are builds this plan carries, and one of them is now done: the three conversation
+commands that had no HTTP route — create a branch, move the path, mark deleted — have one each,
+so all four commands are reachable and `packages/http` has eight routes. Still owed is the other:
+four rendering changes landing together as `whorl/default@3`. Every other one made something
+smaller — the pass added no subsystem and removed several. What is left open is listed at the end
+of each document, each with the thing that would end the deferral.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -1057,19 +1060,58 @@ and every write goes through a lease. A caller handing a pooled writer to someth
 its lease would break it, and that shape exists elsewhere — `expireSuspension` writes through a
 writer its caller supplies.
 
-**Two of the five routes don't wait for the run they start.** `POST .../messages` and
+**Two of the eight routes don't wait for the run they start.** `POST .../messages` and
 `POST .../tool-result` respond as soon as the one write they're each responsible for is
 durable, and let the SSE stream carry the rest — a turn can take a while, and there's no reason
 to hold an HTTP request open for it when SSE already exists for exactly this.
 
-**Three commands still have no route, and that is the next piece of work here.**
-`packages/conversation` has four — append a message, create a branch, move the path, mark
-deleted — and only the first is reachable over HTTP. Their shape is settled, so this is a build
-rather than a design question: each carries `expectedHeadNodeId`, each is applied atomically at
-a fenced writer, and `StaleHeadConflict` already has a wire encoding because the messages route
-needed one. Doing it while nothing depends on the surface is cheaper than growing it under
-clients later, and `markDeleted` is the one with a second half — deletion is two-phase, so the
-route marks and the sweep destroys.
+**All four conversation commands are reachable now, and three of them wait for nothing.**
+`POST .../branches`, `POST .../path`, and `POST .../deletion` each run one command at a leased
+writer and answer once that write is on disk. They start no run, so there is nothing left in
+flight and nothing to hand back a run id for: they answer 200, where the two turn-starting
+routes answer 202. The lease goes back before anything else on the path can throw and pin it.
+
+**`markDeleted` carries no `expectedHeadNodeId`, and this section used to say it did.**
+The three routeless commands were described here as each carrying one. `commands.ts` says
+otherwise, with the reason: deleting a conversation is not a claim about where it got to, and a
+conversation can be deleted before anything was ever said in it. That is why the two
+head-moving routes answer `{head, seq}` and the delete route answers `{seq}` alone. The day-one
+table above is still right — it says all three _head-touching_ commands, which is what it means.
+
+**One wire encoding for a command that lost, shared by every route that runs one.** 409 with
+the actual head for a stale head, 410 for a deleted conversation. 410 rather than 409 because a
+stale head is a race the caller can win by retrying from the head it is given, and a deleted
+conversation is not coming back — telling a client to retry would be a lie. The messages route
+had this inline and now uses the shared one, so there is one encoding rather than four copies
+that drift.
+
+**Two things a caller can get wrong are refused at the door, and they fail differently if they
+are not.** Naming a node the conversation never held makes the writer throw a plain `TypeError` —
+right for an in-process caller, which can only name a node it has seen, and a 500 to an HTTP
+client. So the routes check the tree first, inside the writer callback, which is what still
+releases the lease when the check throws. `reason` is the quieter one: unchecked, it is not an
+error at all further down, it is a word copied into an event nobody ever rewrites, and the fold
+keeps a reason it does not recognize rather than dropping it. So `edit`, `regenerate`, `retry`,
+`fork` on a branch and `user-request`, `retention`, `admin` on a delete are read against the
+closed set. Both answer 400.
+
+**Marking an already-marked conversation answers 410, and that one is a call rather than a
+consequence.** The command rejects with `deleted`, the host's one rule maps that to 410, and the
+caller is told the thing it asked for has already happened. The other reading is live: a second
+delete got what it wanted, so 200. Uniformity won because every other route reaching a deleted
+conversation says 410, and a client that has to learn one exception per route is the worse
+surface.
+
+**Two gaps these routes leave, named rather than fixed.** The mark does not stop a run already
+running: the host keys its abort controllers by run id with nothing that maps a conversation to
+its runs, so a turn in flight when the mark lands keeps going until its next append is refused.
+`event-log.md` wants "no run may start or resume" from the mark onward, and enforcing that needs
+an index the host does not have. The second is that the branch route starts no run, so a fork's
+first message never gets a reply over HTTP. The way to get one today is `POST .../path` back to
+the older node and then `POST .../messages`, which forks the tree's shape but writes no
+`branch.created` — and with it goes the `reason` an audit reads to tell an edit from a retry.
+Starting a turn from the branch route, answering `202 {runId, head, seq}` the way the messages
+route does, is what would close it.
 
 #### What `packages/browser` settled
 
@@ -1481,17 +1523,18 @@ of every stream.
 
 #### What the durable projection stores settled
 
-Both projections shipped with a store that keeps everything in a Map, which is durable for
+Every projection shipped with a store that keeps everything in a Map, which is durable for
 exactly as long as the process is. `packages/sqlite-stores` is the other half:
-`SqliteAuditStore` and `SqliteMetricsStore`, writing into the same file the log lives in, so a
-local host has one path holding its log, its checkpoints, its audit trail, and its meter.
+`SqliteAuditStore`, `SqliteMetricsStore`, and `SqliteEvalStore`, writing into the same file the
+log lives in, so a local host has one path holding its log, its checkpoints, its audit trail, its
+meter, and its scores.
 
 **A new package, because of what a store like this has to know.** Writing records and the
 checkpoint in one transaction means writing the driver's `checkpoints` row directly — the
 driver's own `saveCheckpoint` opens a transaction and SQLite refuses one inside another. So the
 code needs record shapes from the projection packages and table shapes from the driver.
 `packages/audit` must not know about a driver, and `packages/sqlite` must not depend on the
-projections above it, so the only place that can hold both is a package sitting over all three.
+projections above it, so the only place that can hold both is a package sitting over them all.
 This is the opposite call to the deletion gate's "no new package", and for the same reason that
 one went the way it did: the gate belonged to an existing package's subject, and this does not.
 
@@ -1499,12 +1542,44 @@ one went the way it did: the gate belonged to an existing package's subject, and
 `savesCheckpoint: true` reads like it is load-bearing and is not. A record carries its source
 event's id and these stores key on it, so a crash between the two writes costs a re-fold that
 overwrites. What atomicity removes is the re-fold, not a wrong answer. A store that could not
-dedupe would need it for correctness; neither of these is that store.
+dedupe would need it for correctness; none of these is that store.
 
-**One more table is owed here.** A `SqliteEvalStore`, because `MemoryEvalStore` is the only score
-store and a volatile store cannot gate a deletion. That is a schema change and a
-`PRAGMA user_version` bump, which is why it is its own piece of work rather than a rider on
-something else.
+**The third table is paid, and the `PRAGMA user_version` bump it was said to need would have
+broken the driver.** `SqliteEvalStore` writes `eval_records` beside the other two, so the scoring
+projection can now hold a durable checkpoint and can be registered with the deletion gate — the
+two things a store that keeps its rows in a Map rules out. What did not happen is the bump this
+paragraph and stage 7 both called owed. The driver refuses to open a file whose `user_version` is
+neither 0 nor its own, which is 4, so a store stamping 5 on the way past would make the driver
+reject its own database on the next start. The number that moved is `STORE_SCHEMA_VERSION`, 1 to
+2, in the table these stores own — which is exactly the rule the "two version numbers" paragraph
+below already states. Both claims of an owed bump predate it and were simply wrong.
+
+Moving that number has a real cost, and it is the documented one: an existing development
+database now refuses to open, because there are no migrations here. `examples/chat` opens these
+stores, so it meets that on its first run. Delete it and let it rebuild.
+
+**The dedupe key is three columns, not one string.** The closing event, the scorer, and the
+scorer's version are the primary key as three real columns rather than fragments hidden inside an
+id, so the rule stage 7 settled is visible to anyone reading the schema. `ScoreRecord.id` is those
+same three joined; it stays as its own indexed column, because `get(reader, id)` has nothing else
+to look a row up by.
+
+**A scorer that threw writes no number at all.** `state`, `value`, and `passed` are lifted out of
+the record's JSON so a host can average in SQL, and a throw writes `state = 'failed'` with `value`
+left empty rather than 0 — `passed` is empty, false, or true, for the same reason. A zero and a
+missing score are the same thing to an average and must not be, so `AVG(value)` over a scorer that
+broke half the time reads the half that worked. The store's own `summarize` narrows in SQL and
+then hands the rows to the same aggregator the memory store uses, rather than writing a mean in
+SQL: two answers to "what counts as scored" would drift apart, and one of them would be the one
+nobody was reading. The columns a host would group on sit beside those three — source event,
+timestamp, tenant, conversation, trace, run, parent run, run kind, principal, experiment — so an
+hourly or per-cohort average stays a query somebody writes rather than a table this package keeps.
+
+One asymmetry is worth stating now that a gating reader is durable: `destroyConversation` takes
+the log records and the checkpoints for the streams it names and knows nothing about these tables.
+So scores outlive the conversation they scored, under a pseudonym with nothing left to join to. A
+host that has decided how long scores live sweeps the table itself. Metrics has the same shape, so
+this is not new — it is newly load-bearing.
 
 **No rollup table, and that is settled rather than pending.**
 [`metrics-and-cost.md`](./metrics-and-cost.md) keeps retention and aggregation with the host: how
@@ -1530,9 +1605,9 @@ no conversation reads every row for that reader, which is fine for one machine a
 for a real one. `MetricsStore` gained no read side either way; `totals` is the concrete store's
 own method, over the `totalUp` the memory store already exported for exactly this.
 
-**Audit and metrics get a table each rather than one table with a column saying which.** They
-are kept for different lengths of time, so keeping one and dropping the other should be dropping
-a table rather than sweeping rows out of a shared one.
+**Audit, metrics, and scores get a table each rather than one table with a column saying which.**
+They are kept for different lengths of time, so keeping one and dropping another should be
+dropping a table rather than sweeping rows out of a shared one.
 
 **The example stopped paying for the gap.** `examples/chat` wired a memory store that claimed
 `savesCheckpoint` and wrote none, so every start folded the whole conversation again — a cost
@@ -1605,13 +1680,13 @@ instead of honoring a decision made upstream.
 `traceparent` and adopts the trace id out of it, falling back to minting when the header is absent
 or malformed — so a caller that sends nothing sees exactly the old behavior.
 
-It is the two write routes that read it, not the whole host. `POST .../messages` and
-`POST .../tool-result` are the only routes that build a `CommandContext`, and a trace id is worth
-having only where something will carry it into an event. The stream and run-state routes are pure
-reads with nowhere to put one, so a `traceparent` sent to them is ignored rather than threaded
-somewhere nothing reads it. The same is true of a request that fails its body parse: it never
-reaches the point of minting a trace, and there is nothing on that path — no event, no fault sink
-— that would record one if it had.
+It is the write routes that read it, not the whole host. Building a `CommandContext` is what marks
+one — `POST .../messages` and `POST .../tool-result` then, and the three conversation-command routes
+added since — and a trace id is worth having only where something will carry it into an event. The
+stream and run-state routes are pure reads with nowhere to put one, so a `traceparent` sent to them
+is ignored rather than threaded somewhere nothing reads it. The same is true of a request that
+fails its body parse: it never reaches the point of minting a trace, and there is nothing on that
+path — no event, no fault sink — that would record one if it had.
 
 The id is adopted with nothing added to it. The whole value is that one string finds both halves
 of a trace in two different systems, and a prefix would break that for no gain.
@@ -1893,10 +1968,16 @@ Every row carries `runKind` and `parentRunId`, and the summary query leaves sub-
 default — the opposite of the metrics totals query, deliberately: a sub-run's spend is part of
 its parent's bill, and a sub-run's score is not its parent's score.
 
-**No durable store yet.** `MemoryEvalStore` is the only one, so the warning that comes with
-every volatile store applies: do not pair it with a durable checkpoint, and do not register it
-with the deletion gate. A row in `packages/sqlite-stores` means a schema change and a
-`PRAGMA user_version` bump, and that is its own piece of work rather than a rider on this one.
+**There is a durable store now.** `SqliteEvalStore` in `packages/sqlite-stores` keeps scores in
+the file the log already lives in, so this projection can be paired with a durable checkpoint and
+can be registered with the deletion gate — the two things `MemoryEvalStore` rules out, and it
+keeps that warning for the tests it is still right for. Nothing registers it yet; the ability is
+what changed.
+
+The `PRAGMA user_version` bump this paragraph called owed turned out to be the wrong move rather
+than the outstanding one. The driver refuses any file whose `user_version` is neither 0 nor its
+own, so a store writing a new number would stop the driver opening its own database. The stores'
+own version went 1 to 2 instead. The argument is under the durable projection stores above.
 
 ---
 

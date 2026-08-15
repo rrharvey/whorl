@@ -489,6 +489,9 @@ importers:
       '@rharvey/whorl-audit':
         specifier: workspace:^
         version: link:../audit
+      '@rharvey/whorl-eval':
+        specifier: workspace:^
+        version: link:../eval
       '@rharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
@@ -498,13 +501,13 @@ importers:
       '@rharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
+      '@rharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../run
       '@rharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
     devDependencies:
-      '@rharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

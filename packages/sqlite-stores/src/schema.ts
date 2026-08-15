@@ -10,11 +10,12 @@
  * Their own tables carry a separate version in a table they own, because the
  * driver has already claimed the one `PRAGMA` slot.
  *
- * Audit and metrics get a table each rather than one table with a column saying
- * which. They are kept for different lengths of time — an audit trail outlives
- * the conversation it describes, and metrics rows are operational — so keeping
- * one and dropping the other should be dropping a table, not sweeping rows out
- * of a shared one.
+ * Audit, metrics, and scores get a table each rather than one table with a
+ * column saying which. They are kept for different lengths of time — an audit
+ * trail outlives the conversation it describes, metrics rows are operational,
+ * and a score is kept for as long as somebody is still comparing against it — so
+ * keeping one and dropping another should be dropping a table, not sweeping rows
+ * out of a shared one.
  */
 
 import type { DatabaseSync } from 'node:sqlite'
@@ -24,7 +25,7 @@ import { streamKey, type StreamId } from '@rharvey/whorl-log'
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: delete the development database and let it rebuild.
  */
-export const STORE_SCHEMA_VERSION = 1
+export const STORE_SCHEMA_VERSION = 2
 
 /**
  * The driver schema versions these tables have been checked to sit beside.
@@ -41,10 +42,10 @@ export const STORE_SCHEMA_VERSION = 1
 const KNOWN_DRIVER_VERSIONS: readonly number[] = [4]
 
 /**
- * Both record tables have the same shape. The columns are the ones a query here
- * narrows on; everything else about a record stays in its JSON, because these
- * stores are for one machine's development and test and a column per field would
- * buy indexes nothing queries on.
+ * The audit and metrics tables have the same shape. The columns are the ones a
+ * query here narrows on; everything else about a record stays in its JSON,
+ * because these stores are for one machine's development and test and a column
+ * per field would buy indexes nothing queries on.
  *
  * `label` is the audit record's event type, or the metrics row's kind.
  */
@@ -86,18 +87,68 @@ CREATE INDEX IF NOT EXISTS metrics_records_by_conversation
   ON metrics_records (reader, tenant, conversation);
 `
 
-export type StoreTable = 'audit_records' | 'metrics_records'
+/**
+ * Scores are shaped differently from the other two, because one event makes more
+ * than one of them. A run's closing event is handed to every scorer, so the key
+ * is that event plus the scorer plus the scorer's version — and the version is
+ * in the key so that re-scoring under a new version lands beside the old score
+ * instead of on top of it. `id` is those same three as one string, which is what
+ * a caller looks a row up by.
+ *
+ * `state`, `value`, and `passed` are lifted out of the JSON so that a host can
+ * average in SQL. A scorer that threw writes `state = 'failed'` and leaves
+ * `value` empty rather than writing a zero, because an average must not read a
+ * scorer that broke as a run that scored nothing.
+ */
+const EVAL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS eval_records (
+  reader         TEXT    NOT NULL,
+  id             TEXT    NOT NULL,
+  source_event   TEXT    NOT NULL,
+  scorer         TEXT    NOT NULL,
+  scorer_version INTEGER NOT NULL,
+  tenant         TEXT    NOT NULL,
+  conversation   TEXT    NOT NULL,
+  trace          TEXT    NOT NULL,
+  run            TEXT    NOT NULL,
+  parent_run     TEXT,
+  run_kind       TEXT    NOT NULL,
+  principal      TEXT    NOT NULL,
+  seq            INTEGER NOT NULL,
+  ts             INTEGER NOT NULL,
+  state          TEXT    NOT NULL,
+  value          REAL,
+  passed         INTEGER,
+  experiment     TEXT,
+  record         TEXT    NOT NULL,
+  PRIMARY KEY (reader, source_event, scorer, scorer_version)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS eval_records_by_conversation
+  ON eval_records (reader, tenant, conversation);
+
+CREATE INDEX IF NOT EXISTS eval_records_by_id
+  ON eval_records (reader, id);
+`
+
+export type StoreTable = 'audit_records' | 'metrics_records' | 'eval_records'
+
+const SCHEMAS: Readonly<Record<StoreTable, string>> = {
+  audit_records: AUDIT_SCHEMA,
+  metrics_records: METRICS_SCHEMA,
+  eval_records: EVAL_SCHEMA,
+}
 
 /**
  * Makes sure the database can hold one of these tables, and creates it.
  *
- * Safe to call more than once, and it is — both stores check the same two
- * versions, and a host may open both against one file.
+ * Safe to call more than once, and it is — every store checks the same two
+ * versions, and a host may open all of them against one file.
  */
 export function prepareStoreSchema(database: DatabaseSync, table: StoreTable): void {
   assertDriverVersion(database)
   assertStoreVersion(database)
-  database.exec(table === 'audit_records' ? AUDIT_SCHEMA : METRICS_SCHEMA)
+  database.exec(SCHEMAS[table])
   database
     .prepare('INSERT OR REPLACE INTO projection_meta (id, version) VALUES (1, ?)')
     .run(STORE_SCHEMA_VERSION)

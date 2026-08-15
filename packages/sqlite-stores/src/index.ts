@@ -1,11 +1,11 @@
 /**
- * Durable audit and metrics stores on the reference SQLite file.
+ * Durable audit, metrics, and eval stores on the reference SQLite file.
  *
- * `@rharvey/whorl-audit` and `@rharvey/whorl-metrics` each ship a store that
- * keeps everything in a Map, which is durable for exactly as long as the process
- * is. These keep the same records in the database the log already lives in, so
- * one file holds a local host's whole state — the log, the checkpoints, the
- * audit trail, and the meter.
+ * `@rharvey/whorl-audit`, `@rharvey/whorl-metrics`, and `@rharvey/whorl-eval`
+ * each ship a store that keeps everything in a Map, which is durable for exactly
+ * as long as the process is. These keep the same records in the database the log
+ * already lives in, so one file holds a local host's whole state — the log, the
+ * checkpoints, the audit trail, the meter, and the scores.
  *
  * Its own package because of what a store like this has to know. Writing records
  * and the checkpoint in one transaction means writing the driver's `checkpoints`
@@ -19,6 +19,8 @@
  */
 
 export { SqliteAuditStore, type AuditQuery } from './audit.js'
+
+export { SqliteEvalStore, type EvalQuery } from './eval.js'
 
 export { SqliteMetricsStore, type MetricsQuery } from './metrics.js'
 

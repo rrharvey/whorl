@@ -13,6 +13,7 @@
     { "path": "../log" },
     { "path": "../audit" },
     { "path": "../metrics" },
+    { "path": "../eval" },
     { "path": "../sqlite" },
     { "path": "../run" }
   ]
