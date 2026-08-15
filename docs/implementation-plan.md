@@ -1234,11 +1234,12 @@ same feature.** A cursor over a mutable sort key looks like paging and silently 
 a skipped row is indistinguishable from a row that was never there. Which is why `after` without
 `order: 'id'` throws instead of answering.
 
-What it costs is one read of each conversation's own stream — its runs are untouched, since the
-mark is never written to one. That is the price of asking the log instead of an index, and it
-puts the sweep on an operator's command or a slow timer. The alternative was a driver that
-records that a conversation was marked, and that is the line `storage-driver.md` draws: the
-driver answers what streams it holds, never what happened in them.
+What it costs is a fold of each conversation's own stream, end to end — its runs are untouched,
+since the mark is never written to one, but a conversation's own stream is the long one. That is
+the price of asking the log instead of an index, and it puts the sweep on an operator's command
+or a slow timer. The alternative was a driver that records that a conversation was marked, and
+that is the line `storage-driver.md` draws: the driver answers what streams it holds, never what
+happened in them.
 
 #### What the metrics projection settled
 

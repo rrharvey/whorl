@@ -253,17 +253,17 @@ export class SqliteDriver implements StorageDriver {
     // newest tick across all its streams, so a conversation sorts by its runs,
     // not only by its own stream.
     //
-    // The cursor is in the HAVING clause rather than the WHERE clause because
-    // the rows being paged are the groups, not the streams they were grouped
-    // from.
+    // The cursor sits in WHERE, not HAVING, because `conversation` is the
+    // grouping key: filtering there drops the rows before they are grouped, so
+    // page 50 of a walk costs what page 1 does. In HAVING it would re-group the
+    // whole tenant on every page and throw all but a page of it away.
     const rows = this.database
       .prepare(
         `SELECT conversation, MAX(updated) AS activity
          FROM streams
-         WHERE tenant = ? AND destroyed = 0
+         WHERE tenant = ? AND destroyed = 0 AND (?4 IS NULL OR conversation > ?4)
          GROUP BY conversation
-         HAVING (?2 IS NULL OR SUM(principal = ?2) > 0)
-            AND (?4 IS NULL OR conversation > ?4)
+         HAVING ?2 IS NULL OR SUM(principal = ?2) > 0
          ORDER BY ${byId ? 'conversation' : 'activity DESC, conversation'}
          LIMIT ?3`,
       )

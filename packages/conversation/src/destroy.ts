@@ -239,10 +239,11 @@ const DEFAULT_PAGE_SIZE = 100
  * `findExpiredSuspensions` and `checkDeletionGate` take: the framework works out
  * the facts, the host owns the schedule and the policy.
  *
- * **What it costs.** One read of each conversation's own stream — its runs are
- * not touched, since the mark is never written to one. That is the price of
- * asking the log rather than an index, and it puts this on an operator's
- * command or a slow timer, not in a request path.
+ * **What it costs.** A fold of each conversation's own stream, end to end — its
+ * runs are not touched, since the mark is never written to one, but a
+ * conversation's own stream is the long one. That is the price of asking the
+ * log rather than an index, and it puts this on an operator's command or a slow
+ * timer, not in a request path.
  */
 export async function findMarkedConversations(
   query: MarkedConversationQuery,

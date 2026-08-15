@@ -472,22 +472,39 @@ describe('finding conversations somebody deleted and left', () => {
     expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_b', 'conv_a'])
   })
 
-  it('reaches a mark past the end of the first page', async () => {
+  it('carries the cursor across pages instead of stopping at the first', async () => {
     // The failure this exists to prevent. A frozen conversation stops being
     // recently active, so a recency listing sinks it out of reach exactly as
-    // the wait gets long enough to matter.
+    // the wait gets long enough to matter — and a walk that never advanced its
+    // cursor would report only what fits on one page.
+    //
+    // Every conversation is marked, so a walk that stopped early, or that
+    // re-read page one forever, gives a different answer than one that reached
+    // the end. One conversation per page, and three of them.
     const store = driver()
-    for (const name of ['conv_a', 'conv_b', 'conv_c']) {
+    const names = ['conv_a', 'conv_b', 'conv_c']
+    for (const [index, name] of names.entries()) {
       // Sequential: each writer opens its own stream, and the clock is per
-      // conversation.
+      // conversation so the marks sort by name.
       // oxlint-disable-next-line eslint/no-await-in-loop
-      const writer = await openOther(store, name, 1_000)
+      const writer = await openOther(store, name, 1_000 + index)
       // oxlint-disable-next-line eslint/no-await-in-loop
-      if (name === 'conv_c') await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+      await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
     }
 
     const found = await findMarkedConversations({ driver: store, tenantId: TENANT, pageSize: 1 })
-    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_c'])
+    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(names)
+  })
+
+  it('leaves an unmarked conversation out from a page of its own', async () => {
+    const store = driver()
+    const alive = await openOther(store, 'conv_a', 1_000)
+    await alive.appendMessage(send(undefined, 'still talking'))
+    const dead = await openOther(store, 'conv_b', 1_000)
+    await dead.markDeleted({ ...CONTEXT, reason: 'user-request' })
+
+    const found = await findMarkedConversations({ driver: store, tenantId: TENANT, pageSize: 1 })
+    expect(found.map((one) => one.scope.conversationId)).toStrictEqual(['conv_b'])
   })
 
   it('stops naming one once it is destroyed', async () => {
