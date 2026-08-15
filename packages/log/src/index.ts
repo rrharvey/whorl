@@ -18,6 +18,7 @@ export { sameStream, streamKey } from './stream.js'
 
 export type {
   AppendHandle,
+  BlobRecord,
   Checkpoint,
   ConversationQuery,
   LogRecord,
@@ -26,7 +27,13 @@ export type {
   StorageDriver,
   VerifiedTail,
 } from './driver.js'
-export { DestroyRacedError, StaleEpochError, StreamDestroyedError } from './driver.js'
+export {
+  DestroyRacedError,
+  StaleEpochError,
+  StreamDestroyedError,
+  blobHash,
+  blobUri,
+} from './driver.js'
 
 export {
   checkDeletionGate,

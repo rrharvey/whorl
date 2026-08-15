@@ -18,9 +18,11 @@ import {
   principalId,
   runId,
   tenantId,
+  type ContentHash,
   type ConversationId,
 } from '@rharvey/whorl-events'
 import {
+  blobUri,
   DestroyRacedError,
   openWriter,
   StaleEpochError,
@@ -49,6 +51,17 @@ const runStream = (conversation: string, run: string, tenant = TENANT): StreamId
   conversationId: conversationId(conversation),
   runId: runId(run),
 })
+
+/**
+ * Two content hashes, written out rather than computed.
+ *
+ * A driver stores what it is handed and addresses it by the hash it is handed,
+ * so nothing in the suite has to agree with the framework about how content is
+ * hashed. Constants keep it that way, and keep a driver that quietly re-hashed
+ * the bytes itself from passing.
+ */
+const HASH_A: ContentHash = `sha256:${'a'.repeat(64)}`
+const HASH_B: ContentHash = `sha256:${'b'.repeat(64)}`
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
@@ -917,6 +930,96 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
         await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
 
         expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
+      })
+
+      it('drops the blobs of the conversation with its records', async () => {
+        const scoped = scope('conv_1')
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        const uri = await driver.putBlob(scoped, { hash: HASH_A, bytes: encode('a big prompt') })
+
+        await driver.destroyConversation(scoped, await verifyAll('conv_1'))
+
+        // The whole of blob collection: no scan, no refcount, no second pass.
+        expect(await driver.readBlob(scoped, uri)).toBeUndefined()
+      })
+
+      it('leaves the blobs of another conversation alone', async () => {
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await appendEach(await openWriter(driver, conversationStream('conv_2')), ['a'])
+        const uri = await driver.putBlob(scope('conv_2'), {
+          hash: HASH_A,
+          bytes: encode('keep me'),
+        })
+
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        expect(decode((await driver.readBlob(scope('conv_2'), uri)) ?? new Uint8Array())).toBe(
+          'keep me',
+        )
+      })
+
+      it('refuses a blob written after the conversation was destroyed', async () => {
+        const scoped = scope('conv_1')
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scoped, await verifyAll('conv_1'))
+
+        // Nothing collects the namespace a second time, so a blob accepted here
+        // would outlive the erasure that was supposed to take it.
+        await expect(
+          driver.putBlob(scoped, { hash: HASH_A, bytes: encode('late') }),
+        ).rejects.toThrow(StreamDestroyedError)
+      })
+    })
+
+    describe('blobs', () => {
+      // Content kept beside the log, addressed by hash, in a namespace per
+      // conversation. Collection is the namespace drop under "destroying a
+      // conversation" above.
+
+      const scope = (conversation: string) => ({
+        tenantId: TENANT,
+        conversationId: conversationId(conversation),
+      })
+
+      it('reads back what was written', async () => {
+        const scoped = scope('conv_1')
+        const uri = await driver.putBlob(scoped, { hash: HASH_A, bytes: encode('the contents') })
+        expect(decode((await driver.readBlob(scoped, uri)) ?? new Uint8Array())).toBe(
+          'the contents',
+        )
+      })
+
+      it('gives the same address to the same content, written twice', async () => {
+        const scoped = scope('conv_1')
+        const first = await driver.putBlob(scoped, { hash: HASH_A, bytes: encode('same') })
+        const again = await driver.putBlob(scoped, { hash: HASH_A, bytes: encode('same') })
+        expect(again).toBe(first)
+        expect(decode((await driver.readBlob(scoped, first)) ?? new Uint8Array())).toBe('same')
+      })
+
+      it('keeps the blobs of one conversation out of the namespace of another', async () => {
+        // Not a permission check — the namespaces are separate. The same content
+        // in two conversations is two copies, which is what stops dedup from
+        // telling a reader that content exists somewhere it cannot see.
+        const uri = await driver.putBlob(scope('conv_1'), { hash: HASH_A, bytes: encode('mine') })
+        expect(await driver.readBlob(scope('conv_2'), uri)).toBeUndefined()
+      })
+
+      it('reads a blob as absent from another tenant', async () => {
+        const here = { tenantId: TENANT, conversationId: conversationId('conv_1') }
+        const there = { tenantId: OTHER_TENANT, conversationId: conversationId('conv_1') }
+        const uri = await driver.putBlob(here, { hash: HASH_A, bytes: encode('mine') })
+        expect(await driver.readBlob(there, uri)).toBeUndefined()
+      })
+
+      it('answers undefined for an address nothing wrote', async () => {
+        expect(await driver.readBlob(scope('conv_1'), blobUri(HASH_B))).toBeUndefined()
+      })
+
+      it('answers undefined for a uri that is not a blob address', async () => {
+        // A `ContentPart` may hold any uri a host puts there. One this driver
+        // did not issue is a miss, not a crash.
+        expect(await driver.readBlob(scope('conv_1'), 'https://example.test/a')).toBeUndefined()
       })
     })
 

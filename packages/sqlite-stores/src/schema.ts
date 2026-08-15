@@ -32,8 +32,13 @@ export const STORE_SCHEMA_VERSION = 1
  * Bumping `SCHEMA_VERSION` in `@rharvey/whorl-sqlite` should mean coming back
  * here, looking at `checkpoints` and `meta`, and adding the new number once
  * those two still line up with what {@link writeCheckpointRow} writes.
+ *
+ * One number, not a growing list: the driver has no migration path, so a
+ * database at an older version is one the driver itself refuses to open, and
+ * these stores would never be handed it. Version 4 added the `blobs` table and
+ * left `checkpoints` and `meta` alone.
  */
-const KNOWN_DRIVER_VERSIONS: readonly number[] = [3]
+const KNOWN_DRIVER_VERSIONS: readonly number[] = [4]
 
 /**
  * Both record tables have the same shape. The columns are the ones a query here

@@ -72,6 +72,8 @@ const UNUSED_DRIVER: StorageDriver = {
   loadCheckpoint: () => Promise.resolve(0),
   saveCheckpoint: () => Promise.resolve(),
   listCheckpoints: () => Promise.resolve([]),
+  putBlob: () => Promise.reject(new Error('this fake stores no blobs')),
+  readBlob: () => Promise.resolve(undefined),
   destroyConversation: () => Promise.resolve(),
   close: () => Promise.resolve(),
 }

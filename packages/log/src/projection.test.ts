@@ -117,6 +117,12 @@ class FakeDriver implements StorageDriver {
   listCheckpoints(_stream: StreamId): Promise<readonly Checkpoint[]> {
     return Promise.resolve([])
   }
+  putBlob(): Promise<string> {
+    return Promise.reject(new Error('this fake stores no blobs'))
+  }
+  readBlob(): Promise<undefined> {
+    return Promise.resolve(undefined)
+  }
   destroyConversation(): Promise<void> {
     return Promise.resolve()
   }

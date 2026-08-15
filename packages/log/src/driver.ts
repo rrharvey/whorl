@@ -11,7 +11,7 @@
  * rules correctly, and `@rharvey/whorl-conformance` holds it.
  */
 
-import type { ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
+import type { ContentHash, ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
 import type { ConversationScope, StreamId } from './stream.js'
 
 /**
@@ -26,6 +26,57 @@ export interface LogRecord {
   /** Starts at 1. Zero is the writer's "no events yet" sentinel. */
   readonly seq: number
   readonly bytes: Uint8Array
+}
+
+/**
+ * Content kept beside the log instead of inside an event, and the hash it is
+ * addressed by.
+ *
+ * A blob is bytes and nothing else. It carries no media type and no tags,
+ * because the `ContentPart` that references it already carries both — the
+ * metadata is on the event, where a reader can act on it without fetching
+ * anything.
+ */
+export interface BlobRecord {
+  /**
+   * The plain content hash, `sha256:…`. This is the address, so writing the
+   * same content twice stores one copy and returns one uri.
+   */
+  readonly hash: ContentHash
+  readonly bytes: Uint8Array
+}
+
+/** The `blob:` scheme, so the uri format is one rule rather than one per driver. */
+const BLOB_SCHEME = 'blob:'
+
+/**
+ * The address of a blob inside its conversation's namespace.
+ *
+ * The conversation is not in the uri. Every read passes the scope, and a blob
+ * that carried its own conversation could be handed to the wrong one — the
+ * address would then say where to look and the caller would say somewhere else.
+ *
+ * The format is defined here rather than left to each driver so that two
+ * drivers produce the same address for the same content, and a `ContentPart`
+ * carrying one still resolves after a conversation moves between them.
+ */
+export function blobUri(hash: ContentHash): string {
+  return `${BLOB_SCHEME}${hash}`
+}
+
+/**
+ * The hash back out of a blob uri, or `undefined` for anything that is not one.
+ *
+ * Split and rebuilt rather than sliced whole, which both checks the shape — an
+ * algorithm name and a digest, neither empty — and gives back the `a:b` type
+ * without asserting it.
+ */
+export function blobHash(uri: string): ContentHash | undefined {
+  if (!uri.startsWith(BLOB_SCHEME)) return undefined
+  const rest = uri.slice(BLOB_SCHEME.length)
+  const mark = rest.indexOf(':')
+  if (mark <= 0 || mark === rest.length - 1) return undefined
+  return `${rest.slice(0, mark)}:${rest.slice(mark + 1)}`
 }
 
 /**
@@ -276,6 +327,54 @@ export interface StorageDriver {
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
 
   /**
+   * Stores content in a conversation's blob namespace and returns the address
+   * an event references it by. Returns the same address for content already
+   * there, and stores one copy.
+   *
+   * **Write the blob first, the event second.** A crash the other way round
+   * leaves an event pointing at content that does not exist, and nothing
+   * records what it was supposed to be. A crash this way round leaves a blob
+   * nothing references, which is invisible, costs bytes, and goes when the
+   * conversation does.
+   *
+   * That is the whole of blob collection: no reference scan, no refcount, and
+   * no grace window. It works because the namespace is the conversation, which
+   * is also the unit of deletion — {@link destroyConversation} drops the
+   * namespace, so nothing can outlive an erasure and nothing outside a
+   * conversation can reference into it.
+   *
+   * Content shared across conversations is therefore stored once per
+   * conversation. That is the price of the boundary, and it is the small
+   * factor: the large one, a copy per run, is what addressing by hash kills.
+   * Dedup across conversations would also leak existence, since a reader could
+   * learn that content exists elsewhere from the behaviour alone.
+   *
+   * Rejects with {@link StreamDestroyedError} for a conversation that has been
+   * destroyed. Its namespace is already gone, so a blob written after that
+   * would be one nothing ever collects.
+   */
+  putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string>
+
+  /**
+   * Reads a blob back, or `undefined` when this conversation's namespace does
+   * not hold one at that address.
+   *
+   * `undefined` rather than an error, because every reason for it is the same
+   * shape from here: an orphan from a crash, a uri from another conversation, a
+   * destroyed conversation, or a scheme this driver does not issue. A caller
+   * that needed the content decides what a miss means to it; the driver has
+   * nothing to add.
+   *
+   * There is no limit argument, unlike {@link read}. A caller only has a uri
+   * because some record handed it one, and that record carries the size beside
+   * the reference — every `ContentPart` does, on both variants and never
+   * optional, for exactly this. So the decision about whether something is too
+   * big to fetch is made before the call, with the metadata already in hand,
+   * rather than by asking for a prefix of it here.
+   */
+  readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined>
+
+  /**
    * Removes every stream under one conversation, and their records with them.
    *
    * This is the second phase of deletion. The first is a mark on the
@@ -297,6 +396,10 @@ export interface StorageDriver {
    * whatever it still held in memory. Checkpoint rows for the destroyed streams
    * go too, since a position on a stream nothing can produce reads as a reader
    * that is permanently caught up.
+   *
+   * The conversation's blob namespace goes with the records, in the same
+   * atomic step. Content half-erased is not erased, and there is no second
+   * pass to finish the job — see {@link putBlob}.
    */
   destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void>
 

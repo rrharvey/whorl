@@ -34,8 +34,11 @@ import {
   DestroyRacedError,
   StaleEpochError,
   StreamDestroyedError,
+  blobHash,
+  blobUri,
   streamKey,
   type AppendHandle,
+  type BlobRecord,
   type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
@@ -61,7 +64,7 @@ export interface SqliteDriverOptions {
  * error. Nothing is published yet, so there is no migration path: delete the
  * development database and let it rebuild.
  */
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 
 /**
  * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go
@@ -117,6 +120,18 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 
 CREATE INDEX IF NOT EXISTS checkpoints_by_stream
   ON checkpoints (stream_key);
+
+-- Content kept out of the events that reference it. Keyed by conversation and
+-- hash, so the same content written twice in one conversation is one row, and
+-- two conversations holding the same content hold a row each. Deleting the
+-- conversation's rows is the whole of blob collection.
+CREATE TABLE IF NOT EXISTS blobs (
+  tenant       TEXT NOT NULL,
+  conversation TEXT NOT NULL,
+  hash         TEXT NOT NULL,
+  bytes        BLOB NOT NULL,
+  PRIMARY KEY (tenant, conversation, hash)
+) STRICT;
 `
 
 export class SqliteDriver implements StorageDriver {
@@ -327,6 +342,50 @@ export class SqliteDriver implements StorageDriver {
     }))
   }
 
+  async putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string> {
+    this.#assertOpen()
+    if (this.#isDestroyed(scope)) {
+      // The conversation's own stream key names the conversation, which is what
+      // was destroyed. There is no stream behind a blob to name instead.
+      throw new StreamDestroyedError(streamKey({ scope: 'conversation', ...scope }))
+    }
+    // `OR IGNORE` on the content-addressed key, so writing the same content
+    // twice is one row and the second write is not an error. Two callers
+    // racing on the same content both get the address they asked for.
+    this.database
+      .prepare(
+        'INSERT OR IGNORE INTO blobs (tenant, conversation, hash, bytes) VALUES (?, ?, ?, ?)',
+      )
+      .run(scope.tenantId, scope.conversationId, blob.hash, blob.bytes)
+    return blobUri(blob.hash)
+  }
+
+  async readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined> {
+    this.#assertOpen()
+    const hash = blobHash(uri)
+    if (hash === undefined) return undefined
+    const row = this.database
+      .prepare('SELECT bytes FROM blobs WHERE tenant = ? AND conversation = ? AND hash = ?')
+      .get(scope.tenantId, scope.conversationId, hash)
+    return row === undefined ? undefined : asBytes(row['bytes'])
+  }
+
+  /**
+   * Whether this conversation has been destroyed, which the tombstone on any
+   * one of its streams says. A conversation with no streams at all has not
+   * been destroyed — it has not been started.
+   */
+  #isDestroyed(scope: ConversationScope): boolean {
+    const row = this.database
+      .prepare(
+        `SELECT 1 FROM streams
+         WHERE tenant = ? AND conversation = ? AND destroyed = 1
+         LIMIT 1`,
+      )
+      .get(scope.tenantId, scope.conversationId)
+    return row !== undefined
+  }
+
   async destroyConversation(
     scope: ConversationScope,
     verified: readonly VerifiedTail[],
@@ -356,6 +415,12 @@ export class SqliteDriver implements StorageDriver {
           throw new DestroyRacedError(key, claimed, actual)
         }
       }
+
+      // The blob namespace goes in the same transaction as the records. This is
+      // the whole of blob collection — see `putBlob`.
+      this.database
+        .prepare('DELETE FROM blobs WHERE tenant = ? AND conversation = ?')
+        .run(scope.tenantId, scope.conversationId)
 
       const removeRecords = this.database.prepare('DELETE FROM records WHERE stream_key = ?')
       const removeCheckpoints = this.database.prepare(

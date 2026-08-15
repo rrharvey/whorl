@@ -124,6 +124,12 @@ class MemoryDriver implements StorageDriver {
     return Promise.resolve(found.toSorted((a, b) => a.reader.localeCompare(b.reader)))
   }
 
+  putBlob(): Promise<string> {
+    return Promise.reject(new Error('this fake stores no blobs'))
+  }
+  readBlob(): Promise<undefined> {
+    return Promise.resolve(undefined)
+  }
   destroyConversation(): Promise<void> {
     // Nothing here deletes anything. These tests are about the writer, and the
     // real behaviour is qualified by `@rharvey/whorl-conformance`.

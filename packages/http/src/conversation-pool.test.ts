@@ -56,6 +56,8 @@ function wrap(
     loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
     saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
     listCheckpoints: (stream) => inner.listCheckpoints(stream),
+    putBlob: (scope, blob) => inner.putBlob(scope, blob),
+    readBlob: (scope, uri) => inner.readBlob(scope, uri),
     destroyConversation: (scope, verified) => inner.destroyConversation(scope, verified),
     close: () => inner.close(),
   }

@@ -37,9 +37,9 @@ event. A field skipped and needed later costs every event ever written.
 ## Where we are
 
 **Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built and stage 7
-has not started. The one thing still open under stage 6 is blob GC, which has nothing to
-collect until the blob store lands. The rest of this section is the record of how the early
-stages got there.
+has not started. Blob GC, the last thing open under stage 6, closed with the blob store: it is
+the namespace drop inside `destroyConversation` and not a subsystem of its own. The rest of
+this section is the record of how the early stages got there.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -1428,8 +1428,10 @@ readers. The place a reader saves is already there: stage 1 built `loadCheckpoin
 `listCheckpoints` returns for a reader the host registered. The driver reports positions and
 never who should have one, which is why the register sits above it.
 
-One of them still is not free to start. **Blob GC has nothing to collect** until the blob store
-exists, which is `context.assembled` v4 — decided above and not taken.
+One of them was not free to start at the time. **Blob GC had nothing to collect** until the
+blob store existed. It does now, and blob GC turned out not to be a piece of work at all: the
+namespace is the conversation, so collection is the `DELETE` that `destroyConversation` already
+runs, in the same transaction as the records. See the blob store's own section below.
 
 **Two-phase deletion had nothing real to gate on** until the audit projection landed. The gate
 takes the lowest position across readers, and no reader kept a position: `packages/client`
@@ -1644,6 +1646,48 @@ is queryable. What was missing is "wait until this projection has folded through
 that is `waitFor` on the audit projection. Open call E put it here rather than in stage 3
 because a projection is what it waits on and stage 3 has none — its client reads the log
 directly, where the guarantee already holds.
+
+#### What the blob store settled
+
+**The blob surface went on the driver, and the argument that put it there is erasure, not
+topology.** The obvious alternative was a `BlobStore` beside the driver, which is what a
+production deployment looks like from the outside — Postgres for the log, S3 for the bytes. But
+`destroyConversation` has to remove the blobs in the same step it removes the records, because
+content half-erased is not erased. Two systems means an ordering between them plus a recovery
+path for a crash in the middle, and the recovery path is exactly the machinery this design
+already deleted: no reference scan, no refcount, no grace window. So the driver holds them, and
+a driver that keeps its bytes elsewhere is one driver composed of two systems, with the erasure
+its own job to make hold. The conformance kit now qualifies that.
+
+**Blob GC was not a piece of work.** It was carried as the last open item under stage 6 and
+turned out to be one `DELETE` inside a transaction that was already there. That is only true
+because the namespace is the conversation, which is the unit of deletion — the design doc said
+so, and building it is what made it concrete.
+
+**The address is the content hash, and the caller supplies it.** A driver that hashed the bytes
+itself would be a second opinion about what content is, and two drivers could disagree about
+the same content. Supplying it also means `packages/log` needs no crypto — the framework's
+hashing lives in `packages/run`, above it. The `blob:` uri format is defined once in
+`packages/log` rather than per driver, so a conversation moved between two drivers still
+resolves its refs, and the conformance kit can assert the format rather than treating it as
+each driver's private business.
+
+**`putBlob` refuses a destroyed conversation; `readBlob` answers `undefined` for everything
+missing.** These are asymmetric on purpose. Nothing collects a namespace twice, so a write
+accepted after destruction would outlive the erasure meant to take it — that has to be an
+error. A read has nothing to add: an orphan from a crash, another conversation's address, a
+destroyed conversation, and a uri this driver never issued are one answer from where the driver
+sits, and what a miss means belongs to whoever needed the content.
+
+**Every existing driver stub had to grow two methods, which is the point of a required
+method.** Seven test fakes and two real drivers; the compiler found all of them. The `blobs`
+table also bumped the reference driver's schema to 4, which `packages/sqlite-stores` refused
+until its own list of known driver versions was updated — the guard doing exactly what it was
+put there for.
+
+**`BlobRecord`, not `Blob`.** `Blob` is a Node global, so a test file that had not imported the
+type silently type-checked against the wrong one. The name it took instead mirrors `LogRecord`,
+which it is shaped like: a key and bytes.
 
 ### Stage 7 — Eval
 

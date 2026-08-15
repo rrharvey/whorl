@@ -96,6 +96,12 @@ class FakeDriver implements StorageDriver {
     return Promise.resolve([...byReader].map(([reader, seq]) => ({ reader, stream, seq })))
   }
 
+  putBlob(): Promise<string> {
+    return Promise.reject(new Error('this fake stores no blobs'))
+  }
+  readBlob(): Promise<undefined> {
+    return Promise.resolve(undefined)
+  }
   destroyConversation(
     _scope: ConversationScope,
     _verified: readonly VerifiedTail[],

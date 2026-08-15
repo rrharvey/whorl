@@ -18,6 +18,7 @@ import {
 import {
   streamKey,
   type AppendHandle,
+  type BlobRecord,
   type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
@@ -121,6 +122,12 @@ class CountingDriver implements StorageDriver {
     return this.#inner.listCheckpoints(stream)
   }
 
+  putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string> {
+    return this.#inner.putBlob(scope, blob)
+  }
+  readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined> {
+    return this.#inner.readBlob(scope, uri)
+  }
   destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void> {
     return this.#inner.destroyConversation(scope, verified)
   }

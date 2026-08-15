@@ -16,8 +16,11 @@ import {
   DestroyRacedError,
   StaleEpochError,
   StreamDestroyedError,
+  blobHash,
+  blobUri,
   streamKey,
   type AppendHandle,
+  type BlobRecord,
   type Checkpoint,
   type ConversationQuery,
   type ConversationScope,
@@ -52,10 +55,17 @@ interface Watcher {
   readonly settle: () => void
 }
 
+/** One conversation's blob namespace, keyed the way the driver's maps are. */
+function blobNamespace(scope: ConversationScope): string {
+  return `${scope.tenantId}:${scope.conversationId}`
+}
+
 export class MemoryDriver implements StorageDriver {
   readonly #streams = new Map<string, StreamState>()
   /** Reader positions, by stream key and then reader name. */
   readonly #checkpoints = new Map<string, Map<string, number>>()
+  /** Blob bytes by conversation, then by content hash. */
+  readonly #blobs = new Map<string, Map<string, Uint8Array>>()
   readonly #watchers = new Map<string, Set<Watcher>>()
   #tick = 0
 
@@ -170,6 +180,47 @@ export class MemoryDriver implements StorageDriver {
     return Promise.resolve(found.toSorted((a, b) => a.reader.localeCompare(b.reader)))
   }
 
+  putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string> {
+    if (this.#isDestroyed(scope)) {
+      // The conversation's own stream key names the conversation, which is what
+      // was destroyed. There is no stream behind a blob to name instead.
+      return Promise.reject(
+        new StreamDestroyedError(streamKey({ scope: 'conversation', ...scope })),
+      )
+    }
+    const namespace = this.#blobs.get(blobNamespace(scope)) ?? new Map<string, Uint8Array>()
+    // Keyed on the content hash, so the same content twice is one entry. The
+    // first copy is kept rather than overwritten: equal hashes mean equal bytes,
+    // so there is nothing to choose between them.
+    if (!namespace.has(blob.hash)) namespace.set(blob.hash, blob.bytes)
+    this.#blobs.set(blobNamespace(scope), namespace)
+    return Promise.resolve(blobUri(blob.hash))
+  }
+
+  readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined> {
+    const hash = blobHash(uri)
+    if (hash === undefined) return Promise.resolve(undefined)
+    return Promise.resolve(this.#blobs.get(blobNamespace(scope))?.get(hash))
+  }
+
+  /**
+   * Whether this conversation has been destroyed, which the tombstone on any
+   * one of its streams says. A conversation with no streams at all has not
+   * been destroyed — it has not been started.
+   */
+  #isDestroyed(scope: ConversationScope): boolean {
+    for (const state of this.#streams.values()) {
+      if (
+        state.destroyed &&
+        state.id.tenantId === scope.tenantId &&
+        state.id.conversationId === scope.conversationId
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void> {
     const promised = new Map(verified.map((one) => [streamKey(one.stream), one.tailSeq]))
     const live = [...this.#streams].filter(
@@ -201,6 +252,9 @@ export class MemoryDriver implements StorageDriver {
       state.updated = this.#nextTick()
       this.#checkpoints.delete(key)
     }
+    // The blob namespace goes with the records. This is the whole of blob
+    // collection — see `StorageDriver.putBlob`.
+    this.#blobs.delete(blobNamespace(scope))
     return Promise.resolve()
   }
 

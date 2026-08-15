@@ -78,6 +78,11 @@ export interface VerifiedTail {
   tailSeq: number
 }
 
+export interface BlobRecord {
+  hash: ContentHash
+  bytes: Uint8Array
+}
+
 export interface StorageDriver {
   open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
   read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
@@ -87,6 +92,8 @@ export interface StorageDriver {
   loadCheckpoint(reader: string, stream: StreamId): Promise<number>
   saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
   listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
+  putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string>
+  readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined>
   destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void>
   watch?(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void>
   close(): Promise<void>
@@ -359,6 +366,52 @@ longer exists can only mislead — it reads as a reader that is fully caught up 
 can produce. This does not disturb the rule that checkpoints have no foreign key to the stream
 table: that rule keeps the database from cascading the rows away underneath a gate that is
 still reading them, and by this point the gate has already read them and made its decision.
+
+**The blob namespace goes with the records, in the same step.** That is the whole of blob
+collection, and the next section says why it can be.
+
+## Blobs
+
+Content too large to sit inside an event lives beside the log, and the event references it. A
+driver holds those bytes because of one fact: content half-erased is not erased, so the erasure
+has to be atomic with the records, and only the thing removing the records can do that. A blob
+store beside the driver would need an ordering between two systems and a way to recover from a
+crash between them — and the machinery that would provide one is exactly what this design
+deletes. A driver that keeps its blobs somewhere else is free to; it is then one driver
+composed of two systems, and its own job to make the erasure hold.
+
+**`putBlob` writes, `readBlob` reads, and the address is the content hash.** Writing the same
+content twice stores one copy and returns one address. The caller supplies the hash, so no
+driver has to agree with the framework about how content is hashed, and the address format —
+`blob:` plus the hash — is defined once in `@rharvey/whorl-log` rather than per driver, so a
+conversation moved between two drivers still resolves its refs.
+
+**Blob addresses are scoped to a conversation, which is the unit of deletion.** Three things
+follow. Nothing outside a conversation can reference into it, so collection needs no reference
+scan and no refcount. Dropping the namespace at destroy is the whole cascade, so there is no
+sweep to schedule and no grace window to size — a grace window only ever existed to stop a scan
+racing an in-flight write. And dedup cannot tell a reader that content exists somewhere it
+cannot see, which a shared address space would, encrypted or not.
+
+The cost is one copy per conversation of anything shared across them. That is the small factor;
+the large one, a copy per run, is what addressing by hash kills.
+
+**Write the blob first, the event second.** A crash the other way round leaves an event
+pointing at content that does not exist, and nothing recording what it was supposed to be. A
+crash this way round leaves a blob nothing references: invisible, costing bytes, and collected
+when the conversation is.
+
+**`putBlob` refuses a destroyed conversation.** Its namespace is already gone and nothing
+collects it twice, so a blob accepted after that would outlive the erasure that was meant to
+take it. A read of a missing blob answers `undefined` instead — an orphan, another
+conversation's address, a destroyed conversation, and a uri this driver never issued are all
+the same thing from the driver's side, and what a miss means is the caller's to decide.
+
+**Partial redaction is what brings the question back.** Destroying one message's content while
+the conversation lives needs an answer to "does anything else here still reference this blob",
+because dedup inside a conversation means two nodes can share one. `event-log.md` settles the
+shape that will take when it lands: a per-conversation reference index folded from the
+conversation's own streams, not reference events.
 
 ## Reading the log is at-least-once
 
