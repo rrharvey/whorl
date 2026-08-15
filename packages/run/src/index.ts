@@ -200,7 +200,14 @@ export { readStream } from './read.js'
 
 export { NO_RESOLVERS, resolverRegistry, type Resolver, type ResolverRegistry } from './resolver.js'
 
-export { resolveTurnSlots, type ResolvedSlot, type ResolvedSlotMember } from './slot-assembly.js'
+// `SlotMemberDrift` rides along because `ResolvedSlotMember.drift` is typed as
+// one, and drift is meant to be read rather than only carried.
+export {
+  resolveTurnSlots,
+  type ResolvedSlot,
+  type ResolvedSlotMember,
+  type SlotMemberDrift,
+} from './slot-assembly.js'
 
 export {
   appendSlotOperation,

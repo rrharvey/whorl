@@ -9,4 +9,7 @@
 
 export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from './render.js'
 
-export { anthropicAdapter, type AnthropicAdapterOptions } from './adapter.js'
+// `MessagesClient` rides along because `AnthropicAdapterOptions.client` asks
+// for one, and a caller bringing a retrying client or a test double has to be
+// able to name the shape it must satisfy.
+export { anthropicAdapter, type AnthropicAdapterOptions, type MessagesClient } from './adapter.js'
