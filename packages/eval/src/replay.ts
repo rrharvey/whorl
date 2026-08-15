@@ -17,14 +17,15 @@
  *   already on the path that was copied, so it comes along as data. There is no
  *   field here for passing hooks, which is what makes that structural rather
  *   than a rule to remember.
- * - **A run whose prompt held slot content is refused.** A hook's other output
- *   is a slot operation, and that one does not come along: a slot's members are
- *   folded from the source conversation's own stream, and only the message path
- *   is copied. Replaying such a run would send the model a prompt missing
- *   whatever the slot held, and nothing downstream would say so. Refusing is not
- *   the end state — copying slot state is — but a refusal is honest and a
- *   quietly shorter prompt is not. A run that declared a slot and left it empty
- *   replays like any other, since its prompt is one this can rebuild.
+ * - **A run whose prompt held slot content is refused here.** A hook's other
+ *   output is a slot operation, and that one does not come along: a slot's
+ *   members are folded from the source conversation's own stream, and only the
+ *   message path is copied. Replaying such a run from a run id alone would send
+ *   the model a prompt missing whatever the slot held, and nothing downstream
+ *   would say so. `replayCase` in `replay-case.ts` is the way to run one: a case
+ *   carries the members the prompt held, so there is something to seed. A run
+ *   that declared a slot and left it empty replays here like any other, since
+ *   its prompt is one this can rebuild.
  * - **The model runs live.** That is the whole point: the model is the one
  *   impurity replay exists to expose, and it is why two replays of the same
  *   recording can differ.
@@ -42,20 +43,14 @@ import {
   type CommandContext,
   type ConversationWriter,
   type MessageDraft,
-  type MessageNode,
   type SecretHashKey,
 } from '@rharvey/whorl-conversation'
 import type { EventId, NodeId, RunId } from '@rharvey/whorl-events'
 import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
 import {
-  CONTEXT_ASSEMBLED,
-  hasValue,
-  isStated,
-  readStream,
   runTurn,
   type AssemblyConfig,
   type AssemblyPolicy,
-  type ContextAssembledPayload,
   type ModelAdapter,
   type Renderer,
   type RunSourcedEval,
@@ -64,6 +59,7 @@ import {
   type TurnResult,
 } from '@rharvey/whorl-run'
 import type { ToolEvalSpec, ToolRegistry } from '@rharvey/whorl-tools'
+import { entryNodeOf, heldSlotContent, readRecipes } from './entry.js'
 import { loadFixtures, type FixtureSet } from './fixtures.js'
 import { createReplayFulfiller } from './fulfiller.js'
 
@@ -277,7 +273,7 @@ export async function replayRun(request: ReplayRequest): Promise<ReplayResult> {
  * The registry itself is not handed on. Only the specs are, which is what keeps
  * "nothing the shim holds could run a tool" true by construction.
  */
-function specsFor(
+export function specsFor(
   tools: ToolRegistry | undefined,
   overrides: ReadonlyMap<string, ToolEvalSpec> | undefined,
 ): ReadonlyMap<string, ToolEvalSpec> {
@@ -291,31 +287,24 @@ function specsFor(
 }
 
 /**
- * The node the recorded run started from, once the run is one this can replay.
+ * The node the recorded run started from, once the run is one a bare replay can
+ * rebuild the prompt for.
  *
- * Its first `context.assembled` says which head it assembled against, and that
- * is the fact to copy — not the message that triggered the run. The two differ
- * whenever a pre-assembly hook appended something, and in that case the hook's
- * message is part of the starting transcript, which is what "a hook's
- * emissions replay as data" means in practice.
+ * The refusal below is still here, and it is still right for this entry point.
+ * A bare replay is handed a run id and nothing else, so a slot's members —
+ * folded from a stream it does not copy — have nowhere to come from, and the
+ * replayed prompt would be short by whatever the slot held with nothing saying
+ * so. What changed is that there is now somewhere for them to come from: a case
+ * carries the state the prompt held, and `replayCase` in `replay-case.ts` seeds
+ * it. This refusal is the honest answer for a caller that did not bring one.
  *
- * Every step's record is read for the slot check, not just the first, so that
- * check does not rest on every step of a run having recorded the same slots.
+ * Every step's record is checked, not just the first, so the check does not rest
+ * on every step of a run having recorded the same slots.
  */
 async function entryOf(driver: StorageDriver, source: RunAddress): Promise<NodeId> {
-  const events = await readStream(driver, {
-    scope: 'run',
-    tenantId: source.scope.tenantId,
-    conversationId: source.scope.conversationId,
-    runId: source.runId,
-  })
-  const recipes = events
-    .filter((event) => event.type === CONTEXT_ASSEMBLED)
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    .map((event) => event.payload as ContextAssembledPayload)
-
-  const first = recipes[0]
-  if (first === undefined) {
+  const recipes = await readRecipes(driver, source)
+  const entryNodeId = entryNodeOf(recipes)
+  if (entryNodeId === undefined) {
     throw new ReplayError(
       'nothing-assembled',
       `run ${source.runId} never assembled a step, so there is no transcript to replay from`,
@@ -325,34 +314,14 @@ async function entryOf(driver: StorageDriver, source: RunAddress): Promise<NodeI
   if (recipes.some(heldSlotContent)) {
     throw new ReplayError(
       'source-rendered-slots',
-      `run ${source.runId} put slot content in its prompt, and a replay cannot rebuild it: a` +
-        ` slot's members are read from the source conversation's own stream, and only the message` +
-        ` path is copied, so the replayed prompt would be missing what the slot held and nothing` +
-        ` would say so`,
+      `run ${source.runId} put slot content in its prompt, and a replay given only a run id` +
+        ` cannot rebuild it: a slot's members are read from the source conversation's own stream,` +
+        ` and only the message path is copied, so the replayed prompt would be missing what the` +
+        ` slot held and nothing would say so. Capture the run as a case and replay that instead`,
     )
   }
 
-  return first.headNodeId
-}
-
-/**
- * Whether this step's prompt had anything in its slot block.
- *
- * A run that declared a slot and never put anything in it is fine to replay:
- * the prompt it sent is one this can rebuild exactly. So the test is on the
- * members, not on the declarations.
- *
- * The field is restated, so a step can point back at an earlier one instead of
- * stating its own value. That step's record is read here too, which is why
- * every step is looked at rather than only the first. A statement held in a
- * blob is not an empty slot — nothing that small is written out of the event —
- * so it counts without the blob being read.
- */
-function heldSlotContent(recipe: ContextAssembledPayload): boolean {
-  const { slots } = recipe
-  if (slots === undefined) return false
-  if (hasValue(slots)) return slots.value.some((slot) => slot.members.length > 0)
-  return isStated(slots)
+  return entryNodeId
 }
 
 /**
@@ -367,9 +336,9 @@ function heldSlotContent(recipe: ContextAssembledPayload): boolean {
  * Every copy is attributed to whoever asked for the replay, because that is who
  * wrote it. The people whose messages these were did not send them again.
  */
-async function copyPath(
+export async function copyPath(
   conversation: ConversationWriter,
-  path: readonly MessageNode[],
+  path: readonly MessageDraft[],
   context: Omit<CommandContext, 'causedBy'>,
 ): Promise<EventId | undefined> {
   let head: NodeId | undefined

@@ -25,7 +25,7 @@ import { streamKey, type StreamId } from '@rharvey/whorl-log'
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: delete the development database and let it rebuild.
  */
-export const STORE_SCHEMA_VERSION = 2
+export const STORE_SCHEMA_VERSION = 3
 
 /**
  * The driver schema versions these tables have been checked to sit beside.
@@ -131,12 +131,78 @@ CREATE INDEX IF NOT EXISTS eval_records_by_id
   ON eval_records (reader, id);
 `
 
-export type StoreTable = 'audit_records' | 'metrics_records' | 'eval_records'
+/**
+ * A dataset is three tables, and none of them is a projection.
+ *
+ * `dataset_cases` holds one row per case, with the case itself as JSON and the
+ * few fields anything looks a case up by lifted into columns. The source tenant
+ * and conversation are one of those, and indexed, because "which cases were
+ * copied from this conversation" is the question a sweep for erased sources
+ * asks and it must not mean reading every case.
+ *
+ * `dataset_members` is intervals rather than a snapshot per version: a case is
+ * in the dataset from the version it was added at until the version it left at.
+ * That makes "the membership at version N" a query, which is what a score row
+ * needs to stay interpretable, and a change one row instead of a copy.
+ *
+ * `dataset_blobs` holds the bytes a case's copied content points at, keyed by
+ * the case and the content hash. They live here rather than in a conversation
+ * of the case's own on purpose: destroying a conversation runs through the
+ * deletion gate, and a dataset obliged to erase a case must not be able to be
+ * held up by a reader that is behind. Here the row and its bytes go in one
+ * transaction with nothing in front of it.
+ */
+const DATASET_SCHEMA = `
+CREATE TABLE IF NOT EXISTS datasets (
+  dataset    TEXT    NOT NULL PRIMARY KEY,
+  tenant     TEXT    NOT NULL,
+  name       TEXT,
+  version    INTEGER NOT NULL,
+  created    INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS dataset_cases (
+  case_id             TEXT    NOT NULL PRIMARY KEY,
+  dataset             TEXT    NOT NULL,
+  tenant              TEXT    NOT NULL,
+  source_tenant       TEXT    NOT NULL,
+  source_conversation TEXT    NOT NULL,
+  source_run          TEXT    NOT NULL,
+  source_entry_node   TEXT    NOT NULL,
+  captured_at         INTEGER NOT NULL,
+  tombstoned_at       INTEGER,
+  record              TEXT    NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS dataset_cases_by_source
+  ON dataset_cases (source_tenant, source_conversation);
+
+CREATE UNIQUE INDEX IF NOT EXISTS dataset_cases_by_exchange
+  ON dataset_cases (dataset, source_run, source_entry_node);
+
+CREATE TABLE IF NOT EXISTS dataset_members (
+  dataset            TEXT    NOT NULL,
+  case_id            TEXT    NOT NULL,
+  added_at_version   INTEGER NOT NULL,
+  removed_at_version INTEGER,
+  PRIMARY KEY (dataset, case_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS dataset_blobs (
+  case_id TEXT NOT NULL,
+  hash    TEXT NOT NULL,
+  bytes   BLOB NOT NULL,
+  PRIMARY KEY (case_id, hash)
+) STRICT;
+`
+
+export type StoreTable = 'audit_records' | 'metrics_records' | 'eval_records' | 'dataset_cases'
 
 const SCHEMAS: Readonly<Record<StoreTable, string>> = {
   audit_records: AUDIT_SCHEMA,
   metrics_records: METRICS_SCHEMA,
   eval_records: EVAL_SCHEMA,
+  dataset_cases: DATASET_SCHEMA,
 }
 
 /**

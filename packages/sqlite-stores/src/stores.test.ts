@@ -12,11 +12,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAuditProjection } from '@rharvey/whorl-audit'
-import { createScoringProjection, DEFAULT_SCORING_READER, type Scorer } from '@rharvey/whorl-eval'
+import {
+  createScoringProjection,
+  DEFAULT_SCORING_READER,
+  type EvalCase,
+  type Scorer,
+} from '@rharvey/whorl-eval'
 import {
   conversationId,
   encodeEvent,
   eventId,
+  nodeId,
   principalId,
   runId,
   stepId,
@@ -52,6 +58,7 @@ import {
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SqliteAuditStore } from './audit.js'
+import { SqliteDatasetStore } from './dataset.js'
 import { SqliteEvalStore } from './eval.js'
 import { SqliteMetricsStore } from './metrics.js'
 
@@ -632,6 +639,209 @@ describe('the eval store', () => {
     expect(store.records({ conversationId: conversationId('conv_other') })).toEqual([])
     expect(store.records({ limit: 1 })).toHaveLength(1)
     expect(() => store.records({ limit: 0 })).toThrow(RangeError)
+  })
+})
+
+describe('the dataset store', () => {
+  const CASE_ID = 'case_1'
+  const DATASET = 'ds_1'
+
+  /** A case with one copied blob, which is the part JSON alone could not hold. */
+  function aCase(): EvalCase {
+    return {
+      caseId: CASE_ID,
+      datasetId: DATASET,
+      tenantId: TENANT_ID,
+      provenance: {
+        sourceTenantId: TENANT_ID,
+        sourceConversationId: CONVERSATION_ID,
+        sourceRunId: RUN_ID,
+        sourceEntryNodeId: nodeId('node_1'),
+        capturedAt: 1000,
+        capturedBy: PRINCIPAL,
+      },
+      basis: {
+        kind: 'consent',
+        assertedBy: PRINCIPAL,
+        assertedAt: 1000,
+        survivesSourceErasure: false,
+      },
+      content: {
+        transcript: [{ role: 'user', parts: [inlineText('find me something')] }],
+        slots: [],
+        slotsChangedMidRun: false,
+        fixtures: [],
+        reference: { outputs: [], terminal: { type: RUN_COMPLETED, stopReasons: ['end'] } },
+        blobs: [{ hash: 'sha256:abc', bytes: new Uint8Array([7, 8, 9]) }],
+      },
+    }
+  }
+
+  async function withDataset(driver: SqliteDriver): Promise<SqliteDatasetStore> {
+    const store = new SqliteDatasetStore(driver)
+    await store.createDataset({ datasetId: DATASET, tenantId: TENANT_ID, createdAt: 1 })
+    return store
+  }
+
+  it('still holds its cases, and their bytes, after a restart', async () => {
+    const first = await withDataset(newDriver())
+    expect(await first.addCase(aCase())).toMatchObject({ ok: true, version: 2 })
+    for (const one of open.splice(0).toReversed()) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- closing one at a time is the point
+      await one.close()
+    }
+
+    // A fresh process, the same file. This is the whole reason capture copies:
+    // the log's retention is bounded and a suite's is not.
+    const second = new SqliteDatasetStore(newDriver())
+    const read = await second.case(CASE_ID)
+    expect(read?.basis.kind).toBe('consent')
+    expect(read?.content?.blobs).toStrictEqual([
+      { hash: 'sha256:abc', bytes: new Uint8Array([7, 8, 9]) },
+    ])
+    expect(await second.members(DATASET)).toStrictEqual([CASE_ID])
+    expect((await second.dataset(DATASET))?.version).toBe(2)
+  })
+
+  it("destroys a case's copies and its bytes in one step, and bumps the version", async () => {
+    const driver = newDriver()
+    const store = await withDataset(driver)
+    await store.addCase(aCase())
+
+    expect(await store.tombstoneCase(CASE_ID, { tombstonedAt: 50, reason: 'source-erased' })).toBe(
+      true,
+    )
+
+    const after = await store.case(CASE_ID)
+    expect(after?.content).toBeUndefined()
+    expect(after?.provenance.sourceRunId).toBe(RUN_ID)
+    expect(driver.database.prepare('SELECT count(*) AS n FROM dataset_blobs').get()?.['n']).toBe(0)
+    expect(await store.members(DATASET)).toStrictEqual([])
+    // Version 2 is what a score written then ran over, and it still names the case.
+    expect(await store.members(DATASET, 2)).toStrictEqual([CASE_ID])
+    expect((await store.dataset(DATASET))?.version).toBe(3)
+  })
+
+  it('finds the cases copied from one conversation without opening any of them', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+
+    const found = await store.casesFromSource(TENANT_ID, CONVERSATION_ID)
+    expect(found.map((one) => one.caseId)).toStrictEqual([CASE_ID])
+    expect(await store.casesFromSource(TENANT_ID, conversationId('conv_other'))).toStrictEqual([])
+  })
+
+  it('names the conversations it still holds copies from, and stops once they are gone', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+    await store.addCase({
+      ...aCase(),
+      caseId: 'case_2',
+      provenance: {
+        ...aCase().provenance,
+        sourceConversationId: conversationId('conv_other'),
+        sourceEntryNodeId: nodeId('node_2'),
+      },
+    })
+
+    expect((await store.sources(TENANT_ID)).toSorted()).toStrictEqual(
+      [CONVERSATION_ID, conversationId('conv_other')].toSorted(),
+    )
+    expect(await store.sources(tenantId('tenant_other'))).toStrictEqual([])
+
+    // A case with no copies left has nothing an erasure could reach, so the
+    // sweep's work shrinks rather than growing without end.
+    await store.tombstoneCase(CASE_ID, { tombstonedAt: 50, reason: 'source-erased' })
+    expect(await store.sources(TENANT_ID)).toStrictEqual([conversationId('conv_other')])
+  })
+
+  it('keeps the first date an erasure was seen on, however often it is told again', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+
+    expect(await store.recordSourceErased(CASE_ID, 40)).toBe(true)
+    expect(await store.recordSourceErased(CASE_ID, 90)).toBe(true)
+
+    // A sweep that runs every hour must not push the date forward every hour.
+    expect((await store.case(CASE_ID))?.sourceErasedAt).toBe(40)
+  })
+
+  it('gives two captures that land together a version each', async () => {
+    const store = await withDataset(newDriver())
+    const other: EvalCase = {
+      ...aCase(),
+      caseId: 'case_2',
+      provenance: { ...aCase().provenance, sourceEntryNodeId: nodeId('node_2') },
+    }
+
+    const [first, second] = await Promise.all([store.addCase(aCase()), store.addCase(other)])
+
+    // Two cases joined, so two membership changes, so two versions. Reading the
+    // version outside the transaction and writing it inside would have both of
+    // these claim version 2, and a score naming version 2 would then claim a
+    // membership no run ever saw.
+    expect([first, second]).toMatchObject([{ ok: true }, { ok: true }])
+    expect((await store.dataset(DATASET))?.version).toBe(3)
+    expect(await store.members(DATASET, 2)).toStrictEqual([CASE_ID])
+    expect((await store.members(DATASET, 3)).toSorted()).toStrictEqual(
+      ['case_2', CASE_ID].toSorted(),
+    )
+  })
+
+  it('lets only one of two sweeps tombstone the same case', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+
+    // Two sweeps over one tenant: the background one, and the one a host kicked
+    // off the moment it marked the conversation.
+    const [first, second] = await Promise.all([
+      store.tombstoneCase(CASE_ID, { tombstonedAt: 50, reason: 'source-erased' }),
+      store.tombstoneCase(CASE_ID, { tombstonedAt: 51, reason: 'source-erased' }),
+    ])
+
+    // One case left the dataset once. Both answering true is how a sweep would
+    // report the same case tombstoned twice, and both bumping is how a version
+    // appears that nothing ever changed at.
+    expect([first, second].filter(Boolean)).toHaveLength(1)
+    expect((await store.dataset(DATASET))?.version).toBe(3)
+    expect((await store.case(CASE_ID))?.content).toBeUndefined()
+  })
+
+  it('keeps the erasure date a tombstone landing beside it would have written over', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+
+    await Promise.all([
+      store.recordSourceErased(CASE_ID, 40),
+      store.tombstoneCase(CASE_ID, { tombstonedAt: 50, reason: 'source-erased' }),
+    ])
+
+    const after = await store.case(CASE_ID)
+    // The copies are gone, and the row still says when the source went. Reading
+    // a whole case outside a transaction and writing it whole back inside loses
+    // whichever of these two wrote first — and that date is the only thing
+    // separating a case erased with its source from one that never had one.
+    expect(after?.content).toBeUndefined()
+    expect(after?.tombstone?.reason).toBe('source-erased')
+    expect(after?.sourceErasedAt).toBe(40)
+  })
+
+  it('refuses a dataset id another tenant already has', async () => {
+    const store = await withDataset(newDriver())
+
+    await expect(
+      store.createDataset({ datasetId: DATASET, tenantId: tenantId('tenant_other'), createdAt: 2 }),
+    ).rejects.toThrow(/another tenant/)
+    expect((await store.dataset(DATASET))?.tenantId).toBe(TENANT_ID)
+  })
+
+  it('refuses a second capture of the same exchange rather than churning the version', async () => {
+    const store = await withDataset(newDriver())
+    await store.addCase(aCase())
+
+    const retry = await store.addCase({ ...aCase(), caseId: 'case_retry' })
+    expect(retry).toMatchObject({ ok: false, reason: 'duplicate' })
+    expect((await store.dataset(DATASET))?.version).toBe(2)
   })
 })
 

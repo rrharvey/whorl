@@ -36,14 +36,17 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7 is
-two thirds of the way through. Mode 0, observational scoring, is in `packages/eval`, and its
+**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7 has
+one piece left. Mode 0, observational scoring, is in `packages/eval`, and its
 scores are durable — `SqliteEvalStore` joined the audit and metrics tables in
 `packages/sqlite-stores`, which is what lets a scoring reader hold a checkpoint and gate a
 deletion. Mode 1, counterfactual replay, is built beside it: a turn may carry a fulfiller that
 answers every tool call, so a recorded run re-runs with the model live and no tool running at
 all, and a comparison over the two logs afterwards says where the replay departed from its
-recording. Datasets and experiments are what stage 7 has left. Blob GC, the last thing open
+recording. Mode 2's first half is built too: a recorded exchange can be promoted into a case that
+holds its own copies, a dataset versions its membership, a case-driven replay runs a prompt a
+bare replay refuses, and a sweep carries an erasure of the source into every copy of it. What is
+left is experiments — variants, trials, and spend ceilings over a dataset. Blob GC, the last thing open
 under stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation`
 and not a subsystem of its own. The rest of this section is the record of how the early stages
 got there.
@@ -2018,14 +2021,19 @@ the bytes were bigger than they had to be.
 
 ### Stage 7 — Eval
 
-**State: modes 0 and 1 built.**
+**State: modes 0 and 1 built, and mode 2's first half with them.**
 
 Mode 0 is scorers against recorded production logs — no shim, no fixtures, no datasets, no new
 machinery beyond the eval store. Mode 1 is the shim, with `fail` and `stub` miss policies and
-`exact`/`identity` matching. Datasets-as-capture and then experiments are what is left.
+`exact`/`identity` matching. Mode 2's first half is datasets as capture: the case shape, a store
+that holds cases and versions a dataset's membership, capture with a host-asserted retention
+basis, a sampling rule for capturing in bulk, the case-driven replay, and the sweep that carries
+an erasure of a source conversation into every case copied from it. Experiments — variants,
+trials, spend ceilings, distributions — are what is left, and nothing in the build reaches them.
 
 Mode 1's pieces are built and tested, and nothing outside the tests wires a replay end to end
-yet. Nor is there a miss log — the reader that would gather misses across replays and say which
+yet. The same is true of capture: it is a function a host calls, on no schedule, and so is the
+sweep. Nor is there a miss log — the reader that would gather misses across replays and say which
 tools have holes, which is the named trigger for `simulate`. The ability is what changed.
 
 Everything below `identity` matching, plus simulation and `live` replay, is additive under
@@ -2274,8 +2282,174 @@ lived in a blob is read from the source and lands inline in the eval run's log. 
 copy" was always a claim about `putBlob` and a store outliving the source, and it reads as more
 than that next to a transcript copy. The copy is a conversation, which is the unit of deletion,
 so the existing mark reaches it with no new concept — but nothing marks it automatically, and it
-has to outlive scoring and the divergence comparison, both of which read it. That is one of the
-three questions [`eval-harness.md`](./eval-harness.md) now holds open.
+has to outlive scoring and the divergence comparison, both of which read it. That was one of the
+three questions [`eval-harness.md`](./eval-harness.md) held open, and datasets closed it: a case
+is the durable copy under a recorded basis, so an eval conversation a case produced is derived
+state and can be marked once its scores are durable.
+
+#### What datasets settled
+
+Mode 2's first half: cases, a store to hold them, capture, and deletion reaching the copies.
+Experiments are the second half and none of it is here — no variant, no trial, no spend ceiling.
+The design calls are argued in [`eval-harness.md`](./eval-harness.md). What belongs here is what
+the build found.
+
+**A dataset store is not a projection, and the point of that is what it cannot do.** The obvious
+shape is a reader of the log that gets told about deletion marks, and that shape is the failure
+this design exists to avoid: a registered reader holds destruction until it has caught up, so a
+dataset that fell behind or was switched off would keep a deleted person's bytes in the log for
+as long as it stayed behind. That is the very thing "copy, do not pin" was for, arriving by the
+back door. So the store folds nothing, saves no checkpoint, and appears in no register — which
+also means there is no name a host could add to one and nothing for that name to be behind on.
+It finds erasures by sweeping: for every source conversation it still holds copies from, read
+that conversation's own stream and see. The cost is `findMarkedConversations`'s cost, one fold
+per conversation, which puts it on an operator's command or a slow timer, the same posture every
+other sweep in this framework has.
+
+**A sweep also covers the case a registration could not.** A mark can be delivered. A
+conversation that was marked and then destroyed before the store ever heard has no mark left to
+deliver, and no amount of registering would produce one. The sweep still finds it, because a
+destroyed conversation reads as an empty stream and a case is proof that stream was not always
+empty. Both answers — marked, and destroyed — mean erased and are treated the same: waiting for
+the bytes to go before propagating would make a dataset erase later than the log did, for no
+reason.
+
+**The erasure sink was considered and rejected.** Having `destroyMarkedConversation` tell the
+dataset store to tombstone first reads safer and is worse: it makes destroying a user's
+conversation depend on a dataset write succeeding, so a dataset store that is down blocks an
+erasure. Same coupling, different door.
+
+**A tombstone keeps the row and destroys the copies, and the split is one field.** Everything
+erasable — transcript, reference outputs, fixtures, slot members, blobs — sits under a single
+optional `content`. What survives is the case id, the dataset, the provenance, the basis exactly
+as asserted, and every score row that ever named the case. Scores stay because a score is not a
+copy of anyone's content and dropping them would rewrite experiments that already ran. Making it
+one field rather than six rules means a reader with content in hand has all of it, a reader with
+none cannot half-read an erased case, and the type system refuses to let anyone try.
+
+**A case kept under a surviving basis still records when its source went.** Without that date,
+"kept because the host said the basis outlives erasure" and "never had an erased source" are the
+same row — and that is exactly the population a later legal answer has to be able to select. The
+promise that any answer legal gives is a filter rather than a rebuild breaks on precisely the
+rows that matter, and it breaks silently, because the rows look fine. The date is written on
+both branches, before the tombstone, so a crash between the two writes leaves a case that knows
+its source is gone and still has its copies — which the next sweep finishes. The other order
+would leave a destroyed case that cannot say why.
+
+**The store owns its bytes rather than keeping a conversation per case.** A conversation per case
+is tempting: `putBlob` and `destroyConversation` already exist and nothing new is needed. It is
+wrong twice. Destroying a conversation runs through the deletion gate, so a stuck audit reader
+would hold up an erasure the dataset is obliged to perform — the coupling again. And dataset
+copies would show up in `listConversations` and `findMarkedConversations` as ordinary
+conversations, while the basis justifying them sits somewhere those sweeps cannot read. The
+driver's own rule still holds: content half-erased is not erased, so the case row, its membership
+interval and its bytes go in one transaction.
+
+**The slot refusal split rather than ended.** `replayRun` still refuses a run whose prompt held
+slot content, and only its message changed, to name the way out. A caller that brings a run id
+and nothing else still has nowhere to get the members from, so the prompt would still be quietly
+short. What is new is `replayCase`, which has somewhere: the case carries the rendered members,
+and they are seeded as unanchored conversation-scope slot operations written straight to the eval
+conversation's stream. Not through the writer that stages a slot write — that re-runs the
+resolver and pins whatever it says today, which would hide the very drift a pin exists to expose.
+Unanchored because the copied transcript gets fresh node ids, so an anchor from the recording
+would name a node this tree does not have.
+
+**Copying the block is not folding it, and that is not a shortcut.** A fold needs the slot
+declarations, and nothing in the recipe records them. The rendered block in the first recipe is
+what a case takes instead, and it is post-budget: a case carries what the prompt held, which can
+be fewer members than the slot had, so a variant that raises `maxMembers` cannot recover what the
+recording evicted. Stated rather than discovered.
+
+**The declarations come from the caller, which means four new refusals.** They are configuration
+under test — what a variant varies — so the case says what was in the slot and the request says
+what the slot is, and the two can disagree. A slot the case holds members for that the run does
+not declare. A `run`- or `local`-scope slot, whose members fold from a stream that does not exist
+until the turn opens it — opening it early would fence the writer and put `run.started` somewhere
+other than first. A slot declared the other shape, which the review pass caught: `state.add` into
+a register and `state.set` into a set are both ignored by the fold with no deviation recorded, so
+a variant that changed a slot's shape got a shorter prompt and nothing said so. And a run whose
+slot block moved after its first step, which no case can carry.
+
+**That last one is recorded at capture, not checked at replay.** Whether the block moved is a
+fact about the recorded run's own stream, and a replay may run long after that stream is gone. So
+capture compares the block's hash across the run's steps — no blob fetch, since a step pointing
+back at an earlier statement carries that statement's hash — and writes the answer on the case.
+Capture keeps such a case rather than refusing it, so a host can see which of its cases were cut
+across a mid-run write.
+
+**Copying blobs turned out to be nearly free, because a blob's address has no conversation in
+it.** It is `blob:` plus the content hash. So a part that points at one is copied untouched and
+resolves in whatever namespace later holds those bytes under that hash — nothing rewrites a part
+at capture, and nothing rewrites one when a replay puts the bytes into its own conversation. A
+`dropped` part is copied as it stands and never resolved: it says a secret was here and was
+thrown away before the event was written, so its absence is not a missing blob and must not fail
+the case.
+
+**Capture is all or nothing, and dedupes on the exchange.** A blob it cannot read refuses the
+whole case rather than writing one with a hole, because a hole comes back weeks later as a
+fixture miss inside a replay — the thing promotion exists to prevent. The dedupe key is the
+dataset, the source run and the entry node, so a retried capture converges to one row and does
+not churn the dataset's version.
+
+Four things the review pass caught, each of which would have been silent.
+
+**An empty fold is not a deleted one, and capture's post-check did not know that.** `EMPTY_TREE`
+has `deleted: false`, so a conversation destroyed while a capture was running folded into a
+live-looking tree and the capture reported success over bytes that had just been erased. The
+sweep already carried the right idiom — no records at all, from a stream a case proves once held
+some, means destroyed — and capture omitted it. One rule written in two places, one of them
+wrong, nothing failing and nothing looking wrong: the same class as the `RESTATED_FIELDS` bug and
+the identity tier above.
+
+**The dataset's version was read outside the transaction that wrote it.** Reading the dataset
+awaited, and the transaction body did not, so two captures landing together read the same version
+and both wrote it — two membership changes, one version, and a `members(dataset, N)` answer no
+run ever saw. A score is meaningless without the exact membership it ran over, which makes this
+the one number in the design that cannot be approximately right. Both writes do their reads,
+their checks and their writes inside one transaction now.
+
+**A pre-assembly hook's message was counted twice.** The entry point is the head the run
+assembled against, which is after hooks ran, so the hook's message is the last node on the copied
+path — and its cause is an event on the run's stream, so the join that finds the run's outputs
+claimed it too. A scorer would have been comparing the hook's message against the model's first
+answer. The outputs are the run's appended messages minus the path's nodes now.
+
+**Re-capturing an exchange whose case had been tombstoned reported success.** The dedupe found
+the row, and the row was a content-less shell, so the caller got `ok` and a case with nothing
+behind it. It is a refusal now, naming why the copies went.
+
+**Where the durable store sits, and what it does not do.** `SqliteDatasetStore` is in
+`packages/sqlite-stores` beside the audit, metrics and eval tables: four tables, membership as
+intervals, and a case's bytes in their own hash-keyed table because JSON cannot hold them.
+`STORE_SCHEMA_VERSION` went 2 to 3; `KNOWN_DRIVER_VERSIONS` stays at `[4]`, because new tables of
+our own do not change the driver's shape; and no `PRAGMA user_version` is touched, for the reason
+the durable projection stores already record. Unlike every other store in that package, this one
+is never registered with the deletion gate — durable or not, that is the whole point.
+`MemoryDatasetStore` keeps its warning and gains a sharper one: it holds the **only** copy of what
+it captured, and loses it on restart.
+
+Five things left open, none of them blocking and all of them cheap later.
+
+- **`ScoreRecord.caseRef` is not a column**, and `ScoreQuery` has no case filter, so per-case
+  variance — the experiments half's headline number — is not yet a query. The schema states
+  plainly that there is no migration path and a development database gets deleted and rebuilt, so
+  adding it later costs exactly what adding it now would.
+- **The case-sourced provenance shape has no writer.** A case-driven replay writes the
+  run-sourced one, naming the case beside the recorded run, rather than probing whether that
+  recording still exists. Its writer is a case with no recorded run behind it: synthetic, or
+  hand-authored.
+- **A dataset id is keyed globally, not per tenant.** `createDataset` refuses an id another
+  tenant holds rather than namespacing it, so two tenants cannot both have `ds_regression`. A
+  real namespace means a tenant argument on four methods and a two-column key — an interface
+  change, deliberately not made under a docs pass.
+- **`content.reference` has no reader.** Divergence comparison takes two run addresses and reads
+  both logs, so a case-driven replay whose source is gone reads as tainted from step 0 rather
+  than being compared against the outputs the case stored. Until that is built, "keep the source
+  until taint is computed" still applies to case-driven replays.
+- **The entry step's slot hash is not on `RecipeSummary`.** With it, a recipe check could assert
+  that a case-driven replay's slot block was the recording's. Additive, and it moves
+  `SUMMARY_VERSION` rather than `recipeMatches`.
 
 ---
 

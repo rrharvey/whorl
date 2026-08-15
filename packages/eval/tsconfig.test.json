@@ -13,6 +13,7 @@
     { "path": "../events" },
     { "path": "../log" },
     { "path": "../run" },
+    { "path": "../slots" },
     { "path": "../tools" },
     { "path": "../memory" }
   ]

@@ -361,6 +361,13 @@ epoch and the fact that it was destroyed. Its records go. `open` on a destroyed 
 the row, a writer that had been stalled since before the deletion would append, find no stream,
 and recreate the conversation from whatever it still held.
 
+That `read` returns nothing is a contract readers rely on, and the conformance kit holds every
+driver to it. The mark is a record like any other, so it goes with the rest — meaning a reader
+outside the log cannot ask a destroyed conversation whether it was deleted, and an empty read is
+the only answer it gets. That is enough for a reader holding proof the stream once had records in
+it, and it is nothing at all for one that does not, which is why anything reasoning this way has
+to bring its own proof.
+
 **The checkpoint rows for a destroyed stream go with it.** A position on a stream that no
 longer exists can only mislead — it reads as a reader that is fully caught up on data nobody
 can produce. This does not disturb the rule that checkpoints have no foreign key to the stream

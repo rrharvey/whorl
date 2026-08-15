@@ -16,6 +16,7 @@ import {
   tenantId as toTenantId,
   toolCallId as toToolCallId,
   traceId,
+  type ContentPart,
 } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import {
@@ -31,6 +32,7 @@ import {
   type SamplingParams,
   type TurnResult,
 } from '@rharvey/whorl-run'
+import type { SlotDeclaration } from '@rharvey/whorl-slots'
 import {
   ToolError,
   toolRegistry,
@@ -41,6 +43,8 @@ import {
   type ToolResult,
 } from '@rharvey/whorl-tools'
 import type { CommandContext } from '@rharvey/whorl-conversation'
+import type { RetentionBasis } from './case.js'
+import type { DatasetStore } from './dataset-store.js'
 
 export const TENANT = toTenantId('acme')
 export const SOURCE_SCOPE: ConversationScope = {
@@ -65,10 +69,47 @@ export const SAMPLING: SamplingParams = { maxOutputTokens: 64 }
 
 export const NOW = (): number => 1_770_000_000_000
 
+export const DATASET_ID = 'ds_regression'
+
+/**
+ * What a host asserts when it captures. The kind is the host's own word for it —
+ * nothing in the framework reads it — and `survivesSourceErasure` is the one
+ * field anything ever compares against.
+ */
+export const BASIS: RetentionBasis = {
+  kind: 'consent',
+  statement: 'the account holder agreed to their transcripts being kept for evaluation',
+  reference: 'consent/2026-01-11',
+  assertedBy: principalId('usr_ops'),
+  assertedAt: 1_770_000_000_000,
+  survivesSourceErasure: false,
+}
+
+/**
+ * The other answer, and the one the whole comparison turns on: a host claiming
+ * this copy outlives erasure of what it was copied from. A case captured under
+ * it records the date its source went and keeps its content.
+ */
+export const SURVIVING_BASIS: RetentionBasis = {
+  kind: 'synthetic',
+  statement: 'rewritten by hand from a template, holding nothing of the original account',
+  assertedBy: principalId('usr_ops'),
+  assertedAt: 1_770_000_000_000,
+  survivesSourceErasure: true,
+}
+
+/** A dataset in the tenant every test here uses. */
+export async function newDataset(store: DatasetStore): Promise<string> {
+  await store.createDataset({ datasetId: DATASET_ID, tenantId: TENANT, createdAt: NOW() })
+  return DATASET_ID
+}
+
 /** One turn of what the model says: some text, and the calls it asks for. */
 export interface ScriptedStep {
   readonly text: string
   readonly toolCalls?: readonly ScriptedCall[]
+  /** Wins over `text`. For an answer that is not words in the event — a blob reference, say. */
+  readonly parts?: readonly ContentPart[]
 }
 
 export interface ScriptedCall {
@@ -100,7 +141,7 @@ export function scriptedModel(script: readonly ScriptedStep[]): ModelAdapter {
       const text = current?.text ?? 'done'
       const calls = (current?.toolCalls ?? []).map(toCall)
       return {
-        parts: [inlineText(text, ['model-output'])],
+        parts: current?.parts ?? [inlineText(text, ['model-output'])],
         deltaCount: 1,
         ...(calls.length === 0 ? {} : { toolCalls: calls }),
         stopReason: calls.length === 0 ? 'end' : 'tool-use',
@@ -257,6 +298,21 @@ export function failingTools(): ToolRegistry {
 export const TICKET_TEXT = 'ticket whorl-42: fix the flaky test'
 
 /**
+ * The slot the recording declares. Exported because a case-driven replay is
+ * given its declarations by the caller rather than by the case, so a test
+ * replaying that recording has to hand over the same one.
+ */
+export const TICKET_SLOT: SlotDeclaration = {
+  name: 'ticket',
+  shape: 'register',
+  member: 'value',
+  scope: 'conversation',
+  addBy: ['system'],
+  removeBy: ['system'],
+  onRemoved: 'silent',
+}
+
+/**
  * Records a run whose prompt held a slot, put there the way a real one is: a
  * pre-assembly hook pins it before the first step decides.
  *
@@ -267,13 +323,29 @@ export const TICKET_TEXT = 'ticket whorl-42: fix the flaky test'
 export async function recordSlotRun(
   driver: StorageDriver,
   script: readonly ScriptedStep[],
-  options: { readonly pin?: boolean } = {},
+  options: {
+    readonly pin?: boolean
+    readonly tools?: ToolRegistry
+    /** Push the recipe's restated fields into blobs past this many bytes. */
+    readonly blobStatementsOver?: number
+    /** Which step the hook pins at. Past 0 the recorded slot block changes mid-run. */
+    readonly pinAtStep?: number
+    /**
+     * Text the hook appends to the path before the first step assembles, the way
+     * a retrieval hook puts what it found where the model will read it. The run
+     * then assembles against that message rather than against the user's.
+     */
+    readonly announce?: string
+  } = {},
 ): Promise<TurnResult> {
   const pinTicket: ProposalHook = {
     id: 'ticket-retrieval',
     version: 'test@1',
     async run(ctx) {
-      if (ctx.stepIndex !== 0) return
+      if (ctx.stepIndex !== (options.pinAtStep ?? 0)) return
+      if (options.announce !== undefined) {
+        await ctx.appendMessage({ role: 'system', parts: [inlineText(options.announce)] })
+      }
       await ctx.propose({
         op: 'state.set',
         slot: 'ticket',
@@ -305,23 +377,18 @@ export async function recordSlotRun(
       adapter: scriptedModel(script),
       model: 'fake-1',
       sampling: SAMPLING,
-      assembly: { budgetLimit: 100_000 },
-      slots: {
-        declarations: [
-          {
-            name: 'ticket',
-            shape: 'register',
-            member: 'value',
-            scope: 'conversation',
-            addBy: ['system'],
-            removeBy: ['system'],
-            onRemoved: 'silent',
-          },
-        ],
+      assembly: {
+        budgetLimit: 100_000,
+        ...(options.tools === undefined ? {} : { tools: options.tools.declarations }),
       },
+      ...(options.tools === undefined ? {} : { tools: options.tools }),
+      slots: { declarations: [TICKET_SLOT] },
       // Left out to record the other case: a slot declared and never filled,
       // whose prompt has nothing a replay would have to rebuild.
       ...(options.pin === false ? {} : { hooks: proposalHookRegistry([pinTicket]) }),
+      ...(options.blobStatementsOver === undefined
+        ? {}
+        : { blobStatementsOver: options.blobStatementsOver }),
       now: NOW,
     })
   } finally {
@@ -337,16 +404,23 @@ export async function recordRun(
   driver: StorageDriver,
   script: readonly ScriptedStep[],
   registry: ToolRegistry,
-  options: { readonly scope?: ConversationScope; readonly text?: string } = {},
+  options: {
+    readonly scope?: ConversationScope
+    readonly text?: string
+    /** How many steps the run may take. Set to 1 with a script that asks for a tool to record a failure. */
+    readonly maxSteps?: number
+  } = {},
 ): Promise<TurnResult> {
   const conversation = await openConversation(driver, options.scope ?? SOURCE_SCOPE, {
     secretHashKey: SECRET_HASH_KEY,
     now: NOW,
   })
+  // At the current head rather than at nothing, so a second recording can go
+  // into a conversation that already holds one.
   const sent = await conversation.appendMessage({
     ...CONTEXT,
     initiator: 'user',
-    expectedHeadNodeId: undefined,
+    expectedHeadNodeId: conversation.head,
     role: 'user',
     parts: [inlineText(options.text ?? 'find me something')],
   })
@@ -360,7 +434,11 @@ export async function recordRun(
       adapter: scriptedModel(script),
       model: 'fake-1',
       sampling: SAMPLING,
-      assembly: { budgetLimit: 100_000, tools: registry.declarations },
+      assembly: {
+        budgetLimit: 100_000,
+        tools: registry.declarations,
+        ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
+      },
       tools: registry,
       now: NOW,
     })

@@ -1,5 +1,5 @@
 /**
- * Durable audit, metrics, and eval stores on the reference SQLite file.
+ * Durable audit, metrics, eval, and dataset stores on the reference SQLite file.
  *
  * `@rharvey/whorl-audit`, `@rharvey/whorl-metrics`, and `@rharvey/whorl-eval`
  * each ship a store that keeps everything in a Map, which is durable for exactly
@@ -15,10 +15,18 @@
  * projections above it, so the one place that can hold both is a package that
  * sits over all three.
  *
+ * The dataset store is the odd one out and deliberately so. It is not a
+ * projection and keeps no checkpoint: it holds a suite's own copies of content,
+ * taken at capture under a basis the host asserted, and erases them by its own
+ * decision rather than by folding a log. It is never registered with the
+ * deletion gate.
+ *
  * Scope, the same as the driver underneath it: single-user development and test.
  */
 
 export { SqliteAuditStore, type AuditQuery } from './audit.js'
+
+export { SqliteDatasetStore } from './dataset.js'
 
 export { SqliteEvalStore, type EvalQuery } from './eval.js'
 

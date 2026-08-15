@@ -14,7 +14,16 @@
  * nothing downstream has to learn a new shape. And divergence taint, which
  * compares a replay to its recording afterwards and says where the two parted.
  *
- * Not here yet: datasets and experiments on top of it.
+ * And datasets: the case shape, a store to hold cases and version a dataset's
+ * membership, capture that promotes one recorded exchange into a case with its
+ * own copy of everything it needs, a sampling rule for doing that in bulk, and
+ * the case-driven replay that can run a prompt a bare replay refuses because it
+ * has the slot members to seed. And the sweep that carries a deletion of the
+ * source into the copies, tombstoning every case whose asserted basis does not
+ * outlive it — by reading the log rather than by registering with it, so a
+ * dataset can never hold up an erasure.
+ *
+ * Not here yet: experiments — variants, trials, and spend ceilings on top of it.
  */
 
 export { loadFixtures, type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'
@@ -79,3 +88,53 @@ export {
   type ScoreQuery,
   type ScoreSummary,
 } from './store.js'
+
+export type {
+  CaseContent,
+  CaseId,
+  CaseMessage,
+  CaseProvenance,
+  CaseReference,
+  CaseTerminal,
+  CaseTombstone,
+  DatasetId,
+  EvalCase,
+  RetentionBasis,
+  TombstoneReason,
+} from './case.js'
+
+export {
+  MemoryDatasetStore,
+  type AddCaseOutcome,
+  type Dataset,
+  type DatasetInput,
+  type DatasetMember,
+  type DatasetStore,
+} from './dataset-store.js'
+
+export {
+  captureCase,
+  type CaptureOutcome,
+  type CaptureRefusal,
+  type CaptureRequest,
+} from './capture.js'
+
+export { replayCase, type ReplayCaseRequest, type ReplayCaseResult } from './replay-case.js'
+
+export {
+  sweepErasedSources,
+  type ErasedSource,
+  type ErasureSweep,
+  type ErasureSweepRequest,
+  type SourceState,
+  type SweptCase,
+} from './erasure.js'
+
+export {
+  listRecordedRuns,
+  outcomeOf,
+  selectForCapture,
+  type RecordedRun,
+  type RunOutcome,
+  type SamplingRule,
+} from './sample.js'

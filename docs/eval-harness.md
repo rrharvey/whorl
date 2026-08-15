@@ -13,9 +13,10 @@ It is not a subsystem.
 - A **replayed run** is a run, with its own `runId`, log stream, `seq` space, events, and
   barriers. Nothing downstream has to learn a new shape.
 - A **fixture** is a recorded `tool.call.completed` or `tool.call.failed` payload, read back.
-- A **dataset** is a registered durable projection plus its own copies of the content its
-  cases need, taken at capture. It registers to receive deletion marks, not to hold blobs in
-  place.
+- A **dataset** is a store of cases, each holding its own copies of the content it needs, taken
+  at capture. It is the one thing here that is not a projection: it folds no stream, keeps no
+  read position, and appears in no register. It learns that content was erased by asking the
+  log, never by being told.
 - An **LLM judge** is a sub-run with `parentRunId`, exactly as summarization already is:
   metered, evented, failable, provenance-linked.
 
@@ -61,6 +62,13 @@ built is described in the present tense below, and what is not says so.
 **Mode 2, experiments.** Datasets times variants times trials. Counterfactual replay in bulk,
 with declared configuration deltas and repeated trials per case, producing score distributions
 per variant.
+
+Its first half is built: the case shape, a store that holds cases and versions a dataset's
+membership, capture, a sampling rule for doing that in bulk, the case-driven replay, and the
+sweep that carries an erasure of the source into the copies. Experiments are the second half and
+are not built — nothing declares a variant, runs a trial, or holds a spend ceiling yet. So
+[Datasets](#datasets) below is in the present tense and [Experiments](#experiments) is still a
+design.
 
 **Verbatim byte-level replay is deliberately not a mode.** Re-rendering recorded context and
 comparing hashes is reconstruction verification, which already exists. A fourth mode
@@ -168,13 +176,15 @@ entry point is the head the recording's first `context.assembled` names, not the
 triggered the run: the two differ exactly when a pre-assembly hook appended something, and in
 that case the hook's message belongs in the copied transcript.
 
-**A run whose prompt held slot content is refused.** A hook's other output is a slot operation,
-and that one does not come along — a slot's members are folded from the source conversation's
-own stream, and only the message path is copied. Replaying such a run would send the model a
-prompt missing whatever the slot held, and nothing downstream would say so. Refusing is not the
-end state; copying slot state is, and that is the same fact a case's initial state already
-promises to carry. A refusal is honest and a quietly shorter prompt is not. A run that declared
-a slot and put nothing in it replays like any other, because its prompt is one this can rebuild.
+**A run whose prompt held slot content is refused here, and a case of it is not.** A hook's
+other output is a slot operation, and that one does not come along — a slot's members are folded
+from the source conversation's own stream, and only the message path is copied. Replaying such a
+run from a run id alone would send the model a prompt missing whatever the slot held, and nothing
+downstream would say so. The refusal stayed when capture was built rather than going away with
+it: a caller that brings only a run id still has nowhere to get the members from, and the honest
+answer to that caller is a refusal naming the way out. The way out is to capture the run as a
+case and replay that, which is [Datasets](#datasets) below. A run that declared a slot and put
+nothing in it replays like any other, because its prompt is one this can rebuild.
 
 ## Matching, and divergence as signal
 
@@ -378,9 +388,9 @@ operations, and only the second half needed a decision.** A message a hook appen
 recorded path, so copying the path brings it along. A slot operation does not: a run-scoped
 slot's members are folded from the run's own stream, and a conversation-scoped slot's from the
 source conversation's, and a replay has neither. So the prompt would be short by whatever the
-slot held, with nothing on either log saying so. Mode 1 refuses that run rather than running it,
-which is the honest half-measure until slot state at the entry point is carried the way a case
-already promises to carry it.
+slot held, with nothing on either log saying so. A replay given only a run id refuses that run
+rather than running it. A case carries the members, so a replay of a case seeds them and runs —
+[Datasets](#datasets) says how, and what a case cannot carry.
 
 **No hooks can be passed to a replay at all.** There is no field for them, which is what makes
 "the hook does not run" structural rather than a rule someone has to keep. The tempting
@@ -400,39 +410,138 @@ parent, which is what it is.
 suite must not be. So capturing a case copies what it needs out of the operational log into a
 dataset store. It does not hold references into a log that will age out beneath it.
 
-A case is:
+**A case is one exchange**: the path up to the node the recorded run assembled its first step
+against, plus everything that run appended. Cut at that boundary, and let divergence taint flag
+the cases that were cut badly. The entry point is that first recipe's `headNodeId` and not the
+message that triggered the run — the two differ whenever a pre-assembly hook appended something,
+and that message belongs in the copied transcript.
 
-| Field                                  | Notes                                                                                                                                               |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `caseId`, `datasetId`, dataset version | Cases are immutable. Membership changes bump the dataset version, because a score is meaningless without the exact membership it ran over           |
-| Initial state                          | The source tree path up to the entry point, plus folded slot state at that viewpoint                                                                |
-| Inputs held constant                   | The triggering user messages, recorded approval outcomes, hook-emitted operations                                                                   |
-| Fixtures                               | The recorded tool call pairs in scope, plus copied blobs                                                                                            |
-| Reference outputs                      | Recorded assistant messages and terminal events, for taint anchoring and matches-recording scorers. Human-authored gold labels optionally alongside |
-| Provenance                             | `sourceRunId`, `sourceConversationId`, capture time, capturing principal                                                                            |
+| Field                             | Notes                                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `caseId`, `datasetId`, `tenantId` | Cases are immutable. A case never crosses a tenant: capture refuses a dataset in another one, the same outright refusal a replay makes                       |
+| `provenance`                      | Source tenant, conversation, run, and entry node; capture time and capturing principal. Recorded ids and nothing else                                        |
+| `basis`                           | The host's asserted reason to keep the copy, including whether it outlives erasure of the source. Capture refuses without one                                |
+| `content.transcript`              | The source tree path up to the entry point, node ids stripped. A hook's message is on that path, so it comes along as data                                   |
+| `content.slots`                   | The slot members the prompt held at the entry point, in render order, copied out of the first recipe                                                         |
+| `content.slotsChangedMidRun`      | Whether the run wrote its slot block again after that step. A case cannot carry those writes, so a replay refuses rather than sending a prompt that is wrong |
+| `content.fixtures`                | The recorded tool call pairs a replay may answer from, sub-runs included                                                                                     |
+| `content.reference`               | Every message the run appended — the model's and the tools' alike — plus how it ended and why each response stopped                                          |
+| `content.blobs`                   | The bytes behind every blob-backed part in any of the above, keyed by content hash                                                                           |
+| `sourceErasedAt`, `tombstone`     | Written when a sweep finds the source erased. See below                                                                                                      |
+
+**Everything erasable sits under one optional `content` field**, which is what makes tombstoning
+structural rather than a rule spread over six fields. A reader that has content in hand has all
+of it, and a reader that has none cannot half-read a case that was erased.
+
+**Reference outputs are not instructions.** Nothing replays them. A case that reproduces them
+exactly and a case that departs are both valid runs, and which of those matters is a scorer's
+decision. Human-authored gold labels have no field yet; the first scorer that needs one is what
+should shape it.
+
+**The version is on the dataset, not on the case.** A dataset starts at 1 and goes up by one on
+every membership change — a case added, a case tombstoned — because a score is meaningless
+without the exact membership it ran over. Membership is kept as intervals, a case belonging from
+the version it was added at until the version it left at, so "the membership at version N" is a
+query rather than a stored snapshot and a bump is one row's update. Recording that a source was
+erased is not a bump: the case is still in the dataset with the same copies, so nothing a score
+ran over has changed.
+
+**The slot half of a case copies what the prompt held; it does not fold.** The obvious reading
+of "initial state" is a fold of the source conversation's slot operations, and that was never
+possible: folding needs the slot declarations — name, shape, scope — and nothing in the recipe
+records them. The rendered block in the first recipe is the answer instead, and it is exact for
+the thing that matters, because it is the members the prompt actually had. What it costs is
+stated rather than hidden: the block is post-budget, so a case carries what the prompt held and
+not the full membership, and a variant that raises `maxMembers` cannot recover members the
+recording evicted.
+
+**A slot `ref` member stays a ref.** Resolving one into a value at capture would empty the
+resolver versions the recipe records, and the recipe check would then read every case-driven
+replay as misconfigured against its source. This is not a pin the "copy, do not pin" rule
+forbids: that rule is about reaching back into the log, and a `ref` member points at host content
+outside the framework, which slots pin by design. The honest cost is that such a case is only as
+reproducible as the host's resolver.
+
+**A case's members are seeded as ordinary slot operations on the eval conversation, written
+straight to its stream rather than through the writer that stages a slot write.** Going through
+that writer would re-run the resolver and pin whatever it says today, which would hide the very
+drift a pin exists to expose. Each seeded operation is unanchored, meaning it applies from the
+start of the conversation — also the only thing that could work, since the copied transcript gets
+fresh node ids and an anchor from the recording would name a node this tree does not have.
+
+**The declarations come from the caller, not from the case.** What `maxMembers` is, which
+renderer runs, who may write: that is configuration under test, and configuration is what a
+variant varies. The case says what was in the slot; the request says what the slot is. Which
+means the request can disagree with the case, so four ways of disagreeing are refused rather than
+producing a quietly shorter prompt. A slot the case holds members for that the run does not
+declare. A slot declared `run` or `local` scope, whose members fold from the run's own stream —
+and that stream does not exist until the turn opens it, so there is nowhere to put them. A slot
+declared the other shape from the one the recording had, where a keyed member written as
+`state.add` is silently ignored by a register and a keyless one as `state.set` by a set. And a
+case whose recorded run wrote its slot block again after the first step, which a case cannot
+carry at all.
 
 **Fixtures copy, they do not pin.** A case takes its own copy of the content it needs when
 it is captured, into the dataset's own store. Destroying the source conversation never waits
 on a dataset, no lagging registration can hold a deleted user's bytes in place, and the
-harness stops needing to reach into storage semantics at all.
+harness stops needing to reach into storage semantics at all. The fixture set is the one
+`loadFixtures` already builds, which deliberately drops a prior replay's own stand-ins and
+misses — so a case holds the recorded pairs minus those, not every call the log mentions.
 
-**Deletion reaches datasets, and suites rot on purpose.** Copies do not dodge erasure.
-Dataset stores register to receive deletion marks, a user-deletion mark propagates to every
-case copied from the deleted content, and a case whose asserted basis does not survive that
-erasure is tombstoned: metadata and scores survive, the copied content is destroyed, and the
-dataset version bumps.
+**Copying blobs is nearly free, because a blob's address has no conversation in it.** It is
+`blob:` plus the content hash, so a `ContentPart` copied untouched resolves in whatever namespace
+later holds those bytes under that hash. Nothing rewrites a part at capture and nothing rewrites
+one at replay; the bytes travel beside the parts as their own hash-keyed list, and putting them
+into an eval conversation is all it takes for the copied parts to resolve there. A `dropped` part
+is copied as it stands and never resolved — it says a secret was here and was thrown away before
+the event was written, so its absence is not a missing blob.
 
-Every case has an asserted basis, because capture refuses without one — see below. So the
-question at erasure time is never "was there a basis" but "does this one still hold", which is
-a question the recorded assertion can be read against instead of guessed at.
+**Capture is all or nothing.** A blob it cannot read refuses the whole case rather than writing
+one with a hole in it. A hole would come back weeks later as a fixture miss inside a replay,
+which is exactly what promoting the exchange was meant to prevent. Capture also refuses a source
+already marked deleted, and asks again once the case is written, because the erasure can land
+while the capture is reading. On that one path the refusal comes after a write: the case exists,
+so it is recorded as erased and tombstoned like any other, and the dataset's version moves twice
+for an exchange that ends with no live copy. The alternative is a copy nobody knows to go back
+for.
+
+**Deletion reaches datasets, and suites rot on purpose.** Copies do not dodge erasure. A sweep
+reads whether the conversation each case was copied from has been erased, and where it has,
+records the date on every case copied from it and tombstones the ones whose asserted basis does
+not outlive that: the row, the provenance, the basis and every score anyone computed from the
+case survive, the copies are destroyed, and the dataset version bumps.
+
+**That is a sweep and never a registration**, which is the opposite of what this document used to
+say. The obvious design is for the dataset store to register as a reader so marks are delivered
+to it, and that design is the failure this one exists to avoid — a registered reader holds
+destruction until it has caught up, so a dataset that fell behind or was switched off would keep
+a deleted person's bytes in the log for as long as it stayed behind. There is no name to
+register, either: the store folds nothing and saves no checkpoint, so there is nothing for it to
+be behind on. What a sweep costs is latency, and a copy that outlives its source until the next
+sweep is a copy the next sweep destroys. What it buys is that a copy can never delay an erasure.
+
+A registration could not have covered the case that matters most anyway. A mark can be delivered;
+a conversation that was marked and then destroyed before the store ever heard has no mark left to
+deliver. A sweep still finds it, because a destroyed conversation reads as an empty stream and a
+case is proof that stream was not always empty.
+
+**The comparison at erasure is between two recorded facts and nothing else**: the source is gone,
+and the host said at capture whether this copy outlives that. Whether the host was right is the
+legal question, and it stays on the row with who asserted it and when. A case kept under a basis
+that survives still records `sourceErasedAt` — without it, "kept because the basis survives" and
+"never had an erased source" would be the same row, which is exactly the population a later legal
+answer needs to be able to select.
 
 So a regression suite built by sampling production decays as users exercise erasure. That is
 correct behavior. Plan for it rather than fight it: keep the stable core of a suite synthetic
 or explicitly consented, and treat production-sampled cases as a rotating cohort.
 
 **Sampled capture** reuses the existing escape hatch as its mechanism. Policies like "one in
-every N successful runs, every failed run" are a projection with a sampling rule, not a new
-pipeline.
+every N successful runs, every failed run" are a rule over a list of recorded runs, not a new
+pipeline — nothing there holds a position or registers for anything, so a sampler that falls
+behind and loses a run to destruction simply captures the next one. Capture dedupes on the run
+and its entry point, so running the rule twice over the same conversation writes nothing the
+second time and does not move the dataset's version.
 
 **Capturing production content requires the host to assert a retention basis, recorded on the
 case.** No assertion, no capture. What counts as a valid basis — consent, synthetic derivation,
@@ -441,6 +550,20 @@ should not pretend to. What the framework can refuse is to hold a copy of someon
 that nothing claims a reason to hold. Recording the assertion at capture time means whichever
 answer legal gives is a filter over existing rows rather than a rebuild, and a case captured
 without one is not a case that has to be re-litigated later — it never existed.
+
+The one field with no default is whether the basis outlives erasure of the source. A host that
+decided and a host that forgot must not produce the same row, so the answer is required and an
+absent one is no basis rather than a false one.
+
+**A case's copies live in the dataset store, not in a conversation of the case's own.** The
+alternative is attractive — a conversation per case reuses `putBlob` and `destroyConversation`
+and nothing new is needed — and it is wrong twice. Destroying a conversation runs through the
+deletion gate, so a stuck audit reader would hold up an erasure the dataset is obliged to
+perform. And a conversation per case would put dataset copies into `listConversations` and
+`findMarkedConversations`, where a sweep sees them as ordinary conversations while the basis
+justifying them sits somewhere that sweep cannot read. The rule the driver states still holds
+here: content half-erased is not erased, so the case row and the case's bytes go in one
+transaction.
 
 **Mode 1 makes a copy of user content and has none of this machinery.** Worth stating plainly,
 because two things above make it sound otherwise. The replay copies the recorded transcript
@@ -451,9 +574,18 @@ written into a store that outlives the source, not that no bytes move.
 
 What follows is the deliberate part: the copy is a conversation the caller named, and a
 conversation is the unit of deletion, so the existing deletion mark reaches it with no new
-retention concept. Marking it deleted is the caller's job, and the ordering is not free —
-scores and taint are read out of that conversation, so it has to outlive them. See
-[Still to decide](#still-to-decide).
+retention concept. Marking it deleted is the caller's job.
+
+**An eval conversation is derived state, and for a case-driven replay that is now a whole
+answer.** The case is the durable copy under a recorded basis, so the conversation a replay
+leaves behind can be marked deleted once the scores are durable, and a new starting point is
+another run of the same case rather than a conversation kept alive on the chance somebody
+re-scores it. Two things this does not reach, and both are ordering rather than mechanism.
+Re-scoring one specific run still needs that run's own log, because re-running the case draws a
+different sample from a stochastic subject. And the divergence comparison takes two run addresses
+and reads both logs, so it cannot yet be pointed at a case's stored reference outputs — until it
+can, "keep the source until taint is computed" still applies to a case-driven replay, and a
+perfect replay of a case whose source has been destroyed reads as tainted from step 0.
 
 ## Experiments
 
@@ -496,6 +628,14 @@ is refused outright.
 The block changed shape after it was designed and before anything had ever written one, which
 is the only window such a change is free in. `run.started` stays at version 1: no historical
 record changes meaning, because there are none.
+
+**Only the run-sourced shape has a writer.** A case-driven replay writes it too, naming the case
+beside the recorded run and the conversation that held it, rather than probing whether that
+recording still exists — the ids are recorded facts either way, it costs no extra read and no
+race, and the divergence comparison takes both addresses from its caller. So a reader holding
+only `run.started` can find the recording without going through the dataset, and a reader that
+looks and finds it destroyed has learnt something true. The case-sourced shape waits for a case
+with no recorded run behind it: a synthetic or hand-authored one, which nothing builds yet.
 
 **Trials, because the subject is stochastic.** Model calls are live, so per-case results are
 samples. The harness runs n trials per case per variant, recording a per-trial `rngSeed`, and
@@ -598,23 +738,10 @@ The event model already carries what the harness needs, and the taxonomy states 
 
 ## Still to decide
 
-Building mode 1 opened three. Each has the thing that would end it.
-
-**Slot state at the entry point.** A replay copies the message path and nothing else, so a run
-whose prompt held slot content is refused rather than replayed with a shorter prompt. The
-answer is already written down one section up: a case's initial state is the source tree path
-_plus folded slot state at that viewpoint_. **The deferral ends when that half of the case
-shape is built**, and the refusal is what holds the ground until then. Doing it sooner would
-mean a replay-only copy of slot state that capture then has to do again differently.
-
-**How long the eval conversation lives.** A replay leaves a conversation holding the copied
-transcript and everything the run appended, and it must outlive scoring and the divergence
-comparison, both of which read it. Marking it deleted afterwards keeps the bytes from
-accumulating with no basis, and destroys the only thing a new scorer version could be run
-against — an eval you cannot re-score is one shot. Mode 2's answer is that a dataset holds the
-copies with a recorded basis; mode 1 has no dataset. **The deferral ends the first time someone
-wants to keep a replay**, because keeping one needs the same assertion a capture needs, and the
-mechanism for asserting it is the one capture is getting.
+Building mode 1 opened three, and building datasets closed two of them. Slot state at the entry
+point is carried by a case now, and both what it carries and what it cannot are under
+[Datasets](#datasets); how long an eval conversation lives has the same answer, in the same
+place. The one left has the thing that would end it.
 
 **What tells the third kind of system-fulfilled answer apart.** Today `fulfilledBy` kind
 `system` with no `fixture` block means a stand-in or a miss, and the two are distinguished by

@@ -292,6 +292,9 @@ importers:
       '@rharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
+      '@rharvey/whorl-slots':
+        specifier: workspace:^
+        version: link:../slots
       '@rharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
