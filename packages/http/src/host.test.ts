@@ -1126,6 +1126,35 @@ describe('closing conversation writers nothing is using', () => {
     expect(counter.counts.opened).toBe(2)
   })
 
+  it('leaves the writer alone while a run is still using it', async () => {
+    // The case the lease exists for, and the one the pool's own tests cannot
+    // reach: sweeps ticking through a live turn. The adapter holds the turn
+    // open for 300ms, so at least a dozen sweeps land while the run holds its
+    // writer. Every one of them must find it in use and leave it.
+    const counter = countWriters()
+    const { baseUrl } = await setup(
+      { idleWriterSweepMs: 10, adapter: delayedAdapter(300, 'slow reply') },
+      { wrapDriver: counter.wrap },
+    )
+    const convo = freshConversationId()
+
+    const res = await postMessage(baseUrl, convo, 'hello', null)
+    expect(res.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const sent = (await res.json()) as { runId: string }
+
+    // Well inside the turn. A slow machine only runs more sweeps here, and the
+    // assertion is that none of them closed anything — so this cannot flake in
+    // the direction of a false pass.
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(counter.counts.closed).toBe(0)
+
+    // And the turn finishes, which is the fact the count stands in for: a
+    // writer closed underneath it would leave the run unable to write its
+    // answer once another request reopened the conversation.
+    await waitFor(async () => (await fetchRunState(baseUrl, sent.runId, 't1', convo)).finished)
+  })
+
   it('keeps the writer for the life of the process when no interval is set', async () => {
     const counter = countWriters()
     const { baseUrl } = await setup({}, { wrapDriver: counter.wrap })

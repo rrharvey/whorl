@@ -408,52 +408,62 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       return
     }
 
-    const startedRunId = runId(`run_${ulid()}`)
-    const controller = new AbortController()
-    abortControllers.set(startedRunId, controller)
-    const key = conversationKey(scope)
+    // Everything from here down is inside one try, so no throw can leave the
+    // lease held. Nothing in it is expected to throw, and "expected" is not a
+    // guarantee — a lease released nowhere pins its writer for the life of the
+    // process. `release` is idempotent, so this catch and the run's own
+    // `finally` may both run.
+    try {
+      const startedRunId = runId(`run_${ulid()}`)
+      const controller = new AbortController()
+      abortControllers.set(startedRunId, controller)
+      const key = conversationKey(scope)
 
-    const run = runTurn({
-      driver: options.driver,
-      conversation,
-      context: { ...context, initiator: 'system', causedBy: asked.eventId },
-      renderer: options.renderer,
-      adapter: options.adapter,
-      model: options.model,
-      sampling: options.sampling,
-      assembly: options.assembly,
-      tools,
-      runId: startedRunId,
-      now,
-      signal: controller.signal,
-      sink: (event) => publishClientEvent(key, event),
-      notifier,
-    })
-    runsInFlight.add(run)
-    void run
-      .catch((error: unknown) => {
-        // Another host fenced our writer mid-run. The run stays failed —
-        // that is fencing doing its job — but the pooled writer is dead and
-        // must not be handed to the next request.
-        if (error instanceof StaleEpochError) pool.evict(scope)
-        // Nowhere left to report this to — the stream and `GET /runs/:id` are
-        // how a caller learns what happened after the `202`.
-        console.error('runTurn failed', error)
+      const run = runTurn({
+        driver: options.driver,
+        conversation,
+        context: { ...context, initiator: 'system', causedBy: asked.eventId },
+        renderer: options.renderer,
+        adapter: options.adapter,
+        model: options.model,
+        sampling: options.sampling,
+        assembly: options.assembly,
+        tools,
+        runId: startedRunId,
+        now,
+        signal: controller.signal,
+        sink: (event) => publishClientEvent(key, event),
+        notifier,
       })
-      .finally(() => {
-        runsInFlight.delete(run)
-        // The run held this writer for its whole turn, including a turn that
-        // ends by pausing on a client-side tool. Releasing here is what lets a
-        // conversation waiting on a human stop holding one open.
-        lease.release()
-        // Only remove our own controller — a later request for the same run
-        // may have registered a newer one that must stay.
-        if (abortControllers.get(startedRunId) === controller) {
-          abortControllers.delete(startedRunId)
-        }
-      })
+      runsInFlight.add(run)
+      void run
+        .catch((error: unknown) => {
+          // Another host fenced our writer mid-run. The run stays failed —
+          // that is fencing doing its job — but the pooled writer is dead and
+          // must not be handed to the next request.
+          if (error instanceof StaleEpochError) pool.evict(scope)
+          // Nowhere left to report this to — the stream and `GET /runs/:id` are
+          // how a caller learns what happened after the `202`.
+          console.error('runTurn failed', error)
+        })
+        .finally(() => {
+          runsInFlight.delete(run)
+          // The run held this writer for its whole turn, including a turn that
+          // ends by pausing on a client-side tool. Releasing here is what lets a
+          // conversation waiting on a human stop holding one open.
+          lease.release()
+          // Only remove our own controller — a later request for the same run
+          // may have registered a newer one that must stay.
+          if (abortControllers.get(startedRunId) === controller) {
+            abortControllers.delete(startedRunId)
+          }
+        })
 
-    writeJson(res, 202, { runId: startedRunId, head: asked.head, seq: asked.seq })
+      writeJson(res, 202, { runId: startedRunId, head: asked.head, seq: asked.seq })
+    } catch (error) {
+      lease.release()
+      throw error
+    }
   }
 
   async function handleToolResult(
@@ -487,42 +497,48 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       writeJson(res, 409, { error: 'already-running' })
       return
     }
-    const controller = new AbortController()
-    abortControllers.set(targetRunId, controller)
-    const key = conversationKey(scope)
+    // One try over the whole window, for the reason `handleSendMessage` gives.
+    try {
+      const controller = new AbortController()
+      abortControllers.set(targetRunId, controller)
+      const key = conversationKey(scope)
 
-    const run = resumeTurn({
-      driver: options.driver,
-      conversation,
-      context,
-      renderer: options.renderer,
-      adapter: options.adapter,
-      model: options.model,
-      sampling: options.sampling,
-      assembly: options.assembly,
-      tools,
-      runId: targetRunId,
-      toolCallId: answeredCallId,
-      result,
-      now,
-      signal: controller.signal,
-      sink: (event) => publishClientEvent(key, event),
-      notifier,
-    })
-    runsInFlight.add(run)
-    void run
-      .catch((error: unknown) => {
-        // See the same branch in `handleSendMessage`.
-        if (error instanceof StaleEpochError) pool.evict(scope)
-        console.error('resumeTurn failed', error)
+      const run = resumeTurn({
+        driver: options.driver,
+        conversation,
+        context,
+        renderer: options.renderer,
+        adapter: options.adapter,
+        model: options.model,
+        sampling: options.sampling,
+        assembly: options.assembly,
+        tools,
+        runId: targetRunId,
+        toolCallId: answeredCallId,
+        result,
+        now,
+        signal: controller.signal,
+        sink: (event) => publishClientEvent(key, event),
+        notifier,
       })
-      .finally(() => {
-        runsInFlight.delete(run)
-        lease.release()
-        if (abortControllers.get(targetRunId) === controller) {
-          abortControllers.delete(targetRunId)
-        }
-      })
+      runsInFlight.add(run)
+      void run
+        .catch((error: unknown) => {
+          // See the same branch in `handleSendMessage`.
+          if (error instanceof StaleEpochError) pool.evict(scope)
+          console.error('resumeTurn failed', error)
+        })
+        .finally(() => {
+          runsInFlight.delete(run)
+          lease.release()
+          if (abortControllers.get(targetRunId) === controller) {
+            abortControllers.delete(targetRunId)
+          }
+        })
+    } catch (error) {
+      lease.release()
+      throw error
+    }
 
     writeJson(res, 202, { runId: targetRunId })
   }

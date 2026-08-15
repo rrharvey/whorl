@@ -163,12 +163,9 @@ export class ConversationPool {
     // Deleting the current entry mid-iteration is fine for a `Map` — the
     // iterator carries on from where it was.
     for (const [key, entry] of this.#entries) {
-      if (entry.leases > 0) {
-        // In use right now. It gets a fresh chance too — a writer busy through
-        // the whole interval has plainly not gone idle.
-        entry.usedSinceSweep = true
-        continue
-      }
+      // In use right now. Its flag is already set — taking the lease set it —
+      // so leaving the entry untouched gives it the fresh chance it deserves.
+      if (entry.leases > 0) continue
       if (entry.usedSinceSweep) {
         entry.usedSinceSweep = false
         continue
