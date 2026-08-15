@@ -1417,9 +1417,9 @@ job:
 **Stage 6 is built.** What remains under it is blob GC, whenever `context.assembled` v4 gives it
 something to collect.
 
-Four things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
-structural, and all four get answered by accident if nobody answers them on purpose. Three are
-answered now, and the fourth is answered except for one part.
+Five things stage 6 owes an answer to, all argued in `storage-driver.md`. None is
+structural, and every one of them gets answered by accident if nobody answers it on purpose. All
+five are answered now.
 
 - **Which readers a gate waits for.** _Answered._ A register of expected readers, held as host
   configuration rather than in the log, because the driver reports positions and never who
@@ -1433,13 +1433,21 @@ answered now, and the fourth is answered except for one part.
   `watchReaderLag` in `packages/diagnostics` is what actually publishes it, on an interval.
   Without that pair, every deletion behind a stalled reader waits forever without anyone being
   told.
-- **How a reader is removed.** _Answered, apart from the deadline._ Removal is an edit to the
-  register, so the immortal `checkpoints` row stops mattering the moment the gate reads a
-  register instead of the rows — no new driver method for it. Two things ride along: removal
-  does not stop the reader, only the waiting; and a retired name must never be reused, or its
-  stale row hands a successor a position it never folded. What is still open is what happens
-  when a reader falls further behind than some deadline. Audit stopping at a record it cannot
-  read is exactly that case, and the honest answer today is that the gate waits forever.
+- **How a reader is removed.** _Answered._ Removal is an edit to the register, so the immortal
+  `checkpoints` row stops mattering the moment the gate reads a register instead of the rows —
+  no new driver method for it. Two things ride along: removal does not stop the reader, only
+  the waiting; and a retired name must never be reused, or its stale row hands a successor a
+  position it never folded.
+- **How long the gate waits.** _Answered._ `overdueAfterMs` on `destroyMarkedConversation`,
+  measured from the mark rather than from the reader, because records behind say nothing about
+  how long a deletion has been waiting and the mark's envelope already carries when the wait
+  started. Passing it renames the outcome to `readers-overdue` and changes nothing else: the
+  same readers still hold the gate, and the outcome names them because taking one out of the
+  register is how a deletion past a dead reader actually proceeds. The framework does not
+  destroy past a gating reader on its own, since the hole that leaves cannot be refilled from a
+  log that no longer has the records, and whether that is acceptable is the host's to answer.
+  Unset means never, so every caller written before this keeps the behavior it had.
+  `storage-driver.md` carries the full argument.
 - **How a projection is rebuilt.** _Answered._ A projection takes its reader name as a
   parameter, so blue/green under a second name works and rewinding a checkpoint in place — which
   serves less and less data for the length of the rebuild and drags the watermark to 0 — never

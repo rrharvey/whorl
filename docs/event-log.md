@@ -222,6 +222,14 @@ The gate takes the lowest checkpoint across the readers the host registered, and
 reader that has never checkpointed a stream counts as behind. `storage-driver.md` carries the
 register, how a reader leaves it, and why a rebuild in progress is excluded from it.
 
+**A caller may say how long phase 2 should wait, and saying so changes nothing but the name of
+the answer.** Past that point the outcome reports overdue rather than behind, carrying the
+readers still holding the gate. It never destroys past one of them: the hole that leaves in a
+reader cannot be refilled, because the records it would be rebuilt from are the ones being
+destroyed. Letting the deletion through is removal from the register, and stays a decision a
+person makes. The wait is measured from the mark, since that is when the obligation started and
+how far behind a reader is says nothing about how long it has been that way.
+
 **Destruction writes no event.** It takes every stream in the conversation, including the one
 that would have to hold the record. What survives is audit's own copy of the mark, in a store
 built to outlive the conversation, and the tombstone the driver keeps so the streams cannot

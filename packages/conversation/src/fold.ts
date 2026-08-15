@@ -54,6 +54,17 @@ export interface ConversationTree {
    * conversation, and the bytes are going.
    */
   readonly deleted: boolean
+  /**
+   * When the deletion mark was written, off its envelope. Absent exactly when
+   * `deleted` is false — the two are set together and neither is ever set
+   * alone.
+   *
+   * It is here because destruction needs to know how long a deletion has been
+   * waiting, and the mark's own timestamp is the only clock that answers that
+   * without a new field on a permanent event. If two marks somehow reached the
+   * stream, this is the first one's: the wait started then.
+   */
+  readonly deletedAt?: number
 }
 
 export const EMPTY_TREE: ConversationTree = {
@@ -156,7 +167,9 @@ export function applyEvent(tree: ConversationTree, event: DurableEvent): Convers
       // No payload check. Every field on this event says why it happened, and
       // none of them says whether it happened — the type alone does that, so a
       // payload this build cannot read must not turn into "not deleted".
-      return tree.deleted ? tree : { ...tree, deleted: true }
+      // `ts` is off the envelope, which the parser has already checked, so
+      // reading it here needs no more trust than the type name did.
+      return tree.deleted ? tree : { ...tree, deleted: true, deletedAt: event.ts }
     default:
       return tree
   }

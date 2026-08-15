@@ -426,17 +426,48 @@ as a metric, which is `tailSeq` minus the checkpoint and needs nothing new. Prov
 remove a reader, because a `checkpoints` row is currently immortal. Decide what happens when a
 reader falls further behind than some deadline.
 
-Two of those are answered. `readerLag` in `packages/audit` reads a reader's position and how
-far it is from the end, taking the driver rather than the reader, because a reader that stopped
-for good is the case worth measuring. And removing a reader is an edit to the register of
-expected readers, which the section on destroying a conversation argues — the immortal row
-stops mattering once the gate reads a register rather than the rows.
+All three are answered. `readerLag` in `packages/log` reads a reader's position and how far it is
+from the end, taking the driver rather than the reader, because a reader that stopped for good is
+the case worth measuring, and `watchReaderLag` in `packages/diagnostics` publishes it on an
+interval. Removing a reader is an edit to the register of expected readers, which the section on
+destroying a conversation argues — the immortal row stops mattering once the gate reads a register
+rather than the rows.
 
-What is still open is the deadline: how far behind a reader may fall before something acts, and
-what that action is. Audit stopping at a record it cannot read is exactly this case. Nothing
-yet decides how long the gate waits for it, and the honest answer today is forever.
+The deadline is the third, and it is `overdueAfterMs` on `destroyMarkedConversation`. Four calls
+make it up.
 
-This is the piece most likely to be discovered in an incident.
+**It is measured from the mark, not from the reader.** How far behind a reader is says nothing
+about how long it has been that way. A conversation with three events and a reader stuck at zero
+is three records behind and stuck forever; a busy stream can be thousands behind and perfectly
+healthy. What the deadline is really about is how long an erasure may take, and that clock starts
+when the conversation was marked. The mark already carries the moment on its envelope, so this
+needed no new permanent field and no change to any driver — the day-one rule paying off again.
+
+**It belongs to the deletion, not to the reader.** How long an erasure may take is a policy the
+host is held to, and the same set of readers can be under different policies for different
+tenants. Whether a projection is healthy is the other question, and `readerLag` already answers
+it per reader.
+
+**Passing the deadline renames the outcome and does nothing else.** `readers-overdue` instead of
+`readers-behind`, carrying when the mark landed, how long it has waited, and the same list of
+readers holding it. Nothing is destroyed, and no reader is skipped. Destroying a conversation a
+gating reader never folded leaves a hole in that reader the log can no longer fill, because the
+records it would be rebuilt from are the ones being destroyed. Whether that trade is acceptable
+depends on what the reader is for and what the host is obliged to do, and the framework knows
+neither — the same reason it ships a price sheet interface and none of the numbers, and the same
+reason the register is host configuration.
+
+**The action was already built.** Letting a deletion through past a dead reader is removal, which
+is an edit to the register, which is why the overdue outcome names the readers to remove. Adding a
+force flag beside it would give one decision two owners.
+
+Unset means never overdue, which is the opposite of the register's rule that an empty list has to
+be passed on purpose. The two differ by what silence costs: an unset deadline reports what it
+always did, while an unset register would destroy a conversation nothing had read.
+
+What is left is not a gap in the design but a consequence of it. A conversation nobody comes back
+for keeps its bytes, because nothing sweeps for marks — so the overdue signal reaches a host that
+retries its own deletions, and not one that marks and walks away.
 
 **Read-your-writes.** A user sends a message, the write returns, and the next read has to show
 it. Every part exists already, because the writer knows the `seq` it wrote and a reader's

@@ -240,6 +240,117 @@ describe('destroyMarkedConversation', () => {
     expect(await store.listConversations({ tenantId: SCOPE.tenantId })).toStrictEqual([])
   })
 
+  describe('the deadline on how long a deletion may wait', () => {
+    // The writer stamps every event with this, so it is when the mark landed.
+    const MARKED_AT = 1_700_000_000_000
+    const HOUR = 3_600_000
+
+    async function markedWithReaderBehind(): Promise<{
+      store: StorageDriver
+      markedSeq: number
+    }> {
+      const store = driver()
+      const writer = await open(store)
+      await writer.appendMessage(send(undefined, 'hello'))
+      const marked = await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+      return { store, markedSeq: marked.ok ? marked.seq : 0 }
+    }
+
+    it('says only "behind" when no deadline was given, however long it has waited', async () => {
+      const { store } = await markedWithReaderBehind()
+
+      const outcome = await destroyMarkedConversation({
+        driver: store,
+        register,
+        scope: SCOPE,
+        now: () => MARKED_AT + HOUR * 24 * 365,
+      })
+
+      expect(outcome).toMatchObject({ destroyed: false, reason: 'readers-behind' })
+    })
+
+    it('says only "behind" while the deadline has not passed', async () => {
+      const { store } = await markedWithReaderBehind()
+
+      const outcome = await destroyMarkedConversation({
+        driver: store,
+        register,
+        scope: SCOPE,
+        overdueAfterMs: HOUR,
+        now: () => MARKED_AT + HOUR - 1,
+      })
+
+      expect(outcome).toMatchObject({ destroyed: false, reason: 'readers-behind' })
+    })
+
+    it('says "overdue" past the deadline, and still names who to remove', async () => {
+      const { store } = await markedWithReaderBehind()
+
+      const outcome = await destroyMarkedConversation({
+        driver: store,
+        register,
+        scope: SCOPE,
+        overdueAfterMs: HOUR,
+        now: () => MARKED_AT + HOUR * 3,
+      })
+
+      expect(outcome).toMatchObject({
+        destroyed: false,
+        reason: 'readers-overdue',
+        markedAt: MARKED_AT,
+        waitedMs: HOUR * 3,
+      })
+      // The point of reporting it: the host has to know which registration to
+      // edit, and that is the only way a deletion past a dead reader proceeds.
+      expect(outcome).toMatchObject({ behind: [{ reader: 'audit' }] })
+      // Overdue changes what it is called and nothing else.
+      expect(await store.read(STREAM, 1, 100)).toHaveLength(2)
+    })
+
+    it('destroys once the reader catches up, however far past the deadline', async () => {
+      const { store, markedSeq } = await markedWithReaderBehind()
+      await store.saveCheckpoint('audit', STREAM, markedSeq)
+
+      expect(
+        await destroyMarkedConversation({
+          driver: store,
+          register,
+          scope: SCOPE,
+          overdueAfterMs: HOUR,
+          now: () => MARKED_AT + HOUR * 1000,
+        }),
+      ).toStrictEqual({ destroyed: true })
+      expect(await store.read(STREAM, 1, 100)).toStrictEqual([])
+    })
+
+    it('reports an unmarked conversation as not-marked, never as overdue', async () => {
+      const store = driver()
+      const writer = await open(store)
+      await writer.appendMessage(send(undefined, 'hello'))
+
+      // No mark means no clock to be overdue against, and the check for one
+      // comes first.
+      expect(
+        await destroyMarkedConversation({
+          driver: store,
+          register,
+          scope: SCOPE,
+          overdueAfterMs: 0,
+          now: () => MARKED_AT + HOUR * 1000,
+        }),
+      ).toStrictEqual({ destroyed: false, reason: 'not-marked' })
+    })
+
+    it('folds the mark time off the envelope, beside the flag', async () => {
+      const { store } = await markedWithReaderBehind()
+
+      const tree = await foldStream(store, STREAM)
+
+      expect(tree.deleted).toBe(true)
+      expect(tree.deletedAt).toBe(MARKED_AT)
+    })
+  })
+
   it('waits on a run stream nobody read, not just the conversation', async () => {
     // A conversation's tool calls live on its runs' streams, so folding the
     // conversation's own stream to the end proves nothing about the rest.
