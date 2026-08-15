@@ -1161,6 +1161,29 @@ describe('replay', () => {
       DEFAULT_POLICY.replay(input(path, { slots }), settings, decision.deviations),
     ).toStrictEqual(decision.blocks)
   })
+
+  it('replays a `slot-budget-evicted` deviation instead of choking on it', () => {
+    // The members that did not fit were dropped before the policy ran, so both
+    // sides are handed the same short list. There is nothing to apply here —
+    // only a record to accept.
+    const slots: readonly ResolvedSlot[] = [
+      {
+        ...resolvedSlot('open-files', [slotMember('c.ts', 'contents of c')]),
+        budgetEviction: { maxMembers: 1, evictedCount: 2 },
+      },
+    ]
+    const settings = config({ budgetLimit: 1000, headroom: 0 })
+    const decision = DEFAULT_POLICY.decide(input(path, { slots }), settings)
+    expect(decision.deviations).toContainEqual({
+      kind: 'slot-budget-evicted',
+      slot: 'open-files',
+      evictedCount: 2,
+      maxMembers: 1,
+    } satisfies Deviation)
+    expect(
+      DEFAULT_POLICY.replay(input(path, { slots }), settings, decision.deviations),
+    ).toStrictEqual(decision.blocks)
+  })
 })
 
 const call = (id: string, name: string, args: string): ToolCall => ({
@@ -1303,6 +1326,54 @@ describe('replay, with tool calls', () => {
       )
     })
   }
+
+  it('drops a synthesized result along with the call that asked for it', () => {
+    // The synthesized result was never a node, so the `evicted` record can only
+    // name the assistant node beside it. Replay still has to drop both: a
+    // result block with no call ahead of it is a payload providers refuse.
+    const path = [node('n1', 'user', 'x'.repeat(40)), asking('n2', [call('c1', 'clock', '{}')])]
+    const settings = config({ budgetLimit: 10, headroom: 0 })
+    const decision = DEFAULT_POLICY.decide(input(path), settings)
+
+    expect(decision.deviations).toContainEqual({
+      kind: 'evicted',
+      nodeIds: [nodeId('n2')],
+      estimatedTokens: 14,
+    } satisfies Deviation)
+    expect(said(decision.blocks)).toStrictEqual([`user:${'x'.repeat(40)}`])
+    expect(DEFAULT_POLICY.replay(input(path), settings, decision.deviations)).toStrictEqual(
+      decision.blocks,
+    )
+  })
+
+  it('drops the same groups when the ones that went were not next to each other', () => {
+    // The newest user message is pinned, so eviction steps over it and keeps
+    // going. What left is a set with a gap in it, not a run from the front, and
+    // replay has to match on which groups were named rather than on how many.
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      asking('n2', [call('c1', 'clock', '{}')]),
+      node('n3', 'user', 'x'.repeat(40)),
+      node('n4', 'assistant', 'x'.repeat(40)),
+      node('n5', 'assistant', 'x'.repeat(40)),
+    ]
+    const settings = config({ budgetLimit: 24, headroom: 0 })
+    const decision = DEFAULT_POLICY.decide(input(path), settings)
+
+    // n3 is pinned and n5 fit, so the gap is real: n4 went and n5 stayed.
+    expect(decision.deviations).toContainEqual({
+      kind: 'evicted',
+      nodeIds: [nodeId('n1'), nodeId('n2'), nodeId('n4')],
+      estimatedTokens: 34,
+    } satisfies Deviation)
+    expect(said(decision.blocks)).toStrictEqual([
+      `user:${'x'.repeat(40)}`,
+      `assistant:${'x'.repeat(40)}`,
+    ])
+    expect(DEFAULT_POLICY.replay(input(path), settings, decision.deviations)).toStrictEqual(
+      decision.blocks,
+    )
+  })
 
   it('rebuilds the recorded wording, not today’s', () => {
     const path = [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{}')])]

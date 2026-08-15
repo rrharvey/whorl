@@ -944,6 +944,12 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           // here so a reader knows the bytes it's looking at drifted, not so
           // replay can do something different because of it.
           continue
+        case 'slot-budget-evicted':
+          // Nothing to apply. The members that did not fit were left out
+          // before this policy ran, by the code that resolves a slot's
+          // members, so `input.slots` already holds only the ones that fit.
+          // The record is here so a reader knows some were left out.
+          continue
         case 'proposal-hook-skipped':
           // Loop-computed, like the substitutions splice above — a hook
           // running or not never changed the rendered bytes, so there is
@@ -962,11 +968,23 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     }
 
     const system = systemRegion(input, config)
-    const transcript = buildTranscript(splicedNodes, input.providerId, {
-      synthesized,
-      droppedCalls,
-      droppedNodes,
-    }).filter((block) => block.nodeId === undefined || !evicted.has(block.nodeId))
+    // Grouped before the filter, because eviction dropped whole groups. A
+    // synthesized tool result has no node id of its own, so dropping block by
+    // block would keep it once the assistant block that asked for it went —
+    // a result with no call in front of it, which providers refuse. Grouping
+    // wants a cost per block and adds them up, but replay never reads the
+    // total and runs no estimator, so zero is the honest answer here.
+    const grouped = groupBlocks(
+      buildTranscript(splicedNodes, input.providerId, {
+        synthesized,
+        droppedCalls,
+        droppedNodes,
+      }),
+      () => 0,
+    )
+    const transcript = grouped
+      .filter((group) => !group.nodeIds.some((id) => evicted.has(id)))
+      .flatMap((group) => group.blocks)
     const breakpoint = findBreakpoint(system, transcript, config.slotBlockPosition, evictionFired)
 
     return layout(

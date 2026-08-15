@@ -1018,6 +1018,57 @@ it looked tidy beside a new one is how surface grows. Recorded here so the next 
 gap is a decision and not an oversight, and so the trigger is written down — the first resolver
 that genuinely cannot promise the same bytes twice.
 
+#### What the two `replay` bugs settled
+
+**Both bugs were the same bug twice: `decide` and `replay` agreeing was a property the suite
+asserted, over paths that could not disagree.** The lockstep check — run `decide`, hand its
+deviations to `replay`, compare the blocks — has been there since the policy's first commit, and
+it passed the whole way. What it never had was a path where eviction reached an assistant node
+that had a synthesized tool result beside it, or a slot carrying a budget record. Each one is a
+five-line fixture, and each fails the moment it exists. A property is only as wide as the fixtures
+under it. The check landed with the policy, tool calls came a stage later and the slot budget a
+stage after that, and neither of those passes went back and widened it.
+
+**A synthesized tool result has no node id, so `replay` was filtering blocks where `decide`
+filtered groups.** `decide` evicts whole groups, and a group is an assistant node plus the tool
+results under it. `replay` was dropping any block whose `nodeId` was named by the `evicted`
+record — and a synthesized result is not a node, so it has no id and was never named. Evict the
+assistant that asked for the call and the result stayed behind it: a `tool` block with no call in
+front of it, which providers refuse outright. Every step this happened on had a `renderedHash`
+that no longer rebuilt, and nothing said so. Both passes now group first and drop whole groups.
+
+**The other route would have written a new field onto a permanent event, and it was refused.**
+`decide` could have recorded the synthesized `toolCallId`s on the `evicted` deviation so `replay`
+had names for them. That buys nothing the record already implies: `buildTranscript` emits a
+synthesized result in the same pass as the assistant block that asked for it, so it always joins
+that node's group, and every group over a built transcript therefore carries at least one node id.
+Naming the nodes already names the groups whole. A permanent field paid for by an argument the
+code can make on its own is surface that never comes back off.
+
+**`replay` gained one `case` for `slot-budget-evicted` rather than a `default` that shrugs.** The
+arm does nothing, and doing nothing is still worth spelling out: the members that did not fit were
+left out by `resolveTurnSlots` before the policy ran, so both passes are handed the same short
+list. The tempting alternative was to make the unknown-kind `default:` tolerant. Must-ignore is a
+promise about a field some newer producer wrote, made by readers who can safely carry on without
+it. `replay` is the code whose whole job is reproducing bytes, and a quiet skip there hands back a
+payload that looks fine, is wrong, and says nothing — which is the exact failure the loud
+`default:` was put there to prevent. So the tolerance stays off, and every kind this build writes
+gets an arm, even the arms that are empty.
+
+**Neither fix bumps `whorl/default@3`.** `decide` is untouched, so the bytes that went out are
+still the bytes that went out. What changed is that `replay` now reaches them. A version bump
+would claim the payload moved, and it did not — every `renderedHash` that checked before still
+checks, and the ones that could not be rebuilt now can be.
+
+**Host code runs unguarded inside a turn in two places, and it is staying that way for now.** A
+slot resolver's `resolve` and a slot's member renderer both run inside the step's try, which turns
+an `AssemblyError` into a `step.failed` and rethrows everything else. So a plain `Error` out of
+either one leaves the turn with no failure on the log at all. A proposal hook is the one that is
+wrapped — a non-best-effort throw becomes `proposal-hook-failed` and the step fails properly — so
+the gap is narrower than it first looks, and it is framework-wide rather than anything these fixes
+introduced. Left alone rather than patched at two call sites, and written here so the next reader
+finds it instead of rediscovering it.
+
 ### Stage 6 — The projections
 
 **State: built.** Eight pieces are built. `packages/client`, the client-stream projection, is
