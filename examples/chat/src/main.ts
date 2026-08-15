@@ -59,7 +59,9 @@ import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl-metric
 import {
   DEFAULT_POLICY,
   inlineText,
+  hasValue,
   isStated,
+  readStatement,
   MODEL_OUTPUT_DELTA,
   readStream,
   renderedHash,
@@ -718,13 +720,17 @@ async function showLog(store: StorageDriver, runId: RunId | undefined): Promise<
  * `unavailable` rather than a guess. `undefined` means the record carries no
  * such field, which is different from a hop this stream cannot follow.
  */
-function resolveRestated<T>(
+async function resolveRestated<T>(
+  store: StorageDriver,
   events: readonly DurableEvent[],
   field: Restated<T> | undefined,
   read: (recipe: ContextAssembledPayload) => Restated<T> | undefined,
-): T | undefined | 'unavailable' {
+): Promise<T | undefined | 'unavailable'> {
   if (field === undefined) return undefined
-  if (isStated(field)) return field.value
+  // A full statement, whether it carries the value or names a blob holding it.
+  // `readStatement` fetches in the second case; a blob that is gone reads the
+  // same as a hop this stream cannot follow, because it is the same answer.
+  if (isStated(field)) return (await readStatement(store, SCOPE, field)) ?? 'unavailable'
 
   const carrier = events.find((event) => event.seq === field.seq)
   const stated =
@@ -733,7 +739,7 @@ function resolveRestated<T>(
   if (stated === undefined || !isStated(stated) || stated.hash !== field.hash) {
     return 'unavailable'
   }
-  return stated.value
+  return (await readStatement(store, SCOPE, stated)) ?? 'unavailable'
 }
 
 /**
@@ -774,28 +780,31 @@ async function verify(
   for (const [stepIndex, assembled] of steps.entries()) {
     // Older records have an older shape, and pretending to rebuild them would
     // report a mismatch that is really a schema difference.
-    if (assembled.v !== 3) {
+    if (assembled.v !== 4) {
       console.log(
-        `  step ${stepIndex}  recorded as context.assembled v${assembled.v}; this build rebuilds v3`,
+        `  step ${stepIndex}  recorded as context.assembled v${assembled.v}; this build rebuilds v4`,
       )
       continue
     }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled.payload as ContextAssembledPayload
-    const line = rebuild(events, conversation, recipe, stepIndex)
+    // Sequential: each step may fetch a blob, and the printing is in order.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const line = await rebuild(store, events, conversation, recipe, stepIndex)
     console.log(`  step ${stepIndex}  ${line}`)
   }
 }
 
 /** One step, rebuilt and compared. Returns the line to print about it. */
-function rebuild(
+async function rebuild(
+  store: StorageDriver,
   events: readonly DurableEvent[],
   conversation: ConversationWriter,
   recipe: ContextAssembledPayload,
   stepIndex: number,
-): string {
-  const prompt = resolveRestated(events, recipe.systemPrompt, (step) => step.systemPrompt)
-  const tools = resolveRestated(events, recipe.tools, (step) => step.tools)
+): Promise<string> {
+  const prompt = await resolveRestated(store, events, recipe.systemPrompt, (s) => s.systemPrompt)
+  const tools = await resolveRestated(store, events, recipe.tools, (step) => step.tools)
   if (prompt === 'unavailable' || tools === 'unavailable') {
     return 'the record points back at a full statement this stream does not hold'
   }
@@ -845,10 +854,11 @@ function rebuild(
     : `MISMATCH\n           recorded ${recipe.renderedHash}\n           rebuilt  ${hash}`
 }
 
-/** `prompt in full`, `tools by pointer` — how each restated field was recorded. */
+/** `prompt in full`, `tools by pointer`, `slots in a blob` — how each field was recorded. */
 function shape(name: string, field: Restated<unknown> | undefined): string | undefined {
   if (field === undefined) return undefined
-  return isStated(field) ? `${name} in full` : `${name} by pointer`
+  if (hasValue(field)) return `${name} in full`
+  return isStated(field) ? `${name} in a blob` : `${name} by pointer`
 }
 
 /** The path the next turn will assemble from. Abandoned branches are not on it. */

@@ -126,16 +126,16 @@ because a reader folding forward already tracks one and an event `id` would need
 how often a full statement is forced is host policy, riding the recipe as `restatementSteps`
 so a reader knows how far back a pointer may reach.
 
-**v4 is decided but not taken.** The pointer amortizes repetition within a run, and none
-across runs: every run states each restated field in full at least once, so a conversation of
-many short runs pays prompt size times run count. When the blob store lands, a full
-statement's value becomes size-gated the way `ContentPart` already is — inline when small, a
-ref when large, the cutoff host policy. Three calls travel with it, settled in
-`event-taxonomy.md` and `event-log.md`: blob addresses are scoped to the conversation (the
-unit of deletion), blob GC is the deletion cascade itself with crash-orphans left to ride
+**v4 is taken.** The pointer amortizes repetition within a run, and none across runs: every
+run states each restated field in full at least once, so a conversation of many short runs
+paid prompt size times run count. A full statement's value is now size-gated the way
+`ContentPart` already is — in the event when small, in the conversation's blob namespace when
+large, the cutoff host policy. The three calls that travelled with it, settled in
+`event-taxonomy.md` and `event-log.md`, all held: blob addresses are scoped to the conversation
+(the unit of deletion), blob GC is the deletion cascade itself with crash-orphans left to ride
 along, and dataset stores copy on pin instead of gating destruction. The pointer side of
-`Restated` does not change, and nothing before v4 needs to know any of this — which is why
-the version is not taken now.
+`Restated` did not change. See the v4 section below for what else rode the bump, and what did
+not.
 
 Choices made in code that no design doc covers, recorded here because the code is the only
 other place they exist:
@@ -1688,6 +1688,53 @@ put there for.
 **`BlobRecord`, not `Blob`.** `Blob` is a Node global, so a test file that had not imported the
 type silently type-checked against the wrong one. The name it took instead mirrors `LogRecord`,
 which it is shaped like: a key and bytes.
+
+#### What `context.assembled` v4 settled
+
+**The size gate lives in the loop, not in the policy.** Two reasons that point the same way.
+Writing a blob is asynchronous and `decide` is not — the same constraint that put slot
+resolution before `decide` rather than inside it. And where a value is kept changes nothing
+about the bytes the provider sees, so it is not an assembly decision at all. That is also why
+no recipe field records the cutoff: a reader either finds the value or finds a uri, both are
+full statements, and the record says which. `assemblyPolicyVersion` does not move.
+
+**A blob-backed statement is a full statement, and forgetting that would have been silent.**
+`advance` tracks what a later step may point back at. Had it kept looking only for a `value`,
+a blobbed field would never have become a prior, every step would have restated in full, and
+the blob would have been rewritten on each one — costing nothing visible, since the store
+deduplicates by hash, and quietly removing the whole saving. The test that catches it asserts
+step two carries a pointer, and it was checked by breaking the widening and watching it fail.
+
+**`isStated` split into two predicates.** It used to mean both "a pointer may name this" and
+"the value is in hand", which were the same question until they were not. `isStated` now
+answers the first and `hasValue` the second. Renaming rather than widening in place was the
+point: the compiler then found every caller that reads `.value`, which is exactly the set that
+would otherwise have been silently wrong.
+
+**The blob holds `JSON.stringify(value)`, addressed by the hash of those bytes.** The
+alternative was to store the bytes each field's own hash is over, which would make the address
+and the field hash the same string — tidier, and wrong. `systemPrompt` hashes its raw text
+while `tools` and `slots` hash their JSON, so reproducing the hashed bytes means knowing which
+field this is, and the writing side is deliberately field-agnostic. One serialization rule
+keeps it that way, and the field hash rides the record unchanged so a pointer check still
+needs nothing fetched.
+
+**Tombstones did not ride this bump, on purpose.** They need a contentless variant on
+`RecordedSlotMember` and were recorded above as waiting for v4, so excluding them means a v5
+later — a second reader-facing break for one feature. That is the cheaper mistake. The feature
+has two undesigned pieces: the fold deletes a removed member outright, so there is no position
+to render a marker at, and one `state.clear` would leave a marker per member in every later
+prompt with no bounded answer in sight. A variant shaped now would be a guess at what a
+feature nobody has designed needs to record, baked into a permanent shape — and the same
+document that promises the syntax is emphatic that guessing at a shape is the expensive
+mistake, which is why `rank` is deferred rather than approximated. A second bump costs one
+version number. A wrong variant costs a third.
+
+**`RESTATED_FIELDS` turned out to omit `slots`.** Found while writing the blob gate, which
+needed the list of every restated field and could not use that one. Nothing records a prior
+statement for `slots`, so a slot-bearing run states them in full on every step and no pointer
+is ever written for them. Left alone here and closed on its own, so the fix is not buried
+inside a version bump.
 
 ### Stage 7 — Eval
 

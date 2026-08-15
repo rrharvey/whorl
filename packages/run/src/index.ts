@@ -28,6 +28,7 @@ export {
   CONTEXT_STATE_APPENDED_VERSION,
   CONTEXT_STATE_DENIED,
   CONTEXT_STATE_DENIED_VERSION,
+  hasValue,
   isStated,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
@@ -88,6 +89,7 @@ export {
   type RenderedSlot,
   type RenderedSlotMember,
   type Restated,
+  type RestatedBlob,
   type RestatedPointer,
   type RestatedValue,
   type RestatementSteps,
@@ -275,3 +277,5 @@ export type {
   Renderer,
   SamplingParams,
 } from './render.js'
+
+export { readStatement } from './statement.js'

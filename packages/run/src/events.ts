@@ -274,16 +274,58 @@ export interface RestatedValue<T> {
   readonly hash: ContentHash
 }
 
+/**
+ * A full statement whose value went to the conversation's blob store instead of
+ * into the event.
+ *
+ * This is still a full statement — a pointer may name it, and the cadence
+ * counts from it. What it does not do is carry the bytes, which is the point: a
+ * pointer amortizes a big value across the steps of one run, and a blob
+ * amortizes it across every run in the conversation, because a pointer's `seq`
+ * only means anything inside one run's stream.
+ *
+ * The blob holds `JSON.stringify(value)` as UTF-8 and is addressed by the hash
+ * of those bytes. That is one rule for every restated field, which is what lets
+ * the code that writes these stay as field-agnostic as the code that reads
+ * them. `hash` beside it is the field's own hash, unchanged and computed the
+ * way that field always computes it, so a pointer still checks against it
+ * without anyone fetching anything.
+ */
+export interface RestatedBlob {
+  readonly hash: ContentHash
+  /** Where the value went. See `StorageDriver.readBlob`. */
+  readonly uri: string
+}
+
 export interface RestatedPointer {
   readonly hash: ContentHash
   /** The `seq`, on this same stream, of the event carrying the last full statement. */
   readonly seq: number
 }
 
-export type Restated<T> = RestatedValue<T> | RestatedPointer
+export type Restated<T> = RestatedValue<T> | RestatedBlob | RestatedPointer
 
-/** True when the field carries its value rather than pointing back at it. */
-export function isStated<T>(field: Restated<T>): field is RestatedValue<T> {
+/**
+ * True when the field states its value rather than pointing back at a step that
+ * did — whether the value is in the event or in a blob beside it.
+ *
+ * This is the question the writing side asks: a pointer may name a full
+ * statement, and only a full statement. Use {@link hasValue} for the different
+ * question of whether the bytes are already in hand.
+ */
+export function isStated<T>(field: Restated<T>): field is RestatedValue<T> | RestatedBlob {
+  return 'value' in field || 'uri' in field
+}
+
+/**
+ * True when the value is right here, with nothing to fetch and no hop to
+ * follow.
+ *
+ * Split from {@link isStated} when blob-backed statements arrived, because the
+ * two questions stopped having the same answer. A predicate that answered both
+ * would have given one of its callers the wrong one silently.
+ */
+export function hasValue<T>(field: Restated<T>): field is RestatedValue<T> {
   return 'value' in field
 }
 
@@ -1009,13 +1051,19 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,
+  // v4 adds a third `Restated` shape: a full statement whose value went to the
+  // blob store, carried as a hash and a uri. A pointer amortizes a big value
+  // across one run's steps and no further, because its `seq` only means
+  // anything inside one stream — so a conversation of many short runs paid the
+  // prompt once per run. A blob is what stops that.
+  //
   // v3 gives every oversized recipe field one `Restated` shape — value and
   // hash in full, hash and seq in between — folds the cadence knobs into
   // `restatementSteps`, and records the offered tools as one of those fields.
   // v2 named the tool schema versions without recording the schemas, and a
   // version string cannot rebuild bytes that `renderedHash` covers. v1 did the
   // same to the system prompt.
-  [CONTEXT_ASSEMBLED]: 3,
+  [CONTEXT_ASSEMBLED]: 4,
   [CONTEXT_COMPACTED]: CONTEXT_COMPACTED_VERSION,
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,

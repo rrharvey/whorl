@@ -33,6 +33,7 @@ import type { CompactionOutcome } from './compaction.js'
 import { inlineText, renderedHash } from './content.js'
 import { systemPromptHash } from './default.js'
 import {
+  hasValue,
   isStated,
   type ContextAssembledPayload,
   type ModelResponseFailedPayload,
@@ -42,6 +43,7 @@ import {
 import { fakeModel, type FakeModel } from './fake-model.js'
 import { proposalHookRegistry, type ProposalHook } from './hook.js'
 import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
+import { readStatement } from './statement.js'
 import type { ModelAdapter } from './model.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
@@ -136,6 +138,7 @@ interface TurnOverrides {
   readonly tools?: TurnRequest['tools']
   readonly slots?: TurnRequest['slots']
   readonly hooks?: TurnRequest['hooks']
+  readonly blobStatementsOver?: TurnRequest['blobStatementsOver']
 }
 
 async function take(
@@ -156,6 +159,9 @@ async function take(
     ...(over.tools === undefined ? {} : { tools: over.tools }),
     ...(over.slots === undefined ? {} : { slots: over.slots }),
     ...(over.hooks === undefined ? {} : { hooks: over.hooks }),
+    ...(over.blobStatementsOver === undefined
+      ? {}
+      : { blobStatementsOver: over.blobStatementsOver }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -302,7 +308,7 @@ describe('a turn that works', () => {
     const recipe = assembled?.payload as ContextAssembledPayload
 
     // A one-step run always states it in full.
-    expect(assembled?.v).toBe(3)
+    expect(assembled?.v).toBe(4)
     expect(recipe.systemPrompt).toStrictEqual({
       value: 'be brief',
       hash: systemPromptHash('be brief'),
@@ -937,7 +943,7 @@ describe('a turn with a declared slot', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(
-      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+      recipe.slots !== undefined && hasValue(recipe.slots) ? recipe.slots.value : undefined,
     ).toStrictEqual([
       {
         slot: 'open-files',
@@ -1017,7 +1023,7 @@ describe('pre-assembly hooks', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(
-      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+      recipe.slots !== undefined && hasValue(recipe.slots) ? recipe.slots.value : undefined,
     ).toStrictEqual([
       {
         slot: 'open-files',
@@ -1077,7 +1083,7 @@ describe('pre-assembly hooks', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(
-      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+      recipe.slots !== undefined && hasValue(recipe.slots) ? recipe.slots.value : undefined,
     ).toStrictEqual([
       {
         slot: 'run-files',
@@ -1245,7 +1251,7 @@ describe('pre-assembly hooks', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(
-      recipe.slots !== undefined && isStated(recipe.slots) ? recipe.slots.value : undefined,
+      recipe.slots !== undefined && hasValue(recipe.slots) ? recipe.slots.value : undefined,
     ).toStrictEqual([{ slot: 'system-files', members: [] }])
   })
 
@@ -1371,5 +1377,108 @@ describe('pre-assembly hooks', () => {
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(recipe.resolverVersions).toContain('ticket-index@test@1')
     expect(recipe.proposalHookVersions?.[0]?.hookId).toBe('ticket-retrieval')
+  })
+})
+
+describe('a full statement bigger than the blob cutoff', () => {
+  /** Big enough to be over any cutoff a test sets, and stable so its hash is. */
+  const LONG_PROMPT = 'be brief. '.repeat(200)
+
+  async function assembledOf(
+    store: StorageDriver,
+    result: TurnResult,
+  ): Promise<ContextAssembledPayload> {
+    const events = await runEvents(store, result)
+    const assembled = events.find((event) => event.type === 'context.assembled')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return assembled?.payload as ContextAssembledPayload
+  }
+
+  it('goes to the blob store, leaving the hash and a uri on the record', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
+      blobStatementsOver: 100,
+    })
+
+    const recipe = await assembledOf(store, result)
+    // Still a full statement — a later step's pointer may name it — with the
+    // field's own hash unchanged, so that check needs nothing fetched.
+    expect(recipe.systemPrompt === undefined ? undefined : isStated(recipe.systemPrompt)).toBe(true)
+    expect(recipe.systemPrompt === undefined ? undefined : hasValue(recipe.systemPrompt)).toBe(
+      false,
+    )
+    expect(recipe.systemPrompt?.hash).toBe(systemPromptHash(LONG_PROMPT))
+  })
+
+  it('reads back through the blob as the text that was recorded', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
+      blobStatementsOver: 100,
+    })
+
+    const recipe = await assembledOf(store, result)
+    const statement = recipe.systemPrompt
+    if (statement === undefined || !isStated(statement)) throw new Error('expected a statement')
+    expect(await readStatement(store, SCOPE, statement)).toBe(LONG_PROMPT)
+  })
+
+  it('leaves a statement under the cutoff in the event', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: 'be brief', version: 'sp@7' } },
+      blobStatementsOver: 100,
+    })
+
+    const recipe = await assembledOf(store, result)
+    expect(recipe.systemPrompt).toStrictEqual({
+      value: 'be brief',
+      hash: systemPromptHash('be brief'),
+    })
+  })
+
+  it('keeps the value in the event when no cutoff is set', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
+    })
+
+    const recipe = await assembledOf(store, result)
+    expect(recipe.systemPrompt === undefined ? undefined : hasValue(recipe.systemPrompt)).toBe(true)
+  })
+
+  it('is what a later step points back at, so the blob is written once', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler } = echoTool()
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([
+        { deltas: [{ kind: 'output', text: 'let me check' }], toolCalls: [CALL_ONE] },
+        { deltas: [{ kind: 'output', text: 'it said hi' }] },
+      ]),
+      assembly: { budgetLimit: 100_000, systemPrompt: { text: LONG_PROMPT, version: 'sp@7' } },
+      blobStatementsOver: 100,
+      tools: toolRegistry([handler]),
+    })
+
+    const events = await runEvents(store, result)
+    const steps = events.filter((event) => event.type === 'context.assembled')
+    expect(steps.length).toBe(2)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const second = steps[1]?.payload as ContextAssembledPayload
+    // A blob-backed statement is a full statement, so `advance` recorded it as
+    // the prior and step two points back rather than writing the blob again.
+    expect(second.systemPrompt === undefined ? undefined : isStated(second.systemPrompt)).toBe(
+      false,
+    )
+    expect(second.systemPrompt).toStrictEqual({
+      hash: systemPromptHash(LONG_PROMPT),
+      seq: steps[0]?.seq,
+    })
   })
 })

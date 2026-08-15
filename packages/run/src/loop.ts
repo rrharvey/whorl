@@ -53,7 +53,7 @@ import {
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
-import type { LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
 import type { SlotDeclaration } from '@rharvey/whorl-slots'
 import {
   idempotencyKey,
@@ -72,7 +72,7 @@ import {
   type CompactionOutcome,
   type CompactionRangeRequest,
 } from './compaction.js'
-import { inlineText, renderedHash } from './content.js'
+import { inlineText, renderedHash, textHash } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
@@ -93,6 +93,7 @@ import {
   TOOL_CALL_STARTED,
   type Deviation,
   type ProposalHookVersion,
+  type Restated,
   type RunKind,
 } from './events.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
@@ -143,6 +144,22 @@ export interface TurnRequest {
   readonly runId?: RunId
   /** Set on a sub-agent run — a compaction's own summarization turn, from `compactRange`. Absent for a normal turn. */
   readonly parentRunId?: RunId
+  /**
+   * Write a restated field's full statement to the conversation's blob store
+   * when its recorded value is larger than this many bytes. Unset means never,
+   * which is what every run got before this existed.
+   *
+   * What it buys is repetition across runs. A pointer amortizes a big value
+   * within one run, and no further — its `seq` only means anything inside one
+   * stream — so a conversation of many short turns writes the whole system
+   * prompt once per turn. Past the cutoff it writes a hash and a uri instead,
+   * and the blob is stored once for the conversation however many runs name it.
+   *
+   * The cost is that reading such a record needs a second fetch, and that the
+   * blob lives as long as the conversation does. Below the cutoff nothing
+   * changes: the value stays in the event, where one read finds it.
+   */
+  readonly blobStatementsOver?: number
   /** Injectable so tests get deterministic timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
   readonly sink?: TransientSink
@@ -454,10 +471,21 @@ export async function runSteps(
       tools: config.tools,
     })
 
+    // Before the event that names them, never after.
+    const recorded =
+      request.blobStatementsOver === undefined
+        ? decision.recipe
+        : await blobOversizedStatements(
+            decision.recipe,
+            request.driver,
+            request.conversation.scope,
+            request.blobStatementsOver,
+          )
+
     const assembled = run.stage(
       CONTEXT_ASSEMBLED,
       {
-        ...decision.recipe,
+        ...recorded,
         // Loop-computed, never seen by `decide`/`replay` — neither changes
         // the rendered bytes, so neither belongs in `AssemblyInput`.
         deviations: [...hookDeviations, ...decision.recipe.deviations],
@@ -470,7 +498,7 @@ export async function runSteps(
 
     // Whatever this step stated in full, the next one may point back at.
     // The seq is this event's, and the policy is left stateless.
-    prior = advance(prior, decision.recipe, assembled.seq, stepIndex)
+    prior = advance(prior, recorded, assembled.seq, stepIndex)
 
     // Measured once, against the real limit, on the bytes that would actually
     // go out. There is no second eviction round: a loop between measuring and
@@ -625,6 +653,58 @@ export async function runSteps(
 const RESTATED_FIELDS = ['systemPrompt', 'tools'] as const
 
 /**
+ * Every field the recipe restates.
+ *
+ * Longer than {@link RESTATED_FIELDS} by one, which is a bug in that list
+ * rather than a difference on purpose: nothing records a prior statement for
+ * `slots`, so a slot-bearing run states them in full on every step and no
+ * pointer is ever written for them. Closed separately from this.
+ */
+const STATEMENT_FIELDS = ['systemPrompt', 'tools', 'slots'] as const
+
+/**
+ * Moves a full statement's value into the conversation's blob store when it is
+ * bigger than the host's cutoff, leaving a hash and a uri on the record.
+ *
+ * Here rather than in `decide`, for two reasons that point the same way. Writing
+ * a blob is asynchronous and `decide` is not. And where a value is kept changes
+ * nothing about the bytes sent to the provider, so it is not an assembly
+ * decision at all — which is also why no recipe field records the cutoff. A
+ * reader either finds the value or finds a uri, and both are full statements.
+ *
+ * The blob holds `JSON.stringify(value)` and is addressed by the hash of those
+ * bytes, one rule for every field. The field's own hash rides along unchanged,
+ * so a later pointer checks against it with nothing fetched.
+ *
+ * **The blob is written before the event that names it.** A crash the other way
+ * round leaves a record pointing at content that does not exist. This way round
+ * leaves a blob nothing references, which the conversation's deletion collects.
+ */
+async function blobOversizedStatements(
+  recipe: PolicyRecipe,
+  driver: StorageDriver,
+  scope: ConversationScope,
+  cutoff: number,
+): Promise<PolicyRecipe> {
+  const moved: Record<string, Restated<unknown>> = {}
+  for (const field of STATEMENT_FIELDS) {
+    const statement = recipe[field]
+    // `'value' in` rather than `hasValue`, for the reason `advance` gives: the
+    // three fields carry three different value types and there is no one `T`.
+    if (statement === undefined || !('value' in statement)) continue
+    const json = JSON.stringify(statement.value)
+    const bytes = new TextEncoder().encode(json)
+    if (bytes.byteLength <= cutoff) continue
+    // Sequentially, and only for the fields actually over the cutoff — usually
+    // none, and at most three.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const uri = await driver.putBlob(scope, { hash: textHash(json), bytes })
+    moved[field] = { hash: statement.hash, uri }
+  }
+  return Object.keys(moved).length === 0 ? recipe : { ...recipe, ...moved }
+}
+
+/**
  * The last full statement of every restated field, after the recipe just
  * staged.
  *
@@ -641,10 +721,11 @@ export function advance(
   const next: { -readonly [K in keyof PriorStatements]: PriorStatement } = { ...prior }
   for (const field of RESTATED_FIELDS) {
     const restated = recipe[field]
-    // `'value' in` rather than `isStated`, because across two fields the value
-    // types differ and there is no one `T` to name — and `hash` is on both
-    // sides of the shape anyway.
-    if (restated !== undefined && 'value' in restated) {
+    // A blob-backed statement counts, the same as an inline one: a pointer may
+    // name either. Written out rather than calling `isStated`, because across
+    // two fields the value types differ and there is no one `T` to name — and
+    // `hash` is on every side of the shape anyway.
+    if (restated !== undefined && ('value' in restated || 'uri' in restated)) {
       next[field] = { hash: restated.hash, seq, stepIndex }
     }
   }

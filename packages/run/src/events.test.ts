@@ -70,6 +70,6 @@ describe('RUN_EVENT_VERSIONS', () => {
     // the offered tools.
     const versions = Object.values(RUN_EVENT_VERSIONS)
     expect(versions.every((version) => Number.isInteger(version) && version >= 1)).toBe(true)
-    expect(RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]).toBe(3)
+    expect(RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]).toBe(4)
   })
 })

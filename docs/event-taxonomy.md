@@ -374,11 +374,20 @@ far back a pointer may reach from the record itself.
 
 What the cadence cannot bound is repetition across runs. A pointer is a `seq` in one run's
 stream, so every run states each restated field in full at least once, and a conversation of
-many short runs pays prompt size times run count however the cadence is set. The blob store
-answers that when it lands: a full statement's value becomes size-gated the way `ContentPart`
-already is — inline when small, a ref into the conversation's blob namespace when large, the
-cutoff host policy — and the once-per-run copy of a large prompt shrinks to a ref. The
-pointer side of the shape does not change.
+many short runs pays prompt size times run count however the cadence is set.
+
+**The blob store answers that, and it is built.** A full statement is size-gated the way
+`ContentPart` already is: the value stays in the event when small, and goes to the
+conversation's blob namespace when large, with the cutoff host policy. So a full statement now
+has two shapes — the value and its hash, or the hash and a uri — and both are full statements,
+which a pointer may name. The pointer side does not change.
+
+Three things about it. The blob holds `JSON.stringify(value)` and is addressed by the hash of
+those bytes, one rule for every restated field, so the code that writes these needs no more
+per-field knowledge than the code that reads them. The field's own hash rides the record
+unchanged, so a pointer still checks against it with nothing fetched. And the cutoff is not
+recorded anywhere: it changes where a value is kept and never what a reader has to do, since
+both shapes are stated and the record says which one it is.
 
 **The system prompt is recorded, not just named.** Every other input to assembly is in the log.
 The tree is. The deviations are. The sampling params are. The prompt used to be the one
