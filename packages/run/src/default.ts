@@ -1,12 +1,16 @@
 /**
- * `whorl/default@1` — the policy a host that writes no code gets.
+ * `whorl/default@3` — the policy a host that writes no code gets.
  *
- * Three regions in order: the system prompt, the transcript, then the slot
- * block. Slot content is state a user or a resolver can write, so it renders
- * as `data` parts in a `user`-role block — the provider's renderer marks it
- * as data to read, not instructions to follow. It sits after the transcript
- * so a slot change leaves everything before it — the part a provider can
- * cache — untouched.
+ * Three regions: the system prompt, the transcript, and the slot block. Slot
+ * content is state a user or a resolver can write, so it renders as `data`
+ * parts in a `user`-role block — the provider's renderer marks it as data to
+ * read, not instructions to follow. The block goes after the transcript by
+ * default, so a slot change leaves everything before it — the part a provider
+ * can cache — untouched; `slotBlockPosition: 'before'` puts it between the
+ * system prompt and the transcript instead. A slot may declare its own member
+ * renderer, and then that renderer's text is what goes out for its members.
+ * One cache breakpoint is marked at the end of whatever front of the payload
+ * the next step will render identically.
  *
  * `decide` walks the path, measures, and works out what to leave out. `render`
  * makes no choices, which is why it lives in a provider package and not here.
@@ -23,13 +27,16 @@ import {
   type NodeId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
+import type { MemberRenderer } from '@rharvey/whorl-slots'
 import { parseArguments } from '@rharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
 import type {
+  CacheBreakpoint,
   Deviation,
   RecordedDeviation,
   RenderedSlot,
   Restated,
+  SlotBlockPosition,
   Substitution,
 } from './events.js'
 import { evict, evictionTarget, groupBlocks } from './evict.js'
@@ -50,9 +57,10 @@ import {
   type OfferedTool,
   type RenderedPart,
 } from './render.js'
+import type { ResolvedSlotMember } from './slot-assembly.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 2
+export const DEFAULT_POLICY_VERSION = 3
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -275,27 +283,139 @@ function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Bl
 }
 
 /**
- * The slot block: one `data` part per declared slot that has something in it
- * right now, carrying the members' text. Empty slots and a run with no slots
- * at all produce no block.
+ * Whether this member's text comes from the slot's renderer at all.
+ *
+ * A secret never does. A part already dropped, or tagged `secret`, becomes the
+ * same fixed tombstone it would without a renderer — handing one to host code
+ * this policy cannot see inside would be a way for a secret to leave, and
+ * adding a rendering hook is not a good enough reason to open one.
+ *
+ * Neither does a `ref` part, which is a pointer rather than content. A resolver
+ * handing one back is a bug, and it should fail the same loud way whether the
+ * slot declares a renderer or not.
+ */
+function goesToRenderer(member: ResolvedSlotMember): boolean {
+  return member.content.kind === 'inline' && !member.content.tags.includes('secret')
+}
+
+/**
+ * The text for one slot member: the slot's own renderer if it declares one and
+ * the member is one the renderer gets, otherwise the member's content as it
+ * stands.
+ *
+ * The renderer is handed a fresh object holding the key and the content and
+ * nothing else, which is what its declaration promises it. Passing the member
+ * we hold would also hand over the pin, the resolver version, and whether the
+ * content drifted — things a renderer reading them would put in the payload
+ * with nothing in the record to say it did.
+ */
+function memberText(member: ResolvedSlotMember, renderer: MemberRenderer | undefined): string {
+  if (renderer === undefined || !goesToRenderer(member)) return partText(member.content)
+  return renderer.render({
+    ...(member.key === undefined ? {} : { key: member.key }),
+    content: member.content,
+  })
+}
+
+/**
+ * The slot block: one `data` part per member of every declared slot. Empty
+ * slots and a run with no slots at all produce no block.
+ *
+ * One part per member, not one per slot, so the renderer's wrapper marks where
+ * each member starts and ends. A slot holding twenty files joined into one
+ * wrapper is a wall of text with nothing saying which file is which.
  *
  * The parts are `data`, not plain text, and the block's role is `user`, not
  * `system`. Slot content can be written by a user or read from a file, so it
  * must reach the model marked as data to read rather than instructions to
  * follow — the provider's renderer does the marking.
+ *
+ * A slot that declares its own member renderer gets that renderer's text in
+ * place of the member's content. It runs right here, inside a synchronous
+ * `decide`, which is why the declaration cannot hand us an async one.
  */
 function slotRegion(input: AssemblyInput): readonly Block[] {
   const parts: RenderedPart[] = []
   for (const slot of input.slots) {
-    if (slot.members.length === 0) continue
-    parts.push({
-      kind: 'data',
-      source: slot.slot,
-      text: slot.members.map((member) => partText(member.content)).join('\n'),
-    })
+    const renderer = slot.memberRenderer
+    for (const member of slot.members) {
+      parts.push({
+        kind: 'data',
+        source: member.key ?? slot.slot,
+        text: memberText(member, renderer),
+      })
+    }
   }
   if (parts.length === 0) return []
   return [{ role: 'user', parts }]
+}
+
+/** The block the cache breakpoint sits on, and the way the record names it. */
+interface Breakpoint {
+  readonly recorded: CacheBreakpoint
+  readonly block: Block
+}
+
+/**
+ * Where the payload stops being the same next step.
+ *
+ * The answer comes from the layout, not from a fixed position. With the slot
+ * block after the transcript and nothing evicted, next step's payload is this
+ * one with new nodes added on the end, so everything through the last
+ * transcript block is stable. With the slot block in front of the transcript,
+ * or with eviction trimming the front of the transcript this step, only the
+ * system region is — so that is where the cut goes instead.
+ *
+ * The last transcript block *that came from a node*, because the record names
+ * the position by node id. A synthesized tool result has no node, so the cut
+ * goes in front of it and the record still says exactly where.
+ *
+ * Nothing to cache — no system prompt and no transcript — means no breakpoint
+ * at all. Whether the prefix is big enough to be worth caching is the
+ * provider's business; this only says where volatility starts.
+ */
+function findBreakpoint(
+  system: readonly Block[],
+  transcript: readonly Block[],
+  position: SlotBlockPosition,
+  evicted: boolean,
+): Breakpoint | undefined {
+  if (position === 'after' && !evicted) {
+    const block = transcript.findLast((candidate) => candidate.nodeId !== undefined)
+    if (block?.nodeId !== undefined) {
+      return { recorded: { region: 'transcript', nodeId: block.nodeId }, block }
+    }
+  }
+  const last = system.at(-1)
+  return last === undefined ? undefined : { recorded: { region: 'system' }, block: last }
+}
+
+/**
+ * The three regions in their final order, with the cache breakpoint marked.
+ *
+ * One function, called by both `decide` and `replay`, for the same reason
+ * `buildTranscript` is shared: two copies of the order would be two things to
+ * keep in step, and a payload that replays in a different order than it was
+ * sent is exactly what the recorded deviations exist to rule out. The
+ * breakpoint is marked here too, so the order and the mark cannot disagree.
+ */
+function layout(
+  system: readonly Block[],
+  transcript: readonly Block[],
+  slots: readonly Block[],
+  position: SlotBlockPosition,
+  breakpoint: Block | undefined,
+): readonly Block[] {
+  const ordered =
+    position === 'before'
+      ? [...system, ...slots, ...transcript]
+      : [...system, ...transcript, ...slots]
+  // `ordered` is a fresh array, so this replaces an entry of ours rather than
+  // touching a block anyone else is holding.
+  const at = breakpoint === undefined ? -1 : ordered.indexOf(breakpoint)
+  const marked = ordered[at]
+  if (marked !== undefined) ordered[at] = { ...marked, cacheBreakpoint: true }
+  return ordered
 }
 
 /**
@@ -370,6 +490,13 @@ function spliceSubstitutions(
   return { nodes: spliced, applied }
 }
 
+/**
+ * What the tag around a data part costs on top of the source name and the
+ * text. That is `<untrusted_data source="…">`, a newline each side of the text,
+ * and the closing tag — 45 bytes as the providers write it today.
+ */
+const DATA_WRAPPER_BYTES = 45
+
 /** What a part weighs, which is every string that ends up in the payload. */
 function partBytes(part: RenderedPart): number {
   switch (part.kind) {
@@ -381,10 +508,11 @@ function partBytes(part: RenderedPart): number {
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
-    // The provider's wrapper around the data adds a few bytes this does not
-    // count, which the headroom under the real limit already absorbs.
+    // The provider wraps every data part in a tag naming its source, and there
+    // is one part per slot member, so leaving the wrapper out would undercount
+    // by more the more members a slot holds.
     case 'data':
-      return utf8Bytes(part.source) + utf8Bytes(part.text)
+      return DATA_WRAPPER_BYTES + utf8Bytes(part.source) + utf8Bytes(part.text)
     default:
       return unknownPart(part)
   }
@@ -514,6 +642,32 @@ function slotResolverVersions(input: AssemblyInput): readonly string[] {
   return [...versions].toSorted()
 }
 
+/**
+ * The member renderers that actually wrote text this step.
+ *
+ * A slot with nothing in it called nobody, so its renderer is not here — the
+ * same rule `slotResolverVersions` follows, and the reason a renderer on an
+ * empty slot cannot downgrade the record. Nor did a slot holding only secrets:
+ * the tombstone that goes out in place of one is the framework's text, not the
+ * renderer's. Both use the same test `memberText` does, so what is recorded
+ * cannot disagree with what ran.
+ */
+function renderersThatRan(input: AssemblyInput): readonly MemberRenderer[] {
+  return input.slots.flatMap((slot) =>
+    slot.memberRenderer === undefined || !slot.members.some(goesToRenderer)
+      ? []
+      : [slot.memberRenderer],
+  )
+}
+
+/** `id@version` of every member renderer that ran this step, deduped and sorted. */
+function memberRendererVersions(input: AssemblyInput): readonly string[] {
+  const versions = new Set(
+    renderersThatRan(input).map((renderer) => `${renderer.id}@${renderer.version}`),
+  )
+  return [...versions].toSorted()
+}
+
 /** `slot@version` for every declared slot that has an order applied, so a reader knows which ordering code ran. */
 function slotOrderingVersions(input: AssemblyInput): readonly string[] {
   return input.slots.map((slot) => `${slot.slot}@${FRAMEWORK_SLOT_ORDER_VERSION}`)
@@ -568,6 +722,7 @@ function recipe(
   headNodeId: NodeId,
   deviations: readonly Deviation[],
   substitutions: readonly Substitution[],
+  breakpoint: CacheBreakpoint | undefined,
 ): PolicyRecipe {
   // Grouped in the order `ContextAssembledPayload` declares, so the record and
   // the type read the same way.
@@ -598,10 +753,12 @@ function recipe(
     assemblyPolicyVersion: DEFAULT_POLICY_VERSION,
     reducerVersion: FRAMEWORK_REDUCER_VERSION,
     resolverVersions: slotResolverVersions(input),
+    memberRendererVersions: memberRendererVersions(input),
     budgetEstimatorVersion: config.estimator.version,
 
     // Declared configuration.
     placementPolicy: config.placementPolicy,
+    slotBlockPosition: config.slotBlockPosition,
     slotOrderingVersions: slotOrderingVersions(input),
     restatementSteps: config.restatementSteps,
     includeDate: config.includeDate,
@@ -609,13 +766,19 @@ function recipe(
 
     // What varied when this ran, and the result.
     assembledAt: input.assembledAt,
-    // A drifted slot member means the bytes sent this step can't be trusted
-    // to reproduce from the pin alone — the same reasoning that downgrades
-    // this for a non-reconstructible resolver, applied per step instead of
-    // per resolver.
-    contextIntegrity: deviations.some((deviation) => deviation.kind === 'slot-member-drifted')
-      ? 'snapshot-only'
-      : 'reconstructible',
+    // Spread, not a key set to undefined, for the same reason the restated
+    // fields are: a step with nothing worth caching should carry no key.
+    ...(breakpoint === undefined ? {} : { cacheBreakpoint: breakpoint }),
+    // Two ways the bytes sent this step stop being reproducible from what was
+    // pinned. A drifted slot member is one: the ref's content moved, so
+    // resolving it again gives different text. A member renderer that says it
+    // is not reconstructible is the other: it told us up front that running it
+    // again may not produce the same text, so the whole step is a snapshot.
+    contextIntegrity:
+      deviations.some((deviation) => deviation.kind === 'slot-member-drifted') ||
+      renderersThatRan(input).some((renderer) => renderer.reconstructible === false)
+        ? 'snapshot-only'
+        : 'reconstructible',
   }
 }
 
@@ -665,8 +828,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const system = systemRegion(input, config)
     const slotBlocks = slotRegion(input)
     const cost = (block: Block): number => blockCost(config.estimator, block)
-    // The slot block is charged with the system prompt: it renders after the
-    // transcript, but like the system prompt it is never evicted.
+    // The slot block is charged with the system prompt, whichever side of the
+    // transcript it renders on: eviction never takes it either way, so the
+    // budget left for the transcript is the same under both settings.
     const fixedCost = [...system, ...slotBlocks].reduce((sum, block) => sum + cost(block), 0)
 
     // Substitutions splice in before anything else touches the path — a
@@ -702,10 +866,21 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           ]),
     ]
 
+    // `dropped`, not `overBudget`: a path where everything left is pinned can
+    // be over its target with nothing having left, and a transcript nothing
+    // left is still a stable front.
+    const transcript = result.kept.flatMap((group) => group.blocks)
+    const breakpoint = findBreakpoint(
+      system,
+      transcript,
+      config.slotBlockPosition,
+      result.dropped.length > 0,
+    )
+
     return {
-      blocks: [...system, ...result.kept.flatMap((group) => group.blocks), ...slotBlocks],
+      blocks: layout(system, transcript, slotBlocks, config.slotBlockPosition, breakpoint?.block),
       deviations,
-      recipe: recipe(input, config, headNodeId, deviations, applied),
+      recipe: recipe(input, config, headNodeId, deviations, applied, breakpoint?.recorded),
       overBudget: result.overBudget,
     }
   },
@@ -717,6 +892,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
   ): readonly Block[] {
     headOf(input)
     const evicted = new Set<string>()
+    // Whether the search dropped anything, which is what moves the cache
+    // breakpoint. It is the presence of the record, not the node ids on it:
+    // `decide` writes one exactly when something left.
+    let evictionFired = false
     const synthesized = new Map<ToolCallId, string>()
     const droppedCalls = new Set<ToolCallId>()
     const droppedNodes = new Set<NodeId>()
@@ -728,6 +907,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     for (const deviation of deviations) {
       switch (deviation.kind) {
         case 'evicted':
+          evictionFired = true
           for (const node of readNodeIds(deviation['nodeIds'])) evicted.add(node)
           continue
         case 'unpaired-tool-call:synthesized': {
@@ -781,14 +961,20 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
       }
     }
 
-    return [
-      ...systemRegion(input, config),
-      ...buildTranscript(splicedNodes, input.providerId, {
-        synthesized,
-        droppedCalls,
-        droppedNodes,
-      }).filter((block) => block.nodeId === undefined || !evicted.has(block.nodeId)),
-      ...slotRegion(input),
-    ]
+    const system = systemRegion(input, config)
+    const transcript = buildTranscript(splicedNodes, input.providerId, {
+      synthesized,
+      droppedCalls,
+      droppedNodes,
+    }).filter((block) => block.nodeId === undefined || !evicted.has(block.nodeId))
+    const breakpoint = findBreakpoint(system, transcript, config.slotBlockPosition, evictionFired)
+
+    return layout(
+      system,
+      transcript,
+      slotRegion(input),
+      config.slotBlockPosition,
+      breakpoint?.block,
+    )
   },
 }

@@ -29,6 +29,7 @@ import {
 } from '@rharvey/whorl-events'
 import type { ConversationScope } from '@rharvey/whorl-log'
 import {
+  DEFAULT_POLICY_VERSION,
   inlineText,
   readStream,
   runTurn,
@@ -134,7 +135,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
       expect(recipe.providerId).toBe('anthropic')
       expect(recipe.systemPromptVersion).toBe('live@1')
       expect(recipe.assemblyPolicyId).toBe('whorl/default')
-      expect(recipe.assemblyPolicyVersion).toBe(2)
+      expect(recipe.assemblyPolicyVersion).toBe(DEFAULT_POLICY_VERSION)
       expect(recipe.rendererVersion).toBe(anthropicRenderer.version)
       expect(recipe.budgetEstimatorVersion).toBe('whorl/chars-4@1')
       expect(recipe.reducerVersion).toBeTruthy()

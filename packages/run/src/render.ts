@@ -118,6 +118,16 @@ export interface Block {
   readonly nodeId?: NodeId
   /** Carried only when the block's provider matches the one being rendered for. */
   readonly reasoning?: ProviderReasoning
+  /**
+   * Set on the last block the next step will render identically, so the
+   * renderer can tell the provider to cache everything up to and including it.
+   * At most one block in the list carries it.
+   *
+   * A flag on the block rather than a position in the list, because a position
+   * does not survive rendering: a provider may merge several blocks into one
+   * message and lift the system region out into a parameter of its own.
+   */
+  readonly cacheBreakpoint?: true
 }
 
 /**

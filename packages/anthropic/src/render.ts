@@ -13,6 +13,9 @@
  *   blocks become that parameter; every other block becomes a message.
  * - **A reasoning block goes back verbatim, ahead of the text it belongs to.**
  *   The provider signed it and refuses a turn that edits it.
+ * - **`cache_control` goes on a content block, not on a message.** The policy
+ *   marks the last block whose bytes the next step will repeat; this attaches
+ *   the flag to the last content block that marked block produced.
  */
 
 import {
@@ -34,7 +37,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@1'
+export const RENDERER_VERSION = 'anthropic/messages@2'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -55,6 +58,17 @@ type OpaqueContent = Record<string, unknown>
 interface Message {
   readonly role: MessageRole
   readonly content: readonly (TextContent | OpaqueContent)[]
+}
+
+/**
+ * What goes on the content block the cached prefix ends at. `ephemeral` is the
+ * only lifetime this renderer asks for, so the value is fixed here.
+ */
+const CACHE_CONTROL = { type: 'ephemeral' } as const
+
+/** The same content block with the cache flag written after everything else on it. */
+function cached(content: TextContent | OpaqueContent): OpaqueContent {
+  return { ...content, cache_control: CACHE_CONTROL }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -177,22 +191,43 @@ function messages(blocks: readonly Block[]): readonly Message[] {
     const reasoning = reasoningContent(block)
     if (reasoning !== undefined) message.content.push(reasoning)
     for (const part of block.parts) message.content.push(contentBlock(part))
+
+    // The flag arrives on a block; the provider wants it on a content block.
+    // The last one this block produced is the end of what may be cached, which
+    // is why merging blocks into one message costs nothing here — a later
+    // block's content simply sits after the flagged one.
+    const end = message.content.length - 1
+    const tail = message.content[end]
+    if (block.cacheBreakpoint === true && tail !== undefined) {
+      message.content[end] = cached(tail)
+    }
   }
   return built
 }
 
 /**
- * The system region, joined.
+ * The system region, joined into one content block.
+ *
+ * A one-element array rather than a plain string, and always, even with no
+ * cache flag on it. `cache_control` only goes on a content block, and the flag
+ * moves between the system region and the end of the transcript from one step
+ * to the next — a shape that changed along with it would rewrite the system
+ * bytes for a reason that has nothing to do with the prompt.
  *
  * Text parts only. The policy never puts a call or a result in the system
  * region, and one appearing there would be a bug worth losing rather than
  * rendering into a prompt.
  */
-function systemPrompt(blocks: readonly Block[]): string | undefined {
-  const lines = blocks
-    .filter((block) => block.role === 'system')
-    .flatMap((block) => block.parts.filter((part) => part.kind === 'text').map((part) => part.text))
-  return lines.length === 0 ? undefined : lines.join('\n\n')
+function systemPrompt(
+  blocks: readonly Block[],
+): readonly (TextContent | OpaqueContent)[] | undefined {
+  const system = blocks.filter((block) => block.role === 'system')
+  const lines = system.flatMap((block) =>
+    block.parts.filter((part) => part.kind === 'text').map((part) => part.text),
+  )
+  if (lines.length === 0) return undefined
+  const joined: TextContent = { type: 'text', text: lines.join('\n\n') }
+  return [system.some((block) => block.cacheBreakpoint === true) ? cached(joined) : joined]
 }
 
 /**

@@ -251,6 +251,23 @@ export type RecordedDeviation = {
 }
 
 export type PlacementPolicy = 'substitute' | 'supersede'
+
+/** Whether the slot block renders after the transcript or in front of it. */
+export type SlotBlockPosition = 'after' | 'before'
+
+/**
+ * Where the payload stops being the same as it will be next step, which is
+ * where a provider may cut its cache.
+ *
+ * Named by region rather than by a number, because a number would mean "the
+ * fourth block", and how many blocks there are is an implementation detail of
+ * whichever policy laid them out. A region and a node id say the same thing in
+ * words a reader already knows.
+ */
+export type CacheBreakpoint =
+  | { readonly region: 'system' }
+  | { readonly region: 'transcript'; readonly nodeId: NodeId }
+
 export type ContextIntegrity = 'reconstructible' | 'snapshot-only'
 
 /**
@@ -459,6 +476,19 @@ export interface ContextAssembledPayload {
   readonly rendererVersion: string
   /** `id@version` for every resolver a slot actually called this step. Empty if none ran. */
   readonly resolverVersions: readonly string[]
+  /**
+   * `id@version` for every member renderer a slot actually used this step —
+   * host code that turns one slot member into the text the model sees.
+   *
+   * Its own field rather than more entries in `resolverVersions`, which means
+   * "every resolver that ran" and nothing else. Putting renderers in there would
+   * quietly change what that field says for every reader already using it.
+   *
+   * Empty when no slot declares one. Absent on a record written before this
+   * field existed, which is safe to read as empty for the same reason — no
+   * renderer could have run under a build that had none.
+   */
+  readonly memberRendererVersions?: readonly string[]
   /** Required whenever budgeting is size-based, which it always is here. */
   readonly budgetEstimatorVersion: string
 
@@ -473,6 +503,17 @@ export interface ContextAssembledPayload {
   // is in `deviations[]` already.
 
   readonly placementPolicy: PlacementPolicy
+  /**
+   * Where the slot block went: after the transcript, or in front of it. Moving
+   * it moves bytes, so a rebuild that guessed would not reproduce the payload.
+   *
+   * Absent when whatever wrote the record has no such setting — an older build
+   * of the default policy, or a host's own policy — and `assemblyPolicyId` with
+   * `assemblyPolicyVersion` says which one that was. A new optional field is why
+   * `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader ignores
+   * a key it does not recognize.
+   */
+  readonly slotBlockPosition?: SlotBlockPosition
   /** `slot@version` for every declared slot, naming which ordering code laid out its members. */
   readonly slotOrderingVersions: readonly string[]
   /** The cadence of each restated field, so a reader knows how far back a pointer may reach. */
@@ -494,6 +535,17 @@ export interface ContextAssembledPayload {
 
   // ── The result ────────────────────────────────────────────────────────────
 
+  /**
+   * Where the policy told the renderer to end the cacheable front of the
+   * payload. Absent when there was nothing stable to cache, and on a record
+   * written before this field existed.
+   *
+   * Worked out from the layout rather than set by the host: which part of the
+   * payload the next step will render identically depends on where the slot
+   * block went and on whether anything was evicted. Recorded because a request
+   * with the cut in a different place is a different request.
+   */
+  readonly cacheBreakpoint?: CacheBreakpoint
   readonly renderedHash: ContentHash
   readonly contextIntegrity: ContextIntegrity
 }

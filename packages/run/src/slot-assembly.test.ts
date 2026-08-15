@@ -153,6 +153,64 @@ describe('resolveTurnSlots', () => {
     expect(resolved?.members[0]?.resolverVersion).toBeUndefined()
   })
 
+  it('carries a declared member renderer through to the resolved slot', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const memberRenderer = { id: 'table-row', version: '1', render: () => 'row' }
+    const op: SlotOperation = {
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+      key: 'a.ts',
+      member: value('contents of a'),
+    }
+    const declaration: SlotDeclaration = { ...OPEN_FILES, memberRenderer }
+    await appendSlotOperation(
+      conversation,
+      declaration,
+      emptySlotState('set'),
+      op,
+      USER,
+      resolverRegistry([]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [declaration],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    // The renderer itself, not a copy of it — `decide` calls `render` on this.
+    expect(resolved?.memberRenderer).toBe(memberRenderer)
+  })
+
+  it('carries the renderer even when the slot is empty', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const memberRenderer = { id: 'table-row', version: '1', render: () => 'row' }
+    const [resolved] = await resolveTurnSlots(
+      [{ ...OPEN_FILES, memberRenderer }],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members).toStrictEqual([])
+    expect(resolved?.memberRenderer).toBe(memberRenderer)
+  })
+
+  it('leaves the renderer off a slot that declares none', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const [resolved] = await resolveTurnSlots(
+      [OPEN_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved).toStrictEqual({ slot: 'open-files', members: [] })
+  })
+
   it('assembles a dropped secret as a tombstone rather than the value', async () => {
     const store = driver()
     const conversation = await readied(store)

@@ -66,6 +66,59 @@ describe('parseSlotDeclaration', () => {
     expect(result.issues).toContain('budget must be absent when shape is register')
   })
 
+  it('accepts a member renderer and passes the object through untouched', () => {
+    const memberRenderer = { id: 'table-row', version: '1', render: () => 'row' }
+    const result = parseSlotDeclaration({ ...VALID, memberRenderer })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // The same object, not a copy: rebuilding it would pull `render` off the
+    // object it was written on.
+    expect(result.value.memberRenderer).toBe(memberRenderer)
+  })
+
+  it('accepts a member renderer that says it is not reconstructible', () => {
+    const result = parseSlotDeclaration({
+      ...VALID,
+      memberRenderer: {
+        id: 'table-row',
+        version: '1',
+        render: () => 'row',
+        reconstructible: false,
+      },
+    })
+    expect(result.ok).toBe(true)
+  })
+
+  it('rejects a member renderer with no render function', () => {
+    const result = parseSlotDeclaration({
+      ...VALID,
+      memberRenderer: { id: 'table-row', version: '1' },
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain(
+      'memberRenderer must be an object with a non-empty id, a non-empty version, and a render function',
+    )
+  })
+
+  it('rejects a member renderer with no version', () => {
+    const result = parseSlotDeclaration({
+      ...VALID,
+      memberRenderer: { id: 'table-row', render: () => 'row' },
+    })
+    expect(result.ok).toBe(false)
+  })
+
+  it('rejects a reconstructible flag that is not a boolean', () => {
+    const result = parseSlotDeclaration({
+      ...VALID,
+      memberRenderer: { id: 'table-row', version: '1', render: () => 'row', reconstructible: 'no' },
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain('memberRenderer.reconstructible must be a boolean when present')
+  })
+
   it('reports every problem at once', () => {
     const result = parseSlotDeclaration({ name: '' })
     expect(result.ok).toBe(false)

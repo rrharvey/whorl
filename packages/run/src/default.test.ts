@@ -1,5 +1,6 @@
 import type { MessageNode, MessageRole, ToolCall } from '@rharvey/whorl-conversation'
 import { nodeId, toolCallId, type ContentHash, type ContentPart } from '@rharvey/whorl-events'
+import type { MemberRenderer } from '@rharvey/whorl-slots'
 import { describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import type { ReadOnlyTool } from '@rharvey/whorl-tools'
@@ -60,6 +61,12 @@ const config = (over: Partial<Parameters<typeof resolveConfig>[0]> = {}): Resolv
 /** A resolved slot member with no resolver behind it — a `value` member, pinned to itself. */
 const slotMember = (key: string, text: string): ResolvedSlotMember => ({
   key,
+  content: inlineText(text),
+  pin: { kind: 'value', value: inlineText(text) },
+})
+
+/** A member with no key at all — a slot holding one unnamed value. */
+const unnamedMember = (text: string): ResolvedSlotMember => ({
   content: inlineText(text),
   pin: { kind: 'value', value: inlineText(text) },
 })
@@ -147,7 +154,7 @@ describe('the three regions', () => {
     expect(said(decision.blocks)).toStrictEqual([
       'system:be brief',
       'user:hello',
-      'user:data open-files: contents of a\ncontents of b',
+      'user:data a.ts: contents of a|data b.ts: contents of b',
     ])
   })
 
@@ -157,6 +164,443 @@ describe('the three regions', () => {
       config(),
     )
     expect(said(decision.blocks)).toStrictEqual(['user:hello'])
+  })
+})
+
+describe('where the slot block goes', () => {
+  const SLOTS = [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])]
+  const PATH = [node('n1', 'user', 'hello'), node('n2', 'assistant', 'hi')]
+  const PROMPT = { text: 'be brief', version: 'sp@3' }
+
+  const blocksAt = (position?: 'after' | 'before') =>
+    said(
+      DEFAULT_POLICY.decide(
+        input(PATH, { slots: SLOTS }),
+        config({
+          systemPrompt: PROMPT,
+          ...(position === undefined ? {} : { slotBlockPosition: position }),
+        }),
+      ).blocks,
+    )
+
+  it('puts it last by default, so a slot change leaves the cacheable front alone', () => {
+    expect(blocksAt()).toStrictEqual([
+      'system:be brief',
+      'user:hello',
+      'assistant:hi',
+      'user:data a.ts: contents of a',
+    ])
+  })
+
+  it('puts it between the system prompt and the transcript when asked for `before`', () => {
+    expect(blocksAt('before')).toStrictEqual([
+      'system:be brief',
+      'user:data a.ts: contents of a',
+      'user:hello',
+      'assistant:hi',
+    ])
+  })
+
+  it('records which one the host chose, and defaults it to `after`', () => {
+    const chosen = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ slotBlockPosition: 'before' }),
+    )
+    expect(chosen.recipe.slotBlockPosition).toBe('before')
+    expect(
+      DEFAULT_POLICY.decide(input(PATH, { slots: SLOTS }), config()).recipe.slotBlockPosition,
+    ).toBe('after')
+  })
+
+  it('charges the slot block against the budget either way, and never evicts it', () => {
+    // Three 40-byte messages at 10 units each is 30, and the slot part costs 16
+    // on top ("a.ts" plus "contents of a" is 17 bytes, inside a 45-byte
+    // wrapper). Under a target of 40 the oldest message has to go, which only
+    // happens if the slot block is charged — and it has to happen the same way
+    // at both positions.
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      const decision = DEFAULT_POLICY.decide(
+        input(path, { slots: SLOTS }),
+        config({ budgetLimit: 40, headroom: 0, slotBlockPosition }),
+      )
+      expect(decision.blocks).toHaveLength(3)
+      expect(said(decision.blocks)).toContain('user:data a.ts: contents of a')
+      expect(decision.deviations).toStrictEqual([
+        { kind: 'evicted', nodeIds: [nodeId('n1')], estimatedTokens: 10 },
+      ] satisfies Deviation[])
+    }
+  })
+
+  it('lays the blocks out the same way in `replay` as in `decide`', () => {
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      const settings = config({ systemPrompt: PROMPT, slotBlockPosition, budgetLimit: 1000 })
+      const decision = DEFAULT_POLICY.decide(input(PATH, { slots: SLOTS }), settings)
+      expect(
+        DEFAULT_POLICY.replay(input(PATH, { slots: SLOTS }), settings, decision.deviations),
+      ).toStrictEqual(decision.blocks)
+    }
+  })
+
+  it('lays them out the same way in `replay` after an eviction, too', () => {
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      const settings = config({ budgetLimit: 30, headroom: 0, slotBlockPosition })
+      const decision = DEFAULT_POLICY.decide(input(path, { slots: SLOTS }), settings)
+      expect(decision.deviations).not.toStrictEqual([])
+      expect(
+        DEFAULT_POLICY.replay(input(path, { slots: SLOTS }), settings, decision.deviations),
+      ).toStrictEqual(decision.blocks)
+    }
+  })
+})
+
+describe('one data part per slot member', () => {
+  it('gives every member its own part, sourced by its key', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [
+          resolvedSlot('open-files', [
+            slotMember('a.ts', 'contents of a'),
+            slotMember('b.ts', 'contents of b'),
+            slotMember('c.ts', 'contents of c'),
+          ]),
+        ],
+      }),
+      config(),
+    )
+    const parts = decision.blocks.at(-1)?.parts ?? []
+    expect(parts).toStrictEqual([
+      { kind: 'data', source: 'a.ts', text: 'contents of a' },
+      { kind: 'data', source: 'b.ts', text: 'contents of b' },
+      { kind: 'data', source: 'c.ts', text: 'contents of c' },
+    ])
+  })
+
+  it('falls back to the slot name for a member with no key', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('ticket', [unnamedMember('the ticket text')])],
+      }),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      { kind: 'data', source: 'ticket', text: 'the ticket text' },
+    ])
+  })
+
+  it('keeps every declared slot in one block, members in order', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [
+          resolvedSlot('open-files', [slotMember('a.ts', 'a')]),
+          resolvedSlot('ticket', [unnamedMember('t')]),
+        ],
+      }),
+      config(),
+    )
+    expect(said(decision.blocks)).toStrictEqual(['user:hello', 'user:data a.ts: a|data ticket: t'])
+  })
+
+  it('charges each member its own source bytes, because each one goes out', () => {
+    // Each member is a 5-byte key and 4 bytes of text in its own 45-byte
+    // wrapper, so each part costs ceil(54/4) = 14 and the block costs 28.
+    // Joined into one part it would have been "files" plus "xxxx\nyyyy" in a
+    // single wrapper, ceil(59/4) = 15. The three transcript messages cost 30,
+    // so a target of 50 fits everything at the old price and has to evict the
+    // oldest message at the new one.
+    const slots = [
+      resolvedSlot('files', [slotMember('aaaaa', 'xxxx'), slotMember('bbbbb', 'yyyy')]),
+    ]
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path, { slots }),
+      config({ budgetLimit: 50, headroom: 0 }),
+    )
+    expect(decision.deviations).toStrictEqual([
+      { kind: 'evicted', nodeIds: [nodeId('n1')], estimatedTokens: 10 },
+    ] satisfies Deviation[])
+    expect(said(decision.blocks).at(-1)).toBe('user:data aaaaa: xxxx|data bbbbb: yyyy')
+  })
+})
+
+/** Renders a member as a table row, which is the point of the whole feature. */
+const TABLE_ROW: MemberRenderer = {
+  id: 'whorl-test/table-row',
+  version: '1',
+  render: (member) =>
+    `| ${member.key ?? '-'} | ${member.content.kind === 'inline' ? member.content.data : ''} |`,
+}
+
+const withRenderer = (
+  slot: ResolvedSlot,
+  memberRenderer: MemberRenderer = TABLE_ROW,
+): ResolvedSlot => ({ ...slot, memberRenderer })
+
+/** The one kind of content a renderer never gets to see. */
+const SECRET: ContentPart = {
+  kind: 'inline',
+  mediaType: 'text/plain',
+  data: 'sk-live-1234',
+  bytes: 12,
+  hash: 'hmac-sha256:d1g3st' satisfies ContentHash,
+  tags: ['secret'],
+}
+
+const secretMember = (key: string): ResolvedSlotMember => ({
+  key,
+  content: SECRET,
+  pin: { kind: 'value', value: SECRET },
+})
+
+describe('a slot with its own member renderer', () => {
+  const PATH = [node('n1', 'user', 'hello')]
+
+  it('uses the renderer in place of the member content', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(
+            resolvedSlot('open-files', [
+              slotMember('a.ts', 'contents of a'),
+              slotMember('b.ts', 'contents of b'),
+            ]),
+          ),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      { kind: 'data', source: 'a.ts', text: '| a.ts | contents of a |' },
+      { kind: 'data', source: 'b.ts', text: '| b.ts | contents of b |' },
+    ])
+  })
+
+  it('leaves a slot that declares none rendering its content as it stands', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])),
+          resolvedSlot('ticket', [unnamedMember('the ticket text')]),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      { kind: 'data', source: 'a.ts', text: '| a.ts | contents of a |' },
+      { kind: 'data', source: 'ticket', text: 'the ticket text' },
+    ])
+  })
+
+  it('records the renderer apart from the resolvers, never mixed in with them', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(
+            resolvedSlot('ticket', [
+              { ...slotMember('t1', 'ticket text'), resolverVersion: 'ticket-resolver@1' },
+            ]),
+          ),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.recipe.resolverVersions).toStrictEqual(['ticket-resolver@1'])
+    expect(decision.recipe.memberRendererVersions).toStrictEqual(['whorl-test/table-row@1'])
+  })
+
+  it('names a renderer two slots share exactly once', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('open-files', [slotMember('a.ts', 'a')])),
+          withRenderer(resolvedSlot('ticket', [unnamedMember('t')])),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.recipe.memberRendererVersions).toStrictEqual(['whorl-test/table-row@1'])
+  })
+
+  it('names no renderer for a slot that has nothing in it, because none ran', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: [withRenderer(resolvedSlot('open-files', []))] }),
+      config(),
+    )
+    expect(decision.recipe.memberRendererVersions).toStrictEqual([])
+  })
+
+  it('downgrades contextIntegrity when the renderer says it cannot promise its own output', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('open-files', [slotMember('a.ts', 'a')]), {
+            ...TABLE_ROW,
+            reconstructible: false,
+          }),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.recipe.contextIntegrity).toBe('snapshot-only')
+    // Still recorded: a reader has to be able to see which code wrote the
+    // bytes even when nobody can write them again.
+    expect(decision.recipe.memberRendererVersions).toStrictEqual(['whorl-test/table-row@1'])
+  })
+
+  it('stays reconstructible for a renderer that makes the promise', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [withRenderer(resolvedSlot('open-files', [slotMember('a.ts', 'a')]))],
+      }),
+      config(),
+    )
+    expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+
+  it('stays reconstructible when a non-reconstructible renderer never ran', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('open-files', []), { ...TABLE_ROW, reconstructible: false }),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+
+  it('never hands a secret to the renderer, tombstone or not', () => {
+    const loud: MemberRenderer = {
+      id: 'whorl-test/loud',
+      version: '1',
+      render: (member) => `SAW: ${member.content.kind === 'inline' ? member.content.data : ''}`,
+    }
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [withRenderer(resolvedSlot('creds', [secretMember('creds.env')]), loud)],
+      }),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      { kind: 'data', source: 'creds.env', text: '[secret removed: text/plain, 12 bytes]' },
+    ])
+  })
+
+  it('names no renderer for a slot holding only a secret, because none ran', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('creds', [secretMember('creds.env')]), {
+            ...TABLE_ROW,
+            reconstructible: false,
+          }),
+        ],
+      }),
+      config(),
+    )
+    // The tombstone that went out is the framework's own fixed text, so the
+    // step still rebuilds from what was pinned even though this renderer
+    // cannot promise its own output twice.
+    expect(decision.recipe.memberRendererVersions).toStrictEqual([])
+    expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+
+  it('never hands it a part whose bytes were dropped before the log, either', () => {
+    const dropped: ContentPart = {
+      kind: 'dropped',
+      mediaType: 'text/plain',
+      bytes: 41,
+      hash: 'hmac-sha256:d1g3st' satisfies ContentHash,
+      tags: ['secret'],
+    }
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(
+            resolvedSlot('creds', [
+              { key: 'creds.env', content: dropped, pin: { kind: 'value', value: dropped } },
+            ]),
+          ),
+        ],
+      }),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      { kind: 'data', source: 'creds.env', text: '[secret removed: text/plain, 41 bytes]' },
+    ])
+    expect(decision.recipe.memberRendererVersions).toStrictEqual([])
+  })
+
+  it('hands the renderer the key and the content and nothing else', () => {
+    const seen: string[][] = []
+    const nosy: MemberRenderer = {
+      id: 'whorl-test/nosy',
+      version: '1',
+      render: (member) => {
+        seen.push(Object.keys(member))
+        return 'x'
+      },
+    }
+    DEFAULT_POLICY.decide(
+      input(PATH, {
+        slots: [
+          withRenderer(resolvedSlot('ticket', [DRIFTED_MEMBER]), nosy),
+          withRenderer(resolvedSlot('note', [unnamedMember('t')]), nosy),
+        ],
+      }),
+      config(),
+    )
+    // Not the pin, not which resolver ran, not whether the content drifted. A
+    // renderer that read one of those would put it in the prompt with nothing
+    // in the record saying where those bytes came from.
+    expect(seen).toStrictEqual([['key', 'content'], ['content']])
+  })
+
+  it('still refuses a ref nothing resolved, renderer or not', () => {
+    const unresolved: ContentPart = {
+      kind: 'ref',
+      uri: 'file:///a.ts',
+      mediaType: 'text/plain',
+      bytes: 13,
+      hash: 'sha256:a-ts' satisfies ContentHash,
+      tags: [],
+    }
+    const slots = [
+      withRenderer(
+        resolvedSlot('open-files', [
+          { key: 'a.ts', content: unresolved, pin: { kind: 'value', value: unresolved } },
+        ]),
+      ),
+    ]
+    // A pointer is not content. Without a renderer this fails the step, and
+    // declaring one must not turn it into whatever host code makes of a URI.
+    expect(() => DEFAULT_POLICY.decide(input(PATH, { slots }), config())).toThrow(AssemblyError)
+  })
+
+  it('renders the same way in `replay` as in `decide`, at either position', () => {
+    const slots = [
+      withRenderer(resolvedSlot('open-files', [slotMember('a.ts', 'a'), slotMember('b.ts', 'b')])),
+    ]
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      const settings = config({ slotBlockPosition })
+      const decision = DEFAULT_POLICY.decide(input(PATH, { slots }), settings)
+      expect(
+        DEFAULT_POLICY.replay(input(PATH, { slots }), settings, decision.deviations),
+      ).toStrictEqual(decision.blocks)
+    }
   })
 })
 
@@ -297,16 +741,19 @@ describe('the recipe', () => {
       providerId: 'anthropic',
       sampling: SAMPLING,
       assemblyPolicyId: 'whorl/default',
-      assemblyPolicyVersion: 2,
+      assemblyPolicyVersion: 3,
       reducerVersion: 'whorl/reducer@1',
       resolverVersions: [],
+      memberRendererVersions: [],
       budgetEstimatorVersion: 'whorl/chars-4@1',
       placementPolicy: 'substitute',
+      slotBlockPosition: 'after',
       slotOrderingVersions: [],
       restatementSteps: { systemPrompt: 20, tools: 20, slots: 20 },
       includeDate: false,
       includeInterrupted: false,
       assembledAt: 1_770_000_000_000,
+      cacheBreakpoint: { region: 'transcript', nodeId: nodeId('n1') },
       contextIntegrity: 'reconstructible',
       systemPrompt: { value: 'be brief', hash: systemPromptHash('be brief') },
       systemPromptVersion: 'sp@3',
@@ -513,7 +960,7 @@ describe('when a slot member drifts', () => {
     )
     expect(said(decision.blocks)).toStrictEqual([
       'user:hello',
-      'user:data ticket: the ticket right now',
+      'user:data t1: the ticket right now',
     ])
   })
 
@@ -873,5 +1320,146 @@ describe('replay, with tool calls', () => {
         { kind: 'unpaired-tool-call:dropped' },
       ]),
     ).toThrow(/needs a toolCallId/)
+  })
+})
+
+describe('the cache breakpoint', () => {
+  const PROMPT = { text: 'be brief', version: 'sp@3' }
+  const SLOTS = [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])]
+  const PATH = [node('n1', 'user', 'hello'), node('n2', 'assistant', 'hi')]
+
+  /** Which block carries the mark, as `role:text`, or nothing when none does. */
+  const markedIn = (blocks: readonly Block[]): string | undefined => {
+    const marked = blocks.filter((block) => block.cacheBreakpoint === true)
+    expect(marked.length).toBeLessThanOrEqual(1)
+    return marked.length === 0 ? undefined : said(marked)[0]
+  }
+
+  it('ends at the system region when the slot block goes in front of the transcript', () => {
+    // The slot block changes every step and sits ahead of everything but the
+    // system prompt, so nothing past the prompt survives to the next step.
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT, slotBlockPosition: 'before' }),
+    )
+    expect(markedIn(decision.blocks)).toBe('system:be brief')
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({ region: 'system' })
+  })
+
+  it('ends at the transcript when the slot block goes last and nothing was evicted', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT }),
+    )
+    expect(markedIn(decision.blocks)).toBe('assistant:hi')
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+      region: 'transcript',
+      nodeId: nodeId('n2'),
+    })
+    // The record has to name the block that actually carries the mark, or a
+    // reader checking where the cut went would be checking the wrong place.
+    expect(decision.blocks.find((block) => block.cacheBreakpoint === true)?.nodeId).toBe(
+      nodeId('n2'),
+    )
+  })
+
+  it('falls back to the system region when eviction trimmed the transcript', () => {
+    // The front of the transcript is already being cut, so it is not the same
+    // bytes next step and there is nothing stable behind it.
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ systemPrompt: PROMPT, budgetLimit: 30, headroom: 0 }),
+    )
+    expect(decision.deviations).toStrictEqual([
+      { kind: 'evicted', nodeIds: [nodeId('n1')], estimatedTokens: 10 },
+    ] satisfies Deviation[])
+    expect(markedIn(decision.blocks)).toBe('system:be brief')
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({ region: 'system' })
+  })
+
+  it('stays at the transcript when the run is over budget but nothing left', () => {
+    // Over its target with only the pinned newest message left. Nothing was
+    // trimmed, so the front of the payload is as stable as ever — which is why
+    // the question is what the search dropped, not whether it gave up.
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'x'.repeat(40))]),
+      config({ budgetLimit: 4, headroom: 0 }),
+    )
+    expect(decision.overBudget).toBe(true)
+    expect(decision.deviations).toStrictEqual([])
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+      region: 'transcript',
+      nodeId: nodeId('n1'),
+    })
+  })
+
+  it('records none at all when nothing in front is stable', () => {
+    // No system prompt, and the slot block ahead of the transcript: there is no
+    // front that renders the same next step, so there is nothing to name.
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ slotBlockPosition: 'before' }),
+    )
+    expect(markedIn(decision.blocks)).toBeUndefined()
+    expect(decision.recipe).not.toHaveProperty('cacheBreakpoint')
+  })
+
+  it('records none when eviction fired and there is no system prompt', () => {
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    const decision = DEFAULT_POLICY.decide(input(path), config({ budgetLimit: 20, headroom: 0 }))
+    expect(decision.deviations).not.toStrictEqual([])
+    expect(markedIn(decision.blocks)).toBeUndefined()
+    expect(decision.recipe).not.toHaveProperty('cacheBreakpoint')
+  })
+
+  it('names a node, so it skips a result no node ever held', () => {
+    // The synthesized result for an unanswered call was never appended to the
+    // tree, so the cut goes in front of it and the record still names a node.
+    const path = [node('n1', 'user', 'go'), asking('n2', [call('c1', 'clock', '{}')])]
+    const decision = DEFAULT_POLICY.decide(input(path), config())
+    expect(said(decision.blocks).at(-1)).toBe(`tool:error c1: ${UNANSWERED_TOOL_RESULT}`)
+    expect(markedIn(decision.blocks)).toBe('assistant:call clock({})')
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+      region: 'transcript',
+      nodeId: nodeId('n2'),
+    })
+  })
+
+  it('marks the same block in `replay` as in `decide`', () => {
+    const evicting = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      for (const [path, budgetLimit] of [
+        [PATH, 1000],
+        [evicting, 30],
+      ] as const) {
+        const settings = config({
+          systemPrompt: PROMPT,
+          slotBlockPosition,
+          budgetLimit,
+          headroom: 0,
+        })
+        const decision = DEFAULT_POLICY.decide(input(path, { slots: SLOTS }), settings)
+        const replayed = DEFAULT_POLICY.replay(
+          input(path, { slots: SLOTS }),
+          settings,
+          decision.deviations,
+        )
+        expect(markedIn(replayed)).toBe(markedIn(decision.blocks))
+        expect(replayed).toStrictEqual(decision.blocks)
+      }
+    }
   })
 })

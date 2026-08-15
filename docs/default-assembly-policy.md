@@ -8,11 +8,17 @@ call C in `implementation-plan.md`. It changes no decision either document made.
 
 ## Identity
 
-The policy is `whorl/default` at version `2`. Those two strings land on `context.assembled`
+The policy is `whorl/default` at version `3`. Those two strings land on `context.assembled`
 as `assemblyPolicyId` and `assemblyPolicyVersion`.
 
 The id names which policy ran. The version names how it behaved. Every rule below is covered
 by that version, so changing one bumps it, including a change to a case nobody hits.
+
+Version `3` covers five changes to the bytes that go out, shipped together: the slot block can
+be placed on either side of the transcript, each slot member gets its own part instead of
+sharing one with its siblings, a slot may bring its own renderer for its members, one cache
+breakpoint is marked, and the budget estimate now charges the provider's wrapper around each
+data part.
 
 ## Two passes
 
@@ -43,6 +49,7 @@ Everything the host can set, and what it defaults to.
 | `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                                                                        |
 | `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                                                                         |
 | `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                                                                  |
+| `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                                                                  |
 
 `budgetLimit` has no default on purpose. A number that pretends to know the model is worse
 than a startup error.
@@ -84,19 +91,35 @@ and the recipe records which one it made.
 the part's source; a member without one falls back to the slot's name. Joining a slot's members
 into a single wrapper is fine for a slot holding one value, which is most of them today, and
 unreadable for a slot holding many — an open-files slot becomes a wall of concatenated text
-with nothing marking where one file ends. Doing this later would move bytes in every host's
-prompt, so it happens while almost nothing depends on the current shape.
+with nothing marking where one file ends. It moves bytes in every host's prompt, which is why it
+went in while almost nothing depended on the old shape.
 
 **A slot declaration may carry its own member renderer.** The framework's element-per-member is
 a default, not a ceiling: an agent author who wants a member rendered as a table row, a diff, or
 a numbered listing writes one. It runs under the resolver discipline — pure, declared,
 versioned, and named in the recipe — because a payload nobody can re-render is a payload nobody
-can reconstruct. One that cannot promise that declares itself non-reconstructible and
-downgrades `contextIntegrity` to `snapshot-only`, exactly as a resolver does.
+can reconstruct. One that cannot promise that sets `reconstructible: false`, and every step it
+renders is marked `snapshot-only`. A resolver has no such flag: the only thing that downgrades a
+step over a resolver is drift, which this policy works out for itself. Whether the two should
+match is left open in `implementation-plan.md` rather than answered here.
+
+**The renderer gets the member's key and its content and nothing else, and it has to answer
+straight away.** No pin, no drift flag, no clock, no view of the other members — so the same
+member always comes out the same way, and a renderer cannot put something in the payload that the
+record does not account for. It is synchronous because assembly is; a renderer that wanted to read
+a file or call a service would be a resolver, which runs earlier and on its own.
+
+**Two kinds of member never reach it.** A `secret` part, or one whose bytes were dropped before
+the log, renders the same fixed tombstone it would with no renderer declared — handing a secret to
+host code this policy cannot see inside is a way for it to leave, and a rendering hook is not a
+good enough reason to open one. A `ref` nothing resolved fails the same loud way either way,
+because it is a pointer rather than content and a renderer handed one would most likely ship a
+placeholder where the error used to be. A slot whose members are all of those two kinds called
+nobody, so its renderer is not named in the recipe and cannot downgrade the step.
 
 **The framework writes no text explaining the wrapper.** An `<untrusted_data>` element the
 model was never told how to read is a weaker marking than one the system prompt explains, and
-that is the accepted cost. The system prompt belongs to the host: `whorl/default@1` emits the
+that is the accepted cost. The system prompt belongs to the host: `whorl/default@3` emits the
 host's text and nothing of its own, and a framework sentence would be the first exception. A
 host that wants the marking explained says it better than a fixed string could, in its own
 voice, in a prompt it already owns.
@@ -104,10 +127,30 @@ voice, in a prompt it already owns.
 ## Provider caching
 
 **One cache breakpoint, at the end of the stable prefix.** The stable prefix is the longest
-front of the payload that the next step will render identically. With `slotBlockPosition` at
-`after`, that is the system prompt plus every transcript node that budget eviction cannot
-reach. With it at `before`, it is the system prompt alone, because the slot block sits in front
-of everything else and changes between steps.
+front of the payload that the next step will render identically. Two things decide where it
+ends: where the slot block went, and whether anything was dropped this step.
+
+With `slotBlockPosition` at `after` and nothing dropped, the next step's payload is this one with
+new nodes added on the end. Everything through the last transcript block is stable, so that is
+where the cut goes. With it at `before`, the slot block sits in front of the transcript and its
+content changes between steps, so the system prompt alone is stable. Dropping anything takes the
+`after` case to that same answer, for the same reason: the front of the transcript is the part
+the prefix was made of, and eviction is exactly what rewrites it.
+
+**What moves the cut is whether anything was dropped, not how much room was left.** It is
+tempting to say the stable part of the transcript is whatever eviction cannot reach, and that
+sentence cannot be made true: eviction is oldest first, so the nodes it cannot reach are the
+newest ones, at the end. A prefix made of those is not a prefix. A step that dropped nothing has a
+transcript front nobody has touched — and a step can be over its budget having dropped nothing at
+all, if everything left on the path is pinned, so the question is the drops and not the number.
+
+**The cut lands on the last transcript block that came from a node**, because the record names
+the position by node id. A synthesized result for a call nobody answered is a block with no node
+behind it, so the cut goes in front of it and the record can still say exactly where.
+
+The system region is the fallback, so there is no breakpoint only when there is nothing to fall
+back on: a run with no system prompt, on a step where the cut falls back at all — the block in
+front, or something dropped. The record then carries no `cacheBreakpoint`.
 
 **The breakpoint is derived from the layout rather than fixed at a position.** A rule like
 "after the system prompt" never invalidates and never saves much either; a rule like "after the
@@ -118,7 +161,9 @@ truthful account of what it just paid for.
 **It is recorded in the recipe, because a different breakpoint is a different request.**
 Writing `cache_control` is the renderer's job and this policy does not do it, but the renderer
 cannot work out what is stable — only the policy that laid out the payload knows that, so the
-policy names the position and the renderer marks it.
+policy names the position and the renderer marks it. The record names a region and, in the
+transcript, a node — never a block number, because how many blocks a payload has is the private
+business of whichever policy laid it out.
 
 ## What reaches the provider
 
@@ -144,6 +189,14 @@ the provider, so the decision replays from what is already recorded.
 **The eviction search runs against `budgetLimit * (1 - headroom)`.** It sums the cached
 per-block counts along the path. Summed counts are approximate, so the search needs slack
 under the real limit.
+
+**The estimate charges the provider's wrapper around each data part.** The wrapper is a tag
+naming the part's source, and there is one part per slot member now rather than one per slot, so
+leaving it uncounted would undercount by more the more members a slot holds. A slot of many small
+members could otherwise clear the search and then fail the hard-limit check below, where there is
+no second round to save it. The allowance is a fixed byte count for the tag as the providers write
+it today, not a per-provider number — the policy lays out blocks and does not know what a renderer
+will wrap them in.
 
 Eviction order, in full:
 
@@ -207,28 +260,36 @@ payload depends on time.
 
 ## The recipe it writes
 
-| Field                    | What the default fills in                                                                                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`       | `whorl/default`                                                                                                                                   |
-| `assemblyPolicyVersion`  | `1`                                                                                                                                               |
-| `systemPrompt`           | The text and its hash, on the first step of a run, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
-| `systemPromptVersion`    | The host's declared version, or absent when none                                                                                                  |
-| `tools`                  | The offered tools — name, description, input schema — restated the same way under `restatementSteps.tools`; absent when the run offers none       |
-| `toolSchemaVersions`     | `name@schemaVersion` per offered tool, on every record                                                                                            |
-| `rendererVersion`        | The renderer for the target provider                                                                                                              |
-| `budgetEstimatorVersion` | `whorl/chars-4@1`                                                                                                                                 |
-| `reducerVersion`         | The framework's, since no custom reducer is declared                                                                                              |
-| `resolverVersions[]`     | One per resolver a rendered slot member used                                                                                                      |
-| `includeDate`            | The host's setting, default `false`                                                                                                               |
-| `includeInterrupted`     | The host's setting, default `false`                                                                                                               |
-| `placementPolicy`        | `substitute`                                                                                                                                      |
-| `slotOrderingVersions`   | One per slot with a declared `order`                                                                                                              |
-| `restatementSteps`       | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own cadences                                                                |
-| `contextIntegrity`       | `reconstructible`                                                                                                                                 |
-| `rngSeed`                | Absent                                                                                                                                            |
+| Field                      | What the default fills in                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `assemblyPolicyId`         | `whorl/default`                                                                                                                                              |
+| `assemblyPolicyVersion`    | `3`                                                                                                                                                          |
+| `systemPrompt`             | The text and its hash, on the first step of a run, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between            |
+| `systemPromptVersion`      | The host's declared version, or absent when none                                                                                                             |
+| `tools`                    | The offered tools — name, description, input schema — restated the same way under `restatementSteps.tools`; absent when the run offers none                  |
+| `toolSchemaVersions`       | `name@schemaVersion` per offered tool, on every record                                                                                                       |
+| `rendererVersion`          | The renderer for the target provider                                                                                                                         |
+| `budgetEstimatorVersion`   | `whorl/chars-4@1`                                                                                                                                            |
+| `reducerVersion`           | The framework's, since no custom reducer is declared                                                                                                         |
+| `resolverVersions[]`       | One per resolver a rendered slot member used                                                                                                                 |
+| `memberRendererVersions[]` | `id@version` per member renderer that actually wrote text this step. Empty when none did, including when a slot declares one but holds nothing it hands over |
+| `includeDate`              | The host's setting, default `false`                                                                                                                          |
+| `includeInterrupted`       | The host's setting, default `false`                                                                                                                          |
+| `placementPolicy`          | `substitute`                                                                                                                                                 |
+| `slotBlockPosition`        | The host's setting, default `after`                                                                                                                          |
+| `slotOrderingVersions`     | One per declared slot, naming which ordering code laid out its members, whether or not it rendered anything                                                  |
+| `restatementSteps`         | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own cadences                                                                           |
+| `cacheBreakpoint`          | The region the stable prefix ends in, plus a node id when that region is the transcript. Absent when the policy found no stable front to name                |
+| `contextIntegrity`         | `reconstructible`, unless a slot member drifted or a renderer that ran declared otherwise                                                                    |
+| `rngSeed`                  | Absent                                                                                                                                                       |
 
-`contextIntegrity` is `reconstructible` unless a host resolver declares otherwise. This
-policy never downgrades it on its own.
+**`contextIntegrity` drops to `snapshot-only` for two reasons, and both are about the same
+thing: the bytes sent this step can no longer be built again from what was pinned.** A slot
+member drifted, so resolving the ref again gives different text. Or a member renderer that ran
+declared `reconstructible: false`, so it said up front that running it again may not give the
+same text. The record still says what went out either way; what is gone is the ability to
+reproduce it. A resolver has no way to say this about itself — see the member renderer section
+above.
 
 **`systemPrompt` records the configured text, not the rendered region.** With `includeDate` on,
 the system region is the text plus a date line. The line is not recorded beside it, because it
@@ -263,3 +324,10 @@ a host that cares about the headroom number would want.
 
 **Whether `includeDate` belongs here or in the system prompt.** A host that templates its own
 prompt has a better place to put a date than a framework flag.
+
+**What a member renderer's own format does with a secret.** The tombstone wins over the
+renderer, which is right for the secret and ugly for the format: a renderer emitting table rows
+gets a bare `[secret removed: …]` line in the middle of its table. Safe, and broken-looking. The
+answer if it ever matters is a second hook the renderer may declare — hand it the tombstone text
+and let it wrap that in its own format — and the trigger is the first host whose renderer breaks
+on one. Adding the hook now would be more surface than anyone has asked for.

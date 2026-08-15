@@ -19,10 +19,13 @@ import type {
   PlacementPolicy,
   RecordedDeviation,
   RestatementSteps,
+  SlotBlockPosition,
   Substitution,
 } from './events.js'
 import type { Block, SamplingParams } from './render.js'
 import type { ResolvedSlot } from './slot-assembly.js'
+
+export type { SlotBlockPosition } from './events.js'
 
 /**
  * How the policy measures. It takes a byte count and nothing else, which is
@@ -122,6 +125,18 @@ export interface AssemblyConfig {
   readonly includeDate?: boolean
   readonly includeInterrupted?: boolean
   readonly placementPolicy?: PlacementPolicy
+  /**
+   * Where the slot block goes. Defaults to `after`, meaning after the
+   * transcript.
+   *
+   * Slot content changes from step to step, and a provider caches the front of
+   * the payload that did not change, so putting the slot block last keeps a
+   * slot change from invalidating everything ahead of it. `before` puts it
+   * between the system prompt and the transcript, which a host may want when
+   * the transcript is long enough that state at the end reads as an
+   * afterthought — at the cost of most of that caching.
+   */
+  readonly slotBlockPosition?: SlotBlockPosition
 }
 
 /**
@@ -143,6 +158,7 @@ export interface ResolvedConfig {
   readonly includeDate: boolean
   readonly includeInterrupted: boolean
   readonly placementPolicy: PlacementPolicy
+  readonly slotBlockPosition: SlotBlockPosition
 }
 
 export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
@@ -187,6 +203,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     includeDate: config.includeDate ?? false,
     includeInterrupted: config.includeInterrupted ?? false,
     placementPolicy: config.placementPolicy ?? 'substitute',
+    slotBlockPosition: config.slotBlockPosition ?? 'after',
   }
 }
 

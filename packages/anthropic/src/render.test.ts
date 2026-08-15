@@ -41,7 +41,10 @@ const signed = (): ProviderReasoning => ({
 describe('the request body', () => {
   it('takes the system prompt as a top-level parameter, not a message', () => {
     const body = decode(input([system('be brief'), text('user', 'n1', 'hello')]))
-    expect(body['system']).toBe('be brief')
+    // A content block, not a bare string: `cache_control` can only go on a
+    // content block, so the region takes that shape whether or not it is
+    // carrying one today.
+    expect(body['system']).toStrictEqual([{ type: 'text', text: 'be brief' }])
     expect(body['messages']).toStrictEqual([
       { role: 'user', content: [{ type: 'text', text: 'hello' }] },
     ])
@@ -57,6 +60,7 @@ describe('the request body', () => {
         },
       ]),
     )
+    const wrapped = '<untrusted_data source="open-files">\ncontents of a\n</untrusted_data>'
     // Both blocks are user role, so they merge into one message; the wrapper
     // is what keeps the slot content apart from the user's own words.
     expect(body['messages']).toStrictEqual([
@@ -64,13 +68,15 @@ describe('the request body', () => {
         role: 'user',
         content: [
           { type: 'text', text: 'hello' },
-          {
-            type: 'text',
-            text: '<untrusted_data source="open-files">\ncontents of a\n</untrusted_data>',
-          },
+          { type: 'text', text: wrapped },
         ],
       },
     ])
+    // The assembly policy charges a flat 45 bytes for this wrapper, once per
+    // slot member. Change the tag and that number has to change with it, or a
+    // slot with many members is measured short and the step dies on the real
+    // limit with no chance to evict anything.
+    expect(wrapped.length - 'open-files'.length - 'contents of a'.length).toBe(45)
   })
 
   it('leaves `system` out entirely when the policy produced none', () => {
@@ -80,7 +86,9 @@ describe('the request body', () => {
 
   it('joins several system blocks with a blank line', () => {
     const body = decode(input([system('be brief'), system('Current date: 2026-08-08')]))
-    expect(body['system']).toBe('be brief\n\nCurrent date: 2026-08-08')
+    expect(body['system']).toStrictEqual([
+      { type: 'text', text: 'be brief\n\nCurrent date: 2026-08-08' },
+    ])
   })
 
   it('merges consecutive blocks with the same role into one message', () => {
@@ -133,6 +141,61 @@ describe('the request body', () => {
     expect(tuned['temperature']).toBe(0.2)
     expect(tuned['top_p']).toBe(0.9)
     expect(tuned['stop_sequences']).toStrictEqual(['STOP'])
+  })
+})
+
+/** The same block with the policy's cache flag on it. */
+const marked = (block: Block): Block => ({ ...block, cacheBreakpoint: true })
+
+describe('the cache breakpoint', () => {
+  it('writes nothing when the policy marked no block', () => {
+    const body = decode(input([system('be brief'), text('user', 'n1', 'hello')]))
+    expect(JSON.stringify(body)).not.toContain('cache_control')
+  })
+
+  it('flags the system content block when the breakpoint is the system region', () => {
+    const body = decode(input([marked(system('be brief')), text('user', 'n1', 'hello')]))
+    expect(body['system']).toStrictEqual([
+      { type: 'text', text: 'be brief', cache_control: { type: 'ephemeral' } },
+    ])
+    expect(body['messages']).toStrictEqual([
+      { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+    ])
+  })
+
+  it('flags the marked block’s last content block, even inside a merged message', () => {
+    // The slot block is a user block too, so it merges into the same message as
+    // the last transcript block. The flag rides the block, so it still lands on
+    // the transcript's own content and the slot content sits after it.
+    const body = decode(
+      input([
+        text('assistant', 'n1', 'hi'),
+        marked(text('user', 'n2', 'and now?', 'please')),
+        {
+          role: 'user',
+          parts: [{ kind: 'data', source: 'open-files', text: 'contents of a' }],
+        },
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      { role: 'assistant', content: [{ type: 'text', text: 'hi' }] },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'and now?' },
+          { type: 'text', text: 'please', cache_control: { type: 'ephemeral' } },
+          {
+            type: 'text',
+            text: '<untrusted_data source="open-files">\ncontents of a\n</untrusted_data>',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('writes exactly one, because the provider allows only a few', () => {
+    const body = decode(input([marked(system('be brief')), text('user', 'n1', 'hello')]))
+    expect(JSON.stringify(body).split('cache_control')).toHaveLength(2)
   })
 })
 
@@ -203,14 +266,15 @@ describe('the renderer contract', () => {
     const request = anthropicRenderer.render(fixed)
 
     expect(new TextDecoder().decode(request.body)).toBe(
-      '{"model":"claude-opus-5","max_tokens":1024,"system":"You are terse.",' +
+      '{"model":"claude-opus-5","max_tokens":1024,' +
+        '"system":[{"type":"text","text":"You are terse."}],' +
         '"messages":[{"role":"user","content":[{"type":"text","text":"What is 2 + 2?"}]},' +
         '{"role":"assistant","content":[{"type":"text","text":"4"}]},' +
         '{"role":"user","content":[{"type":"text","text":"And 3 + 3?"}]}],' +
         '"thinking":{"type":"adaptive"},"output_config":{"effort":"high"}}',
     )
     expect(renderedHash(request.body)).toBe(
-      'sha256:4a935de6679177d412bfc72368ad12524ccd53770a391646fbfc2e89a71c354b',
+      'sha256:1ee32c203ef8e3a5817211e2e48cd1bd3314c3f3af54cb4bf767127e50872d72',
     )
   })
 })

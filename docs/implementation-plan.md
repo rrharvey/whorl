@@ -44,12 +44,13 @@ stage 6, closed with the blob store: it is the namespace drop inside `destroyCon
 a subsystem of its own. The rest of this section is the record of how the early stages got there.
 
 A pass over every companion document's "Still to decide" closed eleven of them on the same day.
-Two of those are builds this plan carries, and one of them is now done: the three conversation
+Two of those were builds this plan carries, and both are now done. The three conversation
 commands that had no HTTP route — create a branch, move the path, mark deleted — have one each,
-so all four commands are reachable and `packages/http` has eight routes. Still owed is the other:
-four rendering changes landing together as `whorl/default@3`. Every other one made something
-smaller — the pass added no subsystem and removed several. What is left open is listed at the end
-of each document, each with the thing that would end the deferral.
+so all four commands are reachable and `packages/http` has eight routes. And the four rendering
+changes landed together as `whorl/default@3`, which also took the Anthropic renderer to
+`anthropic/messages@2`. Every other one made something smaller — the pass added no subsystem and
+removed several. What is left open is listed at the end of each document, each with the thing that
+would end the deferral.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -920,26 +921,102 @@ every step still folds all of them. A slot somebody adds to forever costs a grow
 forever; what the budget stops is it costing a growing prompt. Bounding the storage is
 compaction's job, not this one's.
 
-**Four rendering decisions are settled and unbuilt, and they land together as
-`whorl/default@3`.** Each one changes the bytes that go out, so shipping them separately would
-spend three version bumps on one afternoon's work. They are argued in
-[`default-assembly-policy.md`](./default-assembly-policy.md); what the build has to do is:
+**Four rendering decisions shipped together as `whorl/default@3`.** Each one changes the bytes
+that go out, so shipping them separately would have spent three version bumps on one afternoon's
+work. They are argued in [`default-assembly-policy.md`](./default-assembly-policy.md), and what
+each one turned into is:
 
 - `slotBlockPosition`, `after` or `before`, defaulting to `after` and recorded in the recipe.
   The host decides what reaches the model at every rung of the ladder, not only at the rung
   where it has written its own policy.
 - One `data` part per slot member instead of one per slot, sourced by the member's key and
-  falling back to the slot's name. `slotRegion` in `packages/run/src/default.ts` joins members
-  with a newline today; `packages/anthropic/src/render.ts` already wraps one element per part,
-  so the renderer needs no change.
+  falling back to the slot's name. `packages/anthropic/src/render.ts` already wrapped one
+  element per part, so the renderer needed no change for this one.
 - A member renderer on the slot declaration, under the resolver discipline — pure, declared,
   versioned, named in the recipe, and downgrading to `snapshot-only` if it cannot promise that.
 - One cache breakpoint at the end of the stable prefix, named by the policy and written by the
   renderer. It is derived from the layout rather than fixed at a position, so it stays correct
   when a host moves the slot block and tells that host what the move cost.
 
-The file header comment in `default.ts` still says `whorl/default@1`; the constant beside it has
-said `2` since the slot block left the system prompt.
+A fifth change rode along, because the second one made it necessary: the budget estimate now
+charges the provider's wrapper around each data part. The next section is what the build settled.
+
+#### What `whorl/default@3` settled
+
+**Three new fields on `context.assembled`, and none of them moved it to v5.**
+`slotBlockPosition`, `memberRendererVersions`, and `cacheBreakpoint` are all optional and all
+additive, and must-ignore makes an addition non-breaking: an older reader skips a key it does not
+know and reads the rest. What would have forced a bump is the tempting alternative — putting
+member renderers into `resolverVersions[]`, which today means "every resolver that ran" and
+nothing else. Widening it would change what an existing field says for every reader already using
+it, and that is the break, not the extra key. It is the same line the tombstone decision drew
+under v4 below: a version number is cheap, and a shape people have already read is not.
+
+**A renderer that never ran was about to be recorded as having run, and it would have been
+wrong forever without anything failing.** The first cut of `memberRendererVersions` named every
+slot that declared a renderer and held any members at all. But two kinds of member never reach a
+renderer — a `secret` part, and one whose bytes were dropped before the log, both of which render
+the framework's fixed tombstone — so a slot holding nothing but secrets named a renderer that had
+not written a byte. With `reconstructible: false` on that renderer, it also stamped
+`snapshot-only` on a step whose slot bytes were the framework's own text. The fix is one predicate
+used by both the text path and the record, so what is written down cannot disagree with what ran.
+The same predicate keeps a `ref` nothing resolved away from host code, which matters for a
+different reason: without it, a renderer would ship a placeholder where the assembly error used to
+be, turning a loud failure into a quiet one.
+
+**`decide` and `replay` had two new chances to drift apart, and each got one function instead of
+two.** The order of the three regions is `layout()`; where the cache breakpoint goes is
+`findBreakpoint()`; both passes call both. The two passes have to produce identical bytes, and a
+rule written in two places is a rule that can be edited in one. Sharing the function is also what
+makes the lockstep test worth having — it checks that the same inputs give the same blocks, rather
+than checking that somebody remembered to make the same edit twice.
+
+**`replay` reads `slotBlockPosition` from the config it is handed, not from the record.** Same
+posture it already takes for `includeDate`, `includeInterrupted`, and the system prompt. The
+recipe records the field so a reconstructor can build the right config in the first place, not so
+`replay` can read it back out. Getting this backwards would look like it worked, because the two
+agree on every step whose config has not changed — which is every step anyone would test.
+
+**The stable prefix could not be defined the way the companion document defined it.**
+`default-assembly-policy.md` said the `after` prefix was the system prompt plus every transcript
+node budget eviction cannot reach. Eviction is oldest first, so the nodes it cannot reach are the
+newest ones, at the end of the transcript — a set that is never a front, which collapses the
+definition to the system prompt alone whenever eviction is live. What was built asks a yes-or-no
+question instead: did anything get dropped this step. Nothing dropped means the front of the
+transcript is untouched and the cut goes at the end of it; something dropped means the front moved
+and the cut falls back to the system region. The document now says that.
+
+**"Dropped", not "over budget".** A path where everything left is pinned can be over its target
+with nothing having been trimmed, and a transcript nothing left is as stable as one that was never
+near the limit. `decide` reads the eviction result's `dropped` list. `replay` reads whether an
+`evicted` deviation is present at all, rather than the node ids on it, because `decide` writes that
+deviation exactly when something left — so the two still agree about a record whose node ids a
+reader could not parse.
+
+**The wrapper around a data part stopped being a rounding error once there was one per member.**
+The budget estimate never counted the tag a provider wraps a data part in, on the argument that
+the headroom absorbs a few bytes. That was a few bytes per slot. It is a few bytes per member now,
+so a slot of many small members can clear the eviction search and then fail the hard-limit check —
+where, by design, there is no second eviction round to save it. The estimate charges a fixed
+allowance for the tag. It is a floor rather than an exact number, because a source name containing
+a quote costs more to escape, and it is wrong in the safe direction.
+
+**The system parameter is an array now, always, and that is what took the Anthropic renderer to
+`anthropic/messages@2`.** `cache_control` goes on a content block, and the breakpoint moves
+between the system region and the end of the transcript as eviction fires and stops. A shape that
+changed along with the flag would rewrite the system bytes from one step to the next for a reason
+that has nothing to do with the prompt, so there is one shape and one code path. The golden-hash
+test is what turned this into a decision instead of a surprise — it failed, the new bytes were
+written out by hand, and only the hash was taken from the failure.
+
+**A member renderer can declare itself non-reconstructible; a resolver still cannot, and that
+asymmetry was left standing.** `Resolver` is `{ id, version, resolve }` and nothing more, so the
+only thing that marks a step `snapshot-only` on a resolver's account is drift, which the policy
+works out for itself. Adding the flag to `Resolver` for symmetry was refused as a rider: it is
+host-implemented surface, the asymmetry breaks nothing today, and a permanent field added because
+it looked tidy beside a new one is how surface grows. Recorded here so the next reader knows the
+gap is a decision and not an oversight, and so the trigger is written down — the first resolver
+that genuinely cannot promise the same bytes twice.
 
 ### Stage 6 — The projections
 

@@ -10,8 +10,10 @@
  */
 
 export type {
+  MemberRenderer,
   OnRemoved,
   RefMemberSlot,
+  RenderableMember,
   SlotBudget,
   SlotDeclaration,
   SlotEviction,

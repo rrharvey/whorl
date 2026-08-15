@@ -14,7 +14,7 @@
 import type { ConversationWriter } from '@rharvey/whorl-conversation'
 import type { ContentHash, ContentPart, DurableEvent } from '@rharvey/whorl-events'
 import type { StorageDriver } from '@rharvey/whorl-log'
-import type { SlotDeclaration, SlotMember } from '@rharvey/whorl-slots'
+import type { MemberRenderer, SlotDeclaration, SlotMember } from '@rharvey/whorl-slots'
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
@@ -63,6 +63,14 @@ export interface ResolvedSlot {
   readonly members: readonly ResolvedSlotMember[]
   /** Set when the slot holds more members than its declared budget renders. */
   readonly budgetEviction?: SlotBudgetEviction
+  /**
+   * The declaration's own way of turning each member into text, copied here so
+   * `decide` never has to hold the declaration.
+   *
+   * Absent when the slot declares none, which means the member's content goes
+   * out as it stands.
+   */
+  readonly memberRenderer?: MemberRenderer
 }
 
 /** A `value` member needs no resolver — its content and its pin are the same thing. */
@@ -184,13 +192,17 @@ async function resolveSlot(
   runEvents: readonly DurableEvent[],
 ): Promise<ResolvedSlot> {
   checkOrderSupported(declaration)
+  // Worked out once and put on every return below, so a slot that comes back
+  // empty carries the same renderer a full one does.
+  const renderer =
+    declaration.memberRenderer === undefined ? {} : { memberRenderer: declaration.memberRenderer }
   const state =
     declaration.scope === 'conversation'
       ? foldConversationSlotState(tree, viewpoint, declaration, events)
       : foldRunSlotState(tree, viewpoint, declaration, runEvents)
 
   if (state.shape === 'register') {
-    if (state.value === undefined) return { slot: declaration.name, members: [] }
+    if (state.value === undefined) return { slot: declaration.name, members: [], ...renderer }
     const member =
       state.value.kind === 'value'
         ? resolvedValueMember(state.value.value, undefined)
@@ -202,7 +214,7 @@ async function resolveSlot(
             state.value.contentHash,
             undefined,
           )
-    return { slot: declaration.name, members: [member] }
+    return { slot: declaration.name, members: [member], ...renderer }
   }
 
   const { kept, evictedCount } = applyBudget(declaration, state.members)
@@ -229,7 +241,7 @@ async function resolveSlot(
     )
     members.push(resolved)
   }
-  return { slot: declaration.name, members, ...budgetEviction }
+  return { slot: declaration.name, members, ...budgetEviction, ...renderer }
 }
 
 /**

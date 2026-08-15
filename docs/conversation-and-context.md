@@ -151,7 +151,7 @@ chronological transcript, a slot block at a configured position, and budget trun
 declared estimator with every drop recorded in `deviations[]`. Default policy plus no slots
 plus the reference driver is a complete, reconstructible host. What it does exactly — down to
 which of the three unpaired-tool-call responses it picks — is
-[`default-assembly-policy.md`](./default-assembly-policy.md), and `whorl/default@1` in
+[`default-assembly-policy.md`](./default-assembly-policy.md), and `whorl/default@3` in
 `packages/run` implements that document.
 
 The levels are meant to be climbed one at a time: nothing, then slot declarations, then

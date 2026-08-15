@@ -12,7 +12,7 @@
  * defined later, once there is a resolver to check it against.
  */
 
-import type { Initiator } from '@rharvey/whorl-events'
+import type { ContentPart, Initiator } from '@rharvey/whorl-events'
 
 /**
  * Which operations a slot accepts. `register` is last-write-wins
@@ -76,6 +76,50 @@ export interface SlotBudget {
   readonly evict: SlotEviction
 }
 
+/**
+ * One member, as a {@link MemberRenderer} sees it: what it is showing, and what
+ * it is called.
+ *
+ * Deliberately small. A renderer gets the content and the key and nothing else
+ * — no clock, no config, no view of the other members — so the same member
+ * always comes out the same way.
+ */
+export interface RenderableMember {
+  /** The member's key. Absent for a `register` slot, which holds one unnamed value. */
+  readonly key?: string
+  /** What to show: the resolver's fresh output for a `ref` member, the recorded value for a `value` one. */
+  readonly content: ContentPart
+}
+
+/**
+ * Host code that turns one member into the text the model sees, instead of the
+ * framework's default of showing the member's content as it stands.
+ *
+ * For a member that reads better as a table row, a diff, or a numbered listing.
+ * It follows the same rules a resolver does: same member and same version,
+ * always the same text, so the bytes can be built again later from what was
+ * pinned.
+ *
+ * **It has to be synchronous.** This runs while the prompt is being put
+ * together, and that code cannot wait for anything. So a renderer cannot read a
+ * file or call a service — everything it needs must already be on the member.
+ * A resolver may be async only because it runs earlier, on its own.
+ */
+export interface MemberRenderer {
+  /** Written to the assembly record as `id@version`, together with `version`. */
+  readonly id: string
+  /** Bump it for any change to the text this puts out, so a record names the code that wrote those bytes. */
+  readonly version: string
+  render(member: RenderableMember): string
+  /**
+   * Set to `false` by a renderer that cannot promise the same text twice — one
+   * that reads a clock, a global, or anything else that is not on the member.
+   * Every step it renders is then marked `snapshot-only`: the record still says
+   * what went out, but nothing can produce those bytes again.
+   */
+  readonly reconstructible?: boolean
+}
+
 interface SlotDeclarationBase {
   /** Stable across versions. Renaming a slot orphans every operation naming it. */
   readonly name: string
@@ -88,6 +132,14 @@ interface SlotDeclarationBase {
   readonly removeBy: readonly Initiator[]
   readonly budget?: SlotBudget
   readonly onRemoved: OnRemoved
+  /**
+   * How each member is turned into text. Left out, the framework shows the
+   * member's content as it stands.
+   *
+   * On the base and not on one variant: a slot of inline values wants a table
+   * row exactly as much as a slot of references does.
+   */
+  readonly memberRenderer?: MemberRenderer
 }
 
 /**

@@ -41,6 +41,7 @@ const KNOWN_FIELDS = new Set([
   'removeBy',
   'budget',
   'onRemoved',
+  'memberRenderer',
 ])
 
 const SHAPES = new Set(['register', 'set'])
@@ -83,6 +84,38 @@ function parseOrder(value: unknown, issues: string[]): SlotOrder | undefined {
   }
   issues.push('order.kind must be one of: insertion, recency, rank')
   return undefined
+}
+
+/**
+ * Checks a member renderer without rebuilding it.
+ *
+ * Every other field here is data, and `parseOrder` rebuilds its one from the
+ * pieces it checked. This one carries a `render` function, and pulling that
+ * function off onto a fresh object would cut it loose from the object it was
+ * written on — a renderer that calls `this.something` would then break. So this
+ * only reports what is wrong, and the caller passes the object through as given.
+ *
+ * A renderer can only come from code, never from YAML: no config file can hold
+ * a function. It is checked all the same, because the field can still arrive
+ * misspelled or half-written from a host that builds its declarations at
+ * startup.
+ */
+function checkMemberRenderer(value: unknown, issues: string[]): void {
+  if (value === undefined) return
+  if (
+    !isRecord(value) ||
+    !isNonEmptyString(value['id']) ||
+    !isNonEmptyString(value['version']) ||
+    typeof value['render'] !== 'function'
+  ) {
+    issues.push(
+      'memberRenderer must be an object with a non-empty id, a non-empty version, and a render function',
+    )
+    return
+  }
+  if (value['reconstructible'] !== undefined && typeof value['reconstructible'] !== 'boolean') {
+    issues.push('memberRenderer.reconstructible must be a boolean when present')
+  }
 }
 
 /**
@@ -158,6 +191,8 @@ export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaratio
   if (typeof onRemoved !== 'string' || !ON_REMOVED.has(onRemoved)) {
     issues.push(`onRemoved must be one of: ${[...ON_REMOVED].join(', ')}`)
   }
+
+  checkMemberRenderer(value['memberRenderer'], issues)
 
   for (const key of Object.keys(value)) {
     if (!KNOWN_FIELDS.has(key)) {

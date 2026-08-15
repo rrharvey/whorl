@@ -14,8 +14,8 @@ The cast:
 | `host`          | `examples/chat/src/main.ts` — the terminal program, not framework code |
 | `conv`          | `ConversationWriter` — the only thing that moves the head              |
 | `run`           | `RunWriter` — the run's own stream, plus the borrowed `conv`           |
-| `policy`        | `whorl/default@1` — the default assembly policy                        |
-| `renderer`      | `anthropic/messages@1` — blocks in, Messages API bytes out             |
+| `policy`        | `whorl/default@3` — the default assembly policy                        |
+| `renderer`      | `anthropic/messages@2` — blocks in, Messages API bytes out             |
 | `adapter`       | `anthropicAdapter` — the SDK call and the stream                       |
 | `store`         | `SqliteDriver` — one database file holding every stream                |
 
