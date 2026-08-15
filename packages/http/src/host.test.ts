@@ -530,6 +530,47 @@ describe('createHttpHost', () => {
     expect((await send()).status).toBe(410)
   })
 
+  it('answers 410 on tool-result for a destroyed conversation this host never opened', async () => {
+    // The route has nothing of its own to write, so it cannot learn about a
+    // mark the way the messages route does — it hands everything to
+    // `resumeTurn` and answers 202, and the failure surfaces on the run. The
+    // one thing it does synchronously is get the writer, and that is where a
+    // conversation already destroyed fails, with only a tombstone to open.
+    // This used to come back as an unhandled 500.
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+
+    // Destroyed without the host ever touching it, so nothing is cached and the
+    // request really does reach an open.
+    const writer = await openConversation(driver, scope, { secretHashKey: SECRET_HASH_KEY })
+    await writer.markDeleted({
+      traceId: traceId('trace_delete'),
+      initiator: 'user',
+      principal: principalId('usr_1'),
+      reason: 'user-request',
+    })
+    await writer.close()
+    expect(await destroyMarkedConversation({ driver, register: [], scope })).toStrictEqual({
+      destroyed: true,
+    })
+
+    const resumeRes = await fetch(`${baseUrl}/runs/run_x/tool-result`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't1',
+        conversationId: convo,
+        principal: 'usr_1',
+        toolCallId: 'call_x',
+        result: { content: 'yes' },
+      }),
+    })
+    expect(resumeRes.status).toBe(410)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await resumeRes.json()) as { error: string }).toStrictEqual({ error: 'deleted' })
+  })
+
   it('suspends on a client-side tool and resumes once the client answers', async () => {
     const { baseUrl } = await setup({
       adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),

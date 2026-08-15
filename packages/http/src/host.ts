@@ -229,8 +229,10 @@ function requireGroup(match: RegExpExecArray, index: number): string {
  * Runs `closeIdle` on a timer, never twice at once.
  *
  * A sweep that is still closing writers when the next tick arrives is skipped
- * rather than queued: overlapping sweeps would clear the second-chance flag
- * twice in one interval and close a writer a caller had just used.
+ * rather than queued. Two sweeps overlapping would spend the second chance
+ * twice over one interval — one clears the flag, the next closes on it — so a
+ * writer would go after one interval instead of two. Nothing unsafe happens
+ * either way, since both still skip a leased writer.
  */
 function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () => void } {
   let sweeping = false
