@@ -235,6 +235,12 @@ Without the `order` field, the first coding-agent host would have smuggled order
 resolver output or the transform hook, invisible to reconstruction. The field is a declared,
 versioned ordering policy applied by the framework, and its version lands in the recipe.
 
+Of the three, only `insertion` is applied today; the other two are declared, carried, and
+refused at assembly rather than silently mis-sorted. `rank` also has a gap this syntax hides:
+it names a member field, and a member has no field to name — it is a ref and a version, or a
+piece of content whose fields are its media type, size, hash and tags. Where a host writes a
+rank down is undecided, and deciding it means a new field on a permanent event.
+
 **Reducers belong to the framework, not the host.** If hosts supply reducer functions, purity
 is an honor system and the reconstruction guarantee dies the first time someone reads a clock
 inside one. With a closed shape set, the framework owns the reducers and purity is true by

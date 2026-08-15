@@ -96,14 +96,29 @@ async function resolveRefMember(
   }
 }
 
-/** Only "insertion" order works so far. "recency" and "rank" can be declared but not used yet. */
+/**
+ * Only "insertion" order works so far. The other two can be declared and are
+ * refused here, and they are refused for different reasons.
+ *
+ * "recency" is unbuilt: the fold keeps members in the order they were first
+ * added and nothing records when each was last written, and which end of the
+ * prompt the most recent member belongs at is undecided.
+ *
+ * "rank" is not merely unbuilt. It names a member field to sort by, and a
+ * member has no such field to name — it is a ref and a version, or a piece of
+ * content whose fields are its media type, size, hash and tags. Building it
+ * means first deciding where a host writes a rank down, which is a new field on
+ * a permanent event.
+ */
 function checkOrderSupported(declaration: SlotDeclaration): void {
-  if (declaration.order !== undefined && declaration.order.kind !== 'insertion') {
-    throw new AssemblyError(
-      'unsupported-slot-order',
-      `slot "${declaration.name}" declares order "${declaration.order.kind}", which is not built yet`,
-    )
-  }
+  const order = declaration.order
+  if (order === undefined || order.kind === 'insertion') return
+  const why =
+    order.kind === 'rank' ? 'which has no member field to sort by yet' : 'which is not built yet'
+  throw new AssemblyError(
+    'unsupported-slot-order',
+    `slot "${declaration.name}" declares order "${order.kind}", ${why}`,
+  )
 }
 
 /** Resolves one declared slot's current members, in render order. */

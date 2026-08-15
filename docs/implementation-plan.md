@@ -726,6 +726,19 @@ declared, but resolving a slot with one now fails the step rather than silently 
 the wrong way. This is the same treatment `budget.evict` already got in pass 1: declared
 and carried, not read, until something needs it.
 
+A later look found that the two are not deferred for the same reason, and the difference
+matters if anyone plans on them. `recency` is buildable whenever somebody wants it: the fold
+would have to record when each member was last written, which it does not today, and the one
+real decision is which end of the prompt the most recent member belongs at — a decision the
+`whorl/slot-order-recency@1` version string exists to make visible, so guessing it now is the
+expensive move rather than the cheap one. `rank` is a different thing. It names a member field
+to sort by, and a member has no field to name: it is a ref and a version, or a piece of content
+whose fields are its media type, size, hash and tags. `rank` is therefore not unbuilt but
+unexpressible, and building it starts with a new field on `context.state.appended` and a
+version bump — a permanent shape change, which is the class of decision this plan makes
+deliberately and never by accident. `conversation-and-context.md` promises the syntax, so this
+is written down where a reader meets the promise.
+
 **Tombstones are not built either, for the same reason.** `onRemoved` stays a declared
 field nothing reads yet. The doc that describes tombstones leaves "how loudly" as host
 policy that hasn't been designed, so building a renderer for it now would be guessing.
