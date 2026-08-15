@@ -1020,3 +1020,123 @@ describe('createHttpHost', () => {
     }
   })
 })
+
+/** Counts opens and handle closes per stream kind, delegating everything to the real driver. */
+function countWriters(): {
+  counts: { opened: number; closed: number }
+  wrap: (inner: StorageDriver) => StorageDriver
+} {
+  const counts = { opened: 0, closed: 0 }
+  return {
+    counts,
+    wrap: (inner) => ({
+      async open(stream, options) {
+        const openedStream = await inner.open(stream, options)
+        if (stream.scope !== 'conversation') return openedStream
+        counts.opened += 1
+        return {
+          tailSeq: openedStream.tailSeq,
+          handle: {
+            epoch: openedStream.handle.epoch,
+            append: (records) => openedStream.handle.append(records),
+            close: async () => {
+              counts.closed += 1
+              await openedStream.handle.close()
+            },
+          },
+        }
+      },
+      read: (stream, fromSeq, limit) => inner.read(stream, fromSeq, limit),
+      listStreams: (scope) => inner.listStreams(scope),
+      listConversations: (query) => inner.listConversations(query),
+      listTenants: () => inner.listTenants(),
+      loadCheckpoint: (reader, stream) => inner.loadCheckpoint(reader, stream),
+      saveCheckpoint: (reader, stream, seq) => inner.saveCheckpoint(reader, stream, seq),
+      listCheckpoints: (stream) => inner.listCheckpoints(stream),
+      destroyConversation: (scope, verified) => inner.destroyConversation(scope, verified),
+      close: () => inner.close(),
+    }),
+  }
+}
+
+function postMessage(
+  baseUrl: string,
+  convo: string,
+  text: string,
+  expectedHeadNodeId: string | null,
+): Promise<Response> {
+  return fetch(`${baseUrl}/conversations/${convo}/messages`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ tenantId: 't1', principal: 'usr_1', text, expectedHeadNodeId }),
+  })
+}
+
+/** Sends a message and waits for the turn it starts to finish. */
+async function sendAndSettle(
+  baseUrl: string,
+  convo: string,
+  text: string,
+  expectedHeadNodeId: string | null,
+): Promise<void> {
+  const res = await postMessage(baseUrl, convo, text, expectedHeadNodeId)
+  expect(res.status).toBe(202)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const sent = (await res.json()) as { runId: string }
+  await waitFor(async () => (await fetchRunState(baseUrl, sent.runId, 't1', convo)).finished)
+}
+
+/**
+ * The conversation's current head, learned from the stale-head answer to a
+ * deliberately wrong claim. A 409 starts no run, so this costs one fold — which
+ * is the point when the writer it folds with was just reopened.
+ */
+async function currentHead(baseUrl: string, convo: string): Promise<string> {
+  const res = await postMessage(baseUrl, convo, 'what is the head', null)
+  expect(res.status).toBe(409)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const body = (await res.json()) as { error: string; actualHead: string | null }
+  expect(body.error).toBe('stale-head')
+  if (body.actualHead === null) throw new Error('expected a head on the stale-head answer')
+  return body.actualHead
+}
+
+describe('closing conversation writers nothing is using', () => {
+  it('closes an idle writer and reopens it for the next message', async () => {
+    // The sweep semantics live in the pool's own tests, which have no timer in
+    // them. What this covers is the wiring: the option reaches the pool, the
+    // timer fires, and a conversation whose writer went away still works.
+    const counter = countWriters()
+    const { baseUrl } = await setup({ idleWriterSweepMs: 10 }, { wrapDriver: counter.wrap })
+    const convo = freshConversationId()
+
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    expect(counter.counts.opened).toBe(1)
+
+    // Polled rather than slept: the sweep needs two ticks with nobody holding
+    // the writer, and how many milliseconds that takes is not the point.
+    await waitFor(() => Promise.resolve(counter.counts.closed >= 1))
+
+    // A reopened writer folds the conversation again, so it knows the head the
+    // first turn left — and the message written against that head lands. That
+    // is the real assertion here; a reopen that lost anything fails on one of
+    // these two lines rather than in a count.
+    const head = await currentHead(baseUrl, convo)
+    await sendAndSettle(baseUrl, convo, 'again', head)
+    expect(counter.counts.opened).toBe(2)
+  })
+
+  it('keeps the writer for the life of the process when no interval is set', async () => {
+    const counter = countWriters()
+    const { baseUrl } = await setup({}, { wrapDriver: counter.wrap })
+    const convo = freshConversationId()
+
+    await sendAndSettle(baseUrl, convo, 'hello', null)
+    const head = await currentHead(baseUrl, convo)
+    await sendAndSettle(baseUrl, convo, 'again', head)
+
+    // One open, no closes: the default is exactly what every host had before
+    // the option existed.
+    expect(counter.counts).toStrictEqual({ opened: 1, closed: 0 })
+  })
+})

@@ -54,7 +54,7 @@ import {
   type SamplingParams,
 } from '@rharvey/whorl-run'
 import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rharvey/whorl-tools'
-import { ConversationPool } from './conversation-pool.js'
+import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { tailStream } from './tail.js'
@@ -96,6 +96,22 @@ export interface HttpHostOptions {
   readonly bus?: DeltaBus
   /** Passed to the hub: start every stream on the slow backstop. See `StreamHubOptions`. */
   readonly trustedWake?: boolean
+  /**
+   * How often to look for pooled conversation writers nothing is using. Unset
+   * means never, which is what every host got before this existed.
+   *
+   * A writer unused across two consecutive looks is closed, so one survives
+   * between one and two intervals after its last use. Left open forever, a
+   * writer holds a folded tree that grows with its conversation, a buffer, a
+   * driver handle and an epoch — per conversation this process has ever touched.
+   *
+   * The cost lands on the next request for a closed conversation: reopening
+   * bumps the epoch and folds the whole conversation again. So a short interval
+   * turns a quiet-but-alive conversation into a full fold per message, and the
+   * right number depends on how many conversations a deployment holds against
+   * how long they sit between turns.
+   */
+  readonly idleWriterSweepMs?: number
 }
 
 export interface HttpHost {
@@ -209,6 +225,38 @@ function requireGroup(match: RegExpExecArray, index: number): string {
   return decodeURIComponent(value)
 }
 
+/**
+ * Runs `closeIdle` on a timer, never twice at once.
+ *
+ * A sweep that is still closing writers when the next tick arrives is skipped
+ * rather than queued: overlapping sweeps would clear the second-chance flag
+ * twice in one interval and close a writer a caller had just used.
+ */
+function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () => void } {
+  let sweeping = false
+  const timer = setInterval(() => {
+    if (sweeping) return
+    sweeping = true
+    void pool
+      .closeIdle()
+      .catch((error: unknown) => {
+        // `closeIdle` swallows each writer's own close failure, so reaching
+        // here means the sweep itself broke. Nowhere to report it but the log.
+        console.error('idle writer sweep failed', error)
+      })
+      .finally(() => {
+        sweeping = false
+      })
+  }, intervalMs)
+  // A forgotten host must not hold the process open, the same as the hub's timers.
+  timer.unref()
+  return {
+    stop: () => {
+      clearInterval(timer)
+    },
+  }
+}
+
 const MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
 const STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const TOOL_RESULT_ROUTE = /^\/runs\/([^/]+)\/tool-result$/
@@ -235,6 +283,14 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     notifier,
   })
   const bus = options.bus ?? new RunBus()
+
+  // Unset means no timer at all, which is the behavior every host had before
+  // this option existed: a writer, once opened, stays open until shutdown.
+  const idleSweep =
+    options.idleWriterSweepMs === undefined
+      ? undefined
+      : startIdleSweep(pool, options.idleWriterSweepMs)
+
   const abortControllers = new Map<RunId, AbortController>()
   // Every run promise still in flight, so `close()` can wait for them to
   // finish writing before closing the writers underneath them.
@@ -258,34 +314,54 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   }
 
   /**
-   * Runs a command against the pooled writer, retrying once when another
-   * process has fenced it — the fresh open re-fences and the command gets a
-   * clean try. Fenced twice in a row means the other process is actively
-   * writing right now, so give up with a 503 and let the client retry.
+   * Runs a command against a leased writer, retrying once when another process
+   * has fenced it — the fresh open re-fences and the command gets a clean try.
+   * Fenced twice in a row means the other process is actively writing right
+   * now, so give up with a 503 and let the client retry.
+   *
+   * The lease comes back with the result rather than being released here,
+   * because the caller keeps the writer past the command: the run it starts
+   * writes through the same one. Releasing it is the caller's, on every path.
+   * Nothing is left leased when this throws.
    */
   async function withConversation<T>(
     scope: ConversationScope,
     command: (conversation: ConversationWriter) => Promise<T>,
-  ): Promise<T> {
+  ): Promise<{ readonly result: T; readonly lease: ConversationLease }> {
+    let lease = await leaseOrDeleted(scope)
     try {
-      return await command(await pool.get(scope))
+      return { result: await command(lease.conversation), lease }
     } catch (error) {
-      // A conversation destroyed before this process ever opened it fails at
-      // the open, not at the command — there is no writer to fold a mark from,
-      // only a tombstone. It is the same answer either way, so a caller cannot
-      // tell whether this host happened to have the writer already.
+      lease.release()
       if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
       if (!(error instanceof StaleEpochError)) throw error
       pool.evict(scope)
+      lease = await leaseOrDeleted(scope)
       try {
-        return await command(await pool.get(scope))
+        return { result: await command(lease.conversation), lease }
       } catch (retried) {
+        lease.release()
         if (retried instanceof StaleEpochError) {
           pool.evict(scope)
           throw new HttpError(503, 'another host is writing this conversation')
         }
         throw retried
       }
+    }
+  }
+
+  /**
+   * A conversation destroyed before this process ever opened it fails at the
+   * open, not at the command — there is no writer to fold a mark from, only a
+   * tombstone. It is the same answer either way, so a caller cannot tell
+   * whether this host happened to have the writer already.
+   */
+  async function leaseOrDeleted(scope: ConversationScope): Promise<ConversationLease> {
+    try {
+      return await pool.lease(scope)
+    } catch (error) {
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
+      throw error
     }
   }
 
@@ -309,16 +385,17 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       principal,
     }
 
-    const { conversation, asked } = await withConversation(scope, async (writer) => ({
-      conversation: writer,
-      asked: await writer.appendMessage({
+    const { result: asked, lease } = await withConversation(scope, (writer) =>
+      writer.appendMessage({
         ...context,
         expectedHeadNodeId,
         role: 'user',
         parts: [inlineText(text, ['user-content'])],
       }),
-    }))
+    )
+    const conversation = lease.conversation
     if (!asked.ok) {
+      lease.release()
       // 410 rather than 409 for a deleted conversation. A stale head is a race
       // the caller can win by retrying from the head it is given; a deleted
       // conversation is not coming back, and telling a client to retry would
@@ -365,6 +442,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       })
       .finally(() => {
         runsInFlight.delete(run)
+        // The run held this writer for its whole turn, including a turn that
+        // ends by pausing on a client-side tool. Releasing here is what lets a
+        // conversation waiting on a human stop holding one open.
+        lease.release()
         // Only remove our own controller — a later request for the same run
         // may have registered a newer one that must stay.
         if (abortControllers.get(startedRunId) === controller) {
@@ -390,7 +471,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const result = readToolResult(fields)
     const targetRunId = runId(runIdParam)
 
-    const conversation = await pool.get(scope)
+    const lease = await leaseOrDeleted(scope)
+    const conversation = lease.conversation
     const context: CommandContext = {
       traceId: traceFromRequest(req),
       initiator: 'user',
@@ -401,6 +483,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // controller here means the run is mid-flight. Registering ours anyway
     // would clobber the live run's, breaking cancel for it.
     if (abortControllers.has(targetRunId)) {
+      lease.release()
       writeJson(res, 409, { error: 'already-running' })
       return
     }
@@ -435,6 +518,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       })
       .finally(() => {
         runsInFlight.delete(run)
+        lease.release()
         if (abortControllers.get(targetRunId) === controller) {
           abortControllers.delete(targetRunId)
         }
@@ -639,6 +723,10 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   return {
     requestListener,
     async close() {
+      // First, so no sweep can start while shutdown waits below. Those runs
+      // hold leases and a sweep would leave them alone, but relying on a second
+      // mechanism for that is worse than not asking the question.
+      idleSweep?.stop()
       for (const controller of abortControllers.values()) controller.abort()
       // Let aborted runs finish writing their cancellation events before the
       // writers underneath them are closed.
