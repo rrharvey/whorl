@@ -14,6 +14,7 @@ export type {
   RefMemberSlot,
   SlotBudget,
   SlotDeclaration,
+  SlotEviction,
   SlotOrder,
   SlotScope,
   SlotShape,

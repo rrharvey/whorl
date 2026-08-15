@@ -47,6 +47,25 @@ describe('parseSlotDeclaration', () => {
     expect(result.ok).toBe(false)
   })
 
+  it('rejects an eviction ordering the framework does not have', () => {
+    const result = parseSlotDeclaration({
+      ...VALID,
+      budget: { maxMembers: 20, evict: 'least-recently-used' },
+    })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain(
+      'budget must be an object with a positive integer maxMembers and evict one of: oldest',
+    )
+  })
+
+  it('rejects a budget on a register slot, which holds one value', () => {
+    const result = parseSlotDeclaration({ ...VALID, shape: 'register' })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain('budget must be absent when shape is register')
+  })
+
   it('reports every problem at once', () => {
     const result = parseSlotDeclaration({ name: '' })
     expect(result.ok).toBe(false)

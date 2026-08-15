@@ -545,6 +545,46 @@ describe('when a slot member drifts', () => {
   })
 })
 
+describe('when a slot is over its budget', () => {
+  const OVER: ResolvedSlot = {
+    ...resolvedSlot('open-files', [slotMember('b.ts', 'contents of b')]),
+    budgetEviction: { maxMembers: 1, evictedCount: 1 },
+  }
+
+  it('records how many members did not fit, and how many the slot renders', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], { slots: [OVER] }),
+      config(),
+    )
+    expect(decision.deviations).toContainEqual({
+      kind: 'slot-budget-evicted',
+      slot: 'open-files',
+      evictedCount: 1,
+      maxMembers: 1,
+    })
+  })
+
+  it('stays reconstructible, unlike a drift', () => {
+    // Which members fit follows from the declaration and the tree, so a rebuild
+    // reaches the same answer. A drift is the case where it cannot.
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], { slots: [OVER] }),
+      config(),
+    )
+    expect(decision.recipe.contextIntegrity).toBe('reconstructible')
+  })
+
+  it('says nothing when the slot fits', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([node('n1', 'user', 'hello')], {
+        slots: [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])],
+      }),
+      config(),
+    )
+    expect(decision.deviations.some((d) => d.kind === 'slot-budget-evicted')).toBe(false)
+  })
+})
+
 describe('substitutions', () => {
   const summary = node('n6', 'assistant', 'summary of n2 and n3')
   const path = [

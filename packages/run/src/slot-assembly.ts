@@ -14,7 +14,7 @@
 import type { ConversationWriter } from '@rharvey/whorl-conversation'
 import type { ContentHash, ContentPart, DurableEvent } from '@rharvey/whorl-events'
 import type { StorageDriver } from '@rharvey/whorl-log'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
+import type { SlotDeclaration, SlotMember } from '@rharvey/whorl-slots'
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
@@ -42,10 +42,27 @@ export interface ResolvedSlotMember {
   readonly drift?: SlotMemberDrift
 }
 
+/**
+ * What a slot's declared budget kept out of this step's prompt.
+ *
+ * A count, not the keys. This is written to a permanent event on every step a
+ * slot stays over, so its size must not grow with the slot: a thousand members
+ * against a budget of twenty would put nine hundred and eighty names on every
+ * step of every run. Which members those were is the oldest `evictedCount` of
+ * the slot's membership at this step's head, so anyone folding the tree can
+ * name them — the same fold a rebuild already has to do.
+ */
+export interface SlotBudgetEviction {
+  readonly maxMembers: number
+  readonly evictedCount: number
+}
+
 export interface ResolvedSlot {
   readonly slot: string
   /** In render order. Empty means the slot has nothing in it right now. */
   readonly members: readonly ResolvedSlotMember[]
+  /** Set when the slot holds more members than its declared budget renders. */
+  readonly budgetEviction?: SlotBudgetEviction
 }
 
 /** A `value` member needs no resolver — its content and its pin are the same thing. */
@@ -121,6 +138,42 @@ function checkOrderSupported(declaration: SlotDeclaration): void {
   )
 }
 
+/**
+ * Splits a set slot's members into the ones its budget renders and the ones it
+ * does not. `evict: 'oldest'` keeps the last `maxMembers` added, and the fold
+ * hands members back in the order they were added, so those are the tail.
+ *
+ * Done before any resolver runs. A member that will not be shown should not
+ * cost a resolver call, and with no budget applied a slot that grew to a
+ * thousand members would run a thousand resolvers every step to render twenty.
+ *
+ * An evicted member is still a member: it is in the slot, it just did not fit
+ * this step, and it comes back the moment something newer is removed. That is
+ * a different thing from a member somebody took out, which is what `onRemoved`
+ * describes, so nothing here renders a tombstone.
+ *
+ * This is why a budget eviction is not replayed from its record the way an
+ * evicted message is. The trim happens here, before the assembly policy sees
+ * anything, so `replay` gets a list that is already short and has nothing to
+ * apply — it re-decides the trim instead. Rebuilding a step's bytes exactly
+ * therefore needs the declaration's `maxMembers` to be what it was, which is
+ * the same narrower guarantee slots already take by pinning a ref instead of
+ * recording its text.
+ */
+function applyBudget(
+  declaration: SlotDeclaration,
+  members: ReadonlyMap<string, SlotMember>,
+): {
+  readonly kept: readonly (readonly [string, SlotMember])[]
+  readonly evictedCount: number
+} {
+  const entries = [...members]
+  const budget = declaration.budget
+  const over = budget === undefined ? 0 : entries.length - budget.maxMembers
+  if (over <= 0) return { kept: entries, evictedCount: 0 }
+  return { kept: entries.slice(over), evictedCount: over }
+}
+
 /** Resolves one declared slot's current members, in render order. */
 async function resolveSlot(
   declaration: SlotDeclaration,
@@ -152,8 +205,14 @@ async function resolveSlot(
     return { slot: declaration.name, members: [member] }
   }
 
+  const { kept, evictedCount } = applyBudget(declaration, state.members)
+  const budgetEviction =
+    evictedCount === 0 || declaration.budget === undefined
+      ? {}
+      : { budgetEviction: { maxMembers: declaration.budget.maxMembers, evictedCount } }
+
   const members: ResolvedSlotMember[] = []
-  for (const [key, member] of state.members) {
+  for (const [key, member] of kept) {
     if (member.kind === 'value') {
       members.push(resolvedValueMember(member.value, key))
       continue
@@ -170,7 +229,7 @@ async function resolveSlot(
     )
     members.push(resolved)
   }
-  return { slot: declaration.name, members }
+  return { slot: declaration.name, members, ...budgetEviction }
 }
 
 /**

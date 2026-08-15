@@ -723,8 +723,8 @@ decided on.
 
 **Only `insertion` ordering is built.** A `SlotOrder` of `recency` or `rank` can still be
 declared, but resolving a slot with one now fails the step rather than silently sorting
-the wrong way. This is the same treatment `budget.evict` already got in pass 1: declared
-and carried, not read, until something needs it.
+the wrong way. This was the same treatment `budget.evict` got in pass 1 — declared and
+carried, not read — until a later pass built the budget; see below.
 
 A later look found that the two are not deferred for the same reason, and the difference
 matters if anyone plans on them. `recency` is buildable whenever somebody wants it: the fold
@@ -838,6 +838,52 @@ tool call and that call's answer would otherwise compact the call away into the 
 while leaving the answer on the parent's future path uncompacted — a `tool-result` block
 with no `tool-call` before it, which every provider refuses. This was a gap in the pass's
 original sketch, closed during review rather than left accidental.
+
+#### What the slot budget settled
+
+**`budget` is built, and it turned out to need no new permanent shape.** `maxMembers` and
+`evict: 'oldest'` now decide how many of a set slot's members reach the prompt. Three things
+made it small enough to do in one pass.
+
+The trim lives in `resolveTurnSlots`, before any resolver runs. That was not only about cost —
+though it is the difference between a thousand resolver calls a step and twenty — it is also
+what makes the rest of assembly need no changes at all: `decide` gets a list that is already
+the right length, so the slot block stays the thing that is never evicted.
+
+Nothing new was written on `context.assembled`. A recipe field would have meant a v4 bump,
+which is the blob store's pass, not this one. `deviations[]` is an open vocabulary by design,
+so `slot-budget-evicted` — slot, `evictedCount`, `maxMembers` — costs no bump, and
+`assemblyPolicyVersion` already answers "did the eviction code change".
+
+The deviation carries a count and not the keys, and that is the one place this shape could
+have gone wrong quietly. It is written on every step a slot stays over, so keys would put a
+record on the log whose size grows with the slot: a thousand members against a budget of
+twenty is nine hundred and eighty names, on every step of every run, forever. The `evicted`
+deviation for messages does not have this problem — it names what one step dropped from a
+path assembly already held. A count is bounded, and the identity is not lost: the members
+that went are the oldest `evictedCount` of the slot at that step's head, which is the same
+fold a rebuild has to do anyway.
+
+`contextIntegrity` stays `reconstructible`. Which members fit follows from the declaration and
+the tree, so a rebuild reaches the same answer; drift is the case where it does not, which is
+why drift alone downgrades. But it stays reconstructible in a narrower way than an evicted
+message does: an `evicted` deviation names the nodes and `replay` applies them, whereas the
+budget trim happened before the policy ever ran, so `replay` re-decides it and gets the same
+bytes only while `maxMembers` is what it was. That is the same narrower guarantee slots already
+took by pinning a `ref` instead of recording its text.
+
+**`evict` is now a closed set with one member in it, and `maxMembers` is refused on a
+register slot.** `evict` was a free string; nothing in the repo had ever written a value
+other than `oldest`. Least-recently-used is the obvious second one and is blocked on exactly
+what `recency` ordering is blocked on — nothing records when a member was last written — so
+naming it in the type would have promised something no fold can answer. A register slot holds
+one value, so "at most twenty of it" is a typo rather than a policy, and `parseSlotDeclaration`
+says so instead of carrying a field nothing reads.
+
+**A budget bounds the prompt, not the log.** Every accepted operation is still permanent and
+every step still folds all of them. A slot somebody adds to forever costs a growing fold
+forever; what the budget stops is it costing a growing prompt. Bounding the storage is
+compaction's job, not this one's.
 
 ### Stage 6 — The projections
 

@@ -541,6 +541,27 @@ function slotDriftDeviations(input: AssemblyInput): readonly Deviation[] {
   return deviations
 }
 
+/**
+ * One deviation per slot whose budget kept members out of the prompt. The trim
+ * itself happened before this policy ran — `resolveTurnSlots` does it, so a
+ * member nobody will see costs no resolver call — and this puts it on the
+ * record.
+ */
+function slotBudgetDeviations(input: AssemblyInput): readonly Deviation[] {
+  const deviations: Deviation[] = []
+  for (const slot of input.slots) {
+    const eviction = slot.budgetEviction
+    if (eviction === undefined) continue
+    deviations.push({
+      kind: 'slot-budget-evicted',
+      slot: slot.slot,
+      evictedCount: eviction.evictedCount,
+      maxMembers: eviction.maxMembers,
+    })
+  }
+  return deviations
+}
+
 function recipe(
   input: AssemblyInput,
   config: ResolvedConfig,
@@ -668,6 +689,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // single `nodeIds[]` array, rather than a separate record per node.
     const deviations: readonly Deviation[] = [
       ...slotDriftDeviations(input),
+      ...slotBudgetDeviations(input),
       ...unpaired.deviations,
       ...(result.dropped.length === 0
         ? []

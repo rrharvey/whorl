@@ -325,11 +325,13 @@ render path, shared, so drift between what we did and what we say we did cannot 
 **Every deviation names its `kind`, from an open vocabulary.** The kinds the framework's own
 policies write:
 
-| Kind                             | Payload                                   |
-| -------------------------------- | ----------------------------------------- |
-| `evicted`                        | `nodeIds[]`, `estimatedTokens`            |
-| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text |
-| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it |
+| Kind                             | Payload                                      |
+| -------------------------------- | -------------------------------------------- |
+| `evicted`                        | `nodeIds[]`, `estimatedTokens`               |
+| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text    |
+| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it    |
+| `slot-member-drifted`            | `slot`, `key?`, `pinnedHash`, `observedHash` |
+| `slot-budget-evicted`            | `slot`, `evictedCount`, `maxMembers`         |
 
 The vocabulary grows, and a host's own assembly policy may add to it. So this is a known field
 holding a value a reader may not know, which is the same case as `branch.created`'s `reason`

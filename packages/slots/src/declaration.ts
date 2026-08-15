@@ -47,15 +47,33 @@ export type SlotOrder =
   | { readonly kind: 'rank'; readonly field: string }
 
 /**
- * How many members a `set`-shaped slot may hold, and what happens past that.
+ * Which members leave when a `set` slot has more than its budget allows.
  *
- * `evict` names the framework's eviction ordering for this slot. Nothing
- * enforces this yet — budget enforcement is assembly's job — so the field is
- * declared and carried, not read, until then.
+ * `oldest` keeps the last `maxMembers` that were added and drops the rest, so
+ * the slot is a window on the newest ones. It is the only one there is,
+ * because the order members were added is the only thing the fold knows about
+ * when they arrived.
+ *
+ * A least-recently-used ordering is the obvious second one, and it is missing
+ * the same fact `recency` render ordering is missing: nothing records when a
+ * member was last written.
+ */
+export type SlotEviction = 'oldest'
+
+/**
+ * How many members a `set`-shaped slot may show the model, and which ones
+ * leave past that.
+ *
+ * This bounds what is rendered, not what is stored. Every accepted operation
+ * stays on the log and every step folds all of them; the budget only decides
+ * how many of the members that fold produces reach the prompt.
+ *
+ * A `register` slot holds a single value, so a budget on one would mean
+ * nothing. {@link parseSlotDeclaration} refuses that pairing.
  */
 export interface SlotBudget {
   readonly maxMembers: number
-  readonly evict: string
+  readonly evict: SlotEviction
 }
 
 interface SlotDeclarationBase {

@@ -105,6 +105,8 @@ export {
   type RunStartedPayload,
   type RunStatusChanged,
   type RunStatusChangedPayload,
+  type SlotBudgetEvictedDeviation,
+  type SlotMemberDriftedDeviation,
   type StepCompleted,
   type StepFailed,
   type StepFailedPayload,
@@ -222,6 +224,7 @@ export {
   resolveTurnSlots,
   type ResolvedSlot,
   type ResolvedSlotMember,
+  type SlotBudgetEviction,
   type SlotMemberDrift,
 } from './slot-assembly.js'
 

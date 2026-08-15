@@ -241,6 +241,15 @@ it names a member field, and a member has no field to name — it is a ref and a
 piece of content whose fields are its media type, size, hash and tags. Where a host writes a
 rank down is undecided, and deciding it means a new field on a permanent event.
 
+**A budget bounds what renders, not what is stored.** `maxMembers` decides how many of a set
+slot's members reach the prompt, and `evict: oldest` — the only ordering there is — keeps the
+newest that many. Every accepted operation still lives on the log and every step still folds
+all of them, so a slot that grows without bound costs a growing fold forever; the budget only
+stops it costing a growing prompt. An evicted member is not a removed one: it comes back the
+moment something newer leaves, so `onRemoved` has nothing to say about it. A least-recently-used
+ordering is the obvious second one, and it needs the same missing fact `recency` needs —
+nothing records when a member was last written.
+
 **Reducers belong to the framework, not the host.** If hosts supply reducer functions, purity
 is an honor system and the reconstruction guarantee dies the first time someone reads a clock
 inside one. With a closed shape set, the framework owns the reducers and purity is true by

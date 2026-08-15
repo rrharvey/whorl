@@ -47,6 +47,7 @@ const SHAPES = new Set(['register', 'set'])
 const MEMBER_KINDS = new Set(['ref', 'value'])
 const SCOPES: readonly SlotScope[] = ['conversation', 'run', 'local']
 const ON_REMOVED = new Set(['tombstone', 'silent'])
+const EVICTIONS = new Set(['oldest'])
 const INITIATORS = new Set(['model', 'user', 'system'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -139,11 +140,17 @@ export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaratio
       typeof budget['maxMembers'] !== 'number' ||
       !Number.isInteger(budget['maxMembers']) ||
       budget['maxMembers'] < 1 ||
-      !isNonEmptyString(budget['evict'])
+      typeof budget['evict'] !== 'string' ||
+      !EVICTIONS.has(budget['evict'])
     ) {
       issues.push(
-        'budget must be an object with a positive integer maxMembers and a non-empty evict',
+        `budget must be an object with a positive integer maxMembers and evict one of: ${[...EVICTIONS].join(', ')}`,
       )
+    }
+    // A register slot holds one value. "At most twenty of it" is not a thing
+    // anyone can have meant, so say so rather than carry a field nothing reads.
+    if (shape === 'register') {
+      issues.push('budget must be absent when shape is register')
     }
   }
 

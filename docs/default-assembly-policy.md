@@ -99,7 +99,9 @@ under the real limit.
 Eviction order, in full:
 
 1. The system prompt and the slot block are never evicted. Slot membership is bounded by each
-   slot's declared `budget`, which the framework enforces before assembly runs.
+   slot's declared `budget`, which the framework enforces before assembly runs — the trim
+   happens in `resolveTurnSlots`, so a member that will not be shown costs no resolver call
+   either. What that trim left out is a `slot-budget-evicted` deviation.
 2. The newest user message is never evicted.
 3. Otherwise oldest first.
 4. A tool call and its result leave together. So does an assistant node and any tool node
@@ -132,13 +134,15 @@ call on its own, because rule 4 above already keeps a call and its result in one
 
 ## Deviation kinds
 
-`event-taxonomy.md` owns the `deviations[]` field. This policy writes three kinds:
+`event-taxonomy.md` owns the `deviations[]` field. This policy writes these kinds:
 
-| Kind                             | Payload                                   |
-| -------------------------------- | ----------------------------------------- |
-| `evicted`                        | `nodeIds[]`, `estimatedTokens`            |
-| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text |
-| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it |
+| Kind                             | Payload                                      |
+| -------------------------------- | -------------------------------------------- |
+| `evicted`                        | `nodeIds[]`, `estimatedTokens`               |
+| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text    |
+| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it    |
+| `slot-member-drifted`            | `slot`, `key?`, `pinnedHash`, `observedHash` |
+| `slot-budget-evicted`            | `slot`, `evictedCount`, `maxMembers`         |
 
 The strings now live in the taxonomy's `deviations[]` vocabulary, which also settles what a
 reader does with a kind it does not know: keep it, never drop it.

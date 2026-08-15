@@ -12,8 +12,8 @@ import {
 } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import type { SlotDeclaration, SlotOperation } from '@rharvey/whorl-slots'
-import { emptySlotState } from '@rharvey/whorl-slots'
+import type { SlotDeclaration, SlotMember, SlotOperation } from '@rharvey/whorl-slots'
+import { emptySlotState, foldSlotOperations } from '@rharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
 import { secretTombstone } from './default.js'
 import { resolverRegistry, type Resolver } from './resolver.js'
@@ -332,6 +332,152 @@ describe('resolveTurnSlots', () => {
       conversation,
     )
     expect(resolved?.members.map((member) => member.key)).toStrictEqual(['b.ts', 'a.ts', 'c.ts'])
+  })
+})
+
+/** Adds one member per key, in order, through the real write path. */
+async function addFiles(
+  conversation: ConversationWriter,
+  declaration: SlotDeclaration,
+  keys: readonly string[],
+  resolvers = resolverRegistry([]),
+): Promise<void> {
+  for (const key of keys) {
+    const member: SlotMember =
+      declaration.member === 'value'
+        ? value(key)
+        : { kind: 'ref', ref: `file://${key}`, versionId: 'v1' }
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await appendSlotOperation(
+      conversation,
+      declaration,
+      emptySlotState('set'),
+      {
+        op: 'state.add',
+        slot: declaration.name,
+        scope: 'conversation',
+        initiator: 'user',
+        key,
+        member,
+      },
+      USER,
+      resolvers,
+    )
+  }
+}
+
+describe('resolveTurnSlots against a slot with a budget', () => {
+  const TWO_FILES: SlotDeclaration = {
+    ...OPEN_FILES,
+    budget: { maxMembers: 2, evict: 'oldest' },
+  }
+
+  it('renders the newest members and says how many it left out', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    await addFiles(conversation, TWO_FILES, ['a.ts', 'b.ts', 'c.ts'])
+
+    const [resolved] = await resolveTurnSlots(
+      [TWO_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members.map((member) => member.key)).toStrictEqual(['b.ts', 'c.ts'])
+    expect(resolved?.budgetEviction).toStrictEqual({ maxMembers: 2, evictedCount: 1 })
+  })
+
+  it('says nothing when the slot fits exactly', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    await addFiles(conversation, TWO_FILES, ['a.ts', 'b.ts'])
+
+    const [resolved] = await resolveTurnSlots(
+      [TWO_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members).toHaveLength(2)
+    expect(resolved?.budgetEviction).toBeUndefined()
+  })
+
+  it('runs no resolver for a member it is not going to show', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const oneFile: SlotDeclaration = {
+      name: 'open-files',
+      shape: 'set',
+      member: 'ref',
+      resolver: 'file-resolver',
+      scope: 'conversation',
+      addBy: ['user'],
+      removeBy: ['user'],
+      onRemoved: 'silent',
+      budget: { maxMembers: 1, evict: 'oldest' },
+    }
+    await addFiles(
+      conversation,
+      oneFile,
+      ['a.ts', 'b.ts', 'c.ts'],
+      resolverRegistry([fakeResolver('contents', 'file-resolver')]),
+    )
+
+    let calls = 0
+    const counting: Resolver = {
+      id: 'file-resolver',
+      version: '1',
+      async resolve(ref, versionId) {
+        calls += 1
+        return await fakeResolver('contents', 'file-resolver').resolve(ref, versionId)
+      },
+    }
+    const [resolved] = await resolveTurnSlots(
+      [oneFile],
+      resolverRegistry([counting]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members.map((member) => member.key)).toStrictEqual(['c.ts'])
+    expect(calls).toBe(1)
+  })
+
+  it('keeps an evicted member, so removing a newer one brings it back', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const added: SlotOperation[] = ['a.ts', 'b.ts', 'c.ts'].map((key) => ({
+      op: 'state.add',
+      slot: 'open-files',
+      scope: 'conversation',
+      initiator: 'user',
+      key,
+      member: value(key),
+    }))
+    await addFiles(conversation, TWO_FILES, ['a.ts', 'b.ts', 'c.ts'])
+
+    await appendSlotOperation(
+      conversation,
+      TWO_FILES,
+      foldSlotOperations('set', added),
+      {
+        op: 'state.remove',
+        slot: 'open-files',
+        scope: 'conversation',
+        initiator: 'user',
+        key: 'c.ts',
+      },
+      USER,
+      resolverRegistry([]),
+    )
+
+    const [resolved] = await resolveTurnSlots(
+      [TWO_FILES],
+      resolverRegistry([]),
+      store,
+      conversation,
+    )
+    expect(resolved?.members.map((member) => member.key)).toStrictEqual(['a.ts', 'b.ts'])
+    expect(resolved?.budgetEviction).toBeUndefined()
   })
 })
 

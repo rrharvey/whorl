@@ -153,7 +153,7 @@ export interface Substitution {
 }
 
 /**
- * The three deviation payloads, written as type aliases rather than interfaces
+ * The deviation payloads, written as type aliases rather than interfaces
  * on purpose: only an alias picks up an implicit index signature, and that is
  * what lets one of these be passed where a {@link RecordedDeviation} is wanted.
  */
@@ -190,6 +190,28 @@ export type SlotMemberDriftedDeviation = {
 }
 
 /**
+ * A slot held more members than its declared budget renders, so the oldest
+ * ones stayed out of this step's prompt.
+ *
+ * Nothing removed them — they are still in the slot, and one comes back the
+ * moment something newer leaves — so this repeats on every step the slot stays
+ * over. It does not downgrade `contextIntegrity`: which members fit follows
+ * from the declaration and the tree, unlike a drift, which does not.
+ */
+export type SlotBudgetEvictedDeviation = {
+  readonly kind: 'slot-budget-evicted'
+  readonly slot: string
+  /**
+   * How many members did not fit — a count rather than their keys, so this
+   * record's size does not grow with the slot. They are the oldest
+   * `evictedCount` of the slot's membership at `headNodeId`, so a reader
+   * folding the tree can name them.
+   */
+  readonly evictedCount: number
+  readonly maxMembers: number
+}
+
+/**
  * A `bestEffort` pre-assembly hook threw, or was skipped, and the step went
  * on without it rather than failing.
  *
@@ -211,6 +233,7 @@ export type Deviation =
   | SynthesizedToolCallDeviation
   | DroppedToolCallDeviation
   | SlotMemberDriftedDeviation
+  | SlotBudgetEvictedDeviation
   | ProposalHookSkippedDeviation
 
 /**
