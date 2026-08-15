@@ -1482,3 +1482,58 @@ describe('a full statement bigger than the blob cutoff', () => {
     })
   })
 })
+
+describe('restating a slot across steps', () => {
+  const OPEN_FILES: SlotDeclaration = {
+    name: 'open-files',
+    shape: 'set',
+    member: 'value',
+    scope: 'conversation',
+    addBy: ['model', 'user'],
+    removeBy: ['user'],
+    onRemoved: 'tombstone',
+  }
+
+  it('points the second step back at the first, instead of stating them again', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    await appendSlotOperation(
+      conversation,
+      OPEN_FILES,
+      emptySlotState('set'),
+      {
+        op: 'state.add',
+        slot: 'open-files',
+        scope: 'conversation',
+        initiator: 'user',
+        key: 'a.ts',
+        member: { kind: 'value', value: inlineText('contents of a') },
+      },
+      USER,
+      resolverRegistry([]),
+    )
+
+    const { handler } = echoTool()
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([
+        { deltas: [{ kind: 'output', text: 'let me check' }], toolCalls: [CALL_ONE] },
+        { deltas: [{ kind: 'output', text: 'it said hi' }] },
+      ]),
+      slots: { declarations: [OPEN_FILES] },
+      tools: toolRegistry([handler]),
+    })
+    expect(result.ok).toBe(true)
+
+    const steps = (await runEvents(store, result)).filter(
+      (event) => event.type === 'context.assembled',
+    )
+    expect(steps.length).toBe(2)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const first = steps[0]?.payload as ContextAssembledPayload
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const second = steps[1]?.payload as ContextAssembledPayload
+
+    expect(first.slots !== undefined && hasValue(first.slots)).toBe(true)
+    expect(second.slots).toStrictEqual({ hash: first.slots?.hash, seq: steps[0]?.seq })
+  })
+})

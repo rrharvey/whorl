@@ -650,17 +650,8 @@ export async function runSteps(
 }
 
 /** The restated fields a recipe may carry. A new one is an entry here, not new tracking code. */
-const RESTATED_FIELDS = ['systemPrompt', 'tools'] as const
-
-/**
- * Every field the recipe restates.
- *
- * Longer than {@link RESTATED_FIELDS} by one, which is a bug in that list
- * rather than a difference on purpose: nothing records a prior statement for
- * `slots`, so a slot-bearing run states them in full on every step and no
- * pointer is ever written for them. Closed separately from this.
- */
-const STATEMENT_FIELDS = ['systemPrompt', 'tools', 'slots'] as const
+/** Every field the recipe restates, which is every field `advance` has to track. */
+const RESTATED_FIELDS = ['systemPrompt', 'tools', 'slots'] as const
 
 /**
  * Moves a full statement's value into the conversation's blob store when it is
@@ -687,7 +678,7 @@ async function blobOversizedStatements(
   cutoff: number,
 ): Promise<PolicyRecipe> {
   const moved: Record<string, Restated<unknown>> = {}
-  for (const field of STATEMENT_FIELDS) {
+  for (const field of RESTATED_FIELDS) {
     const statement = recipe[field]
     // `'value' in` rather than `hasValue`, for the reason `advance` gives: the
     // three fields carry three different value types and there is no one `T`.

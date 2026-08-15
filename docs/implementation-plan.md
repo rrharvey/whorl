@@ -1731,10 +1731,13 @@ mistake, which is why `rank` is deferred rather than approximated. A second bump
 version number. A wrong variant costs a third.
 
 **`RESTATED_FIELDS` turned out to omit `slots`.** Found while writing the blob gate, which
-needed the list of every restated field and could not use that one. Nothing records a prior
-statement for `slots`, so a slot-bearing run states them in full on every step and no pointer
-is ever written for them. Left alone here and closed on its own, so the fix is not buried
-inside a version bump.
+needed the list of every restated field and could not use that one. Nothing recorded a prior
+statement for `slots`, so a slot-bearing run stated them in full on every step and no pointer
+was ever written for them — the cadence in `restatementSteps.slots` had nothing to count and
+`slotFields` read a `prior` that was never set. Fixed in its own commit rather than buried
+inside a version bump. The shape of the bug is worth remembering: a restated field is wired in
+four places, and three of them were right, so nothing failed and nothing looked wrong. Only
+the bytes were bigger than they had to be.
 
 ### Stage 7 — Eval
 
