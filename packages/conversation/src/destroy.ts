@@ -40,6 +40,18 @@
  * stuck forever, and a busy stream can be thousands behind and perfectly
  * healthy. The mark carries the moment the obligation started, on its envelope,
  * which is also why this needed no new permanent field.
+ *
+ * Overdue is returned and never reported anywhere. This function is something a
+ * host calls, with no schedule and no lifetime of its own to hang a sink on,
+ * and every other write path in this package answers by returning an outcome
+ * too. So raising the alarm is the caller's, and it only ever reaches a host
+ * that comes back to retry its deletions — which, with nothing sweeping for
+ * marks, is the only kind of host that would find out anyway.
+ *
+ * Worth knowing beside it: the one thing here that does run on a schedule,
+ * `watchReaderLag`, has no idea any conversation is marked. A reader that is
+ * behind reports the same either way, whether or not a deletion is waiting on
+ * it. Lag says a reader has stopped; only this says an erasure is late.
  */
 
 import {
@@ -114,6 +126,8 @@ export interface DestroyRequest {
    * long *this erasure* may take, which is a policy the host is held to, not a
    * judgement about whether some projection is healthy — `readerLag` already
    * answers that one, and answers it per reader.
+   *
+   * It is the wait that is allowed, so exactly this long is not yet overdue.
    */
   readonly overdueAfterMs?: number
   /** Injectable so a test gets fixed timestamps. Defaults to `Date.now`. */

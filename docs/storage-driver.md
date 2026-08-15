@@ -465,9 +465,16 @@ Unset means never overdue, which is the opposite of the register's rule that an 
 be passed on purpose. The two differ by what silence costs: an unset deadline reports what it
 always did, while an unset register would destroy a conversation nothing had read.
 
-What is left is not a gap in the design but a consequence of it. A conversation nobody comes back
-for keeps its bytes, because nothing sweeps for marks — so the overdue signal reaches a host that
-retries its own deletions, and not one that marks and walks away.
+Two limits fall out of that, and both are worth knowing before an incident rather than during
+one. Overdue is returned, never reported: a host raises its own alarm on it, because
+`destroyMarkedConversation` is something a host calls rather than something that runs, and it has
+no schedule or lifetime to hang a sink on. And it only reaches a host that comes back to retry its
+deletions — a conversation nobody comes back for keeps its bytes, since nothing sweeps for marks.
+
+So the one thing that does run on a schedule, `watchReaderLag`, is not the thing that will tell
+anybody an erasure is late. It reports a reader that has stopped, identically whether or not a
+deletion is waiting behind it. The two numbers answer different questions and neither stands in
+for the other: lag says a reader needs attention, overdue says an obligation has a date on it.
 
 **Read-your-writes.** A user sends a message, the write returns, and the next read has to show
 it. Every part exists already, because the writer knows the `seq` it wrote and a reader's

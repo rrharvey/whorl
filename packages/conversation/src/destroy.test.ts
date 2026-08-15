@@ -283,6 +283,20 @@ describe('destroyMarkedConversation', () => {
       expect(outcome).toMatchObject({ destroyed: false, reason: 'readers-behind' })
     })
 
+    it('is not overdue at exactly the deadline, which is the allowance not yet spent', async () => {
+      const { store } = await markedWithReaderBehind()
+
+      const outcome = await destroyMarkedConversation({
+        driver: store,
+        register,
+        scope: SCOPE,
+        overdueAfterMs: HOUR,
+        now: () => MARKED_AT + HOUR,
+      })
+
+      expect(outcome).toMatchObject({ destroyed: false, reason: 'readers-behind' })
+    })
+
     it('says "overdue" past the deadline, and still names who to remove', async () => {
       const { store } = await markedWithReaderBehind()
 
