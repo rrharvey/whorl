@@ -126,6 +126,16 @@ describe('parseToolDeclaration', () => {
       'suspensionTimeoutMs must be an integer >= 1 when present',
     )
   })
+
+  it('accepts clientSide, which the declaration has always had', () => {
+    expect(parseToolDeclaration(readOnly({ clientSide: true })).ok).toBe(true)
+  })
+
+  it('rejects a clientSide that is not a boolean', () => {
+    expect(issuesOf(readOnly({ clientSide: 'yes' }))).toContain(
+      'clientSide must be a boolean when present',
+    )
+  })
 })
 
 describe('parseToolEvalSpec', () => {
@@ -171,6 +181,84 @@ describe('parseToolEvalSpec', () => {
     expect(specIssuesOf(spec({ schemaVersion: '1' }), false)).toContain(
       'unknown field: schemaVersion',
     )
+  })
+})
+
+describe('the stub coupling', () => {
+  const stubbing = (overrides: Record<string, unknown> = {}): Record<string, unknown> =>
+    spec({ defaultMissPolicy: 'stub', stubResult: { content: 'nothing found' }, ...overrides })
+
+  it('accepts a stub that declares its result', () => {
+    const parsed = parseToolEvalSpec(stubbing(), { effectful: false })
+    expect(parsed.ok).toBe(true)
+  })
+
+  it('accepts a stub on a tool that could have gone live instead', () => {
+    const parsed = parseToolEvalSpec(stubbing({ safeToReplayLive: true }), { effectful: false })
+    expect(parsed.ok).toBe(true)
+  })
+
+  it('accepts a stub whose honest answer is a refusal', () => {
+    const parsed = parseToolEvalSpec(
+      stubbing({ stubResult: { content: 'no such file', isError: true } }),
+      { effectful: false },
+    )
+    expect(parsed.ok).toBe(true)
+  })
+
+  it('accepts an empty result, which is a real thing for a tool to answer', () => {
+    expect(
+      parseToolEvalSpec(stubbing({ stubResult: { content: '' } }), { effectful: false }).ok,
+    ).toBe(true)
+  })
+
+  it('refuses a stub with no result, because the miss has nothing to answer with', () => {
+    expect(specIssuesOf(stubbing({ stubResult: undefined }), false)).toContain(
+      'stubResult must be an object when defaultMissPolicy is stub',
+    )
+  })
+
+  it('refuses a result that is not a result', () => {
+    expect(specIssuesOf(stubbing({ stubResult: 'nothing found' }), false)).toContain(
+      'stubResult must be an object when defaultMissPolicy is stub',
+    )
+    expect(specIssuesOf(stubbing({ stubResult: { content: 42 } }), false)).toContain(
+      'stubResult.content must be a string',
+    )
+    expect(
+      specIssuesOf(stubbing({ stubResult: { content: 'ok', isError: 'yes' } }), false),
+    ).toContain('stubResult.isError must be a boolean when present')
+  })
+
+  it('refuses a typo inside the result, and says which object it was in', () => {
+    expect(
+      specIssuesOf(stubbing({ stubResult: { content: 'ok', isEror: true } }), false),
+    ).toContain('unknown field: stubResult.isEror')
+  })
+
+  it('refuses a result under a policy that would never read it', () => {
+    expect(specIssuesOf(spec({ stubResult: { content: 'ok' } }), false)).toContain(
+      'stubResult must be absent unless defaultMissPolicy is stub',
+    )
+  })
+
+  it('refuses a result on an effectful tool, which may not stub at all', () => {
+    const { safeToReplayLive: _dropped, ...forEffectful } = spec({
+      stubResult: { content: 'sent' },
+    })
+    expect(specIssuesOf(forEffectful, true)).toContain(
+      'stubResult must be absent on an effectful tool',
+    )
+  })
+
+  it('says the effectful thing once, not twice', () => {
+    const { safeToReplayLive: _dropped, ...forEffectful } = spec({
+      defaultMissPolicy: 'stub',
+      stubResult: { content: 'sent' },
+    })
+    const issues = specIssuesOf(forEffectful, true)
+    expect(issues).toContain('stubResult must be absent on an effectful tool')
+    expect(issues).not.toContain('stubResult must be absent unless defaultMissPolicy is stub')
   })
 })
 

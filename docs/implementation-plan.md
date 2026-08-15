@@ -36,12 +36,17 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7
-has started: mode 0, observational scoring, is in `packages/eval`, and its scores are durable —
-`SqliteEvalStore` joined the audit and metrics tables in `packages/sqlite-stores`, which is what
-lets a scoring reader hold a checkpoint and gate a deletion. Blob GC, the last thing open under
-stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation` and not
-a subsystem of its own. The rest of this section is the record of how the early stages got there.
+**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7 is
+two thirds of the way through. Mode 0, observational scoring, is in `packages/eval`, and its
+scores are durable — `SqliteEvalStore` joined the audit and metrics tables in
+`packages/sqlite-stores`, which is what lets a scoring reader hold a checkpoint and gate a
+deletion. Mode 1, counterfactual replay, is built beside it: a turn may carry a fulfiller that
+answers every tool call, so a recorded run re-runs with the model live and no tool running at
+all, and a comparison over the two logs afterwards says where the replay departed from its
+recording. Datasets and experiments are what stage 7 has left. Blob GC, the last thing open
+under stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation`
+and not a subsystem of its own. The rest of this section is the record of how the early stages
+got there.
 
 A pass over every companion document's "Still to decide" closed eleven of them on the same day.
 Two of those were builds this plan carries, and both are now done. The three conversation
@@ -167,7 +172,9 @@ other place they exist:
   effectful or read-only; the eval spec beside it is effectful, replayable, or offline. So "an
   effectful tool may only `fail` or `simulate`" and "only a `safeToReplayLive` tool may go
   `live`" stay compile errors rather than review comments, and pairing the two in a handler
-  makes "an effectful tool carries an effectful spec" one too.
+  makes "an effectful tool carries an effectful spec" one too. Stage 7 added a third rule the
+  same way: the miss policy and the result a `stub` answers with are one union, so a spec that
+  declares `stub` and nothing to stub with does not compile.
 - **`parseToolDeclaration` rejects unknown fields**, where `parseEnvelope` ignores them.
   Must-ignore is a promise about permanent events from someone else's producer. A
   declaration is local config, so a typo should fail at startup instead of becoming a
@@ -2011,11 +2018,15 @@ the bytes were bigger than they had to be.
 
 ### Stage 7 — Eval
 
-**State: mode 0 built.**
+**State: modes 0 and 1 built.**
 
-Mode 0 scorers against recorded production logs — no shim, no fixtures, no datasets, no new
-machinery beyond the eval store. Then the shim with `fail`-only miss policy and
-`exact`/`identity` matching. Then datasets-as-capture. Then experiments.
+Mode 0 is scorers against recorded production logs — no shim, no fixtures, no datasets, no new
+machinery beyond the eval store. Mode 1 is the shim, with `fail` and `stub` miss policies and
+`exact`/`identity` matching. Datasets-as-capture and then experiments are what is left.
+
+Mode 1's pieces are built and tested, and nothing outside the tests wires a replay end to end
+yet. Nor is there a miss log — the reader that would gather misses across replays and say which
+tools have holes, which is the named trigger for `simulate`. The ability is what changed.
 
 Everything below `identity` matching, plus simulation and `live` replay, is additive under
 must-ignore and can trail by months.
@@ -2023,7 +2034,7 @@ must-ignore and can trail by months.
 **Four scope decisions are settled, and they shrink modes 1 and 2 rather than grow them.** All
 four are argued in [`eval-harness.md`](./eval-harness.md).
 
-- Mode 1 ships `fail` and `stub` only. `simulate` waits for the miss log from real recorded
+- Mode 1 has `fail` and `stub` only. `simulate` waits for the miss log from real recorded
   traffic to say which tools have holes and why — a prompt contract written before that is a
   guess.
 - A case is one exchange. No simulated user; taint flags the cases that were cut badly. Adding
@@ -2041,9 +2052,12 @@ Replay against changed code is also settled, in
 wants fidelity or current code, and there is no default, because reconstruction and
 counterfactual replay want opposite answers.
 
-`packages/eval` is mode 0. It is the sixth reader of the log and it reuses the projection
-machinery whole: a fold per run stream, records durable before the checkpoint moves, a store
-with no read side on its interface. What is new is only the part that is about scoring.
+`packages/eval` started as mode 0. It is the sixth reader of the log and it reuses the
+projection machinery whole: a fold per run stream, records durable before the checkpoint moves,
+a store with no read side on its interface. What is new is only the part that is about scoring.
+The mode-1 half sits beside it in the same package and shares nothing but the package: fixtures
+read out of a recorded run, the matcher, the shim, the replay driver, and the divergence
+comparison. What settled while that was built is under its own heading below.
 
 **A score is a row, not an event.** `eval-harness.md` calls it a `score.evaluated` event on the
 eval store's own log, and there is nowhere for such an event to go. A stream is named by a
@@ -2106,6 +2120,162 @@ The `PRAGMA user_version` bump this paragraph called owed turned out to be the w
 than the outstanding one. The driver refuses any file whose `user_version` is neither 0 nor its
 own, so a store writing a new number would stop the driver opening its own database. The stores'
 own version went 1 to 2 instead. The argument is under the durable projection stores above.
+
+#### What mode 1 settled
+
+**The shim is something the loop consults, not a wrapper around the tool registry.** The
+wrapper was the obvious shape, and it is wrong twice. It would make the loop write
+`fulfilledBy: {kind: 'tool'}` for a call no tool ran, which is a false statement in an event
+that lasts forever. And it could not answer a client-side call at all: a client-side tool has
+no handler to wrap, so the loop would go on writing `run.paused` and waiting for a client that
+is not coming. Getting there would mean registering fake handlers for client-side tools, which
+puts made-up answers into `tool.call.started` as well. So a turn carries an optional fulfiller,
+the same arrangement `ModelAdapter` has — the interface in `packages/run`, the implementation
+in `packages/eval` — and `runCall` asks it instead of looking up a handler.
+
+**Answering is total: there is no "I have nothing" reply, and that is the whole safety
+argument.** A fulfiller returns a result or a failure. A miss is one of those two. The
+alternative — let it hand the call back and fall through — puts the line that calls a real
+handler on the path a miss takes, so a tool that changes the world would run against the world
+at exactly the moment its recorded answer was missing, by default, on the path nobody tests.
+With no such reply, that line sits in a branch the fulfiller path returns before, and "an
+effectful tool never runs under a replay" is a property of the control flow rather than a rule
+someone has to keep. `live`, if it ever arrives, is a third answer the loop honors, and it does
+not exist yet, so no build can reach it by accident.
+
+**Two denials moved above the seam, and that changed what a live run writes in two cases.** An
+undeclared tool name and unparsable arguments are the framework deciding about this run's own
+configuration and about the model's own output, so they re-execute rather than replay — which
+is what makes "replay this run with that tool taken away" work at all. Putting the parse ahead
+of the client-side branch to get there is not free: a client-side tool whose arguments never
+parsed now writes `tool.call.denied` with `unparsable-arguments` instead of suspending and
+waiting out the timeout, and a declared-but-unregistered tool whose arguments never parsed
+reports `unparsable-arguments` rather than `unregistered-tool`. Both are denials with an error
+tool node either way and only the code string moved, but both are permanent events on a live
+path, so they are written down here rather than left to be discovered.
+
+**The barrier is shared rather than copied, so a replayed call crosses the same fsync.** The
+intent record and the flush-before-effect are one function now, called by the live path, the
+suspending path, and the replay. The invariant says a replay hits the same barriers, and the
+cheap way to satisfy it — write the event, skip the flush, nothing is going to run anyway —
+would have made the replay a second implementation of the rule that has to stay in step with
+the first.
+
+**`EvalProvenance` was reshaped while nothing had ever written one.** It is now two variants: a
+replay names the recorded run and the conversation holding it, and a case-based eval names a
+case. One shape with every field optional would let a record say "this run is an eval" and not
+say what of. `sourceConversationId` is required beside `sourceRunId` because a run stream and
+its blobs are addressed by conversation and the eval run lives in a different one, so its own
+envelope names the wrong conversation — it is not derivable, and this was the last moment it
+was free. No `sourceTenantId`: an eval run is in the source's tenant, the envelope says so, and
+recording a second tenant would make cross-tenant replay look supported when the driver refuses
+it outright. `run.started` stays at version 1, because there is no historical record to change
+the meaning of.
+
+**`tool.call.failed` gained an optional `fulfilledBy` for the same reason and in the same
+window.** A recorded failure replays as a failure — turning a timeout into a result that says
+"no" would be a false fact — and a failure does not complete, so the fixture block had nowhere
+to go. Without the field, a replayed timeout and a real one are the same record. Optional, so
+the version stays at 1: absent means "not replayed", which is what every failure ever written
+was.
+
+**`runKind` came off the turn request rather than sitting beside the eval block.** Two fields a
+caller has to keep saying the same thing about is a disagreement waiting to be written down, so
+`runKind` is derived from whether the eval block is there. The one place that used to pass
+`runKind: 'conversation'` explicitly is a compaction's summarization sub-run, which strips both
+fields and gets `conversation` by construction — which also means a compaction inside a replay
+is an ordinary sub-run with a live model call and no fixtures, which is right.
+
+**Divergence taint is derived from two logs after the fact. No event, no field.** Marking taint
+on the eval run's own log would mean the loop holds the recording and knows it is replaying,
+which is exactly what "the loop does not know it is being replayed" forbids. Computing it
+afterwards over four already-written streams makes "taint is reporting, never control flow"
+true by construction — there is nowhere for it to change what a run does. It carries its own
+version because what counts as departing is local code that can be revised, and a number has to
+say which rules produced it.
+
+**That version is already at 2, because the first cut of it read the plainest counterfactual as
+clean.** Taint compared how tool calls were answered and what the model said. A call the
+framework refused is neither: a denial writes no `fulfilledBy` and consumes no fixture, and the
+message comparison covers a message's parts rather than the calls in it. So replaying a run with
+one tool taken away — the most obvious thing anyone would do with mode 1 — reported the step
+that lost the tool as untainted. Not wrong forever, which is why it survived a first reading:
+the step after it almost always says something different, so the taint arrived one step late.
+Late is still wrong on the step a reader looks at first. Refused calls are compared now, by
+tool name and reason, per step.
+
+**The identity tier had degenerated into "match anything", and the tier is the one a comparison
+trusts.** The key was built by reading each declared identity field off the call and
+canonicalizing the result, and canonicalization drops what is undefined — so a call that
+supplied none of those fields keyed to the empty object, which equals every other empty object.
+A misspelled field name, a nested one, and a genuinely optional field neither call passed all
+land there, and any of them made the first recording of a tool answer every later call to it
+whatever the arguments were. Worse than a wrong answer: `identity` is one of the two tiers taint
+treats as fully faithful, so the step read clean. It declines now, and the miss is loud. Same
+shape as the `RESTATED_FIELDS` bug above — the rule was written in more than one place, most of
+them were right, nothing failed and nothing looked wrong.
+
+**Beside it, `__proto__` as an argument name vanished from both tiers' keys.** Canonicalization
+built its sorted object by assigning `sorted[key]`, and that name sets an object's prototype
+instead of becoming a key, so two calls differing only there hashed the same and matched at
+`exact`. Collected into a map now and closed with `Object.fromEntries`. Both bugs are the same
+class: a key built out of a plain object, trusting the object to behave like a dictionary.
+
+**`recipeMatches` would have reported "misconfigured" on every run forever, in the one scorer
+whose job is catching silent wrong conclusions.** The recipe summary was dropping three fields
+`context.assembled` records — where the slot block went, which member renderers ran, and where
+the cache was cut — and adding them made `cacheBreakpoint` the first object-valued recipe
+field. The scorer compared everything that was not an array with `===`, so two structurally
+identical breakpoints from two runs would never have been equal. It compares plain objects by
+key now. `recipeMatches` keeps version 1: every field it could previously be given is a scalar,
+a string union, or a list of strings, so no check anyone could already have written changes its
+answer. `SUMMARY_VERSION` went 1 to 2 anyway, by its own stated rule — it is not in the record
+id or the store's conflict key, so the bump costs nothing and triggers no rescore, and it says
+which derivation a row came out of.
+
+**A score row could not say what it was a score of.** The row projected the four old eval
+fields, so a replay's row said it was an eval and nothing more — finding which run it re-ran
+meant going back to that run's own `run.started`. It carries the source run and conversation
+now, and every field is written only when it is there: absent and present-but-undefined are the
+same thing to a store that writes JSON and different things to one that keeps objects, and a
+row that came back differently depending on which store held it is one more thing every reader
+has to know.
+
+**A run whose prompt held slot content is refused rather than replayed.** A hook's messages come
+along, because they are on the path that gets copied; a hook's slot operations do not, because
+a slot's members are folded from a stream the replay does not have. The replayed prompt would
+be short by whatever the slot held and nothing would say so — verified by taking the guard out
+and watching such a run replay happily, with the difference recorded as the model having said
+something else. The route not taken was a `slots` field on the replay request, which would let
+a caller pass declarations that resolve against empty state: the same silent short prompt, now
+with a knob on it. Copying slot state is the real answer and it is the case shape's job, so the
+refusal holds the ground until capture is built.
+
+**Fixture loading skips a prior replay's own inventions.** Replaying a replay is a real thing —
+the fixture block names the run it read from, and the chain is one hop — but the second run's
+log also holds the first shim's stand-ins and its misses. Read back naively, a `fixture-miss`
+becomes a fixture saying "this tool failed with code `fixture-miss`" at `exact` tier, and a stub
+becomes something a tool said. `system` with no fixture block is the discriminator, and it has
+exactly one writer, so it is a safe one.
+
+**The `stub` policy's result lives on the tool's eval spec, coupled to the policy by type.** The
+policy and the result are one union rather than two fields, so a spec naming `stub` with nothing
+to answer with does not compile, an effectful spec cannot carry a result at all, and a result
+under any other policy is refused. The declaration parser checks the same rules for a spec that
+arrives as data, because a declaration is local config and a typo in it should fail at startup
+rather than become a call with no answer weeks later inside a replay. And the shim refuses a
+stub for an effectful tool at answer time even so: specs are looked up by name, and a tool that
+was read-only when its spec was written can be effectful in the run being replayed. That is the
+one coupling the types cannot see.
+
+**Mode 1 makes a copy of user content, and this is the first place that is written down.** The
+replay copies the recorded transcript into a conversation of its own, and a fixture whose result
+lived in a blob is read from the source and lands inline in the eval run's log. "Fixtures do not
+copy" was always a claim about `putBlob` and a store outliving the source, and it reads as more
+than that next to a transcript copy. The copy is a conversation, which is the unit of deletion,
+so the existing mark reaches it with no new concept — but nothing marks it automatically, and it
+has to outlive scoring and the divergence comparison, both of which read it. That is one of the
+three questions [`eval-harness.md`](./eval-harness.md) now holds open.
 
 ---
 

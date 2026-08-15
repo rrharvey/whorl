@@ -3,15 +3,41 @@
  *
  * The harness is one reader and one writer of things that already exist, not a
  * subsystem. A scorer is a projection over a durable log, the same kind of
- * thing audit is. That is all that is here today — mode 0, observational
- * scoring, with no execution at all.
+ * thing audit is.
  *
- * The two modes above it replay a recorded run under a changed configuration,
- * which needs an execution shim answering tool calls from fixtures, and then
- * datasets and experiments on top of that. A replayed run is a run, with its own
- * stream and its own events, so nothing downstream has to learn a new shape when
- * they arrive.
+ * Three things are here. Scoring, which reads a run the log already recorded
+ * and writes a row per scorer. Replay: the fixtures read out of a recorded run,
+ * the matcher that picks which recorded call answers a live one, the shim the
+ * loop consults instead of running a tool, and the driver that copies the
+ * recorded transcript into a conversation of its own and runs a fresh turn over
+ * it. A replayed run is a run, with its own stream and its own events, so
+ * nothing downstream has to learn a new shape. And divergence taint, which
+ * compares a replay to its recording afterwards and says where the two parted.
+ *
+ * Not here yet: datasets and experiments on top of it.
  */
+
+export { loadFixtures, type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'
+
+export {
+  createFixturePool,
+  REPLAY_TIERS,
+  type FixtureMatch,
+  type FixturePool,
+  type ReplayTier,
+} from './match.js'
+
+export { createReplayFulfiller, type ReplayFulfillerOptions } from './fulfiller.js'
+
+export {
+  replayRun,
+  ReplayError,
+  type ReplayRequest,
+  type ReplayResult,
+  type RunAddress,
+} from './replay.js'
+
+export { taintOf, TAINT_VERSION, type RunTaint, type StepTaint, type TaintCause } from './taint.js'
 
 export { createScoringFold, recordId, type ScoringFoldOptions } from './fold.js'
 

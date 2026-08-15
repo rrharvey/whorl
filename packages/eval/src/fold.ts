@@ -343,12 +343,22 @@ function recipeOf(payload: ContextAssembledPayload): RecipeSummary {
     rendererVersion: payload.rendererVersion,
     budgetEstimatorVersion: payload.budgetEstimatorVersion,
     placementPolicy: payload.placementPolicy,
+    ...(payload.slotBlockPosition === undefined
+      ? {}
+      : { slotBlockPosition: payload.slotBlockPosition }),
     toolSchemaVersions: payload.toolSchemaVersions,
     resolverVersions: payload.resolverVersions,
+    // Absent stays absent. A record that named no renderers and a record
+    // written before the field existed are different facts, and neither of them
+    // is an empty list this fold made up.
+    ...(payload.memberRendererVersions === undefined
+      ? {}
+      : { memberRendererVersions: payload.memberRendererVersions }),
     slotOrderingVersions: payload.slotOrderingVersions,
     includeDate: payload.includeDate,
     includeInterrupted: payload.includeInterrupted,
     ...(payload.rngSeed === undefined ? {} : { rngSeed: payload.rngSeed }),
+    ...(payload.cacheBreakpoint === undefined ? {} : { cacheBreakpoint: payload.cacheBreakpoint }),
     contextIntegrity: payload.contextIntegrity,
   }
 }
@@ -444,17 +454,39 @@ function row(
     ...(run.parentRunId === undefined ? {} : { parentRunId: run.parentRunId }),
     principal: run.principal,
     runKind: run.runKind,
-    ...(state.eval === undefined
+    ...(state.eval === undefined ? {} : evalFields(state.eval)),
+    outcome,
+  }
+}
+
+/**
+ * What the run said it was an eval of, with every field the block did not carry
+ * left out rather than written as `undefined`.
+ *
+ * Absent and present-but-undefined are different things to a store that keeps
+ * records as objects, and the same thing to one that writes them as JSON. A row
+ * that came back differently depending on which store held it would be one more
+ * thing every reader has to know.
+ */
+function evalFields(
+  provenance: EvalProvenance,
+): Pick<
+  ScoreRecord,
+  'caseRef' | 'experimentRef' | 'variantId' | 'trialIndex' | 'sourceRunId' | 'sourceConversationId'
+> {
+  return {
+    ...(provenance.sourceCaseRef === undefined ? {} : { caseRef: provenance.sourceCaseRef }),
+    ...(provenance.experimentRef === undefined ? {} : { experimentRef: provenance.experimentRef }),
+    ...(provenance.variantId === undefined ? {} : { variantId: provenance.variantId }),
+    ...(provenance.trialIndex === undefined ? {} : { trialIndex: provenance.trialIndex }),
+    // The two travel together: a block naming a recorded run always names the
+    // conversation it is read from, since a run stream is addressed by both.
+    ...(provenance.sourceRunId === undefined
       ? {}
       : {
-          caseRef: state.eval.sourceCaseRef,
-          ...(state.eval.experimentRef === undefined
-            ? {}
-            : { experimentRef: state.eval.experimentRef }),
-          ...(state.eval.variantId === undefined ? {} : { variantId: state.eval.variantId }),
-          ...(state.eval.trialIndex === undefined ? {} : { trialIndex: state.eval.trialIndex }),
+          sourceRunId: provenance.sourceRunId,
+          sourceConversationId: provenance.sourceConversationId,
         }),
-    outcome,
   }
 }
 

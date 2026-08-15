@@ -9,9 +9,11 @@
   },
   "exclude": [],
   "references": [
+    { "path": "../conversation" },
     { "path": "../events" },
     { "path": "../log" },
     { "path": "../run" },
+    { "path": "../tools" },
     { "path": "../memory" }
   ]
 }

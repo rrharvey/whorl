@@ -39,7 +39,11 @@ export function isMatchTier(value: string): value is MatchTier {
  * which is why the declaration must state one.
  */
 export const MISS_POLICIES = [
-  /** The step fails and events say so. The only honest answer for most tools. */
+  /**
+   * The call fails and events say so — the step carries on, and the model gets
+   * an error result the way it would from a tool that threw. The only honest
+   * answer for most tools.
+   */
   'fail',
   /** A declared static result, for tools whose result rarely matters. */
   'stub',

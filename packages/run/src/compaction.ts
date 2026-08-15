@@ -253,7 +253,7 @@ export async function compactRange(
   request: CompactionRangeRequest,
   turn: Omit<
     TurnRequest,
-    'runId' | 'parentRunId' | 'runKind' | 'policy' | 'tools' | 'slots' | 'hooks'
+    'runId' | 'parentRunId' | 'eval' | 'fulfiller' | 'policy' | 'tools' | 'slots' | 'hooks'
   >,
 ): Promise<CompactionOutcome> {
   const path = currentPath(turn.conversation.tree)
@@ -273,13 +273,16 @@ export async function compactRange(
   // No `slots` key at all, not `slots: undefined` — `exactOptionalPropertyTypes`
   // treats those as different, and `turn`'s type already has no `slots` to
   // begin with, since it's one of the keys `Omit` strips above.
+  //
+  // `eval` and `fulfiller` are stripped the same way, so a summarization turn
+  // inside a replayed run is an ordinary run with a parent: it offers no tools,
+  // so it needs no fixtures, and its own model call is live.
   const result = await runTurn({
     ...turn,
     parentRunId: parentRun.runId,
     tools: NO_TOOLS,
     hooks: NO_HOOKS,
     policy: summarizationPolicy(request, fromIndex, toIndex),
-    runKind: 'conversation',
   })
   // `!== true` rather than `!result.ok`: `'suspended'` is truthy, and a
   // suspended child is not a completed one either — it never offers a tool

@@ -14,7 +14,7 @@
  * for.
  */
 
-import type { EffectfulTool, ReadOnlyTool, ToolDeclaration } from './declaration.js'
+import type { EffectfulTool, ReadOnlyTool, ToolDeclaration, ToolResult } from './declaration.js'
 import type { EffectfulEvalSpec, ReadOnlyEvalSpec } from './eval.js'
 
 /** The arguments a tool is called with, after parsing. */
@@ -34,19 +34,6 @@ export interface ToolContext {
   readonly idempotencyKey: string
   /** Aborted when the run is cancelled. A handler that ignores it delays cancellation. */
   readonly signal?: AbortSignal
-}
-
-/**
- * What a tool answers with.
- *
- * `isError: true` is a result, not an exception: the tool ran and the world
- * said no. It becomes a `tool` node with `isError` set, so the model sees the
- * refusal rather than a silence it has to guess at. A thrown error is the other
- * thing — the tool did not get to answer — and becomes `tool.call.failed`.
- */
-export interface ToolResult {
-  readonly content: string
-  readonly isError?: boolean
 }
 
 interface ToolHandlerBase {

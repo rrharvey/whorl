@@ -39,8 +39,14 @@ import type { RunKind } from '@rharvey/whorl-run'
  * one summary derived from the run's events, so if what `steps` counts ever
  * changes, every scorer's numbers change with its own version standing still.
  * This moves when the same events would come out as a different summary.
+ *
+ * It moved to 2 when the recipe grew three fields it had been dropping: where
+ * the slot block went, which member renderers ran, and where the cache was cut.
+ * Rows already written stay correct — every scorer reads recipe fields by name,
+ * so none of their numbers change — and this says which derivation each row
+ * came out of.
  */
-export const SUMMARY_VERSION = 1
+export const SUMMARY_VERSION = 2
 
 /**
  * What the scorer said, or that it could not say anything.
@@ -104,6 +110,16 @@ export interface ScoreRecord {
   readonly experimentRef?: string
   readonly variantId?: string
   readonly trialIndex?: number
+  /**
+   * The recorded run this one re-ran, and the conversation holding it. Both
+   * absent unless the scored run was a replay.
+   *
+   * Here so a row can say what it is a score *of*. Without them a replay's row
+   * says only that it was an eval, and finding out which run it re-ran means
+   * going back to that run's own `run.started`.
+   */
+  readonly sourceRunId?: RunId
+  readonly sourceConversationId?: ConversationId
 
   readonly outcome: ScoreOutcome
 }

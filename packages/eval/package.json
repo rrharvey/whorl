@@ -2,7 +2,7 @@
   "name": "@rharvey/whorl-eval",
   "version": "0.0.0",
   "private": true,
-  "description": "Observational scoring: scorers as projections over runs the log already recorded",
+  "description": "Scorers as projections over recorded runs, and replaying one under a new configuration",
   "files": [
     "dist"
   ],
@@ -18,9 +18,11 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
     "@rharvey/whorl-events": "workspace:^",
     "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^"
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@rharvey/whorl-memory": "workspace:^",

@@ -57,6 +57,7 @@ export {
   TOOL_CALL_STARTED,
   type AttemptedSlotMember,
   type CacheBreakpoint,
+  type CaseSourcedEval,
   type ContextAssembled,
   type ContextAssembledPayload,
   type ContextCompacted,
@@ -73,6 +74,7 @@ export {
   type EvalProvenance,
   type EvictedDeviation,
   type Failure,
+  type FixtureProvenance,
   type ModelDeltaPayload,
   type ModelOutputDelta,
   type ModelReasoningDelta,
@@ -104,6 +106,7 @@ export {
   type RunKind,
   type RunPaused,
   type RunPausedPayload,
+  type RunSourcedEval,
   type RunStarted,
   type RunStartedPayload,
   type RunStatusChanged,
@@ -136,6 +139,11 @@ export {
   type TransientRunEvent,
   type TransientRunEventType,
 } from './events.js'
+
+// The replay seam. A run given a fulfiller answers every tool call from it and
+// reaches no handler at all, which is what makes replaying a recorded run safe
+// to do against a tool that changes the world.
+export type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
 
 export {
   createProposalEmitter,

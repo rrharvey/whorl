@@ -15,6 +15,7 @@
 import type {
   ContentHash,
   ContentPart,
+  ConversationId,
   ConversationScopedEvent,
   DurableEvent,
   EventId,
@@ -79,22 +80,49 @@ export interface Failure {
  */
 export type RunKind = 'conversation' | 'eval'
 
-/**
- * Which eval case, experiment, and trial this run came from, so a result can
- * be traced back to the setup that produced it.
- */
-export interface EvalProvenance {
-  readonly sourceCaseRef: string
+/** The setup an eval run came from, minus what it was run against. */
+interface EvalProvenanceBase {
   readonly experimentRef?: string
   readonly variantId?: string
   readonly trialIndex?: number
 }
 
+/**
+ * An eval run that re-ran a recorded run.
+ *
+ * `sourceConversationId` is required and is not spare: the source run's stream
+ * and its blobs are addressed by conversation, and the eval run lives in a
+ * conversation of its own, so its envelope names the wrong one. The tenant is
+ * not recorded, because an eval run is always in the same tenant as the run it
+ * re-ran and the envelope already says which one that is.
+ */
+export interface RunSourcedEval extends EvalProvenanceBase {
+  readonly sourceRunId: RunId
+  readonly sourceConversationId: ConversationId
+  /** Set when the recorded run was reached through a case rather than named directly. */
+  readonly sourceCaseRef?: string
+}
+
+/** An eval run built from a written-out case, with no recorded run behind it. */
+export interface CaseSourcedEval extends EvalProvenanceBase {
+  readonly sourceCaseRef: string
+  readonly sourceRunId?: never
+}
+
+/**
+ * Where an eval run came from, so a score can be traced back to the thing that
+ * produced it.
+ *
+ * Two variants rather than one shape with optional fields, so a record that
+ * says "this run is an eval" and cannot say what of is not writable at all.
+ */
+export type EvalProvenance = RunSourcedEval | CaseSourcedEval
+
 export interface RunStartedPayload {
   readonly runKind: RunKind
   /**
-   * Nested as one object rather than four separate top-level fields, since
-   * the four eval fields are always read together.
+   * Nested as one object rather than several top-level fields, since they are
+   * always read together and only mean anything as a set.
    */
   readonly eval?: EvalProvenance
 }
@@ -757,6 +785,22 @@ export interface RunPausedPayload {
 export type RunPaused = RunScopedEvent<typeof RUN_PAUSED, RunPausedPayload>
 
 /**
+ * The recorded call that answered a replayed one.
+ *
+ * Named rather than written inline on {@link FulfilledBy}, so the thing that
+ * produces one and the event that carries it cannot drift apart.
+ */
+export interface FixtureProvenance {
+  readonly sourceRunId: RunId
+  readonly sourceToolCallId: ToolCallId
+  /**
+   * How closely the recorded call matched this one. Left open rather than a
+   * fixed set, so a tier this build never heard of still reads back.
+   */
+  readonly matchTier: string
+}
+
+/**
  * Where a result came from. The `fixture` block is set when the result was
  * replayed from a previously recorded eval run instead of produced live, and
  * records which run and call it came from and how closely it matched.
@@ -764,11 +808,7 @@ export type RunPaused = RunScopedEvent<typeof RUN_PAUSED, RunPausedPayload>
 export interface FulfilledBy {
   /** `tool` ran it here, `client` sent it back, `system` synthesized or replayed it. */
   readonly kind: 'tool' | 'client' | 'system'
-  readonly fixture?: {
-    readonly sourceRunId: RunId
-    readonly sourceToolCallId: ToolCallId
-    readonly matchTier: string
-  }
+  readonly fixture?: FixtureProvenance
 }
 
 /**
@@ -793,6 +833,17 @@ export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolC
 export interface ToolCallFailedPayload extends Failure {
   readonly name: string
   readonly durationMs: number
+  /**
+   * Set when the failure was replayed from a recorded one rather than produced
+   * here, and then it names the recorded call it came from.
+   *
+   * Optional, and the version stays at 1: a record written before this field
+   * existed reads back as "not replayed", which is what it was. A tool that
+   * really failed here leaves it out — nothing has ever needed to say "this
+   * failure is genuine", and a field that is absent for two different reasons
+   * would be worse than one absent for one.
+   */
+  readonly fulfilledBy?: FulfilledBy
 }
 
 export type ToolCallFailed = RunScopedEvent<typeof TOOL_CALL_FAILED, ToolCallFailedPayload>

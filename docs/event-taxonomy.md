@@ -621,10 +621,20 @@ streams it destroys include every run's.
 A fact that outlives the run is a conversation fact, even if a run happened to be executing
 when it occurred. A setting change is the example.
 
-**`run.started` carries `runKind` and an eval provenance block.** The block holds
-`sourceCaseRef`, `experimentRef`, `variantId`, and `trialIndex`. These are payload fields and
-must-ignore-safe, so they are cheap now and awkward to bolt on once consumers assume every run
-is production.
+**`run.started` carries `runKind` and an eval provenance block.** The block says what the run
+was an eval of, and comes in two shapes. A run-sourced eval — a replay — holds `sourceRunId`
+and `sourceConversationId`, and may hold `sourceCaseRef`, `experimentRef`, `variantId`, and
+`trialIndex`. A case-sourced eval holds `sourceCaseRef` and may hold the last three. One shape
+with every field optional would let a record say "this is an eval" and not say what of, which
+is a record nothing can use; two shapes make that unwritable.
+
+`sourceConversationId` is required beside `sourceRunId` rather than derived, because a run
+stream and its blobs are addressed by conversation and the eval run lives in a conversation of
+its own. The source tenant is not recorded: an eval run is in the same tenant as the run it
+re-ran, and the envelope says which one.
+
+These are payload fields and must-ignore-safe, so they are cheap now and awkward to bolt on
+once consumers assume every run is production.
 
 **An assistant `message.appended` may carry provider-bound parts.** Where a provider's
 continuation requires a signed reasoning block, the block is stored verbatim on the message
@@ -722,9 +732,23 @@ unknown-outcome detection, never exactly-once.
 **`tool.call.requested` carries the candidate set** where the model constructed one, so a
 client-fulfilled result can be checked against what was actually offered.
 
-**`fulfilledBy` may carry a `fixture` block** of `{sourceRunId, sourceToolCallId, matchTier}`,
-recording where a replayed run's result came from. It is a documented convention so generic
-consumers can render replayed runs with no harness-specific knowledge.
+**The `fulfilledBy` on a tool outcome may carry a `fixture` block** of
+`{sourceRunId, sourceToolCallId, matchTier}`, recording where a replayed run's result came
+from. It is a documented convention so generic consumers can render replayed runs with no
+harness-specific knowledge. This is the payload's own `fulfilledBy`, a `{kind, fixture?}` shape
+on the outcome — not the envelope's field of the same name, which names the actor that resolved
+a suspended call.
+
+**`tool.call.failed` carries the same `fulfilledBy`, optionally.** A replayed failure does not
+complete, so without it a timeout read back from a recording would be indistinguishable on the
+eval log from a timeout that happened there. The field is optional and the type's version stays
+at 1: a failure written before it existed reads back as "not replayed", which is what it was,
+and a failure that really happened leaves it out.
+
+**A `system` fulfilment with no `fixture` block is the harness answering for itself** — a
+declared stand-in result, or a failure saying nothing recorded matched. The absence is the
+signal, because a stand-in has no recorded call to name and inventing one would be a false
+statement in a permanent event.
 
 **`context.state.denied` records rejected operations.** Permission failures, stale removals,
 and members outside the offered candidate set. A stale client is a bug worth surfacing, not a

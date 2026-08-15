@@ -27,7 +27,14 @@ import type {
   ToolCallId,
   TraceId,
 } from '@rharvey/whorl-events'
-import type { ContextIntegrity, PlacementPolicy, RunKind, StopReason } from '@rharvey/whorl-run'
+import type {
+  CacheBreakpoint,
+  ContextIntegrity,
+  PlacementPolicy,
+  RunKind,
+  SlotBlockPosition,
+  StopReason,
+} from '@rharvey/whorl-run'
 
 /** One tool call the run made, stripped of its arguments and its result. */
 export interface ToolCallSummary {
@@ -75,12 +82,34 @@ export interface RecipeSummary {
   readonly rendererVersion: string
   readonly budgetEstimatorVersion: string
   readonly placementPolicy: PlacementPolicy
+  /**
+   * Where the slot block went: after the transcript, or in front of it. Moving
+   * it moves bytes, so two runs that disagree here did not send the same
+   * request. Absent when the record was written by a policy with no such
+   * setting.
+   */
+  readonly slotBlockPosition?: SlotBlockPosition
   readonly toolSchemaVersions: readonly string[]
   readonly resolverVersions: readonly string[]
+  /**
+   * `id@version` for every member renderer a slot used — host code that turns
+   * one slot member into the text the model sees.
+   *
+   * Absent when the record carried none, which covers both a run where no slot
+   * declares a renderer and a record written before the field existed. This
+   * keeps what the record said rather than reading either as an empty list.
+   */
+  readonly memberRendererVersions?: readonly string[]
   readonly slotOrderingVersions: readonly string[]
   readonly includeDate: boolean
   readonly includeInterrupted: boolean
   readonly rngSeed?: string
+  /**
+   * Where the policy ended the cacheable front of the payload. A request with
+   * the cut in a different place is a different request. Absent when there was
+   * nothing stable to cache.
+   */
+  readonly cacheBreakpoint?: CacheBreakpoint
   readonly contextIntegrity: ContextIntegrity
 }
 

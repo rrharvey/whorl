@@ -36,7 +36,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'
-import type { RunSummary, Scorer } from './scorer.js'
+import type { RecipeSummary, RunSummary, Scorer } from './scorer.js'
 import {
   contextDeviations,
   DEFAULT_SCORERS,
@@ -311,6 +311,29 @@ describe('the run summary', () => {
     expect(rows[0]).not.toHaveProperty('variantId')
   })
 
+  it('says which recorded run a replay was a score of', async () => {
+    nextSeq = 0
+    const source = runId('run_recorded')
+    const rows = await foldAll(
+      [
+        event(RUN_STARTED, {
+          runKind: 'eval',
+          eval: { sourceRunId: source, sourceConversationId: conversationId('conv_source') },
+        }),
+        event(RUN_COMPLETED, { stepCount: 0 }),
+      ],
+      [runCompleted],
+    )
+    expect(rows[0]).toMatchObject({
+      runKind: 'eval',
+      sourceRunId: source,
+      sourceConversationId: 'conv_source',
+    })
+    // No case behind this one, and the key is left out rather than written
+    // with nothing in it — a store that keeps objects would hand it back.
+    expect(rows[0]).not.toHaveProperty('caseRef')
+  })
+
   it('leaves caseRef off a production run', async () => {
     nextSeq = 0
     const rows = await foldAll(
@@ -483,6 +506,102 @@ describe('the scorers', () => {
       passed: true,
     })
     expect(recipeMatches({ model: 'claude-sonnet-5' }).score(base)).toBeUndefined()
+  })
+
+  it('compares a cache breakpoint by its contents, not by which object it is', () => {
+    // Two objects are never the same object. A check that compared them that way
+    // would report "misconfigured" on every run, forever.
+    const withRecipe: RunSummary = {
+      ...base,
+      recipe: {
+        model: 'claude-sonnet-5',
+        providerId: 'anthropic',
+        assemblyPolicyId: 'whorl/default',
+        assemblyPolicyVersion: 3,
+        reducerVersion: 'whorl/framework@1',
+        rendererVersion: 'anthropic@1',
+        budgetEstimatorVersion: 'chars-4@1',
+        placementPolicy: 'substitute',
+        toolSchemaVersions: ['search@1'],
+        resolverVersions: [],
+        slotOrderingVersions: [],
+        includeDate: false,
+        includeInterrupted: true,
+        cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_7') },
+        contextIntegrity: 'reconstructible',
+      },
+    }
+    expect(
+      recipeMatches({ cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_7') } }).score(
+        withRecipe,
+      ),
+    ).toEqual({ value: 1, passed: true })
+    expect(
+      recipeMatches({ cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_8') } }).score(
+        withRecipe,
+      ),
+    ).toEqual({ value: 0, passed: false })
+    expect(recipeMatches({ cacheBreakpoint: { region: 'system' } }).score(withRecipe)).toEqual({
+      value: 0,
+      passed: false,
+    })
+  })
+})
+
+describe('the recipe summary', () => {
+  async function recipeOf(payload: ContextAssembledPayload): Promise<RecipeSummary | undefined> {
+    nextSeq = 0
+    const { scorer, seen } = capture()
+    await foldAll(
+      [
+        event(RUN_STARTED, { runKind: 'conversation' }),
+        event(CONTEXT_ASSEMBLED, payload),
+        event(RUN_COMPLETED, { stepCount: 1 }),
+      ],
+      [scorer],
+    )
+    return seen[0]?.recipe
+  }
+
+  it('carries every field the record stated', async () => {
+    const recipe = await recipeOf({
+      ...RECIPE,
+      assemblyPolicyVersion: 3,
+      slotBlockPosition: 'before',
+      memberRendererVersions: ['whorl-test/table-row@1'],
+      cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_1') },
+    })
+    expect(recipe).toEqual({
+      model: 'claude-sonnet-5',
+      providerId: 'anthropic',
+      assemblyPolicyId: 'whorl/default',
+      assemblyPolicyVersion: 3,
+      reducerVersion: 'whorl/framework@1',
+      rendererVersion: 'anthropic@1',
+      budgetEstimatorVersion: 'chars-4@1',
+      placementPolicy: 'substitute',
+      slotBlockPosition: 'before',
+      toolSchemaVersions: ['search@1'],
+      resolverVersions: [],
+      memberRendererVersions: ['whorl-test/table-row@1'],
+      slotOrderingVersions: [],
+      includeDate: false,
+      includeInterrupted: true,
+      cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_1') },
+      contextIntegrity: 'reconstructible',
+    })
+  })
+
+  it('leaves out what the record did not state, rather than inventing it', async () => {
+    const recipe = await recipeOf(RECIPE)
+    expect(recipe).toBeDefined()
+    // An absent key, not a key holding undefined. "No renderer ran" and "this
+    // record predates the field" are different facts, and neither is an empty
+    // list this fold made up.
+    expect(recipe).not.toHaveProperty('slotBlockPosition')
+    expect(recipe).not.toHaveProperty('memberRendererVersions')
+    expect(recipe).not.toHaveProperty('cacheBreakpoint')
+    expect(recipe?.model).toBe('claude-sonnet-5')
   })
 })
 

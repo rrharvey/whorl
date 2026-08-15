@@ -6,6 +6,11 @@
  * go out in every request; `effectful` and `honorsIdempotencyKey` decide where
  * the intent barrier goes and what resume does with a dangling record.
  *
+ * {@link ToolResult} is here too, because what a tool answers with is part of
+ * the same contract, and because both `execute.ts` and `eval.ts` need to name
+ * it. This file imports nothing, so neither of them ends up pointing at the
+ * other.
+ *
  * What is deliberately *not* here: how a replay matches calls to this tool.
  * Those fields live in `eval.ts`, in a spec a host passes next to the
  * declaration at registration. Writing a tool should not require knowing how
@@ -99,3 +104,16 @@ export interface ReadOnlyTool extends ToolDeclarationBase {
  * retry, and a tool that does not may not pretend to answer.
  */
 export type ToolDeclaration = EffectfulTool | ReadOnlyTool
+
+/**
+ * What a tool answers with.
+ *
+ * `isError: true` is a result, not an exception: the tool ran and the world
+ * said no. It becomes a `tool` node with `isError` set, so the model sees the
+ * refusal rather than a silence it has to guess at. A thrown error is the other
+ * thing — the tool did not get to answer — and becomes `tool.call.failed`.
+ */
+export interface ToolResult {
+  readonly content: string
+  readonly isError?: boolean
+}

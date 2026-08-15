@@ -36,6 +36,7 @@ const KNOWN_DECLARATION_FIELDS = new Set([
   'inputSchema',
   'schemaVersion',
   'suspensionTimeoutMs',
+  'clientSide',
   'effectful',
   'honorsIdempotencyKey',
 ])
@@ -47,7 +48,10 @@ const KNOWN_EVAL_FIELDS = new Set([
   'simulateHint',
   'safeToReplayLive',
   'defaultMissPolicy',
+  'stubResult',
 ])
+
+const KNOWN_STUB_RESULT_FIELDS = new Set(['content', 'isError'])
 
 const EFFECTFUL_MISS_POLICIES: readonly MissPolicy[] = ['fail', 'simulate']
 
@@ -83,16 +87,51 @@ function requireFieldList(source: Record<string, unknown>, field: string, issues
   }
 }
 
+/** `prefix` names the nested object a key sits in, so `content` and `stubResult.content` read apart. */
 function rejectUnknown(
   value: Record<string, unknown>,
   known: ReadonlySet<string>,
   issues: string[],
+  prefix = '',
 ): void {
   for (const key of Object.keys(value)) {
     if (!known.has(key)) {
-      issues.push(`unknown field: ${key}`)
+      issues.push(`unknown field: ${prefix}${key}`)
     }
   }
+}
+
+/**
+ * Checks the result a `stub` miss answers with, against the policy that would
+ * read it.
+ *
+ * Both directions are startup errors. A spec that says `stub` and carries no
+ * result looks fine at registration and turns into a call with no answer during
+ * a replay weeks later; a result under any other policy is a typo that nothing
+ * will ever read.
+ *
+ * An empty `content` is allowed. A tool that answers with nothing is a real
+ * tool, and refusing it here would be this file inventing a rule.
+ */
+function checkStubResult(missPolicy: unknown, stubResult: unknown, issues: string[]): void {
+  if (missPolicy !== 'stub') {
+    if (stubResult !== undefined) {
+      issues.push('stubResult must be absent unless defaultMissPolicy is stub')
+    }
+    return
+  }
+
+  if (!isRecord(stubResult)) {
+    issues.push('stubResult must be an object when defaultMissPolicy is stub')
+    return
+  }
+  if (typeof stubResult['content'] !== 'string') {
+    issues.push('stubResult.content must be a string')
+  }
+  if (stubResult['isError'] !== undefined && typeof stubResult['isError'] !== 'boolean') {
+    issues.push('stubResult.isError must be a boolean when present')
+  }
+  rejectUnknown(stubResult, KNOWN_STUB_RESULT_FIELDS, issues, 'stubResult.')
 }
 
 /**
@@ -136,6 +175,10 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
     issues.push('honorsIdempotencyKey must be absent on a read-only tool')
   }
 
+  if (value['clientSide'] !== undefined && typeof value['clientSide'] !== 'boolean') {
+    issues.push('clientSide must be a boolean when present')
+  }
+
   const timeout = value['suspensionTimeoutMs']
   if (
     timeout !== undefined &&
@@ -156,10 +199,11 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
 /**
  * Checks a tool's eval spec against the declaration it was registered with.
  *
- * The declaration is a parameter rather than something to guess at, because
- * both couplings the spec has to honor are about the tool's effect: an
+ * The declaration is a parameter rather than something to guess at, because two
+ * of the three couplings the spec has to honor are about the tool's effect: an
  * effectful tool may only `fail` or `simulate`, and only a tool claiming
- * `safeToReplayLive` may go `live`.
+ * `safeToReplayLive` may go `live`. The third is internal to the spec — a
+ * `stub` policy and the result it answers with have to agree.
  */
 export function parseToolEvalSpec(
   value: unknown,
@@ -196,11 +240,17 @@ export function parseToolEvalSpec(
         `defaultMissPolicy on an effectful tool must be one of: ${EFFECTFUL_MISS_POLICIES.join(', ')}`,
       )
     }
+    // One message rather than two. The policy is already refused above, so
+    // saying the result is in the wrong place as well would only be noise.
+    if (value['stubResult'] !== undefined) {
+      issues.push('stubResult must be absent on an effectful tool')
+    }
   } else {
     const replayable = requireBoolean(value, 'safeToReplayLive', issues)
     if (replayable === false && missPolicy === 'live') {
       issues.push('defaultMissPolicy may only be live on a tool declaring safeToReplayLive')
     }
+    checkStubResult(missPolicy, value['stubResult'], issues)
   }
 
   if (value['simulateHint'] !== undefined && typeof value['simulateHint'] !== 'string') {

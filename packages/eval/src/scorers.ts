@@ -135,12 +135,30 @@ export function recipeMatches(expected: Partial<RecipeSummary>): Scorer {
   }
 }
 
-/** Arrays compare by their members, since three recipe fields are lists of versions. */
+/**
+ * Compares one recipe field by value.
+ *
+ * Arrays by their members, because several recipe fields are lists of versions.
+ * Objects by their keys, because `cacheBreakpoint` is one — and two objects
+ * compared by reference are never equal, so a check written against it would
+ * report "misconfigured" on every run forever.
+ */
 function same(actual: unknown, expected: unknown): boolean {
   if (Array.isArray(actual) && Array.isArray(expected)) {
-    return actual.length === expected.length && actual.every((item, at) => item === expected[at])
+    return actual.length === expected.length && actual.every((item, at) => same(item, expected[at]))
+  }
+  if (isObject(actual) && isObject(expected)) {
+    const keys = Object.keys(expected)
+    return (
+      Object.keys(actual).length === keys.length &&
+      keys.every((key) => same(actual[key], expected[key]))
+    )
   }
   return actual === expected
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** A yes-or-no scorer records both the verdict and the 1 or 0 an average can use. */

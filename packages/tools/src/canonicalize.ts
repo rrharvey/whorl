@@ -26,14 +26,18 @@ function canonicalValue(value: unknown): unknown {
     return value.map(canonicalValue)
   }
   if (isRecord(value)) {
-    const sorted: Record<string, unknown> = {}
+    // Collected in a map and turned into an object at the end. Assigning
+    // `sorted[key]` would lose an argument literally named `__proto__`, since
+    // that name sets an object's prototype instead of becoming a key — and two
+    // calls differing only there would then look identical.
+    const sorted = new Map<string, unknown>()
     for (const key of Object.keys(value).toSorted()) {
       const entry = value[key]
       if (entry !== undefined) {
-        sorted[key] = canonicalValue(entry)
+        sorted.set(key, canonicalValue(entry))
       }
     }
-    return sorted
+    return Object.fromEntries(sorted)
   }
   return value
 }
@@ -80,18 +84,30 @@ export function canonicalArgumentsHash(
 }
 
 /**
- * The identity-tier key: only the arguments the spec named as `identityFields`.
+ * The identity-tier key: only the arguments the spec named as `identityFields`,
+ * or `undefined` when the call supplied none of them.
  *
- * A field the call never supplied is simply absent, so two calls that both omit
- * it still agree.
+ * A call that supplied some of them gets a key, and two calls agreeing on the
+ * ones they did supply are the same call — that is what the tier is for.
+ *
+ * A call that supplied none has nothing left to compare. Its key would be the
+ * empty object, which equals every other empty object, so every call to that
+ * tool would match the first recording of it whatever its arguments were. That
+ * covers a spec whose field list is empty, one whose field names are misspelled
+ * or nested, and a genuinely optional field neither call passed.
  */
 export function identityArguments(
   spec: ToolEvalSpec,
   args: Readonly<Record<string, unknown>>,
-): string {
-  const identity: Record<string, unknown> = {}
+): string | undefined {
+  // The call's own arguments only. A field named `toString` would otherwise
+  // read a function off every object's prototype and count as supplied.
+  const identity = new Map<string, unknown>()
   for (const field of spec.identityFields) {
-    identity[field] = args[field]
+    if (!Object.hasOwn(args, field)) continue
+    const value = args[field]
+    // Present and undefined is absent: the key would not show it either way.
+    if (value !== undefined) identity.set(field, value)
   }
-  return canonicalize(identity)
+  return identity.size === 0 ? undefined : canonicalize(Object.fromEntries(identity))
 }

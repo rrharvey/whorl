@@ -280,6 +280,9 @@ importers:
 
   packages/eval:
     dependencies:
+      '@rharvey/whorl-conversation':
+        specifier: workspace:^
+        version: link:../conversation
       '@rharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
@@ -289,6 +292,9 @@ importers:
       '@rharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../tools
     devDependencies:
       '@rharvey/whorl-memory':
         specifier: workspace:^

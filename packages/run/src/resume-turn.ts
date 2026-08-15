@@ -38,10 +38,15 @@ import { openRun, type StageRefs } from './writer.js'
 
 /**
  * Everything `runTurn` takes, minus the two fields resuming makes required or
- * meaningless: `runId` (there is no "mint one" case here) and `runKind`
- * (decided when the run started, not when it resumes).
+ * meaningless: `runId` (there is no "mint one" case here) and `eval` (what the
+ * run is an eval of was written down when it started, and `run.started` is not
+ * written again).
+ *
+ * `fulfiller` does carry over, and has to: a resumed run takes more steps, and
+ * a tool call on one of those steps is answered the same way as a call on any
+ * other step.
  */
-export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'runKind'> {
+export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'eval'> {
   /** The run to resume. */
   readonly runId: RunId
   /** The suspended call this result answers. */

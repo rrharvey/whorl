@@ -43,7 +43,7 @@ Read these in roughly this order:
 | [`whorl-client`](./packages/client)               | What the least trusted consumer may see, and nothing else            |
 | [`whorl-audit`](./packages/audit)                 | What was done and on whose authority, kept for as long as it must    |
 | [`whorl-metrics`](./packages/metrics)             | Tokens, latency, and cost, derived from the log rather than in it    |
-| [`whorl-eval`](./packages/eval)                   | Scorers over runs the log already recorded                           |
+| [`whorl-eval`](./packages/eval)                   | Scorers over recorded runs, and replaying one under a new setup      |
 | [`whorl-diagnostics`](./packages/diagnostics)     | Sampled traces, live deltas, and the faults that never become events |
 | [`whorl-sqlite-stores`](./packages/sqlite-stores) | Durable audit and metrics rows, in the file the log already uses     |
 | [`whorl-http`](./packages/http)                   | An HTTP host over the client stream, on SSE                          |

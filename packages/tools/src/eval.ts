@@ -21,6 +21,7 @@ import {
   type MissPolicy,
   type OfflineMissPolicy,
 } from './matching.js'
+import type { ToolResult } from './declaration.js'
 
 interface ToolEvalSpecBase {
   /**
@@ -28,7 +29,9 @@ interface ToolEvalSpecBase {
    * search.
    *
    * Two calls agreeing on these are the same call, whatever else differs. Empty
-   * means the tool declines identity matching and falls back a tier.
+   * means the tool declines identity matching and falls back a tier — and so
+   * does a call that supplied none of them, since there would be nothing left
+   * to compare and every such call would look like every other one.
    */
   readonly identityFields: readonly string[]
 
@@ -55,6 +58,30 @@ interface ToolEvalSpecBase {
 }
 
 /**
+ * The miss policy, paired with the result only `stub` carries.
+ *
+ * A union so the two cannot disagree. `stub` means the replay answers the call
+ * from the spec instead of running the tool, and a spec that names that policy
+ * and no result has nothing to answer with. Every other policy refuses a
+ * result, because nothing would ever read it.
+ *
+ * `Policy` is the set of policies the spec using this one allows.
+ */
+type MissBehavior<Policy extends MissPolicy> =
+  | {
+      readonly defaultMissPolicy: Exclude<Policy, 'stub'>
+      readonly stubResult?: never
+    }
+  | {
+      readonly defaultMissPolicy: Extract<Policy, 'stub'>
+      /**
+       * The result this tool would have returned. A tool whose honest static
+       * answer is a refusal sets `isError`, the same as a live one would.
+       */
+      readonly stubResult: ToolResult
+    }
+
+/**
  * The spec for a tool that changes the world.
  *
  * It never executes live under the shim, so `safeToReplayLive` is meaningless
@@ -63,6 +90,9 @@ interface ToolEvalSpecBase {
 export interface EffectfulEvalSpec extends ToolEvalSpecBase {
   /** Meaningless on an effectful tool, so the type refuses it. */
   readonly safeToReplayLive?: never
+
+  /** An effectful tool may never stub, so there is no result for it to declare. */
+  readonly stubResult?: never
 
   readonly defaultMissPolicy: EffectfulMissPolicy
 }
@@ -75,25 +105,24 @@ export interface EffectfulEvalSpec extends ToolEvalSpecBase {
  * experiment may opt into running it live and accept that comparisons are no
  * longer apples to apples.
  */
-export interface ReplayableEvalSpec extends ToolEvalSpecBase {
+export type ReplayableEvalSpec = ToolEvalSpecBase & {
   readonly safeToReplayLive: true
-  readonly defaultMissPolicy: MissPolicy
-}
+} & MissBehavior<MissPolicy>
 
 /** The spec for a read-only tool that may not run during replay. The common case. */
-export interface OfflineEvalSpec extends ToolEvalSpecBase {
+export type OfflineEvalSpec = ToolEvalSpecBase & {
   readonly safeToReplayLive: false
-  readonly defaultMissPolicy: OfflineMissPolicy
-}
+} & MissBehavior<OfflineMissPolicy>
 
 /** Either read-only spec. What a {@link ReadOnlyTool} may be registered with. */
 export type ReadOnlyEvalSpec = ReplayableEvalSpec | OfflineEvalSpec
 
 /**
- * Three variants rather than one interface with optional fields, so two rules
+ * Three variants rather than one interface with optional fields, so three rules
  * from the eval design are compile errors instead of review comments: an
- * effectful tool may only `fail` or `simulate`, and only a tool claiming
- * `safeToReplayLive` may go `live`.
+ * effectful tool may only `fail` or `simulate`, only a tool claiming
+ * `safeToReplayLive` may go `live`, and a tool that declares `stub` must say
+ * what it stubs with.
  */
 export type ToolEvalSpec = EffectfulEvalSpec | ReadOnlyEvalSpec
 

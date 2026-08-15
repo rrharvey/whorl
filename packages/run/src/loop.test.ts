@@ -40,10 +40,12 @@ import {
   hasValue,
   isStated,
   type ContextAssembledPayload,
+  type FixtureProvenance,
   type ModelResponseFailedPayload,
   type ToolCallStartedPayload,
   type TransientRunEvent,
 } from './events.js'
+import type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
 import { fakeModel, type FakeModel } from './fake-model.js'
 import { proposalHookRegistry, type ProposalHook } from './hook.js'
 import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
@@ -143,6 +145,8 @@ interface TurnOverrides {
   readonly slots?: TurnRequest['slots']
   readonly hooks?: TurnRequest['hooks']
   readonly blobStatementsOver?: TurnRequest['blobStatementsOver']
+  readonly fulfiller?: TurnRequest['fulfiller']
+  readonly eval?: TurnRequest['eval']
 }
 
 async function take(
@@ -166,6 +170,8 @@ async function take(
     ...(over.blobStatementsOver === undefined
       ? {}
       : { blobStatementsOver: over.blobStatementsOver }),
+    ...(over.fulfiller === undefined ? {} : { fulfiller: over.fulfiller }),
+    ...(over.eval === undefined ? {} : { eval: over.eval }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -842,6 +848,310 @@ describe('a turn with tools', () => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled?.payload as ContextAssembledPayload
     expect(recipe.toolSchemaVersions).toStrictEqual(['echo@1'])
+  })
+})
+
+/** The same echo tool, but one a client somewhere else is supposed to run. */
+const CLIENT_ECHO: ToolDeclaration = {
+  ...ECHO_SHAPE,
+  effectful: false,
+  clientSide: true,
+}
+
+const FIXTURE: FixtureProvenance = {
+  sourceRunId: runId('run_source'),
+  sourceToolCallId: toolCallId('call_source'),
+  matchTier: 'exact',
+}
+
+/** A fulfiller that answers everything the same way, and keeps what it was asked. */
+function fulfilling(answer: Fulfilment): {
+  readonly fulfiller: ToolFulfiller
+  readonly requests: FulfilmentRequest[]
+} {
+  const seen: FulfilmentRequest[] = []
+  return {
+    fulfiller: {
+      fulfil(request: FulfilmentRequest): Fulfilment {
+        seen.push(request)
+        return answer
+      },
+    },
+    requests: seen,
+  }
+}
+
+const REPLAYED: Fulfilment = {
+  kind: 'result',
+  result: { content: 'echo: recorded' },
+  fixture: FIXTURE,
+}
+
+describe('a turn with a fulfiller', () => {
+  it('answers the call from the fulfiller, and the registered handler never runs', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler, calls } = echoTool()
+    const { fulfiller, requests: seen } = fulfilling(REPLAYED)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    // The same three events a live call writes, in the same order.
+    const events = await runEvents(store, result)
+    expect(types(events).slice(5, 8)).toStrictEqual([
+      'tool.call.requested',
+      'tool.call.started',
+      'tool.call.completed',
+    ])
+    const completed = events.find((event) => event.type === 'tool.call.completed')
+    expect(completed?.payload).toMatchObject({
+      isError: false,
+      fulfilledBy: { kind: 'system', fixture: FIXTURE },
+    })
+    expect(calls).toStrictEqual([])
+
+    // Parsed once by the loop, and the declaration comes along.
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.arguments).toStrictEqual({ say: 'hi' })
+    expect(seen[0]?.declaration.name).toBe('echo')
+    expect(seen[0]?.stepIndex).toBe(0)
+    expect(seen[0]?.idempotencyKey).toBe(
+      idempotencyKey({ runId: result.runId, stepIndex: 0, toolCallId: 'call_1' }),
+    )
+
+    // And the model sees the replayed answer, not the handler's.
+    const tree = await foldStream(store, conversation.stream)
+    const answer = [...tree.nodes.values()].find((node) => node.role === 'tool')
+    expect(answer?.parts[0]).toMatchObject({ kind: 'inline', data: 'echo: recorded' })
+  })
+
+  it('a tool that changes the world is answered, never executed', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler, calls } = echoTool(RISKY_ECHO)
+    const { fulfiller } = fulfilling(REPLAYED)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    expect(calls).toStrictEqual([])
+    const events = await runEvents(store, result)
+    const started = events.find((event) => event.type === 'tool.call.started')
+    // The intent record still says what the declaration says today, and the
+    // call still crossed the barrier before anything was allowed to happen.
+    expect(started?.payload).toMatchObject({ effectful: true, honorsIdempotencyKey: false })
+    expect(events.find((event) => event.type === 'tool.call.completed')?.payload).toMatchObject({
+      fulfilledBy: { kind: 'system' },
+    })
+  })
+
+  it('turns a fulfiller’s failure into tool.call.failed, and the run carries on', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler, calls } = echoTool()
+    const { fulfiller } = fulfilling({
+      kind: 'failure',
+      failure: { code: 'fixture-missing', message: 'nothing recorded for these arguments' },
+      fixture: FIXTURE,
+    })
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    // A miss is an answer, not a reason to go and run the real thing.
+    expect(calls).toStrictEqual([])
+    const events = await runEvents(store, result)
+    expect(types(events)).toContain('tool.call.failed')
+    expect(types(events)).not.toContain('tool.call.completed')
+    expect(events.find((event) => event.type === 'tool.call.failed')?.payload).toMatchObject({
+      code: 'fixture-missing',
+      fulfilledBy: { kind: 'system', fixture: FIXTURE },
+    })
+    expect(result.stepCount).toBe(2)
+
+    const tree = await foldStream(store, conversation.stream)
+    const answer = [...tree.nodes.values()].find((node) => node.role === 'tool')
+    expect(answer?.isError).toBe(true)
+  })
+
+  it('answers a client-side tool instead of suspending on it', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { fulfiller } = fulfilling(REPLAYED)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_ECHO] },
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    const events = await runEvents(store, result)
+    expect(types(events)).not.toContain('run.paused')
+    expect(types(events)).toContain('tool.call.completed')
+  })
+
+  it('answers a declared tool that has no handler at all, rather than denying it', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { fulfiller } = fulfilling(REPLAYED)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      // Declared to the model, registered nowhere. A replay needs no handlers.
+      assembly: { budgetLimit: 100_000, tools: [ECHO] },
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    const events = await runEvents(store, result)
+    expect(types(events)).not.toContain('tool.call.denied')
+    expect(types(events)).toContain('tool.call.completed')
+  })
+
+  it('still denies a tool nothing declared, without asking the fulfiller', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { fulfiller, requests: seen } = fulfilling(REPLAYED)
+    const adapter = fakeModel([{ toolCalls: [{ ...CALL_ONE, name: 'not_a_tool' }] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([echoTool().handler]),
+      fulfiller,
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    const events = await runEvents(store, result)
+    expect(types(events)).toContain('tool.call.denied')
+    expect(types(events)).not.toContain('tool.call.started')
+    expect(seen).toStrictEqual([])
+  })
+
+  it('records the run as an eval, with what it is an eval of', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const provenance = {
+      sourceRunId: runId('run_source'),
+      sourceConversationId: conversationId('conv_source'),
+    }
+    const result = await take(store, conversation, causedBy, { eval: provenance })
+
+    const started = (await runEvents(store, result)).find((event) => event.type === 'run.started')
+    expect(started?.payload).toStrictEqual({ runKind: 'eval', eval: provenance })
+  })
+})
+
+describe('a turn with no fulfiller', () => {
+  it('runs the handler and records the result as the tool’s own', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { handler, calls } = echoTool()
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    expect(calls).toHaveLength(1)
+    const completed = (await runEvents(store, result)).find(
+      (event) => event.type === 'tool.call.completed',
+    )
+    expect(completed?.payload).toMatchObject({ fulfilledBy: { kind: 'tool' } })
+    expect(completed?.payload).not.toHaveProperty('fulfilledBy.fixture')
+  })
+
+  it('records the run as a conversation, with no eval block', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy)
+
+    const started = (await runEvents(store, result)).find((event) => event.type === 'run.started')
+    expect(started?.payload).toStrictEqual({ runKind: 'conversation' })
+  })
+
+  it('denies a client-side call whose arguments never parsed, rather than pausing on it', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([
+      { toolCalls: [{ ...CALL_ONE, arguments: inlineText('{"say":', ['tool-io']) }] },
+      {},
+    ])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_ECHO] },
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    // A client handed arguments it cannot parse can only wait out the
+    // suspension timeout, so the loop says no here instead.
+    const events = await runEvents(store, result)
+    expect(types(events)).not.toContain('run.paused')
+    expect(events.find((event) => event.type === 'tool.call.denied')?.payload).toMatchObject({
+      code: 'unparsable-arguments',
+    })
+  })
+
+  it('reports unparsable arguments even when the tool has no handler either', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([
+      { toolCalls: [{ ...CALL_ONE, arguments: inlineText('{"say":', ['tool-io']) }] },
+      {},
+    ])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      assembly: { budgetLimit: 100_000, tools: [ECHO] },
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    // Two things are wrong at once — arguments that never parsed, and a tool
+    // with nothing behind it. The arguments are named, because that is the one
+    // the model can do something about.
+    const events = await runEvents(store, result)
+    expect(events.find((event) => event.type === 'tool.call.denied')?.payload).toMatchObject({
+      code: 'unparsable-arguments',
+    })
   })
 })
 

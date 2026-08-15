@@ -36,6 +36,14 @@ describe('canonicalize', () => {
   it('renders a bare undefined as null', () => {
     expect(canonicalize(undefined)).toBe('null')
   })
+
+  it('keeps an argument named __proto__, which sets a prototype if assigned', () => {
+    // Two calls differing only here have to come out different, or one would
+    // be answered by the other's recording.
+    const args = JSON.parse('{"__proto__": 1}') as unknown
+    expect(canonicalize(args)).toBe('{"__proto__":1}')
+    expect(canonicalize(JSON.parse('{"__proto__": 2}'))).not.toBe(canonicalize(args))
+  })
 })
 
 describe('canonicalArguments', () => {
@@ -77,7 +85,29 @@ describe('identityArguments', () => {
     expect(identityArguments(search, { query: 'whorl', locale: 'en' })).toBe('{"query":"whorl"}')
   })
 
-  it('lets two calls that both omit the field agree', () => {
-    expect(identityArguments(search, {})).toBe(identityArguments(search, { locale: 'en' }))
+  it('has no key for a call that supplied none of the fields', () => {
+    // Not an empty key. An empty key equals every other empty key, so two
+    // unrelated calls would read as the same call.
+    expect(identityArguments(search, {})).toBeUndefined()
+    expect(identityArguments(search, { locale: 'en' })).toBeUndefined()
+  })
+
+  it('has no key when the spec named no fields at all', () => {
+    expect(identityArguments({ ...search, identityFields: [] }, { query: 'whorl' })).toBeUndefined()
+  })
+
+  it('has no key when the named field is not one the tool takes', () => {
+    // A misspelled or nested field name reads as absent, which it is.
+    const misspelled = { ...search, identityFields: ['querry'] }
+    expect(identityArguments(misspelled, { query: 'whorl' })).toBeUndefined()
+  })
+
+  it('reads the call and not the prototype every object has', () => {
+    expect(identityArguments({ ...search, identityFields: ['toString'] }, {})).toBeUndefined()
+  })
+
+  it('keeps a key when only some of the fields were supplied', () => {
+    const both = { ...search, identityFields: ['query', 'org'] }
+    expect(identityArguments(both, { query: 'whorl' })).toBe('{"query":"whorl"}')
   })
 })

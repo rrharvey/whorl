@@ -97,10 +97,13 @@ import {
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
   type Deviation,
+  type EvalProvenance,
+  type Failure,
+  type FulfilledBy,
   type ProposalHookVersion,
   type Restated,
-  type RunKind,
 } from './events.js'
+import type { ToolFulfiller } from './fulfil.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
@@ -115,7 +118,13 @@ import {
 import type { Renderer, SamplingParams } from './render.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
-import { openRun, type RunWriter, type StageRefs, type TransientSink } from './writer.js'
+import {
+  openRun,
+  type RunWriter,
+  type Staged,
+  type StageRefs,
+  type TransientSink,
+} from './writer.js'
 
 export interface TurnRequest {
   readonly driver: StorageDriver
@@ -145,7 +154,20 @@ export interface TurnRequest {
   /** Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none. */
   readonly hooks?: ProposalHookRegistry
   readonly policy?: AssemblyPolicy
-  readonly runKind?: RunKind
+  /**
+   * Answers every tool call in place of the registry, and is what makes this
+   * run a replay of a recorded one. Absent for every normal turn.
+   *
+   * A tool that changes the world cannot run while this is set: the line that
+   * calls a handler sits in a branch this one returns before.
+   */
+  readonly fulfiller?: ToolFulfiller
+  /**
+   * What this run is an eval of. Its presence is what makes `run.started` say
+   * `runKind: 'eval'` — one field rather than two a caller has to keep saying
+   * the same thing.
+   */
+  readonly eval?: EvalProvenance
   readonly runId?: RunId
   /** Set on a sub-agent run — a compaction's own summarization turn, from `compactRange`. Absent for a normal turn. */
   readonly parentRunId?: RunId
@@ -280,7 +302,10 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   })
 
   try {
-    run.stage(RUN_STARTED, { runKind: request.runKind ?? 'conversation' })
+    run.stage(RUN_STARTED, {
+      runKind: request.eval === undefined ? 'conversation' : 'eval',
+      ...(request.eval === undefined ? {} : { eval: request.eval }),
+    })
     await run.recordStatus('running')
     return await runSteps(run, request, config, policy, registry, now, {
       stepIndex: 0,
@@ -615,6 +640,7 @@ export async function runSteps(
         now,
         tools: config.tools,
         head,
+        ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       })
       if (outcome === undefined) {
@@ -747,6 +773,8 @@ interface CallOptions {
   readonly tools: readonly ToolDeclaration[]
   /** The conversation head before this call runs. `run.paused` records it, if this one suspends. */
   readonly head: NodeId
+  /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
+  readonly fulfiller?: ToolFulfiller
   readonly signal?: AbortSignal
 }
 
@@ -765,6 +793,11 @@ interface CallSuspended {
  * everything else is something the model or a resuming client should see: an
  * unknown tool, an unregistered one, unparsable arguments, and a tool that
  * threw are all answers.
+ *
+ * A fulfiller, when the caller gave one, answers instead of the registry. It
+ * sits after the two denials, because both are the framework deciding about
+ * this run's own configuration and the model's own output — decisions worth
+ * re-making rather than reading back.
  */
 async function runCall(
   run: RunWriter,
@@ -778,26 +811,12 @@ async function runCall(
   run.stage(TOOL_CALL_REQUESTED, { name: call.name, arguments: argumentsPart }, refs)
 
   const handler = registry.get(call.name)
-  if (handler === undefined) {
-    const declared = options.tools.find((tool) => tool.name === call.name)
-    if (declared === undefined) {
-      // A denial, not a failure. Nothing ran, and the framework is the one
-      // that said no. The model still gets told, because a model that
-      // invented a tool name can correct itself if it hears about it.
-      return deny(run, refs, 'unknown-tool', `no tool named ${call.name} is declared`)
-    }
-    if (declared.clientSide !== true) {
-      // The host declared this tool and never registered a handler for it.
-      // A silent pause here would wait out the suspension timeout for a
-      // client that was never going to answer — loud is correct.
-      return deny(
-        run,
-        refs,
-        'unregistered-tool',
-        `${call.name} is declared but no handler is registered for it`,
-      )
-    }
-    return suspend(run, refs, call.toolCallId, declared, options)
+  const declared = handler?.declaration ?? options.tools.find((tool) => tool.name === call.name)
+  if (declared === undefined) {
+    // A denial, not a failure. Nothing ran, and the framework is the one
+    // that said no. The model still gets told, because a model that
+    // invented a tool name can correct itself if it hears about it.
+    return deny(run, refs, 'unknown-tool', `no tool named ${call.name} is declared`)
   }
 
   const parsed = parseArguments(argumentsText(call))
@@ -815,30 +834,57 @@ async function runCall(
     stepIndex: options.stepIndex,
     toolCallId: call.toolCallId,
   })
-  const { declaration } = handler
-  const effectful = declaration.effectful
-  const started = run.stage(
-    TOOL_CALL_STARTED,
-    {
-      name: call.name,
-      idempotencyKey: key,
-      effectful,
-      honorsIdempotencyKey: effectful ? declaration.honorsIdempotencyKey : false,
-    },
-    refs,
-  )
+  const { fulfiller } = options
 
-  // **The barrier.** An effect with no record that it was attempted is the one
-  // thing resume can never reconcile, so the intent reaches disk before the
-  // handler is called, and a flush that fails stops the run instead.
-  if (effectful) {
-    try {
-      await run.flushThrough(started.seq)
-    } catch {
-      return undefined
+  if (fulfiller !== undefined) {
+    // The intent record says what the declaration says *today*, not what it
+    // said when the answer being replayed was recorded. That looks like a bug
+    // and is not: the question a replay asks is what this build would do.
+    if (!(await beginCall(run, refs, declared, key))) return undefined
+    const at = options.now()
+    const fulfilment = await fulfiller.fulfil({
+      toolCallId: call.toolCallId,
+      name: call.name,
+      arguments: parsed.value,
+      raw: argumentsPart,
+      declaration: declared,
+      stepIndex: options.stepIndex,
+      idempotencyKey: key,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    })
+    // `system`: nothing ran here and no client sent anything back. The fixture
+    // block, when there is one, names the recorded call that answered.
+    const fulfilledBy: FulfilledBy = {
+      kind: 'system',
+      ...(fulfilment.fixture === undefined ? {} : { fixture: fulfilment.fixture }),
     }
+    // `durationMs` here is how long the fulfiller took, not how long the
+    // recorded tool took. Nothing on a replayed run measures a real tool.
+    return fulfilment.kind === 'result'
+      ? complete(run, refs, call.name, fulfilment.result, options.now() - at, fulfilledBy)
+      : failCall(run, refs, call.name, fulfilment.failure, options.now() - at, fulfilledBy)
   }
 
+  if (handler === undefined) {
+    if (declared.clientSide !== true) {
+      // The host declared this tool and never registered a handler for it.
+      // A silent pause here would wait out the suspension timeout for a
+      // client that was never going to answer — loud is correct.
+      return deny(
+        run,
+        refs,
+        'unregistered-tool',
+        `${call.name} is declared but no handler is registered for it`,
+      )
+    }
+    return suspend(run, refs, call.toolCallId, declared, options)
+  }
+
+  if (!(await beginCall(run, refs, declared, key))) return undefined
+
+  // Only reached with no fulfiller — the fulfiller branch above returns. That
+  // is what makes "a tool that changes the world never runs under a replay"
+  // a fact about the control flow rather than a rule to remember.
   const at = options.now()
   try {
     const result = await handler.run(parsed.value, {
@@ -846,25 +892,70 @@ async function runCall(
       idempotencyKey: key,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     })
-    return complete(run, refs, call.name, result, options.now() - at)
+    return complete(run, refs, call.name, result, options.now() - at, { kind: 'tool' })
   } catch (error) {
     const code = error instanceof ToolError ? error.code : 'tool-failed'
     const message = error instanceof Error ? error.message : String(error)
-    run.stage(
-      TOOL_CALL_FAILED,
-      {
-        name: call.name,
-        code,
-        message,
-        ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
-        durationMs: options.now() - at,
-      },
+    return failCall(
+      run,
       refs,
+      call.name,
+      { code, message, ...(error instanceof ToolError ? { retriable: error.retriable } : {}) },
+      options.now() - at,
     )
-    // The failure becomes a `tool` node too. A model left with a call and no
-    // result cannot recover, and the transcript would be one a provider refuses.
-    return { content: `${code}: ${message}`, isError: true }
   }
+}
+
+/**
+ * The intent record: what is about to run, under which key, and what the
+ * declaration promised about retrying it.
+ *
+ * One definition, used by every path that writes one, so a replayed call and a
+ * live one cannot record the fact differently.
+ */
+function stageStarted(
+  run: RunWriter,
+  refs: StageRefs,
+  declaration: ToolDeclaration,
+  key: string,
+): Staged {
+  const effectful = declaration.effectful
+  return run.stage(
+    TOOL_CALL_STARTED,
+    {
+      name: declaration.name,
+      idempotencyKey: key,
+      effectful,
+      honorsIdempotencyKey: effectful ? declaration.honorsIdempotencyKey : false,
+    },
+    refs,
+  )
+}
+
+/**
+ * Writes the intent record and, for a tool that changes the world, makes it
+ * durable before anything is allowed to happen. `false` means that write
+ * failed and the call must not go ahead.
+ *
+ * **This is the barrier.** An effect with no record that it was attempted is
+ * the one thing resume can never reconcile, so the intent reaches disk first
+ * and a flush that fails stops the run instead. A replayed call crosses it
+ * too: same event, same fsync, whether or not anything is going to run.
+ */
+async function beginCall(
+  run: RunWriter,
+  refs: StageRefs,
+  declaration: ToolDeclaration,
+  key: string,
+): Promise<boolean> {
+  const started = stageStarted(run, refs, declaration, key)
+  if (!declaration.effectful) return true
+  try {
+    await run.flushThrough(started.seq)
+  } catch {
+    return false
+  }
+  return true
 }
 
 /** The arguments as text, which is what the model produced and what parses. */
@@ -891,17 +982,7 @@ async function suspend(
     stepIndex: options.stepIndex,
     toolCallId,
   })
-  const effectful = declaration.effectful
-  const started = run.stage(
-    TOOL_CALL_STARTED,
-    {
-      name: declaration.name,
-      idempotencyKey: key,
-      effectful,
-      honorsIdempotencyKey: effectful ? declaration.honorsIdempotencyKey : false,
-    },
-    refs,
-  )
+  const started = stageStarted(run, refs, declaration, key)
   try {
     await run.flushThrough(started.seq)
   } catch {
@@ -930,20 +1011,47 @@ function complete(
   name: string,
   result: ToolResult,
   durationMs: number,
+  fulfilledBy: FulfilledBy,
 ): CallOutcome {
   const isError = result.isError ?? false
   run.stage(
     TOOL_CALL_COMPLETED,
-    {
-      name,
-      result: inlineText(result.content, ['tool-io']),
-      isError,
-      durationMs,
-      fulfilledBy: { kind: 'tool' },
-    },
+    { name, result: inlineText(result.content, ['tool-io']), isError, durationMs, fulfilledBy },
     refs,
   )
   return { content: result.content, isError }
+}
+
+/**
+ * The call never produced a result, and the model is told so.
+ *
+ * The failure becomes a `tool` node too: a model left with a call and no
+ * result cannot recover, and the transcript would be one a provider refuses.
+ * `fulfilledBy` is only set on a replayed failure — a tool that really failed
+ * here leaves it out, the way every failure written before the field existed
+ * does.
+ */
+function failCall(
+  run: RunWriter,
+  refs: StageRefs,
+  name: string,
+  failure: Failure,
+  durationMs: number,
+  fulfilledBy?: FulfilledBy,
+): CallOutcome {
+  run.stage(
+    TOOL_CALL_FAILED,
+    {
+      name,
+      code: failure.code,
+      message: failure.message,
+      ...(failure.retriable === undefined ? {} : { retriable: failure.retriable }),
+      durationMs,
+      ...(fulfilledBy === undefined ? {} : { fulfilledBy }),
+    },
+    refs,
+  )
+  return { content: `${failure.code}: ${failure.message}`, isError: true }
 }
 
 /** Re-exported so a host can mint a call id for a tool it drives itself. */
