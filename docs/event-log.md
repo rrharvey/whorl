@@ -230,6 +230,13 @@ destroyed. Letting the deletion through is removal from the register, and stays 
 person makes. The wait is measured from the mark, since that is when the obligation started and
 how far behind a reader is says nothing about how long it has been that way.
 
+**Phase 2 is asked for, never scheduled — but the marks can be found.** A host destroys a
+conversation it names, so for a while a deletion the host forgot was unreachable: still marked,
+still stored, and known only to whoever remembered to ask again. Walking a tenant now reports
+every mark still standing and how long each has waited, which turns "did any deletion get
+stuck" into a question with an answer. When to ask is still the host's, the same as every other
+schedule in the framework.
+
 **Destruction writes no event.** It takes every stream in the conversation, including the one
 that would have to hold the record. What survives is audit's own copy of the mark, in a store
 built to outlive the conversation, and the tombstone the driver keeps so the streams cannot

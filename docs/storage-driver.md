@@ -177,6 +177,21 @@ a participant who never opened a stream is invisible here. Someone who only read
 conversation, or who acted under a stream another person opened, will not match. When that
 matters the answer is a projection over the log, and this stays the fast path.
 
+**A recency listing cannot be paged, so there is a second ordering that can.** `order: 'id'`
+sorts by conversation id ascending and takes an `after` cursor; a page shorter than the limit
+means the end, the convention `read` already uses. `order: 'activity'`, the default, is
+unchanged and is what a person's history list reads.
+
+The two exist because activity moves and an id does not. A walk of a whole tenant under the
+recency listing can be written to while it runs: a conversation on a page already read gets
+touched, jumps to the front, and pushes an unread one back onto ground the walk has covered.
+That conversation is never seen. Nothing warns, because a listing that skipped a row looks
+exactly like a listing of a tenant that never had it. So `after` without `order: 'id'` is a
+`RangeError` rather than a page that silently drops rows.
+
+This is the paging half of the cold-start walk. The cadence half — how often a projection
+rebuilding a whole deployment should do this, and what it costs — is still unsized.
+
 **Ordering comes from a counter, not a clock.** Each stream records a `created` tick and an
 `updated` tick from a monotonic counter in the store. Runs list in the order they started, and
 conversations list by most recent activity across all their streams.
@@ -308,17 +323,21 @@ driver that cannot remove bytes cannot host a conversation someone may ask to de
 now, while two drivers exist and the conformance kit can qualify both, for the same reason the
 checkpoint methods did.
 
-**The host asks for destruction, naming the conversation. Nothing sweeps for marks.** A
-sweeper would have to walk `listTenants` to `listConversations` and fold every conversation
-looking for a mark, which is the cold-start walk that has no paging or cadence policy sized for
-it yet — the same reason a projection rebuilding a whole deployment is not built either. A host
-already knows which conversation it marked, so it asks about that one, and asks again when the
-gate is not yet open.
+**The host asks for destruction, naming the conversation.** It already knows which conversation
+it marked, so it asks about that one, and asks again when the gate is not yet open. Nothing in
+the driver sweeps, and nothing in it schedules.
 
-The consequence to know: **a marked conversation nobody comes back for keeps its bytes.** It is
-frozen and closed to users, so phase 1's promise holds, but nothing destroys it on its own. A
-host that marks and then forgets has a conversation that is invisible and still stored, and
-only the host can tell that from one that is legitimately still waiting on a lagging reader.
+The consequence used to be that **a marked conversation nobody comes back for keeps its
+bytes** — frozen and closed to users, so phase 1's promise held, but invisible and still
+stored, with only the host able to tell it from one legitimately waiting on a lagging reader.
+`findMarkedConversations` closes that: it walks a tenant in id order and reports every mark
+still standing, with how long each has waited. The framework still decides nothing about when
+to look. What changed is that a host willing to look can now find what it forgot, instead of
+being able to retry only the deletions it kept its own note of.
+
+The walk needed the id ordering above. Without it a frozen conversation sinks down a recency
+listing as its wait grows, so the deletions most overdue were exactly the ones a sweep could
+not reach.
 
 **It takes the tails the caller verified, and refuses if any stream has moved.** The gate reads
 positions, then destruction removes records, and something can be appended in between — a run
@@ -468,8 +487,10 @@ always did, while an unset register would destroy a conversation nothing had rea
 Two limits fall out of that, and both are worth knowing before an incident rather than during
 one. Overdue is returned, never reported: a host raises its own alarm on it, because
 `destroyMarkedConversation` is something a host calls rather than something that runs, and it has
-no schedule or lifetime to hang a sink on. And it only reaches a host that comes back to retry its
-deletions — a conversation nobody comes back for keeps its bytes, since nothing sweeps for marks.
+no schedule or lifetime to hang a sink on. And it only reaches a host that comes back to ask —
+which, when this was written, meant only the deletions a host had kept its own note of.
+`findMarkedConversations` is the answer to the second half: a host willing to walk a tenant
+reaches every mark still standing, whether or not it remembered starting that one.
 
 So the one thing that does run on a schedule, `watchReaderLag`, is not the thing that will tell
 anybody an erasure is late. It reports a reader that has stopped, identically whether or not a

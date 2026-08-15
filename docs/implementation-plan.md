@@ -176,7 +176,8 @@ other place they exist:
   different schema. Nothing is published, so there is no migration path — the error says to
   delete the development database and let it rebuild.
 - **`listConversations` defaults to 100.** An unbounded listing of a whole tenant is a
-  footgun, and no caller has a reason to want one.
+  footgun, and no caller has a reason to want one. A caller that wants the whole tenant pages
+  it instead, with `order: 'id'` and `after` — added later, and argued in `storage-driver.md`.
 - **A reader is named by a plain string**, such as `audit`. It is not a branded identifier,
   because a checkpoint call has only one string argument and nothing to swap it with. The
   name has to be stable across restarts, so never derive it from a process id.
@@ -1100,6 +1101,14 @@ A caught-up reader costs one short read.
 from scratch, and it needs paging and cadence policy there is no usage to size yet. A host
 follows the conversations it knows about.
 
+Half of that is answered now, by the first thing that actually needed it. The deletion sweep
+below wanted one tenant walked exhaustively, and a recency-ordered listing with a limit could
+not give it: a frozen conversation sinks as its wait grows, so the walk misses exactly what it
+came for. So `listConversations` gained `order: 'id'` with an `after` cursor, and paging is a
+solved problem for any caller. Cadence is still unsized, and deliberately so — every schedule
+in this framework belongs to the host, and there is still no deployment-wide rebuild asking for
+one.
+
 #### What the deletion specification settled
 
 The design calls are in the three documents named above. What belongs here is where the code
@@ -1189,6 +1198,34 @@ design question with no consumer to answer it yet, and the redaction boundary is
 place in this codebase where guessing at a shape is the expensive mistake. It is the same
 call `packages/client` already made about `approval.*` and `config.changed`. Widening the
 allowlist later is additive and breaks nothing.
+
+One more, taken later, once the deadline made the gap loud.
+
+**A deletion nobody comes back for is findable now, and getting there fixed the driver rather
+than this package.** `destroyMarkedConversation` runs for a conversation a caller names, so the
+only host that ever learned a deletion was stuck was one that had written down which deletions
+it started — and a host that crashed between the mark and its own note had nothing to look up.
+The stated reason for leaving it there was that a sweep needed paging and cadence policy nobody
+had sized. Cadence, yes, and it stays the host's: `findMarkedConversations` is a query with no
+schedule, like `findExpiredSuspensions` and `findStalledRuns` before it. Paging was not a policy
+question at all. It was a missing driver capability, and the shape of what was missing is the
+part worth keeping: `listConversations` orders by recent activity, a marked conversation is
+frozen and so never active again, and a limit-and-no-cursor listing therefore sinks a deletion
+out of reach at exactly the rate its wait grows. The listing could not have been paged to the
+end even with a cursor, because activity moves while a walk runs. So the ordering had to be by
+something that does not move, which is the id — `order: 'id'` with an `after` cursor, argued in
+`storage-driver.md` and qualified against both drivers.
+
+The finding stays true and is worth stating on its own: **an ordering and a cursor are not the
+same feature.** A cursor over a mutable sort key looks like paging and silently skips rows, and
+a skipped row is indistinguishable from a row that was never there. Which is why `after` without
+`order: 'id'` throws instead of answering.
+
+What it costs is one read of each conversation's own stream — its runs are untouched, since the
+mark is never written to one. That is the price of asking the log instead of an index, and it
+puts the sweep on an operator's command or a slow timer. The alternative was a driver that
+records that a conversation was marked, and that is the line `storage-driver.md` draws: the
+driver answers what streams it holds, never what happened in them.
 
 #### What the metrics projection settled
 
