@@ -36,10 +36,11 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built and stage 7
-has not started. Blob GC, the last thing open under stage 6, closed with the blob store: it is
-the namespace drop inside `destroyConversation` and not a subsystem of its own. The rest of
-this section is the record of how the early stages got there.
+**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built, and stage 7
+has started: mode 0, observational scoring, is in `packages/eval`. Blob GC, the last thing open
+under stage 6, closed with the blob store: it is the namespace drop inside `destroyConversation`
+and not a subsystem of its own. The rest of this section is the record of how the early stages
+got there.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -1758,7 +1759,7 @@ the bytes were bigger than they had to be.
 
 ### Stage 7 — Eval
 
-**State: not started.**
+**State: mode 0 built.**
 
 Mode 0 scorers against recorded production logs — no shim, no fixtures, no datasets, no new
 machinery beyond the eval store. Then the shim with `fail`-only miss policy and
@@ -1766,6 +1767,66 @@ machinery beyond the eval store. Then the shim with `fail`-only miss policy and
 
 Everything below `identity` matching, plus simulation and `live` replay, is additive under
 must-ignore and can trail by months.
+
+`packages/eval` is mode 0. It is the sixth reader of the log and it reuses the projection
+machinery whole: a fold per run stream, records durable before the checkpoint moves, a store
+with no read side on its interface. What is new is only the part that is about scoring.
+
+**A score is a row, not an event.** `eval-harness.md` calls it a `score.evaluated` event on the
+eval store's own log, and there is nowhere for such an event to go. A stream is named by a
+conversation or by a run; a score belongs to neither, is written afterwards, and may be written
+again later under a new scorer version — onto a run stream that must not be reopened. The
+taxonomy says the same thing by omission: it lists every entity as conversation-scoped or
+run-scoped and puts Score in neither list. A third scope would change the storage driver
+interface for every driver anybody writes, which is the one thing stage 1 settled early
+precisely to avoid. So the row carries the documented payload name for name, and if a score ever
+does become an event, its shape is already that shape.
+
+`judgeRunId` is the one documented field left out. A judge is a model call, so a sub-run, so it
+needs a writer and a model adapter — none of which a projection fold has. The field arrives with
+the scorers that can produce one, and until then it would be a field nothing could ever set.
+
+**A score is written at the run's terminal event, so the fold rewinds to seq 1.** A summary of
+half a run is wrong rather than absent, and the machinery already drops what a replayed prefix
+produces. The one stream that does not rewind is one whose checkpoint already sits on a terminal
+event: nothing is ever appended to a run stream after its run ends, so a checkpoint sitting on
+one means this reader has folded the whole run, and it costs one read of one record. Without it,
+following an old conversation would re-read every run it ever had on every restart — the cost
+that grows with the conversation's age rather than with the work left.
+
+That check reads the checkpoint as "seen", which is not the same claim as "scored". So changing
+the scorer set needs a new reader name, not only bumping a scorer's version: a scorer added
+under an existing name gets nothing from the runs that ended before it arrived, because the
+reader has already passed the endings it would have scored at. Worth writing down because the
+version case is obvious and this one is not.
+
+**The dedupe key is the closing event, the scorer, and the scorer's version.** Metrics keys on
+the source event alone because one event makes one row. One run makes one row per scorer, and
+re-scoring is append: a new version of a scorer must land beside the old score, never on top of
+it. Re-scoring in practice also needs a new reader name, because a checkpoint otherwise says the
+stream has already been read.
+
+**A scorer that throws writes a row saying so.** Letting it out of the fold would stop the
+stream, and a stopped reader holds the deletion watermark for as long as the process lives. The
+row has the shape a cost figure has, for the same reason: a missing score and a zero score must
+not look the same to an average.
+
+**Scorers read no content.** No message text, no tool arguments, no tool results, no system
+prompt — the same rule the metrics fold follows, and it is why a scorer needs no tag policy and
+no blob reads. That does leave out the "content checks on the final output" the harness doc
+names: those need the conversation stream, `ContentPart` resolution, and a declared tag policy,
+and a scorer is local code rather than a permanent event, so the interface is free to grow when
+they arrive.
+
+**Sub-runs score as themselves, and reports filter.** A compaction that failed is a real fact.
+Every row carries `runKind` and `parentRunId`, and the summary query leaves sub-runs out by
+default — the opposite of the metrics totals query, deliberately: a sub-run's spend is part of
+its parent's bill, and a sub-run's score is not its parent's score.
+
+**No durable store yet.** `MemoryEvalStore` is the only one, so the warning that comes with
+every volatile store applies: do not pair it with a durable checkpoint, and do not register it
+with the deletion gate. A row in `packages/sqlite-stores` means a schema change and a
+`PRAGMA user_version` bump, and that is its own piece of work rather than a rider on this one.
 
 ---
 

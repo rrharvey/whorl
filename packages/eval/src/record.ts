@@ -1,0 +1,109 @@
+/**
+ * One score: what a scorer said about one recorded run.
+ *
+ * `eval-harness.md` calls this a `score.evaluated` event on the eval store's
+ * own log. It is a row here, because there is nowhere for such an event to go.
+ * A stream is named by a conversation or by a run, and a score belongs to
+ * neither — it is written afterwards, possibly again later under a new scorer
+ * version, by somebody who must not reopen a finished run's stream. The
+ * taxonomy says the same thing by omission: it lists every entity as
+ * conversation-scoped or run-scoped, and Score is in neither list. A third
+ * scope would change the storage driver interface for every driver anyone has
+ * written.
+ *
+ * So the fields below are the documented payload, name for name, plus the
+ * envelope facts a row needs to stand on its own. If a score ever does become
+ * an event, its shape is already this shape.
+ *
+ * `judgeRunId` is the one documented field missing, and deliberately. A judge
+ * is a model call, which is a sub-run, which needs a writer and a model adapter
+ * — none of which a projection fold has. The field arrives with the scorers
+ * that can produce one.
+ */
+
+import type {
+  ConversationId,
+  EventId,
+  PrincipalId,
+  RunId,
+  TenantId,
+  TraceId,
+} from '@rharvey/whorl-events'
+import type { RunKind } from '@rharvey/whorl-run'
+
+/**
+ * The version of the run summary every scorer here reads.
+ *
+ * A scorer carries its own version, and that covers a change to the scorer. It
+ * does not cover a change underneath it: every scorer in this package is handed
+ * one summary derived from the run's events, so if what `steps` counts ever
+ * changes, every scorer's numbers change with its own version standing still.
+ * This moves when the same events would come out as a different summary.
+ */
+export const SUMMARY_VERSION = 1
+
+/**
+ * What the scorer said, or that it could not say anything.
+ *
+ * A union rather than an optional number, for the reason a cost figure is one:
+ * an absent score and a zero score are the same thing to an average, and a
+ * scorer that threw silently averaging in as nothing is worse than no average.
+ */
+export type ScoreOutcome =
+  | {
+      readonly state: 'scored'
+      readonly value: number
+      /** Set only by a scorer that makes a pass/fail claim. A number alone makes none. */
+      readonly passed?: boolean
+    }
+  | {
+      readonly state: 'failed'
+      /** Whatever the scorer threw, as text. Host code failing is not the run failing. */
+      readonly message: string
+    }
+
+export interface ScoreRecord {
+  /**
+   * The dedupe key, within a reader.
+   *
+   * It is the closing event's id, the scorer, and the scorer's version, because
+   * one run yields one row per scorer rather than one row. The version is in
+   * the key because re-scoring is append: a new version of a scorer writes
+   * beside the old score, never over it.
+   */
+  readonly id: string
+  /** Which projection wrote this. `scores` unless a rebuild is running beside it. */
+  readonly reader: string
+  readonly scorerId: string
+  readonly scorerVersion: number
+  /** The summary derivation these numbers came out of. See {@link SUMMARY_VERSION}. */
+  readonly summaryVersion: number
+
+  /** The `run.completed`, `run.failed`, or `run.cancelled` that triggered scoring. */
+  readonly sourceEventId: EventId
+  /** That event's position in the run's stream. */
+  readonly seq: number
+  /** That event's timestamp, not the time the score was computed. */
+  readonly ts: number
+
+  readonly tenantId: TenantId
+  readonly conversationId: ConversationId
+  readonly traceId: TraceId
+  readonly runId: RunId
+  /** Set on a sub-run. A compaction and a judge each score as themselves, so a report can filter. */
+  readonly parentRunId?: RunId
+  readonly principal: PrincipalId
+  readonly runKind: RunKind
+
+  /**
+   * From the scored run's own `run.started`, and absent on production traffic,
+   * which is what mode 0 scores. A case is a thing a replay was launched from,
+   * so there is nothing to synthesize one out of here.
+   */
+  readonly caseRef?: string
+  readonly experimentRef?: string
+  readonly variantId?: string
+  readonly trialIndex?: number
+
+  readonly outcome: ScoreOutcome
+}
