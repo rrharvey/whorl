@@ -157,6 +157,15 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
   for (const event of events) {
     if (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) {
       finished = true
+      // A run that ended is not waiting on anything, whatever it was waiting on
+      // before. Leaving the pause set would say a finished run is still holding
+      // a call open, and a resume would take that at its word and try again.
+      // `dangling` is deliberately not cleared with it: a run really can end
+      // with a call whose result never got written, and that is the gap
+      // reconciliation exists to find.
+      pausedToolCallId = undefined
+      pausedHead = undefined
+      pausedStepId = undefined
       continue
     }
     if (event.type === STEP_STARTED) {

@@ -28,8 +28,9 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { fakeModel } from './fake-model.js'
-import { CONVERSATION_DELETED, runTurn, type TurnRequest } from './loop.js'
+import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
+import { reconcile } from './resume.js'
 import { resumeTurn } from './resume-turn.js'
 import type { ProviderRequest, RenderInput, Renderer, SamplingParams } from './render.js'
 
@@ -394,9 +395,12 @@ describe('resuming a suspended run', () => {
     if (resumed.ok !== false) throw new Error('expected a rejection')
     expect(resumed.code).toBe('expired')
 
-    // The run stream is untouched — expiry is a conversation-scoped fact.
+    // The run is over, and its own stream is the only place that says so —
+    // everything that asks for a run's state reads this stream and would never
+    // meet a conversation-scoped event.
     const events = await runEvents(store, result.runId)
-    expect(types(events).at(-1)).toBe('run.paused')
+    expect(types(events).slice(-2)).toStrictEqual(['step.failed', 'run.failed'])
+    expect(events.at(-1)?.payload).toMatchObject({ code: 'suspension-expired' })
 
     const expired = (await readStream(store, conversation.stream)).find(
       (event) => event.type === 'tool.call.expired',
@@ -406,5 +410,49 @@ describe('resuming a suspended run', () => {
       waitedMs: 2_000,
       timeoutMs: 1_000,
     })
+  })
+
+  it('reports an expired run as finished and no longer paused', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const shortTimeout: ToolDeclaration = { ...CLIENT_TOOL, suspensionTimeoutMs: 1_000 }
+    const assembly = { budgetLimit: 100_000, tools: [shortTimeout] }
+    const result = await runTurn(
+      baseRequest(store, conversation, {
+        adapter: fakeModel({ toolCalls: [APPROVE_CALL] }),
+        assembly,
+      }),
+    )
+    if (result.ok !== 'suspended') throw new Error('setup failed')
+
+    const expire = async (): Promise<TurnResult> =>
+      resumeTurn({
+        ...baseRequest(store, conversation, { assembly }),
+        runId: result.runId,
+        toolCallId: result.toolCallId,
+        result: { content: 'too late' },
+        now: () => NOW + 2_000,
+      })
+
+    expect((await expire()).ok).toBe(false)
+
+    // What a client polling for the run's state now sees. Before the run
+    // stream carried the outcome this said "still paused on that call", so a
+    // client would keep offering a result nothing would ever take.
+    const state = reconcile(result.runId, await runEvents(store, result.runId))
+    expect(state.finished).toBe(true)
+    expect(state.pausedToolCallId).toBeUndefined()
+
+    // And a second attempt is turned away as not-paused rather than expiring
+    // the same call twice. Nothing checks for a duplicate — there is simply no
+    // suspension left to find.
+    const again = await expire()
+    if (again.ok !== false) throw new Error('expected a rejection')
+    expect(again.code).toBe('not-paused')
+
+    const expiries = (await readStream(store, conversation.stream)).filter(
+      (event) => event.type === 'tool.call.expired',
+    )
+    expect(expiries).toHaveLength(1)
   })
 })

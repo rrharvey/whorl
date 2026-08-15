@@ -20,6 +20,8 @@ import {
   TOOL_CALL_EXPIRED_VERSION,
   type ToolCallExpiredPayload,
 } from './events.js'
+import { failRun } from './loop.js'
+import { openRun } from './writer.js'
 
 /** One suspended call that has waited past its deadline. */
 export interface ExpiredSuspension {
@@ -53,12 +55,40 @@ export function expiryMessage(expired: ExpiredSuspension): string {
   return `${expired.name} waited ${expired.waitedMs}ms against a ${expired.timeoutMs}ms suspension timeout`
 }
 
+/** The code a run's failure carries when its suspension ran out. */
+export const SUSPENSION_EXPIRED = 'suspension-expired'
+
 /**
- * Records that a suspended call gave up.
+ * Records that a suspended call gave up, and ends the run it was holding.
  *
- * Writes `tool.call.expired` on the conversation stream, which is where a
- * conversation-scoped fact about a run belongs and where every reader of the
- * tree will meet it.
+ * Two writes, in this order. `tool.call.expired` goes on the conversation
+ * stream, which is where a conversation-scoped fact about a run belongs and
+ * where every reader of the tree meets it. Then the run's own stream gets a
+ * `run.failed`, because a run whose suspension ran out is over and its stream
+ * is the only place that says so.
+ *
+ * The second write is what makes expiry visible. Without it a run stream ends
+ * on `run.paused` forever: `reconcile` still reports the call as suspended,
+ * anything asking for a run's state still answers "paused", and a search for
+ * runs with an open span keeps returning it. All three read the run stream, and
+ * none of them would ever see a conversation-scoped event.
+ *
+ * It also makes expiry idempotent without anything having to check. Once the
+ * run reads as finished there is no suspension left to expire, so a second
+ * resume is turned away as `not-paused` and a second sweep does not see it at
+ * all.
+ *
+ * The order is the safe one. If the process dies between the two writes, the
+ * call is expired and the run stream still ends on `run.paused` — which is
+ * exactly the state this build had before the second write existed, so a crash
+ * costs visibility and never correctness.
+ *
+ * Opening the run stream here is deliberate, and it is the one place this
+ * differs from `resumeTurn`'s rule that validation opens nothing. That rule
+ * protects a resume that turns out to be *wrong* from fencing a process that
+ * was in the right. An expiry is not that: it is a decision that the run is
+ * over, and a stalled process waking up to continue an expired call is exactly
+ * what should be fenced.
  */
 export async function expireSuspension(request: ExpireRequest): Promise<void> {
   const payload: ToolCallExpiredPayload = {
@@ -73,4 +103,19 @@ export async function expireSuspension(request: ExpireRequest): Promise<void> {
     payload,
     request.context,
   )
+
+  const run = await openRun(request.driver, request.conversation, request.context, {
+    runId: request.expired.runId,
+    ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
+  })
+  try {
+    await failRun(
+      run,
+      request.expired.stepIndex,
+      SUSPENSION_EXPIRED,
+      expiryMessage(request.expired),
+    )
+  } finally {
+    await run.close()
+  }
 }
