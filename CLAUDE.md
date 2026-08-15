@@ -50,3 +50,5 @@ Code comments must stand alone. Explain the fact in plain terms right there —
 don't make the reader go read a design doc, a taxonomy, or another file to
 understand what the comment means. If a term needs a doc to make sense,
 either explain it inline or don't use it.
+
+Keep explainations about what you did to three sentences. If there's more to say ask for permission.

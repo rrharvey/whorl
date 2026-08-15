@@ -23,11 +23,9 @@ import {
   CONTEXT_ASSEMBLED,
   STEP_COMPLETED,
   TOOL_CALL_COMPLETED,
-  TOOL_CALL_EXPIRED,
-  TOOL_CALL_EXPIRED_VERSION,
   TOOL_CALL_STARTED,
-  type ToolCallExpiredPayload,
 } from './events.js'
+import { expireSuspension, expiryMessage, type ExpiredSuspension } from './expire.js'
 import {
   advance,
   CONVERSATION_DELETED,
@@ -146,22 +144,22 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   )
 
   if (waitedMs > timeoutMs) {
-    const payload: ToolCallExpiredPayload = {
-      name: dangling.name,
+    const expired: ExpiredSuspension = {
       runId: request.runId,
+      toolCallId: request.toolCallId,
+      name: dangling.name,
       waitedMs,
       timeoutMs,
+      stepIndex: state.lastStepIndex,
     }
-    await request.conversation.recordEvent(
-      TOOL_CALL_EXPIRED,
-      TOOL_CALL_EXPIRED_VERSION,
-      payload,
-      request.context,
-    )
-    return fail(
-      'expired',
-      `${dangling.name} waited ${waitedMs}ms against a ${timeoutMs}ms suspension timeout`,
-    )
+    await expireSuspension({
+      driver: request.driver,
+      conversation: request.conversation,
+      expired,
+      context: request.context,
+      ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
+    })
+    return fail('expired', expiryMessage(expired))
   }
 
   // Validated. From here, resuming fences a zombie the way any resumed writer
