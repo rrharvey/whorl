@@ -124,9 +124,11 @@ that value in, and its sampling and the framework's agree because they are hashi
 string. A host that mints one instead gets uniform sampling over its own traffic. Both work; the
 first is better and costs the host a header read.
 
-`packages/http` does that read. It takes the trace id out of a `traceparent` header and adopts it
-unchanged, and mints a fresh one only when the header is missing or malformed. Two things about it
-are worth copying into another host. The id goes in exactly as sent, because the point is that one
+`packages/http` does that read on the two routes that write. It takes the trace id out of a
+`traceparent` header and adopts it unchanged, and mints a fresh one only when the header is missing
+or malformed. Its read routes ignore the header, because they build no `CommandContext` and a trace
+id nothing carries into an event is not worth threading. Two things about it are worth copying into
+another host. The id goes in exactly as sent, because the point is that one
 string finds the trace in both systems. And the parse is strict — lowercase hex, exact lengths, no
 all-zero ids — because this is untrusted input that ends up in the envelope of every event the
 request produces, and a header that cannot be trusted is better replaced than sanitized.

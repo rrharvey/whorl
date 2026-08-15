@@ -1368,9 +1368,17 @@ composition logic in the wrong place. And `packages/http` minted a fresh `traceI
 rather than reading an inbound trace header, which made sampling there uniform over local traffic
 instead of honoring a decision made upstream.
 
-**The second gap is now closed, and what closed it settled three things.** `packages/http` reads
+**The second gap is now closed, and what closed it settled four things.** `packages/http` reads
 `traceparent` and adopts the trace id out of it, falling back to minting when the header is absent
 or malformed — so a caller that sends nothing sees exactly the old behavior.
+
+It is the two write routes that read it, not the whole host. `POST .../messages` and
+`POST .../tool-result` are the only routes that build a `CommandContext`, and a trace id is worth
+having only where something will carry it into an event. The stream and run-state routes are pure
+reads with nowhere to put one, so a `traceparent` sent to them is ignored rather than threaded
+somewhere nothing reads it. The same is true of a request that fails its body parse: it never
+reaches the point of minting a trace, and there is nothing on that path — no event, no fault sink
+— that would record one if it had.
 
 The id is adopted with nothing added to it. The whole value is that one string finds both halves
 of a trace in two different systems, and a prefix would break that for no gain.
