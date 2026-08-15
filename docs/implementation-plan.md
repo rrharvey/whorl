@@ -36,8 +36,10 @@ event. A field skipped and needed later costs every event ever written.
 
 ## Where we are
 
-**Updated 2026-08-11.** The day-one list is closed. Stages 1 through 5 are built and stage 6
-is under way. The rest of this section is the record of how the early stages got there.
+**Updated 2026-08-15.** The day-one list is closed. Stages 1 through 6 are built and stage 7
+has not started. The one thing still open under stage 6 is blob GC, which has nothing to
+collect until the blob store lands. The rest of this section is the record of how the early
+stages got there.
 
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
@@ -1337,8 +1339,10 @@ rule rather than a consequence, and the design says so in bold: diagnostics must
 in the deletion register. A registered reader with no checkpoint counts as 0 and holds everything,
 so listing it is not a harmless entry — it freezes every conversation's destruction in the tenant,
 and the gate cannot tell it from a real reader that has never got started. The register is host
-configuration and nothing detects the mistake, which is what makes `readerLag` having no scheduled
-publisher matter more than it looks.
+configuration, so nothing inside the framework can detect the mistake. That is why the build also
+shipped `watchReaderLag`, which sweeps `readerLag` over every registered reader on an interval and
+reports whatever is behind. The mistake then shows up from the outside, as one reader whose lag is
+the whole length of every stream and stays there. `examples/chat` wires it up.
 
 **Sampling keys on `traceId`, hashed.** Not `runId`: conversation-scoped events do not have one,
 and a sub-run has its own, so hashing it would sample a parent and drop its compaction. `traceId`
@@ -1394,10 +1398,13 @@ answered now, and the fourth is answered except for one part.
   should have one. A registered reader with no checkpoint counts as 0 and holds everything. An
   empty register is legal and has to be passed on purpose, since a host with no projections and
   a host that forgot to list them look identical to anything that defaults.
-- **Consumer lag, published.** _Answered._ `readerLag` in `packages/audit` is `tailSeq` minus
+- **Consumer lag, published.** _Answered._ `readerLag` in `packages/log` is `tailSeq` minus
   the checkpoint, read from the driver rather than asked of the reader, because a reader that
-  died for good is the case it exists to catch. Without it, every deletion behind that reader
-  waits forever without anyone being told.
+  died for good is the case it exists to catch. It started in `packages/audit` and moved down
+  when metrics became a second reader wanting the same number; audit still re-exports it.
+  `watchReaderLag` in `packages/diagnostics` is what actually publishes it, on an interval.
+  Without that pair, every deletion behind a stalled reader waits forever without anyone being
+  told.
 - **How a reader is removed.** _Answered, apart from the deadline._ Removal is an edit to the
   register, so the immortal `checkpoints` row stops mattering the moment the gate reads a
   register instead of the rows — no new driver method for it. Two things ride along: removal
