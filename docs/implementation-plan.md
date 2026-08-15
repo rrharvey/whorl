@@ -42,6 +42,12 @@ under stage 6, closed with the blob store: it is the namespace drop inside `dest
 and not a subsystem of its own. The rest of this section is the record of how the early stages
 got there.
 
+A pass over every companion document's "Still to decide" closed eleven of them on the same day.
+Two of those are builds this plan now carries: the three conversation commands with no HTTP
+route, and four rendering changes landing together as `whorl/default@3`. Every other one made
+something smaller — the pass added no subsystem and removed several. What is left open is listed
+at the end of each document, each with the thing that would end the deferral.
+
 `packages/events` holds the envelope, branded identifiers, ULIDs, the five content tags,
 `ContentPart`, and a hand-written envelope parser with no dependencies. `packages/tools`
 holds the tool declaration and the canonicalization rules that go with it. The consumer
@@ -85,10 +91,10 @@ All four of these are required driver methods. Adding one after other people hav
 drivers breaks them, which is why they are settled now while one driver exists.
 
 Reading the log is at-least-once, which is a well-worn shape. `storage-driver.md` names the
-standard toolbox that goes with it, and leaves three things open rather than deciding them
+standard toolbox that goes with it, and held three questions open rather than deciding them
 by accident during stage 6: reader liveness against the deletion watermark, read-your-writes
-for the client, and how a projection gets rebuilt. All three are recorded below and in the
-storage driver doc's "Still to decide".
+for the client, and how a projection gets rebuilt. All three closed in stage 6, and that
+document keeps the arguments beside the answers.
 
 One design decision was added while building that this plan did not originally call for:
 the envelope carries `ev`, an envelope version, argued in the taxonomy. The day-one table
@@ -911,6 +917,27 @@ every step still folds all of them. A slot somebody adds to forever costs a grow
 forever; what the budget stops is it costing a growing prompt. Bounding the storage is
 compaction's job, not this one's.
 
+**Four rendering decisions are settled and unbuilt, and they land together as
+`whorl/default@3`.** Each one changes the bytes that go out, so shipping them separately would
+spend three version bumps on one afternoon's work. They are argued in
+[`default-assembly-policy.md`](./default-assembly-policy.md); what the build has to do is:
+
+- `slotBlockPosition`, `after` or `before`, defaulting to `after` and recorded in the recipe.
+  The host decides what reaches the model at every rung of the ladder, not only at the rung
+  where it has written its own policy.
+- One `data` part per slot member instead of one per slot, sourced by the member's key and
+  falling back to the slot's name. `slotRegion` in `packages/run/src/default.ts` joins members
+  with a newline today; `packages/anthropic/src/render.ts` already wraps one element per part,
+  so the renderer needs no change.
+- A member renderer on the slot declaration, under the resolver discipline — pure, declared,
+  versioned, named in the recipe, and downgrading to `snapshot-only` if it cannot promise that.
+- One cache breakpoint at the end of the stable prefix, named by the policy and written by the
+  renderer. It is derived from the layout rather than fixed at a position, so it stays correct
+  when a host moves the slot block and tells that host what the move cost.
+
+The file header comment in `default.ts` still says `whorl/default@1`; the constant beside it has
+said `2` since the slot block left the system prompt.
+
 ### Stage 6 — The projections
 
 **State: built.** Eight pieces are built. `packages/client`, the client-stream projection, is
@@ -969,10 +996,10 @@ exactly how something sensitive would leak the moment the vocabulary grows. `toC
 default case documents this explicitly, since it's the one spot the codebase's normal rule
 would give the wrong answer if applied unthinkingly.
 
-**No transport, no checkpoint, no resumability yet.** `packages/client` produces one redacted
-event at a time and has no notion of a subscriber — it doesn't need to answer the fan-out or
-resumability questions `docs/event-log.md`'s "Still to decide" section leaves open. Those, plus
-wiring this into an actual HTTP host, are next.
+**No transport, no checkpoint, no resumability in this package.** `packages/client` produces one
+redacted event at a time and has no notion of a subscriber, so it answers neither the fan-out
+question nor the resumability one. Both are answered a layer up — `StreamHub` fans out and
+`packages/http` resumes on per-stream cursors — and `docs/event-log.md` now records both.
 
 #### What `packages/http` settled
 
@@ -1034,6 +1061,15 @@ writer its caller supplies.
 `POST .../tool-result` respond as soon as the one write they're each responsible for is
 durable, and let the SSE stream carry the rest — a turn can take a while, and there's no reason
 to hold an HTTP request open for it when SSE already exists for exactly this.
+
+**Three commands still have no route, and that is the next piece of work here.**
+`packages/conversation` has four — append a message, create a branch, move the path, mark
+deleted — and only the first is reachable over HTTP. Their shape is settled, so this is a build
+rather than a design question: each carries `expectedHeadNodeId`, each is applied atomically at
+a fenced writer, and `StaleHeadConflict` already has a wire encoding because the messages route
+needed one. Doing it while nothing depends on the surface is cheaper than growing it under
+clients later, and `markDeleted` is the one with a second half — deletion is two-phase, so the
+route marks and the sweep destroys.
 
 #### What `packages/browser` settled
 
@@ -1465,6 +1501,19 @@ event's id and these stores key on it, so a crash between the two writes costs a
 overwrites. What atomicity removes is the re-fold, not a wrong answer. A store that could not
 dedupe would need it for correctness; neither of these is that store.
 
+**One more table is owed here.** A `SqliteEvalStore`, because `MemoryEvalStore` is the only score
+store and a volatile store cannot gate a deletion. That is a schema change and a
+`PRAGMA user_version` bump, which is why it is its own piece of work rather than a rider on
+something else.
+
+**No rollup table, and that is settled rather than pending.**
+[`metrics-and-cost.md`](./metrics-and-cost.md) keeps retention and aggregation with the host: how
+coarse a summary is and what it keeps are answers about one deployment, and a summary is the
+hardest thing to change your mind about, because the detail it replaced is gone. What this
+package owes instead is rows a host can group — source event id, timestamp, correlation ids —
+so that an hourly rollup is a query somebody writes, not a framework decision somebody has to
+undo first.
+
 **Two version numbers, and only one of them is this package's.** `PRAGMA user_version` belongs
 to the driver, and these stores only read it — against a list of driver versions they have been
 checked against, refusing anything else, because a driver that changed `checkpoints` or `meta`
@@ -1768,6 +1817,27 @@ machinery beyond the eval store. Then the shim with `fail`-only miss policy and
 Everything below `identity` matching, plus simulation and `live` replay, is additive under
 must-ignore and can trail by months.
 
+**Four scope decisions are settled, and they shrink modes 1 and 2 rather than grow them.** All
+four are argued in [`eval-harness.md`](./eval-harness.md).
+
+- Mode 1 ships `fail` and `stub` only. `simulate` waits for the miss log from real recorded
+  traffic to say which tools have holes and why — a prompt contract written before that is a
+  guess.
+- A case is one exchange. No simulated user; taint flags the cases that were cut badly. Adding
+  a second improvising model inside a measurement that already runs trials for stochasticity
+  makes the distribution harder to read.
+- Capturing production content requires a host-asserted retention basis, recorded on the case,
+  and refuses the capture without one. What counts as valid stays a legal question, and
+  recording the assertion makes any answer a filter over rows instead of a rebuild.
+- An experiment declares a spend ceiling or does not start, abandons a variant whose first
+  trials all fail, and defaults `trials` to 1. No default ceiling: being wrong about this one
+  is silent.
+
+Replay against changed code is also settled, in
+[`conversation-and-context.md`](./conversation-and-context.md): the caller states whether it
+wants fidelity or current code, and there is no default, because reconstruction and
+counterfactual replay want opposite answers.
+
 `packages/eval` is mode 0. It is the sixth reader of the log and it reuses the projection
 machinery whole: a fold per run stream, records durable before the checkpoint moves, a store
 with no read side on its interface. What is new is only the part that is about scoring.
@@ -1872,8 +1942,8 @@ the reference driver.
 
 | #   | Question                                                                                   | Notes                                                                                                                    |
 | --- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| A   | How thin can the stage 3 skeleton be and still teach us something?                         | Instinct: one run, one model call, one tool, log written, client reading — ugly but real, right after stage 1            |
-| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | Depends on headcount; the structural blocker is only the frozen envelope                                                 |
+| A   | How thin can the stage 3 skeleton be and still teach us something?                         | **Closed by events.** That thin: one run, one model call, one tool, log written, client reading                          |
+| B   | Do stages 1 and 2 actually run in parallel, or does one team do both?                      | **Closed by events.** Both are built; the structural blocker was only ever the frozen envelope                           |
 | C   | Does the default assembly policy get designed now or during stage 3?                       | **Closed: now.** `default-assembly-policy.md` designs it, and stage 3 implements that document rather than inventing one |
 | D   | When does the reference driver stop being a reference and start being what people ship on? | Affects how much polish it gets and when                                                                                 |
 | E   | Does the read-your-writes wait primitive land in stage 3 or stage 6?                       | **Closed: stage 6.** It is a property of a projection, and stage 3 has no projection to wait on                          |
@@ -1889,14 +1959,21 @@ flush has already returned before that `seq` is handed out. The primitive is wor
 where its first real customer is, next to the other two open reader questions. Stage 3 keeps
 the door open for free by returning the `seq` on every write path.
 
-The remaining three are scheduling questions. The three discoverability gaps stage 1 found are
-closed: `listStreams` finds a conversation's runs, `listConversations` finds a person's
-conversations, `listTenants` gives a cold start its entry point, and the checkpoint methods
-hold a reader's place. All are argued in `storage-driver.md`.
+**A and B, closed by events.** Stages 1 through 3 are built, so how thin the skeleton could have
+been and whether two stages ran side by side are questions with recorded answers rather than open
+ones. The skeleton was one run, one model call, one tool, a written log, and a reading client,
+which is what the instinct said. **D is the only one still live**, and it is a scheduling call
+rather than a design one.
 
-Reading the log is at-least-once, which is a well-worn shape with a known toolbox. Design doc
-`storage-driver.md` names the parts that apply and the three it leaves open: reader liveness against
-the deletion watermark, read-your-writes, and how a projection gets rebuilt. Stage 6 carries
-the first and third.
+The three discoverability gaps stage 1 found are closed: `listStreams` finds a conversation's
+runs, `listConversations` finds a person's conversations, `listTenants` gives a cold start its
+entry point, and the checkpoint methods hold a reader's place. All are argued in
+`storage-driver.md`.
+
+So are the three reader questions that came with at-least-once reading. Reader liveness against
+the deletion watermark closed with `readerLag`, `watchReaderLag`, a reader register, and
+`overdueAfterMs`. Read-your-writes closed as `waitFor(stream, seq)` on `Projection`, so every
+reader on the shared machinery has it rather than one. Rebuilds are blue/green under a second
+reader name, with the register keeping a catching-up reader from pinning the watermark.
 
 Nothing here changes a decision made in the companion documents.

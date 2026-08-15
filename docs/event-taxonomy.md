@@ -972,17 +972,24 @@ that knows only the current version. Never reuse a type name with different sema
 
 ## Still to decide
 
+Each of the three below is deferred rather than unresolved, and each names what would end the
+deferral.
+
 **How long historical recipe versions stay runnable.** Reconstruction needs old system
 prompts, reducers, renderers, resolvers, and assembly policies to still run. The window length
-decides a maintenance cost. This blocks reconstruction tooling and the release process.
+decides a maintenance cost. The trigger is reconstruction tooling acquiring a customer, which
+it may never do — audit is its only candidate, and answering this before then would be paying
+maintenance for a capability nobody asked for.
 
 **The extended tag vocabulary.** PII subtypes, compliance categories, per-field tagging. Under
-must-ignore, growing the set later is non-breaking, so deferring costs nothing.
+must-ignore, growing the set later is non-breaking, so deferring costs nothing. The trigger is a
+host that needs a distinction the five tags cannot express.
 
 **Which usage fields are portable across providers.** Reasoning tokens, cache tiers, and batch
-discounts may or may not normalize. This wants a provider survey rather than a guess.
-`usage.provider` carries the raw object either way, so nothing is lost while the normalized set
-settles.
+discounts may or may not normalize. This wants a provider survey rather than a guess, and
+`packages/anthropic` is the only provider package — a survey of one is not a survey. The trigger
+is the second one. `usage.provider` carries the raw object either way, so nothing is lost while
+the normalized set settles.
 
 Nothing in this list blocks the event model. Each one shapes tooling or policy, not the
 schema.

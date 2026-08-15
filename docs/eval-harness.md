@@ -133,12 +133,27 @@ accident.
 **Miss policy**, declared in the tool's eval spec with a per-experiment override. A tool with no
 spec fails on a miss:
 
-| Policy     | Semantics                               | Constraints                                                                                                                |
-| ---------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `fail`     | The step fails, evented normally        | Default for effectful tools, whose only options are `fail` and `simulate`                                                  |
-| `stub`     | A declared static result                | For tools whose result rarely matters, like a clock or a feature flag                                                      |
-| `simulate` | An LLM-simulated result, from a sub-run | Metered like all spend. Result tagged `simulated` so scorers can discount it                                               |
-| `live`     | Execute against the world               | Only for tools whose spec claims `safeToReplayLive`, and only when the experiment opts in. Results tagged `live-divergent` |
+| Policy     | Status       | Semantics                               | Constraints                                                                                                                |
+| ---------- | ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `fail`     | Ships        | The step fails, evented normally        | The only option for an effectful tool while `simulate` is deferred                                                         |
+| `stub`     | Ships        | A declared static result                | For tools whose result rarely matters, like a clock or a feature flag                                                      |
+| `simulate` | **Deferred** | An LLM-simulated result, from a sub-run | Metered like all spend. Result tagged `simulated` so scorers can discount it                                               |
+| `live`     | **Deferred** | Execute against the world               | Only for tools whose spec claims `safeToReplayLive`, and only when the experiment opts in. Results tagged `live-divergent` |
+
+**Mode 1 ships `fail` and `stub`. The other two rows describe what they will do, not what they
+do.** They are in the table because a policy added later must not contradict what the tool spec
+already promises, and a row is the cheapest way to hold that ground.
+
+**`simulate` waits on evidence, and the trigger is named.** A simulator needs a prompt contract,
+and a prompt contract written before mode 1 has run against recorded traffic is a guess about
+which misses happen — which tools have holes in their fixture sets, and whether the hole is a
+missing argument, a changed schema, or a tool that simply was not called that way before. The
+miss log answers that; nothing else does. Build the simulator when it says so. Deferring costs
+nothing, because a new miss policy is additive.
+
+**`live` waits on someone wanting it**, which is a different kind of waiting. Its risk is not
+that the design is unproven but that the blast radius is real, so it trails until an experiment
+exists that cannot be run any other way.
 
 **Divergence taint.** Once a replayed trajectory has materially departed from its recording,
 comparison to that recording weakens. The run stays valid and scorable.
@@ -157,8 +172,14 @@ _k+1_ — "yes, do that" — may now point at a different "that". No matcher rep
 incoherence in held-constant user input.
 
 The honest options are to cut cases at exchange boundaries, to replay through with taint doing
-the flagging, or to simulate the user. Most cases become single-exchange, which is where most
-eval value lives anyway. This limitation is fundamental to counterfactual replay everywhere.
+the flagging, or to simulate the user. This limitation is fundamental to counterfactual replay
+everywhere.
+
+**A case is one exchange.** Cut at the boundary, and let taint flag the cases that were cut
+badly. A simulated user is a second model improvising inside the measurement, and an experiment
+already runs trials because the first model is stochastic — adding a second source of variance
+to the thing being measured makes the distribution harder to read, not the coverage wider.
+Multi-turn arrives as a variant kind if the single-exchange suite runs out of things to catch.
 
 ## Impurity in replay
 
@@ -203,9 +224,13 @@ harness stops needing to reach into storage semantics at all.
 
 **Deletion reaches datasets, and suites rot on purpose.** Copies do not dodge erasure.
 Dataset stores register to receive deletion marks, a user-deletion mark propagates to every
-case copied from the deleted content, and a case without an independent retention basis is
-tombstoned: metadata and scores survive, the copied content is destroyed, and the dataset
-version bumps.
+case copied from the deleted content, and a case whose asserted basis does not survive that
+erasure is tombstoned: metadata and scores survive, the copied content is destroyed, and the
+dataset version bumps.
+
+Every case has an asserted basis, because capture refuses without one — see below. So the
+question at erasure time is never "was there a basis" but "does this one still hold", which is
+a question the recorded assertion can be read against instead of guessed at.
 
 So a regression suite built by sampling production decays as users exercise erasure. That is
 correct behavior. Plan for it rather than fight it: keep the stable core of a suite synthetic
@@ -214,6 +239,14 @@ or explicitly consented, and treat production-sampled cases as a rotating cohort
 **Sampled capture** reuses the existing escape hatch as its mechanism. Policies like "one in
 every N successful runs, every failed run" are a projection with a sampling rule, not a new
 pipeline.
+
+**Capturing production content requires the host to assert a retention basis, recorded on the
+case.** No assertion, no capture. What counts as a valid basis — consent, synthetic derivation,
+a contractual term — is a legal question and stays open; the framework does not answer it and
+should not pretend to. What the framework can refuse is to hold a copy of someone's content
+that nothing claims a reason to hold. Recording the assertion at capture time means whichever
+answer legal gives is a filter over existing rows rather than a rebuild, and a case captured
+without one is not a case that has to be re-litigated later — it never existed.
 
 ## Experiments
 
@@ -244,6 +277,19 @@ faster than it prevents it.
 **Cost is metered by construction.** Every eval model call, judge call, and simulated tool
 call is a run or sub-run, so spend lands in the existing metering with `experimentRef`
 reachable via the run payload. An experiment's cost is a query, not an estimate.
+
+**An experiment declares a spend ceiling or it does not start.** There is no default, because
+every number is wrong for somebody and being wrong in this direction is silent — an experiment
+is a dataset times variants times trials, and the multiplication is easy to write and hard to
+feel. Making the ceiling required means the person who wrote the multiplication is the person
+who says what it may cost.
+
+**A variant whose first trials all fail is abandoned rather than run to completion.** A broken
+variant is usually broken on trial one, and spending the whole budget confirming it buys
+nothing a fail-fast does not.
+
+**`trials` defaults to 1**, so the expensive part of the multiplication is opt-in. Reading a
+distribution needs more than one, and a person who wants a distribution knows they want one.
 
 ## Scoring
 
@@ -303,8 +349,9 @@ is tooling.
   being made on eval output.
 - **Online eval, canarying, and A/B on live traffic.** These touch routing and the inbound
   command surface, with a different risk profile entirely: live users, live effects.
-- **Simulated users.** A judge-run variant with a matcher-shaped can of worms. Single-exchange
-  cases plus taint cover the near-term need.
+- **Simulated users.** A judge-run variant with a matcher-shaped can of worms, and the reason a
+  case is one exchange rather than a conversation. Single-exchange cases plus taint are the
+  answer, not the interim one.
 - **Prompt optimization loops.** Anything that writes configuration based on scores is an
   agent acting on the framework, not a harness feature. Out of scope on purpose.
 
@@ -312,17 +359,6 @@ The event model already carries what the harness needs, and the taxonomy states 
 
 ## Still to decide
 
-**Simulated tool results.** The prompt contract, cost caps, and how loudly default scorers
-discount `simulated`-tagged trajectories. This blocks nothing in modes 0 and 1 with `fail`
-defaults. It blocks comfortable mode-2 ergonomics.
-
-**Multi-turn counterfactuals.** A simulated user as a judge-run variant, or single-exchange
-cases as the durable answer. Taint is the honest interim.
-
-**Dataset retention bases.** What a host policy must assert for a production-sampled case to
-survive source erasure: consent capture, synthetic derivation, or a contractual basis. This
-needs legal input. Tombstoning is the safe default meanwhile.
-
-**Experiment cost governance.** Budget caps, fail-fast on pathological variants, and
-trial-count defaults. Pure tuning until the first surprising bill, which is exactly when it
-stops being pure tuning.
+Nothing in this document. One question it touches is somebody else's: what counts as a valid
+retention basis for production-sampled content is a legal answer, and the harness is built so
+that any of them is a filter rather than a rebuild.

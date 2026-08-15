@@ -144,6 +144,17 @@ memory until it finishes so a late fault can retroactively keep it, which trades
 confusion for unbounded memory and a rule about when a trace is over — and nothing can say when a
 run that stopped writing is over. So the confusion is chosen, and written down here.
 
+**The default rate keeps everything.** `SAMPLE_ALL` is what a host that says nothing gets, and
+sampling is a thing a host turns on rather than a thing it discovers it needed.
+
+Every rate is wrong for somebody, and the two ways of being wrong are not the same size. Too
+high costs money, quietly, on a bill somebody reads at the end of the month. Too low costs an
+incident, loudly, at the moment the trace that would have explained it turns out not to exist.
+The framework picked neither the destination nor the bill — the host picked both — so the
+default belongs on the side where a host discovers the cost rather than discovers the gap. That
+is also the same reasoning as the paragraph above: the confusing case is the one you can still
+recover from.
+
 ## Best effort means it must never hold a deletion
 
 **Diagnostics has no store.** Audit keeps records because somebody will ask what happened months
@@ -336,11 +347,6 @@ events. But a host operating this at scale may want "this conversation's audit r
 stuck for six hours" to be a fact with a retention policy rather than a line in a tracing service
 that ages out in a week. That is a new event type in a new scope, additive under must-ignore, and
 it wants a real operator asking for it rather than a guess.
-
-**What the sample rate is by default.** Every value is wrong for somebody, and the two failure
-modes are not symmetric: too high costs money quietly, too low costs an incident loudly. Leaning
-toward keeping everything until a host says otherwise, which is the safe direction for a subsystem
-whose destination the host chose.
 
 **Whether transient deltas are worth forwarding at full fidelity.** A sampled trace that keeps
 every token delta is the largest thing diagnostics produces by a wide margin, and most of the value

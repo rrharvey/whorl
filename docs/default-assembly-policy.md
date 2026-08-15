@@ -55,21 +55,70 @@ its version never changes and re-measuring costs nothing.
 
 ## The order of the payload
 
-Three regions, in this order: the system prompt, the transcript, then the slot block.
+Three regions: the system prompt, the transcript, and the slot block.
 
-The slot block is one `user`-role block holding one `data` part per slot that has members.
-It is not part of the system prompt, because slot content is state a user or a resolver can
-write — a file's contents, a setting, a ticket. Text in the system prompt reads as
-instructions, so anything written into a slot could tell the model what to do. A `data`
-part instead reaches the provider's renderer marked as untrusted, and the renderer wraps it
-the way that provider's models are trained to respect (Anthropic: an `<untrusted_data>` XML
-element naming the slot as its source). Version `1` of this policy rendered slot text
-directly into the system prompt; that is the change behind the bump to `2`.
+The slot block is one `user`-role block. It is not part of the system prompt, because slot
+content is state a user or a resolver can write — a file's contents, a setting, a ticket. Text
+in the system prompt reads as instructions, so anything written into a slot could tell the
+model what to do. A `data` part instead reaches the provider's renderer marked as untrusted,
+and the renderer wraps it the way that provider's models are trained to respect (Anthropic: an
+`<untrusted_data>` XML element naming its source). Version `1` of this policy rendered slot
+text directly into the system prompt; that is the change behind the bump to `2`.
 
-The block sits after the transcript, not before it. Slot content changes between steps, and
-a provider caches the unchanged front of the payload — so the volatile region goes last,
-where a change invalidates nothing before it. Trailing placement also puts current state
-where the model reads it freshest, right before it responds.
+**`slotBlockPosition` decides where the block goes, and defaults to `after`.** It is declared
+configuration, so it lands in the recipe — moving the block moves bytes, and a replay that
+rendered them in the other order would not reproduce the payload.
+
+The default is `after` because slot content changes between steps and a provider caches the
+unchanged front of the payload, so the volatile region goes last, where a change invalidates
+nothing before it. Trailing placement also puts current state where the model reads it
+freshest, right before it responds.
+
+The knob exists because a host with a very long transcript may want state nearer the
+instructions, and deciding what reaches the model is the host's call at every rung of the
+ladder — not only at the rung where the host has written its own policy. Choosing `before`
+gives up nearly all of the caching described below. That is a trade a host is allowed to make,
+and the recipe records which one it made.
+
+**One `data` part per member, not one per slot.** A member with a key renders with that key as
+the part's source; a member without one falls back to the slot's name. Joining a slot's members
+into a single wrapper is fine for a slot holding one value, which is most of them today, and
+unreadable for a slot holding many — an open-files slot becomes a wall of concatenated text
+with nothing marking where one file ends. Doing this later would move bytes in every host's
+prompt, so it happens while almost nothing depends on the current shape.
+
+**A slot declaration may carry its own member renderer.** The framework's element-per-member is
+a default, not a ceiling: an agent author who wants a member rendered as a table row, a diff, or
+a numbered listing writes one. It runs under the resolver discipline — pure, declared,
+versioned, and named in the recipe — because a payload nobody can re-render is a payload nobody
+can reconstruct. One that cannot promise that declares itself non-reconstructible and
+downgrades `contextIntegrity` to `snapshot-only`, exactly as a resolver does.
+
+**The framework writes no text explaining the wrapper.** An `<untrusted_data>` element the
+model was never told how to read is a weaker marking than one the system prompt explains, and
+that is the accepted cost. The system prompt belongs to the host: `whorl/default@1` emits the
+host's text and nothing of its own, and a framework sentence would be the first exception. A
+host that wants the marking explained says it better than a fixed string could, in its own
+voice, in a prompt it already owns.
+
+## Provider caching
+
+**One cache breakpoint, at the end of the stable prefix.** The stable prefix is the longest
+front of the payload that the next step will render identically. With `slotBlockPosition` at
+`after`, that is the system prompt plus every transcript node that budget eviction cannot
+reach. With it at `before`, it is the system prompt alone, because the slot block sits in front
+of everything else and changes between steps.
+
+**The breakpoint is derived from the layout rather than fixed at a position.** A rule like
+"after the system prompt" never invalidates and never saves much either; a rule like "after the
+transcript" is wrong the moment a host moves the slot block. Defining it as "where volatility
+starts" gives the right answer under both settings, and gives a host that reorders the payload a
+truthful account of what it just paid for.
+
+**It is recorded in the recipe, because a different breakpoint is a different request.**
+Writing `cache_control` is the renderer's job and this policy does not do it, but the renderer
+cannot work out what is stable — only the policy that laid out the payload knows that, so the
+policy names the position and the renderer marks it.
 
 ## What reaches the provider
 
@@ -206,32 +255,11 @@ that started one would make assembly impure.
 **Whether `headroom` at 5% is enough.** It is a guess until stage 3 measures a real payload
 against a real provider count.
 
-**Whether a vendored tokenizer replaces `whorl/chars-4` as the default.** Doing so adds a
-dependency and a cache to `packages/run`, which has neither. Only the provider packages
-carry runtime dependencies, and a policy that needs one stops being the default a host
-gets for free.
+**Whether a vendored tokenizer ships at all.** Not as the default — that part is settled.
+`whorl/chars-4` stays the default permanently, because a vendored tokenizer adds a dependency
+and a cache to `packages/run`, which has neither, and a default a host cannot get for free is
+not a default. What is open is whether an accurate estimator ships beside it as an opt-in, which
+a host that cares about the headroom number would want.
 
 **Whether `includeDate` belongs here or in the system prompt.** A host that templates its own
 prompt has a better place to put a date than a framework flag.
-
-**Whether the host can choose where the slot block goes.** It sits after the transcript
-today, which keeps the cacheable front of the payload stable. A host may want state ahead of
-the transcript instead — for a long transcript where trailing state is too far from the
-instructions, or for a model that weights early context more. That would be a config field
-with `after` as the default, recorded in the recipe, since moving the block moves bytes.
-
-**Whether each slot member gets its own wrapper.** Today a slot renders as one `data` part,
-its members' text joined with newlines inside a single wrapper element. An open-files slot
-would read better as one element per file, with the member's key as its source. That needs
-either one `data` part per member or a key carried on the part — and a decision about what
-the wrapper says when a member has no key.
-
-**Whether the system prompt should explain the wrapper.** The `<untrusted_data>` element
-marks slot content as data, but nothing tells the model what the element means. A fixed
-framework-authored sentence would make the marking stronger; it would also be the first text
-the framework writes into a prompt the host owns.
-
-**Where the provider cache breakpoint goes.** The payload now has a stable front — system
-prompt, then transcript — and a volatile tail. The Anthropic renderer writes no
-`cache_control` yet. Adding one is a renderer change, not a policy change, but the policy
-decides what is stable, so the two have to agree on where stability ends.

@@ -179,19 +179,54 @@ projection's checkpoint correctly reaches the end of that stream, so what surfac
 run stream whose last record is a `model.request.started`. That is a diagnostics query, not a
 metrics one.
 
+## Price sheets come from the host
+
+**The framework ships no price sheet.** It computes cost from one the host supplies, and a host
+that supplies none gets token counts and no money.
+
+Public list prices are wrong for anyone with a negotiated rate, and they are wrong quietly — a
+dashboard showing list price for a contracted customer is not a smaller error than showing
+nothing, it is a bigger one, because somebody will believe it. They also go stale on the
+provider's schedule rather than this project's, which would make a release cadence into a
+pricing dependency and put the framework in the business of tracking other companies'
+announcements.
+
+`priceSheetVersion` is stamped on every cost row regardless, so whichever sheet a host used is
+recoverable and a re-priced report is a re-run rather than an argument.
+
+## Retention and aggregation belong to the host
+
+**The framework ships no retention window and no rollups.** It computes the numbers and writes
+one row per source event. How long those rows live, and whether anything summarizes them, is the
+host's.
+
+This is the diagnostics posture — framework logic, host destination — applied to the one place it
+was tempting to break. A summary is not a neutral compression. How coarse it is, what it keeps,
+and what it drops are answers to questions about a particular deployment: what its dashboards
+ask, what its finance team needs by month, what its regulator wants kept and for how long. Those
+differ enough between hosts that a shipped default would be wrong for most of them, and wrong in
+a way nobody notices until they need the thing that was dropped.
+
+**Summaries are also the hardest thing to change your mind about.** Add a field to a summary next
+year and there is nothing to fill it in from, because the detail it would have come from is what
+the summary replaced. Owning that shape means owning it before anyone has run a real workload
+through it, which is the worst moment to fix it.
+
+**What the framework does owe is a store a host can build on.** Rows carry their source event's
+id, a timestamp, and the correlation ids, so grouping them by any window is a query. A host that
+wants hourly rollups writes a query and a table; nothing in the projection is in its way, and no
+framework decision has to be undone first.
+
+**Whatever a host builds, it reads rows and not events.** A projection emitting summaries
+directly would have to hold a running total across a restart, which is the thing this document
+has already refused twice. The fold stays as it is: one record per source event, keyed on that
+event, so a re-fold overwrites instead of double-counting.
+
 ## Still to decide
 
 **Which usage fields normalize across providers.** Reasoning tokens, cache tiers, and batch
-discounts may or may not be portable. This wants a provider survey rather than a guess.
-`usage.provider` carries the raw object either way, so nothing is lost while the normalized
-set settles. Whether dataset cases should copy the source run's `usage` rows explicitly folds
-into the same question.
-
-**Metrics retention and aggregation granularity.** Framework-shipped defaults or host-owned
-policy, and how long aggregates live against how long samples live. This shapes the driver
-interface's size. The working assumption is the diagnostics posture: framework logic, host
-destination.
-
-**Where price sheets come from.** Framework-maintained public sheets, host-supplied, or both
-with the host overriding. This is pure policy, and `priceSheetVersion` stamping makes any
-answer auditable.
+discounts may or may not be portable. This wants a provider survey rather than a guess, and
+`packages/anthropic` is the only provider package, so a survey of one is not a survey. The
+trigger is the second one. `usage.provider` carries the raw object either way, so nothing is
+lost while the normalized set settles. Whether dataset cases should copy the source run's
+`usage` rows explicitly folds into the same question.

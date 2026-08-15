@@ -147,13 +147,28 @@ That makes the assembly pipeline a harness that runs host policy — fold, hand 
 verify output — rather than a policy with configuration points.
 
 **A host that writes no code still works.** The framework ships a default assembly policy:
-chronological transcript, a slot block at a fixed position, and budget truncation under a
+chronological transcript, a slot block at a configured position, and budget truncation under a
 declared estimator with every drop recorded in `deviations[]`. Default policy plus no slots
-plus the reference driver is a complete, reconstructible host.
+plus the reference driver is a complete, reconstructible host. What it does exactly — down to
+which of the three unpaired-tool-call responses it picks — is
+[`default-assembly-policy.md`](./default-assembly-policy.md), and `whorl/default@1` in
+`packages/run` implements that document.
 
 The levels are meant to be climbed one at a time: nothing, then slot declarations, then
 resolvers, then a custom assembly policy, then the raw hook. Each rung pays only its own
 complexity.
+
+**Control over the payload is not the top rung's privilege.** A host should be able to change
+nearly anything about what reaches the model, and the ladder exists so that doing so costs
+effort in proportion to how far it departs from the default — not so that the lower rungs come
+with the framework's taste baked in and no way out short of writing a policy.
+
+So where a layout decision could reasonably go either way and the framework has no strong
+reason to prefer one, the default policy takes a configuration field rather than a position,
+records it in the recipe, and says plainly what the non-default choice costs. `slotBlockPosition`
+in [`default-assembly-policy.md`](./default-assembly-policy.md) is the first one settled that
+way: the block renders after the transcript by default because that is what caches well, and a
+host that wants state in front of the transcript may have it and may see the bill.
 
 ## The proposal phase
 
@@ -495,16 +510,33 @@ is authorable under contract, retrieval is housed in the proposal phase, and slo
 declared. The hatch remains for genuinely irreducible cases. If telemetry shows it is still
 the default road for sophisticated hosts, that is a framework bug to investigate.
 
+## Replay when a version has changed
+
+A reducer, a resolver, or an assembly policy can be edited after a run is recorded. Replaying
+that run then has two possible right answers, and they are opposites.
+
+**The caller says which one it wants. There is no default.** Reconstruction is asking "what did
+this run actually send", so a changed version means the answer is the captured snapshot, and a
+run with no snapshot is an error rather than a guess. Counterfactual replay is asking "what
+would the current code do", so a changed version is the entire point and running it is correct.
+A single default would be wrong for one of these every time, and the one it was wrong for would
+have no way to say so.
+
+**Counterfactual replay records the change rather than hiding it.** A run replayed against an
+edited reducer is not a clean comparison against the original, and a score computed from it
+means something different. The version is already on `context.assembled`, so the replay has
+both numbers and can say which fields moved.
+
+**This only ever bites historical replay.** Verifying at pin time and on a sample catches a
+resolver whose output drifts while the version stayed the same, which is the other half of the
+problem and the half that would otherwise go unnoticed.
+
 ## Still to decide
 
-**What the default assembly policy actually does.** Its exact composition, including which of
-the three unpaired-tool-call responses it picks.
-
-**The sampling rate for resolver verification.** Host-tunable, but the default is unset.
+**The sampling rate for resolver verification.** Host-tunable, but the default is unset. The
+posture matches diagnostics — verify everything until a host says otherwise — but the cost here
+falls on latency rather than storage, so it wants a measurement the diagnostics answer did not.
 
 **Whether the sequence shape ships.** `state.insert` and `state.remove_at` are deferred until
-something needs them. Declared slot ordering removed most of the pressure.
-
-**What replay does when a reducer or policy version has changed.** Warn, error, or fall back
-to the captured snapshot? Verifying at pin time and on a sample narrows this to historical
-replay, but it does not answer it.
+something needs them. Declared slot ordering removed most of the pressure, and the trigger is a
+host that needs a member placed at a position rather than sorted into one.

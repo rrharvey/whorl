@@ -485,7 +485,10 @@ deleting a conversation becomes a `DELETE` sweep under the checkpoint gates rath
 host that needs a different blast radius writes a different driver, which is what the
 interface is for.
 
-## Still to decide
+## The three reader questions, and how each closed
+
+Reading the log is at-least-once, and three questions came with that shape. None of them is open
+any more; the arguments are kept because the answers only make sense next to them.
 
 **A deletion gate is no livelier than its slowest reader.** Taking the lowest checkpoint
 across readers is a low watermark, the same construct as a GC frontier, and its known failure
@@ -559,9 +562,10 @@ The design already leans on this without saying so. The eager echo a client rend
 durability is a read-your-writes workaround. Making the guarantee explicit lets it be a
 contract instead.
 
-The audit projection has that join, as `waitFor(stream, seq)`. It is one projection's method
-rather than a framework-wide guarantee — every projection that saves a place can offer the
-same, and none of the others exists yet.
+That join is `waitFor(stream, seq)`, and it sits on `Projection` in `packages/log` rather than
+on any one projection, so every reader built on the shared machinery has it — audit, metrics,
+the client stream, diagnostics, and scores. It throws when the projection stopped before
+reaching the position asked for, which is the one thing a caller uses it to find out.
 
 **How to rebuild a projection.** A client that has seen an event must never stop seeing it,
 which is why rewinding a checkpoint in place is the wrong way to rebuild. A projection rewound

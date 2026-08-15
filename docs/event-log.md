@@ -270,36 +270,77 @@ detail.
 cost have different cardinality, aggregation, and retention from logs, so they are not emitted
 as log lines. [`metrics-and-cost.md`](./metrics-and-cost.md) covers them.
 
+## Direct log access is a security boundary
+
+**The raw log carries what the projections take out.** System prompts, tool arguments, message
+text, and every tenant's data side by side. Redaction happens on the way out of a projection,
+so a reader attached straight to the driver has none of it applied.
+
+**So a new consumer goes through an existing projection, or it gets a security review before
+it ships.** Ad-hoc debug and analytics taps on the raw log are prohibited — including the
+one-off script that somebody means to run once.
+
+**There is no exemption for a reader that reads no content.** The metrics and scoring folds
+read every payload field by name and never spread one, so neither has ever put content in a
+record. That is a property of the code as written, not a promise about the code after the next
+edit, and a rule that trusts it has no way to notice when it stops being true. A review reads
+the fold; the discipline does not enforce itself.
+
+**What a review is looking for is small and mechanical.** Which fields the fold reads by name.
+That no payload is spread into a record. That the store the records land in redacts to the same
+standard the projection would have. A fold that passes all three is the cheap case, and saying
+so takes one reading.
+
+## Resumability
+
+**A client that drops mid-run reconnects and catches up.** The event model never blocked this:
+per-scope `seq`, a durable log to replay from, and echoes and deltas that are safe to lose have
+all existed since stage 1. The durability split and the replay-window argument both assumed the
+answer was yes, and it is.
+
+**The resume contract is a cursor per scope, not `Last-Event-ID`.** `packages/browser` sends
+`sinceConversationSeq` and `sinceRunSeq`, tracked from each event's own `seq` field. The SSE
+`id:` line carries no scope tag, so a client reading it would have to inspect the payload to
+learn which cursor to move anyway.
+
+**Deltas are never replayed.** They carry no `seq`, so there is nothing to resume from, and a
+token delivered twice would render twice. A reconnecting client gets the durable events it
+missed and rejoins the live stream partway through whatever is in flight.
+
+**The replay window is the log itself.** Deletion is the only thing that shortens it. A client
+gone longer than a conversation's retention comes back to a conversation that is gone, which is
+the right answer rather than a gap to paper over.
+
+**The overlap around a reconnect is absorbed by deduplicating on event id**, bounded rather than
+remembered forever — the cursors already stop the server replaying old events, so the dedupe set
+only has to cover the seam.
+
+**Fan-out to several live subscribers is settled in code.** Multi-tab, human takeover, and
+supervisor views all watch one stream at once. `StreamHub` in `packages/log` holds one shared
+tail per stream and fans records out to every subscriber, woken by writer pokes with a slow
+poll as backstop.
+
+## The inbound command surface
+
+**Four commands move a conversation**: append a message, create a branch, move the path, mark
+deleted. Two pieces of their shape are fixed and must not be redesigned. Every head-touching
+one carries `expectedHeadNodeId` and is applied atomically at the conversation writer. And the
+writer applying it holds a fenced epoch.
+
+**All four get a route.** `packages/http` exposes only the first today; the other three are a
+build rather than a design question. Growing the surface now, while nothing depends on it, is
+cheaper than growing it under clients later.
+
+**Cancellation and tool results are run-scoped and already have routes.** Neither touches the
+head, so neither carries a head guard.
+
 ## Still to decide
 
-**Whether direct log access is a security boundary.** Redaction happens at the projections, so
-the raw log carries fully raw content: system prompts, PII, cross-tenant data. A reader
-attached directly to the log bypasses every redaction rule.
-
-The proposed rule is that new consumers go through an existing projection or get a security
-review, and that ad-hoc debug or analytics taps on the raw log are prohibited.
-
-**Resumability, as a product and transport call.** Can a client that drops mid-run reconnect
-and catch up? The event model no longer blocks it either way, because per-scope `seq`, a
-durable log to replay from, and losable echoes and deltas all exist. What remains is the
-replay-window length and the transport choice.
-
-The design already leans yes, since the durability split and the replay-window discussion both
-assume it. Deciding no should be done on purpose rather than by drift.
-
-**Read-side fan-out to multiple live subscribers is settled in code.** Multi-tab, human
-takeover, and supervisor views all watch one stream at once. `StreamHub` in `packages/log`
-holds one shared tail per stream and fans records out to every subscriber, woken by writer
-pokes with a slow poll as backstop. What remains open is only the transport that carries
-transient deltas between processes; [`scaling.md`](./scaling.md) lays out the options and
-why a lossy one suffices.
-
-**The inbound command surface.** This grew from cancellation into a real API, and it touches
-the transport decision above. Two pieces of its shape are already fixed and must not be
-redesigned. Every head-touching command carries `expectedHeadNodeId` and is applied atomically
-at the conversation writer. And the writer applying it holds a fenced epoch.
-
-**Sampling.** The proposed default is full fidelity on error, sampled on success.
+**The transport for transient deltas between processes, and how much of a delta it carries.**
+Fan-out within one process is settled above. [`scaling.md`](./scaling.md) lays out the transport
+options and why a lossy one suffices; [`diagnostics.md`](./diagnostics.md) argues the fidelity
+half, where most of the value is in the timing rather than the text. Neither is live until
+there is a second process, which the single-process reference driver does not have.
 
 **Whether pseudonymous audit records satisfy a given erasure request.** What survives deletion
 is still a per-person trail under a pseudonym. This needs legal review, not an engineering
