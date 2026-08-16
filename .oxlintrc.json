@@ -17,6 +17,11 @@
       "files": ["packages/devtools-ui/**"],
       "env": {
         "browser": true
+      },
+      "rules": {
+        // Stylesheet imports are side-effect-only on purpose: Vite picks
+        // them up from the import graph and bundles the CSS.
+        "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
       }
     }
   ],

@@ -12,7 +12,11 @@
     "composite": false,
     "declaration": false,
     "declarationMap": false,
-    "sourceMap": false
+    "sourceMap": false,
+    // JSX stays untransformed here — vite-plugin-solid compiles it for the
+    // real build; `tsc` only type-checks it against solid-js's JSX types.
+    "jsx": "preserve",
+    "jsxImportSource": "solid-js"
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

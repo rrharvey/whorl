@@ -1,0 +1,116 @@
+/**
+ * Renders a node's content parts in full. Part text is model/tool output —
+ * it enters the DOM as text nodes only, never through `innerHTML`.
+ */
+
+import type { ContentSummary } from '@rharvey/whorl-devtools'
+import { createSignal, For, Match, Show, Switch } from 'solid-js'
+import { formatBytes } from '../format.js'
+import { Badge } from './Badge.jsx'
+import { Notice } from './Notice.jsx'
+
+type InlinePart = Extract<ContentSummary, { kind: 'inline' }>
+type RefPart = Extract<ContentSummary, { kind: 'ref' }>
+type DroppedPart = Extract<ContentSummary, { kind: 'dropped' }>
+
+const asInline = (part: ContentSummary): InlinePart | undefined =>
+  part.kind === 'inline' ? part : undefined
+const asRef = (part: ContentSummary): RefPart | undefined =>
+  part.kind === 'ref' ? part : undefined
+const asDropped = (part: ContentSummary): DroppedPart | undefined =>
+  part.kind === 'dropped' ? part : undefined
+
+const isFetchableUrl = (uri: string): boolean =>
+  uri.startsWith('http://') || uri.startsWith('https://')
+
+/** One line summarizing a node's content, for the tree's list pane. */
+export function partPreview(parts: readonly ContentSummary[]): string {
+  for (const part of parts) {
+    if (part.kind === 'inline') return part.text
+  }
+  const first = parts[0]
+  if (first === undefined) return ''
+  return `[${first.kind} ${first.mediaType} · ${formatBytes(first.bytes)}]`
+}
+
+function DroppedBody(props: { readonly part: DroppedPart }) {
+  const [copied, setCopied] = createSignal(false)
+  const copyHash = () => {
+    void (async () => {
+      await navigator.clipboard.writeText(props.part.hash)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1200)
+    })()
+  }
+  return (
+    <div class="part-dropped">
+      <p class="part-note">Content was dropped — only its shape was recorded.</p>
+      <p>
+        <code class="mono" title={props.part.hash}>
+          {props.part.hash.slice(0, 16)}…
+        </code>{' '}
+        <button type="button" class="ghost-button" onClick={copyHash}>
+          {copied() ? 'Copied' : 'Copy hash'}
+        </button>
+      </p>
+      <Show when={props.part.tags.length > 0}>
+        <p class="chips">
+          <For each={props.part.tags}>{(tag) => <span class="chip">{tag}</span>}</For>
+        </p>
+      </Show>
+    </div>
+  )
+}
+
+export function ContentParts(props: { readonly parts: readonly ContentSummary[] }) {
+  return (
+    <div class="parts">
+      <Show when={props.parts.length === 0}>
+        <Notice>No content parts.</Notice>
+      </Show>
+      <For each={props.parts}>
+        {(part) => (
+          <div class="part">
+            <div class="part-head">
+              <Badge kind={part.kind}>{part.kind}</Badge>
+              <span class="mono part-media">{part.mediaType}</span>
+              <span class="part-bytes">{formatBytes(part.bytes)}</span>
+            </div>
+            <Switch>
+              <Match when={asInline(part)} keyed>
+                {(inline) => (
+                  <div
+                    class="part-text"
+                    classList={{ mono: !inline.mediaType.startsWith('text/') }}
+                  >
+                    {inline.text}
+                  </div>
+                )}
+              </Match>
+              <Match when={asRef(part)} keyed>
+                {(ref) => (
+                  <div class="part-ref">
+                    <Show
+                      when={isFetchableUrl(ref.uri)}
+                      fallback={<code class="mono">{ref.uri}</code>}
+                    >
+                      <a class="mono" href={ref.uri} target="_blank" rel="noreferrer">
+                        {ref.uri}
+                      </a>
+                    </Show>
+                    <Show when={ref.preview !== undefined}>
+                      <blockquote class="part-preview">{ref.preview}</blockquote>
+                    </Show>
+                  </div>
+                )}
+              </Match>
+              <Match when={asDropped(part)} keyed>
+                {(dropped) => <DroppedBody part={dropped} />}
+              </Match>
+            </Switch>
+          </div>
+        )}
+      </For>
+    </div>
+  )
+}

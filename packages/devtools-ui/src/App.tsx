@@ -1,0 +1,85 @@
+/**
+ * The app shell: persistent sidebar plus a routed main pane.
+ *
+ * Rule inherited from the old `dom.ts` helper this package was built on:
+ * data reaches the DOM as text nodes only — never through Solid's
+ * `innerHTML` prop. Trace payloads and message content are model/tool
+ * output, and text-only insertion is what keeps that output from becoming
+ * markup.
+ */
+
+import type { JSX } from 'solid-js'
+import { createResource, ErrorBoundary, Show } from 'solid-js'
+import type { Scope } from './api.js'
+import { fetchTenants } from './api.js'
+import { errorMessage, Notice } from './components/Notice.jsx'
+import { Sidebar } from './components/Sidebar.jsx'
+import { createRouteSignal } from './route-signal.js'
+import type { Route } from './router.js'
+import { resolveTenant, selectedTenant } from './state.js'
+import { ConversationView } from './views/ConversationView.jsx'
+import { HomeView } from './views/HomeView.jsx'
+import { RunView } from './views/RunView.jsx'
+
+export function App() {
+  const route = createRouteSignal()
+  const [tenants] = createResource(async () => (await fetchTenants()).tenants)
+  const tenant = () => resolveTenant(tenants())
+  const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && selectedTenant() === undefined
+
+  const scopeFor = (conversationId: string): Scope => {
+    const resolved = tenant()
+    return { conversationId, ...(resolved === undefined ? {} : { tenant: resolved }) }
+  }
+
+  // Conversation and run fetches are ambiguous until a tenant is known, so
+  // those routes wait behind the picker instead of firing tenantless
+  // requests.
+  const routed = (current: Route): JSX.Element => {
+    if (current.view === 'home') {
+      return <HomeView tenants={tenants()} needsTenantPick={needsTenantPick()} />
+    }
+    return (
+      <Show
+        when={!needsTenantPick()}
+        fallback={<Notice>Multiple tenants — pick one in the sidebar first.</Notice>}
+      >
+        <Show when={current.view === 'run' ? undefined : current} keyed>
+          {(conversationRoute) => (
+            <ConversationView
+              scope={scopeFor(conversationRoute.conversationId)}
+              initialTab={conversationRoute.view === 'health' ? 'health' : 'tree'}
+            />
+          )}
+        </Show>
+        <Show when={current.view === 'run' ? current : undefined} keyed>
+          {(runRoute) => (
+            <RunView scope={scopeFor(runRoute.conversationId)} runId={runRoute.runId} />
+          )}
+        </Show>
+      </Show>
+    )
+  }
+
+  return (
+    <div class="shell">
+      <Sidebar route={route()} tenants={tenants()} tenant={tenant()} />
+      <main class="main">
+        <Show
+          when={tenants.error === undefined}
+          fallback={<Notice>{errorMessage(tenants.error)}</Notice>}
+        >
+          <Show when={tenants() !== undefined} fallback={<p class="dim">Loading…</p>}>
+            <Show when={route()} keyed>
+              {(current) => (
+                <ErrorBoundary fallback={(error) => <Notice>{errorMessage(error)}</Notice>}>
+                  {routed(current)}
+                </ErrorBoundary>
+              )}
+            </Show>
+          </Show>
+        </Show>
+      </main>
+    </div>
+  )
+}

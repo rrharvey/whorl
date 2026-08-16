@@ -11,9 +11,13 @@
     "typecheck": "tsc --project tsconfig.json"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.2.7",
+    "@fontsource/jetbrains-mono": "^5.2.8",
     "@rharvey/whorl-devtools": "workspace:^",
+    "solid-js": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
+    "vite-plugin-solid": "catalog:",
     "vitest": "catalog:"
   }
 }

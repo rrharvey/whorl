@@ -1,0 +1,133 @@
+import type { ConversationListing } from '@rharvey/whorl-devtools'
+import { createResource, createSignal, For, Show } from 'solid-js'
+import { fetchConversations } from '../api.js'
+import type { Route } from '../router.js'
+import { routeHref } from '../router.js'
+import { selectedTenant, setSelectedTenant } from '../state.js'
+import { Badge } from './Badge.jsx'
+import { WhorlMark } from './WhorlMark.jsx'
+
+interface ListQuery {
+  readonly tenant: string
+  readonly principal: string | undefined
+}
+
+export function Sidebar(props: {
+  readonly route: Route
+  readonly tenants: readonly string[] | undefined
+  readonly tenant: string | undefined
+}) {
+  const [idFilter, setIdFilter] = createSignal('')
+  // Two signals so typing in the principal box doesn't refetch per
+  // keystroke — the applied value only moves on Enter or blur.
+  const [principalInput, setPrincipalInput] = createSignal('')
+  const [principalApplied, setPrincipalApplied] = createSignal<string | undefined>(undefined)
+  const applyPrincipal = () => {
+    const trimmed = principalInput().trim()
+    setPrincipalApplied(trimmed.length > 0 ? trimmed : undefined)
+  }
+
+  const [listing] = createResource(
+    (): ListQuery | undefined =>
+      props.tenant === undefined
+        ? undefined
+        : { tenant: props.tenant, principal: principalApplied() },
+    async (query: ListQuery) =>
+      (await fetchConversations(query.tenant, query.principal)).conversations,
+  )
+
+  const filtered = (): readonly ConversationListing[] => {
+    const conversations = listing() ?? []
+    const needle = idFilter().trim().toLowerCase()
+    if (needle.length === 0) return conversations
+    return conversations.filter((c) => c.conversationId.toLowerCase().includes(needle))
+  }
+
+  const activeConversationId = (): string | undefined =>
+    props.route.view === 'home' ? undefined : props.route.conversationId
+
+  return (
+    <aside class="sidebar">
+      <a class="brand" href={routeHref({ view: 'home' })}>
+        <WhorlMark class="brand-mark" />
+        whorl
+      </a>
+
+      <Show when={props.tenants !== undefined && props.tenants.length > 1}>
+        <div class="side-section">
+          <span class="micro-label">Tenant</span>
+          <select
+            class="tenant-select"
+            value={selectedTenant() ?? ''}
+            onChange={(event) => {
+              const value = event.currentTarget.value
+              setSelectedTenant(value.length > 0 ? value : undefined)
+            }}
+          >
+            <option value="">pick a tenant…</option>
+            <For each={props.tenants}>{(tenant) => <option value={tenant}>{tenant}</option>}</For>
+          </select>
+        </div>
+      </Show>
+      <Show when={props.tenants !== undefined && props.tenants.length === 0}>
+        <p class="side-note">No tenants in this database.</p>
+      </Show>
+
+      <Show when={props.tenant !== undefined}>
+        <div class="side-section">
+          <span class="micro-label">Conversations</span>
+          <input
+            type="text"
+            class="side-filter"
+            placeholder="filter by id"
+            value={idFilter()}
+            onInput={(event) => setIdFilter(event.currentTarget.value)}
+          />
+          <input
+            type="text"
+            class="side-filter"
+            placeholder="filter by principal"
+            value={principalInput()}
+            onInput={(event) => setPrincipalInput(event.currentTarget.value)}
+            onChange={applyPrincipal}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') applyPrincipal()
+            }}
+          />
+        </div>
+        <nav class="convo-list">
+          <Show when={!listing.loading || listing() !== undefined}>
+            <Show
+              when={filtered().length > 0}
+              fallback={<p class="side-note">No conversations.</p>}
+            >
+              <For each={filtered()}>
+                {(conversation) => (
+                  <a
+                    class="convo-item"
+                    classList={{ active: conversation.conversationId === activeConversationId() }}
+                    href={routeHref({
+                      view: 'conversation',
+                      conversationId: conversation.conversationId,
+                    })}
+                  >
+                    <span class="convo-id mono" title={conversation.conversationId}>
+                      {conversation.conversationId}
+                    </span>
+                    <span class="convo-meta">
+                      {conversation.runCount} runs · {conversation.messageCount} messages
+                      <Show when={conversation.deleted}>
+                        {' '}
+                        <Badge kind="error">deleted</Badge>
+                      </Show>
+                    </span>
+                  </a>
+                )}
+              </For>
+            </Show>
+          </Show>
+        </nav>
+      </Show>
+    </aside>
+  )
+}
