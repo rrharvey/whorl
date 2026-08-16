@@ -469,6 +469,9 @@ code,
   gap: 10px;
   padding: 5px 0;
   border-bottom: 1px solid var(--border);
+  /* The label and the first line of the message sit on the same baseline, which
+     they would not do on their own: the two are set at different sizes. */
+  align-items: baseline;
 }
 
 .ctx-msg.head {
@@ -476,7 +479,8 @@ code,
 }
 
 .ctx-role {
-  line-height: 1.6;
+  line-height: 1.5;
+  padding: 0 4px;
 }
 
 .ctx-text {
