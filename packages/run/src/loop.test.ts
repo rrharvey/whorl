@@ -318,7 +318,7 @@ describe('a turn that works', () => {
     const recipe = assembled?.payload as ContextAssembledPayload
 
     // A one-step run always states it in full.
-    expect(assembled?.v).toBe(4)
+    expect(assembled?.v).toBe(1)
     expect(recipe.systemPrompt).toStrictEqual({
       value: 'be brief',
       hash: systemPromptHash('be brief'),

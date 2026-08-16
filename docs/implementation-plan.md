@@ -58,6 +58,19 @@ open under stage 6, closed with the blob store: it is the namespace drop inside
 `destroyConversation` and not a subsystem of its own. The rest of this section is the record of
 how the early stages got there.
 
+**Every schema version was reset to 1 on 2026-08-16.** Nothing is published, so the numbers the
+build climbed through recorded nothing anyone can hold: no reader outside this repo ever saw a
+`context.assembled` v4 or a database at `user_version` 4, and no code ever branched on a version
+value. The reset covers the payload versions in `packages/run` and `packages/conversation`, the
+driver's `PRAGMA user_version`, and `STORE_SCHEMA_VERSION` with the `KNOWN_DRIVER_VERSIONS` that
+has to move with it. Delete any development database and let it rebuild. The version history
+written below is still the record of which shape changes happened and why; it is no longer the
+record of what number is in the code. Left alone deliberately, because they version a derivation
+rather than a schema, and each is written into permanent rows as a value a reader compares
+against: a row already on disk would otherwise claim a derivation it did not come from.
+`AUDIT_FILTER_VERSION`, `SUMMARY_VERSION`, `TAINT_VERSION`, `METRICS_VERSION`,
+`DEFAULT_POLICY_VERSION`, the `FRAMEWORK_*` strings, and `RENDERER_VERSION`.
+
 **What "built" means here, said plainly, because the alternative reading is flattering and
 wrong.** Every stage's pieces exist, are tested, and do what the design documents say. That is
 not the same as finished. Nothing outside the tests wires any of the late machinery end to end:

@@ -980,10 +980,8 @@ interface ContextStateFields {
   readonly anchor?: NodeId
   /**
    * The operation's own actor — who `checkOperation` gated `addBy`/`removeBy`
-   * against — as opposed to the envelope's `initiator`, which since pass 3
-   * of stage 5 is who actually wrote the event. Before pass 3 the two were
-   * always the same value, because every write came straight from a direct
-   * host call with matching context. A pre-assembly hook broke that: the
+   * against — as opposed to the envelope's `initiator`, which is who actually
+   * wrote the event. A pre-assembly hook can make the two disagree: the
    * loop stages everything a hook proposes under `initiator: 'system'`, even
    * when the operation the hook built says `model` or `user`. Without this
    * field, which side of that pair a historical record meant would be
@@ -1079,14 +1077,9 @@ export type ContextStateDenied = DurableEvent<
 /**
  * Separate from {@link RUN_EVENT_VERSIONS}, for the same reason
  * {@link TOOL_CALL_EXPIRED_VERSION} is.
- *
- * At 3 now: {@link ContextStateFields.initiator} records the operation's own
- * actor, which the pre-assembly hook (stage 5 pass 3) can now set
- * differently from the envelope's own `initiator`. v2 gave a `ref` member
- * `versionId` and `contentHash`.
  */
-export const CONTEXT_STATE_APPENDED_VERSION = 3
-export const CONTEXT_STATE_DENIED_VERSION = 3
+export const CONTEXT_STATE_APPENDED_VERSION = 1
+export const CONTEXT_STATE_DENIED_VERSION = 1
 
 export const CONTEXT_COMPACTED = 'context.compacted'
 
@@ -1154,19 +1147,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,
-  // v4 adds a third `Restated` shape: a full statement whose value went to the
-  // blob store, carried as a hash and a uri. A pointer amortizes a big value
-  // across one run's steps and no further, because its `seq` only means
-  // anything inside one stream — so a conversation of many short runs paid the
-  // prompt once per run. A blob is what stops that.
-  //
-  // v3 gives every oversized recipe field one `Restated` shape — value and
-  // hash in full, hash and seq in between — folds the cadence knobs into
-  // `restatementSteps`, and records the offered tools as one of those fields.
-  // v2 named the tool schema versions without recording the schemas, and a
-  // version string cannot rebuild bytes that `renderedHash` covers. v1 did the
-  // same to the system prompt.
-  [CONTEXT_ASSEMBLED]: 4,
+  [CONTEXT_ASSEMBLED]: 1,
   [CONTEXT_COMPACTED]: CONTEXT_COMPACTED_VERSION,
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,

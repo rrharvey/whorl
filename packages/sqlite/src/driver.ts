@@ -64,7 +64,7 @@ export interface SqliteDriverOptions {
  * error. Nothing is published yet, so there is no migration path: delete the
  * development database and let it rebuild.
  */
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 1
 
 /**
  * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go

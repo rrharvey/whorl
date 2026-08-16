@@ -57,6 +57,7 @@ import {
 import { StreamHub, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
 import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl-metrics'
 import {
+  CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
   inlineText,
   hasValue,
@@ -65,6 +66,7 @@ import {
   MODEL_OUTPUT_DELTA,
   readStream,
   renderedHash,
+  RUN_EVENT_VERSIONS,
   resolveConfig,
   runTurn,
   type AssemblyConfig,
@@ -780,9 +782,10 @@ async function verify(
   for (const [stepIndex, assembled] of steps.entries()) {
     // Older records have an older shape, and pretending to rebuild them would
     // report a mismatch that is really a schema difference.
-    if (assembled.v !== 4) {
+    const rebuilds = RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]
+    if (assembled.v !== rebuilds) {
       console.log(
-        `  step ${stepIndex}  recorded as context.assembled v${assembled.v}; this build rebuilds v4`,
+        `  step ${stepIndex}  recorded as context.assembled v${assembled.v}; this build rebuilds v${rebuilds}`,
       )
       continue
     }

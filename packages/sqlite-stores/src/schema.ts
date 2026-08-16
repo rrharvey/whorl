@@ -25,7 +25,7 @@ import { streamKey, type StreamId } from '@rharvey/whorl-log'
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: delete the development database and let it rebuild.
  */
-export const STORE_SCHEMA_VERSION = 5
+export const STORE_SCHEMA_VERSION = 1
 
 /**
  * The driver schema versions these tables have been checked to sit beside.
@@ -36,10 +36,9 @@ export const STORE_SCHEMA_VERSION = 5
  *
  * One number, not a growing list: the driver has no migration path, so a
  * database at an older version is one the driver itself refuses to open, and
- * these stores would never be handed it. Version 4 added the `blobs` table and
- * left `checkpoints` and `meta` alone.
+ * these stores would never be handed it.
  */
-const KNOWN_DRIVER_VERSIONS: readonly number[] = [4]
+const KNOWN_DRIVER_VERSIONS: readonly number[] = [1]
 
 /**
  * The audit and metrics tables have the same shape. The columns are the ones a

@@ -111,12 +111,9 @@ function readAnchoredOperation(
 
   const anchorRaw = payload['anchor']
   const anchor = isNonEmptyString(anchorRaw) ? nodeId(anchorRaw) : undefined
-  // A record from before `CONTEXT_STATE_APPENDED_VERSION` 3 carries no
-  // `initiator` of its own — but before pass 3 of stage 5 every write came
-  // straight from a direct host call whose context matched the operation,
-  // so the envelope's `initiator` was always the operation's too. That
-  // remains the correct fallback for an old record; only a newer, hook-written
-  // one can actually disagree, and those always carry the field.
+  // A record with no `initiator` of its own falls back to the envelope's.
+  // Only a hook-written operation can disagree with the envelope, and those
+  // always carry the field.
   const initiator = isInitiator(payload['initiator']) ? payload['initiator'] : event.initiator
   const base = { slot: slotName, scope, initiator }
 
