@@ -143,7 +143,7 @@ export function eventOwner(
 }
 
 /** Plain words for the reason a model stopped talking. */
-function stopPhrase(reason: string): string {
+export function stopPhrase(reason: string): string {
   switch (reason) {
     case 'end': {
       return 'it finished'

@@ -1,6 +1,13 @@
 import type { ConversationTreeView } from '@rharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { contextUpTo, openUpTo, positionUpTo, spendUpTo, type FoldEvent } from './folds.js'
+import {
+  callUpTo,
+  contextUpTo,
+  openUpTo,
+  positionUpTo,
+  spendUpTo,
+  type FoldEvent,
+} from './folds.js'
 
 type Node = ConversationTreeView['nodes'][number]
 
@@ -98,6 +105,55 @@ describe('spendUpTo', () => {
 
   it('has no run half when the event belongs to none', () => {
     expect(spendUpTo(events, 0).run).toBeUndefined()
+  })
+})
+
+describe('callUpTo', () => {
+  const call = [
+    event(1, 'step.started', { runId: 'r1', stepIndex: 0 }),
+    event(2, 'model.request.started', { runId: 'r1', stepIndex: 0 }, { model: 'fake-model' }),
+    // Sent at 200, first piece at 340, last at 390, back at 500.
+    event(
+      5,
+      'model.response.completed',
+      { runId: 'r1', stepIndex: 0, durationMs: 300 },
+      {
+        firstTokenAt: 340,
+        lastTokenAt: 390,
+        stopReason: 'tool-use',
+        deltaCount: 3,
+        ...usage(1200, 75),
+      },
+    ),
+    event(6, 'tool.call.requested', { runId: 'r1', stepIndex: 0, toolCallId: 'tc1' }),
+    event(7, 'step.started', { runId: 'r1', stepIndex: 1 }),
+  ]
+
+  it('times the one call, not the run around it', () => {
+    expect(callUpTo(call, 2)).toEqual({
+      model: 'fake-model',
+      tookMs: 300,
+      firstTokenMs: 140,
+      streamedMs: 50,
+      inputTokens: 1200,
+      outputTokens: 75,
+      stopReason: 'tool-use',
+      pieces: 3,
+      failed: false,
+      isSelected: true,
+    })
+  })
+
+  it('finds the call for an event in the same step', () => {
+    // The tool request that the answer asked for, and the step that opened it.
+    expect(callUpTo(call, 3)?.tookMs).toBe(300)
+    expect(callUpTo(call, 3)?.isSelected).toBe(false)
+    expect(callUpTo(call, 0)?.tookMs).toBe(300)
+  })
+
+  it('has nothing to say for a step whose call has not happened', () => {
+    expect(callUpTo(call, 4)).toBeUndefined()
+    expect(callUpTo([event(1, 'message.appended', { nodeId: 'n1' })], 0)).toBeUndefined()
   })
 })
 

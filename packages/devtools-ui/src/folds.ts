@@ -23,6 +23,7 @@ export interface FoldEvent {
   readonly toolCallId?: string | undefined
   readonly name?: string | undefined
   readonly nodeId?: string | undefined
+  readonly stepIndex?: number | undefined
   /** How long the call this event ends took, as the trace measured it. */
   readonly durationMs?: number | undefined
   readonly payload: unknown
@@ -197,6 +198,97 @@ export function spendUpTo(events: readonly FoldEvent[], index: number): Spend {
     conversation: totals(conversation),
     ...(runId === undefined ? {} : { run: totals(run), runId }),
   }
+}
+
+/** One model call, timed and counted on its own rather than rolled up. */
+export interface ModelCall {
+  readonly model?: string
+  /** Request away to response back. */
+  readonly tookMs?: number
+  /** Request away to the first piece of the answer. */
+  readonly firstTokenMs?: number
+  /** First piece to last — the part that arrived a bit at a time. */
+  readonly streamedMs?: number
+  readonly inputTokens?: number
+  readonly outputTokens?: number
+  readonly cachedTokens?: number
+  readonly stopReason?: string
+  readonly pieces?: number
+  readonly failed: boolean
+  /** The call is the selected event itself, rather than one found near it. */
+  readonly isSelected: boolean
+}
+
+function isResponse(event: FoldEvent): boolean {
+  return event.type === 'model.response.completed' || event.type === 'model.response.failed'
+}
+
+/** Same run, same step — near enough to be the same call. */
+function sameStep(a: FoldEvent, b: FoldEvent): boolean {
+  return a.runId === b.runId && a.stepIndex === b.stepIndex
+}
+
+/**
+ * The model call the selected event is about: itself when a response was
+ * selected, otherwise the call in the same step — the one already answered if
+ * there is one, or the one still in flight.
+ */
+export function callUpTo(events: readonly FoldEvent[], index: number): ModelCall | undefined {
+  const selected = events[index]
+  if (selected === undefined) return undefined
+
+  let at = isResponse(selected) ? index : -1
+  if (at < 0 && selected.runId !== undefined) {
+    for (let back = index - 1; back >= 0 && at < 0; back -= 1) {
+      const event = events[back]
+      if (event !== undefined && isResponse(event) && sameStep(event, selected)) at = back
+    }
+    for (let on = index + 1; on < events.length && at < 0; on += 1) {
+      const event = events[on]
+      if (event !== undefined && isResponse(event) && sameStep(event, selected)) at = on
+    }
+  }
+  const response = at < 0 ? undefined : events[at]
+  if (response === undefined) return undefined
+
+  // The request that opened it, for the model it named and the moment it left.
+  let request: FoldEvent | undefined
+  for (let back = at - 1; back >= 0 && request === undefined; back -= 1) {
+    const event = events[back]
+    if (event?.type === 'model.request.started' && sameStep(event, response)) request = event
+  }
+
+  const payload = read(response.payload)
+  const usage = normalized(response.payload)
+  const took = response.durationMs
+  const sentAt = request?.ts ?? (took === undefined ? undefined : response.ts - took)
+  const firstToken = count(payload['firstTokenAt'])
+  const lastToken = count(payload['lastTokenAt'])
+
+  return {
+    ...kept('model', text(read(request?.payload)['model'])),
+    ...kept('tookMs', took),
+    ...kept(
+      'firstTokenMs',
+      firstToken === undefined || sentAt === undefined ? undefined : firstToken - sentAt,
+    ),
+    ...kept(
+      'streamedMs',
+      firstToken === undefined || lastToken === undefined ? undefined : lastToken - firstToken,
+    ),
+    ...kept('inputTokens', usage.inputTokens),
+    ...kept('outputTokens', usage.outputTokens),
+    ...kept('cachedTokens', usage.cacheReadTokens),
+    ...kept('stopReason', text(payload['stopReason'])),
+    ...kept('pieces', count(payload['deltaCount'])),
+    failed: response.type === 'model.response.failed',
+    isSelected: at === index,
+  }
+}
+
+/** Leaves a field out altogether when the record did not carry it. */
+function kept<T>(key: string, value: T | undefined): Record<string, T> {
+  return value === undefined ? {} : { [key]: value }
 }
 
 /** Something started that nothing has finished yet, as of the selected event. */

@@ -510,6 +510,28 @@ code,
   overflow-wrap: anywhere;
 }
 
+/* Names the stretch the figures under it cover. */
+.block-head {
+  margin: 16px 0 6px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.block-head:first-child {
+  margin-top: 0;
+}
+
+.block-note {
+  font-weight: 400;
+}
+
+.block-note.bad {
+  color: var(--danger);
+}
+
 /* Two columns of totals, so a number is never ambiguous about what it covers. */
 .spend {
   font-size: 12.5px;
@@ -544,7 +566,7 @@ code,
 
 .fact {
   display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
+  grid-template-columns: 140px minmax(0, 1fr);
   gap: 10px;
   padding: 5px 0;
   border-bottom: 1px solid var(--border);

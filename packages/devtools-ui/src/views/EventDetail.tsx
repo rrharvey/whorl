@@ -18,8 +18,16 @@ import type {
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
-import { clockTime, eventFacts, eventOwner } from '../event-detail.js'
-import { contextUpTo, openUpTo, positionUpTo, spendUpTo, type Totals } from '../folds.js'
+import { clockTime, eventFacts, eventOwner, stopPhrase } from '../event-detail.js'
+import {
+  callUpTo,
+  contextUpTo,
+  openUpTo,
+  positionUpTo,
+  spendUpTo,
+  type ModelCall,
+  type Totals,
+} from '../folds.js'
 import { formatMs, formatTokens } from '../format.js'
 import { defaultView, RAIL_VIEWS, VIEW_SCOPE, type RailView } from '../rail-views.js'
 import type { StreamItem } from '../stream.js'
@@ -57,6 +65,7 @@ export function EventDetail(props: {
 
   const context = createMemo(() => contextUpTo(props.events, props.index, props.tree.nodes))
   const spend = createMemo(() => spendUpTo(props.events, props.index))
+  const call = createMemo(() => callUpTo(props.events, props.index))
   const open = createMemo(() => openUpTo(props.events, props.index))
   const position = createMemo(() =>
     positionUpTo(
@@ -132,6 +141,32 @@ export function EventDetail(props: {
         </Match>
 
         <Match when={view() === 'metrics'}>
+          {/* The one call first, then everything counted up to it. A rollup
+              cannot say how long the answer in hand took to start arriving. */}
+          <Show when={call()} keyed>
+            {(one) => (
+              <>
+                <p class="block-head micro-label">
+                  {one.isSelected ? 'this call' : 'the call in this step'}
+                  <Show when={one.model} keyed>
+                    {(model) => <span class="block-note mono"> · {model}</span>}
+                  </Show>
+                  <Show when={one.failed}>
+                    <span class="block-note bad"> · it broke</span>
+                  </Show>
+                </p>
+                <For each={callRows(one)}>
+                  {(row) => (
+                    <div class="fact">
+                      <span class="fact-label micro-label">{row.label}</span>
+                      <span class="fact-value">{row.value}</span>
+                    </div>
+                  )}
+                </For>
+                <p class="block-head micro-label">counted up to here</p>
+              </>
+            )}
+          </Show>
           <table class="spend">
             <thead>
               <tr>
@@ -253,7 +288,7 @@ const SPEND_ROWS: readonly {
     has: (totals) => totals.modelCalls > 1,
   },
   {
-    label: 'to the first token',
+    label: 'first token',
     read: (totals) => (totals.firstTokenMs === undefined ? '—' : formatMs(totals.firstTokenMs)),
     has: (totals) => totals.firstTokenMs !== undefined,
   },
@@ -275,6 +310,37 @@ const SPEND_ROWS: readonly {
   { label: 'messages', read: (totals) => String(totals.messages) },
   { label: 'wall clock', read: (totals) => formatMs(totals.elapsedMs) },
 ]
+
+/**
+ * What one call has to say for itself. Time to the first token is the figure a
+ * rollup cannot give: it says how long the reader waited before anything
+ * appeared, as against how long the whole answer took.
+ */
+function callRows(call: ModelCall): readonly { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = []
+  const add = (label: string, value: string | undefined): void => {
+    if (value !== undefined) rows.push({ label, value })
+  }
+  add('took', call.tookMs === undefined ? undefined : formatMs(call.tookMs))
+  add('first token', call.firstTokenMs === undefined ? undefined : formatMs(call.firstTokenMs))
+  add('then streamed', call.streamedMs === undefined ? undefined : formatMs(call.streamedMs))
+  add('tokens sent', call.inputTokens === undefined ? undefined : formatTokens(call.inputTokens))
+  add('tokens back', call.outputTokens === undefined ? undefined : formatTokens(call.outputTokens))
+  add(
+    'read from cache',
+    call.cachedTokens === undefined || call.cachedTokens === 0
+      ? undefined
+      : formatTokens(call.cachedTokens),
+  )
+  add('stopped because', call.stopReason === undefined ? undefined : stopPhrase(call.stopReason))
+  add(
+    'arrived in',
+    call.pieces === undefined
+      ? undefined
+      : `${call.pieces} ${call.pieces === 1 ? 'piece' : 'pieces'}`,
+  )
+  return rows
+}
 
 /** True when either column has something to say on this row. */
 function shows(
