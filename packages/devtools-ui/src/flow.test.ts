@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assembleFlow } from './flow.js'
+import { assembleFlow, splitBranches } from './flow.js'
 import { graphLayout } from './tree.js'
 
 const rows = graphLayout([
@@ -53,5 +53,44 @@ describe('assembleFlow', () => {
       'user-2',
       'reply-2',
     ])
+  })
+})
+
+describe('splitBranches', () => {
+  const forked = graphLayout([
+    { nodeId: 'user-1', ts: 100 },
+    { nodeId: 'reply-1', parentNodeId: 'user-1', ts: 250 },
+    { nodeId: 'main-2', parentNodeId: 'reply-1', ts: 400 },
+    { nodeId: 'side-2', parentNodeId: 'reply-1', ts: 800 },
+    { nodeId: 'side-3', parentNodeId: 'side-2', ts: 900 },
+  ])
+
+  it('a conversation with no forks is one stretch', () => {
+    const segments = splitBranches(assembleFlow(rows, []))
+    expect(segments).toHaveLength(1)
+    expect(segments[0]?.fork).toBeUndefined()
+    expect(segments[0]?.messages).toBe(4)
+    expect(segments[0]?.tipNodeId).toBe('reply-2')
+  })
+
+  it('starts a new stretch at each branch, with where it split from', () => {
+    const segments = splitBranches(assembleFlow(forked, []))
+    expect(segments).toHaveLength(2)
+    expect(segments[0]?.fork).toBeUndefined()
+    expect(segments[0]?.messages).toBe(3)
+    expect(segments[1]?.fork?.fromNodeId).toBe('reply-1')
+    expect(segments[1]?.messages).toBe(2)
+    expect(segments[1]?.tipNodeId).toBe('side-3')
+  })
+
+  it('keeps a run with the message it leads into', () => {
+    const segments = splitBranches(
+      assembleFlow(forked, [{ runId: 'run-side', startedAt: 700, endedAt: 850 }]),
+    )
+    expect(kinds(segments[1]?.items ?? [])).toEqual(['run-side', 'side-2', 'side-3'])
+  })
+
+  it('returns nothing for an empty flow', () => {
+    expect(splitBranches([])).toEqual([])
   })
 })

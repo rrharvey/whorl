@@ -33,6 +33,7 @@ import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace } from './runs.js'
 import { scoreRun } from './score.js'
 import { resolveTenant } from './tenant.js'
+import { conversationTimeline } from './timeline.js'
 
 export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
@@ -78,6 +79,7 @@ function errorMessage(error: unknown): string {
 const CONVERSATION_ROUTE = /^\/conversations\/([^/]+)$/
 const CONVERSATION_RUNS_ROUTE = /^\/conversations\/([^/]+)\/runs$/
 const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
+const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
@@ -151,6 +153,18 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       }
       const costOptions = options.prices === undefined ? {} : { prices: options.prices }
       writeJson(res, 200, await conversationCost(driver, scope, costOptions))
+      return true
+    }
+
+    const conversationEventsMatch =
+      req.method === 'GET' ? CONVERSATION_EVENTS_ROUTE.exec(pathname) : null
+    if (conversationEventsMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationEventsMatch[1]),
+      }
+      writeJson(res, 200, await conversationTimeline(driver, scope))
       return true
     }
 

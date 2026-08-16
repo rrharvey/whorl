@@ -379,7 +379,9 @@ code,
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 2px 8px 60px 0;
+  /* No padding at the top: a sticky branch heading pins to the very edge, so
+     nothing shows above it. */
+  padding: 0 8px 60px 0;
 }
 
 .rail {
@@ -400,6 +402,40 @@ code,
   margin: 0 0 8px;
   font-size: 11.5px;
   color: var(--text-dim);
+}
+
+/* What the selected event recorded: a label and a value per line, flat. */
+.detail-type {
+  margin: 0 0 2px;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.facts {
+  margin: 12px 0 16px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+  align-items: baseline;
+}
+
+.fact-label {
+  line-height: 1.5;
+}
+
+.fact-value {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .rail-lines {
@@ -478,7 +514,8 @@ code,
   cursor: pointer;
 }
 
-.flow-row:first-child .msg {
+/* The branch heading already draws a line above the first message under it. */
+.flow-row:first-of-type .msg {
   border-top: none;
 }
 
@@ -499,7 +536,22 @@ code,
   font-size: 11px;
 }
 
-.fork-chip {
+/* ---------- branch headings ---------- */
+
+/* Pinned to the top of the canvas for as long as the branch is on screen. */
+.branch-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.branch-from {
   appearance: none;
   padding: 0 6px;
   background: var(--warning-dim);
@@ -510,16 +562,21 @@ code,
   line-height: 1.7;
   color: var(--warning);
   cursor: pointer;
-  max-width: 40%;
+  max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.fork-chip:hover:enabled {
+.branch-from:hover:enabled {
   color: var(--accent);
   border: none;
   background: var(--accent-dim);
+}
+
+.branch-count {
+  margin-left: auto;
+  font-size: 11px;
 }
 
 /* ---------- canvas run blocks ---------- */
@@ -1067,6 +1124,165 @@ button:disabled {
 }
 
 /* ---------- responsive ---------- */
+
+/* ---------- event stream ---------- */
+
+.stream {
+  display: flex;
+  flex-direction: column;
+  --ev-cols: 94px 156px minmax(0, 1fr) 44px;
+}
+
+/* Pinned to the top of the column so the row labels never scroll away. */
+.stream-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+  line-height: 1.5;
+  padding-bottom: 2px;
+}
+
+.ev-cols {
+  display: grid;
+  grid-template-columns: var(--ev-cols);
+  gap: 8px;
+  padding: 0 6px 0 8px;
+}
+
+.ev-cols > span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* One row per recorded event. Fixed columns so the eye can run down any of
+   them without reading the rest. */
+.ev {
+  display: grid;
+  grid-template-columns: var(--ev-cols);
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px 3px 8px;
+  appearance: none;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ev:hover:enabled {
+  background: var(--surface);
+  border-left-color: var(--border-strong);
+}
+
+.ev.selected {
+  background: var(--accent-dim);
+  border-left-color: var(--accent);
+}
+
+/* Which record wrote it: the conversation itself, or one run. */
+.ev-origin {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-conv .ev-origin {
+  color: var(--accent);
+}
+
+.ev-type {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.ev-conv .ev-detail {
+  color: var(--text);
+}
+
+.ev-dur {
+  font-size: 11px;
+  text-align: right;
+  color: var(--text-dim);
+}
+
+/* ---------- the fork chooser ---------- */
+
+.fork {
+  margin: 6px 0 6px 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--warning);
+  border-bottom: 1px solid var(--border);
+}
+
+.fork-head {
+  padding: 0 8px 4px;
+  color: var(--warning);
+}
+
+.fork-option {
+  display: grid;
+  grid-template-columns: 14px auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  appearance: none;
+  background: none;
+  border: none;
+  border-radius: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.fork-option:hover:enabled {
+  background: var(--surface);
+}
+
+.fork-option.chosen {
+  color: var(--text);
+}
+
+.opt-mark {
+  color: var(--warning);
+}
+
+.opt-reason {
+  font-size: 11px;
+  color: var(--warning);
+}
+
+.opt-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opt-stats {
+  grid-column: 2 / -1;
+  font-size: 11px;
+}
 
 @media (max-width: 900px) {
   .shell {

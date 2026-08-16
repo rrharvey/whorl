@@ -27,6 +27,12 @@ export {
 } from './conversations.js'
 
 export { listRuns, runTrace, type RunListing, type TraceEntry, type RunTrace } from './runs.js'
+export {
+  conversationTimeline,
+  type ConversationTimeline,
+  type TimelineEvent,
+  type TimelineRun,
+} from './timeline.js'
 
 export {
   verifyRun,

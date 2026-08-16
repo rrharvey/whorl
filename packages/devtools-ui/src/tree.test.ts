@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorPath, graphLayout } from './tree.js'
+import { ancestorPath, graphLayout, pathThrough } from './tree.js'
 
 function ids(rows: ReturnType<typeof graphLayout>): string[] {
   return rows.map((row) => row.node.nodeId)
@@ -109,5 +109,48 @@ describe('ancestorPath', () => {
   it('stops early when a parent link is missing from the list', () => {
     const withOrphan = [{ nodeId: 'orphan', parentNodeId: 'gone' }, { nodeId: 'root' }]
     expect(ancestorPath(withOrphan, 'orphan').map((n) => n.nodeId)).toEqual(['orphan'])
+  })
+})
+
+describe('pathThrough', () => {
+  // 'main' continues the line from 'fork'; 'side' is a branch off it.
+  const nodes = [
+    { nodeId: 'root' },
+    { nodeId: 'fork', parentNodeId: 'root' },
+    { nodeId: 'main', parentNodeId: 'fork' },
+    { nodeId: 'main-tip', parentNodeId: 'main' },
+    { nodeId: 'side', parentNodeId: 'fork' },
+    { nodeId: 'side-tip', parentNodeId: 'side' },
+  ]
+
+  it('runs from the root down to the end of the branch the node sits on', () => {
+    expect(pathThrough(nodes, 'side').map((n) => n.nodeId)).toEqual([
+      'root',
+      'fork',
+      'side',
+      'side-tip',
+    ])
+  })
+
+  it('follows the first child at a fork', () => {
+    expect(pathThrough(nodes, 'fork').map((n) => n.nodeId)).toEqual([
+      'root',
+      'fork',
+      'main',
+      'main-tip',
+    ])
+  })
+
+  it('returns the whole line for a tip, which has nothing below it', () => {
+    expect(pathThrough(nodes, 'main-tip').map((n) => n.nodeId)).toEqual([
+      'root',
+      'fork',
+      'main',
+      'main-tip',
+    ])
+  })
+
+  it('returns an empty list for an unknown node id', () => {
+    expect(pathThrough(nodes, 'nope')).toEqual([])
   })
 })

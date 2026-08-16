@@ -22,11 +22,11 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { errorMessage, Notice } from '../components/Notice.jsx'
-import { assembleFlow } from '../flow.js'
+import { assembleFlow, splitBranches, type FlowSegment } from '../flow.js'
 import { formatMs, formatTimestamp } from '../format.js'
 import { routeHref } from '../router.js'
 import type { GraphRow } from '../tree.js'
-import { ancestorPath, graphLayout } from '../tree.js'
+import { ancestorPath, graphLayout, pathThrough } from '../tree.js'
 
 /** Width of one graph column, and where a column's line sits inside it. */
 const COL_W = 18
@@ -196,10 +196,7 @@ function MessageBody(props: {
   readonly isHead: boolean
   readonly selected: boolean
   readonly dimmed: boolean
-  readonly fork: GraphRow<ConversationNodeView>['fork']
-  readonly forkReasons: string | undefined
   readonly onSelect: (event: MouseEvent) => void
-  readonly onJump: (nodeId: string) => void
 }) {
   return (
     <article
@@ -216,13 +213,6 @@ function MessageBody(props: {
         <Show when={props.isHead}>
           <Badge kind="head">head</Badge>
         </Show>
-        <Show when={props.fork} keyed>
-          {(fork) => (
-            <button type="button" class="fork-chip" onClick={() => props.onJump(fork.fromNodeId)}>
-              ⑂ {props.forkReasons ?? 'fork'} · from {fork.fromNodeId}
-            </button>
-          )}
-        </Show>
         <span class="dim mono msg-id">{props.node.nodeId}</span>
       </header>
       <ContentParts parts={props.node.parts} />
@@ -237,7 +227,11 @@ export function ConversationWorkspace(props: {
   readonly children?: JSX.Element
 }) {
   const rows = createMemo(() => graphLayout(props.tree.nodes))
-  const flow = createMemo(() => assembleFlow(rows(), props.runs))
+  const segments = createMemo(() => splitBranches(assembleFlow(rows(), props.runs)))
+  const holdsHead = (segment: FlowSegment<ConversationNodeView, RunListing>): boolean =>
+    segment.items.some(
+      (item) => item.kind === 'message' && item.row.node.nodeId === props.tree.head,
+    )
   const cols = createMemo(
     () =>
       1 + Math.max(0, ...rows().map((row) => Math.max(row.column, ...row.through, ...row.exits))),
@@ -272,9 +266,22 @@ export function ConversationWorkspace(props: {
     return !ids.has(nodeId)
   }
 
+  // Which line of messages the map lists. It follows the last message picked
+  // rather than the selection itself, so clicking a run event in the canvas
+  // leaves the map where it was instead of snapping back to the live path.
+  const [pathAnchorId, setPathAnchorId] = createSignal<string | undefined>(props.tree.head)
+  const pathRows = createMemo(() => {
+    const anchor = pathAnchorId()
+    if (anchor === undefined) return rows()
+    const ids = new Set(pathThrough(props.tree.nodes, anchor).map((node) => node.nodeId))
+    return ids.size === 0 ? rows() : rows().filter((row) => ids.has(row.node.nodeId))
+  })
+  const offPath = () => props.tree.nodes.length - pathRows().length
+
   let canvasEl: HTMLDivElement | undefined
   const jumpTo = (nodeId: string): void => {
     setSelection({ kind: 'node', nodeId })
+    setPathAnchorId(nodeId)
     canvasEl
       ?.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -284,6 +291,7 @@ export function ConversationWorkspace(props: {
     // not "select this message".
     if (event.target instanceof Element && event.target.closest('a, button') !== null) return
     setSelection(selectedNodeId() === nodeId ? undefined : { kind: 'node', nodeId })
+    setPathAnchorId(nodeId)
   }
 
   const selectedEntry = () => {
@@ -300,50 +308,85 @@ export function ConversationWorkspace(props: {
         }}
       >
         <Show when={props.tree.nodes.length > 0} fallback={<Notice>No messages yet.</Notice>}>
-          <For each={flow()}>
-            {(item) => (
-              <Switch>
-                <Match when={item.kind === 'run' ? item : undefined} keyed>
-                  {(runItem) => (
-                    <div class="flow-row">
-                      <Gutter cols={cols()} lines={runItem.lines} />
-                      <div class="flow-body">
-                        <RunBlock
-                          scope={props.scope}
-                          run={runItem.run}
-                          conversationId={props.scope.conversationId}
-                          dimmed={dimmed(runItem.anchorNodeId)}
-                          selection={selection()}
-                          onSelectEntry={(entry) =>
-                            setSelection({ kind: 'entry', runId: runItem.run.runId, entry })
-                          }
-                        />
-                      </div>
-                    </div>
+          <For each={segments()}>
+            {(segment) => (
+              <section class="branch">
+                {/* Sticks to the top of the canvas while this branch is on
+                    screen, so a long one never leaves you wondering which
+                    line you are reading. */}
+                <header class="branch-bar">
+                  <Show
+                    when={segment.fork}
+                    keyed
+                    fallback={
+                      <span class="micro-label">
+                        {segments().length > 1 ? 'original path' : 'whole conversation'}
+                      </span>
+                    }
+                  >
+                    {(fork) => (
+                      <button
+                        type="button"
+                        class="branch-from"
+                        onClick={() => jumpTo(fork.fromNodeId)}
+                        title="go to the message it split from"
+                      >
+                        ⑂ {reasonsFrom().get(fork.fromNodeId)?.join(' · ') ?? 'branch'} · from{' '}
+                        {fork.fromNodeId}
+                      </button>
+                    )}
+                  </Show>
+                  <Show when={holdsHead(segment)}>
+                    <Badge kind="head">live</Badge>
+                  </Show>
+                  <span class="dim mono branch-count">{segment.messages} messages</span>
+                </header>
+                <For each={segment.items}>
+                  {(item) => (
+                    <Switch>
+                      <Match when={item.kind === 'run' ? item : undefined} keyed>
+                        {(runItem) => (
+                          <div class="flow-row">
+                            <Gutter cols={cols()} lines={runItem.lines} />
+                            <div class="flow-body">
+                              <RunBlock
+                                scope={props.scope}
+                                run={runItem.run}
+                                conversationId={props.scope.conversationId}
+                                dimmed={dimmed(runItem.anchorNodeId)}
+                                selection={selection()}
+                                onSelectEntry={(entry) =>
+                                  setSelection({ kind: 'entry', runId: runItem.run.runId, entry })
+                                }
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </Match>
+                      <Match when={item.kind === 'message' ? item : undefined} keyed>
+                        {(messageItem) => (
+                          <div class="flow-row">
+                            <Gutter
+                              cols={cols()}
+                              lines={messageItem.row.through}
+                              row={messageItem.row}
+                            />
+                            <div class="flow-body">
+                              <MessageBody
+                                node={messageItem.row.node}
+                                isHead={messageItem.row.node.nodeId === props.tree.head}
+                                selected={messageItem.row.node.nodeId === selectedNodeId()}
+                                dimmed={dimmed(messageItem.row.node.nodeId)}
+                                onSelect={(event) => toggleNode(messageItem.row.node.nodeId, event)}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </Match>
+                    </Switch>
                   )}
-                </Match>
-                <Match when={item.kind === 'message' ? item : undefined} keyed>
-                  {(messageItem) => (
-                    <div class="flow-row">
-                      <Gutter cols={cols()} lines={messageItem.row.through} row={messageItem.row} />
-                      <div class="flow-body">
-                        <MessageBody
-                          node={messageItem.row.node}
-                          isHead={messageItem.row.node.nodeId === props.tree.head}
-                          selected={messageItem.row.node.nodeId === selectedNodeId()}
-                          dimmed={dimmed(messageItem.row.node.nodeId)}
-                          fork={messageItem.row.fork}
-                          forkReasons={reasonsFrom()
-                            .get(messageItem.row.fork?.fromNodeId ?? '')
-                            ?.join(' · ')}
-                          onSelect={(event) => toggleNode(messageItem.row.node.nodeId, event)}
-                          onJump={jumpTo}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </Match>
-              </Switch>
+                </For>
+              </section>
             )}
           </For>
         </Show>
@@ -365,16 +408,18 @@ export function ConversationWorkspace(props: {
 
         <section class="rail-section">
           <h2 class="micro-label">Map</h2>
-          <Show when={contextIds()} keyed>
-            {(ids) => (
-              <p class="rail-hint">
-                {ids.size} of {props.tree.nodes.length} messages are the selected message's context
-                — the rest are dimmed.
-              </p>
-            )}
+          <p class="rail-hint">
+            One path at a time: the {pathRows().length} messages in line with the one you picked.
+            Bright rows are its context, dim rows come after it.
+          </p>
+          <Show when={offPath() > 0}>
+            <p class="rail-hint">
+              {offPath()} more messages sit on other branches — click one in the canvas to follow
+              it.
+            </p>
           </Show>
           <div class="map" role="listbox" aria-label="conversation map">
-            <For each={rows()}>
+            <For each={pathRows()}>
               {(row) => (
                 <button
                   type="button"
@@ -385,7 +430,6 @@ export function ConversationWorkspace(props: {
                     selected: row.node.nodeId === selectedNodeId(),
                     'in-context': !dimmed(row.node.nodeId),
                   }}
-                  style={{ 'padding-left': `${6 + row.column * 12}px` }}
                   onClick={() => jumpTo(row.node.nodeId)}
                 >
                   <span class="map-role">{row.node.role.slice(0, 1)}</span>

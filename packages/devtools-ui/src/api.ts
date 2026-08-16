@@ -11,6 +11,7 @@
 
 import type {
   ConversationListing,
+  ConversationTimeline,
   ConversationTreeView,
   CostReport,
   HealthReport,
@@ -103,6 +104,12 @@ export function fetchConversations(
 
 export function fetchConversationTree(scope: Scope): Promise<ConversationTreeView> {
   return getJson(`/conversations/${encodeURIComponent(scope.conversationId)}`, {
+    tenant: scope.tenant,
+  })
+}
+
+export function fetchConversationTimeline(scope: Scope): Promise<ConversationTimeline> {
+  return getJson(`/conversations/${encodeURIComponent(scope.conversationId)}/events`, {
     tenant: scope.tenant,
   })
 }

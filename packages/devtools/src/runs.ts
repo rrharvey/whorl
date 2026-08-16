@@ -63,6 +63,8 @@ export async function listRuns(
 
 /** One entry in a run's trace, in the order it was written. */
 export interface TraceEntry {
+  /** The event's own id. Other events point at it as their cause. */
+  readonly id: string
   readonly seq: number
   readonly ts: number
   readonly type: string
@@ -123,6 +125,7 @@ export async function runTrace(
     }
 
     entries.push({
+      id: event.id,
       seq: event.seq,
       ts: event.ts,
       type: event.type,

@@ -1,0 +1,181 @@
+/**
+ * Every event a conversation ever recorded, merged into one list in the order
+ * they happened: the conversation's own stream (messages appended, branches
+ * cut, the path moved) plus each run's stream (steps, model calls, tool calls).
+ *
+ * This is the record itself, not a projection of it. The tree, the current
+ * path and every message body are folds over these same events — `message.appended`
+ * carries the message node as its payload — so a view that walks this list is
+ * looking at the source rather than at something rebuilt from it.
+ */
+
+import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rharvey/whorl-conversation'
+import type { RunId } from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { CONTEXT_ASSEMBLED, readStream } from '@rharvey/whorl-run'
+import { listRuns, runTrace, type RunListing } from './runs.js'
+
+export interface TimelineEvent {
+  /** Its position in its own stream. Unique with `runId`, not on its own. */
+  readonly seq: number
+  readonly ts: number
+  readonly type: string
+  /** Absent on the conversation's own events, set on every run's. */
+  readonly runId?: RunId
+  /**
+   * The run whose work produced this conversation event — the assistant
+   * message a run appended, the tool result it wrote back.
+   *
+   * A conversation event never carries a run id of its own: a message can be
+   * appended with no run in flight at all, so the schema refuses to pretend
+   * otherwise. What it carries instead is `causedBy`, pointing at the run
+   * event that led to it, and following that pointer is what fills this in.
+   * Absent on anything a person did directly.
+   */
+  readonly causedByRunId?: RunId
+  readonly stepIndex?: number
+  readonly toolCallId?: string
+  readonly name?: string
+  readonly durationMs?: number
+  /** The message a `message.appended` created, or the node a branch was cut at. */
+  readonly nodeId?: string
+  readonly parentNodeId?: string
+  readonly role?: string
+  /** The event's own payload, verbatim. */
+  readonly payload: unknown
+}
+
+export interface TimelineRun extends RunListing {
+  /**
+   * Which run this is, counting from 1 in the order the conversation recorded
+   * them. A run id says nothing to a reader; "run 3" does, and it stays the
+   * same number whichever branch is being looked at.
+   */
+  readonly sequence: number
+  /**
+   * The message this run read from — the `headNodeId` its first
+   * `context.assembled` recorded. It is what ties a run to a place in the
+   * tree without guessing from timestamps.
+   */
+  readonly headNodeId?: string
+  readonly stepCount: number
+  readonly modelCalls: number
+  readonly toolCalls: number
+}
+
+export interface ConversationTimeline {
+  readonly events: readonly TimelineEvent[]
+  readonly runs: readonly TimelineRun[]
+}
+
+/** The conversation's stream and every run's stream, merged and ordered by time. */
+export async function conversationTimeline(
+  driver: StorageDriver,
+  scope: ConversationScope,
+): Promise<ConversationTimeline> {
+  const [conversationEvents, listings] = await Promise.all([
+    readStream(driver, { scope: 'conversation', ...scope }),
+    listRuns(driver, scope),
+  ])
+
+  // Numbered by when each run started. A run whose stream recorded no window
+  // keeps the place `listRuns` gave it.
+  const ordered = listings.toSorted((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+
+  const events: TimelineEvent[] = []
+  // Which run wrote each run event, so a conversation event that names one as
+  // its cause can be traced back to the run behind it.
+  const runOfEvent = new Map<string, RunId>()
+
+  const runs: TimelineRun[] = []
+  for (const [index, listing] of ordered.entries()) {
+    // One run at a time, the same reason `listRuns` gives for its own walk:
+    // a conversation holds few of them.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const trace = await runTrace(driver, scope, listing.runId)
+    let headNodeId: string | undefined
+    for (const entry of trace.entries) {
+      if (headNodeId === undefined && entry.type === CONTEXT_ASSEMBLED) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a context.assembled payload records the node it read from
+        headNodeId = (entry.payload as { readonly headNodeId?: string }).headNodeId
+      }
+      runOfEvent.set(entry.id, listing.runId)
+      events.push({ ...entry, runId: listing.runId })
+    }
+    runs.push({
+      ...listing,
+      sequence: index + 1,
+      ...(headNodeId === undefined ? {} : { headNodeId }),
+      stepCount: trace.stepCount,
+      modelCalls: trace.modelCalls,
+      toolCalls: trace.toolCalls,
+    })
+  }
+
+  const known = new Map(runs.map((run) => [String(run.runId), run.runId] as const))
+  for (const event of conversationEvents) {
+    const cause =
+      (event.causedBy === undefined ? undefined : runOfEvent.get(event.causedBy)) ??
+      namedRun(event.payload, known)
+    events.push(
+      Object.assign(
+        { seq: event.seq, ts: event.ts, type: event.type, payload: event.payload },
+        treeFields(event.type, event.payload),
+        cause === undefined ? {} : { causedByRunId: cause },
+      ),
+    )
+  }
+
+  events.sort(byTime)
+  return { events, runs }
+}
+
+/**
+ * Time first. Where two events share a millisecond, the conversation's own
+ * comes first — a run starts because a message landed, never the other way
+ * round — and two events from one stream stay in the order that stream wrote
+ * them.
+ */
+function byTime(a: TimelineEvent, b: TimelineEvent): number {
+  if (a.ts !== b.ts) return a.ts - b.ts
+  if (streamOf(a) !== streamOf(b)) return streamOf(a) < streamOf(b) ? -1 : 1
+  return a.seq - b.seq
+}
+
+/** The conversation's own stream sorts before any run's. */
+function streamOf(event: TimelineEvent): string {
+  return event.runId ?? ''
+}
+
+/**
+ * A run a conversation event names in its own payload, like the status changes
+ * a run's progress writes. Only a run this conversation actually recorded
+ * counts, so a stray string can never pass for one.
+ */
+function namedRun(payload: unknown, known: ReadonlyMap<string, RunId>): RunId | undefined {
+  if (typeof payload !== 'object' || payload === null || !('runId' in payload)) return undefined
+  const named = payload.runId
+  return typeof named === 'string' ? known.get(named) : undefined
+}
+
+/** What a conversation event says about the tree, pulled out of its payload. */
+function treeFields(
+  type: string,
+  payload: unknown,
+): { nodeId?: string; parentNodeId?: string; role?: string } {
+  if (type === MESSAGE_APPENDED) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is the node it appended
+    const node = payload as MessageNode
+    return {
+      nodeId: node.nodeId,
+      ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
+      role: node.role,
+    }
+  }
+  if (type === BRANCH_CREATED) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a branch.created payload records the node it cut at
+    const branch = payload as { readonly fromNodeId: string }
+    return { nodeId: branch.fromNodeId }
+  }
+  return {}
+}

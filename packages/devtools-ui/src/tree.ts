@@ -128,6 +128,33 @@ export function graphLayout<T extends TreeNodeRef>(nodes: readonly T[]): GraphRo
 }
 
 /**
+ * The single line of messages that runs through `nodeId`: everything above it
+ * back to the root, then everything below it down to the end of its branch.
+ * Where a node has more than one child, the first one continues the line —
+ * the server lists the live path's child first, so that is the line you get.
+ */
+export function pathThrough<T extends TreeNodeRef>(nodes: readonly T[], nodeId: string): T[] {
+  const path = ancestorPath(nodes, nodeId)
+  if (path.length === 0) return path
+
+  const childrenOf = new Map<string, T[]>()
+  for (const node of nodes) {
+    const parentId = node.parentNodeId
+    if (parentId === undefined) continue
+    const siblings = childrenOf.get(parentId)
+    if (siblings === undefined) childrenOf.set(parentId, [node])
+    else siblings.push(node)
+  }
+
+  let current = childrenOf.get(nodeId)?.[0]
+  while (current !== undefined) {
+    path.push(current)
+    current = childrenOf.get(current.nodeId)?.[0]
+  }
+  return path
+}
+
+/**
  * The chain from the tree's root down to `nodeId`, inclusive — the actual
  * context a run at that point would have assembled. Stops early (without
  * reaching a root) if a parent link points outside `nodes`.
