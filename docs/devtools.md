@@ -20,8 +20,13 @@ three-way `clean`/`diverged`/`incomplete` status rather than one collapsed boole
 both scopes, mode 0 scoring, health (reader lag, stalled runs, expired suspensions, and a
 fault-file tail when a host points it at one). Mode 1 replay and the divergence comparison —
 "trying things" — are built and wired into both skins, including the one-delta `editPrompt`
-shortcut. No UI ships; `uiDir`/`serveStatic` exist for a host to hand the server a built
-directory, and the built-in JSON responses are already the contract a UI would render.
+shortcut. `packages/devtools-ui` is the web UI this document called for — Vite plus vanilla
+TypeScript, no framework, rendering exactly the six views with a backing reader (Deviations
+timeline, Experiment, and Dataset still have none, so they show nothing). `packages/devtools`
+also gained `whorl-serve`, a standalone bin that boots `createDevtoolsServer` against a real
+database and the built UI directory; it ships with no `host` by default, the same posture the
+`whorl` CLI already takes, but a `--host-module <path>` flag dynamically imports a caller's own
+`HostOptions` so `verify` and `replay` are reachable without writing a bin from scratch.
 
 **Not built.** The transient channel and durable tailing — no SSE, no live tail, so
 "Live things" below is the design and not yet the code. The dev tools server does not act as

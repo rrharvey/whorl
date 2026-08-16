@@ -52,6 +52,7 @@ Read these in roughly this order:
 | [`whorl-browser`](./packages/browser)             | The other end of that host: transport, and the tree it rebuilds       |
 | [`whorl-anthropic`](./packages/anthropic)         | The Anthropic renderer and model adapter                              |
 | [`whorl-devtools`](./packages/devtools)           | The dev tools surface: one function library, an HTTP server, a CLI    |
+| [`whorl-devtools-ui`](./packages/devtools-ui)     | The web UI skin for `whorl-devtools`, served by its `uiDir` option    |
 
 Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly
 one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host

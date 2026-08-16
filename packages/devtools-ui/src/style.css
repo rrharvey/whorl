@@ -1,0 +1,56 @@
+:root {
+  color-scheme: light dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 1rem;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  border: 1px solid;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+nav a {
+  margin-right: 1rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.badge-match {
+  background: #1a7f37;
+  color: white;
+}
+
+.badge-mismatch {
+  background: #cf222e;
+  color: white;
+}
+
+.badge-unavailable {
+  background: #6e7781;
+  color: white;
+}
+
+.badge-unsupported-version {
+  background: #9a6700;
+  color: white;
+}

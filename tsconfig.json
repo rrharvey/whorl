@@ -1,6 +1,9 @@
 {
   // Solution file: `tsc --build` walks the references below in dependency order.
-  // Add a reference for each package under `packages/`.
+  // Add a reference for each package under `packages/` that `tsc` builds.
+  // `packages/devtools-ui` is deliberately excluded: it's Vite-bundled, not
+  // `tsc`-built, and a `noEmit`/non-composite project can't be a reference
+  // target — see its own tsconfig.json.
   //
   // `include` keeps the root config files type-checked; the packages themselves
   // are built through the references.

@@ -12,5 +12,13 @@
     "node": true
   },
   "rules": {},
+  "overrides": [
+    {
+      "files": ["packages/devtools-ui/**"],
+      "env": {
+        "browser": true
+      }
+    }
+  ],
   "ignorePatterns": ["**/dist", "**/coverage", "**/node_modules"]
 }

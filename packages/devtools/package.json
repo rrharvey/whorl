@@ -4,7 +4,8 @@
   "private": true,
   "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
   "bin": {
-    "whorl": "./dist/bin.js"
+    "whorl": "./dist/bin.js",
+    "whorl-serve": "./dist/serve.js"
   },
   "files": [
     "dist"
