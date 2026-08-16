@@ -16,7 +16,8 @@ import { createMemo, createSignal, For, Match, Show, Switch, type JSX } from 'so
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
-import { describeEvent, eventOwner, formatGap } from '../event-detail.js'
+import { describeEvent, formatGap } from '../event-detail.js'
+import { markSpine, type SpineMark } from '../spine.js'
 import { formatMs } from '../format.js'
 import { buildStream, type BranchOption, type StreamNode } from '../stream.js'
 
@@ -45,8 +46,6 @@ export function EventStream(props: {
   const runById = createMemo(
     () => new Map(props.timeline.runs.map((run) => [String(run.runId), run] as const)),
   )
-  // Who the event belongs to: a run, or the conversation itself.
-  const ownerOf = (event: TimelineEvent): string => eventOwner(event, runById())
   const reasons = createMemo(() => {
     const byNode = new Map<string, string[]>()
     for (const branch of props.tree.branches) {
@@ -73,6 +72,25 @@ export function EventStream(props: {
     }),
   )
 
+  // The line down the left, worked out once for the whole list: a fork chooser
+  // is not an event, so it breaks the run it sits between.
+  const marks = createMemo(() =>
+    markSpine(
+      view().items.map((item) =>
+        item.kind === 'event'
+          ? {
+              type: item.event.type,
+              runId: item.event.runId ?? item.event.causedByRunId,
+              stepIndex: item.event.stepIndex,
+            }
+          : undefined,
+      ),
+      runById(),
+    ),
+  )
+
+  const mark = (index: number): SpineMark => marks()[index] ?? { shape: 'none' }
+
   const choose = (atNodeId: string, nodeId: string): void => {
     setChoices((current) => new Map(current).set(atNodeId, nodeId))
   }
@@ -88,7 +106,8 @@ export function EventStream(props: {
     <div class="stream">
       {/* Stays at the top of the column while the rows scroll under it. */}
       <header class="stream-head ev-cols micro-label">
-        <span>owner</span>
+        <span class="ev-label">owner</span>
+        <span />
         <span>event</span>
         <span>what</span>
         <span class="ev-dur">took</span>
@@ -98,7 +117,7 @@ export function EventStream(props: {
         fallback={<Notice>Nothing has been recorded in this conversation yet.</Notice>}
       >
         <For each={view().items}>
-          {(item) => (
+          {(item, index) => (
             <Switch>
               <Match when={item.kind === 'event' ? item.event : undefined} keyed>
                 {(event) => (
@@ -111,7 +130,10 @@ export function EventStream(props: {
                     }}
                     onClick={() => props.onSelect(event)}
                   >
-                    <span class="ev-origin mono">{ownerOf(event)}</span>
+                    <span class="ev-label mono">
+                      {mark(index()).runLabel ?? mark(index()).stepLabel ?? ''}
+                    </span>
+                    <span class="ev-spine" data-shape={mark(index()).shape} />
                     <span class="ev-type mono">{event.type}</span>
                     <span class="ev-detail">
                       {event.type === 'message.appended'

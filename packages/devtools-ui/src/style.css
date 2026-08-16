@@ -1130,7 +1130,7 @@ button:disabled {
 .stream {
   display: flex;
   flex-direction: column;
-  --ev-cols: 94px 156px minmax(0, 1fr) 44px;
+  --ev-cols: 46px 16px 156px minmax(0, 1fr) 44px;
 }
 
 /* Pinned to the top of the column so the row labels never scroll away. */
@@ -1186,17 +1186,84 @@ button:disabled {
   border-left-color: var(--accent);
 }
 
-/* Which record wrote it: the conversation itself, or one run. */
-.ev-origin {
+/* The run's number where it opens, a step number where a step opens. */
+.ev-label {
   font-size: 11px;
   color: var(--text-dim);
+  text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.ev-conv .ev-origin {
+/* Rows no run owns — what a person did — carry no line, so the type itself
+   says they are outside the runs. */
+.ev-conv .ev-type {
   color: var(--accent);
+}
+
+/* The line down the left. Each row draws its own piece; rows sit flush, so
+   the pieces join into one line for as long as a run lasts. The negative
+   margin reaches into the row's padding, which is what closes the seams. */
+.ev-spine {
+  position: relative;
+  align-self: stretch;
+  margin: -3px 0;
+}
+
+.ev-spine::before,
+.ev-spine::after {
+  content: '';
+  position: absolute;
+  background: var(--border-strong);
+}
+
+/* The upright. */
+.ev-spine::before {
+  left: 5px;
+  width: 1px;
+  top: 0;
+  bottom: 0;
+}
+
+/* The stub that points at the row, drawn where something begins or ends. */
+.ev-spine::after {
+  left: 5px;
+  top: 50%;
+  width: 7px;
+  height: 1px;
+}
+
+.ev-spine[data-shape='none']::before,
+.ev-spine[data-shape='none']::after,
+.ev-spine[data-shape='mid']::after {
+  display: none;
+}
+
+/* A step is a smaller event than a run, so its mark is shorter and fainter. */
+.ev-spine[data-shape='tick']::after {
+  width: 4px;
+  background: var(--border);
+}
+
+/* A run opens here: nothing above the stub. */
+.ev-spine[data-shape='open']::before {
+  top: 50%;
+}
+
+/* A run ends here: nothing below it. */
+.ev-spine[data-shape='close']::before {
+  bottom: 50%;
+}
+
+/* A run that is one row long: the stub alone. */
+.ev-spine[data-shape='solo']::before {
+  display: none;
+}
+
+.ev.selected .ev-spine::before,
+.ev.selected .ev-spine::after {
+  background: var(--accent);
 }
 
 .ev-type {
