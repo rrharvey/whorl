@@ -36,7 +36,11 @@ export function EventStream(props: {
   readonly timeline: ConversationTimeline
   readonly view: StreamView<TimelineEvent>
   readonly selected: EventRef | undefined
-  readonly onSelect: (event: TimelineEvent) => void
+  /**
+   * `toggle` is what a click means — clicking the selected row again closes
+   * it. A key that means "open this" never closes it, so it sends `select`.
+   */
+  readonly onSelect: (event: TimelineEvent, how: 'toggle' | 'select') => void
   readonly onChoose: (atNodeId: string, nodeId: string) => void
 }) {
   const nodeById = createMemo(
@@ -123,7 +127,13 @@ export function EventStream(props: {
                     /* One stop for the whole list: Tab reaches the row in hand,
                        and the arrow keys take it from there. */
                     tabindex={rowTab(sameEvent(props.selected, event), props.selected, index())}
-                    onClick={() => props.onSelect(event)}
+                    onClick={() => props.onSelect(event, 'toggle')}
+                    onKeyDown={(keyboard) => {
+                      if (keyboard.key !== 'Enter' && keyboard.key !== ' ') return
+                      // Stops the button turning the key into a click as well.
+                      keyboard.preventDefault()
+                      props.onSelect(event, 'select')
+                    }}
                   >
                     <span class="ev-label mono">
                       {mark(index()).runLabel ?? mark(index()).stepLabel ?? ''}

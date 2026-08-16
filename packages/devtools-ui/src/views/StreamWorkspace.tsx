@@ -92,9 +92,9 @@ export function StreamWorkspace(props: {
     onCleanup(() => globalThis.removeEventListener('keydown', onKey))
   })
 
-  const select = (event: TimelineEvent): void => {
+  const select = (event: TimelineEvent, how: 'toggle' | 'select'): void => {
     const index = pathEvents().indexOf(event)
-    setSelected((current) => (current === index ? undefined : index))
+    setSelected((current) => (how === 'toggle' && current === index ? undefined : index))
   }
 
   // Choosing a different way forward rebuilds the path, so the old position
