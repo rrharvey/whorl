@@ -6,25 +6,45 @@
  *
  * Ships with no `host` by default, the same posture `cli.ts` already takes:
  * this package imports no provider package, so `/runs/:id/verify` and
- * `/replay` 501 until one is wired in. `--host-module <path>` closes that
- * gap without this file importing a provider either — it dynamically
- * `import()`s a file the caller supplies, whose default export must be a
- * `HostOptions` value.
+ * `/replay` 501 until one is wired in. Two ways to close that gap without
+ * this file importing a provider itself:
+ *
+ * - `--host-module <path>` dynamically `import()`s a file whose default
+ *   export is a `HostOptions` value.
+ * - `--config <path>` (default: `./devtools.local.mjs`, loaded only if it
+ *   exists) dynamically `import()`s a file whose default export is a
+ *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`
+ *   alongside `hostOptions`, so one gitignored file holds everything a
+ *   local run needs. CLI flags win over the config file when both are
+ *   given. `db`/`uiDir`/`diagnosticsFile` inside the config resolve
+ *   relative to the config file's own directory, not the caller's cwd, so
+ *   its author can write paths that mean what they look like they mean
+ *   regardless of where `whorl-serve` is invoked from.
  */
 
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { createDevtoolsServer } from './server.js'
 import type { HostOptions } from './host.js'
 
 const DEFAULT_PORT = 4319
+const DEFAULT_CONFIG_PATH = './devtools.local.mjs'
 
 // A sibling-package convenience default for this repo's own use, not a
 // general contract — `docs/devtools.md` says the server "knows nothing else
 // about" the UI directory otherwise. `--ui` overrides this.
 const DEFAULT_UI_DIR = new URL('../../devtools-ui/dist', import.meta.url).pathname
+
+export interface ServeConfig {
+  readonly db?: string
+  readonly port?: number
+  readonly bindAddress?: string
+  readonly uiDir?: string
+  readonly diagnosticsFile?: string
+  readonly hostOptions?: HostOptions
+}
 
 function readFlag(argv: readonly string[], name: string): string | undefined {
   const index = argv.indexOf(`--${name}`)
@@ -40,27 +60,57 @@ function hasDefaultExport(module: unknown): module is { default: unknown } {
   return typeof module === 'object' && module !== null && 'default' in module
 }
 
-async function loadHost(modulePath: string): Promise<HostOptions> {
-  // Resolved against the caller's cwd, not this file's location, so a
-  // relative `--host-module ./my-host.js` means what it looks like it means.
-  const imported: unknown = await import(pathToFileURL(resolve(process.cwd(), modulePath)).href)
+async function importDefault(path: string): Promise<unknown> {
+  const imported: unknown = await import(pathToFileURL(resolve(process.cwd(), path)).href)
   if (!hasDefaultExport(imported) || imported.default === undefined) {
-    throw new Error(`${modulePath} has no default export — expected a HostOptions value`)
+    throw new Error(`${path} has no default export`)
   }
+  return imported.default
+}
+
+async function loadHost(modulePath: string): Promise<HostOptions> {
+  const value = await importDefault(modulePath)
   // The caller's module is trusted to export what it claims; a bad shape
   // fails loudly the first time a route uses it.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return imported.default as HostOptions
+  return value as HostOptions
+}
+
+async function loadConfig(configPath: string): Promise<ServeConfig> {
+  const value = await importDefault(configPath)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- same trust boundary as loadHost
+  return value as ServeConfig
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2)
+
+  const configFlag = readFlag(argv, 'config')
+  const configPath = configFlag ?? DEFAULT_CONFIG_PATH
+  const configExists = existsSync(resolve(process.cwd(), configPath))
+  if (configFlag !== undefined && !configExists) {
+    throw new Error(`no config at ${configPath}`)
+  }
+  const config = configExists ? await loadConfig(configPath) : {}
+  const configDir = dirname(resolve(process.cwd(), configPath))
+  const relativeToConfig = (path: string): string => resolve(configDir, path)
+
   const dbFlag = readFlag(argv, 'db')
-  const dbPath = resolveDatabasePath(dbFlag === undefined ? {} : { path: dbFlag })
-  const port = Number(readFlag(argv, 'port') ?? DEFAULT_PORT)
-  const host = readFlag(argv, 'host') ?? '127.0.0.1'
-  const uiDir = readFlag(argv, 'ui') ?? DEFAULT_UI_DIR
-  const diagnosticsFile = readFlag(argv, 'diagnostics-file')
+  const dbPath =
+    dbFlag !== undefined
+      ? resolveDatabasePath({ path: dbFlag })
+      : config.db !== undefined
+        ? relativeToConfig(config.db)
+        : resolveDatabasePath()
+  const port = Number(readFlag(argv, 'port') ?? config.port ?? DEFAULT_PORT)
+  const host = readFlag(argv, 'host') ?? config.bindAddress ?? '127.0.0.1'
+  const uiDirFlag = readFlag(argv, 'ui')
+  const uiDir =
+    uiDirFlag ?? (config.uiDir === undefined ? DEFAULT_UI_DIR : relativeToConfig(config.uiDir))
+  const diagnosticsFileFlag = readFlag(argv, 'diagnostics-file')
+  const diagnosticsFile =
+    diagnosticsFileFlag ??
+    (config.diagnosticsFile === undefined ? undefined : relativeToConfig(config.diagnosticsFile))
   const hostModule = readFlag(argv, 'host-module')
 
   if (!existsSync(join(uiDir, 'index.html'))) {
@@ -69,15 +119,19 @@ async function main(): Promise<void> {
     )
   }
 
+  const hostOptions = hostModule !== undefined ? await loadHost(hostModule) : config.hostOptions
+
   const driver = openDriver({ path: dbPath })
   const server = createDevtoolsServer({
     driver,
     uiDir,
     ...(diagnosticsFile === undefined ? {} : { diagnosticsFile }),
-    ...(hostModule === undefined ? {} : { host: await loadHost(hostModule) }),
+    ...(hostOptions === undefined ? {} : { host: hostOptions }),
   })
   await server.listen(port, host)
-  console.log(`whorl-serve listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir})`)
+  console.log(
+    `whorl-serve listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configExists ? `, config: ${configPath}` : ''})`,
+  )
 }
 
 await main()
