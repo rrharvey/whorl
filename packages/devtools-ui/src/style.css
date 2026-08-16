@@ -379,7 +379,7 @@ code,
   min-width: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* No padding at the top: a sticky branch heading pins to the very edge, so
+  /* No padding at the top: the stream's own heading pins to the very edge, so
      nothing shows above it. */
   padding: 0 8px 60px 0;
 }
@@ -438,299 +438,6 @@ code,
   font-variant-numeric: tabular-nums;
 }
 
-.rail-lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.rail-lines li {
-  padding: 2px 0;
-}
-
-.rail-lines .rail-sub {
-  padding-left: 14px;
-  font-size: 11.5px;
-}
-
-.rail-lines .bad {
-  color: var(--danger);
-}
-
-/* ---------- canvas graph ---------- */
-
-.flow-row {
-  display: flex;
-}
-
-.flow-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.gutter {
-  flex: none;
-  position: relative;
-}
-
-.g-line {
-  position: absolute;
-  width: 2px;
-  background: var(--border-strong);
-}
-
-.g-elbow {
-  position: absolute;
-  height: 2px;
-  background: var(--border-strong);
-}
-
-.g-dot {
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid var(--border-strong);
-  box-sizing: border-box;
-}
-
-.g-dot.on-path {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.out-of-context {
-  opacity: 0.4;
-}
-
-/* ---------- canvas messages ---------- */
-
-.msg {
-  padding: 7px 12px 2px;
-  border-top: 1px solid var(--border);
-  cursor: pointer;
-}
-
-/* The branch heading already draws a line above the first message under it. */
-.flow-row:first-of-type .msg {
-  border-top: none;
-}
-
-.msg.selected {
-  background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.msg-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 18px;
-}
-
-.msg-id {
-  margin-left: auto;
-  font-size: 11px;
-}
-
-/* ---------- branch headings ---------- */
-
-/* Pinned to the top of the canvas for as long as the branch is on screen. */
-.branch-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 8px 5px 0;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border-strong);
-}
-
-.branch-from {
-  appearance: none;
-  padding: 0 6px;
-  background: var(--warning-dim);
-  border: none;
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  line-height: 1.7;
-  color: var(--warning);
-  cursor: pointer;
-  max-width: 60%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.branch-from:hover:enabled {
-  color: var(--accent);
-  border: none;
-  background: var(--accent-dim);
-}
-
-.branch-count {
-  margin-left: auto;
-  font-size: 11px;
-}
-
-/* ---------- canvas run blocks ---------- */
-
-.run-block {
-  padding: 5px 12px 8px;
-  font-size: 12px;
-}
-
-.run-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.run-head .run-id {
-  color: var(--text-dim);
-  font-size: 11.5px;
-}
-
-.run-stats {
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.run-open {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.trace-rows {
-  display: flex;
-  flex-direction: column;
-  margin-top: 3px;
-}
-
-.trace-row {
-  appearance: none;
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 1px 6px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  text-align: left;
-  cursor: pointer;
-}
-
-.trace-row:hover:enabled {
-  background: var(--surface-2);
-  border: none;
-  color: var(--text);
-}
-
-.trace-row.selected {
-  background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-  color: var(--text);
-}
-
-.t-step {
-  flex: none;
-  min-width: 22px;
-}
-
-.t-type {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.t-dur {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.trace-loading {
-  margin: 2px 0 0;
-  font-size: 11.5px;
-}
-
-/* ---------- rail map ---------- */
-
-.map {
-  display: flex;
-  flex-direction: column;
-}
-
-.map-row {
-  appearance: none;
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  width: 100%;
-  padding: 3px 6px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  color: var(--text-dim);
-  text-align: left;
-  cursor: pointer;
-}
-
-.map-row:hover:enabled {
-  background: var(--surface-2);
-  border: none;
-  color: var(--text-dim);
-}
-
-.map-row.in-context {
-  color: var(--text);
-}
-
-.map-row.in-context:hover:enabled {
-  color: var(--text);
-}
-
-.map-row.selected {
-  background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.map-role {
-  flex: none;
-  width: 12px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.map-preview {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.map-branch {
-  flex: none;
-  font-family: var(--font-mono);
-  color: var(--warning);
-}
-
 /* ---------- tables ---------- */
 
 table {
@@ -787,16 +494,6 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
-.plain-list {
-  margin: 0;
-  padding-left: 1.2rem;
-  font-size: 13px;
-}
-
-.plain-list li {
-  margin: 3px 0;
-}
-
 /* ---------- badges ---------- */
 
 .badge {
@@ -849,7 +546,7 @@ table {
   border-color: var(--neutral-dim);
 }
 
-/* ---------- notices, cards ---------- */
+/* ---------- notices ---------- */
 
 .notice {
   margin: 0;
@@ -857,22 +554,6 @@ table {
   border-left: 2px solid var(--neutral);
   color: var(--text);
   font-size: 13px;
-}
-
-.card {
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.card:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.card-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 /* ---------- verify strip ---------- */
