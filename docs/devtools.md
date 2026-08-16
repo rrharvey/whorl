@@ -1,0 +1,308 @@
+# Dev tools
+
+Where a person — or a coding agent working on their behalf — reads what the framework
+recorded, and tries things against it.
+
+Companion to `eval-harness.md`, `diagnostics.md`, and `metrics-and-cost.md`, and the place
+their "not covered here: dashboards and result UI" lines have been pointing. Not covered
+here: the web UI's own internals — it is a consumer of the surface this document defines,
+and its look is not a design decision the framework has to hold still. Statistical
+inference stays in the eval document's "not covered" list; production alerting stays in
+diagnostics' list, because an operator's pager is a destination concern and this is a
+development tool.
+
+## Where this stands
+
+**Built:** `packages/devtools` — the library, the HTTP server, and the `whorl` CLI — covers
+every reading view this document names except the deviations timeline: tenants,
+conversations, the tree, runs, a run's trace, the context inspector (`verifyRun`, with a
+three-way `clean`/`diverged`/`incomplete` status rather than one collapsed boolean), cost at
+both scopes, mode 0 scoring, health (reader lag, stalled runs, expired suspensions, and a
+fault-file tail when a host points it at one). Mode 1 replay and the divergence comparison —
+"trying things" — are built and wired into both skins, including the one-delta `editPrompt`
+shortcut. No UI ships; `uiDir`/`serveStatic` exist for a host to hand the server a built
+directory, and the built-in JSON responses are already the contract a UI would render.
+
+**Not built.** The transient channel and durable tailing — no SSE, no live tail, so
+"Live things" below is the design and not yet the code. The dev tools server does not act as
+a host: no route opens a writer, runs a turn, or moves a conversation's head, so rewind,
+fork, and interactive chat are all still `examples/chat`, not this server. Promote-to-case
+and annotate are unwired — `captureCase` and the eval store's score-row path exist and this
+package never calls them. The experiment and dataset views have no reader. The deviations
+timeline has no reader. No skill ships beside the bin yet. Each is a real gap, not a nuance —
+see "Still to decide" for what would close it.
+
+## One surface, three consumers
+
+The dev tools are one set of functions with two thin skins and three users:
+
+```
+                 packages/devtools  (the functions)
+                    │           │
+           HTTP server         `whorl` CLI (JSON out)
+                    │           │        │
+                 web UI      a person   a coding agent
+```
+
+**The web UI and the CLI never implement a query or a verb themselves. Both call the same
+functions.** The alternative — a CLI that folds the log its own way for terminal output —
+is how the run view and the run command come to disagree about what a run cost, and the
+disagreement is discovered by whoever trusted the wrong one. Consistency here comes from
+sharing code, not from discipline.
+
+**The CLI does not go through the server.** It links the same library and opens the
+database itself, because the CLI's first user is a coding agent working in a repo, and a
+tool that answers "what failed yesterday" only when a daemon happens to be running is a
+tool the agent works around rather than with. The server exists for the things a library
+call cannot be: a URL the browser loads, and a live stream.
+
+**One package, `@rharvey/whorl-devtools`, holding the functions, the server, and the
+`whorl` bin.** The same reasoning `packages/conversation` recorded: splitting code that
+only ever ships together doubles the scaffolding and buys nothing. The server is
+`node:http` like `packages/http`, and the bin needs the functions, so the package adds no
+runtime dependency. The web UI is the exception and lives apart, because it is the first
+thing in the repository with a different toolchain — a bundler, a framework, its own
+lockfile weight — and none of that belongs in a package other code imports. The server
+serves the UI's built files from a directory and knows nothing else about it.
+
+## Mostly a reader
+
+The log-first topology means almost every screen and every command is a projection that
+already exists. The dev tools layer is wiring, and it is worth tabulating that claim so
+the exceptions stand out:
+
+| Question                                | Existing machinery                                                          |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| Which tenants, conversations, runs?     | `listTenants`, `listConversations`, `listStreams` on the driver             |
+| What does this conversation look like?  | The tree fold `packages/conversation` already uses for a cold reader        |
+| What happened in this run?              | A fold over the run stream — steps, model calls, tool calls, outcomes       |
+| What did the model actually see?        | `context.assembled`, rebuilt through `replay` and checked by `renderedHash` |
+| What did it cost?                       | The metrics store, `metrics-and-cost.md`                                    |
+| How did this run score?                 | The eval store's score rows, mode 0                                         |
+| How did the replay differ?              | Mode 1's divergence comparison over the two logs                            |
+| What is in this dataset, experiment?    | The dataset and experiment stores                                           |
+| Is any run stalled? Suspension expired? | `findStalledRuns`, `findExpiredSuspensions` — queries, not state            |
+| Is a projection holding a deletion?     | `listCheckpoints` and `readerLag`                                           |
+| What broke that never became an event?  | The fault channel's shipped JSONL destination, read back as a file          |
+
+Two rows deserve a sentence each. The trace view reads the durable log in the shape
+diagnostics produces — one run, in order, with timings — but not through the diagnostics
+package, because diagnostics strips content and the whole point of this view is showing
+it. The stripping rule is about destinations the framework knows nothing about; this
+destination is the operator's own screen, and the argument for that is below. And the
+fault row is honest about a limit: faults have no store by design, so the dev tools can
+only show the ones a destination kept. The shipped destination writes a rotating file of
+JSON lines, and reading that file back is as far as this goes.
+
+**What the dev tools write durably, they write through machinery other documents already
+govern.** A replay is a mode 1 replay. A promoted case goes through capture into the
+dataset store. An experiment is an experiment. A human's judgment lands as a score row in
+the eval store, the same row a scorer writes. The one genuinely new kind of state —
+bookmarks, saved views, a starred run — goes in the dev tools' own file, because nothing
+else will ever read it and a star is not a fact about a conversation.
+
+## A second server, not more routes on `packages/http`
+
+`packages/http` is the runtime surface. It serves the least-trusted consumer, which is why
+`revealTags` exists, and its eight routes are shaped around what a chat client may do.
+The dev tools surface reads everything, replays production traffic, and spends money on
+model calls. Those are different trust levels with different audiences, and putting them
+behind one listener means the runtime routes grow operator authentication they otherwise
+never need, and every review of the client surface has to re-establish that the admin
+routes are really fenced off. Two servers, and a host that wants both runs both.
+
+**The server binds loopback by default.** It is a development tool showing unredacted
+content, and the default should require a deliberate act to change. What stands in front
+of it when someone does — a proxy, a tunnel, a VPN — is the host's business, and the one
+thing this document commits to is that the server itself never grows a user system.
+
+**Content shows, and that is the deliberate opposite of the diagnostics rule.**
+Diagnostics forwards shape and never content because its destination is a host-supplied
+interface that usually sends data to another company's machine. The dev tools' destination
+is the operator's own screen, on their own machine, reading their own database — the same
+person who could open the SQLite file directly. There is no third party in that path to
+protect the content from. What still holds without any help from this layer: a secret was
+tombstoned at emit and never reached the log, so no reader here can show what was never
+written. The dev tools are a new raw-log consumer and take the same review metrics and
+diagnostics took; they resolve content on purpose, and the review is where that is looked
+at rather than waved through.
+
+## The dev tools server is a host
+
+Interactive mode — type at your agent, watch it stream, rewind, fork — is not a special
+capability. It is what `examples/chat` already is, behind a browser instead of a terminal.
+So the server does it the way any host does: it opens conversations with its own writer,
+registers the tools the host under development declares, declares the slots, runs the
+turn, and sweeps its own suspensions. **Being an ordinary host is the design, not a
+shortcut**, because every capability the framework has — suspension, compaction, slot
+writes, the proposal hook — arrives in the dev tools for free the day it exists, instead
+of each needing a dev tools twin.
+
+Rewind and fork on a conversation the dev tools host are the tree's own commands, carrying
+`expectedHeadNodeId` like every other caller, with `branch.created` reasons `edit`,
+`regenerate`, `retry`, and `fork` already in the vocabulary. Nothing new is recorded;
+audit reads a dev tools fork the way it reads any fork.
+
+**The one hard rule: the dev tools never open a writer on another host's live
+conversation.** The epoch fence makes a second writer on a live stream a fencing of the
+first — the application's next user message would throw. So everything the dev tools do
+to somebody else's data is reading, and everything they run lives in conversations they
+created. The seam that makes this workable instead of limiting is the eval harness:
+"try something against this production run" is capture, a case, and a replay — new
+streams, the dev tools' own writers, the source untouched.
+
+## Trying things
+
+Every verb the dev tools expose already exists, and the safety story is the eval
+harness's, restated here because it is the reason handing this surface to a coding agent
+is sane:
+
+- **Edit a prompt and rerun** is a mode 1 replay under a variant whose delta is the
+  prompt. The recorded run is never modified; the output is a new run to diff against it.
+  In the UI this is a text editor over the recorded system prompt and a run button. In the
+  CLI it is one command taking a run id and a delta.
+- **An effectful tool never runs live under replay** — a fact about control flow, not a
+  configuration the agent could get wrong. The fulfiller path returns before the line that
+  calls a handler.
+- **An experiment cannot be declared without a spend ceiling.** The declaration does not
+  parse without one, so "the agent burned the budget overnight" is bounded by a number a
+  person wrote down.
+- **Everything the dev tools run is evented like anything else**, so an agent's overnight
+  investigation is itself a set of runs you can read in the morning with the same trace
+  view — the reviewer is auditable by the tools it used.
+
+Two verbs are curation rather than execution. **Promote to case** takes the run on screen
+into a dataset through capture, which is what turns curation from a chore into a button on
+the thing you were already looking at. **Annotate** records a person's judgment of a run
+as a score row through the same store mode 0 writes, so human labels and scorer output
+land in one place and can be compared — what identifies the scorer as a person is left
+open below.
+
+## Live things
+
+**A live token stream exists only for runs the dev tools server itself hosts.** Transient
+events never enter the log, and the writer's `sink` is the only place they pass —
+`diagnostics.md` holds that argument. In-process, the dev tools claim a sink and the
+`tee` helper composes theirs with whatever the host already had. Across a process
+boundary there is nothing to subscribe to, so a run hosted elsewhere shows its durable
+events and the view says so instead of pretending. This is a fact about the design, not a
+gap in this layer, and the honest label is cheaper than the alternative anyone will
+eventually ask for — a transient relay — which sits in "Still to decide."
+
+**Durable tailing is the hub in-process and polling across processes.** The server pushes
+new events to the browser over SSE, the shape `packages/http` already uses. Where the dev
+tools share a process with the writer, the stream hub feeds that. Where they read another
+process's database, the server asks the driver again on an interval, because the driver
+has no cross-process notification seam and growing one for a development tool is the tail
+wagging the dog. Polling a local SQLite file is cheap enough to be the permanent answer
+until proven otherwise.
+
+## The CLI is for agents first
+
+A coding agent driving `whorl` to review the agent you are building is the second user
+this surface exists for, and three decisions make a CLI an agent can actually drive:
+
+**The CLI prints JSON and nothing else. Prettiness belongs to the web UI.** A `--json`
+flag beside a human format is two renderings of one answer, and they drift — a field added
+to one and forgotten in the other is a bug report from whichever reader got the stale
+side. The primary reader here is a program; a person who wants tables has the web UI one
+command away, and a person at a terminal has `jq`. The objects printed are the same
+objects the server returns, field for field, because both are the library's return values.
+
+**Every output carries the ids the next command takes.** A listing of failed runs carries
+run ids a replay accepts; a replay result carries the eval run id a compare accepts; a
+compare names the step where the logs diverged. The review loop is then a pipeline rather
+than a scavenger hunt, which is precisely the difference between a tool an agent uses
+well and one it uses wastefully.
+
+**Exit codes carry the answer, in `grep`'s convention.** Zero: the command ran and the
+answer is clean — the verification matched, the comparison found no divergence. One: the
+command ran and the answer is not clean. Two: the command could not run. An agent or a CI
+step then gates on a check without parsing anything, and "the replay diverged" is
+distinguishable from "the database path was wrong" without reading prose.
+
+**A skill ships beside the bin.** A short instructions file teaching the loop — list
+recent failures, cluster them, pick a case, state a hypothesis as a variant, replay,
+compare, report — so "review my agent" is a one-line prompt to a coding agent rather than
+an afternoon of teaching it the command tree. It lives in the package next to the bin it
+documents, and it is documentation, so nothing depends on it.
+
+## What the web UI shows
+
+The views, each named with the reader it folds and the one check that makes it more than a
+pretty printer. The UI's layout is its own business; this table is the design commitment:
+
+| View                | Folds                                          | The check it can show                                             |
+| ------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Conversation tree   | The conversation fold                          | Branch reasons; which path is live; what a fork abandoned         |
+| Run trace           | The run stream, in order, with timings         | Where the time went, per step, per call                           |
+| Context inspector   | `context.assembled` through `replay`           | The rebuild's hash equals `renderedHash` — shown, not assumed     |
+| Deviations timeline | `deviations[]` across a conversation's runs    | When truncation started biting; when a slot drifted               |
+| Cost                | The metrics store, nested by `parentRunId`     | Sub-runs — compactions, judges — visible inside their parent      |
+| Divergence diff     | Source and replay logs side by side            | First departure highlighted; match tier on every answered call    |
+| Experiment          | The experiment store's distributions           | Spend against the ceiling; distributions, with no winner declared |
+| Dataset             | The dataset store                              | Membership by version; what an erasure sweep removed              |
+| Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event    |
+
+The context inspector is the view worth building first, because it is the one no amount of
+provider dashboarding can offer: the exact bytes the model saw at any step, rebuilt from
+the record, with the hash check on screen saying the rebuild is real. The caveat
+`implementation-plan.md` already records applies here and the view states it: a
+slot-bearing payload rebuilds fully only for a host holding its resolvers, because a `ref`
+member's record is its pin, not its text.
+
+## Nothing here needs a new permanent field
+
+The ordering rule in `implementation-plan.md`: permanent fields go in early, readers can
+trail. The dev tools are the reading kind, and per input rather than asserted:
+
+| Need                       | Why nothing permanent is needed                                                        |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| Every view above           | Reads events and store rows already written for other reasons                          |
+| Replay, cases, experiments | Write through the eval harness, whose shapes its document already fixed                |
+| Human annotations          | Score rows in the eval store, the mode 0 path                                          |
+| Rewind and fork            | The tree's existing commands and existing reason vocabulary                            |
+| Live tail                  | Transient by design; never was permanent                                               |
+| Bookmarks, saved views     | The dev tools' own file; not facts about a conversation                                |
+| The API itself             | Versioned software, changeable until published — events are forever, endpoints are not |
+
+That last row is the inversion worth stating plainly: everything hard about this surface
+was paid for when the events were designed. The dev tools can be rewritten wholesale
+without a migration, because nothing in the permanent record knows they exist.
+
+## Still to decide
+
+**Reading a database another process is writing.** The CLI and a standalone server open
+the database directly, and the interesting case is doing that while the application
+process holds writers on it. SQLite has answers here and the driver contract currently
+says nothing about cross-process readers — the conformance kit exercises crashes, not
+concurrent processes. Until it does, the supported arrangements are the in-process mount
+and a database nothing live is writing, which covers the development loop this document is
+for. **The deferral ends with the first host that wants dev tools pointed at a running
+application's database**, which is when someone can say whether the answer is a driver
+contract clause or a read-only replica.
+
+**What identifies a human annotator in a score row.** A person's judgment writes through
+the same store a scorer writes, and something has to say which rows a person wrote and
+who — a scorer name by convention, or a field of its own. This is the same shape as the
+eval document's open question about telling `simulate` apart in `fulfilledBy`, and picks
+badly before a real annotation screen exists. **The deferral ends with building the
+annotation view.**
+
+**A transient relay.** Someone will eventually want live tokens from a run hosted in
+another process, which means a host-side forwarder from its writer sink to the dev tools
+server. It is deliberately not designed here — it is a wire protocol for data the log
+deliberately never holds, and the label "durable events only" costs nothing until a real
+session shows it is not enough. **The deferral ends with a real debugging session that
+needed the tokens live and did not have them.**
+
+**Auth beyond loopback.** The server never grows a user system; what it might grow is a
+single shared token for the tunnel case, so a port forward is not an open door. **The
+deferral ends with the first deployment of the dev tools anywhere but a developer's own
+machine.**
+
+**Whether the CLI hosts interactive chat.** The server hosts interactive conversations;
+the CLI today only reads and replays. A terminal chat exists in `examples/chat`, and
+whether the bin should absorb it is a question about who uses a terminal chat once the
+web UI exists. **The deferral ends with somebody reaching for it** — the cost of waiting
+is zero, because the library call it would wrap already exists.

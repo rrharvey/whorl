@@ -1,0 +1,54 @@
+/**
+ * How a `ContentPart` shows up in a dev tools view.
+ *
+ * Content shows here, unlike diagnostics — see `docs/devtools.md`, "content
+ * shows, and that is the deliberate opposite of the diagnostics rule." What is
+ * never shown is what was never written: a `dropped` part stays a shape, and
+ * inline text is what it is.
+ */
+
+import type { ContentPart } from '@rharvey/whorl-events'
+
+export type ContentSummary =
+  | {
+      readonly kind: 'inline'
+      readonly mediaType: string
+      readonly bytes: number
+      readonly text: string
+    }
+  | {
+      readonly kind: 'ref'
+      readonly mediaType: string
+      readonly bytes: number
+      readonly uri: string
+      readonly preview?: string
+    }
+  | {
+      readonly kind: 'dropped'
+      readonly mediaType: string
+      readonly bytes: number
+      readonly hash: string
+      readonly tags: readonly string[]
+    }
+
+export function summarizeContent(part: ContentPart): ContentSummary {
+  if (part.kind === 'inline') {
+    return { kind: 'inline', mediaType: part.mediaType, bytes: part.bytes, text: part.data }
+  }
+  if (part.kind === 'ref') {
+    return {
+      kind: 'ref',
+      mediaType: part.mediaType,
+      bytes: part.bytes,
+      uri: part.uri,
+      ...(part.preview === undefined ? {} : { preview: part.preview }),
+    }
+  }
+  return {
+    kind: 'dropped',
+    mediaType: part.mediaType,
+    bytes: part.bytes,
+    hash: part.hash,
+    tags: part.tags,
+  }
+}

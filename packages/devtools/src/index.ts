@@ -1,0 +1,64 @@
+/**
+ * The dev tools surface: one function library, an HTTP server, and the
+ * `whorl` CLI — see `docs/devtools.md`.
+ *
+ * Almost everything here is a reader. `resolveTenant`, `listConversations`,
+ * `conversationTree`, `listRuns`, `runTrace`, `conversationCost`/`runCost`,
+ * `scoreRun`, and `healthReport` all fold projections and stores that already
+ * exist for other reasons. `verifyRun`, `runReplay`/`editPrompt`, and
+ * `compareRuns` are the "try things" verbs, and the two that run anything
+ * live take a `HostOptions` — this package imports no provider package of its
+ * own, the same posture `createHttpHost` already takes.
+ */
+
+export { resolveDatabasePath, openDriver, type DatabaseOptions } from './db.js'
+
+export { resolveTenant, TenantResolutionError } from './tenant.js'
+
+export { summarizeContent, type ContentSummary } from './shape.js'
+
+export {
+  listConversations,
+  conversationTree,
+  type ConversationListing,
+  type ListConversationsOptions,
+  type ConversationNodeView,
+  type ConversationTreeView,
+} from './conversations.js'
+
+export { listRuns, runTrace, type RunListing, type TraceEntry, type RunTrace } from './runs.js'
+
+export {
+  verifyRun,
+  type VerifyOptions,
+  type StepVerification,
+  type RunVerification,
+  type VerificationStatus,
+} from './context.js'
+
+export { conversationCost, runCost, type CostOptions, type CostReport } from './cost.js'
+
+export { scoreRun, type ScoreOptions } from './score.js'
+
+export {
+  healthReport,
+  type HealthReport,
+  type HealthOptions,
+  type StalledRunView,
+} from './health.js'
+
+export type { HostOptions } from './host.js'
+
+export {
+  runReplay,
+  editPrompt,
+  compareRuns,
+  type ReplayInput,
+  type ReplayResult,
+  type RunAddress,
+  type RunTaint,
+} from './replay.js'
+
+export { createDevtoolsServer, type DevtoolsServer, type DevtoolsServerOptions } from './server.js'
+
+export { runCli, type CliDeps, type CliResult } from './cli.js'

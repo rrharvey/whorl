@@ -1,0 +1,85 @@
+/**
+ * Trying things: mode 1 replay, and the divergence comparison afterwards.
+ *
+ * Both are thin — `replayRun` and `taintOf` from `@rharvey/whorl-eval` already
+ * are the whole mechanism, including the safety property that makes handing
+ * this to a coding agent sane: an effectful tool never runs live under a
+ * replay, control flow rather than a setting to get wrong. What this module
+ * adds is `editPrompt`, the one-delta convenience `docs/devtools.md` calls
+ * "edit a prompt and rerun" — a variant is a delta over a baseline, and the
+ * prompt is the delta most worth a shortcut.
+ */
+
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import {
+  replayRun,
+  taintOf,
+  type ReplayRequest,
+  type ReplayResult,
+  type RunAddress,
+  type RunTaint,
+} from '@rharvey/whorl-eval'
+import type { CommandContext } from '@rharvey/whorl-conversation'
+import type { HostOptions } from './host.js'
+
+export type { ReplayResult, RunAddress, RunTaint }
+
+/** Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`. */
+export type ReplayInput = Omit<
+  ReplayRequest,
+  'driver' | 'renderer' | 'adapter' | 'model' | 'sampling' | 'assembly' | 'tools' | 'secretHashKey'
+>
+
+export async function runReplay(
+  driver: StorageDriver,
+  host: HostOptions,
+  input: ReplayInput,
+): Promise<ReplayResult> {
+  return replayRun({
+    driver,
+    renderer: host.renderer,
+    adapter: host.adapter,
+    model: host.model,
+    sampling: host.sampling,
+    assembly: host.assembly,
+    secretHashKey: host.secretHashKey,
+    ...(host.tools === undefined ? {} : { tools: host.tools }),
+    ...input,
+  })
+}
+
+/**
+ * The one-delta shortcut: replay a recorded run with the system prompt's text
+ * swapped for `prompt`, everything else held as the host's own configuration.
+ *
+ * The version travels with it — a prompt edited without a new version string
+ * still counts as a different variant for anyone reading the replay back, so
+ * this refuses to reuse the recorded one silently and requires a fresh one.
+ */
+export async function editPrompt(
+  driver: StorageDriver,
+  host: HostOptions,
+  source: RunAddress,
+  into: ConversationScope,
+  context: Omit<CommandContext, 'causedBy'>,
+  prompt: { readonly text: string; readonly version: string },
+): Promise<ReplayResult> {
+  return runReplay(
+    driver,
+    { ...host, assembly: { ...host.assembly, systemPrompt: prompt } },
+    {
+      source,
+      into,
+      context,
+    },
+  )
+}
+
+/** Where a replay stopped being comparable to the recording it came from. */
+export async function compareRuns(
+  driver: StorageDriver,
+  replay: RunAddress,
+  source: RunAddress,
+): Promise<RunTaint> {
+  return taintOf(driver, replay, source)
+}

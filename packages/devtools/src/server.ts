@@ -1,0 +1,407 @@
+/**
+ * The dev tools server: a second `node:http` host, loopback by default,
+ * reading everything and — when a caller injects a host — trying things.
+ *
+ * Mirrors `createHttpHost`'s shape: a plain options object in, a
+ * `RequestListener` and a `close()` out, so an application mounts both
+ * servers side by side. See `docs/devtools.md` for why this is a second
+ * server rather than more routes on `packages/http`: different trust level,
+ * different audience, content shown rather than redacted because the
+ * destination is the operator's own screen.
+ */
+
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import {
+  createServer,
+  type IncomingMessage,
+  type RequestListener,
+  type Server,
+  type ServerResponse,
+} from 'node:http'
+import { extname, join, normalize, sep } from 'node:path'
+import { conversationId, principalId, runId, tenantId, traceId, ulid } from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import type { PriceSheet } from '@rharvey/whorl-metrics'
+import type { Scorer } from '@rharvey/whorl-eval'
+import { conversationTree, listConversations } from './conversations.js'
+import { conversationCost, runCost } from './cost.js'
+import { verifyRun } from './context.js'
+import { healthReport } from './health.js'
+import type { HostOptions } from './host.js'
+import { compareRuns, editPrompt, runReplay } from './replay.js'
+import { listRuns, runTrace } from './runs.js'
+import { scoreRun } from './score.js'
+import { resolveTenant } from './tenant.js'
+
+export interface DevtoolsServerOptions {
+  readonly driver: StorageDriver
+  /** Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it. */
+  readonly host?: HostOptions
+  readonly prices?: PriceSheet
+  readonly scorers?: readonly Scorer[]
+  /** The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. Feeds `/health`'s `faults`. */
+  readonly diagnosticsFile?: string
+  /** Built files to serve for everything that is not an API route. No default — omit to serve no UI. */
+  readonly uiDir?: string
+}
+
+export interface DevtoolsServer {
+  readonly requestListener: RequestListener
+  /**
+   * Binds `127.0.0.1` unless told otherwise — the loopback-by-default
+   * `docs/devtools.md` commits to. A caller that wants the request listener
+   * on its own server, or behind its own tunnel, uses `requestListener`
+   * directly and never calls this.
+   */
+  listen(port: number, host?: string): Promise<Server>
+  close(): Promise<void>
+}
+
+class HttpError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function writeJson(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' })
+  res.end(JSON.stringify(body, undefined, 2))
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+const CONVERSATION_ROUTE = /^\/conversations\/([^/]+)$/
+const CONVERSATION_RUNS_ROUTE = /^\/conversations\/([^/]+)\/runs$/
+const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
+const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
+const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
+const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
+const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
+
+export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
+  const { driver } = options
+
+  async function requireScope(query: URLSearchParams): Promise<ConversationScope> {
+    const conversation = query.get('conversation')
+    if (conversation === null) throw new HttpError(400, 'missing "conversation" query parameter')
+    const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+    return { tenantId: tenant, conversationId: conversationId(conversation) }
+  }
+
+  async function handleApi(
+    req: IncomingMessage,
+    res: ServerResponse,
+    pathname: string,
+  ): Promise<boolean> {
+    const query = new URL(req.url ?? '/', 'http://localhost').searchParams
+
+    if (pathname === '/tenants' && req.method === 'GET') {
+      writeJson(res, 200, { tenants: await driver.listTenants() })
+      return true
+    }
+
+    if (pathname === '/conversations' && req.method === 'GET') {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const principal = query.get('principal')
+      writeJson(res, 200, {
+        conversations: await listConversations(
+          driver,
+          tenant,
+          principal === null ? {} : { principal },
+        ),
+      })
+      return true
+    }
+
+    const conversationMatch = req.method === 'GET' ? CONVERSATION_ROUTE.exec(pathname) : null
+    if (conversationMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationMatch[1]),
+      }
+      writeJson(res, 200, await conversationTree(driver, scope))
+      return true
+    }
+
+    const conversationRunsMatch =
+      req.method === 'GET' ? CONVERSATION_RUNS_ROUTE.exec(pathname) : null
+    if (conversationRunsMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationRunsMatch[1]),
+      }
+      writeJson(res, 200, { runs: await listRuns(driver, scope) })
+      return true
+    }
+
+    const conversationCostMatch =
+      req.method === 'GET' ? CONVERSATION_COST_ROUTE.exec(pathname) : null
+    if (conversationCostMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationCostMatch[1]),
+      }
+      const costOptions = options.prices === undefined ? {} : { prices: options.prices }
+      writeJson(res, 200, await conversationCost(driver, scope, costOptions))
+      return true
+    }
+
+    if (pathname === '/health' && req.method === 'GET') {
+      const diagnosticsFile =
+        options.diagnosticsFile === undefined ? {} : { diagnosticsFile: options.diagnosticsFile }
+      writeJson(res, 200, await healthReport(driver, await requireScope(query), diagnosticsFile))
+      return true
+    }
+
+    const traceMatch = req.method === 'GET' ? RUN_TRACE_ROUTE.exec(pathname) : null
+    if (traceMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      writeJson(res, 200, await runTrace(driver, scope, runId(traceMatch[1])))
+      return true
+    }
+
+    const costMatch = req.method === 'GET' ? RUN_COST_ROUTE.exec(pathname) : null
+    if (costMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      const costOptions = options.prices === undefined ? {} : { prices: options.prices }
+      writeJson(res, 200, await runCost(driver, scope, runId(costMatch[1]), costOptions))
+      return true
+    }
+
+    const verifyMatch = req.method === 'GET' ? RUN_VERIFY_ROUTE.exec(pathname) : null
+    if (verifyMatch?.[1] !== undefined) {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no renderer configured — pass `host` to `createDevtoolsServer`')
+      const scope = await requireScope(query)
+      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), {
+        renderer: options.host.renderer,
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    const scoreMatch = req.method === 'GET' ? RUN_SCORE_ROUTE.exec(pathname) : null
+    if (scoreMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      const scoreOptions = options.scorers === undefined ? {} : { scorers: options.scorers }
+      writeJson(res, 200, {
+        scores: await scoreRun(driver, scope, runId(scoreMatch[1]), scoreOptions),
+      })
+      return true
+    }
+
+    if (pathname === '/replay' && req.method === 'POST') {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+      const body = await readJsonBody(req)
+      writeJson(res, 200, await handleReplay(driver, options.host, body))
+      return true
+    }
+
+    if (pathname === '/compare' && req.method === 'POST') {
+      const body = await readJsonBody(req)
+      writeJson(res, 200, await handleCompare(driver, body))
+      return true
+    }
+
+    return false
+  }
+
+  async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
+    if (await handleApi(req, res, pathname)) return
+
+    if (options.uiDir !== undefined && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (await serveStatic(options.uiDir, pathname, res)) return
+    }
+
+    writeJson(res, 404, { error: 'not-found' })
+  }
+
+  const requestListener: RequestListener = (req, res) => {
+    void handleRequest(req, res).catch((error: unknown) => {
+      if (res.headersSent) {
+        res.end()
+        return
+      }
+      // `conversationId()`/`runId()`/`tenantId()`/`principalId()` reject a
+      // malformed value with a plain `TypeError` — a caller's bad request,
+      // not this server's bug, so it answers 400 rather than 500.
+      const status =
+        error instanceof HttpError ? error.status : error instanceof TypeError ? 400 : 500
+      if (status === 500) console.error('devtools request failed', error)
+      writeJson(res, status, { error: errorMessage(error) })
+    })
+  }
+
+  // Only servers `listen()` itself started. A caller mounting `requestListener`
+  // on its own `http.Server` owns that server's lifecycle, not this one.
+  const owned = new Set<Server>()
+
+  return {
+    requestListener,
+    listen(port: number, host = '127.0.0.1'): Promise<Server> {
+      const server = createServer(requestListener)
+      owned.add(server)
+      return new Promise((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(port, host, () => {
+          server.removeListener('error', reject)
+          resolve(server)
+        })
+      })
+    },
+    async close(): Promise<void> {
+      // Nothing else here holds a resource of its own — every read opens and
+      // folds and returns. Closing the driver stays the caller's job, the
+      // same as it is for `createHttpHost`.
+      await Promise.all(
+        [...owned].map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+      )
+      owned.clear()
+    },
+  }
+}
+
+interface ReplayRequestBody {
+  readonly source: {
+    readonly tenantId: string
+    readonly conversationId: string
+    readonly runId: string
+  }
+  readonly into: { readonly conversationId: string }
+  readonly principal: string
+  readonly prompt?: { readonly text: string; readonly version: string }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function asReplayBody(value: unknown): ReplayRequestBody {
+  if (!isRecord(value)) throw new HttpError(400, 'expected a JSON object body')
+  const source = value['source']
+  const into = value['into']
+  const principal = value['principal']
+  if (!isRecord(source) || !isRecord(into) || typeof principal !== 'string') {
+    throw new HttpError(400, '"source", "into", and "principal" are required')
+  }
+  const { tenantId: sourceTenant, conversationId: sourceConversation, runId: sourceRun } = source
+  const { conversationId: intoConversation } = into
+  if (
+    typeof sourceTenant !== 'string' ||
+    typeof sourceConversation !== 'string' ||
+    typeof sourceRun !== 'string' ||
+    typeof intoConversation !== 'string'
+  ) {
+    throw new HttpError(
+      400,
+      '"source" needs tenantId, conversationId, runId; "into" needs conversationId',
+    )
+  }
+  const prompt = value['prompt']
+  if (
+    prompt !== undefined &&
+    (!isRecord(prompt) ||
+      typeof prompt['text'] !== 'string' ||
+      typeof prompt['version'] !== 'string')
+  ) {
+    throw new HttpError(400, '"prompt", if given, needs text and version')
+  }
+  return {
+    source: { tenantId: sourceTenant, conversationId: sourceConversation, runId: sourceRun },
+    into: { conversationId: intoConversation },
+    principal,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked above
+    ...(prompt === undefined ? {} : { prompt: prompt as { text: string; version: string } }),
+  }
+}
+
+async function handleReplay(driver: StorageDriver, host: HostOptions, body: unknown) {
+  const parsed = asReplayBody(body)
+  const source = {
+    scope: {
+      tenantId: tenantId(parsed.source.tenantId),
+      conversationId: conversationId(parsed.source.conversationId),
+    },
+    runId: runId(parsed.source.runId),
+  }
+  const into = {
+    tenantId: source.scope.tenantId,
+    conversationId: conversationId(parsed.into.conversationId),
+  }
+  const context = {
+    traceId: traceId(`trace_${ulid()}`),
+    initiator: 'user' as const,
+    principal: principalId(parsed.principal),
+  }
+  if (parsed.prompt !== undefined) {
+    return editPrompt(driver, host, source, into, context, parsed.prompt)
+  }
+  return runReplay(driver, host, { source, into, context })
+}
+
+async function handleCompare(driver: StorageDriver, body: unknown) {
+  if (!isRecord(body)) throw new HttpError(400, 'expected a JSON object body')
+  const replay = asAddress(body['replay'], 'replay')
+  const source = asAddress(body['source'], 'source')
+  return compareRuns(driver, replay, source)
+}
+
+function asAddress(value: unknown, field: string) {
+  if (!isRecord(value)) throw new HttpError(400, `"${field}" is required`)
+  const t = value['tenantId']
+  const c = value['conversationId']
+  const r = value['runId']
+  if (typeof t !== 'string' || typeof c !== 'string' || typeof r !== 'string') {
+    throw new HttpError(400, `"${field}" needs tenantId, conversationId, runId`)
+  }
+  return { scope: { tenantId: tenantId(t), conversationId: conversationId(c) }, runId: runId(r) }
+}
+
+async function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- no encoding is set, so this yields Buffer chunks
+    chunks.push(chunk as Buffer)
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } catch (error) {
+    throw new HttpError(400, `invalid JSON body: ${String(error)}`)
+  }
+}
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+}
+
+/** Serves a file under `root`, refusing anything a `..` segment would walk out of it. */
+async function serveStatic(root: string, pathname: string, res: ServerResponse): Promise<boolean> {
+  const relative = pathname === '/' ? '/index.html' : pathname
+  const resolved = normalize(join(root, relative))
+  if (!resolved.startsWith(normalize(root) + sep) && resolved !== normalize(root)) return false
+
+  try {
+    const info = await stat(resolved)
+    if (!info.isFile()) return false
+    const type = CONTENT_TYPES[extname(resolved)] ?? 'application/octet-stream'
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': info.size })
+    createReadStream(resolved).pipe(res)
+    return true
+  } catch {
+    return false
+  }
+}

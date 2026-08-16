@@ -250,6 +250,52 @@ importers:
         specifier: 'catalog:'
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
 
+  packages/devtools:
+    dependencies:
+      '@rharvey/whorl-audit':
+        specifier: workspace:^
+        version: link:../audit
+      '@rharvey/whorl-conversation':
+        specifier: workspace:^
+        version: link:../conversation
+      '@rharvey/whorl-diagnostics':
+        specifier: workspace:^
+        version: link:../diagnostics
+      '@rharvey/whorl-eval':
+        specifier: workspace:^
+        version: link:../eval
+      '@rharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
+      '@rharvey/whorl-log':
+        specifier: workspace:^
+        version: link:../log
+      '@rharvey/whorl-metrics':
+        specifier: workspace:^
+        version: link:../metrics
+      '@rharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../run
+      '@rharvey/whorl-sqlite':
+        specifier: workspace:^
+        version: link:../sqlite
+      '@rharvey/whorl-sqlite-stores':
+        specifier: workspace:^
+        version: link:../sqlite-stores
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../tools
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(vite@8.2.0(@types/node@24.13.3))
+
   packages/diagnostics:
     dependencies:
       '@rharvey/whorl-events':

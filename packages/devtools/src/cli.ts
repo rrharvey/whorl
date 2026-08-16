@@ -1,0 +1,295 @@
+/**
+ * `whorl`: the same library the server calls, driven from a shell.
+ *
+ * JSON on stdout and nothing else — prettiness belongs to the web UI, and a
+ * program is the primary reader here. Every listing carries the ids the next
+ * command takes, so a review is a pipeline: `whorl runs list <conv> | jq
+ * '.runs[] | select(.outcome == "failed") | .runId'`. Exit codes follow
+ * `grep`'s convention: 0
+ * means the command ran and the answer is clean, 1 means it ran and the
+ * answer is not clean (only `verify` and `compare` have an answer to be
+ * unclean about), 2 means the command could not run at all.
+ *
+ * `runCli` takes no renderer or adapter of its own — the framework ships no
+ * provider, so the bare `whorl` bin can list, trace, cost, and score, but
+ * `verify` and `replay` need a `host` a caller injects. An application that
+ * wants those wired up writes its own few-line bin importing `runCli` and
+ * passing its own `HostOptions`, the same way it would give `createHttpHost`
+ * a renderer.
+ */
+
+import { existsSync } from 'node:fs'
+import type { PriceSheet } from '@rharvey/whorl-metrics'
+import type { Scorer } from '@rharvey/whorl-eval'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { conversationId, principalId, runId as toRunId, traceId, ulid } from '@rharvey/whorl-events'
+import { conversationTree, listConversations } from './conversations.js'
+import { conversationCost, runCost } from './cost.js'
+import { verifyRun } from './context.js'
+import { openDriver, resolveDatabasePath } from './db.js'
+import { healthReport } from './health.js'
+import type { HostOptions } from './host.js'
+import { compareRuns, editPrompt, runReplay } from './replay.js'
+import { listRuns, runTrace } from './runs.js'
+import { scoreRun } from './score.js'
+import { resolveTenant } from './tenant.js'
+
+export interface CliDeps {
+  /** Test seam: skip opening the real SQLite file. */
+  readonly openDriver?: (path: string) => StorageDriver
+  /** Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation. */
+  readonly host?: HostOptions
+  readonly prices?: PriceSheet
+  readonly scorers?: readonly Scorer[]
+}
+
+export interface CliResult {
+  readonly exitCode: number
+  readonly stdout: string
+}
+
+class UsageError extends Error {}
+
+interface ParsedArgs {
+  readonly command: string
+  readonly sub?: string
+  readonly positionals: readonly string[]
+  readonly flags: ReadonlyMap<string, string>
+}
+
+function parseArgs(argv: readonly string[]): ParsedArgs {
+  const [command, maybeSub, ...rest] = argv
+  if (command === undefined) throw new UsageError('no command given')
+  const hasSub = COMMANDS_WITH_SUBCOMMAND.has(command)
+  const sub = hasSub ? maybeSub : undefined
+  const remainder = hasSub ? rest : maybeSub === undefined ? [] : [maybeSub, ...rest]
+
+  const positionals: string[] = []
+  const flags = new Map<string, string>()
+  for (let i = 0; i < remainder.length; i += 1) {
+    const token = remainder[i]
+    if (token === undefined) continue
+    if (token.startsWith('--')) {
+      const eq = token.indexOf('=')
+      if (eq >= 0) {
+        flags.set(token.slice(2, eq), token.slice(eq + 1))
+        continue
+      }
+      const value = remainder[i + 1]
+      if (value === undefined || value.startsWith('--')) {
+        throw new UsageError(`--${token.slice(2)} needs a value`)
+      }
+      flags.set(token.slice(2), value)
+      i += 1
+      continue
+    }
+    positionals.push(token)
+  }
+  return { command, ...(sub === undefined ? {} : { sub }), positionals, flags }
+}
+
+const COMMANDS_WITH_SUBCOMMAND = new Set(['conversations', 'runs'])
+
+function requirePositional(args: ParsedArgs, index: number, name: string): string {
+  const value = args.positionals[index]
+  if (value === undefined) throw new UsageError(`missing argument: ${name}`)
+  return value
+}
+
+function requireFlag(args: ParsedArgs, name: string): string {
+  const value = args.flags.get(name)
+  if (value === undefined) throw new UsageError(`missing --${name}`)
+  return value
+}
+
+export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promise<CliResult> {
+  let args: ParsedArgs
+  try {
+    args = parseArgs(argv)
+  } catch (error) {
+    return fail(error)
+  }
+
+  const dbFlag = args.flags.get('db')
+  const dbPath = resolveDatabasePath(dbFlag === undefined ? {} : { path: dbFlag })
+
+  // `SqliteDriver` creates a missing file rather than refusing it — right for
+  // a host starting fresh, wrong for a typo'd `--db` that would otherwise
+  // silently open an empty database and report "no tenants" with nothing
+  // pointing at why. Checked only for the real driver: a caller supplying
+  // `deps.openDriver` (tests, an in-process store) owns what "exists" means.
+  if (deps.openDriver === undefined && dbPath !== ':memory:' && !existsSync(dbPath)) {
+    return fail(new Error(`no such database: ${dbPath}`))
+  }
+  const driver = deps.openDriver ? deps.openDriver(dbPath) : openDriver({ path: dbPath })
+
+  try {
+    return await dispatch(driver, args, deps)
+  } catch (error) {
+    return fail(error)
+  } finally {
+    await driver.close()
+  }
+}
+
+function fail(error: unknown): CliResult {
+  const message = error instanceof Error ? error.message : String(error)
+  return { exitCode: 2, stdout: `${JSON.stringify({ error: message })}\n` }
+}
+
+function ok(body: unknown): CliResult {
+  return { exitCode: 0, stdout: `${JSON.stringify(body, undefined, 2)}\n` }
+}
+
+async function scopeFrom(
+  driver: StorageDriver,
+  args: ParsedArgs,
+  conversation: string,
+): Promise<ConversationScope> {
+  const tenant = await resolveTenant(driver, args.flags.get('tenant'))
+  return { tenantId: tenant, conversationId: conversationId(conversation) }
+}
+
+async function dispatch(
+  driver: StorageDriver,
+  args: ParsedArgs,
+  deps: CliDeps,
+): Promise<CliResult> {
+  if (args.command === 'tenants') {
+    return ok({ tenants: await driver.listTenants() })
+  }
+
+  if (args.command === 'conversations') {
+    if (args.sub === 'list') {
+      const tenant = await resolveTenant(driver, args.flags.get('tenant'))
+      const principal = args.flags.get('principal')
+      return ok({
+        conversations: await listConversations(
+          driver,
+          tenant,
+          principal === undefined ? {} : { principal },
+        ),
+      })
+    }
+    if (args.sub === 'show') {
+      const id = requirePositional(args, 0, 'conversationId')
+      return ok(await conversationTree(driver, await scopeFrom(driver, args, id)))
+    }
+    if (args.sub === 'cost') {
+      const id = requirePositional(args, 0, 'conversationId')
+      const scope = await scopeFrom(driver, args, id)
+      const costOptions = deps.prices === undefined ? {} : { prices: deps.prices }
+      return ok(await conversationCost(driver, scope, costOptions))
+    }
+    throw new UsageError(`unknown "conversations" subcommand: ${args.sub ?? '(none)'}`)
+  }
+
+  if (args.command === 'runs') {
+    if (args.sub === 'list') {
+      const id = requirePositional(args, 0, 'conversationId')
+      const scope = await scopeFrom(driver, args, id)
+      return ok({ runs: await listRuns(driver, scope) })
+    }
+    if (args.sub === 'trace') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      return ok(await runTrace(driver, scope, toRunId(runId)))
+    }
+    if (args.sub === 'cost') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const costOptions = deps.prices === undefined ? {} : { prices: deps.prices }
+      return ok(await runCost(driver, scope, toRunId(runId), costOptions))
+    }
+    if (args.sub === 'score') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const scoreOptions = deps.scorers === undefined ? {} : { scorers: deps.scorers }
+      const scores = await scoreRun(driver, scope, toRunId(runId), scoreOptions)
+      return ok({ scores })
+    }
+    if (args.sub === 'verify') {
+      if (deps.host === undefined) {
+        return {
+          exitCode: 2,
+          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `host` to use verify' })}\n`,
+        }
+      }
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const result = await verifyRun(driver, scope, toRunId(runId), {
+        renderer: deps.host.renderer,
+      })
+      // clean -> 0 (ran, and the record checks out); diverged -> 1 (ran, and
+      // it doesn't); incomplete -> 2 (didn't fully check, so neither answer
+      // is warranted) — see `VerificationStatus`.
+      const exitCode = result.status === 'clean' ? 0 : result.status === 'diverged' ? 1 : 2
+      return { exitCode, stdout: `${JSON.stringify(result, undefined, 2)}\n` }
+    }
+    throw new UsageError(`unknown "runs" subcommand: ${args.sub ?? '(none)'}`)
+  }
+
+  if (args.command === 'health') {
+    const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+    const diagnosticsFile = args.flags.get('diagnostics-file')
+    return ok(
+      await healthReport(driver, scope, diagnosticsFile === undefined ? {} : { diagnosticsFile }),
+    )
+  }
+
+  if (args.command === 'replay') {
+    if (deps.host === undefined) {
+      return {
+        exitCode: 2,
+        stdout: `${JSON.stringify({ error: 'no host configured — embed runCli() with a `host` to use replay' })}\n`,
+      }
+    }
+    const runId = requirePositional(args, 0, 'runId')
+    const source = {
+      scope: await scopeFrom(driver, args, requireFlag(args, 'conversation')),
+      runId: toRunId(runId),
+    }
+    const intoConversation = requireFlag(args, 'into')
+    const into: ConversationScope = {
+      tenantId: source.scope.tenantId,
+      conversationId: conversationId(intoConversation),
+    }
+    const context = {
+      traceId: traceId(`trace_${ulid()}`),
+      initiator: 'user' as const,
+      principal: principalId(requireFlag(args, 'principal')),
+    }
+    const promptText = args.flags.get('prompt-text')
+    const promptVersion = args.flags.get('prompt-version')
+    const result =
+      promptText !== undefined && promptVersion !== undefined
+        ? await editPrompt(driver, deps.host, source, into, context, {
+            text: promptText,
+            version: promptVersion,
+          })
+        : await runReplay(driver, deps.host, { source, into, context })
+    return ok(result)
+  }
+
+  if (args.command === 'compare') {
+    const tenant = await resolveTenant(driver, args.flags.get('tenant'))
+    const replay = {
+      scope: {
+        tenantId: tenant,
+        conversationId: conversationId(requireFlag(args, 'replay-conversation')),
+      },
+      runId: toRunId(requireFlag(args, 'replay-run')),
+    }
+    const source = {
+      scope: {
+        tenantId: tenant,
+        conversationId: conversationId(requireFlag(args, 'source-conversation')),
+      },
+      runId: toRunId(requireFlag(args, 'source-run')),
+    }
+    const taint = await compareRuns(driver, replay, source)
+    return { exitCode: taint.tainted ? 1 : 0, stdout: `${JSON.stringify(taint, undefined, 2)}\n` }
+  }
+
+  throw new UsageError(`unknown command: ${args.command}`)
+}

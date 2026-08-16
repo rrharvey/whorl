@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"],
+  "references": [
+    { "path": "../audit" },
+    { "path": "../conversation" },
+    { "path": "../diagnostics" },
+    { "path": "../eval" },
+    { "path": "../events" },
+    { "path": "../log" },
+    { "path": "../metrics" },
+    { "path": "../run" },
+    { "path": "../sqlite" },
+    { "path": "../sqlite-stores" },
+    { "path": "../tools" }
+  ]
+}

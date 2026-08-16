@@ -1,0 +1,190 @@
+/**
+ * Listing recorded runs, and folding one run's stream into a trace a view can
+ * walk in order — the diagnostics shape, minus sampling: which steps ran,
+ * which model calls and tool calls they made, how long each took, what each
+ * one's outcome was.
+ *
+ * `listRuns` is `@rharvey/whorl-eval`'s `listRecordedRuns`, which already reads
+ * exactly this — one record per run stream, the same walk fixture loading
+ * makes. Nothing here duplicates that walk.
+ */
+
+import type { RunId } from '@rharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { listRecordedRuns, type RecordedRun, type RunOutcome } from '@rharvey/whorl-eval'
+import {
+  MODEL_REQUEST_STARTED,
+  MODEL_RESPONSE_COMPLETED,
+  MODEL_RESPONSE_FAILED,
+  readStream,
+  RUN_CANCELLED,
+  RUN_COMPLETED,
+  RUN_FAILED,
+  RUN_PAUSED,
+  RUN_STARTED,
+  STEP_COMPLETED,
+  STEP_FAILED,
+  STEP_STARTED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_DENIED,
+  TOOL_CALL_EXPIRED,
+  TOOL_CALL_FAILED,
+  TOOL_CALL_REQUESTED,
+  TOOL_CALL_STARTED,
+} from '@rharvey/whorl-run'
+
+export interface RunListing extends RecordedRun {
+  readonly startedAt?: number
+  readonly endedAt?: number
+}
+
+/** Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in. */
+export async function listRuns(
+  driver: StorageDriver,
+  scope: ConversationScope,
+): Promise<readonly RunListing[]> {
+  const recorded = await listRecordedRuns(driver, scope)
+  const listings: RunListing[] = []
+  for (const run of recorded) {
+    // One run's stream at a time — a conversation holds few runs, the same
+    // reasoning `listRecordedRuns` itself gives for its own walk.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const events = await readStream(driver, { scope: 'run', ...scope, runId: run.runId })
+    const startedAt = events[0]?.ts
+    const endedAt = events.at(-1)?.ts
+    listings.push({
+      ...run,
+      ...(startedAt === undefined ? {} : { startedAt }),
+      ...(endedAt === undefined ? {} : { endedAt }),
+    })
+  }
+  return listings
+}
+
+/** One entry in a run's trace, in the order it was written. */
+export interface TraceEntry {
+  readonly seq: number
+  readonly ts: number
+  readonly type: string
+  /** Which step this event belongs to, once a `step.started` has been seen. */
+  readonly stepIndex?: number
+  readonly toolCallId?: string
+  /** The tool name, filled in from that call's own `tool.call.requested`. */
+  readonly name?: string
+  readonly durationMs?: number
+  /** The event's own payload, verbatim. Content parts show as recorded — see `docs/devtools.md`. */
+  readonly payload: unknown
+}
+
+export interface RunTrace {
+  readonly runId: RunId
+  readonly outcome: RunOutcome
+  readonly entries: readonly TraceEntry[]
+  readonly stepCount: number
+  readonly modelCalls: number
+  readonly toolCalls: number
+  readonly totalMs?: number
+}
+
+/** A run's stream, folded into an ordered trace with a duration on every call that has one. */
+export async function runTrace(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  runId: RunId,
+): Promise<RunTrace> {
+  const events = await readStream(driver, { scope: 'run', ...scope, runId })
+
+  const toolNames = new Map<string, string>()
+  let stepIndex: number | undefined
+  let modelRequestAt: number | undefined
+  let modelCalls = 0
+  let toolCalls = 0
+  const entries: TraceEntry[] = []
+
+  for (const event of events) {
+    if (event.type === STEP_STARTED) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      stepIndex = (event.payload as { readonly stepIndex: number }).stepIndex
+    }
+    if (event.type === TOOL_CALL_REQUESTED && event.toolCallId !== undefined) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      toolNames.set(event.toolCallId, (event.payload as { readonly name: string }).name)
+    }
+    if (event.type === TOOL_CALL_STARTED) toolCalls += 1
+    if (event.type === MODEL_REQUEST_STARTED) {
+      modelRequestAt = event.ts
+      modelCalls += 1
+    }
+
+    const name = event.toolCallId === undefined ? undefined : toolNames.get(event.toolCallId)
+    const durationMs = durationOf(event, modelRequestAt)
+    if (event.type === MODEL_RESPONSE_COMPLETED || event.type === MODEL_RESPONSE_FAILED) {
+      modelRequestAt = undefined
+    }
+
+    entries.push({
+      seq: event.seq,
+      ts: event.ts,
+      type: event.type,
+      ...(stepIndex === undefined ? {} : { stepIndex }),
+      ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
+      ...(name === undefined ? {} : { name }),
+      ...(durationMs === undefined ? {} : { durationMs }),
+      payload: event.payload,
+    })
+  }
+
+  const outcome = outcomeOfTrace(events)
+  const first = events[0]?.ts
+  const last = events.at(-1)?.ts
+  return {
+    runId,
+    outcome,
+    entries,
+    stepCount: entries.filter((entry) => entry.type === STEP_STARTED).length,
+    modelCalls,
+    toolCalls,
+    ...(first === undefined || last === undefined ? {} : { totalMs: last - first }),
+  }
+}
+
+function durationOf(
+  event: { readonly type: string; readonly ts: number; readonly payload: unknown },
+  modelRequestAt: number | undefined,
+): number | undefined {
+  if (event.type === TOOL_CALL_COMPLETED || event.type === TOOL_CALL_FAILED) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return (event.payload as { readonly durationMs?: number }).durationMs
+  }
+  if (
+    (event.type === MODEL_RESPONSE_COMPLETED || event.type === MODEL_RESPONSE_FAILED) &&
+    modelRequestAt !== undefined
+  ) {
+    return event.ts - modelRequestAt
+  }
+  return undefined
+}
+
+function outcomeOfTrace(events: readonly { readonly type: string }[]): RunOutcome {
+  for (const event of events) {
+    if (event.type === RUN_COMPLETED) return 'completed'
+    if (event.type === RUN_FAILED) return 'failed'
+    if (event.type === RUN_CANCELLED) return 'cancelled'
+  }
+  return 'unfinished'
+}
+
+// Re-exported so a caller filtering `TraceEntry.type` does not have to reach
+// into `@rharvey/whorl-run` to know what a step or run boundary is called.
+export {
+  RUN_CANCELLED,
+  RUN_COMPLETED,
+  RUN_FAILED,
+  RUN_PAUSED,
+  RUN_STARTED,
+  STEP_COMPLETED,
+  STEP_FAILED,
+  STEP_STARTED,
+  TOOL_CALL_DENIED,
+  TOOL_CALL_EXPIRED,
+}
