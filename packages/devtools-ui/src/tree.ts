@@ -42,3 +42,19 @@ export function orderTree<T extends TreeNodeRef>(nodes: readonly T[]): OrderedNo
   for (const root of roots) visit(root, 0)
   return ordered
 }
+
+/**
+ * The chain from the tree's root down to `nodeId`, inclusive — the actual
+ * context a run at that point would have assembled. Stops early (without
+ * reaching a root) if a parent link points outside `nodes`.
+ */
+export function ancestorPath<T extends TreeNodeRef>(nodes: readonly T[], nodeId: string): T[] {
+  const byId = new Map(nodes.map((node) => [node.nodeId, node]))
+  const path: T[] = []
+  let current = byId.get(nodeId)
+  while (current !== undefined) {
+    path.unshift(current)
+    current = current.parentNodeId === undefined ? undefined : byId.get(current.parentNodeId)
+  }
+  return path
+}

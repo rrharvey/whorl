@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderTree } from './tree.js'
+import { ancestorPath, orderTree } from './tree.js'
 
 function ids(ordered: ReturnType<typeof orderTree>): string[] {
   return ordered.map((entry) => entry.node.nodeId)
@@ -48,5 +48,30 @@ describe('orderTree', () => {
       { nodeId: 'right-1', parentNodeId: 'right' },
     ])
     expect(ids(ordered)).toEqual(['root', 'left', 'left-1', 'right', 'right-1'])
+  })
+})
+
+describe('ancestorPath', () => {
+  const nodes = [
+    { nodeId: 'root' },
+    { nodeId: 'mid', parentNodeId: 'root' },
+    { nodeId: 'leaf', parentNodeId: 'mid' },
+  ]
+
+  it('returns the chain from root to the given node, inclusive', () => {
+    expect(ancestorPath(nodes, 'leaf').map((n) => n.nodeId)).toEqual(['root', 'mid', 'leaf'])
+  })
+
+  it('returns just the root for a root node', () => {
+    expect(ancestorPath(nodes, 'root').map((n) => n.nodeId)).toEqual(['root'])
+  })
+
+  it('returns an empty list for an unknown node id', () => {
+    expect(ancestorPath(nodes, 'nope')).toEqual([])
+  })
+
+  it('stops early when a parent link is missing from the list', () => {
+    const withOrphan = [{ nodeId: 'orphan', parentNodeId: 'gone' }, { nodeId: 'root' }]
+    expect(ancestorPath(withOrphan, 'orphan').map((n) => n.nodeId)).toEqual(['orphan'])
   })
 })

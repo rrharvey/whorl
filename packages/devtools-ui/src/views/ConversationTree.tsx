@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { Badge } from '../components/Badge.jsx'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
-import { orderTree } from '../tree.js'
+import { ancestorPath, orderTree } from '../tree.js'
 
 function defaultSelection(tree: ConversationTreeView): string | undefined {
   // The deepest on-path node is where the conversation currently stands —
@@ -15,30 +15,19 @@ function defaultSelection(tree: ConversationTreeView): string | undefined {
   return tree.nodes[0]?.nodeId
 }
 
-function NodeDetail(props: { readonly node: ConversationNodeView }) {
+function TranscriptMessage(props: {
+  readonly node: ConversationNodeView
+  readonly selected: boolean
+}) {
   return (
-    <div class="node-detail">
+    <div class="transcript-msg" classList={{ selected: props.selected }}>
       <div class="detail-head">
         <span class="micro-label">{props.node.role}</span>
-        <Show when={props.node.onPath}>
-          <Badge kind="ok">on path</Badge>
-        </Show>
         <Show when={props.node.interrupted}>
           <Badge kind="error">interrupted</Badge>
         </Show>
+        <span class="dim mono transcript-node-id">{props.node.nodeId}</span>
       </div>
-      <table class="kv-table">
-        <tbody>
-          <tr>
-            <th>Node</th>
-            <td class="mono">{props.node.nodeId}</td>
-          </tr>
-          <tr>
-            <th>Parent</th>
-            <td class="mono">{props.node.parentNodeId ?? '—'}</td>
-          </tr>
-        </tbody>
-      </table>
       <ContentParts parts={props.node.parts} />
     </div>
   )
@@ -56,7 +45,12 @@ export function ConversationTree(props: { readonly tree: ConversationTreeView })
     return byNode
   })
   const [selectedId, setSelectedId] = createSignal(defaultSelection(props.tree))
-  const selected = () => props.tree.nodes.find((node) => node.nodeId === selectedId())
+  // The whole point of selecting a node is to see what it would actually
+  // have as context — so the detail pane shows the full chain from the
+  // root down to it, not just that one message.
+  const path = createMemo(() =>
+    selectedId() === undefined ? [] : ancestorPath(props.tree.nodes, selectedId() ?? ''),
+  )
 
   return (
     <Show when={props.tree.nodes.length > 0} fallback={<Notice>No messages yet.</Notice>}>
@@ -91,8 +85,14 @@ export function ConversationTree(props: { readonly tree: ConversationTreeView })
           </For>
         </div>
         <div class="detail-pane">
-          <Show when={selected()} keyed fallback={<Notice>Select a node.</Notice>}>
-            {(node) => <NodeDetail node={node} />}
+          <Show when={path().length > 0} fallback={<Notice>Select a node.</Notice>}>
+            <p class="dim transcript-hint">
+              Context as of the selected message — {path().length} message
+              {path().length === 1 ? '' : 's'} from the root.
+            </p>
+            <For each={path()}>
+              {(node) => <TranscriptMessage node={node} selected={node.nodeId === selectedId()} />}
+            </For>
           </Show>
         </div>
       </div>

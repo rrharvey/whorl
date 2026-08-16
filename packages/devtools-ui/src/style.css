@@ -358,6 +358,39 @@ code,
   margin-bottom: 10px;
 }
 
+/* ---------- conversation transcript ---------- */
+
+.transcript-hint {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+}
+
+.transcript-msg {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.transcript-msg:first-of-type {
+  padding-top: 0;
+  border-top: none;
+}
+
+.transcript-msg.selected {
+  margin: 0 -16px;
+  padding: 12px 16px;
+  background: var(--accent-dim);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.transcript-msg.selected:first-of-type {
+  border-top: none;
+}
+
+.transcript-node-id {
+  margin-left: auto;
+  font-size: 11px;
+}
+
 /* ---------- conversation tree ---------- */
 
 .node-row {
