@@ -2052,9 +2052,9 @@ a source conversation into every case copied from it — and then a declaration 
 spend ceiling, variants as deltas over a baseline, trials, a runner that walks the
 multiplication, and distributions over the scores it produced.
 
-Mode 1's pieces are built and tested, and nothing outside the tests wires a replay end to end
-yet. The same is true of capture: it is a function a host calls, on no schedule, and so is the
-sweep, and so is the runner. Nor is there a miss log — the reader that would gather misses across
+The experiment runner is what wires a replay end to end outside the tests; a bare mode-1 replay
+still has no caller but them. Every entry point here is a function a host calls on no schedule —
+capture, the erasure sweep, and the runner all wait to be asked. Nor is there a miss log — the reader that would gather misses across
 replays and say which tools have holes, which is the named trigger for `simulate`. The ability is
 what changed.
 
