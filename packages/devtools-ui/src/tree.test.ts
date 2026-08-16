@@ -1,53 +1,89 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorPath, orderTree } from './tree.js'
+import { ancestorPath, graphLayout } from './tree.js'
 
-function ids(ordered: ReturnType<typeof orderTree>): string[] {
-  return ordered.map((entry) => entry.node.nodeId)
+function ids(rows: ReturnType<typeof graphLayout>): string[] {
+  return rows.map((row) => row.node.nodeId)
 }
 
-describe('orderTree', () => {
+describe('graphLayout', () => {
   it('returns an empty list for no nodes', () => {
-    expect(orderTree([])).toEqual([])
+    expect(graphLayout([])).toEqual([])
   })
 
-  it('puts every parent before its children, siblings in input order', () => {
-    const ordered = orderTree([
-      { nodeId: 'root' },
-      { nodeId: 'b', parentNodeId: 'root' },
-      { nodeId: 'a', parentNodeId: 'root' },
-      { nodeId: 'a1', parentNodeId: 'a' },
-    ])
-    expect(ids(ordered)).toEqual(['root', 'b', 'a', 'a1'])
-  })
-
-  it('computes depth from the root', () => {
-    const ordered = orderTree([
+  it('keeps a straight line of messages on one column, dots connected', () => {
+    const rows = graphLayout([
       { nodeId: 'root' },
       { nodeId: 'child', parentNodeId: 'root' },
       { nodeId: 'grandchild', parentNodeId: 'child' },
     ])
-    expect(ordered.map((entry) => entry.depth)).toEqual([0, 1, 2])
+    expect(ids(rows)).toEqual(['root', 'child', 'grandchild'])
+    expect(rows.map((row) => row.column)).toEqual([0, 0, 0])
+    expect(rows.map((row) => row.enters)).toEqual([false, true, true])
+    expect(rows.map((row) => row.exits)).toEqual([[0], [0], []])
+    expect(rows.every((row) => row.through.length === 0)).toBe(true)
   })
 
   it('treats a node with a missing parent as a root', () => {
-    const ordered = orderTree([
+    const rows = graphLayout([
       { nodeId: 'root' },
       { nodeId: 'orphan', parentNodeId: 'gone' },
       { nodeId: 'orphan-child', parentNodeId: 'orphan' },
     ])
-    expect(ids(ordered)).toEqual(['root', 'orphan', 'orphan-child'])
-    expect(ordered.map((entry) => entry.depth)).toEqual([0, 0, 1])
+    expect(ids(rows)).toEqual(['root', 'orphan', 'orphan-child'])
+    expect(rows.map((row) => row.column)).toEqual([0, 0, 0])
+    expect(rows[1]?.enters).toBe(false)
   })
 
-  it('keeps branching siblings under their own parents', () => {
-    const ordered = orderTree([
+  it('renders the whole first line, then the fork on its own column', () => {
+    const rows = graphLayout([
       { nodeId: 'root' },
       { nodeId: 'left', parentNodeId: 'root' },
       { nodeId: 'right', parentNodeId: 'root' },
       { nodeId: 'left-1', parentNodeId: 'left' },
       { nodeId: 'right-1', parentNodeId: 'right' },
     ])
-    expect(ids(ordered)).toEqual(['root', 'left', 'left-1', 'right', 'right-1'])
+    expect(ids(rows)).toEqual(['root', 'left', 'left-1', 'right', 'right-1'])
+    expect(rows.map((row) => row.column)).toEqual([0, 0, 0, 1, 1])
+    // The root's row shows both lines leaving it; the rows between the root
+    // and the fork's first node show the fork's line passing through.
+    expect(rows[0]?.exits).toEqual([0, 1])
+    expect(rows[1]?.through).toEqual([1])
+    expect(rows[2]?.through).toEqual([1])
+    expect(rows[3]?.fork).toEqual({ fromNodeId: 'root', fromColumn: 0 })
+  })
+
+  it('gives overlapping forks distinct columns', () => {
+    // Two forks: one off "b" (inner), one off "a" (outer). The outer fork's
+    // line spans the inner fork's rows, so they cannot share a column.
+    const rows = graphLayout([
+      { nodeId: 'a' },
+      { nodeId: 'b', parentNodeId: 'a' },
+      { nodeId: 'c', parentNodeId: 'b' },
+      { nodeId: 'inner', parentNodeId: 'b' },
+      { nodeId: 'outer', parentNodeId: 'a' },
+    ])
+    expect(ids(rows)).toEqual(['a', 'b', 'c', 'inner', 'outer'])
+    const inner = rows[3]
+    const outer = rows[4]
+    expect(inner?.column).not.toBe(outer?.column)
+    expect(inner?.column).not.toBe(0)
+    expect(outer?.column).not.toBe(0)
+    expect(inner?.fork?.fromNodeId).toBe('b')
+    expect(outer?.fork?.fromNodeId).toBe('a')
+  })
+
+  it('a fork of a fork chains off the fork column', () => {
+    const rows = graphLayout([
+      { nodeId: 'root' },
+      { nodeId: 'a', parentNodeId: 'root' },
+      { nodeId: 'fork', parentNodeId: 'root' },
+      { nodeId: 'fork-a', parentNodeId: 'fork' },
+      { nodeId: 'fork-fork', parentNodeId: 'fork' },
+    ])
+    expect(ids(rows)).toEqual(['root', 'a', 'fork', 'fork-a', 'fork-fork'])
+    const forkFork = rows[4]
+    expect(forkFork?.fork?.fromNodeId).toBe('fork')
+    expect(forkFork?.column).not.toBe(rows[2]?.column)
   })
 })
 

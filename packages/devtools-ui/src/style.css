@@ -358,88 +358,239 @@ code,
   margin-bottom: 10px;
 }
 
-/* ---------- conversation transcript ---------- */
+/* ---------- conversation workspace ---------- */
 
-.transcript-hint {
-  margin: 0 0 12px;
-  font-size: 12.5px;
+.page-fill {
+  height: 100%;
+  max-width: none;
+  padding-bottom: 0;
+  overflow: hidden;
 }
 
-.transcript-msg {
-  padding: 12px 0;
+.convo-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.canvas {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 8px 60px 0;
+}
+
+.rail {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.rail-section h2 {
+  margin-bottom: 8px;
+}
+
+.rail-hint {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.rail-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-lines li {
+  padding: 2px 0;
+}
+
+.rail-lines .rail-sub {
+  padding-left: 14px;
+  font-size: 11.5px;
+}
+
+.rail-lines .bad {
+  color: var(--danger);
+}
+
+/* ---------- canvas graph ---------- */
+
+.flow-row {
+  display: flex;
+}
+
+.flow-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.gutter {
+  flex: none;
+  position: relative;
+}
+
+.g-line {
+  position: absolute;
+  width: 2px;
+  background: var(--border-strong);
+}
+
+.g-elbow {
+  position: absolute;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.g-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--border-strong);
+  box-sizing: border-box;
+}
+
+.g-dot.on-path {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.out-of-context {
+  opacity: 0.4;
+}
+
+/* ---------- canvas messages ---------- */
+
+.msg {
+  padding: 7px 12px 2px;
   border-top: 1px solid var(--border);
+  cursor: pointer;
 }
 
-.transcript-msg:first-of-type {
-  padding-top: 0;
+.flow-row:first-child .msg {
   border-top: none;
 }
 
-.transcript-msg.selected {
-  margin: 0 -16px;
-  padding: 12px 16px;
+.msg.selected {
   background: var(--accent-dim);
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.transcript-msg.selected:first-of-type {
-  border-top: none;
+.msg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 18px;
 }
 
-.transcript-node-id {
+.msg-id {
   margin-left: auto;
   font-size: 11px;
 }
 
-/* ---------- conversation tree ---------- */
+.fork-chip {
+  appearance: none;
+  padding: 0 6px;
+  background: var(--warning-dim);
+  border: none;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.7;
+  color: var(--warning);
+  cursor: pointer;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-.node-row {
+.fork-chip:hover:enabled {
+  color: var(--accent);
+  border: none;
+  background: var(--accent-dim);
+}
+
+/* ---------- canvas run blocks ---------- */
+
+.run-block {
+  padding: 5px 12px 8px;
+  font-size: 12px;
+}
+
+.run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.run-head .run-id {
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.run-stats {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-open {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.trace-rows {
+  display: flex;
+  flex-direction: column;
+  margin-top: 3px;
+}
+
+.trace-row {
   appearance: none;
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 12px;
+  gap: 10px;
+  padding: 1px 6px;
   background: none;
   border: none;
-  border-left: 2px solid transparent;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--font-sans);
-  font-size: 13px;
+  border-radius: 0;
+  font-size: 11.5px;
   color: var(--text-dim);
   text-align: left;
   cursor: pointer;
 }
 
-.node-row:last-child {
-  border-bottom: none;
-}
-
-.node-row:hover {
+.trace-row:hover:enabled {
   background: var(--surface-2);
-}
-
-.node-row.on-path {
+  border: none;
   color: var(--text);
 }
 
-.node-row.selected {
-  border-left-color: var(--accent);
+.trace-row.selected {
   background: var(--accent-dim);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text);
 }
 
-.node-role {
+.t-step {
   flex: none;
-  width: 76px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 22px;
 }
 
-.node-row.on-path .node-role {
-  color: var(--accent);
-}
-
-.node-preview {
+.t-type {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -447,14 +598,79 @@ code,
   white-space: nowrap;
 }
 
-.node-branch {
+.t-dur {
   flex: none;
-  max-width: 30%;
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-loading {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+}
+
+/* ---------- rail map ---------- */
+
+.map {
+  display: flex;
+  flex-direction: column;
+}
+
+.map-row {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  padding: 3px 6px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-row:hover:enabled {
+  background: var(--surface-2);
+  border: none;
+  color: var(--text-dim);
+}
+
+.map-row.in-context {
+  color: var(--text);
+}
+
+.map-row.in-context:hover:enabled {
+  color: var(--text);
+}
+
+.map-row.selected {
+  background: var(--accent-dim);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.map-role {
+  flex: none;
+  width: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.map-preview {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.map-branch {
+  flex: none;
   font-family: var(--font-mono);
-  font-size: 11px;
   color: var(--warning);
 }
 
@@ -560,6 +776,12 @@ table {
   color: var(--warning);
   background: var(--warning-dim);
   border-color: var(--warning-dim);
+}
+
+.badge-head {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent-dim);
 }
 
 .badge-unsupported-version,
@@ -870,5 +1092,19 @@ button:disabled {
   .master-list,
   .detail-pane {
     max-height: 50vh;
+  }
+
+  .page-fill {
+    height: auto;
+    overflow: visible;
+  }
+
+  .convo-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .canvas,
+  .rail {
+    overflow: visible;
   }
 }

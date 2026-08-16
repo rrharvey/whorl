@@ -41,6 +41,7 @@ describe('listConversations / conversationTree', () => {
     const tree = await conversationTree(driver, SCOPE)
     expect(tree.nodes).toHaveLength(2)
     expect(tree.nodes.every((node) => node.onPath)).toBe(true)
+    expect(tree.nodes.every((node) => typeof node.ts === 'number')).toBe(true)
     expect(tree.nodes.map((node) => node.role)).toEqual(['user', 'assistant'])
     expect(tree.nodes[0]?.parts[0]).toMatchObject({ kind: 'inline', text: 'hello' })
     expect(tree.deleted).toBe(false)

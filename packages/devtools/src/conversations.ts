@@ -9,12 +9,14 @@
 
 import {
   foldStream,
+  MESSAGE_APPENDED,
   pathTo,
   type ConversationTree,
   type MessageNode,
 } from '@rharvey/whorl-conversation'
 import { principalId, type ConversationId, type TenantId } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { readStream } from '@rharvey/whorl-run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
 export interface ConversationListing {
@@ -74,6 +76,12 @@ export interface ConversationNodeView {
   readonly parts: readonly ContentSummary[]
   readonly interrupted: boolean
   readonly onPath: boolean
+  /**
+   * When the message was appended — the timestamp on its `message.appended`
+   * event. Lets a view line messages up against the runs that were recorded
+   * around the same time.
+   */
+  readonly ts?: number
 }
 
 export interface ConversationTreeView {
@@ -83,20 +91,38 @@ export interface ConversationTreeView {
   readonly nodes: readonly ConversationNodeView[]
 }
 
-/** The whole tree, every node marked with whether the live head still reaches it. */
+/**
+ * The whole tree, every node marked with whether the live head still reaches
+ * it, and stamped with when its `message.appended` event was written. The fold
+ * builds the tree; the raw stream is only read for those timestamps, which the
+ * folded nodes do not keep.
+ */
 export async function conversationTree(
   driver: StorageDriver,
   scope: ConversationScope,
 ): Promise<ConversationTreeView> {
-  const tree = await foldStream(driver, { scope: 'conversation', ...scope })
-  return toView(tree)
+  const [tree, events] = await Promise.all([
+    foldStream(driver, { scope: 'conversation', ...scope }),
+    readStream(driver, { scope: 'conversation', ...scope }),
+  ])
+  const appendedAt = new Map<string, number>()
+  for (const event of events) {
+    if (event.type === MESSAGE_APPENDED) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is the node it appended
+      appendedAt.set((event.payload as MessageNode).nodeId, event.ts)
+    }
+  }
+  return toView(tree, appendedAt)
 }
 
-function toView(tree: ConversationTree): ConversationTreeView {
+function toView(
+  tree: ConversationTree,
+  appendedAt: ReadonlyMap<string, number>,
+): ConversationTreeView {
   const onPath = new Set(pathTo(tree, tree.head).map((node) => node.nodeId))
   const nodes = [...tree.nodes.values()]
     .toSorted((a, b) => (onPath.has(a.nodeId) ? 0 : 1) - (onPath.has(b.nodeId) ? 0 : 1))
-    .map((node) => toNodeView(node, onPath))
+    .map((node) => toNodeView(node, onPath, appendedAt.get(node.nodeId)))
   return {
     ...(tree.head === undefined ? {} : { head: tree.head }),
     deleted: tree.deleted,
@@ -108,7 +134,11 @@ function toView(tree: ConversationTree): ConversationTreeView {
   }
 }
 
-function toNodeView(node: MessageNode, onPath: ReadonlySet<string>): ConversationNodeView {
+function toNodeView(
+  node: MessageNode,
+  onPath: ReadonlySet<string>,
+  ts: number | undefined,
+): ConversationNodeView {
   return {
     nodeId: node.nodeId,
     ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
@@ -116,5 +146,6 @@ function toNodeView(node: MessageNode, onPath: ReadonlySet<string>): Conversatio
     parts: node.parts.map(summarizeContent),
     interrupted: node.interrupted ?? false,
     onPath: onPath.has(node.nodeId),
+    ...(ts === undefined ? {} : { ts }),
   }
 }

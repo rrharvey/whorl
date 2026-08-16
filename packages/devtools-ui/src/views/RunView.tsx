@@ -8,14 +8,13 @@ import {
   fetchRunVerify,
   isNotConfigured,
 } from '../api.js'
-import { Badge } from '../components/Badge.jsx'
+import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { CostTable } from '../components/CostTable.jsx'
 import { errorMessage, Notice } from '../components/Notice.jsx'
 import { Tabs } from '../components/Tabs.jsx'
 import { formatMs, formatTimestamp } from '../format.js'
 import { latchTrue } from '../latch.js'
 import { routeHref } from '../router.js'
-import { outcomeKind } from './RunsTab.jsx'
 import { TraceMasterDetail } from './TraceMasterDetail.jsx'
 import { TryThings } from './TryThings.jsx'
 
