@@ -69,12 +69,22 @@ export function EventStream(props: {
 
   const mark = (index: number): SpineMark => marks()[index] ?? { shape: 'none' }
 
-  // Arrow keys move the selection, so the row that is selected has to come to
-  // the reader rather than the other way round.
+  // The arrow keys move the selection, so focus has to move with it: the
+  // browser draws its ring around whatever holds focus, and a ring left behind
+  // on the last row clicked would point at the wrong one. Focusing the row
+  // also brings it on screen, so nothing else has to scroll it.
   const [list, setList] = createSignal<HTMLDivElement>()
   createEffect(() => {
-    if (props.selected === undefined) return
-    list()?.querySelector('.ev.selected')?.scrollIntoView({ block: 'nearest' })
+    if (props.selected === undefined) {
+      // Nothing is selected, so nothing should be ringed either.
+      const held = document.activeElement
+      if (held instanceof HTMLElement && held.classList.contains('ev')) held.blur()
+      return
+    }
+    const row = list()?.querySelector('.ev.selected')
+    if (!(row instanceof HTMLElement)) return
+    row.focus({ preventScroll: true })
+    row.scrollIntoView({ block: 'nearest' })
   })
 
   /** What a message event says, beyond its type: who spoke and what they said. */
@@ -110,6 +120,9 @@ export function EventStream(props: {
                       selected: sameEvent(props.selected, event),
                       'ev-conv': event.runId === undefined && event.causedByRunId === undefined,
                     }}
+                    /* One stop for the whole list: Tab reaches the row in hand,
+                       and the arrow keys take it from there. */
+                    tabindex={rowTab(sameEvent(props.selected, event), props.selected, index())}
                     onClick={() => props.onSelect(event)}
                   >
                     <span class="ev-label mono">
@@ -165,6 +178,12 @@ export function EventStream(props: {
       </Show>
     </div>
   )
+}
+
+/** The selected row is the list's tab stop; the first row stands in until one is. */
+function rowTab(isSelected: boolean, selected: EventRef | undefined, index: number): number {
+  if (isSelected) return 0
+  return selected === undefined && index === 0 ? 0 : -1
 }
 
 function forkTs(
