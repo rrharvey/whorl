@@ -6,6 +6,12 @@
   // output — `tsc` only type-checks.
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    // Vite resolves imports, not Node, and packages like @tabler/icons-solidjs
+    // ship extensionless re-exports that NodeNext refuses to follow. This is
+    // the only package where that difference matters — everything that runs
+    // under Node keeps NodeNext.
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "lib": ["es2024", "dom", "dom.iterable"],
     "types": [],
     "noEmit": true,

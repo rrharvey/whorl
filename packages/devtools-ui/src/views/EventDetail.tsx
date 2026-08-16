@@ -15,6 +15,7 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
+import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
@@ -101,10 +102,22 @@ export function EventDetail(props: {
         <button
           type="button"
           class="view-auto"
-          classList={{ on: props.pinned === undefined }}
+          classList={{ on: props.pinned !== undefined }}
+          title={
+            props.pinned === undefined
+              ? 'the view follows whatever you select'
+              : `holding ${props.pinned} — click to follow what you select again`
+          }
+          aria-label={props.pinned === undefined ? 'not held' : `holding ${props.pinned}`}
+          aria-pressed={props.pinned !== undefined}
           onClick={() => props.onAuto()}
         >
-          {props.pinned === undefined ? 'follows the event' : 'held — follow again'}
+          <Show
+            when={props.pinned !== undefined}
+            fallback={<IconPin size={15} strokeWidth={1.6} />}
+          >
+            <IconPinFilled size={15} />
+          </Show>
         </button>
       </div>
       <p class="view-scope micro-label">{VIEW_SCOPE[view()]}</p>

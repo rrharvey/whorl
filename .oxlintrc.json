@@ -21,7 +21,23 @@
       "rules": {
         // Stylesheet imports are side-effect-only on purpose: Vite picks
         // them up from the import graph and bundles the CSS.
-        "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+        "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+        // Icons must be named one at a time. The package exports every icon
+        // from one module; naming them lets the build drop the rest, while
+        // the `icons` and `iconsList` barrels and a namespace import pull the
+        // whole set — several megabytes — into the bundle.
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@tabler/icons-solidjs",
+                "importNames": ["icons", "iconsList", "default"],
+                "message": "Import each icon by name, like `import { IconPin } from '@tabler/icons-solidjs'`. The icons/iconsList barrels defeat tree shaking."
+              }
+            ]
+          }
+        ]
       }
     }
   ],

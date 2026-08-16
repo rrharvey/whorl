@@ -11,6 +11,13 @@ const DEVTOOLS_SERVER = 'http://127.0.0.1:4319'
 
 export default defineConfig({
   plugins: [solid()],
+  optimizeDeps: {
+    // @tabler/icons-solidjs ships uncompiled JSX under the `solid` export
+    // condition, which the dev server's dependency prebundler cannot parse.
+    // Left out of the prebundle, it goes through vite-plugin-solid like any
+    // other Solid source. The production build already compiles it this way.
+    exclude: ['@tabler/icons-solidjs'],
+  },
   server: {
     // Exact prefix list, one per server route family — a new endpoint
     // outside these needs its own entry here or dev breaks while prod
