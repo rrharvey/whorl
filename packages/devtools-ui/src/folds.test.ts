@@ -52,6 +52,50 @@ describe('spendUpTo', () => {
     expect(spend.runId).toBe('r2')
   })
 
+  it('times the model calls, and averages how long the first token took', () => {
+    const timed = [
+      event(1, 'model.request.started', { runId: 'r1' }),
+      // Sent at 100 (400 back, less the 300 it took), first piece at 260.
+      event(
+        4,
+        'model.response.completed',
+        { runId: 'r1', durationMs: 300 },
+        { firstTokenAt: 260, ...usage(10, 5) },
+      ),
+      event(5, 'model.request.started', { runId: 'r1' }),
+      event(
+        9,
+        'model.response.completed',
+        { runId: 'r1', durationMs: 100 },
+        { firstTokenAt: 840, ...usage(10, 5) },
+      ),
+    ]
+    expect(spendUpTo(timed, 3).conversation).toMatchObject({
+      modelCalls: 2,
+      modelMs: 400,
+      slowestModelMs: 300,
+      // 160ms on the first call, 40ms on the second.
+      firstTokenMs: 100,
+      elapsedMs: 800,
+    })
+  })
+
+  it('says nothing about the first token when no call recorded one', () => {
+    expect(spendUpTo(events, 7).conversation.firstTokenMs).toBeUndefined()
+  })
+
+  it('adds up the time tools spent running', () => {
+    const tools = [
+      event(1, 'tool.call.started', { runId: 'r1', toolCallId: 'tc1' }),
+      event(2, 'tool.call.completed', { runId: 'r1', toolCallId: 'tc1' }, { durationMs: 580 }),
+    ]
+    expect(spendUpTo(tools, 1).conversation).toMatchObject({
+      toolCalls: 1,
+      toolMs: 580,
+      slowestToolMs: 580,
+    })
+  })
+
   it('has no run half when the event belongs to none', () => {
     expect(spendUpTo(events, 0).run).toBeUndefined()
   })

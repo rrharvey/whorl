@@ -23,10 +23,15 @@ export interface FoldEvent {
   readonly toolCallId?: string | undefined
   readonly name?: string | undefined
   readonly nodeId?: string | undefined
+  /** How long the call this event ends took, as the trace measured it. */
+  readonly durationMs?: number | undefined
   readonly payload: unknown
 }
 
-/** Sums over a stretch of events. Every field counts only what was recorded. */
+/**
+ * Sums over a stretch of events. Every field counts only what was recorded, so
+ * a figure the log never carried reads as nothing rather than as zero.
+ */
 export interface Totals {
   readonly inputTokens: number
   readonly outputTokens: number
@@ -34,6 +39,16 @@ export interface Totals {
   readonly modelCalls: number
   readonly toolCalls: number
   readonly messages: number
+  /** Time the model was answering: request away to response back. */
+  readonly modelMs: number
+  readonly slowestModelMs: number
+  /** How long the first piece of an answer took to arrive, averaged over the
+   *  calls that recorded it. Absent when no call did. */
+  readonly firstTokenMs?: number
+  readonly toolMs: number
+  readonly slowestToolMs: number
+  /** Wall clock from the first event counted to the last. */
+  readonly elapsedMs: number
 }
 
 export interface Spend {
@@ -44,31 +59,100 @@ export interface Spend {
   readonly runId?: string
 }
 
-const EMPTY: Totals = {
-  inputTokens: 0,
-  outputTokens: 0,
-  cachedTokens: 0,
-  modelCalls: 0,
-  toolCalls: 0,
-  messages: 0,
+/** What one stretch is adding up as the fold walks it. */
+interface Tally {
+  inputTokens: number
+  outputTokens: number
+  cachedTokens: number
+  modelCalls: number
+  toolCalls: number
+  messages: number
+  modelMs: number
+  slowestModelMs: number
+  firstTokenMs: number
+  firstTokenCalls: number
+  toolMs: number
+  slowestToolMs: number
+  firstTs: number | undefined
+  lastTs: number
 }
 
-function add(totals: Totals, event: FoldEvent): Totals {
-  if (event.type === 'message.appended') return { ...totals, messages: totals.messages + 1 }
-  if (event.type === 'model.request.started') {
-    return { ...totals, modelCalls: totals.modelCalls + 1 }
-  }
-  if (event.type === 'tool.call.started') return { ...totals, toolCalls: totals.toolCalls + 1 }
-  if (event.type !== 'model.response.completed' && event.type !== 'model.response.failed') {
-    return totals
-  }
-  const usage = normalized(event.payload)
+function tally(): Tally {
   return {
-    ...totals,
-    inputTokens: totals.inputTokens + (usage.inputTokens ?? 0),
-    outputTokens: totals.outputTokens + (usage.outputTokens ?? 0),
-    cachedTokens: totals.cachedTokens + (usage.cacheReadTokens ?? 0),
+    inputTokens: 0,
+    outputTokens: 0,
+    cachedTokens: 0,
+    modelCalls: 0,
+    toolCalls: 0,
+    messages: 0,
+    modelMs: 0,
+    slowestModelMs: 0,
+    firstTokenMs: 0,
+    firstTokenCalls: 0,
+    toolMs: 0,
+    slowestToolMs: 0,
+    firstTs: undefined,
+    lastTs: 0,
   }
+}
+
+function add(into: Tally, event: FoldEvent): void {
+  into.firstTs ??= event.ts
+  into.lastTs = event.ts
+
+  if (event.type === 'message.appended') into.messages += 1
+  if (event.type === 'model.request.started') into.modelCalls += 1
+  if (event.type === 'tool.call.started') into.toolCalls += 1
+
+  if (event.type === 'tool.call.completed' || event.type === 'tool.call.failed') {
+    // The tool's own record of how long it ran, which the trace also stamps.
+    const ran = count(read(event.payload)['durationMs']) ?? event.durationMs ?? 0
+    into.toolMs += ran
+    into.slowestToolMs = Math.max(into.slowestToolMs, ran)
+  }
+
+  if (event.type !== 'model.response.completed' && event.type !== 'model.response.failed') return
+
+  const usage = normalized(event.payload)
+  into.inputTokens += usage.inputTokens ?? 0
+  into.outputTokens += usage.outputTokens ?? 0
+  into.cachedTokens += usage.cacheReadTokens ?? 0
+
+  // The trace measures this from the request that opened the call.
+  const took = event.durationMs ?? 0
+  into.modelMs += took
+  into.slowestModelMs = Math.max(into.slowestModelMs, took)
+
+  // `firstTokenAt` is a clock reading, so it only means anything against the
+  // moment the request left — which is this event, less how long it took.
+  const firstToken = count(read(event.payload)['firstTokenAt'])
+  if (firstToken !== undefined && event.durationMs !== undefined) {
+    into.firstTokenMs += firstToken - (event.ts - event.durationMs)
+    into.firstTokenCalls += 1
+  }
+}
+
+function totals(from: Tally): Totals {
+  return {
+    inputTokens: from.inputTokens,
+    outputTokens: from.outputTokens,
+    cachedTokens: from.cachedTokens,
+    modelCalls: from.modelCalls,
+    toolCalls: from.toolCalls,
+    messages: from.messages,
+    modelMs: from.modelMs,
+    slowestModelMs: from.slowestModelMs,
+    ...(from.firstTokenCalls === 0
+      ? {}
+      : { firstTokenMs: Math.round(from.firstTokenMs / from.firstTokenCalls) }),
+    toolMs: from.toolMs,
+    slowestToolMs: from.slowestToolMs,
+    elapsedMs: from.firstTs === undefined ? 0 : from.lastTs - from.firstTs,
+  }
+}
+
+function count(value: unknown): number | undefined {
+  return typeof value === 'number' ? value : undefined
 }
 
 function normalized(payload: unknown): {
@@ -99,19 +183,20 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-/** Tokens and calls, counted twice: this run so far, and the path so far. */
+/** Tokens, time and calls, counted twice: this run so far, and the path so far. */
 export function spendUpTo(events: readonly FoldEvent[], index: number): Spend {
   const selected = events[index]
   const runId = selected?.runId ?? selected?.causedByRunId
-  let conversation = EMPTY
-  let run = EMPTY
+  const conversation = tally()
+  const run = tally()
   for (const event of events.slice(0, index + 1)) {
-    conversation = add(conversation, event)
-    if (runId !== undefined && (event.runId ?? event.causedByRunId) === runId) {
-      run = add(run, event)
-    }
+    add(conversation, event)
+    if (runId !== undefined && (event.runId ?? event.causedByRunId) === runId) add(run, event)
   }
-  return { conversation, ...(runId === undefined ? {} : { run, runId }) }
+  return {
+    conversation: totals(conversation),
+    ...(runId === undefined ? {} : { run: totals(run), runId }),
+  }
 }
 
 /** Something started that nothing has finished yet, as of the selected event. */

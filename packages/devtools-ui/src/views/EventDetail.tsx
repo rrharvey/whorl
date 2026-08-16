@@ -32,9 +32,11 @@ export function EventDetail(props: {
   readonly items: readonly StreamItem<TimelineEvent>[]
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
-  /** The view being held open, if the reader pinned one. */
+  /** The view being held open, if the reader picked one. */
   readonly pinned: RailView | undefined
   readonly onPin: (view: RailView) => void
+  /** Go back to letting the event decide which view opens. */
+  readonly onAuto: () => void
 }) {
   const view = (): RailView => props.pinned ?? defaultView(props.event.type)
 
@@ -81,14 +83,20 @@ export function EventDetail(props: {
               onClick={() => props.onPin(name)}
             >
               {name}
-              <Show when={props.pinned === name}>
-                <span class="pin" aria-label="held open">
-                  ●
-                </span>
-              </Show>
             </button>
           )}
         </For>
+        {/* Which view opens normally follows the event. Picking one holds it
+            instead, and this is the way back — a second click on the tab is
+            not something a reader would think to try. */}
+        <button
+          type="button"
+          class="view-auto"
+          classList={{ on: props.pinned === undefined }}
+          onClick={() => props.onAuto()}
+        >
+          {props.pinned === undefined ? 'follows the event' : 'held — follow again'}
+        </button>
       </div>
       <p class="view-scope micro-label">{VIEW_SCOPE[view()]}</p>
 
@@ -123,7 +131,7 @@ export function EventDetail(props: {
           </For>
         </Match>
 
-        <Match when={view() === 'spend'}>
+        <Match when={view() === 'metrics'}>
           <table class="spend">
             <thead>
               <tr>
@@ -133,7 +141,7 @@ export function EventDetail(props: {
               </tr>
             </thead>
             <tbody>
-              <For each={SPEND_ROWS}>
+              <For each={SPEND_ROWS.filter((row) => shows(row, spend()))}>
                 {(row) => (
                   <tr>
                     <td>{row.label}</td>
@@ -220,14 +228,62 @@ export function EventDetail(props: {
 
 type Nodes = ReadonlyMap<string, ConversationTreeView['nodes'][number]>
 
-const SPEND_ROWS: readonly { label: string; read: (totals: Totals) => string }[] = [
+/**
+ * A row is left out when neither column has anything to say — a conversation
+ * with no tools should not carry three empty tool rows, and a provider that
+ * never reports when the first token arrived should not imply it was instant.
+ */
+const SPEND_ROWS: readonly {
+  label: string
+  read: (totals: Totals) => string
+  has?: (totals: Totals) => boolean
+}[] = [
   { label: 'tokens sent', read: (totals) => formatTokens(totals.inputTokens) },
   { label: 'tokens back', read: (totals) => formatTokens(totals.outputTokens) },
-  { label: 'read from cache', read: (totals) => formatTokens(totals.cachedTokens) },
+  {
+    label: 'read from cache',
+    read: (totals) => formatTokens(totals.cachedTokens),
+    has: (totals) => totals.cachedTokens > 0,
+  },
   { label: 'model calls', read: (totals) => String(totals.modelCalls) },
-  { label: 'tool calls', read: (totals) => String(totals.toolCalls) },
+  { label: 'time in the model', read: (totals) => formatMs(totals.modelMs) },
+  {
+    label: 'slowest call',
+    read: (totals) => formatMs(totals.slowestModelMs),
+    has: (totals) => totals.modelCalls > 1,
+  },
+  {
+    label: 'to the first token',
+    read: (totals) => (totals.firstTokenMs === undefined ? '—' : formatMs(totals.firstTokenMs)),
+    has: (totals) => totals.firstTokenMs !== undefined,
+  },
+  {
+    label: 'tool calls',
+    read: (totals) => String(totals.toolCalls),
+    has: (totals) => totals.toolCalls > 0,
+  },
+  {
+    label: 'time in tools',
+    read: (totals) => formatMs(totals.toolMs),
+    has: (totals) => totals.toolMs > 0,
+  },
+  {
+    label: 'slowest tool',
+    read: (totals) => formatMs(totals.slowestToolMs),
+    has: (totals) => totals.toolCalls > 1,
+  },
   { label: 'messages', read: (totals) => String(totals.messages) },
+  { label: 'wall clock', read: (totals) => formatMs(totals.elapsedMs) },
 ]
+
+/** True when either column has something to say on this row. */
+function shows(
+  row: { readonly has?: (totals: Totals) => boolean },
+  spend: { readonly conversation: Totals; readonly run?: Totals },
+): boolean {
+  if (row.has === undefined) return true
+  return row.has(spend.conversation) || (spend.run !== undefined && row.has(spend.run))
+}
 
 /** An em dash where the selected event belongs to no run, so there is no half. */
 function runCell(

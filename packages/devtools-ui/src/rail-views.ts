@@ -7,14 +7,14 @@
  * usually clicked to answer a different question.
  */
 
-export type RailView = 'context' | 'spend' | 'open' | 'position' | 'details'
+export type RailView = 'context' | 'metrics' | 'open' | 'position' | 'details'
 
-export const RAIL_VIEWS: readonly RailView[] = ['context', 'spend', 'open', 'position', 'details']
+export const RAIL_VIEWS: readonly RailView[] = ['context', 'metrics', 'open', 'position', 'details']
 
 /** What each view is folding, said in the same words on every panel. */
 export const VIEW_SCOPE: Record<RailView, string> = {
   context: 'the messages the model had, as of this event',
-  spend: 'tokens and calls counted up to this event',
+  metrics: 'tokens, time and calls counted up to this event',
   open: 'started before this event, not finished by it',
   position: 'where this event sits on the path on screen',
   details: 'this event alone, as it was recorded',
@@ -35,7 +35,7 @@ export function defaultView(type: string): RailView {
     case 'model.response.completed':
     case 'model.response.failed':
     case 'run.completed': {
-      return 'spend'
+      return 'metrics'
     }
     case 'run.started':
     case 'step.started':

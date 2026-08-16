@@ -134,7 +134,8 @@ export function StreamWorkspace(props: {
             <EventDetail
               event={event}
               pinned={pinned()}
-              onPin={(name) => setPinned((current) => (current === name ? undefined : name))}
+              onPin={(name) => setPinned(name)}
+              onAuto={() => setPinned(undefined)}
               index={selected() ?? 0}
               events={pathEvents()}
               items={view().items}

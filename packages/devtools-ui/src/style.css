@@ -448,9 +448,30 @@ code,
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-.pin {
-  font-size: 8px;
-  line-height: 1;
+/* Says whether the rail is following the event or holding one view, and
+   switches back to following. */
+.view-auto {
+  appearance: none;
+  margin-left: auto;
+  padding: 4px 0 4px 10px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.view-auto:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.view-auto.on {
+  cursor: default;
+  color: var(--text-dim);
 }
 
 .view-scope {
