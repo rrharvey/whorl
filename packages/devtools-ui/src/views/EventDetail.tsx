@@ -1,9 +1,13 @@
 /**
- * Everything one recorded event says, and nothing wider than that event.
+ * The rail: how things stood at the selected event.
  *
- * Ids in a payload are resolved to the message they name, since an id tells a
- * reader nothing. Facts and message text are log content — they reach the DOM
- * as text nodes only, never through `innerHTML`.
+ * Five views over one selection — the context the model had, what had been
+ * spent, what was still open, where the event sits, and the event's own
+ * record. Each opens by default on whichever answers the question that kind of
+ * event is usually clicked to ask; the pin holds one open while the selection
+ * moves, which turns the arrow keys into a scrubber.
+ *
+ * Everything here is log content and reaches the DOM as text nodes only.
  */
 
 import type {
@@ -11,37 +15,37 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { clockTime, eventFacts, eventOwner } from '../event-detail.js'
-import { formatMs } from '../format.js'
+import { contextUpTo, openUpTo, positionUpTo, spendUpTo, type Totals } from '../folds.js'
+import { formatMs, formatTokens } from '../format.js'
+import { defaultView, RAIL_VIEWS, VIEW_SCOPE, type RailView } from '../rail-views.js'
+import type { StreamItem } from '../stream.js'
 
 export function EventDetail(props: {
   readonly event: TimelineEvent
+  /** Where the event sits among the path's events — every fold ends here. */
+  readonly index: number
+  readonly events: readonly TimelineEvent[]
+  readonly items: readonly StreamItem<TimelineEvent>[]
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
+  /** The view being held open, if the reader pinned one. */
+  readonly pinned: RailView | undefined
+  readonly onPin: (view: RailView) => void
 }) {
+  const view = (): RailView => props.pinned ?? defaultView(props.event.type)
+
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
   )
-  // What a node id means to a reader: who spoke, and the start of what they said.
-  const nodeLabel = (nodeId: string): string | undefined => {
-    const node = nodeById().get(nodeId)
-    return node === undefined ? undefined : `${node.role} · ${partPreview(node.parts)}`
-  }
-
-  const facts = createMemo(() => eventFacts(props.event.type, props.event.payload, nodeLabel))
-  // A `message.appended` payload is the message itself, so its body belongs here.
-  const message = createMemo(() =>
-    props.event.type === 'message.appended' && props.event.nodeId !== undefined
-      ? nodeById().get(props.event.nodeId)
-      : undefined,
-  )
-
   const runById = createMemo(
     () => new Map(props.timeline.runs.map((run) => [String(run.runId), run] as const)),
   )
+  const runLabel = (runId: string | undefined): string =>
+    runId === undefined ? '' : `run ${runById().get(runId)?.sequence ?? runId}`
 
   const scope = createMemo(() => {
     const parts = [eventOwner(props.event, runById()), clockTime(props.event.ts)]
@@ -49,30 +53,229 @@ export function EventDetail(props: {
     return parts.join(' · ')
   })
 
+  const context = createMemo(() => contextUpTo(props.events, props.index, props.tree.nodes))
+  const spend = createMemo(() => spendUpTo(props.events, props.index))
+  const open = createMemo(() => openUpTo(props.events, props.index))
+  const position = createMemo(() =>
+    positionUpTo(
+      props.events,
+      props.index,
+      props.tree.nodes,
+      branchReason(props.items, props.event),
+      forksAhead(props.items, props.event),
+    ),
+  )
+
   return (
     <section class="rail-section">
-      <h2 class="micro-label">this event</h2>
       <p class="detail-type mono">{props.event.type}</p>
       <p class="rail-hint mono">{scope()}</p>
 
-      <Show when={facts().length > 0}>
-        <ul class="facts">
-          <For each={facts()}>
-            {(fact) => (
-              <li class="fact">
-                <span class="fact-label micro-label">{fact.label}</span>
-                <span class="fact-value">{fact.value}</span>
-              </li>
+      <div class="view-bar">
+        <For each={RAIL_VIEWS}>
+          {(name) => (
+            <button
+              type="button"
+              class="view-tab"
+              classList={{ on: view() === name }}
+              onClick={() => props.onPin(name)}
+            >
+              {name}
+              <Show when={props.pinned === name}>
+                <span class="pin" aria-label="held open">
+                  ●
+                </span>
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+      <p class="view-scope micro-label">{VIEW_SCOPE[view()]}</p>
+
+      <Switch>
+        <Match when={view() === 'context'}>
+          <Show when={context().model}>
+            {(model) => (
+              <p class="rail-hint mono">
+                {model()} · {context().messages.length}{' '}
+                {context().messages.length === 1 ? 'message' : 'messages'}
+              </p>
+            )}
+          </Show>
+          <Show when={context().systemPrompt} keyed>
+            {(prompt) => (
+              <div class="ctx-msg">
+                <span class="ctx-role micro-label">system</span>
+                <p class="ctx-text">{prompt}</p>
+              </div>
+            )}
+          </Show>
+          <For
+            each={context().messages}
+            fallback={<p class="rail-hint">Nothing had been said yet.</p>}
+          >
+            {(message) => (
+              <div class="ctx-msg" classList={{ head: message.nodeId === props.event.nodeId }}>
+                <span class="ctx-role micro-label">{message.role}</span>
+                <p class="ctx-text">{partPreview(message.node.parts)}</p>
+              </div>
             )}
           </For>
-        </ul>
-      </Show>
+        </Match>
 
-      <Show when={message()} keyed>
-        {(node) => <ContentParts parts={node.parts} />}
-      </Show>
+        <Match when={view() === 'spend'}>
+          <table class="spend">
+            <thead>
+              <tr>
+                <th />
+                <th class="micro-label">{runLabel(spend().runId) || 'this run'} so far</th>
+                <th class="micro-label">this path so far</th>
+              </tr>
+            </thead>
+            <tbody>
+              <For each={SPEND_ROWS}>
+                {(row) => (
+                  <tr>
+                    <td>{row.label}</td>
+                    <td class="mono">{runCell(spend().run, row)}</td>
+                    <td class="mono">{row.read(spend().conversation)}</td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </Match>
 
-      <JsonView value={props.event.payload} />
+        <Match when={view() === 'open'}>
+          <For
+            each={open()}
+            fallback={<p class="rail-hint">Nothing was left waiting at this point.</p>}
+          >
+            {(item) => (
+              <div class="fact">
+                <span class="fact-label micro-label">{item.kind}</span>
+                <span class="fact-value">
+                  {item.kind === 'run' ? runLabel(item.runId) : item.name} — waiting{' '}
+                  {formatMs(item.waitingMs)}
+                  <Show when={item.kind === 'tool call' && item.runId !== undefined}>
+                    <span class="dim"> · {runLabel(item.runId)}</span>
+                  </Show>
+                </span>
+              </div>
+            )}
+          </For>
+        </Match>
+
+        <Match when={view() === 'position'}>
+          <div class="fact">
+            <span class="fact-label micro-label">branch</span>
+            <span class="fact-value">{position().branchReason ?? 'the original line'}</span>
+          </div>
+          <div class="fact">
+            <span class="fact-label micro-label">messages by here</span>
+            <span class="fact-value">
+              {position().messagesSoFar} of {position().messagesOnPath} on this path
+            </span>
+          </div>
+          <Show when={position().headNodeId} keyed>
+            {(nodeId) => (
+              <div class="fact">
+                <span class="fact-label micro-label">the last word</span>
+                <span class="fact-value">{describeNode(nodeById(), nodeId)}</span>
+              </div>
+            )}
+          </Show>
+          <div class="fact">
+            <span class="fact-label micro-label">splits ahead</span>
+            <span class="fact-value">
+              {position().forksAhead === 0
+                ? 'none — this path runs to the end'
+                : position().forksAhead}
+            </span>
+          </div>
+        </Match>
+
+        <Match when={view() === 'details'}>
+          <For
+            each={eventFacts(props.event.type, props.event.payload, (id) =>
+              describe(nodeById(), id),
+            )}
+          >
+            {(fact) => (
+              <div class="fact">
+                <span class="fact-label micro-label">{fact.label}</span>
+                <span class="fact-value">{fact.value}</span>
+              </div>
+            )}
+          </For>
+          <Show when={messageNode(props.event, nodeById())} keyed>
+            {(node) => <ContentParts parts={node.parts} />}
+          </Show>
+          <JsonView value={props.event.payload} />
+        </Match>
+      </Switch>
     </section>
   )
+}
+
+type Nodes = ReadonlyMap<string, ConversationTreeView['nodes'][number]>
+
+const SPEND_ROWS: readonly { label: string; read: (totals: Totals) => string }[] = [
+  { label: 'tokens sent', read: (totals) => formatTokens(totals.inputTokens) },
+  { label: 'tokens back', read: (totals) => formatTokens(totals.outputTokens) },
+  { label: 'read from cache', read: (totals) => formatTokens(totals.cachedTokens) },
+  { label: 'model calls', read: (totals) => String(totals.modelCalls) },
+  { label: 'tool calls', read: (totals) => String(totals.toolCalls) },
+  { label: 'messages', read: (totals) => String(totals.messages) },
+]
+
+/** An em dash where the selected event belongs to no run, so there is no half. */
+function runCell(
+  totals: Totals | undefined,
+  row: { readonly read: (totals: Totals) => string },
+): string {
+  return totals === undefined ? '—' : row.read(totals)
+}
+
+/** A message the payload names, read back as who said it and what they said. */
+function describe(nodes: Nodes, nodeId: string): string | undefined {
+  const node = nodes.get(nodeId)
+  return node === undefined ? undefined : `${node.role} · ${partPreview(node.parts)}`
+}
+
+function describeNode(nodes: Nodes, nodeId: string): string {
+  return describe(nodes, nodeId) ?? nodeId
+}
+
+/** The node a `message.appended` created, so its body can be shown in full. */
+function messageNode(
+  event: TimelineEvent,
+  nodes: Nodes,
+): ConversationTreeView['nodes'][number] | undefined {
+  return event.type === 'message.appended' && event.nodeId !== undefined
+    ? nodes.get(event.nodeId)
+    : undefined
+}
+
+/** Which way was taken at the last split before this event. */
+function branchReason(
+  items: readonly StreamItem<TimelineEvent>[],
+  event: TimelineEvent,
+): string | undefined {
+  let reason: string | undefined
+  for (const item of items) {
+    if (item.kind === 'event') {
+      if (item.event === event) return reason
+      continue
+    }
+    reason = item.options.find((option) => option.chosen)?.reason
+  }
+  return reason
+}
+
+/** How many splits are still to come on the path on screen. */
+function forksAhead(items: readonly StreamItem<TimelineEvent>[], event: TimelineEvent): number {
+  const at = items.findIndex((item) => item.kind === 'event' && item.event === event)
+  if (at < 0) return 0
+  return items.slice(at).filter((item) => item.kind === 'fork').length
 }

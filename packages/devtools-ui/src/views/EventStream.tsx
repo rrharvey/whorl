@@ -12,14 +12,14 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
-import { createMemo, createSignal, For, Match, Show, Switch, type JSX } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
 import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
 import { formatMs } from '../format.js'
-import { buildStream, type BranchOption, type StreamNode } from '../stream.js'
+import type { BranchOption, StreamNode, StreamView } from '../stream.js'
 
 /** Enough to tell one event from another: its stream and its place in it. */
 export interface EventRef {
@@ -34,49 +34,27 @@ export function sameEvent(a: EventRef | undefined, b: EventRef | undefined): boo
 export function EventStream(props: {
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
+  readonly view: StreamView<TimelineEvent>
   readonly selected: EventRef | undefined
   readonly onSelect: (event: TimelineEvent) => void
-  readonly children?: JSX.Element
+  readonly onChoose: (atNodeId: string, nodeId: string) => void
 }) {
-  const [choices, setChoices] = createSignal<ReadonlyMap<string, string>>(new Map())
-
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
   )
   const runById = createMemo(
     () => new Map(props.timeline.runs.map((run) => [String(run.runId), run] as const)),
   )
-  const reasons = createMemo(() => {
-    const byNode = new Map<string, string[]>()
-    for (const branch of props.tree.branches) {
-      const listed = byNode.get(branch.fromNodeId)
-      if (listed === undefined) byNode.set(branch.fromNodeId, [branch.reason])
-      else listed.push(branch.reason)
-    }
-    return byNode
-  })
   const previewOf = (node: StreamNode): string => {
     const found = nodeById().get(node.nodeId)
     return found === undefined ? '' : partPreview(found.parts)
   }
 
-  const view = createMemo(() =>
-    buildStream({
-      nodes: props.tree.nodes,
-      runs: props.timeline.runs,
-      events: props.timeline.events,
-      ...(props.tree.head === undefined ? {} : { head: props.tree.head }),
-      choices: choices(),
-      reasons: reasons(),
-      previewOf,
-    }),
-  )
-
   // The line down the left, worked out once for the whole list: a fork chooser
   // is not an event, so it breaks the run it sits between.
   const marks = createMemo(() =>
     markSpine(
-      view().items.map((item) =>
+      props.view.items.map((item) =>
         item.kind === 'event'
           ? {
               type: item.event.type,
@@ -91,9 +69,13 @@ export function EventStream(props: {
 
   const mark = (index: number): SpineMark => marks()[index] ?? { shape: 'none' }
 
-  const choose = (atNodeId: string, nodeId: string): void => {
-    setChoices((current) => new Map(current).set(atNodeId, nodeId))
-  }
+  // Arrow keys move the selection, so the row that is selected has to come to
+  // the reader rather than the other way round.
+  const [list, setList] = createSignal<HTMLDivElement>()
+  createEffect(() => {
+    if (props.selected === undefined) return
+    list()?.querySelector('.ev.selected')?.scrollIntoView({ block: 'nearest' })
+  })
 
   /** What a message event says, beyond its type: who spoke and what they said. */
   const messageLine = (event: TimelineEvent): string => {
@@ -103,7 +85,7 @@ export function EventStream(props: {
   }
 
   return (
-    <div class="stream">
+    <div class="stream" ref={setList}>
       {/* Stays at the top of the column while the rows scroll under it. */}
       <header class="stream-head ev-cols micro-label">
         <span class="ev-label">owner</span>
@@ -116,7 +98,7 @@ export function EventStream(props: {
         when={props.timeline.events.length > 0}
         fallback={<Notice>Nothing has been recorded in this conversation yet.</Notice>}
       >
-        <For each={view().items}>
+        <For each={props.view.items}>
           {(item, index) => (
             <Switch>
               <Match when={item.kind === 'event' ? item.event : undefined} keyed>
@@ -158,7 +140,7 @@ export function EventStream(props: {
                           type="button"
                           class="fork-option"
                           classList={{ chosen: option.chosen }}
-                          onClick={() => choose(fork.atNodeId, option.nodeId)}
+                          onClick={() => props.onChoose(fork.atNodeId, option.nodeId)}
                         >
                           <span class="opt-mark">{option.chosen ? '●' : '○'}</span>
                           <span class="opt-reason mono">{option.reason ?? 'original'}</span>
@@ -181,7 +163,6 @@ export function EventStream(props: {
           )}
         </For>
       </Show>
-      {props.children}
     </div>
   )
 }

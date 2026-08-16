@@ -1,0 +1,132 @@
+import type { ConversationTreeView } from '@rharvey/whorl-devtools'
+import { describe, expect, it } from 'vitest'
+import { contextUpTo, openUpTo, positionUpTo, spendUpTo, type FoldEvent } from './folds.js'
+
+type Node = ConversationTreeView['nodes'][number]
+
+const node = (nodeId: string, role: Node['role'], parentNodeId?: string): Node => ({
+  nodeId,
+  role,
+  parts: [],
+  interrupted: false,
+  onPath: true,
+  ...(parentNodeId === undefined ? {} : { parentNodeId }),
+})
+
+const event = (
+  seq: number,
+  type: string,
+  extra: Partial<FoldEvent> = {},
+  payload: unknown = {},
+): FoldEvent => ({ ts: seq * 100, type, payload, ...extra })
+
+const usage = (inputTokens: number, outputTokens: number) => ({
+  usage: { normalized: { inputTokens, outputTokens } },
+})
+
+describe('spendUpTo', () => {
+  const events = [
+    event(1, 'message.appended', { nodeId: 'n1' }),
+    event(2, 'run.started', { runId: 'r1' }),
+    event(3, 'model.request.started', { runId: 'r1' }),
+    event(4, 'model.response.completed', { runId: 'r1' }, usage(1000, 50)),
+    event(5, 'message.appended', { nodeId: 'n2', causedByRunId: 'r1' }),
+    event(6, 'run.started', { runId: 'r2' }),
+    event(7, 'model.request.started', { runId: 'r2' }),
+    event(8, 'model.response.completed', { runId: 'r2' }, usage(2000, 80)),
+  ]
+
+  it('counts only up to the selected event', () => {
+    expect(spendUpTo(events, 3).conversation).toMatchObject({
+      inputTokens: 1000,
+      outputTokens: 50,
+      modelCalls: 1,
+      messages: 1,
+    })
+  })
+
+  it('separates the run from the path', () => {
+    const spend = spendUpTo(events, 7)
+    expect(spend.conversation).toMatchObject({ inputTokens: 3000, modelCalls: 2, messages: 2 })
+    expect(spend.run).toMatchObject({ inputTokens: 2000, modelCalls: 1, messages: 0 })
+    expect(spend.runId).toBe('r2')
+  })
+
+  it('has no run half when the event belongs to none', () => {
+    expect(spendUpTo(events, 0).run).toBeUndefined()
+  })
+})
+
+describe('openUpTo', () => {
+  const events = [
+    event(1, 'run.started', { runId: 'r1' }),
+    event(2, 'tool.call.requested', { runId: 'r1', toolCallId: 'tc1', name: 'weather' }),
+    event(3, 'tool.call.started', { runId: 'r1', toolCallId: 'tc1', name: 'weather' }),
+    event(4, 'tool.call.completed', { runId: 'r1', toolCallId: 'tc1', name: 'weather' }),
+    event(5, 'run.completed', { runId: 'r1' }),
+  ]
+
+  it('lists what had started and not finished, with how long it had waited', () => {
+    const open = openUpTo(events, 2)
+    expect(open).toEqual([
+      { kind: 'tool call', name: 'weather', runId: 'r1', waitingMs: 100 },
+      { kind: 'run', name: 'r1', runId: 'r1', waitingMs: 200 },
+    ])
+  })
+
+  it('is empty once everything has finished', () => {
+    expect(openUpTo(events, 4)).toEqual([])
+  })
+})
+
+describe('contextUpTo', () => {
+  const nodes = [node('n1', 'user'), node('n2', 'assistant', 'n1'), node('n3', 'user', 'n2')]
+  const events = [
+    event(1, 'message.appended', { nodeId: 'n1' }),
+    event(
+      2,
+      'context.assembled',
+      { runId: 'r1' },
+      { model: 'fake-model', systemPrompt: { value: 'be terse' } },
+    ),
+    event(3, 'message.appended', { nodeId: 'n2', causedByRunId: 'r1' }),
+    event(4, 'message.appended', { nodeId: 'n3' }),
+  ]
+
+  it('walks the messages the model would have been handed, in order', () => {
+    const context = contextUpTo(events, 2, nodes)
+    expect(context.messages.map((message) => message.nodeId)).toEqual(['n1', 'n2'])
+    expect(context.systemPrompt).toBe('be terse')
+    expect(context.model).toBe('fake-model')
+  })
+
+  it('keeps the last prompt a step stated when a later step only pointed at it', () => {
+    const pointed = [
+      ...events,
+      event(5, 'context.assembled', { runId: 'r2' }, { systemPrompt: { seq: 2 } }),
+    ]
+    expect(contextUpTo(pointed, 4, nodes).systemPrompt).toBe('be terse')
+  })
+
+  it('is empty before any message was appended', () => {
+    expect(contextUpTo([event(1, 'run.started', { runId: 'r1' })], 0, nodes).messages).toEqual([])
+  })
+})
+
+describe('positionUpTo', () => {
+  const nodes = [node('n1', 'user'), node('n2', 'assistant', 'n1')]
+  const events = [
+    event(1, 'message.appended', { nodeId: 'n1' }),
+    event(2, 'message.appended', { nodeId: 'n2' }),
+  ]
+
+  it('says how far along the path the event sits', () => {
+    expect(positionUpTo(events, 0, nodes, 'edit', 2)).toEqual({
+      branchReason: 'edit',
+      headNodeId: 'n1',
+      messagesSoFar: 1,
+      messagesOnPath: 2,
+      forksAhead: 2,
+    })
+  })
+})

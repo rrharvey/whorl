@@ -411,6 +411,105 @@ code,
   color: var(--accent);
 }
 
+/* One view at a time over the selected event. The dot marks the one being
+   held open while the selection moves. */
+.view-bar {
+  display: flex;
+  gap: 2px;
+  margin: 14px 0 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.view-tab {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.view-tab:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.view-tab.on {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.pin {
+  font-size: 8px;
+  line-height: 1;
+}
+
+.view-scope {
+  margin: 7px 0 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+/* One message of the context, as the model was handed it. */
+.ctx-msg {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ctx-msg.head {
+  background: var(--accent-dim);
+}
+
+.ctx-role {
+  line-height: 1.6;
+}
+
+.ctx-text {
+  margin: 0;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+/* Two columns of totals, so a number is never ambiguous about what it covers. */
+.spend {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spend th {
+  text-align: right;
+  padding: 0 0 6px;
+  font-weight: 600;
+}
+
+.spend th:first-child {
+  width: 40%;
+}
+
+.spend td {
+  padding: 3px 0;
+  border-top: 1px solid var(--border);
+}
+
+.spend td:not(:first-child) {
+  text-align: right;
+}
+
 .facts {
   margin: 12px 0 16px;
   padding: 0;
