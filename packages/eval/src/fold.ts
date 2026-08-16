@@ -334,6 +334,12 @@ function recipeOf(payload: ContextAssembledPayload): RecipeSummary {
   return {
     model: payload.model,
     providerId: payload.providerId,
+    sampling: payload.sampling,
+    restatementSteps: payload.restatementSteps,
+    // Absent stays absent, same as the renderer versions below.
+    ...(payload.proposalHookVersions === undefined
+      ? {}
+      : { proposalHookVersions: payload.proposalHookVersions }),
     assemblyPolicyId: payload.assemblyPolicyId,
     assemblyPolicyVersion: payload.assemblyPolicyVersion,
     ...(payload.systemPromptVersion === undefined

@@ -15,11 +15,14 @@
  * projections above it, so the one place that can hold both is a package that
  * sits over all three.
  *
- * The dataset store is the odd one out and deliberately so. It is not a
- * projection and keeps no checkpoint: it holds a suite's own copies of content,
- * taken at capture under a basis the host asserted, and erases them by its own
- * decision rather than by folding a log. It is never registered with the
- * deletion gate.
+ * The dataset, experiment and execution stores are the odd ones out and
+ * deliberately so. None is a projection and none keeps a checkpoint. The dataset
+ * store holds a suite's own copies of content, taken at capture under a basis the
+ * host asserted, and erases them by its own decision rather than by folding a
+ * log. The experiment store holds configuration a person wrote before anything
+ * ran, and the execution store holds what happened when it did — including which
+ * variants were given up on, which is a fact no log carries. None of them is
+ * ever registered with the deletion gate.
  *
  * Scope, the same as the driver underneath it: single-user development and test.
  */
@@ -29,6 +32,10 @@ export { SqliteAuditStore, type AuditQuery } from './audit.js'
 export { SqliteDatasetStore } from './dataset.js'
 
 export { SqliteEvalStore, type EvalQuery } from './eval.js'
+
+export { SqliteExecutionStore } from './execution.js'
+
+export { SqliteExperimentStore } from './experiment.js'
 
 export { SqliteMetricsStore, type MetricsQuery } from './metrics.js'
 

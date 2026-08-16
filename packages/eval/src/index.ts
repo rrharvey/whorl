@@ -23,7 +23,13 @@
  * outlive it — by reading the log rather than by registering with it, so a
  * dataset can never hold up an erasure.
  *
- * Not here yet: experiments — variants, trials, and spend ceilings on top of it.
+ * And experiments: a variant as a declared change to the configuration in the
+ * same terms the recipe records, an experiment declaration that names a
+ * dataset, a baseline, its variants and what it may spend, and a store to
+ * version and hold those. Then the runner that walks one — a dataset times
+ * variants times trials, one replay at a time, stopping at the declared spend
+ * ceiling and giving up on a variant whose first runs all fail — and the query
+ * that reads back what it produced as distributions rather than as a verdict.
  */
 
 export { loadFixtures, type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'
@@ -119,7 +125,12 @@ export {
   type CaptureRequest,
 } from './capture.js'
 
-export { replayCase, type ReplayCaseRequest, type ReplayCaseResult } from './replay-case.js'
+export {
+  checkSeedable,
+  replayCase,
+  type ReplayCaseRequest,
+  type ReplayCaseResult,
+} from './replay-case.js'
 
 export {
   sweepErasedSources,
@@ -138,3 +149,70 @@ export {
   type RunOutcome,
   type SamplingRule,
 } from './sample.js'
+
+export {
+  applyVariant,
+  BASELINE_VARIANT_ID,
+  checkSpecsAgainstTools,
+  VariantError,
+  type AssemblyConfigDelta,
+  type Variant,
+  type VariantCatalog,
+  type VariantConfig,
+  type VariantDelta,
+} from './variant.js'
+
+export {
+  configFor,
+  DEFAULT_FAIL_FAST_AFTER,
+  DEFAULT_TRIALS,
+  ExperimentError,
+  variantsOf,
+  type ExperimentDeclaration,
+  type ExperimentId,
+  type ExperimentInput,
+  type SpendCeiling,
+} from './experiment.js'
+
+export {
+  checkExperiment,
+  checkVariantDelta,
+  parseExperiment,
+  parseVariant,
+  parseVariantDelta,
+} from './experiment-parse.js'
+
+export {
+  MemoryExperimentStore,
+  resolveExperiment,
+  wrongTenant,
+  type ExperimentStore,
+} from './experiment-store.js'
+
+export {
+  MemoryExecutionStore,
+  type ExecutionSpend,
+  type ExecutionState,
+  type ExecutionStore,
+  type ExperimentExecution,
+  type SkippedCase,
+  type TrialAddress,
+  type TrialRecord,
+  type VariantOutcome,
+  type VariantState,
+} from './execution.js'
+
+export {
+  runExperiment,
+  type ExperimentRunRequest,
+  type SpendReader,
+  type SpendTotals,
+  type WaitingProjection,
+} from './runner.js'
+
+export {
+  distributionsOf,
+  type CaseDistribution,
+  type DistributionQuery,
+  type VariantDistribution,
+} from './distribution.js'

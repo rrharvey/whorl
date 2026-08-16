@@ -27,6 +27,7 @@
   },
   "devDependencies": {
     "@rharvey/whorl-memory": "workspace:^",
+    "@rharvey/whorl-metrics": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

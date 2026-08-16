@@ -44,8 +44,9 @@ had nothing to do with eval.
 ## Three modes, shipped in order
 
 **Mode 0, observational scoring.** Score recorded runs. No execution, no fixtures, no matching
-problem. A scorer is a pure function over a run's durable log emitting `score.evaluated`
-events.
+problem. A scorer is a pure function over a run's durable log, and what it says lands as a score
+row — see [Scoring](#scoring) for why that is a row rather than the event this document once
+called it.
 
 This is offline evaluation of production traffic: what fraction of yesterday's runs ended in a
 failed tool call, or judge-rate the final answers of this cohort. It ships first because it is
@@ -63,12 +64,12 @@ built is described in the present tense below, and what is not says so.
 with declared configuration deltas and repeated trials per case, producing score distributions
 per variant.
 
-Its first half is built: the case shape, a store that holds cases and versions a dataset's
-membership, capture, a sampling rule for doing that in bulk, the case-driven replay, and the
-sweep that carries an erasure of the source into the copies. Experiments are the second half and
-are not built — nothing declares a variant, runs a trial, or holds a spend ceiling yet. So
-[Datasets](#datasets) below is in the present tense and [Experiments](#experiments) is still a
-design.
+Mode 2 is built, in two halves. The first is the case shape, a store that holds cases and
+versions a dataset's membership, capture, a sampling rule for doing that in bulk, the
+case-driven replay, and the sweep that carries an erasure of the source into the copies. The
+second is experiments: a declaration with a required spend ceiling, variants as deltas over a
+baseline, trials, a runner that walks the multiplication, and distributions over what came out.
+Both are in the present tense below, and what is still deferred says so and names its trigger.
 
 **Verbatim byte-level replay is deliberately not a mode.** Re-rendering recorded context and
 comparing hashes is reconstruction verification, which already exists. A fourth mode
@@ -369,15 +370,15 @@ Multi-turn arrives as a variant kind if the single-exchange suite runs out of th
 The dividing line above, applied to everything impure a run touches, so the next impure thing
 added to the framework knows where it goes.
 
-| Source of impurity                 | In a live run                      | In replay                                                                                                                                                                                                    |
-| ---------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tool execution                     | The world                          | Fixtures via the shim                                                                                                                                                                                        |
-| Pre-assembly hook (retrieval etc.) | Runs, impure by design             | **Does not run.** Its recorded messages are already on the path that was copied, so they come along as data. A hook's slot operations do not — see below. An experiment may later declare `rerunHooks: true` |
-| Human approvals                    | A human decides                    | Recorded outcome as fixture — **when there is one.** Nothing writes an `approval.*` event yet, so no approval replays today                                                                                  |
-| Guardrails                         | Evaluated live                     | Re-evaluated live under the experiment's policy version — **when there is one.** No guardrail code exists yet, so this is vacuously true and the model really is the only live thing                         |
-| Wall clock                         | `assembledAt`, from the log writer | A new run has a real clock, but where the date enters the prompt comparability dies. Pinning `assembledAt` to the recorded value is a caller decision, not a feature: a turn already takes its clock         |
-| Sampling entropy                   | `rngSeed` recorded                 | `rngSeed` set per trial by the harness. **Nothing produces one today** — it is an optional recipe field no policy sets, and per-trial seeds are a mode-2 concern                                             |
-| Model responses                    | The provider                       | **Live, deliberately.** The one impurity replay exists to expose. Eval runs are therefore nondeterministic, which is why experiments need trials                                                             |
+| Source of impurity                 | In a live run                                                                        | In replay                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool execution                     | The world                                                                            | Fixtures via the shim                                                                                                                                                                                                                                                                                                                     |
+| Pre-assembly hook (retrieval etc.) | Runs, impure by design                                                               | **Does not run.** Its recorded messages are already on the path that was copied, so they come along as data. A hook's slot operations do not — see below. There is no `rerunHooks` knob and a declaration naming one is refused: a replay has no field to be handed hooks through, which is what makes "the hook does not run" structural |
+| Human approvals                    | A human decides                                                                      | Recorded outcome as fixture — **when there is one.** Nothing writes an `approval.*` event yet, so no approval replays today                                                                                                                                                                                                               |
+| Guardrails                         | Evaluated live                                                                       | Re-evaluated live under the experiment's policy version — **when there is one.** No guardrail code exists yet, so this is vacuously true and the model really is the only live thing                                                                                                                                                      |
+| Wall clock                         | `assembledAt`, from the log writer                                                   | A new run has a real clock, but where the date enters the prompt comparability dies. Pinning `assembledAt` to the recorded value is a caller decision, not a feature: a turn already takes its clock                                                                                                                                      |
+| Sampling entropy                   | **Nothing records one.** `rngSeed` is an optional recipe field and no policy sets it | A seed is minted per trial and kept on the trial's row, never on the recipe. **Nothing reads it either** — no policy samples and no adapter takes a seed, so it names a sample rather than fixing one                                                                                                                                     |
+| Model responses                    | The provider                                                                         | **Live, deliberately.** The one impurity replay exists to expose. Eval runs are therefore nondeterministic, which is why experiments need trials                                                                                                                                                                                          |
 
 The pattern to preserve: facts from outside the system are held constant as fixtures, the
 system's own pure functions re-execute, and the thing under test runs live and is the only
@@ -590,27 +591,85 @@ perfect replay of a case whose source has been destroyed reads as tainted from s
 ## Experiments
 
 **The recipe fields are the variant axes.** Everything `context.assembled` records for
-explainability — model and version, `systemPromptVersion`, `assemblyPolicyId` and its version,
-`toolSchemaVersions`, `guardrailPolicyId`, sampling params, `placementPolicy` — is precisely
-the space of things an experiment varies.
+explainability — model, sampling params, `systemPromptVersion`, `assemblyPolicyId` and its
+version, `toolSchemaVersions`, `placementPolicy`, where the slot block went, the restatement
+cadence — is the space of things an experiment varies. A **variant** is a declared delta over
+the baseline configuration in exactly those terms, so there is no parallel vocabulary for
+configuration to drift out of step with.
 
-A **variant** is a declared delta over the baseline configuration in exactly those terms. The
-eval run's recipe then records the variant automatically, because the recipe already records
-those fields. There is no parallel configuration vocabulary to keep in sync.
+**Two things that sentence promised and the build could not deliver, both named here rather
+than left to be found.** `guardrailPolicyId` was in the list above and is on no event: there is
+no guardrail code in this framework, so there is nothing for a variant to vary. A variant naming
+it is refused when it is declared, with a message saying there is no guardrail code here to read
+it.
+And five knobs a variant genuinely can move never reach the recipe at all — `maxSteps`,
+`defaultSuspensionTimeoutMs`, `budgetLimit`, `headroom`, and the miss-policy overrides.
+`budgetLimit` and `headroom` are left off deliberately, because they change which nodes survive
+rather than how a surviving node renders and the deviations list already says that; the other
+three were simply never there. So "the eval run's recipe records the variant automatically" is
+true of the model, the sampling, the prompt version, the tool schemas, the placement and the
+slot block, and false of those five. [Still to decide](#still-to-decide) carries what would end
+it.
 
-**The recipe check does not yet see all of them, and sampling is the gap that matters.** The
-summary a scorer reads carries the model, the provider, the versions, the placement, and the
-cache cut, and it does not carry the sampling params — so two variants differing only in
-temperature look identically configured to a recipe check, which is precisely the silent wrong
-conclusion that check exists to catch. `context.assembled` has the field; the summary a scorer
-sees does not. It should, before the first experiment varies one.
+**The recipe summary a scorer reads was missing three of the fields it needed, and sampling was
+the one that mattered.** Two variants differing only in temperature came out of the fold looking
+identically configured, so `recipeMatches` — the scorer whose whole job is catching a
+misconfigured experiment — would have passed the one comparison it exists to fail. The
+restatement cadence was missing beside it, which changes bytes on every step past the cadence,
+and the pre-assembly hook versions, which are a hole in scoring recorded production traffic
+rather than a variant axis. All three are on the summary now, which moved `SUMMARY_VERSION` and
+not `recipeMatches`: that scorer builds its id out of the field names it was handed, so a check
+naming `sampling` is a new scorer whose scores pool on their own, and no check anybody could
+already have written gets a different answer. Nothing rescored.
 
-An **experiment** is a dataset ID, a dataset version, a baseline config, variants, trials per
-case, miss-policy overrides, a clock policy, and a scorer set. It is declared, versioned, and
-stored in the eval store.
+**A delta is a closed record, and what it does not name it does not change.** Every key is
+written out, so a variant naming something this build cannot set is a compile error for a host
+writing TypeScript and a refusal at declaration time for one reading configuration off disk —
+the same posture a tool's eval spec already takes, and for the same reason. A declaration is
+written by a person and read back much later, after the budget has been spent, which is the
+worst possible moment to learn that half of it was ignored. A field a variant does state
+replaces the baseline's whole: half a sampling block is not a sampling block, and a partial one
+would fall back to the framework's defaults rather than to the baseline's numbers, so a variant
+meaning to move one number would move three and the report would credit the change to the one it
+named. Miss-policy overrides are the one exception and they layer per tool name, because an
+override says something about one tool and nothing about the others.
 
-Each execution is an eval run. `run.started` carries `runKind: eval` and a provenance block
-saying what the run was an eval _of_.
+**Half the axes are values and half are objects with methods, and only the first half fits in a
+stored row.** A model name, a temperature, a step ceiling are data. The adapter, the renderer,
+the assembly policy, the estimator, the resolver registry are code. A variant names those by id
+and the host hands the runner a catalog of ids at start; an id the catalog does not hold refuses
+the variant before it runs anything. Silently keeping the baseline's renderer under a variant
+that says it swapped one is the exact failure this half exists to prevent.
+
+An **experiment** is a dataset id, a dataset version, a baseline, variants, trials per case,
+miss-policy overrides, a spend ceiling, a fail-fast threshold, and a scorer set. It is declared,
+versioned, and immutable — editing one writes the next version beside it, because a score is
+meaningless without the exact configuration it ran under.
+
+**There is no clock policy, and the reason is worth stating.** The only clock a turn has is the
+`now` it is handed, and pinning that pins every timestamp the log writes: every step duration
+and every latency in the meter would read zero for the whole experiment. The clock knob that
+does something useful is `includeDate`, which is an ordinary assembly field and fixes whether
+the date reaches the prompt at all. A real policy waits for a way to pin the assembly date
+without pinning the log's clock.
+
+**Three stores, and the split is what makes the ceiling answerable.** A declaration is not a
+projection record — it is derived from no log, has no source event, and is written before
+anything runs — so it does not go in the eval store, which is append-only and keyed on a source
+event id. It gets a store of its own, beside the dataset store, folding nothing and registered
+with no deletion gate for the same reasons. Executions get a third, because a declaration is
+written once and never changed while an execution is written when it starts and again when it
+stops.
+
+**`experimentRef` on `run.started` names the execution, not the declaration.** That is the
+discriminating question the ceiling asks: can a query select exactly the runs one ceiling
+governs? If the ref named the declaration, two runs of it would pool into one total, and the
+second would start already over budget or the ceiling would not be enforceable at all. The
+execution row names the declaration and its version, so pooling two executions is a join
+anybody can do. Splitting a pooled ref afterwards is not possible at any price.
+
+Each execution of a case under a variant is an eval run. `run.started` carries `runKind: eval`
+and a provenance block saying what the run was an eval _of_.
 
 **That block is two shapes, not one shape with optional fields.** A run-sourced eval names the
 recorded run it re-ran and the conversation holding it, and may name a case, an experiment, a
@@ -637,56 +696,170 @@ only `run.started` can find the recording without going through the dataset, and
 looks and finds it destroyed has learnt something true. The case-sourced shape waits for a case
 with no recorded run behind it: a synthetic or hand-authored one, which nothing builds yet.
 
-**Trials, because the subject is stochastic.** Model calls are live, so per-case results are
-samples. The harness runs n trials per case per variant, recording a per-trial `rngSeed`, and
-reports distributions: pass rates with counts, score spreads across trials, per-case variance.
+**Trials, because the subject is stochastic.** Model calls are live, so a per-case result is one
+sample. The runner runs n trials per case per variant and reports distributions: pass rates with
+counts, score spreads across trials, per-case variance. `trials` defaults to 1, so the expensive
+part of the multiplication is opt-in — a person who wants a distribution knows they want one.
+
+**A trial's coordinates are recorded and a trial's seed is not honest yet.** The experiment,
+the variant, the case and the trial index are already on `run.started`, so trials are
+distinguishable without anything new. The runner mints a per-trial seed and keeps it on the
+trial's own row, and nothing in this build reads it: no assembly policy samples, no renderer or
+adapter takes a seed, and the one provider adapter here sends none. It is deliberately not
+written onto the recipe, because an entropy field on a permanent record that no entropy source
+reads would tell every future reader those runs were seeded and reproducible. They are not.
+What a recorded trial buys is re-execution — the coordinates plus the declaration are enough to
+run that exact trial again, drawing a fresh sample under the same declared configuration. That
+is not reproduction and nothing can offer reproduction while the model is live.
+
+**Trial-major within a variant**: every case at trial 0, then every case at trial 1. Two
+reasons, both load-bearing. A variant's first executions then span different cases, so "the
+first three failed" is evidence about the variant rather than about one bad case. And no case is
+run a second time before every case has been run once, so an experiment cut short produced a thin
+distribution over as much of the dataset as it reached, rather than a complete answer for the
+first two cases and nothing for the rest.
 
 Significance testing, sequential stopping, and power analysis are deferred. Report the
 distribution honestly and let humans read it. Bolted-on inference invites false confidence
-faster than it prevents it.
-
-**Cost is metered by construction.** Every eval model call, judge call, and simulated tool
-call is a run or sub-run, so spend lands in the existing metering with `experimentRef`
-reachable via the run payload. An experiment's cost is a query, not an estimate.
+faster than it prevents it. Variance and standard deviation are not that — they describe the
+sample in front of you and make no claim about a population, and they are exactly what "score
+spreads across trials" asks for.
 
 **An experiment declares a spend ceiling or it does not start.** There is no default, because
 every number is wrong for somebody and being wrong in this direction is silent — an experiment
 is a dataset times variants times trials, and the multiplication is easy to write and hard to
 feel. Making the ceiling required means the person who wrote the multiplication is the person
-who says what it may cost.
+who says what it may cost. It is a required field rather than a checked one: a declaration
+without a ceiling does not compile and does not parse.
+
+**Two units, because neither covers the other.** Tokens are always countable — the meter
+produces them with no price sheet at all. Money needs a sheet, which is the host's and which
+this framework ships none of, so a money ceiling read through a meter that could price nothing
+would sit at zero forever and never fire. Metered rows nobody could price stop the experiment
+as `ceiling-unenforceable`, which is the "never guess" rule one level up: a total with unpriced
+rows in it is not a bill. A currency the meter does not report in stops it the same way, because
+nothing here converts.
+
+**It is a soft ceiling with a bounded overshoot, and the bound is stated rather than
+discovered.** Spend is read between runs and never during one, and the runner runs one trial at
+a time, so the most an experiment can go over is the run already in flight. Aborting that one
+would leave a truncated run whose spend is just as real and whose score is noise, which is worse
+than one run of overshoot. The bound is on the spend the meter can see, which is not all of it —
+the two holes at the end of this section are outside it, and neither is bounded by anything.
+
+**The reading waits for the meter rather than hoping.** Metrics is a projection with a
+checkpoint, so a reading taken the moment a run ends can trail that run — and a lagging reader
+_undercounts_, which means continuing past the ceiling rather than stopping early. Optimism is
+wrong in the dangerous direction here. The runner is the writer, so it knows the position it
+wrote: it reads the tail of the run stream it just produced and waits for the meter to have
+folded and checkpointed through it before asking what has been spent. A wait that rejects means
+the meter stopped, and a ceiling that cannot be read cannot be enforced, which is the same
+condition as never having declared one.
 
 **A variant whose first trials all fail is abandoned rather than run to completion.** A broken
-variant is usually broken on trial one, and spending the whole budget confirming it buys
-nothing a fail-fast does not.
+variant is usually broken on trial one, and spending the whole budget confirming it buys nothing
+a fail-fast does not. The threshold defaults to three, which is a default where the ceiling has
+none, and the asymmetry is the point: being wrong about the ceiling is silent and being wrong
+about fail-fast is loud. An abandoned variant says so on its own row and can be run again.
 
-**`trials` defaults to 1**, so the expensive part of the multiplication is opt-in. Reading a
-distribution needs more than one, and a person who wants a distribution knows they want one.
+**What counts as a failed trial is the half that matters.** A run that failed, a run that
+suspended, and a throw on the way into one all count. A fixture miss does not: that fails the
+call and not the step, the model is handed an error back, and whether it recovers is exactly
+what an experiment is measuring — counting it would abandon the variants an experiment was built
+to study. Neither does a failed step inside a run that still completed, a scorer that threw, or
+a low score. A low score is a variant that lost, which is the measurement.
+
+**An abandoned variant must not be readable as a variant that lost.** The two produce score
+rows that look alike, and a variant that was abandoned is characterized by the runs that never
+started — for which there is no event, because nothing happened. So it cannot be recovered from
+the log or the scores at any price: the runner writes a state on the execution row or the fact is
+gone. Only `completed` means every planned execution ran, and only `completed` is a fair thing to
+put beside another variant's numbers. `abandoned`, `refused`, `ceiling-truncated` and `not-run`
+are the others, and each carries its counts and its reason. One boundary rule, because it is not
+obvious: a variant whose last planned trial was the one that took the experiment over its ceiling
+is `completed`, not truncated. It covered what it set out to cover, and why the experiment ended
+is not about it.
+
+**Fail-fast is per variant across all cases, never per variant per case.** The decision being
+made is whether this variant is worth more budget, which is a fact about the variant. Giving up
+per case would hand each variant a different sample size, silently, so variant A's mean would be
+over a different case set from variant B's — and the cross-variant comparison the whole
+experiment exists to make would be comparing two things that are not comparable, with nothing
+saying so. The same argument settles the case list: a case the pinned membership names that no
+variant can run is dropped once, before the walk, and recorded on the execution. Every variant
+then runs the identical set.
+
+**Cost is metered by construction.** Every eval model call is a run or a sub-run, so spend lands
+in the existing metering with `experimentRef` reachable through the run payload, and
+`packages/metrics` already queries on it. An experiment's cost is a query rather than an
+estimate, and there is deliberately no second cost accounting.
+
+**Two kinds of spend that query does not see, and both are real money.** A compaction inside an
+eval run is an ordinary sub-run, so its `run.started` carries no eval block, and the
+`experimentRef` total does not walk `parentRunId` the way a `runId` total does — so the
+summarization model call it made is spend the ceiling never counts. And a run whose process dies
+part way through a request closes no span, so the meter emits no record for it while the
+provider was still paid; `metrics-and-cost.md` carries that one and nothing here fixes it. The
+first is a defect with a known fix in one file. Until it lands, "an experiment's cost is a
+query" is a query that undercounts.
 
 ## Scoring
 
-**A scorer is a projection.** It takes one run's durable log, content resolved per the
-scorer's declared tag policy, and the case's reference outputs. It emits `score.evaluated`
-events carrying
-`{ scorerId, scorerVersion, caseRef, experimentRef?, value, passed?, judgeRunId? }`.
+**A scorer is a projection.** It takes one run's durable log and says one thing about it,
+carrying `{ scorerId, scorerVersion, caseRef, experimentRef?, value, passed?, judgeRunId? }`.
 
-Scores are written to the eval store's own log, never to the scored run's log. Scoring happens
-later and possibly repeatedly, and must not reopen a completed run's stream.
+**That is a row and not an event, which is this document's own name corrected by the build.**
+This section called it a `score.evaluated` event on the eval store's own log, and there is
+nowhere for such an event to go: a stream is named by a conversation or by a run, and a score
+belongs to neither — it is written afterwards, possibly again later under a new scorer version,
+by somebody who must not reopen a finished run's stream. A third scope would change the storage
+driver interface for every driver anybody writes. The row carries the payload above name for
+name, so if a score ever does become an event, its shape is already that shape.
+
+**Two of the inputs above are not there.** `judgeRunId` waits for a scorer that can produce one,
+which is a model call, which is a sub-run, which needs a writer and a model adapter a projection
+fold does not have. And a scorer reads no content at all — no message text, no tool arguments,
+no tool results, no system prompt — which is the same rule the metrics fold follows and is why a
+scorer needs no tag policy and no blob reads. A case's stored reference outputs have no reader
+yet either. What is left is structure, trajectory, and the recipe, which is most of what the
+deterministic scorers below want.
+
+Scores are written to the eval store, never to the scored run's log. Scoring happens later and
+possibly repeatedly, and must not reopen a completed run's stream.
 
 **Deterministic scorers** are pure, versioned, and rerunnable. They cover structural asserts
 such as terminal event type or required tool called, trajectory metrics such as steps and
-tokens and taint depth, content checks on the final output, and recipe checks. That last one
-catches misconfigured experiments, which are otherwise a silent class of wrong conclusions.
+tokens and taint depth, and recipe checks. That last one catches misconfigured experiments,
+which are otherwise a silent class of wrong conclusions. Content checks on the final output are
+the one kind in this list nothing ships, because they need the conversation stream, content
+resolution and a declared tag policy — a scorer is local code rather than a permanent event, so
+the interface can grow when they arrive.
+
+**A scorer that throws writes a row saying so.** Letting it out of the fold would stop the
+stream, and a stopped reader holds the deletion watermark for as long as the process lives. The
+row has the shape a cost figure has, for the same reason: a missing score and a zero score must
+not look the same to an average, and a distribution leaves the errored rows out of its mean and
+counts them separately.
 
 **Model-graded scorers** run the judge as a sub-run, with its prompt and template versioned
-like any model call, metered, failable, and holding its own log. `judgeRunId` in the score
-event makes every grade auditable to its transcript, so "why did the judge fail this" is a run
-to read rather than a mystery. Judge nondeterminism is handled the way subject nondeterminism
-is: trials and distributions.
+like any model call, metered, failable, and holding its own log. `judgeRunId` in the score row
+makes every grade auditable to its transcript, so "why did the judge fail this" is a run to read
+rather than a mystery. Judge nondeterminism is handled the way subject nondeterminism is: trials
+and distributions. None of this is built.
 
-**Re-scoring is append.** A new scorer version emits new `score.evaluated` events and old
-scores stand. Reports pin `(scorerId, version)` exactly as reconstruction pins recipe
-versions. Comparing scores across scorer versions is a category error the report tooling
-should make impossible.
+**Re-scoring is append.** A new scorer version writes new rows and old scores stand. Reports
+pin `(scorerId, version)` exactly as reconstruction pins recipe versions. Comparing scores
+across scorer versions is a category error, and the report tooling makes it impossible the
+cheapest way there is: a summary and a distribution both group by scorer and version and never
+produce the merged number. An experiment's results follow the same rule one level up — a
+variant's distribution carries the variant's state, and only `completed` is a fair thing to put
+beside another's.
+
+**A results query is a query over rows the eval store already holds.** Every score row already
+carries the case, the variant, the trial index and the experiment, written by the fold from the
+run's own provenance block. So distributions needed no new write path, no new store and no
+rescore — only three columns that had been inside a JSON blob where SQL could not see them, and
+two more filters on the query.
 
 **Mode 0 falls out of this section.** Point the scorer set at recorded production logs instead
 of eval runs and scoring is the whole product: no shim, no datasets, no experiments. That is
@@ -720,10 +893,17 @@ or variant A against variant B on the same case:
 Presentation is deliberately unspecified. This defines the comparison records. Rendering them
 is tooling.
 
+**The two-variant half needs no new machinery, and it is not a scorer input.** The divergence
+comparison already takes two arbitrary run addresses and reads both logs, so pointing it at
+variant A and variant B of the same case works today. What it cannot do is feed a distribution:
+a scorer is handed one run's summary and sees neither the taint nor the run it was compared
+against, so a taint-aware score is still a seam rather than a scorer.
+
 ## What the harness is not
 
-- **Dashboards and leaderboards.** Projections over `score.evaluated`. Build them after there
-  are scores worth looking at.
+- **Dashboards and leaderboards.** Queries over the score rows. Build them after there are
+  scores worth looking at. What ships instead is the distribution an experiment produced, with
+  no ranking in it and no winner.
 - **Statistical inference.** Distributions first. Inference when marginal calls are actually
   being made on eval output.
 - **Online eval, canarying, and A/B on live traffic.** These touch routing and the inbound
@@ -741,7 +921,7 @@ The event model already carries what the harness needs, and the taxonomy states 
 Building mode 1 opened three, and building datasets closed two of them. Slot state at the entry
 point is carried by a case now, and both what it carries and what it cannot are under
 [Datasets](#datasets); how long an eval conversation lives has the same answer, in the same
-place. The one left has the thing that would end it.
+place. Experiments opened two more. Each of the three left has the thing that would end it.
 
 **What tells the third kind of system-fulfilled answer apart.** Today `fulfilledBy` kind
 `system` with no `fixture` block means a stand-in or a miss, and the two are distinguished by
@@ -749,6 +929,28 @@ the failure that a miss also writes. `simulate` will be a third with no source c
 then something has to say which. Two homes are plausible: a content tag on the result part, or
 one more optional field on `fulfilledBy`. **The deferral ends with `simulate`**, and picking
 before two of them exist is cheaper than picking after.
+
+**How much of a variant a recipe check can see.** Five of a variant's knobs never reach
+`context.assembled`, so a recipe check cannot assert on them, and one more is sharper than the
+count suggests: the summary a scorer reads carries `systemPromptVersion` and not the prompt
+text, and nothing at declaration time makes two variants with different prompt text carry
+different versions. So the one configuration change an experiment is most often run to test can
+be invisible to the scorer whose job is catching a misconfigured experiment. Three answers are
+plausible and they are not the same size — put the missing knobs on the recipe, put the prompt
+hash on the summary, or refuse a declaration whose variants collide on a version — and picking
+between them wants a real case. **The deferral ends with the first scorer that needs to assert
+on one of them**, which is also the first time anybody can say which of the five they meant.
+
+**What a wedged projection should cost.** The runner waits for the meter before every spend
+reading, and there is no timeout on that wait: a projection that stops answering hangs the
+experiment instead of ending it. That is the safe direction — the alternative to waiting is
+reading behind the work and continuing past the ceiling — but a hang is not an outcome, and a
+number here is a policy nobody has declared. A projection that stopped rejects the wait and ends
+the experiment, so what is left is one that is alive and a long way behind. **The deferral ends
+with a host pointing the runner at a meter something else is also reading**, which is the
+arrangement where that backlog has nothing to do with the experiment and no bound anyone here
+can see. A reader of its own, which is what this asks for, has only this runner's own trials to
+be behind on.
 
 One question this document touches is somebody else's: what counts as a valid retention basis
 for production-sampled content is a legal answer, and the harness is built so that any of them

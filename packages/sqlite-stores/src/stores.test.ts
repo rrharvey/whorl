@@ -16,6 +16,8 @@ import {
   createScoringProjection,
   DEFAULT_SCORING_READER,
   type EvalCase,
+  type ExperimentExecution,
+  type ExperimentInput,
   type Scorer,
 } from '@rharvey/whorl-eval'
 import {
@@ -60,6 +62,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SqliteAuditStore } from './audit.js'
 import { SqliteDatasetStore } from './dataset.js'
 import { SqliteEvalStore } from './eval.js'
+import { SqliteExecutionStore } from './execution.js'
+import { SqliteExperimentStore } from './experiment.js'
 import { SqliteMetricsStore } from './metrics.js'
 
 const TENANT_ID = tenantId('acme')
@@ -147,10 +151,21 @@ function wholeTurn(
   stream: StreamId = RUN_STREAM,
   parentRunId?: RunId,
   experimentRef?: string,
+  trial?: { readonly caseRef: string; readonly variantId: string; readonly trialIndex: number },
 ): LogRecord[] {
   const started: RunStartedPayload = {
     runKind: 'conversation',
-    ...(experimentRef === undefined ? {} : { eval: { sourceCaseRef: 'case_1', experimentRef } }),
+    ...(experimentRef === undefined
+      ? {}
+      : {
+          eval: {
+            sourceCaseRef: trial?.caseRef ?? 'case_1',
+            experimentRef,
+            ...(trial === undefined
+              ? {}
+              : { variantId: trial.variantId, trialIndex: trial.trialIndex }),
+          },
+        }),
   }
   const toolStarted: ToolCallStartedPayload = {
     name: 'search',
@@ -640,6 +655,96 @@ describe('the eval store', () => {
     expect(store.records({ limit: 1 })).toHaveLength(1)
     expect(() => store.records({ limit: 0 })).toThrow(RangeError)
   })
+
+  it('narrows on the variant and the case, and reports one execution as distributions', async () => {
+    const driver = newDriver()
+    const store = new SqliteEvalStore(driver)
+    // Two variants over two cases, one trial each. The score is the run's own
+    // number, so the two variants come out apart.
+    const trials = [
+      { run: 'run_b_1', variant: 'baseline', caseRef: 'case_1', value: 1 },
+      { run: 'run_b_2', variant: 'baseline', caseRef: 'case_2', value: 0 },
+      { run: 'run_h_1', variant: 'hot', caseRef: 'case_1', value: 1 },
+      { run: 'run_h_2', variant: 'hot', caseRef: 'case_2', value: 1 },
+    ]
+    const values = new Map(trials.map((one) => [one.run, one.value]))
+    const scorer: Scorer = {
+      id: 'pass',
+      version: 1,
+      score: (run) => {
+        const value = values.get(String(run.runId)) ?? 0
+        return { value, passed: value === 1 }
+      },
+    }
+    for (const trial of trials) {
+      const stream = runStream(runId(trial.run))
+      // One at a time: each fold opens and closes the projection.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await write(
+        driver,
+        stream,
+        wholeTurn(stream, undefined, 'exr_1', {
+          caseRef: trial.caseRef,
+          variantId: trial.variant,
+          trialIndex: 0,
+        }),
+      )
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await foldScores(driver, store, [scorer], stream)
+    }
+
+    // The columns are the point: without them SQL cannot find a variant's rows
+    // without reading every row in the table.
+    expect(store.records({ variantId: 'hot' })).toHaveLength(2)
+    expect(store.records({ caseRef: 'case_1' })).toHaveLength(2)
+    expect(store.records({ variantId: 'hot', caseRef: 'case_2' })).toHaveLength(1)
+
+    const execution: ExperimentExecution = {
+      experimentRef: 'exr_1',
+      experimentId: 'exp_1',
+      tenantId: TENANT_ID,
+      declarationVersion: 1,
+      datasetId: 'ds_1',
+      datasetVersion: 3,
+      scorers: ['pass'],
+      cases: ['case_1', 'case_2'],
+      skippedCases: [],
+      trials: 1,
+      startedAt: 1000,
+      state: 'completed',
+      variants: [
+        {
+          variantId: 'baseline',
+          state: 'completed',
+          plannedExecutions: 2,
+          attemptedExecutions: 2,
+          completedExecutions: 2,
+          casesTouched: 2,
+        },
+        {
+          variantId: 'hot',
+          state: 'abandoned',
+          plannedExecutions: 2,
+          attemptedExecutions: 2,
+          completedExecutions: 2,
+          casesTouched: 2,
+        },
+      ],
+      trialRecords: [],
+    }
+
+    const distributions = store.distributions(execution)
+    expect(distributions.map((one) => [one.variantId, one.state, one.passed])).toEqual([
+      ['baseline', 'completed', 1],
+      // The state comes off the execution, not off the rows, which is the only
+      // way an abandoned variant can be told from one that simply lost.
+      ['hot', 'abandoned', 2],
+    ])
+    expect(distributions[0]?.perCase.map((one) => [one.caseRef, one.mean])).toEqual([
+      ['case_1', 1],
+      ['case_2', 0],
+    ])
+  })
 })
 
 describe('the dataset store', () => {
@@ -842,6 +947,161 @@ describe('the dataset store', () => {
     const retry = await store.addCase({ ...aCase(), caseId: 'case_retry' })
     expect(retry).toMatchObject({ ok: false, reason: 'duplicate' })
     expect((await store.dataset(DATASET))?.version).toBe(2)
+  })
+})
+
+describe('the experiment store', () => {
+  const EXPERIMENT = 'exp_prompt_v3'
+
+  function anExperiment(): ExperimentInput {
+    return {
+      experimentId: EXPERIMENT,
+      tenantId: TENANT_ID,
+      label: 'prompt v3 against v2',
+      datasetId: 'ds_1',
+      datasetVersion: 4,
+      baseline: { assembly: { budgetLimit: 20_000 } },
+      variants: [
+        { variantId: 'hot', delta: { sampling: { maxOutputTokens: 2048, temperature: 0.9 } } },
+      ],
+      trials: 5,
+      ceiling: { kind: 'money', currency: 'USD', amount: 40 },
+      scorers: ['whorl/run-completed'],
+      declaredBy: PRINCIPAL,
+      declaredAt: 1000,
+    }
+  }
+
+  it('still holds a declaration, whole, after a restart', async () => {
+    const first = new SqliteExperimentStore(newDriver())
+    const declared = await first.declare(anExperiment())
+    for (const one of open.splice(0).toReversed()) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- closing one at a time is the point
+      await one.close()
+    }
+
+    // A declaration that did not survive a restart cannot say what a score
+    // written under it ran against.
+    const second = new SqliteExperimentStore(newDriver())
+    expect(await second.experiment(EXPERIMENT)).toStrictEqual(declared)
+  })
+
+  it('keeps every version of one experiment side by side', async () => {
+    const store = new SqliteExperimentStore(newDriver())
+    await store.declare(anExperiment())
+    const edited = await store.declare({ ...anExperiment(), trials: 20 })
+
+    expect(edited.version).toBe(2)
+    expect(await store.versions(EXPERIMENT)).toStrictEqual([1, 2])
+    expect((await store.experiment(EXPERIMENT, 1))?.trials).toBe(5)
+  })
+
+  it('refuses an id another tenant already holds', async () => {
+    const store = new SqliteExperimentStore(newDriver())
+    await store.declare(anExperiment())
+
+    await expect(
+      store.declare({ ...anExperiment(), tenantId: tenantId('globex') }),
+    ).rejects.toThrow(/belongs to another tenant/)
+    expect(await store.versions(EXPERIMENT)).toStrictEqual([1])
+  })
+})
+
+describe('the execution store', () => {
+  function anExecution(state: ExperimentExecution['state']): ExperimentExecution {
+    return {
+      experimentRef: 'exr_1',
+      experimentId: 'exp_prompt_v3',
+      tenantId: TENANT_ID,
+      declarationVersion: 2,
+      datasetId: 'ds_1',
+      datasetVersion: 4,
+      scorers: ['whorl/run-completed'],
+      cases: ['case_1', 'case_2'],
+      skippedCases: [{ caseRef: 'case_3', code: 'case-tombstoned', message: 'copies destroyed' }],
+      trials: 2,
+      startedAt: 1000,
+      ...(state === 'running' ? {} : { endedAt: 2000 }),
+      state,
+      variants: [
+        {
+          variantId: 'baseline',
+          state: 'completed',
+          plannedExecutions: 4,
+          attemptedExecutions: 4,
+          completedExecutions: 4,
+          casesTouched: 2,
+        },
+        {
+          variantId: 'hot',
+          state: 'abandoned',
+          plannedExecutions: 4,
+          attemptedExecutions: 3,
+          completedExecutions: 0,
+          casesTouched: 2,
+          reason: { code: 'fail-fast', message: 'its first three executions all failed' },
+        },
+      ],
+      trialRecords: [
+        {
+          experimentRef: 'exr_1',
+          variantId: 'baseline',
+          caseRef: 'case_1',
+          trialIndex: 0,
+          rngSeed: 'seed_1',
+          runId: RUN_ID,
+          conversationId: CONVERSATION_ID,
+          state: 'completed',
+          startedAt: 1000,
+          endedAt: 1100,
+        },
+      ],
+      spend: {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        totalTokens: 15,
+        unpriced: 0,
+      },
+    }
+  }
+
+  it('still says which variant was abandoned after a restart', async () => {
+    const first = new SqliteExecutionStore(newDriver())
+    await first.record(anExecution('running'))
+    const finished = anExecution('completed')
+    // The second write replaces the first rather than doubling it.
+    await first.record(finished)
+    for (const one of open.splice(0).toReversed()) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- closing one at a time is the point
+      await one.close()
+    }
+
+    // Nothing else holds this. A variant given up on is characterized by runs
+    // that never started, and no event says a run did not happen.
+    const second = new SqliteExecutionStore(newDriver())
+    expect(await second.execution('exr_1')).toStrictEqual(finished)
+    expect(await second.executions('exp_prompt_v3')).toStrictEqual([finished])
+  })
+
+  it('keeps two runs of one experiment apart', async () => {
+    const store = new SqliteExecutionStore(newDriver())
+    await store.record(anExecution('completed'))
+    await store.record({
+      ...anExecution('ceiling-reached'),
+      experimentRef: 'exr_2',
+      startedAt: 3000,
+    })
+
+    const both = await store.executions('exp_prompt_v3')
+    expect(both.map((one) => [one.experimentRef, one.state])).toEqual([
+      ['exr_1', 'completed'],
+      ['exr_2', 'ceiling-reached'],
+    ])
+    // Each run of a declaration is its own ref, so the ceiling on one selects
+    // exactly the runs it governs rather than pooling with an earlier run's.
+    expect((await store.execution('exr_2'))?.state).toBe('ceiling-reached')
   })
 })
 

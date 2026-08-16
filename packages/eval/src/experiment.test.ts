@@ -1,0 +1,260 @@
+/**
+ * What an experiment declaration accepts, and what it refuses.
+ *
+ * Most of these are refusals, because that is what the declaration is for. It
+ * is read back long after it was written — after the budget has been spent — so
+ * a knob this build does not have has to be a startup error rather than a
+ * variant that quietly ran as the baseline.
+ */
+
+import { principalId, tenantId } from '@rharvey/whorl-events'
+import type { AssemblyConfig } from '@rharvey/whorl-run'
+import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+import { describe, expect, it } from 'vitest'
+import {
+  configFor,
+  variantsOf,
+  type ExperimentDeclaration,
+  type ExperimentInput,
+} from './experiment.js'
+import { checkExperiment, parseExperiment, parseVariantDelta } from './experiment-parse.js'
+import { resolveExperiment } from './experiment-store.js'
+import { BASELINE_VARIANT_ID, type VariantConfig } from './variant.js'
+import { jsonRenderer, SAMPLING, scriptedModel } from './replay.test-support.js'
+
+const TENANT = tenantId('acme')
+const WHO = principalId('usr_1')
+
+const SEARCH_SPEC: ToolEvalSpec = {
+  identityFields: ['query'],
+  incidentalFields: [],
+  allowPositionalMatch: false,
+  safeToReplayLive: false,
+  defaultMissPolicy: 'fail',
+}
+
+const INPUT: ExperimentInput = {
+  experimentId: 'exp_prompt_v3',
+  tenantId: TENANT,
+  datasetId: 'ds_regression',
+  datasetVersion: 4,
+  ceiling: { kind: 'tokens', totalTokens: 500_000 },
+  scorers: ['whorl/run-completed'],
+  declaredBy: WHO,
+  declaredAt: 1000,
+}
+
+function declared(over: Partial<ExperimentInput> = {}): ExperimentDeclaration {
+  return resolveExperiment({ ...INPUT, ...over }, 1)
+}
+
+describe('an experiment declaration', () => {
+  it('runs one trial per case unless it says otherwise', () => {
+    expect(declared().trials).toBe(1)
+    expect(declared({ trials: 5 }).trials).toBe(5)
+  })
+
+  it('gives up on a variant after three failures in a row unless it says otherwise', () => {
+    expect(declared().failFastAfter).toBe(3)
+    expect(declared({ failFastAfter: 0 }).failFastAfter).toBe(0)
+  })
+
+  it('cannot be built without a spend ceiling', () => {
+    const { ceiling: _required, ...withoutCeiling } = INPUT
+    // @ts-expect-error - the ceiling is required, so this does not compile.
+    const notAnExperiment: ExperimentInput = withoutCeiling
+    expect(notAnExperiment).toBeDefined()
+
+    // And the same declaration read off disk, where the compiler never ran.
+    const parsed = parseExperiment(withoutCeiling)
+    expect(parsed.ok).toBe(false)
+    expect(!parsed.ok && parsed.issues.join(' ')).toMatch(/ceiling is required and has no default/)
+  })
+
+  it('refuses a money ceiling with nothing in it', () => {
+    expect(checkExperiment({ ...INPUT, ceiling: { kind: 'money', currency: 'USD' } })).toContain(
+      'ceiling.amount must be a number greater than 0',
+    )
+    expect(checkExperiment({ ...INPUT, ceiling: { kind: 'dollars' } })).toContain(
+      'ceiling.kind must be one of: money, tokens',
+    )
+  })
+
+  it('refuses an experiment that would run the whole dataset and measure nothing', () => {
+    expect(checkExperiment({ ...INPUT, scorers: [] })).toContain(
+      'scorers must name at least one scorer, or the experiment measures nothing',
+    )
+  })
+
+  it('keeps the baseline id for the baseline, and refuses two variants under one id', () => {
+    const reserved = checkExperiment({
+      ...INPUT,
+      variants: [{ variantId: BASELINE_VARIANT_ID, delta: {} }],
+    })
+    expect(reserved.join(' ')).toMatch(/reserved for the experiment's own baseline/)
+
+    const twice = checkExperiment({
+      ...INPUT,
+      variants: [
+        { variantId: 'hot', delta: {} },
+        { variantId: 'hot', delta: { model: 'claude-opus-5' } },
+      ],
+    })
+    expect(twice.join(' ')).toMatch(/"hot" is used twice/)
+  })
+
+  it('accepts one that names only knobs this build has', () => {
+    expect(
+      checkExperiment({
+        ...INPUT,
+        label: 'prompt v3 against v2',
+        baseline: { assembly: { budgetLimit: 20_000 } },
+        variants: [
+          {
+            variantId: 'hot',
+            label: 'more adventurous',
+            delta: { sampling: { maxOutputTokens: 2048, temperature: 0.9 } },
+          },
+          { variantId: 'terse', delta: { rendererId: 'terse' } },
+        ],
+        trials: 5,
+        specs: { search: SEARCH_SPEC },
+      }),
+    ).toStrictEqual([])
+  })
+})
+
+describe('a knob that is replaced whole', () => {
+  it('refuses a restatement cadence that names some of its fields', () => {
+    // A key left out does not fall back to the baseline's number, it falls back
+    // to the framework's — so a variant meaning to move the tool cadence would
+    // move the other two as well and the report would credit the one it named.
+    const parsed = parseVariantDelta({ assembly: { restatementSteps: { tools: 4 } } })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'assembly.restatementSteps.systemPrompt is required, because the cadence is replaced whole',
+      'assembly.restatementSteps.slots is required, because the cadence is replaced whole',
+    ])
+  })
+
+  it('accepts one that states every field', () => {
+    const parsed = parseVariantDelta({
+      assembly: { restatementSteps: { systemPrompt: 2, tools: 4, slots: 2 } },
+    })
+    expect(parsed.ok).toBe(true)
+  })
+
+  it('says which clock knob there is, rather than that the field is unknown', () => {
+    const issues = checkExperiment({ ...INPUT, clockPolicy: 'pinned' })
+    expect(issues).toStrictEqual([
+      'clockPolicy: the only clock here is the one the run is handed, and pinning it would zero' +
+        ' every duration on the log; the clock knob that does something is assembly.includeDate,' +
+        ' which says whether the date reaches the prompt at all',
+    ])
+  })
+
+  it('says why hooks cannot be rerun, rather than that the field is unknown', () => {
+    const issues = checkExperiment({ ...INPUT, rerunHooks: true })
+    expect(issues).toStrictEqual([
+      'rerunHooks: a replay has no field to be handed pre-assembly hooks through, so nothing' +
+        ' could rerun them; a hook message the recording already made comes along as part of' +
+        ' the transcript',
+    ])
+  })
+})
+
+describe('a variant naming a field with no knob', () => {
+  it('is refused, and the refusal says there is no guardrail code to read it', () => {
+    const parsed = parseVariantDelta({ guardrailPolicyId: 'gp_3' })
+    expect(parsed.ok).toBe(false)
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'guardrailPolicyId: there is no guardrail code in this build, so nothing would ever read it',
+    ])
+  })
+
+  it('is refused when the knob exists under another name, and says which', () => {
+    const parsed = parseVariantDelta({
+      providerId: 'openai',
+      assemblyPolicyId: 'host/tight',
+      toolSchemaVersions: ['search@2'],
+    })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'providerId: the provider comes from the adapter, so name one with adapterId',
+      'assemblyPolicyId: the assembly policy is code, so name one with policyId',
+      'toolSchemaVersions: the schema versions come from the tools offered, so set assembly.tools',
+    ])
+  })
+
+  it('is refused when an assembly knob was written one level too high', () => {
+    const parsed = parseVariantDelta({ maxSteps: 40 })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'maxSteps: an assembly knob, so put it under assembly',
+    ])
+  })
+
+  it('is refused for a plain typo, with every problem named in one pass', () => {
+    const parsed = parseVariantDelta({ mdoel: 'claude-opus-5', sampling: { temprature: 0.2 } })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'sampling.maxOutputTokens is required, because sampling is replaced whole',
+      'unknown field: sampling.temprature',
+      'unknown field: mdoel',
+    ])
+  })
+
+  it('is refused inside a variant of a whole declaration, not only on its own', () => {
+    const issues = checkExperiment({
+      ...INPUT,
+      variants: [{ variantId: 'guarded', delta: { guardrailPolicyId: 'gp_3' } }],
+    })
+    expect(issues.join(' ')).toMatch(/variants\[0\].delta.guardrailPolicyId: there is no guardrail/)
+  })
+
+  it('says which variant a problem is in, however deep in one it sits', () => {
+    const issues = checkExperiment({
+      ...INPUT,
+      variants: [
+        { variantId: 'hot', delta: { sampling: { maxOutputTokens: 2048 } } },
+        { variantId: 'terse', delta: { assembly: { maxSteps: 0 } } },
+      ],
+    })
+    expect(issues).toStrictEqual(['variants[1].delta.assembly.maxSteps must be an integer >= 1'])
+  })
+})
+
+describe('the variants an experiment runs', () => {
+  it('start with the baseline, under a name, so no run is in a group with none', () => {
+    const declaration = declared({ variants: [{ variantId: 'hot', delta: { model: 'opus' } }] })
+    expect(variantsOf(declaration)).toStrictEqual([
+      { variantId: BASELINE_VARIANT_ID, delta: {} },
+      { variantId: 'hot', delta: { model: 'opus' } },
+    ])
+  })
+
+  it('are configured baseline first, then the variant on top', () => {
+    const assembly: AssemblyConfig = { budgetLimit: 1000, maxSteps: 6 }
+    const base: VariantConfig = {
+      renderer: jsonRenderer,
+      adapter: scriptedModel([]),
+      model: 'claude-sonnet-5',
+      sampling: SAMPLING,
+      assembly,
+    }
+    const declaration = declared({
+      baseline: { model: 'claude-opus-5', assembly: { maxSteps: 20 } },
+      variants: [{ variantId: 'short', delta: { assembly: { maxSteps: 2 } } }],
+      specs: { search: SEARCH_SPEC },
+    })
+    const [baseline, short] = variantsOf(declaration)
+    if (baseline === undefined || short === undefined) throw new Error('expected two variants')
+
+    const asBaseline = configFor(base, declaration, baseline)
+    expect(asBaseline.model).toBe('claude-opus-5')
+    expect(asBaseline.assembly.maxSteps).toBe(20)
+    expect(asBaseline.specs?.get('search')?.defaultMissPolicy).toBe('fail')
+
+    const asShort = configFor(base, declaration, short)
+    expect(asShort.model).toBe('claude-opus-5')
+    expect(asShort.assembly.maxSteps).toBe(2)
+    // Untouched by either layer, so still what the runner's own defaults said.
+    expect(asShort.assembly.budgetLimit).toBe(1000)
+  })
+})

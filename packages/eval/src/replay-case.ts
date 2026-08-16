@@ -290,8 +290,12 @@ function provenanceOf(found: EvalCase, fields: ReplayCaseRequest['eval']): EvalP
  * declared the other shape from the one the recording had drops every member
  * just as quietly: a keyed member is written as `state.add`, which a register
  * ignores, and a keyless one as `state.set`, which a set ignores.
+ *
+ * Exported because the answer depends on the case and the declarations
+ * together, so a caller running many cases under one set of declarations can ask
+ * before it starts spending rather than finding out part way through.
  */
-function checkSeedable(
+export function checkSeedable(
   slots: readonly RenderedSlot[],
   declarations: readonly SlotDeclaration[],
 ): void {

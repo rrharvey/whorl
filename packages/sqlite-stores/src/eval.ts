@@ -31,12 +31,16 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
 import {
+  distributionsOf,
   summarize as summarizeRecords,
+  type DistributionQuery,
   type EvalStore,
+  type ExperimentExecution,
   type ScoreBatch,
   type ScoreQuery,
   type ScoreRecord,
   type ScoreSummary,
+  type VariantDistribution,
 } from '@rharvey/whorl-eval'
 import type { RunKind } from '@rharvey/whorl-run'
 import type { SqliteDriver } from '@rharvey/whorl-sqlite'
@@ -52,6 +56,10 @@ export interface EvalQuery {
   readonly scorerId?: string
   readonly runKind?: RunKind
   readonly experimentRef?: string
+  /** One variant's rows. The baseline's are under its own reserved id, never under none. */
+  readonly variantId?: string
+  /** One case's rows, across however many trials ran it. */
+  readonly caseRef?: string
   /** No default. Left off, this reads every row. */
   readonly limit?: number
 }
@@ -87,8 +95,9 @@ export class SqliteEvalStore implements EvalStore {
     const insert = this.#database.prepare(
       `INSERT INTO eval_records
          (reader, id, source_event, scorer, scorer_version, tenant, conversation, trace,
-          run, parent_run, run_kind, principal, seq, ts, state, value, passed, experiment, record)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          run, parent_run, run_kind, principal, seq, ts, state, value, passed, experiment,
+          case_ref, variant, trial_index, record)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (reader, source_event, scorer, scorer_version) DO UPDATE SET
          tenant = excluded.tenant,
          conversation = excluded.conversation,
@@ -103,6 +112,9 @@ export class SqliteEvalStore implements EvalStore {
          value = excluded.value,
          passed = excluded.passed,
          experiment = excluded.experiment,
+         case_ref = excluded.case_ref,
+         variant = excluded.variant,
+         trial_index = excluded.trial_index,
          record = excluded.record`,
     )
 
@@ -132,6 +144,9 @@ export class SqliteEvalStore implements EvalStore {
             ? Number(outcome.passed)
             : null,
           record.experimentRef ?? null,
+          record.caseRef ?? null,
+          record.variantId ?? null,
+          record.trialIndex ?? null,
           JSON.stringify(record),
         )
       }
@@ -175,8 +190,10 @@ export class SqliteEvalStore implements EvalStore {
            AND (?5 IS NULL OR scorer = ?5)
            AND (?6 IS NULL OR run_kind = ?6)
            AND (?7 IS NULL OR experiment = ?7)
+           AND (?8 IS NULL OR variant = ?8)
+           AND (?9 IS NULL OR case_ref = ?9)
          ORDER BY reader, conversation, run, scorer, scorer_version, rowid
-         LIMIT ?8`,
+         LIMIT ?10`,
       )
       .all(
         query.reader ?? null,
@@ -186,6 +203,8 @@ export class SqliteEvalStore implements EvalStore {
         query.scorerId ?? null,
         query.runKind ?? null,
         query.experimentRef ?? null,
+        query.variantId ?? null,
+        query.caseRef ?? null,
         limit ?? -1,
       )
     return rows.map((row) => parse(row['record']))
@@ -205,14 +224,40 @@ export class SqliteEvalStore implements EvalStore {
    * default lives.
    */
   summarize(query: ScoreQuery = {}): readonly ScoreSummary[] {
-    const scoped = this.records({
-      ...(query.reader === undefined ? {} : { reader: query.reader }),
-      ...(query.conversationId === undefined ? {} : { conversationId: query.conversationId }),
-      ...(query.scorerId === undefined ? {} : { scorerId: query.scorerId }),
-      ...(query.runKind === undefined ? {} : { runKind: query.runKind }),
-      ...(query.experimentRef === undefined ? {} : { experimentRef: query.experimentRef }),
-    })
-    return summarizeRecords(scoped, query)
+    return summarizeRecords(this.records(narrow(query)), query)
+  }
+
+  /**
+   * One execution's results, per variant and per case.
+   *
+   * SQL narrows to the experiment and the same aggregator the memory store uses
+   * groups what came back — for the reason {@link SqliteEvalStore.summarize}
+   * reuses one too. A variance written here in SQL would be a second answer to
+   * "what counts as scored", and the two would drift.
+   */
+  distributions(
+    execution: ExperimentExecution,
+    query: DistributionQuery = {},
+  ): readonly VariantDistribution[] {
+    return distributionsOf(
+      execution,
+      this.records({ ...narrow(query), experimentRef: execution.experimentRef }),
+      query,
+    )
+  }
+}
+
+/** The parts of a score query SQL can answer. Sub-runs are left to the aggregator. */
+function narrow(query: ScoreQuery | DistributionQuery): EvalQuery {
+  const wider: ScoreQuery = query
+  return {
+    ...(wider.reader === undefined ? {} : { reader: wider.reader }),
+    ...(wider.conversationId === undefined ? {} : { conversationId: wider.conversationId }),
+    ...(wider.scorerId === undefined ? {} : { scorerId: wider.scorerId }),
+    ...(wider.runKind === undefined ? {} : { runKind: wider.runKind }),
+    ...(wider.experimentRef === undefined ? {} : { experimentRef: wider.experimentRef }),
+    ...(wider.variantId === undefined ? {} : { variantId: wider.variantId }),
+    ...(wider.caseRef === undefined ? {} : { caseRef: wider.caseRef }),
   }
 }
 

@@ -38,6 +38,10 @@ export interface ScoreQuery {
   readonly conversationId?: ConversationId
   readonly runKind?: RunKind
   readonly experimentRef?: string
+  /** One variant's rows. The baseline's are under its own reserved id, never under none. */
+  readonly variantId?: string
+  /** One case's rows, across however many trials ran it. */
+  readonly caseRef?: string
   /**
    * Defaults to false, which is the opposite of the metrics query's default and
    * deliberately so. A sub-run's spend is part of its parent's bill; a
@@ -177,6 +181,8 @@ function matches(record: ScoreRecord, query: ScoreQuery): boolean {
   if (query.experimentRef !== undefined && record.experimentRef !== query.experimentRef) {
     return false
   }
+  if (query.variantId !== undefined && record.variantId !== query.variantId) return false
+  if (query.caseRef !== undefined && record.caseRef !== query.caseRef) return false
   if (query.includeSubRuns !== true && record.parentRunId !== undefined) return false
   return true
 }

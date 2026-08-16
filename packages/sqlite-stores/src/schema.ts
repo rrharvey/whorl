@@ -25,7 +25,7 @@ import { streamKey, type StreamId } from '@rharvey/whorl-log'
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: delete the development database and let it rebuild.
  */
-export const STORE_SCHEMA_VERSION = 3
+export const STORE_SCHEMA_VERSION = 5
 
 /**
  * The driver schema versions these tables have been checked to sit beside.
@@ -99,6 +99,11 @@ CREATE INDEX IF NOT EXISTS metrics_records_by_conversation
  * average in SQL. A scorer that threw writes `state = 'failed'` and leaves
  * `value` empty rather than writing a zero, because an average must not read a
  * scorer that broke as a run that scored nothing.
+ *
+ * `case_ref`, `variant` and `trial_index` are lifted out for the same reason,
+ * one level up: an experiment's results are grouped by variant and by case, and
+ * with those inside the JSON every such query would read every row in the table
+ * to find the ones it wanted.
  */
 const EVAL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS eval_records (
@@ -120,6 +125,9 @@ CREATE TABLE IF NOT EXISTS eval_records (
   value          REAL,
   passed         INTEGER,
   experiment     TEXT,
+  case_ref       TEXT,
+  variant        TEXT,
+  trial_index    INTEGER,
   record         TEXT    NOT NULL,
   PRIMARY KEY (reader, source_event, scorer, scorer_version)
 ) STRICT;
@@ -129,6 +137,9 @@ CREATE INDEX IF NOT EXISTS eval_records_by_conversation
 
 CREATE INDEX IF NOT EXISTS eval_records_by_id
   ON eval_records (reader, id);
+
+CREATE INDEX IF NOT EXISTS eval_records_by_experiment
+  ON eval_records (reader, experiment, variant, case_ref);
 `
 
 /**
@@ -196,13 +207,72 @@ CREATE TABLE IF NOT EXISTS dataset_blobs (
 ) STRICT;
 `
 
-export type StoreTable = 'audit_records' | 'metrics_records' | 'eval_records' | 'dataset_cases'
+/**
+ * One row per version of an experiment, never rewritten.
+ *
+ * The version is half the key rather than a column that moves, because editing
+ * a declaration has to leave the one a finished run was scored under exactly
+ * where it was. Everything about the declaration stays in its JSON; the columns
+ * are the ones a lookup narrows on.
+ */
+const EXPERIMENT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS experiments (
+  experiment TEXT    NOT NULL,
+  version    INTEGER NOT NULL,
+  tenant     TEXT    NOT NULL,
+  dataset    TEXT    NOT NULL,
+  declared   INTEGER NOT NULL,
+  record     TEXT    NOT NULL,
+  PRIMARY KEY (experiment, version)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS experiments_by_tenant
+  ON experiments (tenant, experiment);
+`
+
+/**
+ * One row per run of an experiment, keyed on the ref its eval runs carry.
+ *
+ * Rewritten rather than appended to: an execution starts as `running` and is
+ * written again when it stops. That is the opposite rule from the declaration
+ * beside it, which is why the two are different tables.
+ *
+ * The row carries which variants were abandoned, and that fact exists nowhere
+ * else. A variant given up on is characterized by runs that never started, and
+ * there is no event for a run that never started — so a score query cannot tell
+ * an abandoned variant from one whose rows a filter happened to drop.
+ */
+const EXECUTION_SCHEMA = `
+CREATE TABLE IF NOT EXISTS experiment_executions (
+  experiment_ref TEXT    NOT NULL PRIMARY KEY,
+  experiment     TEXT    NOT NULL,
+  version        INTEGER NOT NULL,
+  tenant         TEXT    NOT NULL,
+  state          TEXT    NOT NULL,
+  started        INTEGER NOT NULL,
+  ended          INTEGER,
+  record         TEXT    NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS experiment_executions_by_experiment
+  ON experiment_executions (experiment, started);
+`
+
+export type StoreTable =
+  | 'audit_records'
+  | 'metrics_records'
+  | 'eval_records'
+  | 'dataset_cases'
+  | 'experiments'
+  | 'experiment_executions'
 
 const SCHEMAS: Readonly<Record<StoreTable, string>> = {
   audit_records: AUDIT_SCHEMA,
   metrics_records: METRICS_SCHEMA,
   eval_records: EVAL_SCHEMA,
   dataset_cases: DATASET_SCHEMA,
+  experiments: EXPERIMENT_SCHEMA,
+  experiment_executions: EXECUTION_SCHEMA,
 }
 
 /**

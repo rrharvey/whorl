@@ -302,6 +302,9 @@ importers:
       '@rharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
+      '@rharvey/whorl-metrics':
+        specifier: workspace:^
+        version: link:../metrics
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

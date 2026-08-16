@@ -479,6 +479,8 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
+        sampling: { maxOutputTokens: 1024 },
+        restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 1,
         reducerVersion: 'whorl/framework@1',
@@ -516,6 +518,8 @@ describe('the scorers', () => {
       recipe: {
         model: 'claude-sonnet-5',
         providerId: 'anthropic',
+        sampling: { maxOutputTokens: 1024 },
+        restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
         assemblyPolicyId: 'whorl/default',
         assemblyPolicyVersion: 3,
         reducerVersion: 'whorl/framework@1',
@@ -549,7 +553,7 @@ describe('the scorers', () => {
 })
 
 describe('the recipe summary', () => {
-  async function recipeOf(payload: ContextAssembledPayload): Promise<RecipeSummary | undefined> {
+  async function summaryOf(payload: ContextAssembledPayload): Promise<RunSummary> {
     nextSeq = 0
     const { scorer, seen } = capture()
     await foldAll(
@@ -560,7 +564,13 @@ describe('the recipe summary', () => {
       ],
       [scorer],
     )
-    return seen[0]?.recipe
+    const summary = seen[0]
+    if (summary === undefined) throw new Error('the fold scored nothing')
+    return summary
+  }
+
+  async function recipeOf(payload: ContextAssembledPayload): Promise<RecipeSummary | undefined> {
+    return (await summaryOf(payload)).recipe
   }
 
   it('carries every field the record stated', async () => {
@@ -574,6 +584,8 @@ describe('the recipe summary', () => {
     expect(recipe).toEqual({
       model: 'claude-sonnet-5',
       providerId: 'anthropic',
+      sampling: { maxOutputTokens: 1024 },
+      restatementSteps: { systemPrompt: 8, tools: 8, slots: 8 },
       assemblyPolicyId: 'whorl/default',
       assemblyPolicyVersion: 3,
       reducerVersion: 'whorl/framework@1',
@@ -602,6 +614,32 @@ describe('the recipe summary', () => {
     expect(recipe).not.toHaveProperty('memberRendererVersions')
     expect(recipe).not.toHaveProperty('cacheBreakpoint')
     expect(recipe?.model).toBe('claude-sonnet-5')
+  })
+
+  it('lets a recipe check see a variant that moved only the temperature', async () => {
+    // Without the sampling params in the summary, two runs differing only here
+    // look identically configured — which is the silent wrong conclusion this
+    // scorer exists to catch.
+    const cool = await summaryOf({
+      ...RECIPE,
+      sampling: { maxOutputTokens: 1024, temperature: 0.2 },
+    })
+    const hot = await summaryOf({
+      ...RECIPE,
+      sampling: { maxOutputTokens: 1024, temperature: 0.9 },
+    })
+
+    const check = recipeMatches({ sampling: { maxOutputTokens: 1024, temperature: 0.2 } })
+    expect(check.score(cool)).toEqual({ value: 1, passed: true })
+    expect(check.score(hot)).toEqual({ value: 0, passed: false })
+  })
+
+  it('carries the restatement cadence, which changes the bytes past its own step count', async () => {
+    const recipe = await recipeOf({
+      ...RECIPE,
+      restatementSteps: { systemPrompt: 2, tools: 4, slots: 6 },
+    })
+    expect(recipe?.restatementSteps).toStrictEqual({ systemPrompt: 2, tools: 4, slots: 6 })
   })
 })
 

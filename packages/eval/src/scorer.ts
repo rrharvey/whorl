@@ -31,7 +31,10 @@ import type {
   CacheBreakpoint,
   ContextIntegrity,
   PlacementPolicy,
+  ProposalHookVersion,
+  RestatementSteps,
   RunKind,
+  SamplingParams,
   SlotBlockPosition,
   StopReason,
 } from '@rharvey/whorl-run'
@@ -75,6 +78,25 @@ export interface SummaryUsage {
 export interface RecipeSummary {
   readonly model: string
   readonly providerId: string
+  /**
+   * Temperature, top-p, the output ceiling, the stop sequences, the effort
+   * level. Every one of them changes the bytes sent, so two runs that disagree
+   * here did not make the same request — and without this a variant that moved
+   * only the temperature looks identically configured to a recipe check.
+   */
+  readonly sampling: SamplingParams
+  /**
+   * How often each restated field is stated in full on a step where it did not
+   * change. Past the cadence this changes what is in the payload, so it is
+   * configuration and not bookkeeping.
+   */
+  readonly restatementSteps: RestatementSteps
+  /**
+   * Which pre-assembly hooks ran, and what they emitted. Absent when the record
+   * named none, which covers both a run that declares no hooks and a record
+   * written before the field existed.
+   */
+  readonly proposalHookVersions?: readonly ProposalHookVersion[]
   readonly assemblyPolicyId: string
   readonly assemblyPolicyVersion: number
   readonly systemPromptVersion?: string

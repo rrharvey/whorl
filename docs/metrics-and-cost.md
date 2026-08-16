@@ -47,7 +47,17 @@ redelivered event has a consumer bug.
 **Eval isolation comes free.** Production metrics sinks are never pointed at eval streams. An
 experiment's cost query points a metering aggregation at exactly the eval streams reachable
 from its runs' `experimentRef` payloads. "Cost is a query, not an estimate" is true because
-this projection exists.
+this projection exists, and an experiment's spend ceiling is read through exactly that query.
+
+**One thing that query does not reach, found while building the ceiling.** A `runId` total walks
+`parentRunId` and picks up every sub-run beneath it, because a sub-run's spend is part of its
+parent's bill. An `experimentRef` total does not: it filters on the eval block, and a compaction
+inside an eval run carries none — correctly, since a compaction is genuinely a conversation run.
+So the summarization model call it made is real spend an experiment's total misses. The fix is
+query-side and in one file, seeding the same closure from the rows that carry the ref and then
+walking down; putting an eval block on the sub-run would be the wrong fix, because it would make
+a compaction record `runKind: 'eval'`. Until it lands, an experiment's total is a floor rather
+than a bill.
 
 **The raw-log security boundary applies unchanged.** The metrics projection is a new log
 consumer and gets the same security review as any other. It is cheap to pass, since it

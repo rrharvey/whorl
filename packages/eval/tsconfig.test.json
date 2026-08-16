@@ -15,6 +15,7 @@
     { "path": "../run" },
     { "path": "../slots" },
     { "path": "../tools" },
-    { "path": "../memory" }
+    { "path": "../memory" },
+    { "path": "../metrics" }
   ]
 }

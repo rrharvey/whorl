@@ -1,15 +1,14 @@
 /**
  * One score: what a scorer said about one recorded run.
  *
- * `eval-harness.md` calls this a `score.evaluated` event on the eval store's
- * own log. It is a row here, because there is nowhere for such an event to go.
- * A stream is named by a conversation or by a run, and a score belongs to
- * neither — it is written afterwards, possibly again later under a new scorer
- * version, by somebody who must not reopen a finished run's stream. The
- * taxonomy says the same thing by omission: it lists every entity as
- * conversation-scoped or run-scoped, and Score is in neither list. A third
- * scope would change the storage driver interface for every driver anyone has
- * written.
+ * The design names this payload `score.evaluated`. It is a row rather than an
+ * event, because there is nowhere for such an event to go. A stream is named by
+ * a conversation or by a run, and a score belongs to neither — it is written
+ * afterwards, possibly again later under a new scorer version, by somebody who
+ * must not reopen a finished run's stream. The taxonomy says the same thing by
+ * omission: it lists every entity as conversation-scoped or run-scoped, and
+ * Score is in neither list. A third scope would change the storage driver
+ * interface for every driver anyone has written.
  *
  * So the fields below are the documented payload, name for name, plus the
  * envelope facts a row needs to stand on its own. If a score ever does become
@@ -45,8 +44,19 @@ import type { RunKind } from '@rharvey/whorl-run'
  * Rows already written stay correct — every scorer reads recipe fields by name,
  * so none of their numbers change — and this says which derivation each row
  * came out of.
+ *
+ * It moved to 3 for three more: the sampling params, the restatement cadence,
+ * and the pre-assembly hooks. Nothing rescores. `recipeMatches` builds its
+ * scorer id out of the field names it was handed, so a check that names
+ * `sampling` is a different scorer whose scores pool on their own, and no check
+ * anybody could already have written gets a different answer. This number is in
+ * neither the record id nor the store's conflict key, so the bump writes no
+ * rows. What it does mean: a row at version 2 was scored against a summary whose
+ * recipe carried no `sampling`, so a check on one could not have run there —
+ * the recipe itself is never stored on a row, and this number is the only thing
+ * that says which derivation a score came out of.
  */
-export const SUMMARY_VERSION = 2
+export const SUMMARY_VERSION = 3
 
 /**
  * What the scorer said, or that it could not say anything.
