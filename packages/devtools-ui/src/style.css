@@ -290,10 +290,95 @@ code,
   font-size: 12px;
 }
 
+.page-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 .page-meta {
   font-size: 12.5px;
   min-height: 1.2em;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- lenses over the event stream ---------- */
+
+.lenses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 1.2em;
+}
+
+.lens {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  appearance: none;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.lens:hover:enabled {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.lens.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.lens:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* How many rows the lens would light, lit or not. */
+.lens-count {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.lens.on .lens-count {
+  color: var(--accent);
+}
+
+/* `wide` picks nothing out on its own — it changes how much the lenses
+   already lit take in. So it is not drawn as another one of them: no box
+   around it, its own words rather than a label in capitals, and a rule
+   between it and the row it acts on. Lit, it underlines rather than fills,
+   which is what a setting looks like next to a set of choices. */
+.lens-wide {
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  margin-left: 4px;
+  padding: 2px 4px 2px 12px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  font-style: italic;
+}
+
+.lens-wide:hover:enabled {
+  border-color: var(--border);
+}
+
+.lens-wide.on {
+  background: none;
+  border-color: var(--border);
+  box-shadow: inset 0 -1px 0 var(--accent);
 }
 
 /* ---------- tabs ---------- */
@@ -384,6 +469,12 @@ code,
   /* No padding at the top: the stream's own heading pins to the very edge, so
      nothing shows above it. */
   padding: 0 8px 60px 0;
+  /* The arrow keys scroll the row they land on into view. Left alone that
+     puts it flush against an edge — under the pinned heading at the top, or
+     on the very last line at the bottom, with nothing after it to read.
+     Holding the scroll off both edges keeps a few rows of what comes next in
+     sight, which is what makes a row landed on actually readable. */
+  scroll-padding-block: 72px;
 }
 
 .rail {
@@ -958,7 +1049,7 @@ button:disabled {
 .stream {
   display: flex;
   flex-direction: column;
-  --ev-cols: 46px 16px 156px minmax(0, 1fr) 44px;
+  --ev-cols: 32px 12px 180px minmax(0, 1fr) 44px;
 }
 
 /* Pinned to the top of the column so the row labels never scroll away. */
@@ -1014,14 +1105,51 @@ button:disabled {
   border-left-color: var(--accent);
 }
 
+/* A row no lit lens is looking for. It keeps its place, so the eye can see
+   what it is skipping over. A click still opens it; the arrow keys are what
+   pass it by.
+
+   Only the text fades. The line down the left is drawn by the row's own
+   spine cell, and fading that with the rest would break the line into bright
+   and faint pieces — the one thing dimming instead of hiding is meant to
+   avoid. */
+.ev-dimmed > :not(.ev-spine) {
+  opacity: 0.4;
+}
+
+.ev-dimmed:hover:enabled > :not(.ev-spine),
+.ev-dimmed.selected > :not(.ev-spine) {
+  opacity: 1;
+}
+
 /* The run's number where it opens, a step number where a step opens. */
 .ev-label {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--text-dim);
   text-align: right;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ev-opens {
+  white-space: nowrap;
+}
+
+/* Sits the mark on the number's own line rather than above it. Centring on
+   the line rather than nudging by a fixed amount keeps it sitting right at
+   whatever size the marks are drawn. */
+.ev-opens svg {
+  vertical-align: middle;
+  margin-right: 1px;
+}
+
+/* A run is the larger of the two things that can begin here, so its mark is
+   the brighter. A step keeps the column's ordinary ink rather than anything
+   fainter: the size difference is enough to tell them apart, and a mark too
+   faint to see is not a mark. */
+.ev-opens[data-kind='run'] {
+  color: var(--text);
 }
 
 /* Rows no run owns — what a person did — carry no line, so the type itself
@@ -1246,5 +1374,11 @@ button:disabled {
   .canvas,
   .rail {
     overflow: visible;
+  }
+
+  /* The columns no longer scroll on their own, so the page is what holds a
+     landed-on row off the edges. */
+  html {
+    scroll-padding-block: 72px;
   }
 }

@@ -17,6 +17,19 @@ export interface SpineRow {
   readonly stepIndex?: number | undefined
 }
 
+/** What begins on a row, on the rows where something does. */
+export interface SpineOpen {
+  readonly kind: 'run' | 'step'
+  /**
+   * The number to draw beside the mark — which run, or which step of it.
+   * Empty for a run the listing has no number for, since its id is too long
+   * to fit and the words carry it instead.
+   */
+  readonly mark: string
+  /** The same thing said in full, for a tooltip and for a reader that hears it. */
+  readonly words: string
+}
+
 /**
  * How the line looks on one row.
  *
@@ -26,10 +39,11 @@ export interface SpineRow {
  */
 export interface SpineMark {
   readonly shape: 'none' | 'open' | 'mid' | 'tick' | 'close' | 'solo'
-  /** Written once, on the row where the run opens. */
-  readonly runLabel?: string
-  /** Written on the row where a step opens, and only when the run had several. */
-  readonly stepLabel?: string
+  /**
+   * Set once where a run opens, and again wherever one of its steps opens —
+   * and only when the run had several steps to tell apart.
+   */
+  readonly opens?: SpineOpen
 }
 
 const NONE: SpineMark = { shape: 'none' }
@@ -62,7 +76,6 @@ export function markSpine(
     if (opens) onStep = undefined
 
     const run = runs.get(owner)
-    const runLabel = run === undefined ? owner : `run ${run.sequence}`
     // A step is only worth marking when the run made more than one model call.
     const starts =
       run !== undefined &&
@@ -72,11 +85,22 @@ export function markSpine(
       row.stepIndex !== onStep
     if (row.stepIndex !== undefined && stepApplies(row.type)) onStep = row.stepIndex
 
-    const step = starts ? `s${row.stepIndex}` : undefined
+    // The run wins on the row it opens on: the step it begins with is not a
+    // step the reader has to be told apart from anything yet.
+    const step = starts ? row.stepIndex : undefined
+    const began: SpineOpen | undefined = opens
+      ? {
+          kind: 'run',
+          mark: run === undefined ? '' : String(run.sequence),
+          words: run === undefined ? owner : `run ${run.sequence}`,
+        }
+      : step === undefined
+        ? undefined
+        : { kind: 'step', mark: String(step), words: `step ${step}` }
+
     marks.push({
       shape: opens && closes ? 'solo' : opens ? 'open' : closes ? 'close' : starts ? 'tick' : 'mid',
-      ...(opens ? { runLabel } : {}),
-      ...(step === undefined || opens ? {} : { stepLabel: step }),
+      ...(began === undefined ? {} : { opens: began }),
     })
   }
   return marks

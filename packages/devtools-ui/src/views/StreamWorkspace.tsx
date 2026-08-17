@@ -12,9 +12,12 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
-import { createEffect, createMemo, createSignal, Match, onCleanup, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
+import { LensBar } from '../components/LensBar.jsx'
 import { cursorStops, stepCursor, type Cursor } from '../cursor.js'
+import { lensCounts, lensTest, type LensId } from '../lenses.js'
 import type { RailView } from '../rail-views.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
@@ -22,6 +25,7 @@ import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 
 export function StreamWorkspace(props: {
+  readonly conversationId: string
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
 }) {
@@ -33,6 +37,10 @@ export function StreamWorkspace(props: {
   // cursor moves on; `pinned` outlasts it.
   const [pinned, setPinned] = createSignal<RailView | undefined>()
   const [showing, setShowing] = createSignal<RailView | undefined>()
+  // Which lenses are lit, and whether they light one row per thing or the
+  // whole family. Nothing lit means every row is.
+  const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(new Set())
+  const [wide, setWide] = createSignal(false)
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -68,8 +76,27 @@ export function StreamWorkspace(props: {
     view().items.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
   )
 
+  const lit = createMemo(() => lensTest(lenses(), wide()))
+  const counts = createMemo(() =>
+    lensCounts(
+      pathEvents().map((event) => event.type),
+      wide(),
+    ),
+  )
+
+  const toggleLens = (id: LensId): void => {
+    setLenses((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      // With no lens on there is nothing to widen, so the setting goes with
+      // the last lens rather than waiting to surprise the next one.
+      if (next.size === 0) setWide(false)
+      return next
+    })
+  }
+
   /** Every place the cursor can stand: each event, and each way forward. */
-  const stops = createMemo(() => cursorStops(view().items))
+  const stops = createMemo(() => cursorStops(view().items, lit()))
 
   const eventIndex = (): number => {
     const at = cursor()
@@ -136,60 +163,79 @@ export function StreamWorkspace(props: {
   }
 
   return (
-    <div class="convo-workspace">
-      <div class="canvas">
-        <EventStream
-          tree={props.tree}
-          timeline={props.timeline}
-          view={view()}
-          selected={selectedEvent()}
-          option={optionAt()}
-          onSelect={select}
-          onChoose={choose}
+    <>
+      <header class="page-header">
+        <div class="page-title">
+          <h1 class="mono">{props.conversationId}</h1>
+          <Show when={props.tree.deleted}>
+            <Badge kind="error">deleted</Badge>
+          </Show>
+        </div>
+        <LensBar
+          on={lenses()}
+          wide={wide()}
+          counts={counts()}
+          onToggle={toggleLens}
+          onWide={setWide}
         />
-      </div>
+      </header>
 
-      <aside class="rail">
-        <Switch
-          fallback={
-            <section class="rail-section">
-              <h2 class="micro-label">nothing selected</h2>
-              <p class="rail-hint">
-                Pick an event on the left, or press ↓, to see how things stood there.
-              </p>
-            </section>
-          }
-        >
-          <Match when={selectedEvent()} keyed>
-            {(event) => (
-              <EventDetail
-                event={event}
-                pinned={pinned()}
-                showing={showing()}
-                onShow={(name) => setShowing(name)}
-                onPin={(name) => setPinned(name)}
-                onUnpin={() => setPinned(undefined)}
-                index={eventIndex()}
-                events={pathEvents()}
-                items={view().items}
-                tree={props.tree}
-                timeline={props.timeline}
-              />
-            )}
-          </Match>
-          <Match when={selectedOption()} keyed>
-            {(at) => (
-              <BranchDetail
-                atNodeId={at.atNodeId}
-                option={at.option}
-                options={at.options}
-                tree={props.tree}
-                onChoose={choose}
-              />
-            )}
-          </Match>
-        </Switch>
-      </aside>
-    </div>
+      <div class="convo-workspace">
+        <div class="canvas">
+          <EventStream
+            tree={props.tree}
+            timeline={props.timeline}
+            view={view()}
+            selected={selectedEvent()}
+            option={optionAt()}
+            lit={lit()}
+            onSelect={select}
+            onChoose={choose}
+          />
+        </div>
+
+        <aside class="rail">
+          <Switch
+            fallback={
+              <section class="rail-section">
+                <h2 class="micro-label">nothing selected</h2>
+                <p class="rail-hint">
+                  Pick an event on the left, or press ↓, to see how things stood there.
+                </p>
+              </section>
+            }
+          >
+            <Match when={selectedEvent()} keyed>
+              {(event) => (
+                <EventDetail
+                  event={event}
+                  pinned={pinned()}
+                  showing={showing()}
+                  onShow={(name) => setShowing(name)}
+                  onPin={(name) => setPinned(name)}
+                  onUnpin={() => setPinned(undefined)}
+                  index={eventIndex()}
+                  events={pathEvents()}
+                  items={view().items}
+                  tree={props.tree}
+                  timeline={props.timeline}
+                />
+              )}
+            </Match>
+            <Match when={selectedOption()} keyed>
+              {(at) => (
+                <BranchDetail
+                  atNodeId={at.atNodeId}
+                  option={at.option}
+                  options={at.options}
+                  tree={props.tree}
+                  onChoose={choose}
+                />
+              )}
+            </Match>
+          </Switch>
+        </aside>
+      </div>
+    </>
   )
 }

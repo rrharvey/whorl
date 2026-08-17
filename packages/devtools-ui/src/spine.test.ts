@@ -37,7 +37,7 @@ describe('markSpine', () => {
     ])
   })
 
-  it('writes the run number once, and a step number where each step opens', () => {
+  it('marks the run once, and each step where it opens', () => {
     const marks = markSpine(
       [
         row('run.started', 'r1'),
@@ -47,8 +47,12 @@ describe('markSpine', () => {
       ],
       runs,
     )
-    expect(marks.map((mark) => mark.runLabel)).toEqual(['run 1', undefined, undefined, undefined])
-    expect(marks.map((mark) => mark.stepLabel)).toEqual([undefined, 's0', undefined, 's1'])
+    expect(marks.map((mark) => mark.opens)).toEqual([
+      { kind: 'run', mark: '1', words: 'run 1' },
+      { kind: 'step', mark: '0', words: 'step 0' },
+      undefined,
+      { kind: 'step', mark: '1', words: 'step 1' },
+    ])
   })
 
   it('stays on the step through rows that say nothing about steps', () => {
@@ -63,23 +67,17 @@ describe('markSpine', () => {
       ],
       runs,
     )
-    expect(marks.map((mark) => mark.stepLabel)).toEqual([
-      undefined,
-      's0',
-      undefined,
-      undefined,
-      's1',
-    ])
+    expect(marks.map((mark) => mark.opens?.mark)).toEqual(['1', '0', undefined, undefined, '1'])
   })
 
   it('says nothing about steps when the run only called the model once', () => {
     const marks = markSpine([row('run.started', 'r2'), row('step.started', 'r2', 0)], runs)
-    expect(marks.map((mark) => mark.stepLabel)).toEqual([undefined, undefined])
+    expect(marks.map((mark) => mark.opens?.kind)).toEqual(['run', undefined])
   })
 
   it('marks a one-row run on its own', () => {
     const marks = markSpine([row('message.appended'), row('run.started', 'r1')], runs)
-    expect(marks[1]).toEqual({ shape: 'solo', runLabel: 'run 1' })
+    expect(marks[1]).toEqual({ shape: 'solo', opens: { kind: 'run', mark: '1', words: 'run 1' } })
   })
 
   it('breaks the line at anything that is not an event', () => {
@@ -89,6 +87,7 @@ describe('markSpine', () => {
 
   it('falls back to the run id when the run is not in the listing', () => {
     const marks = markSpine([row('run.started', 'r9')], new Map())
-    expect(marks[0]?.runLabel).toBe('r9')
+    // No number to draw, so the mark stands alone and the words say the id.
+    expect(marks[0]?.opens).toEqual({ kind: 'run', mark: '', words: 'r9' })
   })
 })

@@ -7,6 +7,10 @@
  * event's place in the path, or a fork's node and the branch's first message —
  * never by a position in the list, which moves whenever a choice rebuilds the
  * path.
+ *
+ * A lens dims the rows it is not looking for. Those rows keep their stop, so
+ * a click still reaches them and the cursor can still be sitting on one, but
+ * the arrow keys pass over them.
  */
 
 import type { StreamItem } from './stream.js'
@@ -15,18 +19,37 @@ export type Cursor =
   | { readonly kind: 'event'; readonly eventIndex: number }
   | { readonly kind: 'option'; readonly atNodeId: string; readonly nodeId: string }
 
-/** Every place the cursor can stand, in the order they appear on screen. */
-export function cursorStops(items: readonly StreamItem[]): Cursor[] {
-  const stops: Cursor[] = []
+/** A place the cursor can stand, and whether the arrow keys will stop there. */
+export interface Stop {
+  readonly at: Cursor
+  readonly lit: boolean
+}
+
+/**
+ * Every place the cursor can stand, in the order they appear on screen.
+ *
+ * A way forward at a split is always lit. It is a way of moving, not a record
+ * of something that happened, so no lens has an opinion about it — and a
+ * reader who could not reach the choices with the keyboard could not change
+ * which path they are reading.
+ */
+export function cursorStops(
+  items: readonly StreamItem[],
+  lit: (type: string) => boolean = () => true,
+): Stop[] {
+  const stops: Stop[] = []
   let eventIndex = 0
   for (const item of items) {
     if (item.kind === 'event') {
-      stops.push({ kind: 'event', eventIndex })
+      stops.push({ at: { kind: 'event', eventIndex }, lit: lit(item.event.type) })
       eventIndex += 1
       continue
     }
     for (const option of item.options) {
-      stops.push({ kind: 'option', atNodeId: item.atNodeId, nodeId: option.nodeId })
+      stops.push({
+        at: { kind: 'option', atNodeId: item.atNodeId, nodeId: option.nodeId },
+        lit: true,
+      })
     }
   }
   return stops
@@ -42,16 +65,28 @@ export function sameCursor(a: Cursor | undefined, b: Cursor | undefined): boolea
 }
 
 /**
- * One step up or down. With nothing selected the first key opens the list at
- * whichever end it was pressed from; at either end the cursor stays put.
+ * One step up or down, onto the next lit row. With nothing selected the first
+ * key opens the list at whichever end it was pressed from. With nothing lit
+ * ahead — the end of the list, or a lens that matches nothing further on —
+ * the cursor stays where it is.
+ *
+ * Starting from a dimmed row works the same way, which is what a lens turned
+ * on under the cursor leaves behind: the next key moves to the nearest lit row
+ * in the direction of travel rather than jumping to an end of the list.
  */
 export function stepCursor(
-  stops: readonly Cursor[],
+  stops: readonly Stop[],
   current: Cursor | undefined,
   by: number,
 ): Cursor | undefined {
   if (stops.length === 0) return undefined
-  const at = stops.findIndex((stop) => sameCursor(stop, current))
-  if (at < 0) return by > 0 ? stops[0] : stops[stops.length - 1]
-  return stops[Math.min(Math.max(at + by, 0), stops.length - 1)]
+  const found = stops.findIndex((stop) => sameCursor(stop.at, current))
+  // Off the list altogether counts as standing just outside the end the key
+  // came from, so the first step lands on the first lit row.
+  const from = found >= 0 ? found : by > 0 ? -1 : stops.length
+  for (let index = from + by; index >= 0 && index < stops.length; index += by) {
+    const stop = stops[index]
+    if (stop?.lit === true) return stop.at
+  }
+  return current
 }

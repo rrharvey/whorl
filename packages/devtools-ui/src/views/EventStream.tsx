@@ -12,6 +12,7 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
+import { IconChevronRight, IconPlayerPlay } from '@tabler/icons-solidjs'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'
 import { Badge } from '../components/Badge.jsx'
@@ -39,6 +40,11 @@ export function EventStream(props: {
   readonly selected: EventRef | undefined
   /** The way forward the cursor stands on, when it is inside a split. */
   readonly option: { readonly atNodeId: string; readonly nodeId: string } | undefined
+  /**
+   * Whether a lens is looking for this row. A dimmed row keeps its place and
+   * still takes a click — only the arrow keys pass over it.
+   */
+  readonly lit: (type: string) => boolean
   /**
    * `toggle` is what a click means — clicking the selected row again closes
    * it. A key that means "open this" never closes it, so it sends `select`.
@@ -107,7 +113,10 @@ export function EventStream(props: {
     <div class="stream" ref={setList}>
       {/* Stays at the top of the column while the rows scroll under it. */}
       <header class="stream-head ev-cols micro-label">
-        <span class="ev-label">run</span>
+        {/* The marks below name themselves; a heading over them would only
+            repeat what each one already says. The cell stays so the columns
+            still line up. */}
+        <span class="ev-label" />
         <span />
         <span>event</span>
         <span>information</span>
@@ -128,6 +137,7 @@ export function EventStream(props: {
                     classList={{
                       selected: sameEvent(props.selected, event),
                       'ev-conv': event.runId === undefined && event.causedByRunId === undefined,
+                      'ev-dimmed': !props.lit(event.type),
                     }}
                     /* One stop for the whole list: Tab reaches the row in hand,
                        and the arrow keys take it from there. */
@@ -145,7 +155,24 @@ export function EventStream(props: {
                     }}
                   >
                     <span class="ev-label mono">
-                      {mark(index()).runLabel ?? mark(index()).stepLabel ?? ''}
+                      {/* A run opens with a play mark and its number; each step
+                          of it opens with a chevron, smaller, since a step is
+                          the lesser of the two. Rows that begin nothing stay
+                          empty, so the marks are the only thing the eye
+                          catches running down the column. */}
+                      <Show when={mark(index()).opens} keyed>
+                        {(opens) => (
+                          <span class="ev-opens" data-kind={opens.kind} title={opens.words}>
+                            <Show
+                              when={opens.kind === 'run'}
+                              fallback={<IconChevronRight size={18} strokeWidth={2} />}
+                            >
+                              <IconPlayerPlay size={18} strokeWidth={1.7} />
+                            </Show>
+                            {opens.mark}
+                          </span>
+                        )}
+                      </Show>
                     </span>
                     <span class="ev-spine" data-shape={mark(index()).shape} />
                     <span class="ev-type mono">{event.type}</span>
