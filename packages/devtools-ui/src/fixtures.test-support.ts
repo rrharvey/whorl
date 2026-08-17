@@ -80,3 +80,14 @@ export function timelineOf(
 ): ConversationTimeline {
   return { events, runs }
 }
+
+/**
+ * A conversation with nothing wrong with it. Any test that renders the
+ * workspace needs this, because the screen asks about its own health on the
+ * way in and a body of the wrong shape throws where the warnings are drawn.
+ */
+export const HEALTH_CLEAN = {
+  readerLag: [],
+  stalledRuns: [],
+  expiredSuspensions: [],
+}

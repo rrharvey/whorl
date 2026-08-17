@@ -10,6 +10,7 @@
 import type {
   ConversationTimeline,
   ConversationTreeView,
+  HealthReport,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
 import {
@@ -23,10 +24,11 @@ import {
   Switch,
 } from 'solid-js'
 import type { Scope } from '../api.js'
-import { fetchRunCost, fetchRunScore, fetchRunVerify } from '../api.js'
+import { fetchHealth, fetchRunCost, fetchRunScore, fetchRunVerify } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
+import { HealthStrip } from '../components/HealthStrip.jsx'
 import { LensBar } from '../components/LensBar.jsx'
 import {
   cursorStops,
@@ -189,6 +191,25 @@ export function StreamWorkspace(props: {
     async (key) => (await fetchRunScore(key.scope, key.id)).scores,
   )
 
+  // Asked once for the conversation, and keyed on its id rather than on
+  // anything that moves: this screen is not rebuilt when events arrive, so a
+  // key that changed with the timeline would ask again on every one. What it
+  // reports — a passed deadline, a run that went quiet, a projection still
+  // folding — changes on a scale where one look on the way in is enough.
+  // A failed look is swallowed on purpose, here rather than left to a boundary
+  // above: these are warnings about the conversation, and a screen that is
+  // working is worth more than being told the warnings could not be fetched.
+  const [health] = createResource(
+    () => props.conversationId,
+    async (): Promise<HealthReport | undefined> => {
+      try {
+        return await fetchHealth(props.scope)
+      } catch {
+        return undefined
+      }
+    },
+  )
+
   /** The way forward the cursor stands on, with the split it belongs to. */
   const selectedOption = createMemo(() => {
     const at = cursor()
@@ -339,6 +360,10 @@ export function StreamWorkspace(props: {
           onToggle={toggleLens}
           onWide={setWide}
         />
+        {/* Inside the header rather than under it: the header is what the
+            stream is already laid out below, so a warning arriving late does
+            not shove the rows the reader is looking at. */}
+        <HealthStrip report={health()} runLabel={runLabelOf} />
       </header>
 
       <div class="convo-workspace">

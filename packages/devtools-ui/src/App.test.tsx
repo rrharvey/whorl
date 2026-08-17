@@ -41,7 +41,7 @@ describe('route dispatch', () => {
     const { container } = at('#/c/c1/health')
     await settle()
 
-    expect(container.textContent).toContain('no health screen')
+    expect(container.textContent).toContain('no separate health screen')
     expect(container.querySelector('.stream')).toBeNull()
   })
 
@@ -49,6 +49,6 @@ describe('route dispatch', () => {
     const { container } = at('#/c/c1')
     await settle()
 
-    expect(container.textContent).not.toContain('no health screen')
+    expect(container.textContent).not.toContain('no separate health screen')
   })
 })

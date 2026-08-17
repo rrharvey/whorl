@@ -10,7 +10,7 @@
 
 import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, run, TREE } from '../fixtures.test-support.js'
+import { event, HEALTH_CLEAN, run, TREE } from '../fixtures.test-support.js'
 import { ConversationView } from './ConversationView.jsx'
 
 const opening = [
@@ -62,6 +62,7 @@ describe('ConversationView while watching', () => {
       'fetch',
       vi.fn((input: string) => {
         if (input.includes('/stream')) return Promise.resolve(openStream())
+        if (input.includes('/health')) return Promise.resolve(answer(HEALTH_CLEAN))
         if (input.includes('/events')) {
           if (failNextEvents) {
             failNextEvents = false

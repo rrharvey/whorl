@@ -31,8 +31,23 @@ what it cost. Replaying a run opens over the screen from there, because trying s
 action and the rail otherwise only reports. The trace view is gone rather than moved: the event
 stream already shows a run's events in order, with timings, and the rail shows any one of them
 in more detail than the trace table did. Deviations timeline, Experiment, and Dataset still have
-no reader, so they show nothing, and Health has a reader but no view yet — its route says so
-rather than quietly showing the conversation. That screen is **live**: it watches the conversation
+no reader, so they show nothing. Health has no screen of its own and is not going to get one as
+this table describes it: `healthReport` answers for one conversation, so the question a health
+dashboard usually exists for — is anything anywhere stuck — is not one it can be asked. What it
+knows that the event stream cannot show is warnings about the conversation already open, so that
+is where they are: a strip at the top of the conversation screen, drawn only when there is
+something wrong. A suspension past its deadline, a run whose last record leaves a model call
+open, and a projection that has not folded to the end. None of the three is in the log, because
+none is something the framework saw happen — a deadline passing is not an event. The lag rows
+earn their place twice over: a run whose cost reads as nothing is either a run that spent nothing
+or a metrics projection that has not caught up, and only this says which.
+
+The fault tail is the one part left out, and the reason is the same shape as the cost caveat
+below. `healthReport` reads the last lines of the diagnostics file and keeps the faults, filtered
+by nothing else. `FaultRecord.stream` is optional and, as its own comment says, commonly absent —
+so a conversation cannot be filtered for without dropping the usual case. Showing every fault the
+host wrote under one conversation's heading would be worse than not showing it, so it waits for
+either a fault query that takes a scope or a screen that does not claim one. That screen is **live**: it watches the conversation
 and folds arriving events into what is already shown, so the cursor, the lit lenses and the
 pinned rail tab all survive a run writing underneath them. `packages/devtools`
 also gained `whorl-serve`, a standalone bin that boots `createDevtoolsServer` against a real

@@ -51,10 +51,14 @@ export function App() {
             />
           )}
         </Show>
-        {/* The route parses, but nothing draws it yet. Saying so beats quietly
-            showing the conversation and letting the reader think that is it. */}
+        {/* The route parses and there is no screen behind it. What health has
+            to say that the stream cannot is said on the conversation screen
+            instead, so this points there rather than drawing a blank. */}
         <Show when={current.view === 'health'}>
-          <Notice>There is no health screen yet.</Notice>
+          <Notice>
+            There is no separate health screen. A conversation warns about itself at the top of its
+            own screen — a passed deadline, a run gone quiet, a projection still folding.
+          </Notice>
         </Show>
       </Show>
     )

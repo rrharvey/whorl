@@ -11,7 +11,7 @@ import type { TimelineEvent } from '@rharvey/whorl-devtools'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, run, timelineOf, TREE } from '../fixtures.test-support.js'
+import { event, HEALTH_CLEAN, run, timelineOf, TREE } from '../fixtures.test-support.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const VERIFY = {
@@ -30,9 +30,15 @@ const COST = {
   },
 }
 
-/** Answers whichever run endpoint was asked for, so one stub covers all three. */
+/** Answers whichever endpoint the screen asked for, so one stub covers them all. */
 function answer(url: string): Response {
-  const body = url.includes('/verify') ? VERIFY : url.includes('/cost') ? COST : { scores: [] }
+  const body = url.includes('/health')
+    ? HEALTH_CLEAN
+    : url.includes('/verify')
+      ? VERIFY
+      : url.includes('/cost')
+        ? COST
+        : { scores: [] }
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
