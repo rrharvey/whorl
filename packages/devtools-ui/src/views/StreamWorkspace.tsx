@@ -45,6 +45,7 @@ import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
+import { ChatView } from './ChatView.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 import { TryThings } from './TryThings.jsx'
@@ -84,6 +85,10 @@ export function StreamWorkspace(props: {
   // whole family. Nothing lit means every row is.
   const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(knownLenses(opening?.lenses))
   const [wide, setWide] = createSignal(opening?.wide ?? false)
+  // A reading mode, not a lens: it replaces the row rendering rather than
+  // dimming rows, so it is its own signal instead of one more entry in
+  // `lenses`.
+  const [chat, setChat] = createSignal(false)
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -360,6 +365,14 @@ export function StreamWorkspace(props: {
           onToggle={toggleLens}
           onWide={setWide}
         />
+        <button
+          type="button"
+          class="ghost-button chat-toggle"
+          aria-pressed={chat()}
+          onClick={() => setChat((was) => !was)}
+        >
+          {chat() ? 'events' : 'chat'}
+        </button>
         {/* Inside the header rather than under it: the header is what the
             stream is already laid out below, so a warning arriving late does
             not shove the rows the reader is looking at. */}
@@ -369,16 +382,18 @@ export function StreamWorkspace(props: {
       <div class="convo-workspace">
         <div class="convo-left">
           <div class="canvas" ref={(el) => (canvas = el)}>
-            <EventStream
-              tree={props.tree}
-              timeline={props.timeline}
-              view={view()}
-              selected={selectedEvent()}
-              option={optionAt()}
-              lit={lit()}
-              onSelect={select}
-              onChoose={choose}
-            />
+            <Show when={!chat()} fallback={<ChatView path={view().path} nodeById={nodeById()} />}>
+              <EventStream
+                tree={props.tree}
+                timeline={props.timeline}
+                view={view()}
+                selected={selectedEvent()}
+                option={optionAt()}
+                lit={lit()}
+                onSelect={select}
+                onChoose={choose}
+              />
+            </Show>
           </div>
           {/* The live head, not the one the last send answered with: the run
               that message started moves it again onto its own reply. */}

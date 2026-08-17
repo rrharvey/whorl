@@ -71,9 +71,16 @@ show up as they are recorded; the tokens inside one do not.
 
 The dev tools server now writes, but only one way: `POST /conversations/:id/messages` appends
 a message and starts a run, so you can say something to a conversation and watch the answer.
-It needs an injected `host` and answers 501 without one, the same as `/replay`. Nothing else
-writes — no rewind, no fork, no moving the head — so those are still `examples/chat`, not this
-server. Note the sharp edge this buys, stated plainly under "The dev tools server is a host":
+It needs an injected `host` and answers 501 without one, the same as `/replay`. The UI's end
+of that is built too — a composer on the conversation screen, refused cleanly when the head
+moved while you typed, and a sidebar field that opens a not-yet-existing id so the first
+message is what creates it. Nothing else writes — no fork, no answering a suspended call, no
+moving the head — so those are still `examples/chat`, not this server. The chat lens is built:
+a header toggle folds the path on screen into plain turns, reading `ConversationTreeView`
+the same as the tree it already fetched. "The web UI is the development client" below is
+the design that closes the rest: what is still missing is replying from an earlier node and
+answering a suspended run. Note the sharp edge this buys, stated plainly under "The dev tools
+server is a host":
 opening a writer fences whoever held one, so sending a message to a conversation a running
 application owns will break that application's next write. Promote-to-case
 and annotate are unwired — `captureCase` and the eval store's score-row path exist and this
@@ -212,6 +219,71 @@ nothing can — a second process holding a writer leaves no mark to look for. So
 for the local loop, where `whorl-serve` is the only thing writing. Point it at an
 application's live database and send a message and you have broken that application, exactly
 as this section says you would.
+
+## The web UI is the development client
+
+The section above says the server is an ordinary host. This section says what that is for:
+while you are building an agent, the UI is the client. You do not write a chat loop, a
+readline prompt, or a `main` that says something and prints the answer — you hand
+`whorl-serve` your host options and do the talking in the browser, on the same screen that
+shows what the talking recorded.
+
+**Low level is the point, not a limitation.** A chat product hides the machinery; this
+client is the machinery, on screen. A message you type is an ordinary `appendMessage`
+against the head you can see, the answer is `runTurn`'s events arriving in the stream you
+are watching, and the UI learns about its own writes the way every other reader does — by
+reading. There is no private channel between the composer and the screen, so what you watch
+while you chat is the record itself, never a rendering that could disagree with it. That is
+the framework's central claim, demonstrated on every message.
+
+What you type is attributed like anything else: the writes carry the dev tools' own stable
+pseudonym as principal, so audit reads a message typed here the way it reads one from any
+client — and to the same name tomorrow.
+
+Four verbs make the UI a client. Two are built.
+
+**Say something — built.** The composer, over the send route: the live screen means the
+answer arrives without being asked for, refused cleanly with a 409 when the head moved while
+you typed. The sidebar carries a field that names a conversation id and opens it whether or
+not it exists yet — `openConversation` folds a stream nobody has written to into an empty
+tree rather than an error, so the id is real the moment the composer's first send lands.
+Nothing is written by opening the screen; only sending creates the conversation.
+
+**A chat lens — built.** A header toggle next to the lens bar. It is a reading mode and not
+one more lens: a lens dims rows without changing what they are, and this one replaces the row
+rendering outright, folding the path already fetched for the tree into plain turns — who said
+what, in order, tool turns called out rather than hidden. Flip to it to read; flip back to
+`EventStream` to see what a transcript leaves out — the runs, the timings, the forks not
+taken.
+
+**Reply from an earlier event — not yet.** Select any message in the stream and answer it
+there instead of at the head. That is `ConversationWriter.createBranch`, not `appendMessage`:
+it takes `fromNodeId` naming the older node to cut the branch at, `expectedHeadNodeId` as the
+same stale-head guard every command carries — checked against the live head, not against
+`fromNodeId` — and a `reason`, writing `branch.created` and the new message in one flush.
+`'fork'` is already in the reason vocabulary for exactly this: "a deliberate second line of
+conversation from an earlier point." The send route cannot be reused as-is — it only calls
+`appendMessage` — so this needs a sibling library function in `packages/devtools/src/send.ts`
+alongside `sendMessage`, a route to carry it, and a click target in `EventStream` that opens
+the composer against a `fromNodeId` instead of the head. Once it exists, the stream screen is
+what makes this the low-level client — a chat skin hides the tree, and this is built on the
+screen that shows it.
+
+**Answer a suspended run — not yet.** A run waiting on a client-side tool shows up today as a
+warning in the health strip, and all you can do about it is read it. `reconcileRun` (from
+`@rharvey/whorl-run`) already reads a run's `pausedToolCallId` and the dangling call it
+matches back off the log; a `packages/devtools` function wrapping it, a route handing a typed
+result to `resumeTurn` from the same package, and a rail affordance on the run view are what
+is missing. The developer answering as the tool is not a simulation mode — it is what a
+client-side tool is, with the developer as the client.
+
+None of this bends the rules above. The hard rule stands: these writes belong in
+conversations this server hosts, and pointing the composer at a live application's database
+fences that application, exactly as the previous section says. Nothing permanent is needed:
+every verb is a command or a run the taxonomy already records, which is why the table in
+"Nothing here needs a new permanent field" does not grow a row. And everything typed here is
+evented like everything else, so a morning of chatting at your agent reads back the same way
+an agent's overnight investigation does.
 
 ## Trying things
 

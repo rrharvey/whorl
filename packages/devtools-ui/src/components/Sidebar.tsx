@@ -17,6 +17,7 @@ export function Sidebar(props: {
   readonly tenants: readonly string[] | undefined
   readonly tenant: string | undefined
 }) {
+  const [newId, setNewId] = createSignal('')
   const [idFilter, setIdFilter] = createSignal('')
   // Two signals so typing in the principal box doesn't refetch per
   // keystroke — the applied value only moves on Enter or blur.
@@ -74,6 +75,34 @@ export function Sidebar(props: {
       </Show>
 
       <Show when={props.tenant !== undefined}>
+        <div class="side-section">
+          <span class="micro-label">New conversation</span>
+          <form
+            class="new-convo"
+            onSubmit={(submit) => {
+              submit.preventDefault()
+              const trimmed = newId().trim()
+              if (trimmed.length === 0) return
+              location.hash = routeHref({ view: 'conversation', conversationId: trimmed })
+              setNewId('')
+            }}
+          >
+            <input
+              type="text"
+              class="side-filter"
+              placeholder="conversation id"
+              value={newId()}
+              onInput={(event) => setNewId(event.currentTarget.value)}
+            />
+            <button type="submit" disabled={newId().trim().length === 0}>
+              Start
+            </button>
+          </form>
+          {/* Nothing is written yet — opening this screen only reads an empty
+              tree. The conversation exists once the composer sends the first
+              message, the same as any other conversation. */}
+        </div>
+
         <div class="side-section">
           <span class="micro-label">Conversations</span>
           <input

@@ -235,6 +235,16 @@ code,
   color: var(--text-dim);
 }
 
+.new-convo {
+  display: flex;
+  gap: 6px;
+}
+
+.new-convo .side-filter {
+  flex: 1;
+  min-width: 0;
+}
+
 .convo-list {
   flex: 1;
   min-height: 0;
@@ -1046,6 +1056,55 @@ button:disabled {
 
 .ghost-button:hover:enabled {
   color: var(--accent);
+}
+
+.chat-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.chat-view {
+  padding: 16px 16px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-empty {
+  padding: 8px 0;
+}
+
+.chat-turn {
+  max-width: 72ch;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.chat-turn-user {
+  align-self: flex-end;
+}
+
+.chat-turn-assistant,
+.chat-turn-system,
+.chat-turn-tool {
+  align-self: flex-start;
+}
+
+.chat-turn-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.chat-turn-interrupted {
+  color: var(--warning);
 }
 
 .composer {
