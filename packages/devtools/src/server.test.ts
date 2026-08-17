@@ -290,6 +290,55 @@ describe('sending a message', () => {
     const { status } = await send({ principal: PRINCIPAL, text: 'hello' })
     expect(status).toBe(400)
   })
+
+  it('replies to an earlier node by cutting a branch there', async () => {
+    // The response to the first send names the user message it just appended —
+    // the node the second line of conversation forks from, before the run's
+    // reply moves the head past it.
+    const first = await send({ principal: PRINCIPAL, text: 'first', expectedHeadNodeId: null })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const firstNodeId = (first.body as { head: string }).head
+
+    const head = await settledHead(port)
+    const { status, body } = await send({
+      principal: PRINCIPAL,
+      text: 'a second line from the start',
+      expectedHeadNodeId: head,
+      fork: { fromNodeId: firstNodeId, reason: 'fork' },
+    })
+    expect(status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    expect((body as { ok: boolean }).ok).toBe(true)
+
+    const events = await getFrom(
+      port,
+      `/conversations/${SCOPE.conversationId}/events?tenant=${TENANT}`,
+    )
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const timeline = events.body as { events: { type: string; payload?: unknown }[] }
+    expect(
+      timeline.events.some(
+        (each) =>
+          each.type === 'branch.created' &&
+          (each.payload as { fromNodeId?: string } | undefined)?.fromNodeId === firstNodeId,
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects a fork naming a reason outside the vocabulary', async () => {
+    const first = await send({ principal: PRINCIPAL, text: 'first', expectedHeadNodeId: null })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const firstNodeId = (first.body as { head: string }).head
+    const head = await settledHead(port)
+
+    const { status } = await send({
+      principal: PRINCIPAL,
+      text: 'nope',
+      expectedHeadNodeId: head,
+      fork: { fromNodeId: firstNodeId, reason: 'not-a-real-reason' },
+    })
+    expect(status).toBe(400)
+  })
 })
 
 describe('watching a conversation', () => {

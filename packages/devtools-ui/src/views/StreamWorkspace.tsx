@@ -89,9 +89,22 @@ export function StreamWorkspace(props: {
   // dimming rows, so it is its own signal instead of one more entry in
   // `lenses`.
   const [chat, setChat] = createSignal(false)
+  // The node a reply branches from, when it is not the head. Held here rather
+  // than in the composer: it is set from the rail, on a different event than
+  // the one the composer is about to append under.
+  const [replyTarget, setReplyTarget] = createSignal<string | undefined>()
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
+  )
+  const replyTo = createMemo(
+    (): { readonly nodeId: string; readonly preview: string } | undefined => {
+      const nodeId = replyTarget()
+      if (nodeId === undefined) return undefined
+      const found = nodeById().get(nodeId)
+      const preview = found === undefined ? nodeId : partPreview(found.parts)
+      return { nodeId, preview: preview.length > 64 ? `${preview.slice(0, 63)}…` : preview }
+    },
   )
   const reasons = createMemo(() => {
     const byNode = new Map<string, string[]>()
@@ -397,7 +410,13 @@ export function StreamWorkspace(props: {
           </div>
           {/* The live head, not the one the last send answered with: the run
               that message started moves it again onto its own reply. */}
-          <Composer scope={props.scope} head={props.tree.head} deleted={props.tree.deleted} />
+          <Composer
+            scope={props.scope}
+            head={props.tree.head}
+            deleted={props.tree.deleted}
+            replyTo={replyTo()}
+            onClearReply={() => setReplyTarget(undefined)}
+          />
         </div>
 
         <aside class="rail">
@@ -431,6 +450,7 @@ export function StreamWorkspace(props: {
                   cost={cost()}
                   scores={scores()}
                   onTry={(id) => setTrying(id)}
+                  onReplyHere={(nodeId) => setReplyTarget(nodeId)}
                 />
               )}
             </Match>

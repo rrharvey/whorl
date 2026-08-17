@@ -72,6 +72,8 @@ export function EventDetail(props: {
   readonly scores: readonly ScoreRecord[] | undefined
   /** Open the panel that replays this run under a changed prompt. */
   readonly onTry: (runId: string) => void
+  /** Start a reply that branches from this event's node, instead of the head. */
+  readonly onReplyHere: (nodeId: string) => void
 }) {
   const view = (): RailView => props.showing ?? props.pinned ?? defaultView(props.event.type)
 
@@ -115,6 +117,20 @@ export function EventDetail(props: {
     <section class="rail-section">
       <p class="detail-type mono">{props.event.type}</p>
       <p class="rail-hint mono">{scope()}</p>
+
+      {/* Only a row that created a node is somewhere a reply can branch from —
+          a model call or a context assembly names no node of its own. */}
+      <Show when={props.event.nodeId} keyed>
+        {(nodeId) => (
+          <button
+            type="button"
+            class="ghost-button reply-here"
+            onClick={() => props.onReplyHere(nodeId)}
+          >
+            reply here
+          </button>
+        )}
+      </Show>
 
       <div class="view-bar">
         <For each={RAIL_VIEWS}>

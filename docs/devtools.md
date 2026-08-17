@@ -69,18 +69,19 @@ on a timer instead, exactly as before.
 and never enter the log, so there is nothing across a process boundary to read. A run's steps
 show up as they are recorded; the tokens inside one do not.
 
-The dev tools server now writes, but only one way: `POST /conversations/:id/messages` appends
-a message and starts a run, so you can say something to a conversation and watch the answer.
-It needs an injected `host` and answers 501 without one, the same as `/replay`. The UI's end
-of that is built too — a composer on the conversation screen, refused cleanly when the head
-moved while you typed, and a sidebar field that opens a not-yet-existing id so the first
-message is what creates it. Nothing else writes — no fork, no answering a suspended call, no
-moving the head — so those are still `examples/chat`, not this server. The chat lens is built:
-a header toggle folds the path on screen into plain turns, reading `ConversationTreeView`
-the same as the tree it already fetched. "The web UI is the development client" below is
-the design that closes the rest: what is still missing is replying from an earlier node and
-answering a suspended run. Note the sharp edge this buys, stated plainly under "The dev tools
-server is a host":
+The dev tools server now writes two ways. `POST /conversations/:id/messages` appends a message
+and starts a run, so you can say something to a conversation and watch the answer; given a
+`fork` in the body it calls `createBranch` instead, so a reply can answer an earlier node
+rather than the head. Both need an injected `host` and answer 501 without one, the same as
+`/replay`. The UI's end of both is built — a composer on the conversation screen, refused
+cleanly when the head moved while you typed; a sidebar field that opens a not-yet-existing id
+so the first message is what creates it; and a "reply here" button on any row that starts a
+fork the composer carries through. Answering a suspended call and moving the head on their own
+are still `examples/chat`, not this server. The chat lens is built too: a header toggle folds
+the path on screen into plain turns, reading `ConversationTreeView` the same as the tree it
+already fetched. "The web UI is the development client" below is the design that closes what
+is left — answering a suspended run. Note the sharp edge this buys, stated plainly under "The
+dev tools server is a host":
 opening a writer fences whoever held one, so sending a message to a conversation a running
 application owns will break that application's next write. Promote-to-case
 and annotate are unwired — `captureCase` and the eval store's score-row path exist and this
@@ -256,18 +257,18 @@ what, in order, tool turns called out rather than hidden. Flip to it to read; fl
 `EventStream` to see what a transcript leaves out — the runs, the timings, the forks not
 taken.
 
-**Reply from an earlier event — not yet.** Select any message in the stream and answer it
-there instead of at the head. That is `ConversationWriter.createBranch`, not `appendMessage`:
-it takes `fromNodeId` naming the older node to cut the branch at, `expectedHeadNodeId` as the
-same stale-head guard every command carries — checked against the live head, not against
-`fromNodeId` — and a `reason`, writing `branch.created` and the new message in one flush.
-`'fork'` is already in the reason vocabulary for exactly this: "a deliberate second line of
-conversation from an earlier point." The send route cannot be reused as-is — it only calls
-`appendMessage` — so this needs a sibling library function in `packages/devtools/src/send.ts`
-alongside `sendMessage`, a route to carry it, and a click target in `EventStream` that opens
-the composer against a `fromNodeId` instead of the head. Once it exists, the stream screen is
-what makes this the low-level client — a chat skin hides the tree, and this is built on the
-screen that shows it.
+**Reply from an earlier event — built.** Select any message's row, and its rail carries a
+"reply here" button: send from there and the message answers that node instead of the head.
+`sendMessage`'s input takes an optional `fork: { fromNodeId, reason }`; when it is present the
+same function calls `ConversationWriter.createBranch` instead of `appendMessage` —
+`fromNodeId` names the older node to cut the branch at, `expectedHeadNodeId` still guards the
+live head exactly as an ordinary send does, and `reason` is always `'fork'` here: "a
+deliberate second line of conversation from an earlier point," already in the vocabulary.
+`branch.created` and the new message land in one flush, the same as every other fork this
+system writes. The composer shows what it is replying to and sends the fork on submit; a
+cancel button drops back to an ordinary send under the head. This is what makes the stream
+screen the low-level client — a chat skin hides the tree, and this is built on the screen
+that shows it.
 
 **Answer a suspended run — not yet.** A run waiting on a client-side tool shows up today as a
 warning in the health strip, and all you can do about it is read it. `reconcileRun` (from

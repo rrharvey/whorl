@@ -10,14 +10,25 @@ const answer = (status: number, body: unknown): Response =>
 
 // `head` takes no default: passing `undefined` explicitly is the case where
 // the conversation is empty, and a default would swallow it.
-function open(head: string | undefined, deleted = false) {
+function open(
+  head: string | undefined,
+  deleted = false,
+  replyTo: { readonly nodeId: string; readonly preview: string } | undefined = undefined,
+) {
+  const onClearReply = vi.fn<() => void>()
   const result = render(() => (
-    <Composer scope={{ conversationId: 'c1' }} head={head} deleted={deleted} />
+    <Composer
+      scope={{ conversationId: 'c1' }}
+      head={head}
+      deleted={deleted}
+      replyTo={replyTo}
+      onClearReply={onClearReply}
+    />
   ))
   const box = result.container.querySelector('textarea')
   const form = result.container.querySelector('form')
   if (box === null || form === null) throw new Error('the composer did not render')
-  return { ...result, box, form }
+  return { ...result, box, form, onClearReply }
 }
 
 /** What the first request carried, read back without any narrowing by hand. */
@@ -111,5 +122,40 @@ describe('Composer', () => {
   it('will not let you type into a deleted conversation', () => {
     const { box } = open('n2', true)
     expect(box.disabled).toBe(true)
+  })
+
+  it('sends a reply as a fork, naming the earlier node and still guarding the head', async () => {
+    const { box, form } = open('n2', false, { nodeId: 'n0', preview: 'first words' })
+    fireEvent.input(box, { target: { value: 'a second line' } })
+    fireEvent.submit(form)
+
+    await vi.waitFor(() => {
+      expect(fetch).toHaveBeenCalled()
+    })
+    expect(sent().body).toEqual({
+      principal: 'devtools',
+      text: 'a second line',
+      expectedHeadNodeId: 'n2',
+      fork: { fromNodeId: 'n0', reason: 'fork' },
+    })
+  })
+
+  it('clears the reply target once it has landed', async () => {
+    const { box, form, onClearReply } = open('n2', false, { nodeId: 'n0', preview: 'first words' })
+    fireEvent.input(box, { target: { value: 'a second line' } })
+    fireEvent.submit(form)
+
+    await vi.waitFor(() => {
+      expect(onClearReply).toHaveBeenCalled()
+    })
+  })
+
+  it('clears the reply target on cancel, without sending anything', () => {
+    const { container, onClearReply } = open('n2', false, { nodeId: 'n0', preview: 'first words' })
+    const cancel = container.querySelector('.composer-reply-banner button')
+    if (cancel === null) throw new Error('no cancel button rendered')
+    fireEvent.click(cancel)
+    expect(onClearReply).toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

@@ -301,6 +301,13 @@ export interface SendMessageRequest {
    * to the same place.
    */
   readonly expectedHeadNodeId: string | null
+  /**
+   * Present for a reply from an earlier node: cuts a branch at `fromNodeId`
+   * instead of appending under the head. `expectedHeadNodeId` still guards the
+   * live head — the same stale-head check every send makes — `fromNodeId` is
+   * only where the new branch grows from.
+   */
+  readonly fork?: { readonly fromNodeId: string; readonly reason: 'fork' }
 }
 
 export interface SendMessageResult {

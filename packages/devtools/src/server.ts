@@ -32,7 +32,7 @@ import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace } from './runs.js'
-import { ConversationWriters, readExpectedHead, sendMessage } from './send.js'
+import { ConversationWriters, readExpectedHead, readFork, sendMessage } from './send.js'
 import { scoreRun } from './score.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { resolveTenant } from './tenant.js'
@@ -514,12 +514,17 @@ async function handleSendMessage(
     body['expectedHeadNodeId'],
     'expectedHeadNodeId' in body,
   )
+  const fork = readFork(body['fork'])
   const context = {
     traceId: traceId(`trace_${ulid()}`),
     initiator: 'user' as const,
     principal: principalId(principal),
   }
-  return sendMessage(driver, writers, host, scope, context, { text, expectedHeadNodeId })
+  return sendMessage(driver, writers, host, scope, context, {
+    text,
+    expectedHeadNodeId,
+    ...(fork === undefined ? {} : { fork }),
+  })
 }
 
 async function handleCompare(driver: StorageDriver, body: unknown) {

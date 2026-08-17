@@ -1140,6 +1140,24 @@ button:disabled {
   color: var(--text-dim);
 }
 
+.composer-reply-banner {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.composer-reply-banner .mono {
+  color: var(--text);
+}
+
+.reply-here {
+  align-self: flex-start;
+  margin-bottom: 6px;
+}
+
 .try-things {
   display: flex;
   flex-direction: column;

@@ -30,7 +30,7 @@ import { openConversation, type ConversationWriter } from '@rharvey/whorl-conver
 import { nodeId, runId, ulid, type NodeId } from '@rharvey/whorl-events'
 import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
 import { inlineText, runTurn } from '@rharvey/whorl-run'
-import type { CommandContext } from '@rharvey/whorl-conversation'
+import type { BranchReason, CommandContext } from '@rharvey/whorl-conversation'
 import type { HostOptions } from './host.js'
 
 /**
@@ -113,6 +113,14 @@ export interface SendMessageInput {
    * empty. The wire says that with `null`, because JSON has no `undefined`.
    */
   readonly expectedHeadNodeId: NodeId | undefined
+  /**
+   * Present when the message answers an older node instead of the head — a
+   * reply from earlier in the stream, which cuts a branch there rather than
+   * appending under the live head. `expectedHeadNodeId` above still guards
+   * the live head, exactly as an ordinary send does; `fromNodeId` is the
+   * node the new branch grows from.
+   */
+  readonly fork?: { readonly fromNodeId: NodeId; readonly reason: BranchReason }
 }
 
 export type SendMessageOutcome =
@@ -121,10 +129,11 @@ export type SendMessageOutcome =
   | { readonly ok: false; readonly reason: 'deleted' }
 
 /**
- * Appends the message and starts a run, then answers without waiting for it.
- * The message is on disk by the time this returns; what the run does next
- * shows up in the conversation's recorded events, which is where the UI reads
- * it from.
+ * Appends the message — or, with `fork`, cuts a branch at an older node and
+ * appends there — and starts a run, then answers without waiting for it. The
+ * message is on disk by the time this returns; what the run does next shows
+ * up in the conversation's recorded events, which is where the UI reads it
+ * from.
  */
 export async function sendMessage(
   driver: StorageDriver,
@@ -135,12 +144,20 @@ export async function sendMessage(
   input: SendMessageInput,
 ): Promise<SendMessageOutcome> {
   const conversation = await writers.writer(scope, context.principal)
-  const asked = await conversation.appendMessage({
+  const draft = {
     ...context,
     expectedHeadNodeId: input.expectedHeadNodeId,
-    role: 'user',
+    role: 'user' as const,
     parts: [inlineText(input.text, ['user-content'])],
-  })
+  }
+  const asked =
+    input.fork === undefined
+      ? await conversation.appendMessage(draft)
+      : await conversation.createBranch({
+          ...draft,
+          fromNodeId: input.fork.fromNodeId,
+          reason: input.fork.reason,
+        })
   if (!asked.ok) {
     return asked.reason === 'stale-head'
       ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
@@ -191,4 +208,28 @@ export function readExpectedHead(value: unknown, present: boolean): NodeId | und
     throw new TypeError('"expectedHeadNodeId" must be a string or null')
   }
   return nodeId(value)
+}
+
+const BRANCH_REASONS: ReadonlySet<BranchReason> = new Set(['edit', 'regenerate', 'retry', 'fork'])
+
+function isBranchReason(value: unknown): value is BranchReason {
+  return typeof value === 'string' && BRANCH_REASONS.has(value as BranchReason)
+}
+
+/** `undefined` when the request named no fork — an ordinary send under the head. */
+export function readFork(value: unknown): SendMessageInput['fork'] {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('"fork" must be an object')
+  }
+  const record = value as Record<string, unknown>
+  const fromNodeId = record['fromNodeId']
+  const reason = record['reason']
+  if (typeof fromNodeId !== 'string' || fromNodeId.length === 0) {
+    throw new TypeError('"fork.fromNodeId" must be a non-empty string')
+  }
+  if (!isBranchReason(reason)) {
+    throw new TypeError('"fork.reason" must be one of edit, regenerate, retry, fork')
+  }
+  return { fromNodeId: nodeId(fromNodeId), reason }
 }

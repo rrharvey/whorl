@@ -40,6 +40,12 @@ export function Composer(props: {
   /** The message a new one would follow. Absent means the conversation is empty. */
   readonly head: string | undefined
   readonly deleted: boolean
+  /**
+   * Set while replying to an earlier node instead of the head — cuts a
+   * branch there rather than appending under the live head.
+   */
+  readonly replyTo: { readonly nodeId: string; readonly preview: string } | undefined
+  readonly onClearReply: () => void
 }) {
   const [text, setText] = createSignal('')
   const [sending, setSending] = createSignal(false)
@@ -50,6 +56,7 @@ export function Composer(props: {
   const send = async (): Promise<void> => {
     if (!ready()) return
     const words = text().trim()
+    const replyTo = props.replyTo
     setSending(true)
     setTrouble(undefined)
     try {
@@ -57,10 +64,12 @@ export function Composer(props: {
         principal: DEVTOOLS_PRINCIPAL,
         text: words,
         expectedHeadNodeId: props.head ?? null,
+        ...(replyTo === undefined ? {} : { fork: { fromNodeId: replyTo.nodeId, reason: 'fork' } }),
       })
       // Cleared only once it has landed, so a refused message is still there
       // to send again.
       setText('')
+      if (replyTo !== undefined) props.onClearReply()
     } catch (error) {
       setTrouble(saying(error))
     } finally {
@@ -76,10 +85,26 @@ export function Composer(props: {
         void send()
       }}
     >
+      <Show when={props.replyTo} keyed>
+        {(replyTo) => (
+          <p class="composer-reply-banner">
+            replying to <span class="mono">{replyTo.preview}</span>
+            <button type="button" class="ghost-button" onClick={props.onClearReply}>
+              cancel
+            </button>
+          </p>
+        )}
+      </Show>
       <textarea
         class="composer-text"
         rows="2"
-        placeholder={props.deleted ? 'This conversation is deleted.' : 'Say something…'}
+        placeholder={
+          props.deleted
+            ? 'This conversation is deleted.'
+            : props.replyTo === undefined
+              ? 'Say something…'
+              : 'Reply from here…'
+        }
         disabled={props.deleted}
         value={text()}
         onInput={(input) => setText(input.currentTarget.value)}
@@ -93,7 +118,7 @@ export function Composer(props: {
         }}
       />
       <button type="submit" disabled={!ready()}>
-        {sending() ? 'Sending…' : 'Send'}
+        {sending() ? 'Sending…' : props.replyTo === undefined ? 'Send' : 'Branch'}
       </button>
       <Show when={trouble()} keyed>
         {(words) => <p class="composer-trouble">{words}</p>}
