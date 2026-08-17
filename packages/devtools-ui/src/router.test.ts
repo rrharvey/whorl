@@ -19,11 +19,10 @@ describe('parseRoute', () => {
     expect(parseRoute('#/c/conv_1')).toEqual({ view: 'conversation', conversationId: 'conv_1' })
   })
 
-  it('reads a run route', () => {
+  it('a run path is no longer its own route — a run is read in the conversation', () => {
     expect(parseRoute('#/c/conv_1/r/run_1')).toEqual({
-      view: 'run',
+      view: 'conversation',
       conversationId: 'conv_1',
-      runId: 'run_1',
     })
   })
 
@@ -48,7 +47,6 @@ describe('routeHref', () => {
     const routes = [
       { view: 'home' as const },
       { view: 'conversation' as const, conversationId: 'conv_1' },
-      { view: 'run' as const, conversationId: 'conv_1', runId: 'run_1' },
       { view: 'health' as const, conversationId: 'conv_1' },
     ]
     for (const route of routes) {

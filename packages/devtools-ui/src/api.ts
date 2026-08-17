@@ -18,7 +18,6 @@ import type {
   ReplayResult,
   RunListing,
   RunTaint,
-  RunTrace,
   RunVerification,
   scoreRun,
   StalledRunView,
@@ -337,13 +336,6 @@ export function fetchConversationCost(scope: Scope): Promise<CostReport> {
 
 export function fetchHealth(scope: Scope): Promise<HealthReport> {
   return getJson('/health', { conversation: scope.conversationId, tenant: scope.tenant })
-}
-
-export function fetchRunTrace(scope: Scope, runId: string): Promise<RunTrace> {
-  return getJson(`/runs/${encodeURIComponent(runId)}/trace`, {
-    conversation: scope.conversationId,
-    tenant: scope.tenant,
-  })
 }
 
 export function fetchRunCost(scope: Scope, runId: string): Promise<CostReport> {

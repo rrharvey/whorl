@@ -12,8 +12,18 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
-import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js'
 import type { Scope } from '../api.js'
+import { fetchRunCost, fetchRunScore, fetchRunVerify } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
@@ -26,14 +36,16 @@ import {
   stepCursor,
   type Cursor,
 } from '../cursor.js'
+import { latchTrue } from '../latch.js'
 import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
-import type { RailView } from '../rail-views.js'
+import { defaultView, type RailView } from '../rail-views.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
+import { TryThings } from './TryThings.jsx'
 
 /**
  * The lens names in a URL, kept only where they name a lens this build has.
@@ -137,6 +149,46 @@ export function StreamWorkspace(props: {
     return at?.kind === 'option' ? { atNodeId: at.atNodeId, nodeId: at.nodeId } : undefined
   })
 
+  // Which rail tab is open, worked out here rather than in the rail: the rail
+  // is rebuilt from scratch whenever the cursor moves, and what the run tab
+  // fetches has to outlive that.
+  const railView = createMemo((): RailView | undefined => {
+    const event = selectedEvent()
+    if (event === undefined) return undefined
+    return showing() ?? pinned() ?? defaultView(event.type)
+  })
+
+  // The run the selected event belongs to — its own, or the run whose work
+  // produced it. A string, so walking from row to row inside one run leaves
+  // this memo's value unchanged and nothing downstream reruns.
+  const runId = createMemo((): string | undefined => {
+    const event = selectedEvent()
+    const found = event?.runId ?? event?.causedByRunId
+    return found === undefined ? undefined : String(found)
+  })
+
+  // The run tab's answers are fetched here, not in the rail, and keyed on the
+  // run rather than the row: arrowing through a run asks once, not once a row.
+  // Nothing is asked at all until the tab has been opened a first time.
+  // The run being tried again, if the reader opened the panel. Held here so it
+  // outlives the rail, and so the cursor can move underneath it.
+  const [trying, setTrying] = createSignal<string | undefined>()
+  /** "run 3" where the run is one of this conversation's, the raw id otherwise. */
+  const runLabelOf = (id: string): string =>
+    String(props.timeline.runs.find((run) => String(run.runId) === id)?.sequence ?? id)
+
+  const runWanted = latchTrue(() => railView() === 'run')
+  const runKey = createMemo(() => {
+    const id = runId()
+    return runWanted() === undefined || id === undefined ? undefined : { scope: props.scope, id }
+  })
+  const [verification] = createResource(runKey, (key) => fetchRunVerify(key.scope, key.id))
+  const [cost] = createResource(runKey, (key) => fetchRunCost(key.scope, key.id))
+  const [scores] = createResource(
+    runKey,
+    async (key) => (await fetchRunScore(key.scope, key.id)).scores,
+  )
+
   /** The way forward the cursor stands on, with the split it belongs to. */
   const selectedOption = createMemo(() => {
     const at = cursor()
@@ -238,6 +290,14 @@ export function StreamWorkspace(props: {
   const onKey = (keyboard: KeyboardEvent): void => {
     const target = keyboard.target
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+    // While the replay panel is open it owns the keyboard: Escape closes it,
+    // and the arrow keys must not scrub the stream behind it.
+    if (trying() !== undefined) {
+      if (keyboard.key !== 'Escape') return
+      setTrying(undefined)
+      keyboard.preventDefault()
+      return
+    }
     if (keyboard.key === 'ArrowDown') moveTo(stepCursor(stops(), cursor(), 1))
     else if (keyboard.key === 'ArrowUp') moveTo(stepCursor(stops(), cursor(), -1))
     else if (keyboard.key === 'Escape') moveTo(undefined)
@@ -325,6 +385,12 @@ export function StreamWorkspace(props: {
                   items={view().items}
                   tree={props.tree}
                   timeline={props.timeline}
+                  verification={verification()}
+                  verifyLoading={verification.loading}
+                  verifyError={verification.error}
+                  cost={cost()}
+                  scores={scores()}
+                  onTry={(id) => setTrying(id)}
                 />
               )}
             </Match>
@@ -342,6 +408,23 @@ export function StreamWorkspace(props: {
           </Switch>
         </aside>
       </div>
+
+      {/* Trying something is an action, not a fold, so it opens over the screen
+          rather than taking a place in the rail beside the things that only
+          report. */}
+      <Show when={trying()} keyed>
+        {(tryingRunId) => (
+          <div class="try-panel">
+            <header class="try-head">
+              <h2 class="micro-label">trying run {runLabelOf(tryingRunId)} again</h2>
+              <button type="button" class="try-close" onClick={() => setTrying(undefined)}>
+                close
+              </button>
+            </header>
+            <TryThings scope={props.scope} runId={tryingRunId} />
+          </div>
+        )}
+      </Show>
     </>
   )
 }

@@ -1,11 +1,11 @@
 /**
  * The rail: how things stood at the selected event.
  *
- * Five views over one selection — the context the model had, what had been
- * spent, what was still open, where the event sits, and the event's own
- * record. Each opens by default on whichever answers the question that kind of
- * event is usually clicked to ask; the pin holds one open while the selection
- * moves, which turns the arrow keys into a scrubber.
+ * Six views over one selection — the context the model had, what had been
+ * spent, what was still open, where the event sits, the event's own record,
+ * and the whole run it belongs to. Each opens by default on whichever answers
+ * the question that kind of event is usually clicked to ask; the pin holds one
+ * open while the selection moves, which turns the arrow keys into a scrubber.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
@@ -13,12 +13,20 @@
 import type {
   ConversationTimeline,
   ConversationTreeView,
+  CostReport,
+  RunVerification,
+  StepVerification,
   TimelineEvent,
+  TimelineRun,
 } from '@rharvey/whorl-devtools'
+import type { ScoreRecord } from '../api.js'
 import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { isNotConfigured } from '../api.js'
+import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
+import { errorMessage } from '../components/Notice.jsx'
 import { clockTime, eventFacts, eventOwner, stopPhrase } from '../event-detail.js'
 import {
   callUpTo,
@@ -29,7 +37,7 @@ import {
   type ModelCall,
   type Totals,
 } from '../folds.js'
-import { formatMs, formatTokens } from '../format.js'
+import { formatCost, formatMs, formatTokens } from '../format.js'
 import { defaultView, RAIL_VIEWS, VIEW_SCOPE, type RailView } from '../rail-views.js'
 import type { StreamItem } from '../stream.js'
 
@@ -49,6 +57,21 @@ export function EventDetail(props: {
   readonly onPin: (view: RailView) => void
   /** Go back to letting the event decide which view opens. */
   readonly onUnpin: () => void
+  /**
+   * The run tab's context check, fetched by the workspace so it survives the
+   * rail being rebuilt as the cursor moves. Undefined until the tab is opened.
+   */
+  readonly verification: RunVerification | undefined
+  readonly verifyLoading: boolean
+  readonly verifyError: unknown
+  /**
+   * What the run spent. Only the money is shown here — the tokens and timings
+   * are the metrics tab's, counted up to the row rather than over the run.
+   */
+  readonly cost: CostReport | undefined
+  readonly scores: readonly ScoreRecord[] | undefined
+  /** Open the panel that replays this run under a changed prompt. */
+  readonly onTry: (runId: string) => void
 }) {
   const view = (): RailView => props.showing ?? props.pinned ?? defaultView(props.event.type)
 
@@ -60,6 +83,13 @@ export function EventDetail(props: {
   )
   const runLabel = (runId: string | undefined): string =>
     runId === undefined ? '' : `run ${runById().get(runId)?.sequence ?? runId}`
+
+  // The run this event belongs to: its own, or — for a message a run appended —
+  // the run whose work produced it. A message typed by a person has neither.
+  const selectedRun = createMemo(() => {
+    const runId = props.event.runId ?? props.event.causedByRunId
+    return runId === undefined ? undefined : runById().get(String(runId))
+  })
 
   const scope = createMemo(() => {
     const parts = [eventOwner(props.event, runById()), clockTime(props.event.ts)]
@@ -272,9 +302,180 @@ export function EventDetail(props: {
           </Show>
           <JsonView value={props.event.payload} />
         </Match>
+
+        <Match when={view() === 'run'}>
+          <Show
+            when={selectedRun()}
+            keyed
+            fallback={
+              <p class="rail-hint">
+                This event belongs to no run — nobody was working when it was recorded.
+              </p>
+            }
+          >
+            {(run) => (
+              <>
+                <p class="block-head micro-label">
+                  run {run.sequence}
+                  <span class="block-note mono"> · {String(run.runId)}</span>
+                </p>
+                <div class="fact">
+                  <span class="fact-label micro-label">how it came out</span>
+                  <span class="fact-value">
+                    <Badge kind={outcomeKind(run.outcome)}>{run.outcome}</Badge>
+                  </span>
+                </div>
+                <For each={runRows(run)}>
+                  {(row) => (
+                    <div class="fact">
+                      <span class="fact-label micro-label">{row.label}</span>
+                      <span class="fact-value">{row.value}</span>
+                    </div>
+                  )}
+                </For>
+
+                <p class="block-head micro-label">did the context check out</p>
+                <Show
+                  when={props.verifyError === undefined}
+                  fallback={
+                    <p class="rail-hint">
+                      {isNotConfigured(props.verifyError)
+                        ? 'No renderer on this server, so the context cannot be rebuilt to check.'
+                        : `The check could not run: ${errorMessage(props.verifyError)}`}
+                    </p>
+                  }
+                >
+                  <Show
+                    when={props.verification}
+                    keyed
+                    fallback={<p class="rail-hint">{props.verifyLoading ? 'Checking…' : ''}</p>}
+                  >
+                    {(report) => (
+                      <>
+                        <div class="fact">
+                          <span class="fact-label micro-label">rebuilt</span>
+                          <span class="fact-value">
+                            <Badge kind={report.status === 'clean' ? 'ok' : 'error'}>
+                              {report.status}
+                            </Badge>
+                          </span>
+                        </div>
+                        {/* The step the cursor stands on is called out, so a walk
+                            down a run says which line each check belongs to.
+                            Events the conversation recorded carry no step, and
+                            then nothing is marked rather than the wrong thing. */}
+                        <For each={report.steps}>
+                          {(step) => (
+                            <div
+                              class="fact"
+                              classList={{ 'fact-here': step.stepIndex === props.event.stepIndex }}
+                            >
+                              <span class="fact-label micro-label">step {step.stepIndex}</span>
+                              <span class="fact-value" title={stepDetail(step)}>
+                                <Badge kind={step.status}>{step.status}</Badge>
+                              </span>
+                            </div>
+                          )}
+                        </For>
+                      </>
+                    )}
+                  </Show>
+                </Show>
+
+                {/* Only what the metrics tab cannot say. Everything else about
+                    this run's spend it already counts, and better. */}
+                <Show when={props.cost} keyed>
+                  {(report) => (
+                    <>
+                      <p class="block-head micro-label">what it cost</p>
+                      <div class="fact">
+                        <span class="fact-label micro-label">money</span>
+                        <span class="fact-value mono">{formatCost(report.totals.cost)}</span>
+                      </div>
+                      <Show when={report.totals.unpriced > 0}>
+                        <div class="fact">
+                          <span class="fact-label micro-label">calls with no price</span>
+                          <span class="fact-value mono">{report.totals.unpriced}</span>
+                        </div>
+                      </Show>
+                    </>
+                  )}
+                </Show>
+
+                <Show when={props.scores} keyed>
+                  {(rows) => (
+                    <>
+                      <p class="block-head micro-label">how it scored</p>
+                      <Show
+                        when={rows.length > 0}
+                        fallback={<p class="rail-hint">Nothing has scored this run.</p>}
+                      >
+                        <For each={rows}>
+                          {(score) => (
+                            <div class="fact">
+                              <span class="fact-label micro-label mono">{score.scorerId}</span>
+                              <span class="fact-value">
+                                {score.outcome.state === 'scored'
+                                  ? score.outcome.value
+                                  : `${score.outcome.state} — ${score.outcome.message}`}
+                              </span>
+                            </div>
+                          )}
+                        </For>
+                      </Show>
+                    </>
+                  )}
+                </Show>
+
+                <button
+                  type="button"
+                  class="try-open"
+                  onClick={() => props.onTry(String(run.runId))}
+                >
+                  try this run again
+                </button>
+              </>
+            )}
+          </Show>
+        </Match>
       </Switch>
     </section>
   )
+}
+
+/**
+ * The run's own totals, counted over the whole run rather than up to the row in
+ * hand. They come with the timeline, so reading them costs nothing.
+ */
+function runRows(run: TimelineRun): readonly { label: string; value: string }[] {
+  const rows = [
+    { label: 'steps', value: String(run.stepCount) },
+    { label: 'model calls', value: String(run.modelCalls) },
+  ]
+  if (run.toolCalls > 0) rows.push({ label: 'tool calls', value: String(run.toolCalls) })
+  const elapsed = runElapsed(run)
+  if (elapsed !== undefined) rows.push({ label: 'wall clock', value: formatMs(elapsed) })
+  if (run.parentRunId !== undefined) {
+    // A compaction or a judge — work another run set going, not something the
+    // conversation asked for directly.
+    rows.push({ label: 'run inside', value: String(run.parentRunId) })
+  }
+  return rows
+}
+
+/** How long the run took end to end, where both ends were recorded. */
+function runElapsed(run: TimelineRun): number | undefined {
+  if (run.startedAt === undefined || run.endedAt === undefined) return undefined
+  return run.endedAt - run.startedAt
+}
+
+/** What one step's check has to say, kept to the hover so the column stays short. */
+function stepDetail(step: StepVerification): string {
+  if (step.status === 'match') return `${step.bytes} bytes, ${step.how}`
+  if (step.status === 'mismatch')
+    return `recorded ${step.recordedHash} vs rebuilt ${step.rebuiltHash}`
+  if (step.status === 'unavailable') return step.reason
+  return `recorded v${step.recorded} vs this build's v${step.rebuilds}`
 }
 
 type Nodes = ReadonlyMap<string, ConversationTreeView['nodes'][number]>

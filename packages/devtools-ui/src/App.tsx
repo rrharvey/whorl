@@ -19,7 +19,6 @@ import type { Route } from './router.js'
 import { resolveTenant, selectedTenant } from './state.js'
 import { ConversationView } from './views/ConversationView.jsx'
 import { HomeView } from './views/HomeView.jsx'
-import { RunView } from './views/RunView.jsx'
 
 export function App() {
   const route = createRouteSignal()
@@ -44,20 +43,18 @@ export function App() {
         when={!needsTenantPick()}
         fallback={<Notice>Multiple tenants — pick one in the sidebar first.</Notice>}
       >
-        <Show when={current.view === 'run' ? undefined : current} keyed>
+        <Show when={current.view === 'conversation' ? current : undefined} keyed>
           {(conversationRoute) => (
             <ConversationView
               scope={scopeFor(conversationRoute.conversationId)}
-              place={
-                conversationRoute.view === 'conversation' ? conversationRoute.place : undefined
-              }
+              place={conversationRoute.place}
             />
           )}
         </Show>
-        <Show when={current.view === 'run' ? current : undefined} keyed>
-          {(runRoute) => (
-            <RunView scope={scopeFor(runRoute.conversationId)} runId={runRoute.runId} />
-          )}
+        {/* The route parses, but nothing draws it yet. Saying so beats quietly
+            showing the conversation and letting the reader think that is it. */}
+        <Show when={current.view === 'health'}>
+          <Notice>There is no health screen yet.</Notice>
         </Show>
       </Show>
     )

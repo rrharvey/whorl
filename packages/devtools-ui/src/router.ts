@@ -23,7 +23,6 @@ export interface Place {
 export type Route =
   | { readonly view: 'home' }
   | { readonly view: 'conversation'; readonly conversationId: string; readonly place?: Place }
-  | { readonly view: 'run'; readonly conversationId: string; readonly runId: string }
   | { readonly view: 'health'; readonly conversationId: string }
 
 /**
@@ -41,13 +40,10 @@ export function parseRoute(hash: string): Route {
 
   if (segments.length === 0) return { view: 'home' }
 
-  const [kind, rawConversationId, third, rawRunId] = segments
+  const [kind, rawConversationId, third] = segments
   if (kind === 'c' && rawConversationId !== undefined) {
     const conversationId = decodeURIComponent(rawConversationId)
     if (third === 'health') return { view: 'health', conversationId }
-    if (third === 'r' && rawRunId !== undefined) {
-      return { view: 'run', conversationId, runId: decodeURIComponent(rawRunId) }
-    }
     const place = parsePlace(query)
     return { view: 'conversation', conversationId, ...(place === undefined ? {} : { place }) }
   }
@@ -60,9 +56,6 @@ export function routeHref(route: Route): string {
   if (route.view === 'conversation') {
     const query = placeQuery(route.place)
     return `#/c/${encodeURIComponent(route.conversationId)}${query === '' ? '' : `?${query}`}`
-  }
-  if (route.view === 'run') {
-    return `#/c/${encodeURIComponent(route.conversationId)}/r/${encodeURIComponent(route.runId)}`
   }
   return `#/c/${encodeURIComponent(route.conversationId)}/health`
 }

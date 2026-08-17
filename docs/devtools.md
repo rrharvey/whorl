@@ -23,9 +23,16 @@ fault-file tail when a host points it at one). Mode 1 replay and the divergence 
 shortcut. `packages/devtools-ui` is the web UI this document called for — Vite and SolidJS,
 built around one screen rather than a page per view: the conversation's recorded event stream,
 with a rail folding the world as it stood at the selected event, lenses over the rows, and a
-keyboard cursor. A run's own screen (trace, cost, verify, scores, trying things) sits behind
-it. Deviations timeline, Experiment, and Dataset still have no reader, so they show nothing,
-and Health has a reader but no view yet. That screen is **live**: it watches the conversation
+keyboard cursor. There is now only that one screen. A run used to have its own page behind it,
+reachable by typing a URL and by nothing else; what was worth keeping there has moved into the
+rail as a sixth view, `run`, which steps back from the row to the whole run it belongs to — how
+it came out, whether its recorded context still rebuilds to the same bytes, what it scored, and
+what it cost. Replaying a run opens over the screen from there, because trying something is an
+action and the rail otherwise only reports. The trace view is gone rather than moved: the event
+stream already shows a run's events in order, with timings, and the rail shows any one of them
+in more detail than the trace table did. Deviations timeline, Experiment, and Dataset still have
+no reader, so they show nothing, and Health has a reader but no view yet — its route says so
+rather than quietly showing the conversation. That screen is **live**: it watches the conversation
 and folds arriving events into what is already shown, so the cursor, the lit lenses and the
 pinned rail tab all survive a run writing underneath them. `packages/devtools`
 also gained `whorl-serve`, a standalone bin that boots `createDevtoolsServer` against a real
@@ -58,6 +65,12 @@ and annotate are unwired — `captureCase` and the eval store's score-row path e
 package never calls them. The experiment and dataset views have no reader. The deviations
 timeline has no reader. No skill ships beside the bin yet. Each is a real gap, not a nuance —
 see "Still to decide" for what would close it.
+
+The Cost row of the table below promises more than the UI shows: sub-runs are not nested inside
+their parent. `runCost` answers for one run and deliberately does not follow its children, and
+`CostReport` carries totals with no per-run breakdown, so nesting needs either a request per
+child run or a wider report. The rail shows what the run in hand spent and says nothing about
+the compactions and judges underneath it.
 
 ## One surface, three consumers
 
