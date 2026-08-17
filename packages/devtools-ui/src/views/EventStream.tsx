@@ -165,7 +165,7 @@ export function EventStream(props: {
                           <span class="ev-opens" data-kind={opens.kind} title={opens.words}>
                             <Show
                               when={opens.kind === 'run'}
-                              fallback={<IconChevronRight size={18} strokeWidth={2} />}
+                              fallback={<IconChevronRight size={16} strokeWidth={2} />}
                             >
                               <IconPlayerPlay size={18} strokeWidth={1.7} />
                             </Show>

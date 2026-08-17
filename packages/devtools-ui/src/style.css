@@ -1144,6 +1144,14 @@ button:disabled {
   margin-right: 1px;
 }
 
+/* Centred on the line, the chevron still reads low beside the number: the
+   line's middle is measured from the height of a small letter, and a digit
+   stands taller than that. Lifting it puts it level with the number's own
+   middle. The play mark is wide enough not to need it. */
+.ev-opens[data-kind='step'] svg {
+  transform: translateY(-1.2px);
+}
+
 /* A run is the larger of the two things that can begin here, so its mark is
    the brighter. A step keeps the column's ordinary ink rather than anything
    fainter: the size difference is enough to tell them apart, and a mark too
