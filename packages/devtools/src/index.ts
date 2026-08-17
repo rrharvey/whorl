@@ -65,6 +65,13 @@ export {
   type RunTaint,
 } from './replay.js'
 
+export {
+  ConversationWriters,
+  sendMessage,
+  type SendMessageInput,
+  type SendMessageOutcome,
+} from './send.js'
+
 export { createDevtoolsServer, type DevtoolsServer, type DevtoolsServerOptions } from './server.js'
 
 export { runCli, type CliDeps, type CliResult } from './cli.js'

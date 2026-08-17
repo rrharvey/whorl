@@ -462,6 +462,14 @@ code,
   gap: 20px;
 }
 
+/* The stream scrolls; the box you type into does not go with it. */
+.convo-left {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
 .canvas {
   min-width: 0;
   overflow-y: auto;
@@ -976,6 +984,39 @@ button:disabled {
   color: var(--accent);
 }
 
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-strong);
+}
+
+.composer-text {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  resize: vertical;
+}
+
+.composer-text:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+/* Spans both columns so a long message sits under the whole box. */
+.composer-trouble {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .try-things {
   display: flex;
   flex-direction: column;
@@ -1403,6 +1444,12 @@ button:disabled {
   .canvas,
   .rail {
     overflow: visible;
+  }
+
+  /* Nothing scrolls on its own here, so the left column has no fixed row to
+     hold the composer against — it just follows the stream down the page. */
+  .convo-left {
+    display: block;
   }
 
   /* The columns no longer scroll on their own, so the page is what holds a

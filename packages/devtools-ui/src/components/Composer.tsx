@@ -1,0 +1,103 @@
+/**
+ * Where you say something to the conversation.
+ *
+ * The message names the head it follows, so if the conversation moved while
+ * you were typing — a run finished, another window said something — the server
+ * refuses it rather than putting your words in the wrong place. The refusal is
+ * shown as something to try again, not as a failure: by the time you read it,
+ * the stream has already caught up and the same words will land.
+ *
+ * Data reaches the DOM as text nodes only, never through Solid's `innerHTML`
+ * prop — the same rule the rest of this package holds.
+ */
+
+import { createSignal, Show } from 'solid-js'
+import type { Scope } from '../api.js'
+import { DevtoolsApiError, isNotConfigured, sendMessage } from '../api.js'
+
+/**
+ * Who the dev tools are, when they write. Not a person: this server is a
+ * single local operator's, and the log wants a stable pseudonym rather than
+ * anyone's real name.
+ */
+const DEVTOOLS_PRINCIPAL = 'devtools'
+
+function saying(error: unknown): string {
+  if (isNotConfigured(error)) {
+    return 'This server was started without a model, so it can only read. Give `whorl-serve` a host to say anything.'
+  }
+  if (error instanceof DevtoolsApiError && error.status === 409) {
+    return 'The conversation moved on while you were typing. It is up to date now — send again.'
+  }
+  if (error instanceof DevtoolsApiError && error.status === 410) {
+    return 'This conversation has been deleted.'
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
+export function Composer(props: {
+  readonly scope: Scope
+  /** The message a new one would follow. Absent means the conversation is empty. */
+  readonly head: string | undefined
+  readonly deleted: boolean
+}) {
+  const [text, setText] = createSignal('')
+  const [sending, setSending] = createSignal(false)
+  const [trouble, setTrouble] = createSignal<string | undefined>()
+
+  const ready = (): boolean => !sending() && !props.deleted && text().trim().length > 0
+
+  const send = async (): Promise<void> => {
+    if (!ready()) return
+    const words = text().trim()
+    setSending(true)
+    setTrouble(undefined)
+    try {
+      await sendMessage(props.scope, {
+        principal: DEVTOOLS_PRINCIPAL,
+        text: words,
+        expectedHeadNodeId: props.head ?? null,
+      })
+      // Cleared only once it has landed, so a refused message is still there
+      // to send again.
+      setText('')
+    } catch (error) {
+      setTrouble(saying(error))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <form
+      class="composer"
+      onSubmit={(submit) => {
+        submit.preventDefault()
+        void send()
+      }}
+    >
+      <textarea
+        class="composer-text"
+        rows="2"
+        placeholder={props.deleted ? 'This conversation is deleted.' : 'Say something…'}
+        disabled={props.deleted}
+        value={text()}
+        onInput={(input) => setText(input.currentTarget.value)}
+        onKeyDown={(keyboard) => {
+          // Enter sends, because this is a chat box. A newline is still there
+          // on Shift. The arrow keys walking the stream are stopped from here
+          // by the workspace's own check for a field having focus.
+          if (keyboard.key !== 'Enter' || keyboard.shiftKey) return
+          keyboard.preventDefault()
+          void send()
+        }}
+      />
+      <button type="submit" disabled={!ready()}>
+        {sending() ? 'Sending…' : 'Send'}
+      </button>
+      <Show when={trouble()} keyed>
+        {(words) => <p class="composer-trouble">{words}</p>}
+      </Show>
+    </form>
+  )
+}

@@ -20,18 +20,40 @@ three-way `clean`/`diverged`/`incomplete` status rather than one collapsed boole
 both scopes, mode 0 scoring, health (reader lag, stalled runs, expired suspensions, and a
 fault-file tail when a host points it at one). Mode 1 replay and the divergence comparison —
 "trying things" — are built and wired into both skins, including the one-delta `editPrompt`
-shortcut. `packages/devtools-ui` is the web UI this document called for — Vite plus vanilla
-TypeScript, no framework, rendering exactly the six views with a backing reader (Deviations
-timeline, Experiment, and Dataset still have none, so they show nothing). `packages/devtools`
+shortcut. `packages/devtools-ui` is the web UI this document called for — Vite and SolidJS,
+built around one screen rather than a page per view: the conversation's recorded event stream,
+with a rail folding the world as it stood at the selected event, lenses over the rows, and a
+keyboard cursor. A run's own screen (trace, cost, verify, scores, trying things) sits behind
+it. Deviations timeline, Experiment, and Dataset still have no reader, so they show nothing,
+and Health has a reader but no view yet. That screen is **live**: it watches the conversation
+and folds arriving events into what is already shown, so the cursor, the lit lenses and the
+pinned rail tab all survive a run writing underneath them. `packages/devtools`
 also gained `whorl-serve`, a standalone bin that boots `createDevtoolsServer` against a real
 database and the built UI directory; it ships with no `host` by default, the same posture the
 `whorl` CLI already takes, but a `--host-module <path>` flag dynamically imports a caller's own
 `HostOptions` so `verify` and `replay` are reachable without writing a bin from scratch.
 
-**Not built.** The transient channel and durable tailing — no SSE, no live tail, so
-"Live things" below is the design and not yet the code. The dev tools server does not act as
-a host: no route opens a writer, runs a turn, or moves a conversation's head, so rewind,
-fork, and interactive chat are all still `examples/chat`, not this server. Promote-to-case
+Tailing is pushed, over SSE, the shape "Live things" below describes.
+`GET /conversations/:id/stream` holds a connection open and writes one line down it whenever
+any of the conversation's streams grows — the conversation's own, and each run's, picked up as
+runs start. The line says only that something changed. What changed is answered by asking for
+the timeline again, so the fold that builds it lives in one place and the live screen cannot
+drift from the reloaded one. Where `whorl-serve` is itself the writer, that is immediate; where
+it reads a database another process owns, the hub's poll notices a second or two later, which is
+the limit `StorageDriver` has no cross-process seam to beat. A server without the route is asked
+on a timer instead, exactly as before.
+
+**Not built.** The transient channel. Model output deltas do not appear — they are transient
+and never enter the log, so there is nothing across a process boundary to read. A run's steps
+show up as they are recorded; the tokens inside one do not.
+
+The dev tools server now writes, but only one way: `POST /conversations/:id/messages` appends
+a message and starts a run, so you can say something to a conversation and watch the answer.
+It needs an injected `host` and answers 501 without one, the same as `/replay`. Nothing else
+writes — no rewind, no fork, no moving the head — so those are still `examples/chat`, not this
+server. Note the sharp edge this buys, stated plainly under "The dev tools server is a host":
+opening a writer fences whoever held one, so sending a message to a conversation a running
+application owns will break that application's next write. Promote-to-case
 and annotate are unwired — `captureCase` and the eval store's score-row path exist and this
 package never calls them. The experiment and dataset views have no reader. The deviations
 timeline has no reader. No skill ships beside the bin yet. Each is a real gap, not a nuance —
@@ -155,6 +177,13 @@ to somebody else's data is reading, and everything they run lives in conversatio
 created. The seam that makes this workable instead of limiting is the eval harness:
 "try something against this production run" is capture, a case, and a replay — new
 streams, the dev tools' own writers, the source untouched.
+
+The rule is a rule and not a guard: `POST /conversations/:id/messages` will happily open a
+writer on any conversation you name, and fence whoever held one. Nothing checks, because
+nothing can — a second process holding a writer leaves no mark to look for. So the route is
+for the local loop, where `whorl-serve` is the only thing writing. Point it at an
+application's live database and send a message and you have broken that application, exactly
+as this section says you would.
 
 ## Trying things
 

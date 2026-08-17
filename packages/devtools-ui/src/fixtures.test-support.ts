@@ -1,0 +1,82 @@
+/**
+ * Conversations to render in tests.
+ *
+ * The ids in the devtools types are branded strings, and the functions that
+ * mint them live in a package this one only ever imports types from — nothing
+ * from the server enters the browser bundle. So a fixture states that a plain
+ * string is one of those ids rather than making one. That is a test-only
+ * shortcut and the single reason for the assertion below.
+ */
+
+import type {
+  ConversationTimeline,
+  ConversationTreeView,
+  TimelineEvent,
+  TimelineRun,
+} from '@rharvey/whorl-devtools'
+
+// The type parameter appears only in the return on purpose: which brand is
+// meant comes from where the value is being put, never from the string itself.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-parameters -- see the note above
+const id = <T extends string>(value: string): T => value as T
+
+export function node(
+  nodeId: string,
+  role: string,
+  parentNodeId?: string,
+): ConversationTreeView['nodes'][number] {
+  return {
+    nodeId: id(nodeId),
+    role: id(role),
+    parts: [{ kind: 'inline', mediaType: 'text/plain', bytes: 12, text: `said by ${role}` }],
+    interrupted: false,
+    onPath: true,
+    ts: 100,
+    ...(parentNodeId === undefined ? {} : { parentNodeId: id<string>(parentNodeId) }),
+  }
+}
+
+export const TREE: ConversationTreeView = {
+  head: 'n2',
+  deleted: false,
+  branches: [],
+  nodes: [node('n1', 'user'), node('n2', 'assistant', 'n1')],
+}
+
+export function event(
+  seq: number,
+  ts: number,
+  type: string,
+  extra: Partial<Omit<TimelineEvent, 'seq' | 'ts' | 'type' | 'payload' | 'runId'>> & {
+    readonly runId?: string
+  } = {},
+): TimelineEvent {
+  const { runId, ...rest } = extra
+  return {
+    seq,
+    ts,
+    type,
+    payload: {},
+    ...rest,
+    ...(runId === undefined ? {} : { runId: id<TimelineEvent['runId'] & string>(runId) }),
+  }
+}
+
+export function run(runId: string, sequence: number, outcome = 'succeeded'): TimelineRun {
+  return {
+    runId: id(runId),
+    sequence,
+    outcome: id(outcome),
+    headNodeId: 'n1',
+    stepCount: 1,
+    modelCalls: 1,
+    toolCalls: 1,
+  }
+}
+
+export function timelineOf(
+  events: readonly TimelineEvent[],
+  runs: readonly TimelineRun[] = [run('r1', 1)],
+): ConversationTimeline {
+  return { events, runs }
+}

@@ -58,24 +58,32 @@ export function toApiError(status: number, body: unknown): DevtoolsApiError {
   return new DevtoolsApiError(status, errorMessageFrom(body))
 }
 
-async function getJson<T>(
-  path: string,
-  query: Record<string, string | undefined> = {},
-): Promise<T> {
+function withQuery(path: string, query: Record<string, string | undefined>): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined) params.set(key, value)
   }
   const suffix = params.toString()
-  const res = await fetch(suffix.length > 0 ? `${path}?${suffix}` : path)
+  return suffix.length > 0 ? `${path}?${suffix}` : path
+}
+
+async function getJson<T>(
+  path: string,
+  query: Record<string, string | undefined> = {},
+): Promise<T> {
+  const res = await fetch(withQuery(path, query))
   const body: unknown = await res.json().catch(() => undefined)
   if (!res.ok) throw toApiError(res.status, body)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the caller states the shape it expects from this route
   return body as T
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(path, {
+async function postJson<T>(
+  path: string,
+  body: unknown,
+  query: Record<string, string | undefined> = {},
+): Promise<T> {
+  const res = await fetch(withQuery(path, query), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -110,6 +118,205 @@ export function fetchConversationTree(scope: Scope): Promise<ConversationTreeVie
 
 export function fetchConversationTimeline(scope: Scope): Promise<ConversationTimeline> {
   return getJson(`/conversations/${encodeURIComponent(scope.conversationId)}/events`, {
+    tenant: scope.tenant,
+  })
+}
+
+/** How often to ask again when the server will not push. */
+const TAIL_INTERVAL_MS = 1000
+
+/** How long to wait before dialling a dropped stream again. */
+const RECONNECT_DELAY_MS = 250
+
+export interface TimelineHandlers {
+  /** The whole timeline as the server now has it. The caller folds it in. */
+  readonly onTimeline: (timeline: ConversationTimeline) => void
+  /** Something went wrong on one pass. The tail keeps going regardless. */
+  readonly onError?: (error: unknown) => void
+}
+
+export interface TimelineSubscription {
+  close(): void
+}
+
+function streamPath(scope: Scope): string {
+  return withQuery(`/conversations/${encodeURIComponent(scope.conversationId)}/stream`, {
+    tenant: scope.tenant,
+  })
+}
+
+/**
+ * Watches a conversation and hands over what the server has, until closed.
+ *
+ * This is the one place the rest of the UI talks to about live events, and the
+ * whole timeline is what it hands over every time — the same thing the first
+ * load asked for. Folding that into what is already on screen is the caller's
+ * job, and costs nothing when nothing changed.
+ *
+ * The server pushes a line down an open connection whenever the conversation
+ * grows, which is the cue to ask again. A server that will not hold a
+ * connection open is asked on a timer instead, forever: that is a server
+ * without the route, not a server having a bad moment.
+ *
+ * One request is in flight at a time, on either path — a slow answer delays
+ * the next look rather than stacking up behind it.
+ */
+export function subscribeTimeline(scope: Scope, handlers: TimelineHandlers): TimelineSubscription {
+  let closed = false
+  const stopped = new AbortController()
+  let asking: TimelineSubscription | undefined
+
+  let looking = false
+  let lookAgain = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  const look = (): void => {
+    if (closed) return
+    if (looking) {
+      lookAgain = true
+      return
+    }
+    looking = true
+    void (async () => {
+      let failed = false
+      try {
+        const timeline = await fetchConversationTimeline(scope)
+        if (!closed) handlers.onTimeline(timeline)
+      } catch (error) {
+        failed = true
+        if (!closed) handlers.onError?.(error)
+      }
+      looking = false
+      if (closed) return
+      if (lookAgain) {
+        lookAgain = false
+        look()
+        return
+      }
+      // A look that failed has to try itself again. The cue that prompted it
+      // has been and gone, and nothing promises another: a conversation whose
+      // run has finished may never grow again, and the screen would sit there
+      // quietly out of date with nothing to say it.
+      if (failed) retry = setTimeout(look, TAIL_INTERVAL_MS)
+    })()
+  }
+
+  // True once a connection has been answered. It is what tells a server that
+  // cannot push apart from a server that just went away for a moment.
+  let reached = false
+
+  async function readStream(): Promise<void> {
+    const res = await fetch(streamPath(scope), { signal: stopped.signal })
+    if (!res.ok) throw toApiError(res.status, await res.json().catch(() => undefined))
+    const body = res.body
+    if (body === null) throw new Error('the event stream carried no body')
+    reached = true
+
+    const reader = body.getReader()
+    const decoder = new TextDecoder()
+    let held = ''
+    for (;;) {
+      // Reading one live stream, one chunk at a time.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const { value, done } = await reader.read()
+      if (done) return
+      held += decoder.decode(value, { stream: true })
+      let end = held.indexOf('\n\n')
+      while (end !== -1) {
+        // Every frame this route sends means the same thing, so there is
+        // nothing in one to read beyond its name.
+        if (held.slice(0, end).includes('event: changed')) look()
+        held = held.slice(end + 2)
+        end = held.indexOf('\n\n')
+      }
+    }
+  }
+
+  async function watch(): Promise<void> {
+    // `closed` flips from `close()` below, which the linter cannot see.
+    // oxlint-disable-next-line eslint/no-unmodified-loop-condition
+    while (!closed) {
+      try {
+        // The connection lasts as long as the screen does; this is the loop
+        // that dials it again, not one that spins.
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await readStream()
+      } catch (error) {
+        if (closed) return
+        if (!reached) {
+          // Never answered once, so there is nothing here to reconnect to.
+          asking = pollTimeline(scope, handlers)
+          return
+        }
+        // Answered before and gone now — a restarted dev server, most likely.
+        handlers.onError?.(error)
+      }
+      if (closed) return
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
+    }
+  }
+  void watch()
+
+  return {
+    close(): void {
+      closed = true
+      stopped.abort()
+      if (retry !== undefined) clearTimeout(retry)
+      asking?.close()
+    },
+  }
+}
+
+/** The fallback: ask on a timer, one request at a time, until closed. */
+function pollTimeline(scope: Scope, handlers: TimelineHandlers): TimelineSubscription {
+  let closed = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const look = async (): Promise<void> => {
+    try {
+      const timeline = await fetchConversationTimeline(scope)
+      if (!closed) handlers.onTimeline(timeline)
+    } catch (error) {
+      if (!closed) handlers.onError?.(error)
+    }
+    if (!closed) timer = setTimeout(() => void look(), TAIL_INTERVAL_MS)
+  }
+
+  timer = setTimeout(() => void look(), TAIL_INTERVAL_MS)
+
+  return {
+    close(): void {
+      closed = true
+      if (timer !== undefined) clearTimeout(timer)
+    },
+  }
+}
+
+export interface SendMessageRequest {
+  readonly principal: string
+  readonly text: string
+  /**
+   * The message this one follows. `null` is the positive claim that the
+   * conversation is empty, not "I did not look" — the server refuses a send
+   * that names a head which has since moved, so two windows cannot both append
+   * to the same place.
+   */
+  readonly expectedHeadNodeId: string | null
+}
+
+export interface SendMessageResult {
+  readonly runId: string
+  readonly head: string
+  readonly seq: number
+}
+
+/**
+ * Says something to the conversation and starts a run. Answers as soon as the
+ * message is on disk, before the run has done anything — what the run does
+ * next arrives through `subscribeTimeline`.
+ */
+export function sendMessage(scope: Scope, request: SendMessageRequest): Promise<SendMessageResult> {
+  return postJson(`/conversations/${encodeURIComponent(scope.conversationId)}/messages`, request, {
     tenant: scope.tenant,
   })
 }

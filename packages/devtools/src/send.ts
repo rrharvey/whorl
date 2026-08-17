@@ -1,0 +1,194 @@
+/**
+ * Saying something to a conversation from the dev tools, and letting the model
+ * answer.
+ *
+ * ## This writes, and writing is not what dev tools usually do
+ *
+ * Everything else here reads. `docs/devtools.md` sets the rule that the dev
+ * tools never open a writer on a conversation some other host has live, and
+ * this is the one place that rule has to be stated rather than followed for
+ * free — because opening a writer bumps the conversation's epoch, which fences
+ * whatever writer was open before. If you point `whorl-serve` at a database a
+ * running application owns and send a message, that application's next write
+ * fails. That is not a bug to fix here; it is what fencing is for.
+ *
+ * So this is for the local loop, where `whorl-serve` is the only thing writing:
+ * open a conversation, say something, watch the run answer. It needs a host to
+ * be injected, exactly as `/replay` does, and answers 501 without one.
+ *
+ * ## One writer per conversation
+ *
+ * Opening a fresh writer per request would fence the request before it — the
+ * second message sent would kill the run started by the first. So writers are
+ * opened once per conversation and kept. Two messages sent at once are safe
+ * without any locking of our own: a writer serializes its own commands, and
+ * the second message names a head the first has already moved off, so it is
+ * refused as stale rather than racing.
+ */
+
+import { openConversation, type ConversationWriter } from '@rharvey/whorl-conversation'
+import { nodeId, runId, ulid, type NodeId } from '@rharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import { inlineText, runTurn } from '@rharvey/whorl-run'
+import type { CommandContext } from '@rharvey/whorl-conversation'
+import type { HostOptions } from './host.js'
+
+/**
+ * The writers this server has open, one per conversation, kept for the life of
+ * the process. A dev session touches a handful of conversations, so nothing is
+ * swept — `close` lets them all go at once.
+ */
+export class ConversationWriters {
+  readonly #driver: StorageDriver
+  readonly #secretHashKey: HostOptions['secretHashKey']
+  readonly #notifier: LogNotifier | undefined
+  readonly #open = new Map<string, Promise<ConversationWriter>>()
+  readonly #turns = new Set<Promise<unknown>>()
+
+  constructor(
+    driver: StorageDriver,
+    secretHashKey: HostOptions['secretHashKey'],
+    notifier?: LogNotifier,
+  ) {
+    this.#driver = driver
+    this.#secretHashKey = secretHashKey
+    this.#notifier = notifier
+  }
+
+  /** Handed on to each run, so what the run writes wakes readers the same way. */
+  get notifier(): LogNotifier | undefined {
+    return this.#notifier
+  }
+
+  writer(
+    scope: ConversationScope,
+    principal: CommandContext['principal'],
+  ): Promise<ConversationWriter> {
+    const key = `${scope.tenantId} ${scope.conversationId}`
+    const held = this.#open.get(key)
+    if (held !== undefined) return held
+    const opening = openConversation(this.#driver, scope, {
+      secretHashKey: this.#secretHashKey,
+      principal,
+      // Told after every flush, so a screen watching this conversation sees
+      // the message land rather than waiting for its next poll.
+      ...(this.#notifier === undefined ? {} : { notifier: this.#notifier }),
+    })
+    this.#open.set(key, opening)
+    // A failed open must not stay cached, or one bad moment would make every
+    // later message to this conversation fail the same way.
+    void opening.catch(() => {
+      if (this.#open.get(key) === opening) this.#open.delete(key)
+    })
+    return opening
+  }
+
+  /** A turn started and not yet finished, so shutdown can wait for it. */
+  follow(turn: Promise<unknown>): void {
+    this.#turns.add(turn)
+    void turn.catch(() => undefined).finally(() => this.#turns.delete(turn))
+  }
+
+  async close(): Promise<void> {
+    // Runs first. A turn still stepping is about to append, and closing the
+    // writer under it would fail that append for no reason — on the way out,
+    // of all times, when the events it is writing are the record of what
+    // happened.
+    await Promise.allSettled(this.#turns)
+    const opening = [...this.#open.values()]
+    this.#open.clear()
+    const settled = await Promise.allSettled(opening)
+    await Promise.all(
+      settled
+        .filter((result) => result.status === 'fulfilled')
+        .map((result) => result.value.close().catch(() => undefined)),
+    )
+  }
+}
+
+export interface SendMessageInput {
+  readonly text: string
+  /**
+   * The message this one follows. `undefined` claims the conversation is
+   * empty. The wire says that with `null`, because JSON has no `undefined`.
+   */
+  readonly expectedHeadNodeId: NodeId | undefined
+}
+
+export type SendMessageOutcome =
+  | { readonly ok: true; readonly runId: string; readonly head: string; readonly seq: number }
+  | { readonly ok: false; readonly reason: 'stale-head'; readonly actualHead?: string | undefined }
+  | { readonly ok: false; readonly reason: 'deleted' }
+
+/**
+ * Appends the message and starts a run, then answers without waiting for it.
+ * The message is on disk by the time this returns; what the run does next
+ * shows up in the conversation's recorded events, which is where the UI reads
+ * it from.
+ */
+export async function sendMessage(
+  driver: StorageDriver,
+  writers: ConversationWriters,
+  host: HostOptions,
+  scope: ConversationScope,
+  context: CommandContext,
+  input: SendMessageInput,
+): Promise<SendMessageOutcome> {
+  const conversation = await writers.writer(scope, context.principal)
+  const asked = await conversation.appendMessage({
+    ...context,
+    expectedHeadNodeId: input.expectedHeadNodeId,
+    role: 'user',
+    parts: [inlineText(input.text, ['user-content'])],
+  })
+  if (!asked.ok) {
+    return asked.reason === 'stale-head'
+      ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
+      : { ok: false, reason: 'deleted' }
+  }
+
+  const startedRunId = runId(`run_${ulid()}`)
+  const turn = runTurn({
+    driver,
+    conversation,
+    // `system` because the run is not the person typing — it is what the
+    // message caused. `causedBy` is the message itself, which is what ties
+    // the run to the row above it in the stream.
+    context: { ...context, initiator: 'system', causedBy: asked.eventId },
+    renderer: host.renderer,
+    adapter: host.adapter,
+    model: host.model,
+    sampling: host.sampling,
+    assembly: host.assembly,
+    ...(host.tools === undefined ? {} : { tools: host.tools }),
+    // The run's own events are most of what a live screen is waiting for, so
+    // it gets the same notifier the conversation writer has.
+    ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
+    runId: startedRunId,
+  })
+  // Deliberately not awaited: the answer goes out as soon as the message is
+  // durable. Nowhere left to report a failure to — it is recorded in the run's
+  // own events, which is where the screen watching this conversation sees it.
+  // Handed to `writers` so shutdown knows to wait for it.
+  writers.follow(turn)
+  void turn.catch((error: unknown) => {
+    console.error('devtools runTurn failed', error)
+  })
+
+  return { ok: true, runId: startedRunId, head: asked.head, seq: asked.seq }
+}
+
+/**
+ * `undefined` is a claim ("this conversation is empty"), not an omission. JSON
+ * has no `undefined`, so the wire encoding is: `null` makes the claim, and an
+ * absent key is a real omission and a request error.
+ */
+export function readExpectedHead(value: unknown, present: boolean): NodeId | undefined {
+  if (!present)
+    throw new TypeError('"expectedHeadNodeId" is required — null claims an empty conversation')
+  if (value === null) return undefined
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new TypeError('"expectedHeadNodeId" must be a string or null')
+  }
+  return nodeId(value)
+}

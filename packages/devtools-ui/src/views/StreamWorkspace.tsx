@@ -13,10 +13,19 @@ import type {
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
 import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import type { Scope } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
+import { Composer } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { LensBar } from '../components/LensBar.jsx'
-import { cursorStops, stepCursor, type Cursor } from '../cursor.js'
+import {
+  cursorStops,
+  eventCursor,
+  indexOfCursor,
+  sameCursor,
+  stepCursor,
+  type Cursor,
+} from '../cursor.js'
 import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
 import type { RailView } from '../rail-views.js'
 import type { Place } from '../router.js'
@@ -37,6 +46,7 @@ function knownLenses(names: readonly string[] | undefined): ReadonlySet<LensId> 
 }
 
 export function StreamWorkspace(props: {
+  readonly scope: Scope
   readonly conversationId: string
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
@@ -112,14 +122,14 @@ export function StreamWorkspace(props: {
   /** Every place the cursor can stand: each event, and each way forward. */
   const stops = createMemo(() => cursorStops(view().items, lit()))
 
-  const eventIndex = (): number => {
-    const at = cursor()
-    return at?.kind === 'event' ? at.eventIndex : 0
-  }
+  // Where the cursor's event sits right now. The rail folds everything up to
+  // this row, so it is worked out from the path each time rather than held —
+  // the row moves when a new event lands above it, the event does not.
+  const eventIndex = createMemo(() => indexOfCursor(pathEvents(), cursor()))
 
   const selectedEvent = createMemo(() => {
-    const at = cursor()
-    return at?.kind === 'event' ? pathEvents()[at.eventIndex] : undefined
+    const found = eventIndex()
+    return found < 0 ? undefined : pathEvents()[found]
   })
 
   const optionAt = createMemo(() => {
@@ -152,16 +162,14 @@ export function StreamWorkspace(props: {
     }
     const at = opening?.at
     if (at === undefined) return
-    const found = pathEvents().findIndex(
-      (event) => event.seq === at.seq && event.runId === at.runId,
-    )
-    if (found >= 0) setCursor({ kind: 'event', eventIndex: found })
+    const wanted: Cursor = { kind: 'event', seq: at.seq, runId: at.runId }
+    if (indexOfCursor(pathEvents(), wanted) >= 0) setCursor(wanted)
   })
 
   /** Everything about where the reader is standing, in the shape the URL takes. */
   const place = createMemo((): Place => {
     const at = cursor()
-    const event = at?.kind === 'event' ? pathEvents()[at.eventIndex] : undefined
+    const event = selectedEvent()
     return {
       ...(event === undefined
         ? {}
@@ -186,11 +194,44 @@ export function StreamWorkspace(props: {
     history.replaceState(null, '', href)
   })
 
+  // Reading the end of the stream should stay reading the end of it as new
+  // rows arrive. Reading anything else should not move at all.
+  //
+  // Three things can take you off the ride, and all three have to, because a
+  // screen that scrolled away from what you were reading would be worse than
+  // one that never followed at all: scrolling up by hand, opening on a row the
+  // URL named, and standing on any row but the last.
+  let canvas: HTMLDivElement | undefined
+  let following = opening?.at === undefined && opening?.option === undefined
+  const AT_BOTTOM_PX = 24
+  const onScroll = (): void => {
+    if (canvas === undefined) return
+    const left = canvas.scrollHeight - canvas.scrollTop - canvas.clientHeight
+    following = left <= AT_BOTTOM_PX
+  }
+  createEffect(() => {
+    const list = canvas
+    if (list === undefined) return
+    list.addEventListener('scroll', onScroll, { passive: true })
+    onCleanup(() => list.removeEventListener('scroll', onScroll))
+  })
+  createEffect(() => {
+    // Read so this runs again whenever the stream grows.
+    void pathEvents().length
+    if (following && canvas !== undefined) canvas.scrollTop = canvas.scrollHeight
+  })
+
   // The cursor moving is what ends a tab picked by hand: the next event opens
   // on whatever it opens on.
   const moveTo = (next: Cursor | undefined): void => {
     setCursor(next)
     setShowing(undefined)
+    if (next === undefined) return
+    // Standing on the last row is still reading the end, so the ride carries
+    // on. Standing anywhere else stops it, whether you got there by clicking
+    // or by walking up with the arrow keys.
+    const last = pathEvents().at(-1)
+    following = last !== undefined && sameCursor(next, eventCursor(last))
   }
 
   // Arrow keys walk the stream, so a reader can hold one fold open and scrub.
@@ -209,10 +250,9 @@ export function StreamWorkspace(props: {
   })
 
   const select = (event: TimelineEvent, how: 'toggle' | 'select'): void => {
-    const clicked = pathEvents().indexOf(event)
-    const at = cursor()
-    const closing = how === 'toggle' && at?.kind === 'event' && at.eventIndex === clicked
-    moveTo(closing ? undefined : { kind: 'event', eventIndex: clicked })
+    const clicked = eventCursor(event)
+    const closing = how === 'toggle' && sameCursor(cursor(), clicked)
+    moveTo(closing ? undefined : clicked)
   }
 
   // Choosing a different way forward rebuilds the path, so any place further
@@ -242,17 +282,22 @@ export function StreamWorkspace(props: {
       </header>
 
       <div class="convo-workspace">
-        <div class="canvas">
-          <EventStream
-            tree={props.tree}
-            timeline={props.timeline}
-            view={view()}
-            selected={selectedEvent()}
-            option={optionAt()}
-            lit={lit()}
-            onSelect={select}
-            onChoose={choose}
-          />
+        <div class="convo-left">
+          <div class="canvas" ref={(el) => (canvas = el)}>
+            <EventStream
+              tree={props.tree}
+              timeline={props.timeline}
+              view={view()}
+              selected={selectedEvent()}
+              option={optionAt()}
+              lit={lit()}
+              onSelect={select}
+              onChoose={choose}
+            />
+          </div>
+          {/* The live head, not the one the last send answered with: the run
+              that message started moves it again onto its own reply. */}
+          <Composer scope={props.scope} head={props.tree.head} deleted={props.tree.deleted} />
         </div>
 
         <aside class="rail">

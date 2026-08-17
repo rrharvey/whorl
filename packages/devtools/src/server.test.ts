@@ -1,13 +1,103 @@
 import type { AddressInfo } from 'node:net'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { recordTurn, scriptedModel, SCOPE, TENANT } from './fixtures.test-support.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  jsonRenderer,
+  PRINCIPAL,
+  recordTurn,
+  SAMPLING,
+  scriptedModel,
+  SCOPE,
+  SECRET_HASH_KEY,
+  TENANT,
+} from './fixtures.test-support.js'
 import { createDevtoolsServer, type DevtoolsServer } from './server.js'
 
 function addressOf(server: { address(): string | AddressInfo | null }): AddressInfo {
   const address = server.address()
   if (address === null || typeof address === 'string') throw new Error('expected a network address')
   return address
+}
+
+async function getFrom(port: number, path: string): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`)
+  return { status: response.status, body: await response.json() }
+}
+
+async function postTo(
+  port: number,
+  path: string,
+  body: unknown,
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: response.status, body: await response.json() }
+}
+
+interface Tail {
+  /** Every frame the server has sent, in order, without their blank-line ending. */
+  readonly frames: readonly string[]
+  close(): void
+  /** Settles when the connection ends, however it ends. */
+  readonly done: Promise<void>
+}
+
+/** Opens a live tail and collects what comes down it. */
+async function openTail(port: number): Promise<Tail> {
+  const stop = new AbortController()
+  const response = await fetch(
+    `http://127.0.0.1:${port}/conversations/${SCOPE.conversationId}/stream?tenant=${TENANT}`,
+    { signal: stop.signal },
+  )
+  const body = response.body
+  if (body === null) throw new Error('the stream carried no body')
+
+  const frames: string[] = []
+  const done = (async () => {
+    const reader = body.getReader()
+    const decoder = new TextDecoder()
+    let held = ''
+    try {
+      for (;;) {
+        // Reading one live stream, one chunk at a time.
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        const { value, done: finished } = await reader.read()
+        if (finished) return
+        held += decoder.decode(value, { stream: true })
+        let end = held.indexOf('\n\n')
+        while (end !== -1) {
+          frames.push(held.slice(0, end))
+          held = held.slice(end + 2)
+          end = held.indexOf('\n\n')
+        }
+      }
+    } catch {
+      // Aborted here, or the server ended it. Either way the tail is over.
+    }
+  })()
+
+  return { frames, close: () => stop.abort(), done }
+}
+
+/** The head once the run started by a send has stopped moving it. */
+async function settledHead(port: number): Promise<string> {
+  let last = ''
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    // Each look has to see what the one before it left — that is the whole
+    // point of asking again.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const tree = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const head = (tree.body as { head?: string }).head ?? ''
+    if (head !== '' && head === last) return head
+    last = head
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error('the head never settled')
 }
 
 describe('createDevtoolsServer', () => {
@@ -26,10 +116,8 @@ describe('createDevtoolsServer', () => {
     await driver.close()
   })
 
-  async function get(path: string): Promise<{ status: number; body: unknown }> {
-    const response = await fetch(`http://127.0.0.1:${port}${path}`)
-    return { status: response.status, body: await response.json() }
-  }
+  const get = (path: string) => getFrom(port, path)
+  const post = (path: string, body: unknown) => postTo(port, path, body)
 
   it('listen() binds loopback by default', async () => {
     const another = createDevtoolsServer({ driver })
@@ -82,5 +170,189 @@ describe('createDevtoolsServer', () => {
     const { status, body } = await get('/nonsense')
     expect(status).toBe(404)
     expect(body).toEqual({ error: 'not-found' })
+  })
+
+  it('sending a message with no host configured answers 501', async () => {
+    const { status } = await post(`/conversations/${SCOPE.conversationId}/messages`, {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    expect(status).toBe(501)
+  })
+})
+
+describe('sending a message', () => {
+  let driver: SqliteDriver
+  let devtools: DevtoolsServer
+  let port: number
+
+  const host = {
+    renderer: jsonRenderer,
+    adapter: scriptedModel([{ text: 'hi there' }]),
+    model: 'fake-model',
+    sampling: SAMPLING,
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+    },
+    secretHashKey: SECRET_HASH_KEY,
+  }
+
+  beforeEach(async () => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    devtools = createDevtoolsServer({ driver, host })
+    port = addressOf(await devtools.listen(0)).port
+  })
+
+  afterEach(async () => {
+    await devtools.close()
+    await driver.close()
+  })
+
+  const send = (body: unknown) =>
+    postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, body)
+
+  it('says something into an empty conversation and starts a run', async () => {
+    const { status, body } = await send({
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+
+    expect(status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const sent = body as { ok: boolean; runId: string; head: string }
+    expect(sent.ok).toBe(true)
+    expect(sent.runId).toMatch(/^run_/)
+
+    // The message is on disk before the answer goes out, so it is already
+    // readable — the run's own events land after, in their own time.
+    const events = await getFrom(
+      port,
+      `/conversations/${SCOPE.conversationId}/events?tenant=${TENANT}`,
+    )
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const timeline = events.body as { events: { type: string }[] }
+    expect(timeline.events.some((each) => each.type === 'message.appended')).toBe(true)
+  })
+
+  it('refuses a message that names a head which has moved', async () => {
+    await send({ principal: PRINCIPAL, text: 'first', expectedHeadNodeId: null })
+
+    // Still claiming the conversation is empty, which it no longer is.
+    const { status, body } = await send({
+      principal: PRINCIPAL,
+      text: 'second',
+      expectedHeadNodeId: null,
+    })
+    expect(status).toBe(409)
+    expect(body).toMatchObject({ ok: false, reason: 'stale-head' })
+  })
+
+  it('takes a second message once it names where the answer left the head', async () => {
+    await send({ principal: PRINCIPAL, text: 'first', expectedHeadNodeId: null })
+
+    // The head the send answered with is the message just sent, and the run is
+    // about to move it again onto its reply. So the head to name next is the
+    // one the tree has once the run has finished, not the one sent back.
+    const head = await settledHead(port)
+
+    const { status } = await send({
+      principal: PRINCIPAL,
+      text: 'second',
+      expectedHeadNodeId: head,
+    })
+    expect(status).toBe(202)
+  })
+
+  it('will not take a message with no head claim at all', async () => {
+    const { status } = await send({ principal: PRINCIPAL, text: 'hello' })
+    expect(status).toBe(400)
+  })
+})
+
+describe('watching a conversation', () => {
+  let driver: SqliteDriver
+  let devtools: DevtoolsServer
+  let port: number
+
+  const host = {
+    renderer: jsonRenderer,
+    adapter: scriptedModel([{ text: 'hi there' }]),
+    model: 'fake-model',
+    sampling: SAMPLING,
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+    },
+    secretHashKey: SECRET_HASH_KEY,
+  }
+
+  beforeEach(async () => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    devtools = createDevtoolsServer({ driver, host })
+    port = addressOf(await devtools.listen(0)).port
+  })
+
+  afterEach(async () => {
+    await devtools.close()
+    await driver.close()
+  })
+
+  it('says that the conversation grew, without saying what it now holds', async () => {
+    const tail = await openTail(port)
+    try {
+      await postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, {
+        principal: PRINCIPAL,
+        text: 'hello',
+        expectedHeadNodeId: null,
+      })
+
+      await vi.waitFor(() => {
+        expect(tail.frames.length).toBeGreaterThan(0)
+      })
+      // Deliberately empty: what changed is why the reader asks again.
+      expect(tail.frames.at(-1)).toBe('event: changed\ndata: {}')
+    } finally {
+      tail.close()
+    }
+  })
+
+  it('tells a watcher joining a conversation that already has events to look', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const tail = await openTail(port)
+    try {
+      // Nothing has happened since this connection opened, and it is told to
+      // look anyway. That is what closes the gap between the screen loading and
+      // this connection starting: anything that landed in between is picked up.
+      await vi.waitFor(() => {
+        expect(tail.frames.length).toBeGreaterThan(0)
+      })
+    } finally {
+      tail.close()
+    }
+  })
+
+  it('answers a watcher on an untouched conversation, rather than leaving it hanging', async () => {
+    // Nothing to send yet, so nothing to say — but the connection still has to
+    // be answered, or the screen cannot tell a live tail from a stuck request.
+    const tail = await openTail(port)
+    expect(tail.frames).toHaveLength(0)
+    tail.close()
+  })
+
+  it('shuts down while a tail is open rather than waiting on it forever', async () => {
+    const tail = await openTail(port)
+
+    // The real check is that these two resolve at all. `server.close()` waits
+    // for every open response, and a tail is a response that never ends by
+    // itself, so a shutdown that does not end it first never finishes.
+    await devtools.close()
+    await tail.done
+
+    // And the port is genuinely shut, not merely reported shut.
+    await expect(getFrom(port, '/tenants')).rejects.toThrow(/fetch failed/)
   })
 })

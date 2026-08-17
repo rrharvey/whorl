@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { cursorStops, sameCursor, stepCursor, type Cursor } from './cursor.js'
-import type { BranchOption, StreamItem } from './stream.js'
+import { cursorStops, indexOfCursor, sameCursor, stepCursor, type Cursor } from './cursor.js'
+import type { BranchOption, StreamEvent, StreamItem } from './stream.js'
 
 const event = (seq: number, type = 'message.appended'): StreamItem => ({
   kind: 'event',
   event: { seq, ts: seq * 100, type, payload: {} },
+})
+
+const ran = (seq: number, runId: string): StreamItem => ({
+  kind: 'event',
+  event: { seq, ts: seq * 100, type: 'step.started', runId, payload: {} },
 })
 
 const option = (nodeId: string): BranchOption => ({
@@ -26,20 +31,31 @@ const fork = (atNodeId: string, ...nodeIds: string[]): StreamItem => ({
 
 const at = (stops: readonly { readonly at: Cursor }[]): Cursor[] => stops.map((stop) => stop.at)
 
+const eventsOf = (items: readonly StreamItem[]): StreamEvent[] =>
+  items.flatMap((item) => (item.kind === 'event' ? [item.event] : []))
+
 describe('cursorStops', () => {
   it('stops on every event and on every way forward', () => {
     const stops = cursorStops([event(1), fork('n1', 'n2', 'n3'), event(2)])
     expect(at(stops)).toEqual([
-      { kind: 'event', eventIndex: 0 },
+      { kind: 'event', seq: 1 },
       { kind: 'option', atNodeId: 'n1', nodeId: 'n2' },
       { kind: 'option', atNodeId: 'n1', nodeId: 'n3' },
-      { kind: 'event', eventIndex: 1 },
+      { kind: 'event', seq: 2 },
     ])
   })
 
-  it('counts events by their place in the path, not in the list', () => {
-    const stops = cursorStops([fork('n1', 'n2'), event(1)])
-    expect(stops[1]?.at).toEqual({ kind: 'event', eventIndex: 0 })
+  it('names an event by what it is, not by how far down the list it sits', () => {
+    const stops = cursorStops([fork('n1', 'n2'), event(7)])
+    expect(stops[1]?.at).toEqual({ kind: 'event', seq: 7 })
+  })
+
+  it('tells apart the same seq in two different runs', () => {
+    const stops = cursorStops([ran(1, 'run_a'), ran(1, 'run_b')])
+    expect(at(stops)).toEqual([
+      { kind: 'event', seq: 1, runId: 'run_a' },
+      { kind: 'event', seq: 1, runId: 'run_b' },
+    ])
   })
 
   it('keeps a dimmed row as a stop, so a click can still reach it', () => {
@@ -55,33 +71,52 @@ describe('cursorStops', () => {
   })
 })
 
+describe('indexOfCursor', () => {
+  it('finds where the cursor stands right now', () => {
+    const events = eventsOf([event(1), event(2), event(3)])
+    expect(indexOfCursor(events, { kind: 'event', seq: 2 })).toBe(1)
+  })
+
+  it('stays on the same event when one lands above it', () => {
+    const before = eventsOf([event(1), event(3)])
+    const cursor: Cursor = { kind: 'event', seq: 3 }
+    expect(indexOfCursor(before, cursor)).toBe(1)
+
+    // A conversation event arrives with an earlier timestamp and sorts in
+    // between. The row moves down; the cursor still names the same event.
+    const after = eventsOf([event(1), event(2), event(3)])
+    expect(indexOfCursor(after, cursor)).toBe(2)
+  })
+
+  it('says nowhere for an event off this path, and for a fork', () => {
+    const events = eventsOf([event(1), event(2)])
+    expect(indexOfCursor(events, { kind: 'event', seq: 9 })).toBe(-1)
+    expect(indexOfCursor(events, { kind: 'option', atNodeId: 'n1', nodeId: 'n2' })).toBe(-1)
+    expect(indexOfCursor(events, undefined)).toBe(-1)
+  })
+})
+
 describe('stepCursor', () => {
   const stops = cursorStops([event(1), fork('n1', 'n2', 'n3'), event(2)])
 
   it('walks into a fork and out the other side', () => {
-    let cursor: Cursor | undefined = { kind: 'event', eventIndex: 0 }
+    let cursor: Cursor | undefined = { kind: 'event', seq: 1 }
     cursor = stepCursor(stops, cursor, 1)
     expect(cursor).toEqual({ kind: 'option', atNodeId: 'n1', nodeId: 'n2' })
     cursor = stepCursor(stops, cursor, 1)
     expect(cursor).toEqual({ kind: 'option', atNodeId: 'n1', nodeId: 'n3' })
     cursor = stepCursor(stops, cursor, 1)
-    expect(cursor).toEqual({ kind: 'event', eventIndex: 1 })
+    expect(cursor).toEqual({ kind: 'event', seq: 2 })
   })
 
   it('opens at the end the key came from', () => {
-    expect(stepCursor(stops, undefined, 1)).toEqual({ kind: 'event', eventIndex: 0 })
-    expect(stepCursor(stops, undefined, -1)).toEqual({ kind: 'event', eventIndex: 1 })
+    expect(stepCursor(stops, undefined, 1)).toEqual({ kind: 'event', seq: 1 })
+    expect(stepCursor(stops, undefined, -1)).toEqual({ kind: 'event', seq: 2 })
   })
 
   it('stays put at either end', () => {
-    expect(stepCursor(stops, { kind: 'event', eventIndex: 0 }, -1)).toEqual({
-      kind: 'event',
-      eventIndex: 0,
-    })
-    expect(stepCursor(stops, { kind: 'event', eventIndex: 1 }, 1)).toEqual({
-      kind: 'event',
-      eventIndex: 1,
-    })
+    expect(stepCursor(stops, { kind: 'event', seq: 1 }, -1)).toEqual({ kind: 'event', seq: 1 })
+    expect(stepCursor(stops, { kind: 'event', seq: 2 }, 1)).toEqual({ kind: 'event', seq: 2 })
   })
 
   it('has nowhere to go in an empty stream', () => {
@@ -89,7 +124,7 @@ describe('stepCursor', () => {
   })
 
   describe('under a lens', () => {
-    // Rows 0 and 3 are lit; 1 and 2 are dimmed.
+    // Rows 1 and 4 are lit; 2 and 3 are dimmed.
     const lensed = cursorStops(
       [
         event(1, 'tool.call.requested'),
@@ -101,25 +136,22 @@ describe('stepCursor', () => {
     )
 
     it('passes over the rows the lens is not looking for', () => {
-      expect(stepCursor(lensed, { kind: 'event', eventIndex: 0 }, 1)).toEqual({
-        kind: 'event',
-        eventIndex: 3,
-      })
+      expect(stepCursor(lensed, { kind: 'event', seq: 1 }, 1)).toEqual({ kind: 'event', seq: 4 })
     })
 
     it('opens on a lit row rather than the first one', () => {
-      expect(stepCursor(lensed, undefined, 1)).toEqual({ kind: 'event', eventIndex: 0 })
+      expect(stepCursor(lensed, undefined, 1)).toEqual({ kind: 'event', seq: 1 })
     })
 
     it('moves to the nearest lit row when a lens dims the row it stands on', () => {
-      const from: Cursor = { kind: 'event', eventIndex: 1 }
-      expect(stepCursor(lensed, from, 1)).toEqual({ kind: 'event', eventIndex: 3 })
-      expect(stepCursor(lensed, from, -1)).toEqual({ kind: 'event', eventIndex: 0 })
+      const from: Cursor = { kind: 'event', seq: 2 }
+      expect(stepCursor(lensed, from, 1)).toEqual({ kind: 'event', seq: 4 })
+      expect(stepCursor(lensed, from, -1)).toEqual({ kind: 'event', seq: 1 })
     })
 
     it('stays where it is when a lens lights nothing', () => {
       const dark = cursorStops([event(1), event(2)], () => false)
-      const from: Cursor = { kind: 'event', eventIndex: 0 }
+      const from: Cursor = { kind: 'event', seq: 1 }
       expect(stepCursor(dark, from, 1)).toEqual(from)
       expect(stepCursor(dark, undefined, 1)).toBeUndefined()
     })
@@ -128,15 +160,25 @@ describe('stepCursor', () => {
 
 describe('sameCursor', () => {
   it('tells the two kinds of stop apart', () => {
-    expect(sameCursor({ kind: 'event', eventIndex: 1 }, { kind: 'event', eventIndex: 1 })).toBe(
-      true,
-    )
+    expect(sameCursor({ kind: 'event', seq: 2 }, { kind: 'event', seq: 2 })).toBe(true)
     expect(
       sameCursor(
         { kind: 'option', atNodeId: 'n1', nodeId: 'n2' },
         { kind: 'option', atNodeId: 'n1', nodeId: 'n3' },
       ),
     ).toBe(false)
-    expect(sameCursor({ kind: 'event', eventIndex: 0 }, undefined)).toBe(false)
+    expect(sameCursor({ kind: 'event', seq: 1 }, undefined)).toBe(false)
+  })
+
+  it('does not confuse the same seq in two runs', () => {
+    expect(sameCursor({ kind: 'event', seq: 1, runId: 'run_a' }, { kind: 'event', seq: 1 })).toBe(
+      false,
+    )
+    expect(
+      sameCursor(
+        { kind: 'event', seq: 1, runId: 'run_a' },
+        { kind: 'event', seq: 1, runId: 'run_b' },
+      ),
+    ).toBe(false)
   })
 })

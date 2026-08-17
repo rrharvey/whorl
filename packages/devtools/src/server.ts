@@ -22,6 +22,7 @@ import {
 import { extname, join, normalize, sep } from 'node:path'
 import { conversationId, principalId, runId, tenantId, traceId, ulid } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { LocalLogNotifier, StreamHub } from '@rharvey/whorl-log'
 import type { PriceSheet } from '@rharvey/whorl-metrics'
 import type { Scorer } from '@rharvey/whorl-eval'
 import { conversationTree, listConversations } from './conversations.js'
@@ -31,9 +32,12 @@ import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace } from './runs.js'
+import { ConversationWriters, readExpectedHead, sendMessage } from './send.js'
 import { scoreRun } from './score.js'
+import { startSse, writeSseEvent } from './sse.js'
 import { resolveTenant } from './tenant.js'
 import { conversationTimeline } from './timeline.js'
+import { watchConversation } from './watch.js'
 
 export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
@@ -80,6 +84,8 @@ const CONVERSATION_ROUTE = /^\/conversations\/([^/]+)$/
 const CONVERSATION_RUNS_ROUTE = /^\/conversations\/([^/]+)\/runs$/
 const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
 const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
+const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
+const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
@@ -87,6 +93,37 @@ const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
 
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
+
+  // How a write in this process tells a watch in this process, without either
+  // going back to the database to find out. It only reaches this process, and
+  // that is the case it is for: the local loop, where `whorl-serve` is both the
+  // thing writing and the thing watching. A database some other process writes
+  // is noticed by the hub's own poll instead, a second or two later.
+  const notifier = new LocalLogNotifier()
+
+  // Opened on the first message sent, not at startup: a server nobody writes
+  // through never opens a writer, which is what keeps the read-only case
+  // read-only.
+  let openWriters: ConversationWriters | undefined
+  const writers = (host: HostOptions): ConversationWriters => {
+    openWriters ??= new ConversationWriters(driver, host.secretHashKey, notifier)
+    return openWriters
+  }
+
+  // Likewise on the first watch. One hub for the whole server, so two screens
+  // on the same conversation share a single read loop per stream.
+  let openHub: StreamHub | undefined
+  const hub = (): StreamHub => {
+    // No `pollIntervalMs`: the hub already tells the two cases apart on its
+    // own. A stream this process writes gets a poke and settles onto a slow
+    // backstop; a stream nobody here writes never gets one and stays on the
+    // fast one. Naming an interval would flatten both into whichever we chose.
+    openHub ??= new StreamHub(driver, { notifier })
+    return openHub
+  }
+
+  /** Tails still open, so shutting down can end them rather than wait on them. */
+  const liveTails = new Set<ServerResponse>()
 
   async function requireScope(query: URLSearchParams): Promise<ConversationScope> {
     const conversation = query.get('conversation')
@@ -99,9 +136,8 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     req: IncomingMessage,
     res: ServerResponse,
     pathname: string,
+    query: URLSearchParams,
   ): Promise<boolean> {
-    const query = new URL(req.url ?? '/', 'http://localhost').searchParams
-
     if (pathname === '/tenants' && req.method === 'GET') {
       writeJson(res, 200, { tenants: await driver.listTenants() })
       return true
@@ -168,6 +204,30 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       return true
     }
 
+    const messagesMatch = req.method === 'POST' ? CONVERSATION_MESSAGES_ROUTE.exec(pathname) : null
+    if (messagesMatch?.[1] !== undefined) {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(messagesMatch[1]),
+      }
+      const body = await readJsonBody(req)
+      const outcome = await handleSendMessage(
+        driver,
+        writers(options.host),
+        options.host,
+        scope,
+        body,
+      )
+      // A refused message is not an error the server made: the head moved, or
+      // the conversation is gone. 409 says "look again and try", which is what
+      // a second window on the same conversation should do.
+      writeJson(res, outcome.ok ? 202 : outcome.reason === 'deleted' ? 410 : 409, outcome)
+      return true
+    }
+
     if (pathname === '/health' && req.method === 'GET') {
       const diagnosticsFile =
         options.diagnosticsFile === undefined ? {} : { diagnosticsFile: options.diagnosticsFile }
@@ -229,9 +289,66 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     return false
   }
 
+  /**
+   * Holds the response open and writes a line into it whenever the
+   * conversation grows. Kept out of `handleApi` on purpose: that function
+   * answers "did I handle this?" with a boolean, and a response that is still
+   * open when it returns is neither answer.
+   */
+  async function handleStream(
+    req: IncomingMessage,
+    res: ServerResponse,
+    idParam: string,
+    query: URLSearchParams,
+  ): Promise<void> {
+    // Everything that could be refused is checked before the head goes out.
+    // Once an event stream has started there is no status code left to say
+    // anything with.
+    const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+    const scope: ConversationScope = {
+      tenantId: tenant,
+      conversationId: conversationId(idParam),
+    }
+
+    startSse(res)
+    liveTails.add(res)
+    // A reader that walked away mid-write is not a fault to report.
+    res.on('error', () => undefined)
+
+    const stopped = new AbortController()
+    req.on('close', () => {
+      stopped.abort()
+    })
+
+    try {
+      await watchConversation({
+        driver,
+        hub: hub(),
+        scope,
+        signal: stopped.signal,
+        onChanged: () => {
+          // Nothing in the frame: what changed is the whole point of asking
+          // again, and this only has to wake the reader up.
+          writeSseEvent(res, { event: 'changed', data: {} })
+        },
+      })
+    } finally {
+      liveTails.delete(res)
+      res.end()
+    }
+  }
+
   async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
-    if (await handleApi(req, res, pathname)) return
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    const pathname = url.pathname
+
+    const streamMatch = req.method === 'GET' ? CONVERSATION_STREAM_ROUTE.exec(pathname) : null
+    if (streamMatch?.[1] !== undefined) {
+      await handleStream(req, res, streamMatch[1], url.searchParams)
+      return
+    }
+
+    if (await handleApi(req, res, pathname, url.searchParams)) return
 
     if (options.uiDir !== undefined && (req.method === 'GET' || req.method === 'HEAD')) {
       if (await serveStatic(options.uiDir, pathname, res)) return
@@ -274,9 +391,26 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       })
     },
     async close(): Promise<void> {
-      // Nothing else here holds a resource of its own — every read opens and
-      // folds and returns. Closing the driver stays the caller's job, the
-      // same as it is for `createHttpHost`.
+      // Tails first. A tail is a response that never ends on its own, and
+      // `server.close()` below waits for every open response — so one left
+      // open is not a slow shutdown, it is no shutdown at all.
+      //
+      // Two things end them, and either would do on its own. Closing the hub
+      // ends what they are watching, which ends them; destroying the responses
+      // covers a tail that has not reached the hub yet, in the moment between
+      // the connection being answered and its watch starting.
+      for (const res of liveTails) res.destroy()
+      liveTails.clear()
+      await openHub?.close()
+      openHub = undefined
+
+      // Every read opens and folds and returns, so reads hold nothing. Writers
+      // are the exception: sending a message opens one and keeps it, and a
+      // writer left open holds the conversation's epoch against whatever opens
+      // it next. Closing the driver stays the caller's job, the same as it is
+      // for `createHttpHost`.
+      await openWriters?.close()
+      openWriters = undefined
       await Promise.all(
         [...owned].map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
       )
@@ -361,6 +495,31 @@ async function handleReplay(driver: StorageDriver, host: HostOptions, body: unkn
     return editPrompt(driver, host, source, into, context, parsed.prompt)
   }
   return runReplay(driver, host, { source, into, context })
+}
+
+async function handleSendMessage(
+  driver: StorageDriver,
+  writers: ConversationWriters,
+  host: HostOptions,
+  scope: ConversationScope,
+  body: unknown,
+) {
+  if (!isRecord(body)) throw new HttpError(400, 'expected a JSON object body')
+  const text = body['text']
+  const principal = body['principal']
+  if (typeof text !== 'string' || text.length === 0 || typeof principal !== 'string') {
+    throw new HttpError(400, '"text" and "principal" are required')
+  }
+  const expectedHeadNodeId = readExpectedHead(
+    body['expectedHeadNodeId'],
+    'expectedHeadNodeId' in body,
+  )
+  const context = {
+    traceId: traceId(`trace_${ulid()}`),
+    initiator: 'user' as const,
+    principal: principalId(principal),
+  }
+  return sendMessage(driver, writers, host, scope, context, { text, expectedHeadNodeId })
 }
 
 async function handleCompare(driver: StorageDriver, body: unknown) {
