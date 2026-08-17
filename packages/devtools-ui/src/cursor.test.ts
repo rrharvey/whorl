@@ -43,8 +43,8 @@ describe('cursorStops', () => {
   })
 
   it('keeps a dimmed row as a stop, so a click can still reach it', () => {
-    const stops = cursorStops([event(1, 'tool.call.requested'), event(2)], (type) =>
-      type.startsWith('tool.'),
+    const stops = cursorStops([event(1, 'tool.call.requested'), event(2)], (each) =>
+      each.type.startsWith('tool.'),
     )
     expect(stops.map((stop) => stop.lit)).toEqual([true, false])
   })
@@ -97,7 +97,7 @@ describe('stepCursor', () => {
         event(3, 'tool.call.completed'),
         event(4, 'tool.call.requested'),
       ],
-      (type) => type === 'tool.call.requested',
+      (each) => each.type === 'tool.call.requested',
     )
 
     it('passes over the rows the lens is not looking for', () => {

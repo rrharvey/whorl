@@ -12,6 +12,7 @@ import { createResource, Show } from 'solid-js'
 import type { Scope } from '../api.js'
 import { fetchConversationTimeline, fetchConversationTree } from '../api.js'
 import { errorMessage, Notice } from '../components/Notice.jsx'
+import type { Place } from '../router.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 /** Both fetches, once both have landed — the workspace needs the pair. */
@@ -23,7 +24,11 @@ function both(
   return { tree, timeline }
 }
 
-export function ConversationView(props: { readonly scope: Scope }) {
+export function ConversationView(props: {
+  readonly scope: Scope
+  /** Where in the stream the URL says to open, if it says anything. */
+  readonly place: Place | undefined
+}) {
   const [tree] = createResource(
     () => props.scope,
     (scope) => fetchConversationTree(scope),
@@ -68,6 +73,7 @@ export function ConversationView(props: { readonly scope: Scope }) {
               conversationId={props.scope.conversationId}
               tree={loaded.tree}
               timeline={loaded.timeline}
+              place={props.place}
             />
           )}
         </Show>

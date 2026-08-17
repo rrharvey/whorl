@@ -46,7 +46,12 @@ export function App() {
       >
         <Show when={current.view === 'run' ? undefined : current} keyed>
           {(conversationRoute) => (
-            <ConversationView scope={scopeFor(conversationRoute.conversationId)} />
+            <ConversationView
+              scope={scopeFor(conversationRoute.conversationId)}
+              place={
+                conversationRoute.view === 'conversation' ? conversationRoute.place : undefined
+              }
+            />
           )}
         </Show>
         <Show when={current.view === 'run' ? current : undefined} keyed>

@@ -7,14 +7,21 @@
  * bright, and the arrow keys only stop on bright ones.
  *
  * Each lens has two settings. Narrow lights **one row per thing**, and it is
- * always the row where the thing starts, because that row always exists: a
- * tool call that nobody ever answered still has a `tool.call.requested`, and a
- * lens that lit only endings would hide exactly the calls worth finding. Wide
- * lights the whole family instead, so a single call's every step shows.
+ * the row where the thing ended — the completion, or the failure — because
+ * that is the row a reader is looking for. Where nothing ended it, the row
+ * where it began lights instead, so a tool call nobody ever answered still
+ * shows. Wide lights the whole family, so a single call's every row shows.
  *
  * Lenses add up. Turning on `tools` and `trouble` together lights every call
  * and every bad end, which is the common way to read a run that went wrong.
  */
+
+/** Only the fields a lens reads — the same trick `folds.ts` plays with `FoldEvent`. */
+export interface LensEvent {
+  readonly type: string
+  readonly runId?: string | undefined
+  readonly toolCallId?: string | undefined
+}
 
 export type LensId = 'model' | 'tools' | 'messages' | 'shape' | 'trouble'
 
@@ -24,10 +31,18 @@ type Test = (type: string) => boolean
 export interface Lens {
   readonly id: LensId
   readonly label: string
-  /** One row per thing — the row where it starts. */
-  readonly narrow: Test
+  /** The row that closes the thing. This is the one that lights. */
+  readonly ends: Test
+  /** The row that opens it — lit only when nothing closed it. */
+  readonly opens: Test
   /** Every row that belongs to the same work. */
   readonly wide: Test
+  /**
+   * What ties an opening row to its closing row. Undefined means the row
+   * stands alone: it is the whole of its own thing, so there is nothing to
+   * pair it with.
+   */
+  readonly key: (event: LensEvent) => string | undefined
 }
 
 const oneOf =
@@ -39,6 +54,10 @@ const under =
   (...prefixes: readonly string[]): Test =>
   (type) =>
     prefixes.some((prefix) => type.startsWith(prefix))
+
+const never: Test = () => false
+
+const alone = (): undefined => undefined
 
 /**
  * Anything that ended badly, read off the last word of the type. A build that
@@ -54,48 +73,126 @@ const troubled: Test = (type) => {
   return last === 'failed' || last === 'expired' || last === 'denied' || last === 'cancelled'
 }
 
+/** A bad end, but only within one family — `model.`, `tool.`, `run.`. */
+const troubledUnder =
+  (...prefixes: readonly string[]): Test =>
+  (type) =>
+    troubled(type) && under(...prefixes)(type)
+
 export const LENSES: readonly Lens[] = [
   {
     id: 'model',
     label: 'model',
-    narrow: oneOf('model.request.started'),
+    opens: oneOf('model.request.started'),
+    ends: (type) => type === 'model.response.completed' || troubledUnder('model.')(type),
     // Assembling the context is part of making the call, so it widens with it.
     wide: under('model.', 'context.'),
+    // Not the step: nothing says a step holds only one model call, and keying
+    // on it would light just the last of them. A run makes its calls one after
+    // another, so pairing them in order within the run is always right.
+    key: (event) => event.runId,
   },
   {
     id: 'tools',
     label: 'tools',
-    narrow: oneOf('tool.call.requested'),
+    opens: oneOf('tool.call.requested'),
+    ends: (type) => type === 'tool.call.completed' || troubledUnder('tool.')(type),
     wide: under('tool.'),
+    key: (event) => event.toolCallId,
   },
   {
     id: 'messages',
     label: 'messages',
-    narrow: oneOf('message.appended'),
+    // A message is an instant. There is no second row to wait for.
+    opens: oneOf('message.appended'),
+    ends: never,
     wide: under('message.'),
+    key: alone,
   },
   {
     id: 'shape',
     label: 'shape',
-    narrow: oneOf('run.started', 'branch.created', 'path.moved'),
+    // Cutting a branch and moving the path are instants too; only a run has
+    // two ends, so only a run gets a key.
+    opens: oneOf('run.started', 'branch.created', 'path.moved'),
+    ends: (type) => type === 'run.completed' || troubledUnder('run.')(type),
     wide: under('run.', 'step.', 'branch.', 'path.'),
+    key: (event) => (event.type.startsWith('run.') ? event.runId : undefined),
   },
   {
     id: 'trouble',
     label: 'trouble',
-    narrow: troubled,
+    opens: never,
+    ends: troubled,
     wide: troubled,
+    key: alone,
   },
 ]
+
+/**
+ * The rows one lens lights, whether or not it is switched on.
+ *
+ * Widened, that is every row of the family. Narrowed, it is one row per thing:
+ * the walk holds the openings nobody has closed yet, keyed by whatever ties a
+ * pair together, and each closing row takes the oldest opening off its own
+ * queue. A closing row always lights — an ending whose beginning was never
+ * recorded is still an ending. Whatever is left waiting at the end lights too,
+ * because nothing closed it.
+ */
+function litFor<E extends LensEvent>(
+  events: readonly E[],
+  lens: Lens,
+  wide: boolean,
+): ReadonlySet<E> {
+  const lit = new Set<E>()
+  if (wide) {
+    for (const event of events) {
+      if (lens.wide(event.type)) lit.add(event)
+    }
+    return lit
+  }
+
+  const waiting = new Map<string, E[]>()
+  for (const event of events) {
+    const key = lens.key(event)
+    if (lens.ends(event.type)) {
+      lit.add(event)
+      if (key !== undefined) waiting.get(key)?.shift()
+      continue
+    }
+    if (!lens.opens(event.type)) continue
+    // No key means nothing will ever close it, so it lights where it stands.
+    if (key === undefined) {
+      lit.add(event)
+      continue
+    }
+    const queue = waiting.get(key)
+    if (queue === undefined) waiting.set(key, [event])
+    else queue.push(event)
+  }
+
+  for (const queue of waiting.values()) {
+    for (const event of queue) lit.add(event)
+  }
+  return lit
+}
 
 /**
  * Which rows stay bright. With no lens lit there is nothing to pick out, so
  * every row does.
  */
-export function lensTest(on: ReadonlySet<LensId>, wide: boolean): Test {
+export function litRows<E extends LensEvent>(
+  events: readonly E[],
+  on: ReadonlySet<LensId>,
+  wide: boolean,
+): (event: E) => boolean {
   if (on.size === 0) return () => true
-  const lit = LENSES.filter((lens) => on.has(lens.id))
-  return (type) => lit.some((lens) => (wide ? lens.wide(type) : lens.narrow(type)))
+  const lit = new Set<E>()
+  for (const lens of LENSES) {
+    if (!on.has(lens.id)) continue
+    for (const event of litFor(events, lens, wide)) lit.add(event)
+  }
+  return (event) => lit.has(event)
 }
 
 /**
@@ -103,14 +200,12 @@ export function lensTest(on: ReadonlySet<LensId>, wide: boolean): Test {
  * with nothing to show says so before it is pressed.
  */
 export function lensCounts(
-  types: Iterable<string>,
+  events: readonly LensEvent[],
   wide: boolean,
 ): Readonly<Record<LensId, number>> {
   const counts: Record<LensId, number> = { model: 0, tools: 0, messages: 0, shape: 0, trouble: 0 }
-  for (const type of types) {
-    for (const lens of LENSES) {
-      if (wide ? lens.wide(type) : lens.narrow(type)) counts[lens.id] += 1
-    }
+  for (const lens of LENSES) {
+    counts[lens.id] = litFor(events, lens, wide).size
   }
   return counts
 }

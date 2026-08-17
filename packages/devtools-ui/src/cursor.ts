@@ -8,12 +8,13 @@
  * never by a position in the list, which moves whenever a choice rebuilds the
  * path.
  *
- * A lens dims the rows it is not looking for. Those rows keep their stop, so
- * a click still reaches them and the cursor can still be sitting on one, but
- * the arrow keys pass over them.
+ * A lens dims the rows it is not looking for — for a tool call, every row but
+ * the one where it ended. Dimmed rows keep their stop, so a click still
+ * reaches them and the cursor can still be sitting on one, but the arrow keys
+ * pass over them.
  */
 
-import type { StreamItem } from './stream.js'
+import type { StreamEvent, StreamItem } from './stream.js'
 
 export type Cursor =
   | { readonly kind: 'event'; readonly eventIndex: number }
@@ -33,15 +34,15 @@ export interface Stop {
  * reader who could not reach the choices with the keyboard could not change
  * which path they are reading.
  */
-export function cursorStops(
-  items: readonly StreamItem[],
-  lit: (type: string) => boolean = () => true,
+export function cursorStops<E extends StreamEvent>(
+  items: readonly StreamItem<E>[],
+  lit: (event: E) => boolean = () => true,
 ): Stop[] {
   const stops: Stop[] = []
   let eventIndex = 0
   for (const item of items) {
     if (item.kind === 'event') {
-      stops.push({ at: { kind: 'event', eventIndex }, lit: lit(item.event.type) })
+      stops.push({ at: { kind: 'event', eventIndex }, lit: lit(item.event) })
       eventIndex += 1
       continue
     }

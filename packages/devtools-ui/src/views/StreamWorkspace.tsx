@@ -17,19 +17,38 @@ import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { LensBar } from '../components/LensBar.jsx'
 import { cursorStops, stepCursor, type Cursor } from '../cursor.js'
-import { lensCounts, lensTest, type LensId } from '../lenses.js'
+import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
 import type { RailView } from '../rail-views.js'
+import type { Place } from '../router.js'
+import { routeHref } from '../router.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 
+/**
+ * The lens names in a URL, kept only where they name a lens this build has.
+ * A link written by an older or newer build loses the ones it does not share
+ * rather than lighting nothing at all.
+ */
+function knownLenses(names: readonly string[] | undefined): ReadonlySet<LensId> {
+  const asked = new Set(names ?? [])
+  return new Set(LENSES.filter((lens) => asked.has(lens.id)).map((lens) => lens.id))
+}
+
 export function StreamWorkspace(props: {
   readonly conversationId: string
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
+  /** Where the URL says to open. Read once, on the way in. */
+  readonly place: Place | undefined
 }) {
-  const [choices, setChoices] = createSignal<ReadonlyMap<string, string>>(new Map())
+  // Read here and not later: after this, the URL is something this screen
+  // writes, not something it watches.
+  const opening = props.place
+  const [choices, setChoices] = createSignal<ReadonlyMap<string, string>>(
+    opening?.picks ?? new Map(),
+  )
   const [cursor, setCursor] = createSignal<Cursor | undefined>()
   // Both held here rather than in the rail: the rail is rebuilt whenever the
   // cursor moves, and a pin that forgot itself on every arrow key would not be
@@ -39,8 +58,8 @@ export function StreamWorkspace(props: {
   const [showing, setShowing] = createSignal<RailView | undefined>()
   // Which lenses are lit, and whether they light one row per thing or the
   // whole family. Nothing lit means every row is.
-  const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(new Set())
-  const [wide, setWide] = createSignal(false)
+  const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(knownLenses(opening?.lenses))
+  const [wide, setWide] = createSignal(opening?.wide ?? false)
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -76,13 +95,8 @@ export function StreamWorkspace(props: {
     view().items.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
   )
 
-  const lit = createMemo(() => lensTest(lenses(), wide()))
-  const counts = createMemo(() =>
-    lensCounts(
-      pathEvents().map((event) => event.type),
-      wide(),
-    ),
-  )
+  const lit = createMemo(() => litRows(pathEvents(), lenses(), wide()))
+  const counts = createMemo(() => lensCounts(pathEvents(), wide()))
 
   const toggleLens = (id: LensId): void => {
     setLenses((current) => {
@@ -123,6 +137,53 @@ export function StreamWorkspace(props: {
       if (option !== undefined) return { atNodeId: at.atNodeId, option, options: item.options }
     }
     return undefined
+  })
+
+  // The event the URL named, found once the chosen path is built. A `seq` that
+  // is not on this path — it was down a way not taken — is dropped rather than
+  // guessed at.
+  let opened = false
+  createEffect(() => {
+    if (opened) return
+    opened = true
+    if (opening?.option !== undefined) {
+      setCursor({ kind: 'option', ...opening.option })
+      return
+    }
+    const at = opening?.at
+    if (at === undefined) return
+    const found = pathEvents().findIndex(
+      (event) => event.seq === at.seq && event.runId === at.runId,
+    )
+    if (found >= 0) setCursor({ kind: 'event', eventIndex: found })
+  })
+
+  /** Everything about where the reader is standing, in the shape the URL takes. */
+  const place = createMemo((): Place => {
+    const at = cursor()
+    const event = at?.kind === 'event' ? pathEvents()[at.eventIndex] : undefined
+    return {
+      ...(event === undefined
+        ? {}
+        : { at: { seq: event.seq, ...(event.runId === undefined ? {} : { runId: event.runId }) } }),
+      ...(at?.kind === 'option' ? { option: { atNodeId: at.atNodeId, nodeId: at.nodeId } } : {}),
+      picks: choices(),
+      lenses: [...lenses()],
+      wide: wide(),
+    }
+  })
+
+  // Written into the URL, never read back out of it — `route-signal.ts` listens
+  // for `hashchange`, and `replaceState` does not fire one, so this cannot loop.
+  // It also keeps the back button meaning the conversation before this one
+  // rather than the row before this one.
+  createEffect(() => {
+    const href = routeHref({
+      view: 'conversation',
+      conversationId: props.conversationId,
+      place: place(),
+    })
+    history.replaceState(null, '', href)
   })
 
   // The cursor moving is what ends a tab picked by hand: the next event opens

@@ -1255,6 +1255,27 @@ button:disabled {
   color: var(--text-dim);
 }
 
+/* A stretch where nothing was recorded. It is not a row — nothing happened
+   here — so it takes no mark, no click and no place under the arrow keys.
+   Indented to where the type column starts, so the marks and the line down
+   the left both stay clear of it. The transparent border is the one a row
+   carries for its selected state, kept here so the two stay lined up. */
+.ev-quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 68px;
+  border-left: 2px solid transparent;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.ev-quiet::before {
+  content: '';
+  width: 14px;
+  border-top: 1px dashed var(--border-strong);
+}
+
 /* ---------- the fork chooser ---------- */
 
 .fork {

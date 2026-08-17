@@ -18,10 +18,16 @@ import { optionStats } from '../branch.js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
-import { describeEvent } from '../event-detail.js'
+import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
 import { formatMs } from '../format.js'
 import type { StreamNode, StreamView } from '../stream.js'
+
+/**
+ * How long a gap has to be before the stream says so. Under a second reads as
+ * one thing following another; past it, the reader was waiting.
+ */
+const QUIET_MS = 1000
 
 /** Enough to tell one event from another: its stream and its place in it. */
 export interface EventRef {
@@ -44,7 +50,7 @@ export function EventStream(props: {
    * Whether a lens is looking for this row. A dimmed row keeps its place and
    * still takes a click — only the arrow keys pass over it.
    */
-  readonly lit: (type: string) => boolean
+  readonly lit: (event: TimelineEvent) => boolean
   /**
    * `toggle` is what a click means — clicking the selected row again closes
    * it. A key that means "open this" never closes it, so it sends `select`.
@@ -81,6 +87,19 @@ export function EventStream(props: {
   )
 
   const mark = (index: number): SpineMark => marks()[index] ?? { shape: 'none' }
+
+  // How long the stream went quiet before a row, where that is worth saying.
+  // A row that already reports how long it took is left alone: a model
+  // response's gap from its request is its duration, and the last column is
+  // showing it, so a marker here would only say the same thing twice.
+  const quietBefore = (index: number): number | undefined => {
+    const item = props.view.items[index]
+    if (item?.kind !== 'event' || item.event.durationMs !== undefined) return undefined
+    const before = props.view.items[index - 1]
+    if (before?.kind !== 'event') return undefined
+    const quiet = item.event.ts - before.event.ts
+    return quiet >= QUIET_MS ? quiet : undefined
+  }
 
   // The arrow keys move the selection, so focus has to move with it: the
   // browser draws its ring around whatever holds focus, and a ring left behind
@@ -131,60 +150,65 @@ export function EventStream(props: {
             <Switch>
               <Match when={item.kind === 'event' ? item.event : undefined} keyed>
                 {(event) => (
-                  <button
-                    type="button"
-                    class="ev"
-                    classList={{
-                      selected: sameEvent(props.selected, event),
-                      'ev-conv': event.runId === undefined && event.causedByRunId === undefined,
-                      'ev-dimmed': !props.lit(event.type),
-                    }}
-                    /* One stop for the whole list: Tab reaches the row in hand,
-                       and the arrow keys take it from there. */
-                    tabindex={rowTab(
-                      sameEvent(props.selected, event),
-                      props.selected !== undefined || props.option !== undefined,
-                      index(),
-                    )}
-                    onClick={() => props.onSelect(event, 'toggle')}
-                    onKeyDown={(keyboard) => {
-                      if (keyboard.key !== 'Enter' && keyboard.key !== ' ') return
-                      // Stops the button turning the key into a click as well.
-                      keyboard.preventDefault()
-                      props.onSelect(event, 'select')
-                    }}
-                  >
-                    <span class="ev-label mono">
-                      {/* A run opens with a play mark and its number; each step
-                          of it opens with a chevron, smaller, since a step is
-                          the lesser of the two. Rows that begin nothing stay
-                          empty, so the marks are the only thing the eye
-                          catches running down the column. */}
-                      <Show when={mark(index()).opens} keyed>
-                        {(opens) => (
-                          <span class="ev-opens" data-kind={opens.kind} title={opens.words}>
-                            <Show
-                              when={opens.kind === 'run'}
-                              fallback={<IconChevronRight size={16} strokeWidth={2} />}
-                            >
-                              <IconPlayerPlay size={18} strokeWidth={1.7} />
-                            </Show>
-                            {opens.mark}
-                          </span>
-                        )}
-                      </Show>
-                    </span>
-                    <span class="ev-spine" data-shape={mark(index()).shape} />
-                    <span class="ev-type mono">{event.type}</span>
-                    <span class="ev-detail">
-                      {event.type === 'message.appended'
-                        ? messageLine(event)
-                        : describeEvent(event.type, event.payload)}
-                    </span>
-                    <span class="ev-dur mono">
-                      {event.durationMs === undefined ? '' : formatMs(event.durationMs)}
-                    </span>
-                  </button>
+                  <>
+                    <Show when={quietBefore(index())} keyed>
+                      {(quiet) => <p class="ev-quiet">{formatGap(quiet)}</p>}
+                    </Show>
+                    <button
+                      type="button"
+                      class="ev"
+                      classList={{
+                        selected: sameEvent(props.selected, event),
+                        'ev-conv': event.runId === undefined && event.causedByRunId === undefined,
+                        'ev-dimmed': !props.lit(event),
+                      }}
+                      /* One stop for the whole list: Tab reaches the row in hand,
+                         and the arrow keys take it from there. */
+                      tabindex={rowTab(
+                        sameEvent(props.selected, event),
+                        props.selected !== undefined || props.option !== undefined,
+                        index(),
+                      )}
+                      onClick={() => props.onSelect(event, 'toggle')}
+                      onKeyDown={(keyboard) => {
+                        if (keyboard.key !== 'Enter' && keyboard.key !== ' ') return
+                        // Stops the button turning the key into a click as well.
+                        keyboard.preventDefault()
+                        props.onSelect(event, 'select')
+                      }}
+                    >
+                      <span class="ev-label mono">
+                        {/* A run opens with a play mark and its number; each step
+                            of it opens with a chevron, smaller, since a step is
+                            the lesser of the two. Rows that begin nothing stay
+                            empty, so the marks are the only thing the eye
+                            catches running down the column. */}
+                        <Show when={mark(index()).opens} keyed>
+                          {(opens) => (
+                            <span class="ev-opens" data-kind={opens.kind} title={opens.words}>
+                              <Show
+                                when={opens.kind === 'run'}
+                                fallback={<IconChevronRight size={16} strokeWidth={2} />}
+                              >
+                                <IconPlayerPlay size={18} strokeWidth={1.7} />
+                              </Show>
+                              {opens.mark}
+                            </span>
+                          )}
+                        </Show>
+                      </span>
+                      <span class="ev-spine" data-shape={mark(index()).shape} />
+                      <span class="ev-type mono">{event.type}</span>
+                      <span class="ev-detail">
+                        {event.type === 'message.appended'
+                          ? messageLine(event)
+                          : describeEvent(event.type, event.payload)}
+                      </span>
+                      <span class="ev-dur mono">
+                        {event.durationMs === undefined ? '' : formatMs(event.durationMs)}
+                      </span>
+                    </button>
+                  </>
                 )}
               </Match>
               <Match when={item.kind === 'fork' ? item : undefined} keyed>
