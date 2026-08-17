@@ -306,6 +306,10 @@ pretty printer. The UI's layout is its own business; this table is the design co
 | Dataset             | The dataset store                              | Membership by version; what an erasure sweep removed              |
 | Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event    |
 
+The Health row is the one the UI answers differently from how it reads, and the paragraph under
+"Where this stands" says why: no screen, a warning strip on the conversation instead, and the
+faults column not shipped at all.
+
 The context inspector is the view worth building first, because it is the one no amount of
 provider dashboarding can offer: the exact bytes the model saw at any step, rebuilt from
 the record, with the hash check on screen saying the rebuild is real. The caveat

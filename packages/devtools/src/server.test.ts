@@ -145,6 +145,26 @@ describe('createDevtoolsServer', () => {
     expect((body as { nodes: unknown[] }).nodes).toHaveLength(2)
   })
 
+  // The conversation screen asks this on the way in, and answers it by drawing
+  // nothing when all three lists are empty. So an empty answer and a broken
+  // route look the same on screen, and only a check here can tell them apart.
+  it('answers health with the three lists, empty on a healthy conversation', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const { status, body } = await get(
+      `/health?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(status).toBe(200)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const report = body as Record<string, unknown>
+    expect(report.stalledRuns).toEqual([])
+    expect(report.expiredSuspensions).toEqual([])
+    expect(report.readerLag).toHaveLength(3)
+    // No fault file was given, so the field is absent rather than empty: "no
+    // faults" and "nobody said where to look" are different answers.
+    expect(report).not.toHaveProperty('faults')
+  })
+
   it('a run route with no matching run answers 200 with an empty run — not a thrown 500', async () => {
     await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
 
