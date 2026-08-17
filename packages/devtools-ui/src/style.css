@@ -198,9 +198,11 @@ code,
   text-decoration: none;
 }
 
+/* Bigger than the wordmark it sits beside: the spiral has a line to follow,
+   and at the height of the letters it closes up into a blob. */
 .brand-mark {
-  width: 17px;
-  height: 17px;
+  width: 24px;
+  height: 24px;
   flex: none;
   color: var(--accent);
 }
