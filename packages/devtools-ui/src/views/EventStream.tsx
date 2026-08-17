@@ -13,13 +13,14 @@ import type {
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { optionStats } from '../branch.js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
-import { describeEvent, formatGap } from '../event-detail.js'
+import { describeEvent } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
 import { formatMs } from '../format.js'
-import type { BranchOption, StreamNode, StreamView } from '../stream.js'
+import type { StreamNode, StreamView } from '../stream.js'
 
 /** Enough to tell one event from another: its stream and its place in it. */
 export interface EventRef {
@@ -36,6 +37,8 @@ export function EventStream(props: {
   readonly timeline: ConversationTimeline
   readonly view: StreamView<TimelineEvent>
   readonly selected: EventRef | undefined
+  /** The way forward the cursor stands on, when it is inside a split. */
+  readonly option: { readonly atNodeId: string; readonly nodeId: string } | undefined
   /**
    * `toggle` is what a click means — clicking the selected row again closes
    * it. A key that means "open this" never closes it, so it sends `select`.
@@ -78,14 +81,16 @@ export function EventStream(props: {
   // on the last row clicked would point at the wrong one. Focusing the row
   // also brings it on screen, so nothing else has to scroll it.
   const [list, setList] = createSignal<HTMLDivElement>()
+  const atOption = (atNodeId: string, nodeId: string): boolean =>
+    props.option?.atNodeId === atNodeId && props.option.nodeId === nodeId
   createEffect(() => {
-    if (props.selected === undefined) {
+    if (props.selected === undefined && props.option === undefined) {
       // Nothing is selected, so nothing should be ringed either.
       const held = document.activeElement
-      if (held instanceof HTMLElement && held.classList.contains('ev')) held.blur()
+      if (held instanceof HTMLElement && held.closest('.stream') !== null) held.blur()
       return
     }
-    const row = list()?.querySelector('.ev.selected')
+    const row = list()?.querySelector('.ev.selected, .fork-option.at-cursor')
     if (!(row instanceof HTMLElement)) return
     row.focus({ preventScroll: true })
     row.scrollIntoView({ block: 'nearest' })
@@ -102,10 +107,10 @@ export function EventStream(props: {
     <div class="stream" ref={setList}>
       {/* Stays at the top of the column while the rows scroll under it. */}
       <header class="stream-head ev-cols micro-label">
-        <span class="ev-label">owner</span>
+        <span class="ev-label">run</span>
         <span />
         <span>event</span>
-        <span>what</span>
+        <span>information</span>
         <span class="ev-dur">took</span>
       </header>
       <Show
@@ -126,7 +131,11 @@ export function EventStream(props: {
                     }}
                     /* One stop for the whole list: Tab reaches the row in hand,
                        and the arrow keys take it from there. */
-                    tabindex={rowTab(sameEvent(props.selected, event), props.selected, index())}
+                    tabindex={rowTab(
+                      sameEvent(props.selected, event),
+                      props.selected !== undefined || props.option !== undefined,
+                      index(),
+                    )}
                     onClick={() => props.onSelect(event, 'toggle')}
                     onKeyDown={(keyboard) => {
                       if (keyboard.key !== 'Enter' && keyboard.key !== ' ') return
@@ -162,7 +171,11 @@ export function EventStream(props: {
                         <button
                           type="button"
                           class="fork-option"
-                          classList={{ chosen: option.chosen }}
+                          classList={{
+                            chosen: option.chosen,
+                            'at-cursor': atOption(fork.atNodeId, option.nodeId),
+                          }}
+                          tabindex={atOption(fork.atNodeId, option.nodeId) ? 0 : -1}
                           onClick={() => props.onChoose(fork.atNodeId, option.nodeId)}
                         >
                           <span class="opt-mark">{option.chosen ? '●' : '○'}</span>
@@ -174,7 +187,7 @@ export function EventStream(props: {
                             {previewOf({ nodeId: option.showsNodeId, role: '' })}
                           </span>
                           <span class="opt-stats dim mono">
-                            {optionStats(option, forkTs(fork.atNodeId, nodeById()))}
+                            {optionStats(option, nodeById().get(fork.atNodeId)?.ts)}
                           </span>
                         </button>
                       )}
@@ -190,29 +203,12 @@ export function EventStream(props: {
   )
 }
 
-/** The selected row is the list's tab stop; the first row stands in until one is. */
-function rowTab(isSelected: boolean, selected: EventRef | undefined, index: number): number {
-  if (isSelected) return 0
-  return selected === undefined && index === 0 ? 0 : -1
-}
-
-function forkTs(
-  nodeId: string,
-  nodes: ReadonlyMap<string, { readonly ts?: number }>,
-): number | undefined {
-  return nodes.get(nodeId)?.ts
-}
-
-/** The line under each way forward: how big it is, and anything that went wrong. */
-function optionStats(option: BranchOption, forkedAt: number | undefined): string {
-  const parts = [
-    `${option.messages} ${option.messages === 1 ? 'message' : 'messages'}`,
-    `${option.runs} ${option.runs === 1 ? 'run' : 'runs'}`,
-  ]
-  if (option.troubled > 0) parts.push(`${option.troubled} did not finish`)
-  if (option.interrupted) parts.push('a message was cut off')
-  if (forkedAt !== undefined && option.startedAt !== undefined && option.startedAt > forkedAt) {
-    parts.push(formatGap(option.startedAt - forkedAt))
-  }
-  return parts.join(' · ')
+/**
+ * The row the cursor stands on is the list's only tab stop, so Tab reaches the
+ * row in hand and the arrow keys take it from there. The first row stands in
+ * while the cursor is nowhere.
+ */
+function rowTab(atCursor: boolean, cursorSomewhere: boolean, index: number): number {
+  if (atCursor) return 0
+  return !cursorSomewhere && index === 0 ? 0 : -1
 }

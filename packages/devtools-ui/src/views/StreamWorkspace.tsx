@@ -12,10 +12,12 @@ import type {
   ConversationTreeView,
   TimelineEvent,
 } from '@rharvey/whorl-devtools'
-import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, Match, onCleanup, Switch } from 'solid-js'
 import { partPreview } from '../components/ContentParts.jsx'
+import { cursorStops, stepCursor, type Cursor } from '../cursor.js'
 import type { RailView } from '../rail-views.js'
 import { buildStream, type StreamNode } from '../stream.js'
+import { BranchDetail } from './BranchDetail.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 
@@ -24,11 +26,13 @@ export function StreamWorkspace(props: {
   readonly timeline: ConversationTimeline
 }) {
   const [choices, setChoices] = createSignal<ReadonlyMap<string, string>>(new Map())
-  const [selected, setSelected] = createSignal<number | undefined>()
-  // Held here rather than in the rail: the rail is rebuilt whenever the
-  // selection moves, and a pin that forgot itself on every arrow key would
-  // not be a pin.
+  const [cursor, setCursor] = createSignal<Cursor | undefined>()
+  // Both held here rather than in the rail: the rail is rebuilt whenever the
+  // cursor moves, and a pin that forgot itself on every arrow key would not be
+  // a pin. `showing` is the tab clicked by hand, which lasts only until the
+  // cursor moves on; `pinned` outlasts it.
   const [pinned, setPinned] = createSignal<RailView | undefined>()
+  const [showing, setShowing] = createSignal<RailView | undefined>()
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -64,26 +68,50 @@ export function StreamWorkspace(props: {
     view().items.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
   )
 
+  /** Every place the cursor can stand: each event, and each way forward. */
+  const stops = createMemo(() => cursorStops(view().items))
+
+  const eventIndex = (): number => {
+    const at = cursor()
+    return at?.kind === 'event' ? at.eventIndex : 0
+  }
+
   const selectedEvent = createMemo(() => {
-    const index = selected()
-    return index === undefined ? undefined : pathEvents()[index]
+    const at = cursor()
+    return at?.kind === 'event' ? pathEvents()[at.eventIndex] : undefined
   })
 
-  const step = (by: number): void => {
-    const events = pathEvents()
-    if (events.length === 0) return
-    const current = selected()
-    const next = current === undefined ? (by > 0 ? 0 : events.length - 1) : current + by
-    setSelected(Math.min(Math.max(next, 0), events.length - 1))
+  const optionAt = createMemo(() => {
+    const at = cursor()
+    return at?.kind === 'option' ? { atNodeId: at.atNodeId, nodeId: at.nodeId } : undefined
+  })
+
+  /** The way forward the cursor stands on, with the split it belongs to. */
+  const selectedOption = createMemo(() => {
+    const at = cursor()
+    if (at?.kind !== 'option') return undefined
+    for (const item of view().items) {
+      if (item.kind !== 'fork' || item.atNodeId !== at.atNodeId) continue
+      const option = item.options.find((each) => each.nodeId === at.nodeId)
+      if (option !== undefined) return { atNodeId: at.atNodeId, option, options: item.options }
+    }
+    return undefined
+  })
+
+  // The cursor moving is what ends a tab picked by hand: the next event opens
+  // on whatever it opens on.
+  const moveTo = (next: Cursor | undefined): void => {
+    setCursor(next)
+    setShowing(undefined)
   }
 
   // Arrow keys walk the stream, so a reader can hold one fold open and scrub.
   const onKey = (keyboard: KeyboardEvent): void => {
     const target = keyboard.target
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
-    if (keyboard.key === 'ArrowDown') step(1)
-    else if (keyboard.key === 'ArrowUp') step(-1)
-    else if (keyboard.key === 'Escape') setSelected(undefined)
+    if (keyboard.key === 'ArrowDown') moveTo(stepCursor(stops(), cursor(), 1))
+    else if (keyboard.key === 'ArrowUp') moveTo(stepCursor(stops(), cursor(), -1))
+    else if (keyboard.key === 'Escape') moveTo(undefined)
     else return
     keyboard.preventDefault()
   }
@@ -93,15 +121,18 @@ export function StreamWorkspace(props: {
   })
 
   const select = (event: TimelineEvent, how: 'toggle' | 'select'): void => {
-    const index = pathEvents().indexOf(event)
-    setSelected((current) => (how === 'toggle' && current === index ? undefined : index))
+    const clicked = pathEvents().indexOf(event)
+    const at = cursor()
+    const closing = how === 'toggle' && at?.kind === 'event' && at.eventIndex === clicked
+    moveTo(closing ? undefined : { kind: 'event', eventIndex: clicked })
   }
 
-  // Choosing a different way forward rebuilds the path, so the old position
-  // means nothing any more.
+  // Choosing a different way forward rebuilds the path, so any place further
+  // down means nothing any more. The cursor stays on the choice itself, which
+  // is now the way being followed, so the next arrow key carries on into it.
   const choose = (atNodeId: string, nodeId: string): void => {
     setChoices((current) => new Map(current).set(atNodeId, nodeId))
-    setSelected(undefined)
+    moveTo({ kind: 'option', atNodeId, nodeId })
   }
 
   return (
@@ -112,15 +143,14 @@ export function StreamWorkspace(props: {
           timeline={props.timeline}
           view={view()}
           selected={selectedEvent()}
+          option={optionAt()}
           onSelect={select}
           onChoose={choose}
         />
       </div>
 
       <aside class="rail">
-        <Show
-          when={selectedEvent()}
-          keyed
+        <Switch
           fallback={
             <section class="rail-section">
               <h2 class="micro-label">nothing selected</h2>
@@ -130,20 +160,35 @@ export function StreamWorkspace(props: {
             </section>
           }
         >
-          {(event) => (
-            <EventDetail
-              event={event}
-              pinned={pinned()}
-              onPin={(name) => setPinned(name)}
-              onAuto={() => setPinned(undefined)}
-              index={selected() ?? 0}
-              events={pathEvents()}
-              items={view().items}
-              tree={props.tree}
-              timeline={props.timeline}
-            />
-          )}
-        </Show>
+          <Match when={selectedEvent()} keyed>
+            {(event) => (
+              <EventDetail
+                event={event}
+                pinned={pinned()}
+                showing={showing()}
+                onShow={(name) => setShowing(name)}
+                onPin={(name) => setPinned(name)}
+                onUnpin={() => setPinned(undefined)}
+                index={eventIndex()}
+                events={pathEvents()}
+                items={view().items}
+                tree={props.tree}
+                timeline={props.timeline}
+              />
+            )}
+          </Match>
+          <Match when={selectedOption()} keyed>
+            {(at) => (
+              <BranchDetail
+                atNodeId={at.atNodeId}
+                option={at.option}
+                options={at.options}
+                tree={props.tree}
+                onChoose={choose}
+              />
+            )}
+          </Match>
+        </Switch>
       </aside>
     </div>
   )

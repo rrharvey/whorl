@@ -1156,6 +1156,13 @@ button:disabled {
   color: var(--text);
 }
 
+/* Where the arrow keys are standing. The ways forward are stops on the walk
+   down, so the cursor has to be able to rest on one without taking it. */
+.fork-option.at-cursor {
+  background: var(--accent-dim);
+  color: var(--text);
+}
+
 .opt-mark {
   color: var(--warning);
 }
@@ -1175,6 +1182,28 @@ button:disabled {
 .opt-stats {
   grid-column: 2 / -1;
   font-size: 11px;
+}
+
+/* Takes the way forward the rail is describing. Enter on the chooser row does
+   the same thing; this is the way there with a mouse. */
+.follow-way {
+  margin-top: 14px;
+  padding: 5px 10px;
+  appearance: none;
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.follow-way:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 @media (max-width: 900px) {

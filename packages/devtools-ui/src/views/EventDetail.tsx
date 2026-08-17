@@ -41,13 +41,16 @@ export function EventDetail(props: {
   readonly items: readonly StreamItem<TimelineEvent>[]
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
-  /** The view being held open, if the reader picked one. */
+  /** The view being held open across selections, if the reader pinned one. */
   readonly pinned: RailView | undefined
+  /** The tab clicked by hand, which lasts only while this event is selected. */
+  readonly showing: RailView | undefined
+  readonly onShow: (view: RailView) => void
   readonly onPin: (view: RailView) => void
   /** Go back to letting the event decide which view opens. */
-  readonly onAuto: () => void
+  readonly onUnpin: () => void
 }) {
-  const view = (): RailView => props.pinned ?? defaultView(props.event.type)
+  const view = (): RailView => props.showing ?? props.pinned ?? defaultView(props.event.type)
 
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -90,27 +93,27 @@ export function EventDetail(props: {
               type="button"
               class="view-tab"
               classList={{ on: view() === name }}
-              onClick={() => props.onPin(name)}
+              onClick={() => props.onShow(name)}
             >
               {name}
             </button>
           )}
         </For>
-        {/* Which view opens normally follows the event. Picking one holds it
-            instead, and this is the way back — a second click on the tab is
-            not something a reader would think to try. */}
+        {/* Which tab opens follows the event, and clicking a tab overrides that
+            for this event only. The pin is what carries one tab across the
+            whole walk. */}
         <button
           type="button"
           class="view-auto"
           classList={{ on: props.pinned !== undefined }}
           title={
             props.pinned === undefined
-              ? 'the view follows whatever you select'
-              : `holding ${props.pinned} — click to follow what you select again`
+              ? `pin the ${view()} tab, so it stays open as the selection moves`
+              : `${props.pinned} tab pinned — click to let the event pick the tab again`
           }
-          aria-label={props.pinned === undefined ? 'not held' : `holding ${props.pinned}`}
+          aria-label={props.pinned === undefined ? 'not pinned' : `${props.pinned} tab pinned`}
           aria-pressed={props.pinned !== undefined}
-          onClick={() => props.onAuto()}
+          onClick={() => (props.pinned === undefined ? props.onPin(view()) : props.onUnpin())}
         >
           <Show
             when={props.pinned !== undefined}
