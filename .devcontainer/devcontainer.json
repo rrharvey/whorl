@@ -13,7 +13,12 @@
   },
   // ~/.claude survives a rebuild. It holds user settings, the status line
   // script, credentials, transcripts, and memory.
-  "mounts": ["source=whorl-claude-home,target=/home/node/.claude,type=volume"],
+  // The recipe repo sits next to this one on the host, and the bind mount
+  // makes it readable and writable from inside the container.
+  "mounts": [
+    "source=whorl-claude-home,target=/home/node/.claude,type=volume",
+    "source=${localWorkspaceFolder}/../host-app,target=/workspaces/host-app,type=bind"
+  ],
   "postCreateCommand": "./.devcontainer/post-create.sh",
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
