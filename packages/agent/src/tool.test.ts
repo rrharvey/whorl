@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { tool } from './tool.js'
+
+const CONTEXT = { toolCallId: 'call_1', idempotencyKey: 'idem_1' }
+
+describe('tool', () => {
+  it('defaults to a read-only declaration', () => {
+    const handler = tool({
+      name: 'echo',
+      description: 'echoes the input',
+      inputSchema: { type: 'object' },
+      run: (args) => String(args['text']),
+    })
+    expect(handler.declaration.effectful).toBe(false)
+    expect(handler.declaration.schemaVersion).toBe('1')
+  })
+
+  it('wraps a plain string into a ToolResult', async () => {
+    const handler = tool({
+      name: 'echo',
+      description: 'echoes the input',
+      inputSchema: { type: 'object' },
+      run: (args) => String(args['text']),
+    })
+    await expect(handler.run({ text: 'hi' }, CONTEXT)).resolves.toEqual({ content: 'hi' })
+  })
+
+  it('passes a full ToolResult through unchanged', async () => {
+    const handler = tool({
+      name: 'fails',
+      description: 'always errors',
+      inputSchema: { type: 'object' },
+      run: () => ({ content: 'no', isError: true }),
+    })
+    await expect(handler.run({}, CONTEXT)).resolves.toEqual({ content: 'no', isError: true })
+  })
+
+  it('carries effectful and honorsIdempotencyKey onto the declaration', () => {
+    const handler = tool({
+      name: 'send_email',
+      description: 'sends an email',
+      inputSchema: { type: 'object' },
+      effectful: true,
+      honorsIdempotencyKey: true,
+      run: () => 'sent',
+    })
+    expect(handler.declaration).toMatchObject({ effectful: true, honorsIdempotencyKey: true })
+  })
+
+  it('awaits an async run function', async () => {
+    const handler = tool({
+      name: 'delayed',
+      description: 'resolves later',
+      inputSchema: { type: 'object' },
+      run: async () => {
+        await Promise.resolve()
+        return 'done'
+      },
+    })
+    await expect(handler.run({}, CONTEXT)).resolves.toEqual({ content: 'done' })
+  })
+})

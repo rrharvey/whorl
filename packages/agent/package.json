@@ -1,0 +1,30 @@
+{
+  "name": "@rharvey/whorl-agent",
+  "version": "0.0.0",
+  "private": true,
+  "description": "createAgent and tool: the config a small whorl host needs, in one call",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-conversation": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^",
+    "@rharvey/whorl-tools": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

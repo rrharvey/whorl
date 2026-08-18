@@ -36,6 +36,7 @@
     { "path": "./packages/http" },
     { "path": "./packages/browser" },
     { "path": "./packages/anthropic" },
+    { "path": "./packages/agent" },
     { "path": "./packages/devtools" },
     { "path": "./examples/chat" }
   ]
