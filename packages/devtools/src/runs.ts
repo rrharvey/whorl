@@ -9,13 +9,14 @@
  * makes. Nothing here duplicates that walk.
  */
 
-import type { RunId } from '@rharvey/whorl-events'
+import type { RunId, ToolCallId } from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { listRecordedRuns, type RecordedRun, type RunOutcome } from '@rharvey/whorl-eval'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
+  reconcile,
   readStream,
   RUN_CANCELLED,
   RUN_COMPLETED,
@@ -31,7 +32,9 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
+  type ToolCallRequestedPayload,
 } from '@rharvey/whorl-run'
+import { summarizeContent, type ContentSummary } from './shape.js'
 
 export interface RunListing extends RecordedRun {
   readonly startedAt?: number
@@ -148,6 +151,50 @@ export async function runTrace(
     modelCalls,
     toolCalls,
     ...(first === undefined || last === undefined ? {} : { totalMs: last - first }),
+  }
+}
+
+export interface SuspendedCallView {
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  readonly arguments: ContentSummary
+  readonly effectful: boolean
+}
+
+/**
+ * What a run is waiting on right now, or `undefined` if it is not suspended.
+ *
+ * `reconcile` is the same fold `resumeTurn` itself runs before it will act —
+ * reading it here is what lets a screen show "waiting on this call" instead
+ * of only finding out by trying to answer it and being told no. The
+ * arguments come off the call's own `tool.call.requested`, summarized the
+ * same way every other content this package shows is, so nothing here reveals
+ * a secret the tags already say to drop.
+ */
+export async function suspendedCall(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  runId: RunId,
+): Promise<SuspendedCallView | undefined> {
+  const events = await readStream(driver, { scope: 'run', ...scope, runId })
+  const state = reconcile(runId, events)
+  if (state.pausedToolCallId === undefined) return undefined
+
+  const dangling = state.dangling.find((call) => call.toolCallId === state.pausedToolCallId)
+  if (dangling === undefined) return undefined
+
+  const requested = events.find(
+    (event) => event.type === TOOL_CALL_REQUESTED && event.toolCallId === state.pausedToolCallId,
+  )
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a tool.call.requested payload is this shape
+  const payload = requested?.payload as ToolCallRequestedPayload | undefined
+  if (payload === undefined) return undefined
+
+  return {
+    toolCallId: state.pausedToolCallId,
+    name: dangling.name,
+    arguments: summarizeContent(payload.arguments),
+    effectful: dangling.effectful,
   }
 }
 

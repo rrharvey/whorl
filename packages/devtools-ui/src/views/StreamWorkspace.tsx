@@ -24,9 +24,16 @@ import {
   Switch,
 } from 'solid-js'
 import type { Scope } from '../api.js'
-import { fetchHealth, fetchRunCost, fetchRunScore, fetchRunVerify } from '../api.js'
+import {
+  fetchHealth,
+  fetchRunCost,
+  fetchRunScore,
+  fetchRunVerify,
+  fetchSuspendedCall,
+  resumeRun,
+} from '../api.js'
 import { Badge } from '../components/Badge.jsx'
-import { Composer } from '../components/Composer.jsx'
+import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { HealthStrip } from '../components/HealthStrip.jsx'
 import { LensBar } from '../components/LensBar.jsx'
@@ -207,6 +214,9 @@ export function StreamWorkspace(props: {
   const [scores] = createResource(
     runKey,
     async (key) => (await fetchRunScore(key.scope, key.id)).scores,
+  )
+  const [suspended, { refetch: refetchSuspended }] = createResource(runKey, (key) =>
+    fetchSuspendedCall(key.scope, key.id),
   )
 
   // Asked once for the conversation, and keyed on its id rather than on
@@ -446,6 +456,20 @@ export function StreamWorkspace(props: {
                   timeline={props.timeline}
                   verification={verification()}
                   verifyLoading={verification.loading}
+                  suspended={suspended()}
+                  suspendedLoading={suspended.loading}
+                  onResume={async (targetRunId, toolCallId, result) => {
+                    const outcome = await resumeRun(props.scope, targetRunId, {
+                      principal: DEVTOOLS_PRINCIPAL,
+                      toolCallId,
+                      result,
+                    })
+                    // The run's own events land through the watch already
+                    // open on this screen; this only refreshes what the rail
+                    // itself fetched, which the watch does not know about.
+                    void refetchSuspended()
+                    return outcome
+                  }}
                   verifyError={verification.error}
                   cost={cost()}
                   scores={scores()}

@@ -27,9 +27,17 @@
  */
 
 import { openConversation, type ConversationWriter } from '@rharvey/whorl-conversation'
-import { nodeId, runId, ulid, type NodeId } from '@rharvey/whorl-events'
+import {
+  nodeId,
+  runId,
+  ulid,
+  type NodeId,
+  type RunId,
+  type ToolCallId,
+} from '@rharvey/whorl-events'
 import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
-import { inlineText, runTurn } from '@rharvey/whorl-run'
+import { inlineText, resumeTurn, runTurn, type TurnResult } from '@rharvey/whorl-run'
+import type { ToolResult } from '@rharvey/whorl-tools'
 import type { BranchReason, CommandContext } from '@rharvey/whorl-conversation'
 import type { HostOptions } from './host.js'
 
@@ -196,6 +204,47 @@ export async function sendMessage(
 }
 
 /**
+ * Submits a client's result for a run suspended on a client-side tool call,
+ * and continues it if there is more to do.
+ *
+ * Awaited fully and returned as-is, unlike `sendMessage` above: `resumeTurn`
+ * validates the submission against the log before it writes anything — a
+ * stale `toolCallId`, a call that already expired, a run that is not
+ * suspended at all — and none of that produces an event to read back later.
+ * Firing this and forgetting it, the way a normal send does, would drop those
+ * refusals on the floor; the caller has to see them.
+ */
+export async function resumeSuspendedCall(
+  driver: StorageDriver,
+  writers: ConversationWriters,
+  host: HostOptions,
+  scope: ConversationScope,
+  context: CommandContext,
+  target: RunId,
+  toolCallId: ToolCallId,
+  result: ToolResult,
+): Promise<TurnResult> {
+  const conversation = await writers.writer(scope, context.principal)
+  const turn = resumeTurn({
+    driver,
+    conversation,
+    context,
+    renderer: host.renderer,
+    adapter: host.adapter,
+    model: host.model,
+    sampling: host.sampling,
+    assembly: host.assembly,
+    ...(host.tools === undefined ? {} : { tools: host.tools }),
+    ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
+    runId: target,
+    toolCallId,
+    result,
+  })
+  writers.follow(turn)
+  return turn
+}
+
+/**
  * `undefined` is a claim ("this conversation is empty"), not an omission. JSON
  * has no `undefined`, so the wire encoding is: `null` makes the claim, and an
  * absent key is a real omission and a request error.
@@ -210,21 +259,24 @@ export function readExpectedHead(value: unknown, present: boolean): NodeId | und
   return nodeId(value)
 }
 
-const BRANCH_REASONS: ReadonlySet<BranchReason> = new Set(['edit', 'regenerate', 'retry', 'fork'])
+// Widened to `ReadonlySet<string>` so checking membership never has to narrow
+// `value` down to `BranchReason` with a cast — the set is the wide side here.
+const BRANCH_REASONS: ReadonlySet<string> = new Set(['edit', 'regenerate', 'retry', 'fork'])
 
 function isBranchReason(value: unknown): value is BranchReason {
-  return typeof value === 'string' && BRANCH_REASONS.has(value as BranchReason)
+  return typeof value === 'string' && BRANCH_REASONS.has(value)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** `undefined` when the request named no fork — an ordinary send under the head. */
 export function readFork(value: unknown): SendMessageInput['fork'] {
   if (value === undefined || value === null) return undefined
-  if (typeof value !== 'object' || Array.isArray(value)) {
-    throw new TypeError('"fork" must be an object')
-  }
-  const record = value as Record<string, unknown>
-  const fromNodeId = record['fromNodeId']
-  const reason = record['reason']
+  if (!isRecord(value)) throw new TypeError('"fork" must be an object')
+  const fromNodeId = value['fromNodeId']
+  const reason = value['reason']
   if (typeof fromNodeId !== 'string' || fromNodeId.length === 0) {
     throw new TypeError('"fork.fromNodeId" must be a non-empty string')
   }

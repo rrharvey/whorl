@@ -728,6 +728,23 @@ code,
   width: 100%;
 }
 
+/* ---------- answering a suspended run ---------- */
+
+.resume-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.resume-error-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 /* Over the screen rather than in it: replaying spends money, so it asks for
    the whole of the reader's attention while it is open. */
 .try-panel {

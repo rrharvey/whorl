@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  APPROVE,
   jsonRenderer,
   PRINCIPAL,
   recordTurn,
@@ -98,6 +99,14 @@ async function settledHead(port: number): Promise<string> {
     await new Promise((resolve) => setTimeout(resolve, 10))
   }
   throw new Error('the head never settled')
+}
+
+/** A `branch.created` payload's `fromNodeId`, read off an event's `unknown` payload. */
+function fromNodeIdOf(payload: unknown): string | undefined {
+  if (typeof payload !== 'object' || payload === null) return undefined
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+  const fromNodeId = (payload as Record<string, unknown>)['fromNodeId']
+  return typeof fromNodeId === 'string' ? fromNodeId : undefined
 }
 
 describe('createDevtoolsServer', () => {
@@ -318,9 +327,7 @@ describe('sending a message', () => {
     const timeline = events.body as { events: { type: string; payload?: unknown }[] }
     expect(
       timeline.events.some(
-        (each) =>
-          each.type === 'branch.created' &&
-          (each.payload as { fromNodeId?: string } | undefined)?.fromNodeId === firstNodeId,
+        (each) => each.type === 'branch.created' && fromNodeIdOf(each.payload) === firstNodeId,
       ),
     ).toBe(true)
   })
@@ -338,6 +345,137 @@ describe('sending a message', () => {
       fork: { fromNodeId: firstNodeId, reason: 'not-a-real-reason' },
     })
     expect(status).toBe(400)
+  })
+})
+
+// A fresh scripted model per test: it holds a step counter, and a model
+// shared across tests would let one test's calls consume another's script.
+function freshSuspendingHost() {
+  return {
+    renderer: jsonRenderer,
+    // `approve` has no registered handler and no result queued for the
+    // scripted model's second step, so the run suspends on the first call
+    // and — once resumed — the scripted model's fallback ("done", no calls)
+    // ends the turn.
+    adapter: scriptedModel([
+      { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
+    ]),
+    model: 'fake-model',
+    sampling: SAMPLING,
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+      tools: [APPROVE],
+    },
+    secretHashKey: SECRET_HASH_KEY,
+  }
+}
+
+describe('answering a suspended run', () => {
+  let driver: SqliteDriver
+  let devtools: DevtoolsServer
+  let port: number
+
+  beforeEach(async () => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    devtools = createDevtoolsServer({ driver, host: freshSuspendingHost() })
+    port = addressOf(await devtools.listen(0)).port
+  })
+
+  afterEach(async () => {
+    await devtools.close()
+    await driver.close()
+  })
+
+  const send = (body: unknown) =>
+    postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, body)
+  const suspended = (runId: string) =>
+    getFrom(port, `/runs/${runId}/suspended?conversation=${SCOPE.conversationId}&tenant=${TENANT}`)
+  const resume = (runId: string, body: unknown) =>
+    postTo(
+      port,
+      `/runs/${runId}/resume?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+      body,
+    )
+
+  async function waitForSuspension(runId: string): Promise<{ toolCallId: string; name: string }> {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      // Polling the very route the rail would poll, so this waits on exactly
+      // what the UI waits on.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const { body } = await suspended(runId)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+      const call = (body as { call: { toolCallId: string; name: string } | null }).call
+      if (call !== null) return call
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    throw new Error('the run never suspended')
+  }
+
+  it('reads what a run is waiting on, and answers null once nothing is', async () => {
+    const { body } = await send({
+      principal: PRINCIPAL,
+      text: 'please approve this',
+      expectedHeadNodeId: null,
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const runId = (body as { runId: string }).runId
+
+    const call = await waitForSuspension(runId)
+    expect(call).toMatchObject({ toolCallId: 'call_approve', name: 'approve' })
+
+    const { status, body: resumed } = await resume(runId, {
+      principal: PRINCIPAL,
+      toolCallId: 'call_approve',
+      result: { content: 'approved' },
+    })
+    expect(status).toBe(200)
+    expect(resumed).toMatchObject({ ok: true })
+
+    // The run finished rather than suspending again, so there is nothing left
+    // to answer.
+    await vi.waitFor(async () => {
+      const { body: after } = await suspended(runId)
+      expect(after).toEqual({ call: null })
+    })
+  })
+
+  it('refuses a result for a call the run is not waiting on', async () => {
+    const { body } = await send({
+      principal: PRINCIPAL,
+      text: 'please approve this',
+      expectedHeadNodeId: null,
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const runId = (body as { runId: string }).runId
+    await waitForSuspension(runId)
+
+    const { status, body: resumed } = await resume(runId, {
+      principal: PRINCIPAL,
+      toolCallId: 'call_does_not_exist',
+      result: { content: 'approved' },
+    })
+    // resumeTurn validates against the log and answers a typed failure — not
+    // an HTTP error — because the mismatch is a fact about the run, the same
+    // way a stale head is a fact about the conversation.
+    expect(status).toBe(200)
+    expect(resumed).toMatchObject({ ok: false, code: 'wrong-call' })
+  })
+
+  it('resume with no host configured answers 501', async () => {
+    const bare = createDevtoolsServer({ driver })
+    const barePort = addressOf(await bare.listen(0)).port
+    try {
+      const { status } = await postTo(
+        barePort,
+        `/runs/run_x/resume?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+        { principal: PRINCIPAL, toolCallId: 'call_x', result: { content: 'x' } },
+      )
+      expect(status).toBe(501)
+    } finally {
+      await bare.close()
+    }
   })
 })
 

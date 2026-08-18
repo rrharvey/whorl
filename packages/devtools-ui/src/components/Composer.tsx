@@ -20,7 +20,7 @@ import { DevtoolsApiError, isNotConfigured, sendMessage } from '../api.js'
  * single local operator's, and the log wants a stable pseudonym rather than
  * anyone's real name.
  */
-const DEVTOOLS_PRINCIPAL = 'devtools'
+export const DEVTOOLS_PRINCIPAL = 'devtools'
 
 function saying(error: unknown): string {
   if (isNotConfigured(error)) {

@@ -31,6 +31,7 @@ import {
   toolRegistry,
   type EffectfulTool,
   type ReadOnlyTool,
+  type ToolDeclaration,
   type ToolResult,
 } from '@rharvey/whorl-tools'
 
@@ -138,6 +139,20 @@ export function clockTools(answer = '"noon"'): {
     },
   ])
   return { registry, calls }
+}
+
+/**
+ * A tool with no host handler, declared `clientSide` — the run suspends
+ * rather than failing, waiting for a client to submit the result.
+ */
+export const APPROVE: ToolDeclaration = {
+  name: 'approve',
+  description: 'Waits for a human to click a button',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: true,
+  honorsIdempotencyKey: false,
+  clientSide: true,
 }
 
 /** An effectful tool — for proving a replay never runs one live. */

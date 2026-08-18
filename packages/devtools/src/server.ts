@@ -20,7 +20,16 @@ import {
   type ServerResponse,
 } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
-import { conversationId, principalId, runId, tenantId, traceId, ulid } from '@rharvey/whorl-events'
+import {
+  conversationId,
+  principalId,
+  runId,
+  tenantId,
+  toolCallId,
+  traceId,
+  ulid,
+  type RunId,
+} from '@rharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
 import { LocalLogNotifier, StreamHub } from '@rharvey/whorl-log'
 import type { PriceSheet } from '@rharvey/whorl-metrics'
@@ -31,8 +40,14 @@ import { verifyRun } from './context.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
-import { listRuns, runTrace } from './runs.js'
-import { ConversationWriters, readExpectedHead, readFork, sendMessage } from './send.js'
+import { listRuns, runTrace, suspendedCall } from './runs.js'
+import {
+  ConversationWriters,
+  readExpectedHead,
+  readFork,
+  resumeSuspendedCall,
+  sendMessage,
+} from './send.js'
 import { scoreRun } from './score.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { resolveTenant } from './tenant.js'
@@ -90,6 +105,8 @@ const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
 const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
+const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
+const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
 
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
@@ -269,6 +286,32 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       writeJson(res, 200, {
         scores: await scoreRun(driver, scope, runId(scoreMatch[1]), scoreOptions),
       })
+      return true
+    }
+
+    const suspendedMatch = req.method === 'GET' ? RUN_SUSPENDED_ROUTE.exec(pathname) : null
+    if (suspendedMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      const call = await suspendedCall(driver, scope, runId(suspendedMatch[1]))
+      writeJson(res, 200, { call: call ?? null })
+      return true
+    }
+
+    const resumeMatch = req.method === 'POST' ? RUN_RESUME_ROUTE.exec(pathname) : null
+    if (resumeMatch?.[1] !== undefined) {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+      const scope = await requireScope(query)
+      const body = await readJsonBody(req)
+      const outcome = await handleResume(
+        driver,
+        writers(options.host),
+        options.host,
+        scope,
+        runId(resumeMatch[1]),
+        body,
+      )
+      writeJson(res, 200, outcome)
       return true
     }
 
@@ -525,6 +568,49 @@ async function handleSendMessage(
     expectedHeadNodeId,
     ...(fork === undefined ? {} : { fork }),
   })
+}
+
+async function handleResume(
+  driver: StorageDriver,
+  writers: ConversationWriters,
+  host: HostOptions,
+  scope: ConversationScope,
+  target: RunId,
+  body: unknown,
+) {
+  if (!isRecord(body)) throw new HttpError(400, 'expected a JSON object body')
+  const principal = body['principal']
+  const rawToolCallId = body['toolCallId']
+  const result = body['result']
+  if (typeof principal !== 'string') throw new HttpError(400, '"principal" is required')
+  if (typeof rawToolCallId !== 'string' || rawToolCallId.length === 0) {
+    throw new HttpError(400, '"toolCallId" is required')
+  }
+  if (!isRecord(result) || typeof result['content'] !== 'string') {
+    throw new HttpError(400, '"result.content" is required')
+  }
+  const isError = result['isError']
+  if (isError !== undefined && typeof isError !== 'boolean') {
+    throw new HttpError(400, '"result.isError" must be a boolean')
+  }
+  const context = {
+    traceId: traceId(`trace_${ulid()}`),
+    initiator: 'user' as const,
+    principal: principalId(principal),
+  }
+  return resumeSuspendedCall(
+    driver,
+    writers,
+    host,
+    scope,
+    context,
+    target,
+    toolCallId(rawToolCallId),
+    {
+      content: result['content'],
+      ...(isError === undefined ? {} : { isError }),
+    },
+  )
 }
 
 async function handleCompare(driver: StorageDriver, body: unknown) {

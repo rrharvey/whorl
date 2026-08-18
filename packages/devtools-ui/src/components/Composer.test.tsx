@@ -13,7 +13,7 @@ const answer = (status: number, body: unknown): Response =>
 function open(
   head: string | undefined,
   deleted = false,
-  replyTo: { readonly nodeId: string; readonly preview: string } | undefined = undefined,
+  replyTo?: { readonly nodeId: string; readonly preview: string },
 ) {
   const onClearReply = vi.fn<() => void>()
   const result = render(() => (

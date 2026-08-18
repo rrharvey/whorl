@@ -26,7 +26,15 @@ export {
   type ConversationTreeView,
 } from './conversations.js'
 
-export { listRuns, runTrace, type RunListing, type TraceEntry, type RunTrace } from './runs.js'
+export {
+  listRuns,
+  runTrace,
+  suspendedCall,
+  type RunListing,
+  type TraceEntry,
+  type RunTrace,
+  type SuspendedCallView,
+} from './runs.js'
 export {
   conversationTimeline,
   type ConversationTimeline,
@@ -67,6 +75,7 @@ export {
 
 export {
   ConversationWriters,
+  resumeSuspendedCall,
   sendMessage,
   type SendMessageInput,
   type SendMessageOutcome,

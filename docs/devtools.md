@@ -72,16 +72,19 @@ show up as they are recorded; the tokens inside one do not.
 The dev tools server now writes two ways. `POST /conversations/:id/messages` appends a message
 and starts a run, so you can say something to a conversation and watch the answer; given a
 `fork` in the body it calls `createBranch` instead, so a reply can answer an earlier node
-rather than the head. Both need an injected `host` and answer 501 without one, the same as
-`/replay`. The UI's end of both is built — a composer on the conversation screen, refused
-cleanly when the head moved while you typed; a sidebar field that opens a not-yet-existing id
-so the first message is what creates it; and a "reply here" button on any row that starts a
-fork the composer carries through. Answering a suspended call and moving the head on their own
-are still `examples/chat`, not this server. The chat lens is built too: a header toggle folds
-the path on screen into plain turns, reading `ConversationTreeView` the same as the tree it
-already fetched. "The web UI is the development client" below is the design that closes what
-is left — answering a suspended run. Note the sharp edge this buys, stated plainly under "The
-dev tools server is a host":
+rather than the head; `GET /runs/:id/suspended` and `POST /runs/:id/resume` are a third —
+reading what a run is waiting on, and submitting a client's answer to it through `resumeTurn`.
+All three write routes need an injected `host` and answer 501 without one, the same as
+`/replay`. The UI's end of every one of them is built: a composer on the conversation screen,
+refused cleanly when the head moved while you typed; a sidebar field that opens a
+not-yet-existing id so the first message is what creates it; a "reply here" button on any row
+that starts a fork the composer carries through; and, on the run tab in the rail, a form for
+answering a suspension the moment one is found. Moving the head on its own — a rewind with no
+new message — is still `examples/chat`, not this server. The chat lens is built too: a header
+toggle folds the path on screen into plain turns, reading `ConversationTreeView` the same as
+the tree it already fetched. "The web UI is the development client" below is the design all of
+this follows. Note the sharp edge writing still buys, stated plainly under "The dev tools
+server is a host":
 opening a writer fences whoever held one, so sending a message to a conversation a running
 application owns will break that application's next write. Promote-to-case
 and annotate are unwired — `captureCase` and the eval store's score-row path exist and this
@@ -270,13 +273,20 @@ cancel button drops back to an ordinary send under the head. This is what makes 
 screen the low-level client — a chat skin hides the tree, and this is built on the screen
 that shows it.
 
-**Answer a suspended run — not yet.** A run waiting on a client-side tool shows up today as a
-warning in the health strip, and all you can do about it is read it. `reconcileRun` (from
-`@rharvey/whorl-run`) already reads a run's `pausedToolCallId` and the dangling call it
-matches back off the log; a `packages/devtools` function wrapping it, a route handing a typed
-result to `resumeTurn` from the same package, and a rail affordance on the run view are what
-is missing. The developer answering as the tool is not a simulation mode — it is what a
-client-side tool is, with the developer as the client.
+**Answer a suspended run — built.** A run waiting on a client-side tool used to show up only
+as a warning in the health strip, with nothing to do about it but read it. The run tab in the
+rail now checks `GET /runs/:id/suspended` whenever it is open; `suspendedCall` behind that
+route runs the same `reconcile` fold `resumeTurn` itself runs before it will act, so a paused
+run is found here the same way a resume attempt would find it, not a second guess at the
+answer. When it finds one it shows the tool's name and its recorded arguments — summarized the
+way every other content in this package is, so a secret dropped at emit stays dropped — and a
+small form to type the result. Submitting posts to `POST /runs/:id/resume`, which calls
+`resumeSuspendedCall`, a `packages/devtools` wrapper that awaits `resumeTurn` fully rather than
+firing and forgetting it the way an ordinary send does: `resumeTurn` validates the submission
+against the log — a stale `toolCallId`, an expired suspension, a run that was never paused —
+before it writes anything, and none of that produces an event, so the caller has to see the
+typed refusal directly rather than lose it. The developer answering as the tool is not a
+simulation mode — it is what a client-side tool is, with the developer as the client.
 
 None of this bends the rules above. The hard rule stands: these writes belong in
 conversations this server hosts, and pointing the composer at a live application's database

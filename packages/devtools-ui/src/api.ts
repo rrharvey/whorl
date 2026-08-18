@@ -21,6 +21,7 @@ import type {
   RunVerification,
   scoreRun,
   StalledRunView,
+  SuspendedCallView,
 } from '@rharvey/whorl-devtools'
 
 export type ScoreRecord = Awaited<ReturnType<typeof scoreRun>>[number]
@@ -364,6 +365,41 @@ export function fetchRunScore(
   runId: string,
 ): Promise<{ readonly scores: readonly ScoreRecord[] }> {
   return getJson(`/runs/${encodeURIComponent(runId)}/score`, {
+    conversation: scope.conversationId,
+    tenant: scope.tenant,
+  })
+}
+
+/** What a run is waiting on right now, or `undefined` if it is not suspended. */
+export async function fetchSuspendedCall(
+  scope: Scope,
+  runId: string,
+): Promise<SuspendedCallView | undefined> {
+  const answer = await getJson<{ readonly call: SuspendedCallView | null }>(
+    `/runs/${encodeURIComponent(runId)}/suspended`,
+    { conversation: scope.conversationId, tenant: scope.tenant },
+  )
+  return answer.call ?? undefined
+}
+
+export interface ResumeRunRequest {
+  readonly principal: string
+  readonly toolCallId: string
+  readonly result: { readonly content: string; readonly isError?: boolean }
+}
+
+/**
+ * Submits the client's answer to a suspended call. The server validates it
+ * against the log — a stale `toolCallId`, an expired suspension — and answers
+ * with a typed outcome rather than an HTTP error, so a refusal reads the same
+ * way `resumeTurn` itself reports one.
+ */
+export function resumeRun(
+  scope: Scope,
+  runId: string,
+  request: ResumeRunRequest,
+): Promise<{ readonly ok: boolean; readonly code?: string; readonly message?: string }> {
+  return postJson(`/runs/${encodeURIComponent(runId)}/resume`, request, {
     conversation: scope.conversationId,
     tenant: scope.tenant,
   })

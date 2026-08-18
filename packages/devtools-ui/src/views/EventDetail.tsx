@@ -16,12 +16,13 @@ import type {
   CostReport,
   RunVerification,
   StepVerification,
+  SuspendedCallView,
   TimelineEvent,
   TimelineRun,
 } from '@rharvey/whorl-devtools'
 import type { ScoreRecord } from '../api.js'
 import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { isNotConfigured } from '../api.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, partPreview } from '../components/ContentParts.jsx'
@@ -70,6 +71,15 @@ export function EventDetail(props: {
    */
   readonly cost: CostReport | undefined
   readonly scores: readonly ScoreRecord[] | undefined
+  /** What the run tab's selected run is waiting on, if it is suspended. */
+  readonly suspended: SuspendedCallView | undefined
+  readonly suspendedLoading: boolean
+  /** Submits a result for a suspended call; answers the same typed outcome `resumeTurn` does. */
+  readonly onResume: (
+    runId: string,
+    toolCallId: string,
+    result: { readonly content: string; readonly isError?: boolean },
+  ) => Promise<{ readonly ok: boolean; readonly code?: string; readonly message?: string }>
   /** Open the panel that replays this run under a changed prompt. */
   readonly onTry: (runId: string) => void
   /** Start a reply that branches from this event's node, instead of the head. */
@@ -350,6 +360,19 @@ export function EventDetail(props: {
                   )}
                 </For>
 
+                <Show when={props.suspendedLoading}>
+                  <p class="rail-hint">Checking whether the run is waiting on anything…</p>
+                </Show>
+                <Show when={props.suspended} keyed>
+                  {(waiting) => (
+                    <ResumePanel
+                      runId={String(run.runId)}
+                      call={waiting}
+                      onResume={props.onResume}
+                    />
+                  )}
+                </Show>
+
                 <p class="block-head micro-label">did the context check out</p>
                 <Show
                   when={props.verifyError === undefined}
@@ -456,6 +479,88 @@ export function EventDetail(props: {
         </Match>
       </Switch>
     </section>
+  )
+}
+
+/**
+ * Answering a run's suspended call from the rail. The developer types what
+ * the client-side tool would have returned — this is not a simulation mode,
+ * it is what a client-side tool is, with the developer as the client.
+ */
+function ResumePanel(props: {
+  readonly runId: string
+  readonly call: SuspendedCallView
+  readonly onResume: (
+    runId: string,
+    toolCallId: string,
+    result: { readonly content: string; readonly isError?: boolean },
+  ) => Promise<{ readonly ok: boolean; readonly code?: string; readonly message?: string }>
+}) {
+  const [content, setContent] = createSignal('')
+  const [isError, setIsError] = createSignal(false)
+  const [sending, setSending] = createSignal(false)
+  const [trouble, setTrouble] = createSignal<string | undefined>()
+
+  const submit = async (): Promise<void> => {
+    const words = content().trim()
+    if (words.length === 0 || sending()) return
+    setSending(true)
+    setTrouble(undefined)
+    try {
+      const outcome = await props.onResume(props.runId, props.call.toolCallId, {
+        content: words,
+        ...(isError() ? { isError: true } : {}),
+      })
+      if (outcome.ok) setContent('')
+      else setTrouble(outcome.message ?? outcome.code ?? 'refused')
+    } catch (error) {
+      setTrouble(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <>
+      <p class="block-head micro-label">waiting on a client-side call</p>
+      <div class="fact">
+        <span class="fact-label micro-label">tool</span>
+        <span class="fact-value mono">{props.call.name}</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label micro-label">arguments</span>
+        <span class="fact-value mono">{partPreview([props.call.arguments])}</span>
+      </div>
+      <form
+        class="resume-form"
+        onSubmit={(submitEvent) => {
+          submitEvent.preventDefault()
+          void submit()
+        }}
+      >
+        <textarea
+          class="composer-text"
+          rows="2"
+          placeholder="What the tool would have returned…"
+          value={content()}
+          onInput={(input) => setContent(input.currentTarget.value)}
+        />
+        <label class="resume-error-toggle">
+          <input
+            type="checkbox"
+            checked={isError()}
+            onChange={(toggle) => setIsError(toggle.currentTarget.checked)}
+          />
+          this is a refusal, not a result
+        </label>
+        <button type="submit" disabled={sending() || content().trim().length === 0}>
+          {sending() ? 'Sending…' : 'Answer'}
+        </button>
+        <Show when={trouble()} keyed>
+          {(words) => <p class="composer-trouble">{words}</p>}
+        </Show>
+      </form>
+    </>
   )
 }
 
