@@ -1,11 +1,23 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { openConversation } from '@rharvey/whorl-conversation'
 import { JsonlDiagnosticSink } from '@rharvey/whorl-diagnostics'
+import { inlineText, runTurn } from '@rharvey/whorl-run'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runCli } from './cli.js'
-import { recordTurn, scriptedModel, SCOPE, TENANT } from './fixtures.test-support.js'
+import {
+  APPROVE,
+  context,
+  jsonRenderer,
+  recordTurn,
+  SAMPLING,
+  scriptedModel,
+  SCOPE,
+  SECRET_HASH_KEY,
+  TENANT,
+} from './fixtures.test-support.js'
 
 describe('runCli', () => {
   let dir: string
@@ -24,6 +36,42 @@ describe('runCli', () => {
     const driver = new SqliteDriver({ path: dbPath })
     try {
       await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    } finally {
+      await driver.close()
+    }
+  }
+
+  /** A run suspended on a client-side tool with no registered handler. */
+  async function seedSuspended(): Promise<string> {
+    const driver = new SqliteDriver({ path: dbPath })
+    try {
+      const conversation = await openConversation(driver, SCOPE, {
+        secretHashKey: SECRET_HASH_KEY,
+      })
+      const asked = await conversation.appendMessage({
+        ...context(),
+        expectedHeadNodeId: conversation.head,
+        role: 'user',
+        parts: [inlineText('please approve this')],
+      })
+      if (!asked.ok) throw new Error(`fixture message did not land: ${asked.reason}`)
+      const result = await runTurn({
+        driver,
+        conversation,
+        context: { ...context(), initiator: 'system', causedBy: asked.eventId },
+        renderer: jsonRenderer,
+        adapter: scriptedModel([
+          { text: '', toolCalls: [{ id: 'call_approve', name: 'approve', args: {} }] },
+        ]),
+        model: 'fake-model',
+        sampling: SAMPLING,
+        assembly: {
+          budgetLimit: 100_000,
+          systemPrompt: { text: 'be terse', version: 'fixture@1' },
+          tools: [APPROVE],
+        },
+      })
+      return String(result.runId)
     } finally {
       await driver.close()
     }
@@ -153,5 +201,58 @@ describe('runCli', () => {
       diagnosticsFile,
     ])
     expect(JSON.parse(withFile.stdout).faults).toHaveLength(1)
+  })
+
+  it('runs suspended reads what a run is waiting on, and exits 1 while it is', async () => {
+    const runId = await seedSuspended()
+
+    const waiting = await runCli([
+      'runs',
+      'suspended',
+      runId,
+      '--conversation',
+      String(SCOPE.conversationId),
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(waiting.exitCode).toBe(1)
+    expect(JSON.parse(waiting.stdout).call).toMatchObject({
+      toolCallId: 'call_approve',
+      name: 'approve',
+    })
+  })
+
+  it('runs suspended exits 0 with a null call once nothing is waiting', async () => {
+    await seed()
+    const runs = JSON.parse(
+      (
+        await runCli([
+          'runs',
+          'list',
+          String(SCOPE.conversationId),
+          '--db',
+          dbPath,
+          '--tenant',
+          TENANT,
+        ])
+      ).stdout,
+    )
+    const runId = runs.runs[0].runId
+
+    const result = await runCli([
+      'runs',
+      'suspended',
+      runId,
+      '--conversation',
+      String(SCOPE.conversationId),
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ call: null })
   })
 })

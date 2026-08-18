@@ -30,7 +30,7 @@ import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
-import { listRuns, runTrace } from './runs.js'
+import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
 import { resolveTenant } from './tenant.js'
 
@@ -207,6 +207,18 @@ async function dispatch(
       const scoreOptions = deps.scorers === undefined ? {} : { scorers: deps.scorers }
       const scores = await scoreRun(driver, scope, toRunId(runId), scoreOptions)
       return ok({ scores })
+    }
+    if (args.sub === 'suspended') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const call = await suspendedCall(driver, scope, toRunId(runId))
+      // Exit 1 for "waiting" rather than 0 for "ran cleanly": a review script
+      // gating on "is anything stuck" wants that in the exit code, the same
+      // as `verify`'s diverged/clean split.
+      return {
+        exitCode: call === undefined ? 0 : 1,
+        stdout: `${JSON.stringify({ call: call ?? null }, undefined, 2)}\n`,
+      }
     }
     if (args.sub === 'verify') {
       if (deps.host === undefined) {

@@ -128,9 +128,11 @@ export function EventDetail(props: {
       <p class="detail-type mono">{props.event.type}</p>
       <p class="rail-hint mono">{scope()}</p>
 
-      {/* Only a row that created a node is somewhere a reply can branch from —
-          a model call or a context assembly names no node of its own. */}
-      <Show when={props.event.nodeId} keyed>
+      {/* Only a row that appended a message is somewhere a reply can branch
+          from. `branch.created` also carries a `nodeId` — the node forked
+          *from*, not one this row made — so it is checked by type, not just
+          by whether `nodeId` is present. */}
+      <Show when={props.event.type === 'message.appended' ? props.event.nodeId : undefined} keyed>
         {(nodeId) => (
           <button
             type="button"

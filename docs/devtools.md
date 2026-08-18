@@ -364,7 +364,12 @@ well and one it uses wastefully.
 answer is clean — the verification matched, the comparison found no divergence. One: the
 command ran and the answer is not clean. Two: the command could not run. An agent or a CI
 step then gates on a check without parsing anything, and "the replay diverged" is
-distinguishable from "the database path was wrong" without reading prose.
+distinguishable from "the database path was wrong" without reading prose. `whorl runs
+suspended <runId>` follows the same convention on the read side of "answer a suspended run"
+above: 0 with a null `call` means nothing is waiting, 1 with a `call` means something is —
+"is this agent stuck" for an overnight review loop, the same question the rail's warning
+answers for a person watching live. Submitting the answer itself stays UI-only for now: it is
+a form, not a query, and no agent loop has asked for it yet.
 
 **A skill ships beside the bin.** A short instructions file teaching the loop — list
 recent failures, cluster them, pick a case, state a hypothesis as a variant, replay,

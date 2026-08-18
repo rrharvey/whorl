@@ -215,7 +215,18 @@ export function StreamWorkspace(props: {
     runKey,
     async (key) => (await fetchRunScore(key.scope, key.id)).scores,
   )
-  const [suspended, { refetch: refetchSuspended }] = createResource(runKey, (key) =>
+  // Whether a run is suspended can change while its tab sits open — a call
+  // pauses, or an answer resumes it — so this key also carries how many of
+  // the run's own events the timeline holds. `runKey` alone would only ask
+  // once, on the moment the tab opened.
+  const runEventCount = createMemo(
+    () => props.timeline.events.filter((event) => String(event.runId) === runId()).length,
+  )
+  const suspendedKey = createMemo(() => {
+    const key = runKey()
+    return key === undefined ? undefined : { ...key, at: runEventCount() }
+  })
+  const [suspended, { refetch: refetchSuspended }] = createResource(suspendedKey, (key) =>
     fetchSuspendedCall(key.scope, key.id),
   )
 
@@ -474,7 +485,12 @@ export function StreamWorkspace(props: {
                   cost={cost()}
                   scores={scores()}
                   onTry={(id) => setTrying(id)}
-                  onReplyHere={(nodeId) => setReplyTarget(nodeId)}
+                  onReplyHere={(nodeId) => {
+                    // Replying at the live head is an ordinary send, not a
+                    // fork — cutting a branch there would record a
+                    // 'deliberate second line' that never happened.
+                    setReplyTarget(nodeId === props.tree.head ? undefined : nodeId)
+                  }}
                 />
               )}
             </Match>
