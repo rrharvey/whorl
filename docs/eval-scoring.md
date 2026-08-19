@@ -4,7 +4,7 @@ A scorer takes one run's durable log and says one thing about it: did it call th
 required tool, how many steps did it take, does its configuration match what the
 experiment declared. Scorers are projections, the same kind of reader audit is, and they
 work on any recorded run, production or replay. Point a scorer set at yesterday's
-production traffic and scoring is the whole product, no replay machinery involved; that
+production traffic and scoring is the whole product, no replay machinery involved. That
 is mode 0, and it is why scoring shipped first.
 
 Each score lands as a row in the eval store, never as an event on the scored run's log,
@@ -24,9 +24,9 @@ transcript) and none of it is built yet.
 
 The score's shape is `{ scorerId, scorerVersion, caseRef, experimentRef?, value,
 passed?, judgeRunId? }`. The design once called this a `score.evaluated` event, and the
-build corrected it: a stream is named by a conversation or by a run, and a score belongs
-to neither, because it is written afterwards, possibly again under a new scorer version,
-by somebody who must not reopen a finished run's stream. A third scope would change the
+build corrected it. A stream is named by a conversation or by a run, and a score belongs
+to neither. It is written afterwards, possibly again under a new scorer version, by
+somebody who must not reopen a finished run's stream. A third scope would change the
 storage driver interface for every driver anybody writes. The row carries the documented
 payload name for name, so if a score ever does become an event, its shape is settled
 ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)).
@@ -43,7 +43,7 @@ required tool called), trajectory metrics (steps, tokens, taint depth), and conf
 checks against the context record. That last kind catches misconfigured experiments,
 which are otherwise a silent class of wrong conclusions. Content checks on the final
 output are the one kind nothing ships, because they need the conversation stream, content
-resolution, and a declared tag policy; a scorer is local code, never a permanent event,
+resolution, and a declared tag policy. A scorer is local code, never a permanent event,
 so the interface can grow when they arrive.
 
 **A scorer that throws writes a row saying so.** Letting the throw out of the projection
@@ -79,7 +79,7 @@ It works, and two of its numbers do not mean what they mean on a live run. `dura
 on a shim-answered call is how long the shim took, never how long the recorded tool took,
 so latency and timeout scorers over a replay are measuring the harness. And the
 idempotency key on a replayed call is derived from the replay's own run id and step, so
-it differs from its source's by construction; nothing runs, so nothing cares, but a
+it differs from its source's by construction. Nothing runs, so nothing cares, but a
 reader comparing the two logs side by side will notice.
 
 A score row on a replay names the recorded run it came from, so the two are joinable.

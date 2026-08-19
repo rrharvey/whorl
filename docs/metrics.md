@@ -18,7 +18,7 @@ produce a named reason and no number, because a figure that looks whole and is n
 be believed.
 
 What this page does not cover: dashboards, alerting, and host-side transport like
-Prometheus or OTLP. The framework computes rows; where they go and how long they live is
+Prometheus or OTLP. The framework computes rows. Where they go and how long they live is
 the host's business.
 
 ## Metrics is the fifth projection
@@ -79,7 +79,7 @@ envelope. The field definitions live in
 [`events-reference.md`](./events-reference.md).
 
 **`usage` on `model.response.completed`.** `usage.normalized` carries the portable
-subset; `usage.provider` carries the provider's raw object verbatim, because providers
+subset. `usage.provider` carries the provider's raw object verbatim, because providers
 disagree about what they report. Usage is per-response, never cumulative: run totals are
 the projection's job, not the emitter's. Interrupted spend is not invisible spend either:
 `model.response.failed` and `run.cancelled` carry whatever partial usage the provider
@@ -96,7 +96,7 @@ Measuring at the adapter is the definition, never an implementation detail: one 
 one clock, no skew between the request timestamp and the first-token timestamp. It also
 fixes which number this is: **provider time-to-first-token**, from request sent to first
 token received at the adapter. What a user perceives additionally includes the streaming
-channel, the network, and the client's render loop; that is a different number measured
+channel, the network, and the client's render loop. That is a different number measured
 in a different place, reported through diagnostics if anyone wants it, and never
 retrofitted onto this field. The projection derives time to first token as
 `firstTokenAt − model.request.started.ts`, and output tokens per second as
@@ -111,7 +111,7 @@ dozen bytes to two events.
 This is a deliberate non-recording, written down so nobody helpfully adds a `costUsd`
 field to an event payload later.
 
-**Events record tokens and versions; the projection applies a price sheet.** The model
+**Events record tokens and versions. The projection applies a price sheet.** The model
 and its version are already on the context record, the `usage` block supplies the
 quantities, and the projection multiplies through a versioned price sheet, stamping
 `priceSheetVersion` on every row it emits, so "why does this number say what it says" is
@@ -120,7 +120,7 @@ always answerable.
 The argument is permanence. Prices change, providers issue retroactive corrections, hosts
 negotiate private rates, and currencies move. A dollar figure baked into a permanent
 event is wrong the first time any of that happens, with no legal way to fix it, because
-events are never edited. Tokens are facts; dollars are a policy applied to facts. Facts
+events are never edited. Tokens are facts. Dollars are a policy applied to facts. Facts
 go in events, and policy goes in projections. The payoff: recomputing an old experiment's
 cost under a corrected sheet is a re-run over retained facts, exactly like widening the
 audit filter, and bounded the same way.
@@ -169,14 +169,14 @@ One case left this list: a suspended run used to look identical to a dead one fo
 since neither had a terminal event. Now a suspension that runs out ends its run with
 `run.failed`, so those spans close, and an expired suspension meters as a long wait,
 never as a long model call. The step and the run carry the whole wait, because that is
-how long they really lasted; the model call closed on `model.response.completed` before
+how long they really lasted. The model call closed on `model.response.completed` before
 the tool call started, so no cost figure moves. What tells the wait apart from ordinary
 slowness is the failure code both rows carry, `suspension-expired`.
 
 ## Retention and rollups belong to the host
 
 The framework ships no retention window and no summary tables. It computes the numbers
-and writes one row per source event; how long rows live and whether anything summarizes
+and writes one row per source event. How long rows live and whether anything summarizes
 them is the host's call.
 
 A summary is not a neutral compression. How coarse it is and what it drops are answers to

@@ -9,9 +9,9 @@ projections read specific streams instead of subscribing to a shared feed, produ
 readers are simply never pointed at eval streams, so isolation costs nothing.
 
 The one safety rule everything else hangs on: **a tool that changes the world never
-executes during a replay.** Tool calls are answered from fixtures by a shim that sits
-between the loop and every tool, the loop does not know it is being replayed, and the
-code path that would run a real tool is unreachable while the shim is answering. Model
+executes during a replay.** A shim sits between the loop and every tool and answers
+each call from fixtures. The loop does not know it is being replayed, and the code path
+that would run a real tool is unreachable while the shim is answering. Model
 calls run live, deliberately: the model is the thing under test, and the one live
 component.
 
@@ -35,7 +35,7 @@ first because it is useful alone and every later mode reuses its output path.
 **Mode 1: replay one recorded run under a modified configuration.** Model calls live,
 tool calls answered from fixtures, output a new run whose log can be scored and diffed
 against the source. Built: `packages/eval` holds the fixture reader, the matcher, the
-shim, the replay driver, and the divergence comparison; `packages/run` holds the seam the
+shim, the replay driver, and the divergence comparison. `packages/run` holds the seam the
 shim hangs on.
 
 **Mode 2: experiments.** Datasets times variants times trials, producing score
@@ -52,9 +52,9 @@ provide, so a `snapshot-only` run replays and scores fully.
 
 The shim is something the loop consults, never a wrapper around the tool registry. A
 turn may carry a fulfiller, and where it does, every tool call goes there instead of to a
-handler. The wrapper was the obvious shape and is wrong twice: it would make the loop
+handler. The wrapper was the obvious shape, and it is wrong twice. It would make the loop
 write `fulfilledBy: {kind: 'tool'}` for a call no tool ran, a false statement in a
-permanent event, and it could not answer a client-side call at all, because a client-side
+permanent event. And it could not answer a client-side call at all, because a client-side
 tool has no handler to wrap, so the loop would suspend and wait for a client that is not
 coming.
 
@@ -81,16 +81,22 @@ A fixture is a recorded `tool.call.requested` plus its `tool.call.completed` or
 `tool.call.failed`, taken from the source run's log and its sub-runs' logs, plus the
 blobs their content references. Failures are fixtures too, and replaying a recorded
 failure is a first-class use: does the new prompt recover better from this timeout?
-Client-fulfilled calls are fixtures like any other; the shim answers immediately, so the
+Client-fulfilled calls are fixtures like any other. The shim answers immediately, so the
 suspension machinery never engages.
 
 Four kinds of recorded call stay out of the set, each because there is no honest answer
-in them: a request nothing answered; a request whose arguments were dropped as a secret,
-kept in a blob, or never finished as JSON, which no built tier could compare against a
-live call; a completion whose result was dropped as a secret, which would match a call,
-be consumed, and then have to miss; and a prior replay's own inventions, whose loading
-would present a hole in that replay's matching as something a tool did. A replayed
-answer that names a recording stays, because the tool really did say that once.
+in them:
+
+- a request nothing answered
+- a request whose arguments were dropped as a secret, kept in a blob, or never finished
+  as JSON, which no built tier could compare against a live call
+- a completion whose result was dropped as a secret, which would match a call, be
+  consumed, and then have to miss
+- a prior replay's own inventions, whose loading would present a hole in that replay's
+  matching as something a tool did
+
+A replayed answer that names a recording stays, because the tool really did say that
+once.
 
 **Every shim answer is traceable on the log.** A shim-answered call writes `fulfilledBy`
 kind `system` on the eval run's log, and where a recording answered it, a `fixture` block
@@ -108,7 +114,7 @@ record names, not the message that triggered the run: the two differ exactly whe
 pre-assembly hook appended something, and that message belongs in the copied transcript.
 
 **A run whose prompt held slot content is refused from a run id alone.** A hook's
-messages come along with the copied path; its slot operations do not, because slot
+messages come along with the copied path. Its slot operations do not, because slot
 members are replayed from streams a replay does not have. Replaying such a run would send
 the model a prompt missing whatever the slot held, with nothing saying so. The refusal
 names the way out: capture the run as a case and replay the case, which carries the
@@ -143,7 +149,7 @@ beside the declaration, so the framework can match, report, and diff tools it ha
 heard of. The spec is opt-in on purpose: writing a tool should not require knowing how
 replay works, and a tool with no spec still replays at the strictest settings, matching
 only when every argument agrees, with a miss failing. A replay may also pass specs of its
-own, and those win over the registered ones; the registry itself never reaches the shim,
+own, and those win over the registered ones. The registry itself never reaches the shim,
 only the specs do, which keeps "nothing the shim holds could run a tool" true by
 construction.
 
@@ -161,7 +167,7 @@ fails on a miss.
 
 The deferred rows describe what those policies will do, because a policy added later must
 not contradict what a spec already promises. A spec asking for one gets a failed call
-saying the policy is not built; quietly falling back to `fail` would contradict the
+saying the policy is not built. Quietly falling back to `fail` would contradict the
 declaration.
 
 **`fail` fails the call, never the step.** `tool.call.failed` is written, the model is
@@ -184,14 +190,14 @@ worked" for something that moves money is the one answer worse than failing.
 **`simulate` waits on evidence.** A simulator needs a prompt contract, and writing one
 before replay has run against recorded traffic is a guess about which misses actually
 happen. Every miss is already durable as a `tool.call.failed` with one of the four
-codes; the reader that gathers them into "which tools miss, and why" comes before the
+codes. The reader that gathers them into "which tools miss, and why" comes before the
 simulator. **`live` waits on someone wanting it**: its blast radius is real, so it
 trails until an experiment exists that cannot run any other way.
 
 ## Divergence is marked, never policed
 
 Once a replay has materially departed from its recording, comparison to that recording
-weakens. The run stays valid and scorable; the harness marks the first departed step and
+weakens. The run stays valid and scorable. The harness marks the first departed step and
 every step after it, and the docs call that mark **taint**. Three things count as
 departing:
 
@@ -213,7 +219,7 @@ not know" forbids, and computing it afterwards makes "taint is reporting, never 
 flow" true by construction. The comparison carries its own version, already at 2 since
 refused calls started counting, because a change to what counts as departing changes
 every number computed from it. Scorers decide what to do with taint. Nothing reads it
-yet; a scorer's input holds no taint, so taint-aware scoring is a seam still to be
+yet. A scorer's input holds no taint, so taint-aware scoring is a seam still to be
 traced.
 
 **What matching cannot fix.** A recorded multi-turn conversation embeds user turns that
@@ -250,15 +256,15 @@ offers no tools, needs no fixtures, and its own model call is live.
 The debugger's data model, shared with reports. Given two runs, recorded against replay,
 or variant A against variant B on the same case:
 
-- **Step alignment.** Pair steps in order until the first taint; past it, best-effort by
-  which steps consumed the same fixtures.
+- **Step alignment.** Pair steps in order until the first taint. Past it, pairing is
+  best-effort by which steps consumed the same fixtures.
 - **Tool-call diff.** Matched calls by tier, unmatched recorded calls (skipped work),
   unmatched replayed calls (invented work), argument diffs on matched pairs.
 - **Context-record diff.** A field-wise diff of `context.assembled` between paired
   steps: "what changed in what the model saw." The highest-value debugging view this
   architecture enables.
 - **Rendered-payload diff.** Where captures exist or a rebuild succeeds, a text diff of
-  actual provider payloads; "inputs unavailable" degrades it to record level, honestly
+  actual provider payloads. "Inputs unavailable" degrades it to record level, honestly
   labeled.
 
 The comparison takes two arbitrary run addresses, so pointing it at two variants works

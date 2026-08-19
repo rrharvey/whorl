@@ -188,8 +188,8 @@ debugging question.
 decisions and runs no size estimator, so the limit cannot reach the rebuilt bytes.
 
 **The escape hatch.** Full request capture stays available for regulated actions and
-error cases. It is sampled, never universal; stored as a blob reference, never inline;
-and deduplicated at message level, because each full snapshot is a strictly longer string
+error cases. It is sampled, never universal. It is stored as a blob
+reference, never inline, and deduplicated at message level, because each full snapshot is a strictly longer string
 than the last, so payload-level deduplication does nothing. A prompt large enough that
 recording it inline is the wrong trade takes the same road: stored as a reference. That
 path needs the resolver machinery, so it is not settled here.

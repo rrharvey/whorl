@@ -26,7 +26,7 @@ machinery the policy runs inside.
 ## Identity
 
 `assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 3`, both on every
-`context.assembled`. The id names which policy ran; the version names how it behaved.
+`context.assembled`. The id names which policy ran. The version names how it behaved.
 Version `3` covers five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
 its own member renderer, one cache breakpoint is marked, and the budget estimate charges
@@ -109,11 +109,11 @@ re-render is a payload nobody can rebuild. One that cannot promise this sets
 The renderer gets the member's key and its content, and nothing else: no pin, no drift
 flag, no clock, no view of the other members. So the same member always comes out the
 same way, and a renderer cannot put anything in the payload the record does not account
-for. It answers synchronously, because assembly does; host code that wants to read a file
+for. It answers synchronously, because assembly does. Host code that wants to read a file
 or call a service is a resolver, which runs earlier and on its own. Two kinds of member
-never reach it: a `secret` part renders the fixed marker it would render with no renderer
+never reach it. A `secret` part renders the fixed marker it would render with no renderer
 declared, because handing a secret to host code this policy cannot see inside is a way
-for it to leave; and an unresolved `ref` fails the same loud way either way, because a
+for it to leave. An unresolved `ref` fails the same loud way either way, because a
 renderer handed a pointer would most likely ship a placeholder where the error used to
 be.
 
@@ -128,7 +128,7 @@ marking explained says it better than a fixed framework sentence could.
 Providers cache the unchanged front of a payload, so requests that share a long prefix
 cost less. The policy marks **one cache breakpoint: the end of the stable prefix**, the
 longest front of the payload that the next step will render identically. The renderer
-writes the provider's cache marking at that position; the policy only names it, because
+writes the provider's cache marking at that position. The policy only names it, because
 only the policy that laid out the payload knows what is stable.
 
 Two things decide where the prefix ends: where the slot block went, and whether anything
@@ -159,7 +159,7 @@ system prompt on a step where the cut fell back, the record carries no `cacheBre
   so replaying the decision needs nothing else.
 - **A `secret` part renders the fixed marker.** `content-parts.md` fixes the wording, so
   this policy neither chooses it nor records it.
-- **A `ref` part is resolved at assembly.** Text is fetched and inlined; binary is handed
+- **A `ref` part is resolved at assembly.** Text is fetched and inlined. Binary is handed
   to the renderer, which decides what the provider accepts.
 - **A reasoning block is included when its provider matches the target**, and omitted
   otherwise. The omission is not a deviation, because the node names the provider and the
@@ -187,7 +187,7 @@ Eviction order, in full:
    under it.
 
 Then the assembled payload is measured once against the hard limit. If it still exceeds,
-the step fails; there is no second eviction round, because a loop between measuring and
+the step fails. There is no second eviction round, because a loop between measuring and
 deciding would put a decision back inside the render pass. A single unevictable node over
 the limit fails the step too: the newest user message can be larger than the window on
 its own, and truncating it would send the model something the transcript does not
@@ -248,7 +248,7 @@ absent from records this policy produced.
 thing: the bytes sent this step can no longer be built again from what was pinned. Either
 a slot member drifted, so resolving the reference again gives different text, or a member
 renderer that ran had declared `reconstructible: false`. The record still says what went
-out; what is gone is the ability to reproduce it.
+out. What is gone is the ability to reproduce it.
 
 `systemPrompt` records the configured text, never the rendered region. With `includeDate`
 on, the rendered region is the text plus a date line, and the line is not recorded beside

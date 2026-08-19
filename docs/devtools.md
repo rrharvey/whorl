@@ -4,7 +4,7 @@ The dev tools are where a person, or a coding agent working on their behalf, rea
 the framework recorded and tries things against it. One package,
 `@rharvey/whorl-devtools`, holds a function library and two thin skins over it: an HTTP
 server that feeds the web UI (`@rharvey/whorl-devtools-ui`), and a `whorl` CLI that
-prints JSON for coding agents. Neither skin implements a query of its own; both call the
+prints JSON for coding agents. Neither skin implements a query of its own. Both call the
 same functions, so the web view and the CLI can never disagree about what a run cost.
 
 Almost everything here is a reader. The projections and stores already hold every answer,
@@ -30,9 +30,9 @@ inspector (`verifyRun`, with a three-way `clean`/`diverged`/`incomplete` status 
 of one collapsed boolean), cost at both scopes, scoring over recorded runs, and health
 (reader lag, stalled runs, expired suspensions). Replay and the divergence comparison are
 wired into both skins, including a one-delta `editPrompt` shortcut. `whorl-serve` is a
-standalone command that boots the server against a real database and the built UI; it
+standalone command that boots the server against a real database and the built UI. It
 ships with no host by default, and a `--host-module <path>` flag imports a caller's own
-`HostOptions` so verify and replay work without writing any code.
+`HostOptions`, so verify and replay work without writing code.
 
 The web UI (Vite and SolidJS) is one screen: the conversation's recorded event stream,
 with a side panel showing the world as it stood at the selected event, view filters over
@@ -48,7 +48,7 @@ Health has no screen of its own, and is not going to get one in this shape:
 question it can be asked. What it knows shows as a warning strip at the top of the
 conversation screen, drawn only when something is wrong: a suspension past its deadline,
 a run whose last record leaves a model call open, a projection that has not caught up.
-None of the three is in the log, because none is something the framework saw happen; a
+None of the three is in the log, because none is something the framework saw happen. A
 deadline passing is not an event.
 
 **The honest gaps.** Model output deltas do not appear for runs hosted elsewhere, because
@@ -114,7 +114,7 @@ that wants both runs both.
 
 **The server binds loopback by default**, because it is a development tool showing
 unredacted content, and changing that should take a deliberate act. What stands in front
-of it when someone does, a proxy, a tunnel, a VPN, is the host's business; the server
+of it when someone does, a proxy, a tunnel, a VPN, is the host's business. The server
 itself never grows a user system.
 
 **Content shows, and that is the deliberate opposite of the diagnostics rule.**
@@ -162,7 +162,7 @@ Four verbs make the UI a client, and all four are built:
 
 - **Say something.** A composer over the send route, refused cleanly with a 409 when the
   head moved while you typed. A sidebar field opens a conversation id whether or not it
-  exists yet; the first send is what creates the conversation.
+  exists yet. The first send is what creates the conversation.
 - **Read it as chat.** A header toggle folds the path on screen into plain turns, who
   said what, tool turns called out. Flip back to the event stream to see what a
   transcript leaves out: the runs, the timings, the forks not taken.
@@ -171,10 +171,10 @@ Four verbs make the UI a client, and all four are built:
   `expectedHeadNodeId` still guarding the live head and reason `'fork'` recorded.
 - **Answer a suspended run.** The run tab checks `GET /runs/:id/suspended`, which runs
   the same fold `resumeTurn` runs before it will act. It shows the waiting tool's name
-  and recorded arguments (a dropped secret stays dropped) and a small form; submitting
+  and recorded arguments (a dropped secret stays dropped) and a small form. Submitting
   posts to `POST /runs/:id/resume`, which awaits `resumeTurn` fully, because its typed
   refusals, a stale call id, an expired suspension, produce no event and the caller has
-  to see them directly. The developer answering as the tool is not a simulation; it is
+  to see them directly. The developer answering as the tool is
   what a client-side tool is, with the developer as the client.
 
 All write routes need an injected host and answer 501 without one. Everything typed here
@@ -187,7 +187,7 @@ The safety story is the eval harness's, restated because it is why handing this 
 to a coding agent is sane:
 
 - **Edit a prompt and rerun** is a replay under a variant whose delta is the prompt. The
-  recorded run is never modified; the output is a new run to diff against it.
+  recorded run is never modified. The output is a new run to diff against it.
 - **An effectful tool never runs live under replay**, a fact about control flow, never a
   configuration the agent could get wrong.
 - **An experiment cannot be declared without a spend ceiling**, so "the agent burned the
@@ -220,12 +220,12 @@ is cheap enough to be the permanent answer until proven otherwise.
 Three decisions make a CLI a coding agent can drive:
 
 - **It prints JSON and nothing else.** A `--json` flag beside a human format is two
-  renderings of one answer, and they drift. The primary reader is a program; a person
+  renderings of one answer, and they drift. The primary reader is a program. A person
   who wants tables has the web UI, and a person at a terminal has `jq`. The objects
   printed are the same objects the server returns, field for field.
 - **Every output carries the ids the next command takes.** A listing of failed runs
-  carries run ids a replay accepts; a replay result carries the eval run id a compare
-  accepts; a compare names the step where the logs diverged. The review loop is a
+  carries run ids a replay accepts. A replay result carries the eval run id a compare
+  accepts. A compare names the step where the logs diverged. The review loop is a
   pipeline, never a scavenger hunt.
 - **Exit codes carry the answer, in `grep`'s convention.** Zero: ran, and the answer is
   clean. One: ran, and it is not (the replay diverged, a run is suspended). Two: could
@@ -253,17 +253,17 @@ printer:
 | Health | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event |
 
 The context inspector is the view worth building first, because no provider dashboard can
-offer it: the exact bytes the model saw at any step, rebuilt from the record, with the
-hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing
+offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
+with the hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing
 payload rebuilds fully only for a host holding its resolvers, because a `ref` member's
 record is its pin, never its text.
 
 ## Nothing here needs a new permanent field
 
-Permanent fields go in early; readers can trail. Every view reads events and rows already
-written for other reasons; replay, cases, and experiments write through the eval harness;
-annotations are score rows; rewind and fork are the tree's existing commands; the live
-tail was never permanent; bookmarks go in the dev tools' own file. And the API itself is
+Permanent fields go in early, and readers can trail. Every view reads events and rows
+already written for other reasons. Replay, cases, and experiments write through the eval
+harness. Annotations are score rows. Rewind and fork are the tree's existing commands.
+The live tail was never permanent. Bookmarks go in the dev tools' own file. And the API itself is
 versioned software, changeable until published, because events are forever and endpoints
 are not. Everything hard about this surface was paid for when the events were designed,
 so the dev tools can be rewritten wholesale without a migration.
@@ -271,14 +271,14 @@ so the dev tools can be rewritten wholesale without a migration.
 ## Still to decide
 
 **Reading a database another process is writing.** The CLI and a standalone server open
-the database directly, and the driver contract says nothing about cross-process readers;
-the conformance kit exercises crashes, never concurrent processes. Until it does, the
+the database directly, and the driver contract says nothing about cross-process readers.
+The conformance kit exercises crashes, never concurrent processes. Until it does, the
 supported arrangements are the in-process mount and a database nothing live is writing.
 The deferral ends with the first host that wants dev tools pointed at a running
 application's database.
 
 **What identifies a human annotator in a score row.** A scorer name by convention, or a
-field of its own; picking before a real annotation screen exists picks badly. The
+field of its own. Picking before a real annotation screen exists picks badly. The
 deferral ends with building the annotation view.
 
 **A transient relay.** Someone will eventually want live tokens from a run hosted in
@@ -286,10 +286,10 @@ another process, which means a host-side forwarder from its writer sink to this 
 The deferral ends with a real debugging session that needed the tokens live and did not
 have them.
 
-**Auth beyond loopback.** Never a user system; possibly a single shared token, so a port
+**Auth beyond loopback.** Never a user system. Possibly a single shared token, so a port
 forward is not an open door. The deferral ends with the first deployment of the dev
 tools anywhere but a developer's own machine.
 
-**Whether the CLI hosts interactive chat.** The server hosts conversations; the CLI reads
+**Whether the CLI hosts interactive chat.** The server hosts conversations. The CLI reads
 and replays. A terminal chat exists in `examples/chat`, and the cost of waiting is zero,
 because the library call the CLI would wrap already exists.

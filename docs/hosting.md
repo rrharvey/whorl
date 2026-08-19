@@ -56,10 +56,10 @@ Durable events arrive redacted: every event passes through `whorl-client`'s
 the setting), so the stream can be handed to a browser without the server trusting it.
 Transient events, token deltas and partial tool arguments, ride the same connection
 through the delta broadcaster (`DeltaBus`), keyed by conversation, and may be dropped or
-merged; everything they carry reappears in a durable event.
+merged. Everything they carry reappears in a durable event.
 
 Reconnecting is resume, never replay-from-zero. The client sends its last-seen position
-per stream, and the server sends only what is newer; the details, including how eager
+per stream, and the server sends only what is newer. The details, including how eager
 echoes and dropped deltas reconcile, are in
 [`event-log.md`](./event-log.md#reconnecting-mid-run).
 
@@ -83,7 +83,7 @@ It maintains three layers of state, and the layering is the design:
 - **Provisional progress.** Streaming text the model has produced so far, and tool calls
   that have been requested but whose outcome is not yet visible in the tree. Both are
   "something in flight, until a durable event says it's done." Deltas clear when the
-  durable `model.response.completed` or `model.response.failed` arrives; a pending tool
+  durable `model.response.completed` or `model.response.failed` arrives. A pending tool
   call clears only when its result is actually visible in the rendered tree, which is
   what a "pending tool calls" list should track.
 - **Connection status.** `connecting`, `live`, `reconnecting`, or `closed`, so a UI can
@@ -101,21 +101,21 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 same wiring. `createAgent(options)` takes a renderer, an adapter, a model, a system
 prompt, and tools, and returns the database handle plus the host options that
 `whorl-serve` or `createHttpHost` consume. `tool()` wraps a name, a description, a JSON
-schema, and a function into a declaration; `effectful` and `honorsIdempotencyKey` carry
+schema, and a function into a declaration. `effectful` and `honorsIdempotencyKey` carry
 the crash-safety answers from [`events-reference.md`](./events-reference.md).
 
 Its defaults are chosen for a laptop: the database lands at `data/agent.db`, the budget
 limit at 200,000 estimator units, sampling at modest output, and `systemPromptVersion` at
 `'agent@1'`, which you bump whenever the prompt text changes so old runs stay tellable
 from new ones. On first start it generates the secret key the keyed hashes need and
-writes it beside the database (`data/agent.db.secret-key`), outside the file it protects;
-keep that file, because the hashes of dropped secrets can only be checked while it
+writes it beside the database (`data/agent.db.secret-key`), outside the file it protects.
+Keep that file, because the hashes of dropped secrets can only be checked while it
 exists.
 
 ## Still to decide
 
 **Authentication on the runtime routes.** The no-auth stance is right while the reference
 driver's own scope is single-user development. The trigger is the first deployment where
-the caller of these routes is not the same person who owns the database; what it grows
+the caller of these routes is not the same person who owns the database. What it grows
 then, a token, a session, a proxy contract, should be decided against a real deployment
 instead of guessed.

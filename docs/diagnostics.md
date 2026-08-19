@@ -17,7 +17,7 @@ destination is often another company's tracing service. And it can never stall a
 emitting returns nothing, is never awaited, and a destination that throws has its error
 swallowed.
 
-The framework decides what is worth reporting; the host decides where it goes. What this
+The framework decides what is worth reporting. The host decides where it goes. What this
 page does not cover: dashboards, alerting, and wire formats like OTLP, which belong to
 the destination.
 
@@ -44,7 +44,7 @@ where it went wrong.
 ### The streaming channel
 
 Deltas are the only place some things are ever visible. When a model streams for forty
-seconds and the connection breaks, the deltas are the record of what arrived; the durable
+seconds and the connection breaks, the deltas are the record of what arrived. The durable
 log gets `model.response.failed` with whatever partial usage the provider surfaced, which
 says the call broke and never where it got to.
 
@@ -74,7 +74,7 @@ The list of things that go wrong with nowhere else to be reported, all real toda
   standard destination each host invents one or drops it.
 - **A writer poisoned by a failed flush.** After a failed append, the buffer's standing
   against the disk is unknown, so the writer refuses everything after it. Callers see the
-  original error thrown again; that the writer is now permanently refusing needs
+  original error thrown again. That the writer is now permanently refusing needs
   somewhere to be said.
 - **A transient sink that threw.** The writer swallows it on purpose, because a sink
   taking the model call down with it would be worse. Swallowed must not mean swallowed
@@ -114,7 +114,7 @@ inherits its parent's, so one flip covers a whole tree of runs.
 right answer. A suspension expiring, an approver answering an hour later, a deletion
 mark: each arrives through a command carrying a `CommandContext`, which the host fills. A
 host that mints a fresh trace for its expiry sweep gets one sampling decision for the
-sweep, which is what somebody debugging a sweep wants; a host that wants the expiry tied
+sweep, which is what somebody debugging a sweep wants. A host that wants the expiry tied
 to the run that suspended passes that run's `traceId`.
 
 **A trace carried in from outside gets its decision honored for free**, because the host
@@ -135,9 +135,9 @@ rule about when a trace is over, and nothing can say when a run that stopped wri
 over. The confusion is chosen, and written down.
 
 **The default rate keeps everything.** Every rate is wrong for somebody, and the two ways
-of being wrong are different sizes: too high costs money quietly on a bill somebody reads
-at month end, too low costs an incident loudly at the moment the trace that would have
-explained it turns out not to exist. The default belongs on the side where a host
+of being wrong are different sizes. Too high costs money quietly, on a bill somebody
+reads at month end. Too low costs an incident loudly, at the moment the trace that would
+have explained it turns out not to exist. The default belongs on the side where a host
 discovers a cost instead of a gap, so sampling is a thing a host turns on.
 
 ## No store, no checkpoint, never in the deletion register
@@ -156,7 +156,7 @@ it. Three things follow, and the third is a rule, never a guarantee:
 
 The register is host configuration, and nothing can detect the mistake. A registered
 reader with no checkpoint row counts as position 0 and holds everything, so listing
-diagnostics is the worst entry the register can hold: it freezes the destruction of every
+diagnostics is the worst entry the register can hold. It freezes the destruction of every
 conversation in the tenant, quietly, and the gate cannot tell it from a real reader that
 never got started. The failure surfaces through `readerLag`, and only if somebody looks.
 
@@ -196,7 +196,7 @@ The envelope carries no severity and no visibility hints, because those are per-
 concerns and stamping them into permanent events would couple the views the log exists to
 keep apart. Diagnostics is the view that most wants a severity field, so here is what it
 does instead: severity comes from the event type. A `*.failed`, `*.denied`, or
-`*.expired` is a problem; a `run.cancelled` is an outcome someone asked for; everything
+`*.expired` is a problem. A `run.cancelled` is an outcome someone asked for. Everything
 else is ordinary. The mapping lives in the diagnostics package, where it can change in a
 point release, which is exactly the property a recorded number would lose. Faults are
 their own severity by construction: nothing on that channel is ordinary.
@@ -248,16 +248,16 @@ One consequence said out loud: **a deletion cannot reach a host's diagnostics
 destination.** Destroying a conversation removes its events, content, and blobs, and has
 no reach into another company's tracing service. What keeps the promise there is that
 diagnostics forwards no content and keeps retention short. The first is the framework's
-to enforce and does most of the work; the second is host policy this page can only
+to enforce and does most of the work. The second is host policy this page can only
 describe.
 
 ## Nothing here needed a new permanent field
 
 Permanent fields go in early even when nothing reads them, and anything that only reads
-can trail. Diagnostics is the reading kind, input by input: the log rows are events
-already written for other reasons; sampling derives from `traceId`, which every event
-already carries; transient events were never permanent; faults structurally cannot be
-events; severity derives from type; client timing is a measurement, never an event.
+can trail. Diagnostics is the reading kind, input by input. The log rows are events already written
+for other reasons. Sampling derives from `traceId`, which every event already carries.
+Transient events were never permanent. Faults structurally cannot be events. Severity
+derives from type. Client timing is a measurement, never an event.
 Sampling is the row that could have gone the other way: recording the decision as a
 `sampled` flag on `run.started` is the obvious design, and it would have put a permanent
 field on a permanent event for the benefit of a short-retention best-effort view.

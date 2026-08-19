@@ -57,7 +57,7 @@ as operations, and retrieval-augmented prompts rebuild like everything else.
 
 Hook emissions go through the single operation path from
 [`conversation.md`](./conversation.md), so the hook is a caller of that path, never a
-second mechanism. A hook error fails the step visibly by default; a hook may declare
+second mechanism. A hook error fails the step visibly by default. A hook may declare
 itself best-effort, in which case a skipped execution is recorded in `deviations[]`,
 because a silent skip would be unexplainable divergence.
 
@@ -87,8 +87,8 @@ Referencing a logical entity is not enough: if the upstream item changes, a rebu
 silently produces different text, and drift becomes indistinguishable from a bug.
 
 **Verification is scheduled, never universal.** The output is checked against the pinned
-hash at four moments: at pin time, because that is where a bad pin is born; on every
-resolver version change; on every assembly that runs on an error path; and on a sampled
+hash at four moments: at pin time, because that is where a bad pin is born, on every
+resolver version change, on every assembly that runs on an error path, and on a sampled
 fraction of routine assemblies. Checking every assembly does not work, because a
 resolver's output is fully determined by `(resolverId, version, inputHash)`, so
 implementers will cache it, and a cached resolver never runs, so it is never checked. The
@@ -145,10 +145,10 @@ verification schedule unpassable.
 **Removal markers.** A transcript node recording a selection is permanent, and the slot
 content is not. After a removal, the model would see history referencing an item absent
 from its context, and would either invent it or ask a confused question. So the plan is a
-brief framework-worded marker at the position, with whether to render one declared per
-slot (`onRemoved: tombstone | silent`) and the wording fixed by the framework, for the
-same reason the secret marker's wording is: text a host writes is text `renderedHash`
-covers but no version names. This is not built yet. The record's `slots` field has no
+brief framework-worded marker at the position. Whether to render one is declared per slot
+(`onRemoved: tombstone | silent`). The wording is fixed by the framework, for the same
+reason the secret marker's wording is: text a host writes is text `renderedHash` covers
+but no version names. This is not built yet. The record's `slots` field has no
 shape for a member with no content, the replay deletes a removed member outright so there
 is no position left to mark, and one `state.clear` would leave a marker per member
 forever. The retired implementation plan
@@ -156,21 +156,21 @@ forever. The retired implementation plan
 
 **Unpaired tool calls are the renderer's problem, never the store's.** The store must be
 able to hold a tool call with no result, because a suspended client-side tool, an expired
-suspension, and a run interrupted mid-stream all produce exactly that shape; a pairing
+suspension, and a run interrupted mid-stream all produce exactly that shape. A pairing
 constraint at the storage layer would make the honest record illegal. Providers reject a
 dangling tool call, so the rule lands at assembly: never hand the provider a path
 containing an unmatched call. Three responses are legal, each declared and versioned by
 the assembly policy: synthesize a paired error result, drop the call along with anything
 referencing it, or refuse to render and fail the step. A drop or a synthesis is recorded
 in `deviations[]`, so a rebuild replays it. Which is right depends on what the model
-should believe: an expired or failed call wants `synthesize`, because the model asked and
-the world answered badly; a call whose arguments never finished streaming wants `drop`,
-because nothing honest can be reported about a question never fully asked; `refuse` is
-for hosts that would rather fail loudly than send an altered path.
+should believe. An expired or failed call wants `synthesize`, because the model asked and
+the world answered badly. A call whose arguments never finished streaming wants `drop`,
+because nothing honest can be reported about a question never fully asked. `refuse` is
+for hosts that prefer failing loudly to sending an altered path.
 
 **Placement is a recorded field.** When a summary replaces old messages, removing them
 from the middle of the payload invalidates the provider's cached prefix from that point
-on; leaving them in place marked as superseded keeps the cache warm, keeps token cost
+on. Leaving them in place marked as superseded keeps the cache warm, keeps token cost
 high, and trusts the model to respect the marking. For long coding sessions,
 prefix-cache economics are most of the cost model, and either choice changes the bytes,
 so `placementPolicy` is `substitute` or `supersede`, declared per host, overridable per
@@ -186,12 +186,12 @@ secret declares the requirement, and the host satisfies it out of band.
 
 This is a load-bearing security property: everything the model sees lands in permanent
 events, provider logs, and rebuilt requests, so a framework that routes credentials
-through prompts has already lost. The doors this rule cannot close, a user pasting a key
-into chat, a tool whose job is minting a credential, retrieved content containing
-someone's `.env` file, are contained by the `secret` drop-at-emit tag
-([`content-parts.md`](./content-parts.md)): metadata and keyed hash persist, and the
-value is discarded before the event is written. For a credential-minting tool, delivery
-to its human happens outside the framework by design; the events record that minting
+through prompts has already lost. Three doors this rule cannot close: a user pasting a
+key into chat, a tool whose job is minting a credential, and retrieved content containing
+someone's `.env` file. The `secret` drop-at-emit tag
+([`content-parts.md`](./content-parts.md)) contains all three. The metadata and the keyed
+hash persist, and the value is discarded before the event is written. For a credential-minting tool, delivery
+to its human happens outside the framework by design. The events record that minting
 happened, never the material.
 
 ## When the record cannot be rebuilt

@@ -15,7 +15,7 @@ call turns a system prompt, a model, and your tools into a running agent with a 
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
 Status, honestly: pre-alpha. Nothing is published to npm. All seven build stages are done
-and tested. "Built" means the pieces exist and do what the design says; it does not mean
+and tested. "Built" means the pieces exist and do what the design says. It does not mean
 finished, and the section at the bottom says exactly what is deferred.
 
 Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
@@ -31,7 +31,7 @@ model actually received.
 Whorl inverted that. The agent loop writes durable events to one append-only log, and
 every other feature reads the log. The docs call these readers **projections**. When you
 see that word, think "a view computed from the log." [`event-log.md`](./event-log.md)
-explains the whole model; [`how-a-turn-runs.md`](./how-a-turn-runs.md) shows one turn
+explains the whole model. [`how-a-turn-runs.md`](./how-a-turn-runs.md) shows one turn
 writing to it, step by step.
 
 ## The map
@@ -101,7 +101,7 @@ export default createAgent({
 ```
 
 `tool()` takes a name, a description, a JSON schema, and a function. Leave `effectful`
-off for a tool that only reads something; set it, and answer `honorsIdempotencyKey`
+off for a tool that only reads something. Set it, and answer `honorsIdempotencyKey`
 beside it, for a tool that changes the world. (`honorsIdempotencyKey` asks one question:
 after a crash, is it safe to run this tool again with the same arguments?)
 
@@ -165,7 +165,7 @@ Each design doc ends with a "Still to decide" section. Those sections are the li
 of open questions, and every entry names the thing that would close it.
 
 The full build history, stage by stage, used to live in `docs/implementation-plan.md`.
-We deleted it once the build caught up with it; git history keeps the final text
+We deleted it once the build caught up with it. Git history keeps the final text
 (`git show 57b6005:docs/implementation-plan.md`).
 
 ## Where next

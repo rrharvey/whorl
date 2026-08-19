@@ -58,7 +58,7 @@ For a model response, the anchor is the `model.request.started` event's `id`. Fo
 streamed by a running tool, it is the `tool.call.started` event's `id`.
 `tool.arguments.delta` is the exception and anchors on `model.request.started` like the
 rest of the response, because the arguments arrive while the model is still answering,
-before the call has even been requested; the envelope's `toolCallId` says which call they
+before the call has even been requested. The envelope's `toolCallId` says which call they
 belong to. `model.output.delta` and `model.reasoning.delta` share one counter under their
 anchor, because they are two kinds of output from one request, and a reader that wants
 their relative order gets it for free. Two counters would leave a reader unable to tell

@@ -82,17 +82,16 @@ code:
 - **The writer stays put.** Each conversation keeps its one writer in one process,
   instead of two nodes taking the writer slot from each other on alternating requests. A
   node may still close a writer it has stopped using, because a writer held forever is
-  memory that grows with every conversation the node has ever seen, and reopening costs a
-  replay of the stream, which is why how long to keep one is a number the deployment
-  sets.
+  memory that grows with every conversation the node has ever seen. Reopening costs a
+  replay of the stream, so how long to keep a writer is a number the deployment sets.
 - **Wakes stay local.** The in-process notifier covers everyone watching, so no
   distributed wake transport is needed yet.
 
 Affinity is a routing hint, never a correctness requirement. When it breaks, a rebalance,
 a deploy, a failover, the epoch rule makes the handoff safe: the losing node's writer
 gets its next write rejected, its pool evicts that writer, and the request retries on a
-fresh one. The framework stays correct without affinity; it is just wasteful, a reopen
-per ownership flip and deltas invisible to viewers connected elsewhere.
+fresh one. The framework stays correct without affinity. The cost is waste: a reopen per
+ownership flip, and deltas invisible to viewers connected elsewhere.
 
 ## The log looks like Kafka and must not become it
 
@@ -114,7 +113,7 @@ The storage shape is Kafka's inverse, and each difference is structural:
   and cannot express "erase this one conversation once its readers are done."
 
 So the closest real analogs for a production driver are databases, never brokers:
-EventStoreDB (millions of small streams; its `expectedVersion` is our epoch), DynamoDB
+EventStoreDB (millions of small streams, with `expectedVersion` standing in for our epoch), DynamoDB
 (partition key = stream key, sort key = `seq`, conditional write = the epoch check),
 FoundationDB, and plain Postgres. Anyone proposing a broker as the log's storage is
 solving the API's shape and breaking the body's.
@@ -135,13 +134,13 @@ connection per process on a single channel, each notification carrying stream ke
 tail seq, fanned out in-process to whichever hub entries match. Notifications fire on
 commit and may be dropped under load, which is exactly what a hint is allowed to do.
 
-**DynamoDB.** Partition key = stream key, sort key = `seq`; a conditional write on the
-epoch attribute enforces the single writer; DynamoDB Streams can back `watch`.
+**DynamoDB.** Partition key = stream key, sort key = `seq`. A conditional write on the
+epoch attribute enforces the single writer, and DynamoDB Streams can back `watch`.
 
 **EventStoreDB.** Built for exactly this many small streams, with optimistic-concurrency
 writes standing in for the epoch check.
 
-**FoundationDB.** Ordered key-value with real transactions; streams become key ranges.
+**FoundationDB.** Ordered key-value with real transactions. Streams become key ranges.
 
 Each is its own project with its own dependency and CI story. The interface plus the
 conformance kit, including its crash tests and its two-live-writers scenario, is the
@@ -160,6 +159,6 @@ At five thousand concurrent viewers across ten nodes, on rungs 2 and 3:
   cluster-wide for five thousand watched streams, with jitter keeping the timers from
   lining up into bursts.
 - **Latency** on the wake path is one read after commit. The old cost, every viewer
-  polling every stream five times a second, is gone; polling survives only as insurance.
+  polling every stream five times a second, is gone. Polling survives only as insurance.
 
 All comfortable for any of the candidate stores above.

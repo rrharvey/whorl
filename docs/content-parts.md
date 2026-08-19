@@ -2,9 +2,9 @@
 
 Everywhere content appears in an event, one type carries it: `ContentPart`. A message
 body, a tool's arguments, and a tool's result are all lists of parts. Each part either
-holds its bytes inline or points at a blob (a stored lump of content the event references
-by address), and both variants carry the same metadata: the size, a hash, the media type,
-and a list of tags saying what kind of content it is.
+holds its bytes inline or points at a blob, a stored lump of content the event references
+by address. Both variants carry the same metadata: the size, a hash, the media type, and
+a list of tags saying what kind of content it is.
 
 The tags drive redaction. Content with no tags is treated as sensitive, and every
 projection withholds it until a tag says otherwise. Five tags ship with the framework,
@@ -60,7 +60,7 @@ two reasons. First, shared storage leaks existence: if two conversations could s
 blob, a reader could learn that some content already exists elsewhere just by watching
 whether a write stored new bytes, and that hole sits between two conversations inside
 one tenant as much as between tenants. Second, the conversation is the unit of deletion, so
-scoping blobs to it ties every blob's lifetime to the events that reference it: deleting
+scoping blobs to it ties every blob's lifetime to the events that reference it. Deleting
 the conversation removes its blobs in the same stroke, one retention clock covers blob
 and event alike, and a reference inside a live conversation always resolves. The cost is
 that content shared across conversations, like a product-wide prompt, stores one copy per

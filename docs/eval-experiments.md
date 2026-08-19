@@ -9,7 +9,7 @@ output varies run to run, so a per-case result is one sample, and only a distrib
 an answer.
 
 Money is the constraint the design takes most seriously. An experiment declares a spend
-ceiling or it does not start; there is no default, because a dataset times variants times
+ceiling or it does not start. There is no default, because a dataset times variants times
 trials is a multiplication that is easy to write and hard to feel, and the person who
 wrote it should be the person who says what it may cost. The ceiling is enforced by
 reading the metrics projection between runs, and it follows the never-guess rule: an
@@ -20,8 +20,8 @@ A variant whose first trials all fail is abandoned instead of run to completion,
 abandoned variant is recorded as abandoned, because a variant that was stopped and a
 variant that lost must never read alike.
 
-Cases come from [`eval-datasets.md`](./eval-datasets.md); the replay each trial performs
-is [`eval-replay.md`](./eval-replay.md); the rows the distributions are built from are
+Cases come from [`eval-datasets.md`](./eval-datasets.md). The replay each trial performs
+is [`eval-replay.md`](./eval-replay.md). The rows the distributions are built from are
 [`eval-scoring.md`](./eval-scoring.md).
 
 ## Variants
@@ -37,7 +37,7 @@ found. `guardrailPolicyId` is on no event, because no guardrail code exists, so 
 naming it is refused at declaration with a message saying so. And five knobs a variant
 genuinely can move never reach the record at all: `maxSteps`,
 `defaultSuspensionTimeoutMs`, `budgetLimit`, `headroom`, and the miss-policy overrides.
-The first two were simply never there; `budgetLimit` and `headroom` are off deliberately,
+The first two were simply never there. `budgetLimit` and `headroom` are off deliberately,
 because they change which nodes survive, and the deviations list already records that.
 The still-to-decide section carries what would end it.
 
@@ -46,9 +46,9 @@ is written out, so a variant naming something this build cannot set is a compile
 TypeScript and a refusal at declaration for configuration read off disk. A declaration is
 written by a person and read back after the budget is spent, which is the worst moment to
 learn half of it was ignored. A field a variant does state replaces the baseline's whole
-value: half a sampling block is not a sampling block, and a partial one would fall back
-to the framework's defaults instead of the baseline's numbers, so a variant meaning to
-move one number would move three and the report would credit the wrong one. Miss-policy
+value, because half a sampling block is not a sampling block. A partial one would fall
+back to the framework's defaults instead of the baseline's numbers, so a variant meaning
+to move one number would move three, and the report would credit the wrong one. Miss-policy
 overrides are the one exception and layer per tool name, because an override says
 something about one tool and nothing about the others.
 
@@ -90,13 +90,13 @@ again when it stops.
 ceiling's discriminating question is "can a query select exactly the runs one ceiling
 governs," and if the ref named the declaration, two runs of it would pool into one total
 and the second would start already over budget. The execution row names the declaration
-and its version, so pooling two executions is a join anybody can do; splitting a pooled
-ref afterwards is not possible at any price.
+and its version, so pooling two executions is a join anybody can do.
+Splitting a pooled ref afterwards is not possible at any price.
 
 Each execution of a case under a variant is an eval run: `run.started` carries
 `runKind: eval` and the block saying what the run was an eval of
 ([`events-reference.md`](./events-reference.md)). Only the run-sourced shape has a writer
-today; a case-driven replay writes it too, naming the case beside the recorded run, so a
+today. A case-driven replay writes it too, naming the case beside the recorded run, so a
 reader holding only `run.started` can find the recording without going through the
 dataset. The case-only shape waits for a synthetic or hand-authored case, which nothing
 builds yet.
@@ -151,9 +151,9 @@ condition as never having declared one.
 
 **Two kinds of spend the query does not see, both real money.** A summarization inside an
 eval run is an ordinary sub-run carrying no eval block, and the `experimentRef` total
-does not walk `parentRunId`, so its model call is spend the ceiling never counts; that
+does not walk `parentRunId`, so its model call is spend the ceiling never counts. That
 defect has a known one-file fix. And a run whose process dies mid-request closes no span,
-so the meter emits nothing while the provider was still paid; [`metrics.md`](./metrics.md)
+so the meter emits nothing while the provider was still paid. [`metrics.md`](./metrics.md)
 carries that one. Until the first lands, an experiment's cost is a query that
 undercounts.
 
@@ -168,7 +168,7 @@ abandoned variant says so on its own row and can be run again.
 What counts as a failed trial is the half that matters. A run that failed, a run that
 suspended, and a throw on the way into one all count. A fixture miss does not, because a
 miss fails the call and never the step, and whether the model recovers is exactly what
-the experiment measures; counting it would abandon the variants the experiment was built
+the experiment measures. Counting it would abandon the variants the experiment was built
 to study. Neither does a failed step inside a run that completed, a scorer that threw, or
 a low score. A low score is a variant that lost, which is the measurement.
 
@@ -177,7 +177,7 @@ score rows that look alike, and an abandoned variant is characterized by runs th
 started, for which there is no event, because nothing happened. So the fact cannot be
 recovered from the log at any price: the runner writes a state on the execution row or
 the fact is gone. Only `completed` means every planned execution ran, and only
-`completed` is fair to put beside another variant's numbers; `abandoned`, `refused`,
+`completed` is fair to put beside another variant's numbers. `abandoned`, `refused`,
 `ceiling-truncated`, and `not-run` each carry their counts and their reason. One boundary
 rule: a variant whose last planned trial took the experiment over its ceiling is
 `completed`, because it covered what it set out to cover.
@@ -206,5 +206,5 @@ assert on one of them.
 reading, with no timeout: a projection that stops answering rejects the wait and ends the
 experiment, so what is left hanging is a meter that is alive and a long way behind. The
 deferral ends with a host pointing the runner at a meter something else is also reading,
-which is the arrangement where that backlog has no bound anyone here can see; a meter of
+which is the arrangement where that backlog has no bound anyone here can see. A meter of
 the runner's own has only this runner's trials to be behind on.

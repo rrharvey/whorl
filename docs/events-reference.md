@@ -68,8 +68,8 @@ else here leans on, and neither buys anything the mapping delete does not.
 
 Deleting the mapping severs the envelope's link to a person, and that is all it does.
 Content inside payloads can still name someone outright, and timestamps plus conversation
-structure can single someone out in combination. The mapping delete is one control;
-deleting the content ([`deleting-a-conversation.md`](./deleting-a-conversation.md)) and
+structure can single someone out in combination. The mapping delete is one control.
+Deleting the content ([`deleting-a-conversation.md`](./deleting-a-conversation.md)) and
 tagging it ([`content-parts.md`](./content-parts.md)) carry the rest. Whether the
 combination satisfies a given deletion request needs legal review, not an engineering
 decision.
@@ -152,8 +152,8 @@ this record put something into a state it stays in, and nothing further is comin
 Notes on the types that need them:
 
 - **`run.started` carries `runKind` and, on an eval run, a block saying what the run
-  re-ran.** A replayed run holds `sourceRunId` and `sourceConversationId`; a case-sourced
-  run holds `sourceCaseRef`; both may add experiment fields. Two shapes instead of one
+  re-ran.** A replayed run holds `sourceRunId` and `sourceConversationId`. A case-sourced
+  run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
@@ -228,7 +228,7 @@ Notes on the types that need them:
   removals, and members outside the offered candidate set. A stale client is a bug worth
   surfacing, never a silent no-op.
 - **`conversation.deletion.marked` starts deletion and freezes the conversation.** It
-  carries a `reason` (`user-request`, `retention`, or `admin`); who asked rides the
+  carries a `reason` (`user-request`, `retention`, or `admin`). Who asked rides the
   envelope's `principal`. It carries no range, because deletion takes the whole
   conversation. Destruction itself writes no event, because it removes the stream that
   would have to hold one.
@@ -278,7 +278,7 @@ reads it. This section is where the reasoning lives. Change one and change the o
   crash on it.
 - **Versions are per type, never per stream.** A stream-wide schema version would force
   every consumer to re-certify when one tool payload changes. `v` says what shape this
-  payload is; `ev` says what rules read the record. A breaking payload change gets a `v`
+  payload is. `ev` says what rules read the record. A breaking payload change gets a `v`
   bump with a window where both versions are emitted, at least for the client, since that
   is the public surface.
 - **Persisted events are permanent.** An audit record written this year must be readable

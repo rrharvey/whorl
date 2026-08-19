@@ -41,7 +41,7 @@ read it yet," never as "does not care."
   naming the readers that hold the gate. Nothing gets destroyed past a lagging reader,
   because the hole that would leave can never be refilled: the records you would rebuild
   from are the records being destroyed. If you truly want to proceed, you unregister the
-  reader. A person makes that call on purpose; a timeout never makes it as a side
+  reader. A person makes that call on purpose. A timeout never makes it as a side
   effect. The clock starts at the mark, because that is when the obligation began.
 - **Nothing schedules step 2. A host asks for it.** Forgotten deletions still surface:
   listing a tenant (one customer's isolated space) reports every mark still standing and

@@ -142,7 +142,7 @@ the race between them.
 
 **`listStreams` returns a conversation's streams**: the conversation's own stream plus
 one per run that has ever opened. It is the only way to find a conversation's runs, and
-the reason is a circle: everything else in the system is learned by reading the log, but
+the reason is a circle. Everything else in the system is learned by reading the log, but
 "which streams exist" cannot be, because a reader would have to read the streams to
 discover them. Something outside the log has to break the circle, and the driver already
 knows.
@@ -160,8 +160,8 @@ duplication.)
 principal (the stand-in id for a user, from
 [`events-reference.md`](./events-reference.md)), and returns conversations most recently
 active first. Opening a stream may name the principal doing it, and the driver records
-that on the stream. Everywhere else the driver stores bytes and knows nothing about them;
-here it holds one fact with meaning. We put it in the driver because conversation history
+that on the stream. Everywhere else the driver stores bytes and knows nothing about them.
+Here it holds one fact with meaning. We put it in the driver because conversation history
 is a primary read path, and the tidier home, a projection over the log, would mean
 replaying every conversation on every cold start to draw a screen people open all day.
 
@@ -175,7 +175,7 @@ acted under a stream another person opened, will not match here. When that matte
 answer is a projection over the log, and this stays the fast path.
 
 **Two orderings exist because activity moves and an id does not.** `order: 'activity'`,
-the default, is what a person's history list reads, and it cannot be paged safely: while
+the default, is what a person's history list reads, and it cannot be paged safely. While
 a walk is running, a conversation on a page already read can get touched, jump to the
 front, and push an unread one back onto ground the walk has covered. That conversation is
 never seen, and nothing warns, because a listing that skipped a row looks exactly like a
@@ -193,7 +193,7 @@ log.
 **`listTenants` returns every tenant the driver holds a stream for.** It is the entry
 point for a cold start, because every other query takes a tenant as an argument. It takes
 no limit, unlike `listConversations`, because skipping a tenant during a rebuild does not
-give a smaller answer; it gives a wrong one.
+give a smaller answer. It gives a wrong one.
 
 ## Blobs
 
@@ -202,7 +202,7 @@ it ([`content-parts.md`](./content-parts.md) covers the shape). The driver holds
 bytes because of one fact: content half-erased is not erased, so removing a
 conversation's blobs has to be atomic with removing its records, and only the thing
 removing the records can promise that. A driver that keeps its blobs somewhere else is
-free to; it is then one driver composed of two systems, and making the erasure hold is
+free to. It is then one driver composed of two systems, and making the erasure hold is
 its own job.
 
 **`putBlob` writes, `readBlob` reads, and the address is the content hash.** Writing the
@@ -237,7 +237,7 @@ when destruction may run. The driver's part is one call with three properties.
 
 **`destroyConversation` takes the tails the caller verified, and refuses if any stream
 has moved.** The gate reads reader positions, then destruction removes records, and
-something can be appended in between; a run already in flight when the deletion mark
+something can be appended in between. A run already in flight when the deletion mark
 landed is the ordinary case, since it holds its own stream and only notices when its next
 conversation write is refused. So the caller passes what it checked, every stream under
 the conversation must appear in that list, and a stream that has grown since, or appeared
@@ -251,7 +251,7 @@ row, a writer stalled since before the deletion would append, find no stream, an
 recreate the conversation from whatever it still held. That `read` returns nothing is a
 contract readers rely on, and the conformance kit holds every driver to it. The deletion
 mark itself is a record like any other, so it goes too, which means a reader outside the
-log cannot ask a destroyed conversation whether it was deleted; an empty read is the only
+log cannot ask a destroyed conversation whether it was deleted. An empty read is the only
 answer, and anything that needs proof has to bring its own.
 
 **The checkpoint rows for a destroyed stream go with it**, because a saved position on a
@@ -272,12 +272,12 @@ readers keep a slow poll as a backstop. That is what makes the method safe to le
 safe to build on whatever change feed a backing store happens to have, and safe to
 implement sloppily. Its consumer is the shared stream tail, `StreamHub` in
 `packages/log`, which folds these hints into the same wake path the in-process writer
-already pokes; [`scaling.md`](./scaling.md) has the full picture.
+already pokes. [`scaling.md`](./scaling.md) has the full picture.
 
 This does not reopen the rejected opaque epoch token. That rejection was about moving a
 core concept, what a stale writer means, inside one driver where the kit could not test
 it. `watch` is the opposite shape: a skippable speed-up over a mechanism the framework
-fully owns and fully tests. Correctness never depends on it; a driver without it is just
+fully owns and fully tests. Correctness never depends on it. A driver without it is just
 slower to deliver.
 
 The conformance kit proves delivery, never the absence of misses. Its watch tests assert
@@ -305,7 +305,7 @@ file-per-conversation each would need to attach every file or keep a separate ag
 store. One database makes them plain SQL.
 
 This does not reverse the per-run streams. Sequence spaces, epochs, and flush discipline
-all stay per run; only the physical fsync is shared. SQLite allows one writer at a time
+all stay per run. Only the physical fsync is shared. SQLite allows one writer at a time
 per file, so sharing that fsync is a real cost, and a small one: ten concurrent
 sub-agents committing at once costs roughly ten milliseconds, inside steps that already
 waited seconds for a model. `node:sqlite` is also synchronous, so a single JS thread

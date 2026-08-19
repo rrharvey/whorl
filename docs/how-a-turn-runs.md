@@ -40,7 +40,7 @@ deliberately leaves out.
 | `store`         | `SqliteDriver`: one database file holding every stream                  |
 
 Each writer owns a `LogWriter` in front of the driver. The `LogWriter` hands out `seq`
-numbers (each stream's own sequence counter) in order and buffers the bytes; nothing
+numbers (each stream's own sequence counter) in order and buffers the bytes. Nothing
 reaches disk until someone calls `flushThrough`. When a diagram below says `stage`, it
 means append to that buffer. Two streams are in play and their `seq` spaces are separate:
 the conversation stream, and one run stream per turn.
@@ -80,7 +80,7 @@ with nothing held in memory.
 
 ## One turn, no tool call
 
-Three fsyncs, in three places, for three different reasons; they are marked below. (An
+Three fsyncs, in three places, for three different reasons. They are marked below. (An
 fsync is the call that makes the operating system put buffered bytes on the physical
 disk. Until it returns, a crash can still lose them.)
 
@@ -235,7 +235,7 @@ sequenceDiagram
 
 A stale head gets the same shape without the model error. If you forked the conversation
 while the model was answering, `appendMessage` comes back `{ok: false}` and the turn
-fails with `stale-head`. The turn invents no regeneration; it records that the answer
+fails with `stale-head`. The turn invents no regeneration. It records that the answer
 had nowhere to go.
 
 ## Reading it back

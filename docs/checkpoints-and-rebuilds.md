@@ -11,7 +11,7 @@ left with a hole it can never fill.
 Reading the log this way comes with one deal, and every projection signs it. Delivery is
 at-least-once: an event can be processed twice, and a written event is never skipped. So
 every reader must be safe to feed the same event twice, and in exchange no reader ever
-has a silent gap. Adding a cost to a running total twice fails that test; writing a row
+has a silent gap. Adding a cost to a running total twice fails that test. Writing a row
 keyed by the event's id passes it.
 
 This page covers the rules that keep checkpoints honest, the helper that waits for a
@@ -42,7 +42,7 @@ is the dangerous mistake here, because deletion destroys records once every read
 passed them, and an optimistic checkpoint lets it destroy data nobody ever read.
 
 Nothing enforces the order. The driver cannot, because it has no idea what a reader
-writes or where; it stores the number it is handed. That is why the rule is written down.
+writes or where. It stores the number it is handed. That is why the rule is written down.
 
 **The two writes are not atomic, so a crash can land between them.** The output is
 durable, the checkpoint still names an earlier position, and the restart processes those
@@ -64,7 +64,7 @@ loud error there instead of a silent break. A driver backed by S3 could never of
 so a projection that depends on the atomicity depends on SQLite.
 
 Two smaller rules round it out. Moving a checkpoint backwards is allowed, because the
-driver has no way to tell a rebuild from a mistake; the rebuild section below says why
+driver has no way to tell a rebuild from a mistake. The rebuild section below says why
 you should never do it on a reader being served from. And checkpoints take no epoch, like
 reads: a reader does not own the stream, and a new writer does not invalidate a reader's
 position. Two processes sharing one reader name will overwrite each other, so a name has
@@ -82,7 +82,7 @@ totally ordered log per stream, with views derived from it.
 
 A user sends a message, the write returns, and the next read has to show it. Every part
 of that existed already, because the writer knows the `seq` it wrote and a reader's
-position is queryable; what was missing was the join. `waitFor(stream, seq)` is that
+position is queryable. What was missing was the join. `waitFor(stream, seq)` is that
 join, and it sits on `Projection` in `packages/log`, so every reader built on the shared
 machinery has it: audit, metrics, the client stream, diagnostics, and scores. It throws
 when the projection stopped before reaching the position asked for, which is the one
@@ -120,7 +120,7 @@ The register's rules:
   identical to any code that defaults, so there is no default.
 - **Removing a reader is an edit to the register, and needs nothing from the driver.**
   Drop the name and its stale row stops counting, which is what retiring a projection
-  means. Removal takes effect at once and does not stop the reader; it says only that
+  means. Removal takes effect at once and does not stop the reader. It says only that
   destruction no longer waits for it.
 - **A retired name must never be reused**, because its old row would let the reader that
   inherited the name resume from a place it never processed.
@@ -140,7 +140,7 @@ the deletion through is therefore the removal edit above, made by a person, whic
 the overdue outcome names the readers. A force flag beside it would give one decision two
 owners. We measured the deadline from the mark, never from the reader's lag, because the
 real question is "how long may an erasure take," and that clock started when the
-conversation was marked; the mark already carries the moment on its envelope.
+conversation was marked. The mark already carries the moment on its envelope.
 
 An unset deadline means never overdue, which is the opposite of the register's
 no-default rule. The two differ by what silence costs: an unset deadline just keeps

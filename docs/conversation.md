@@ -9,7 +9,7 @@ The tree stores messages in whorl's own shape and renders them into a provider's
 format only at request time, so a conversation is never locked to the vendor that started
 it. Beside the transcript sits a second kind of content: slots, named pieces of state
 that are in effect right now, like the open files in a coding agent or a selected item.
-Messages append forever; slot members come and go freely. The two must not share a
+Messages append forever. Slot members come and go freely. The two must not share a
 mechanism, because slot-style removal reaching into the transcript is exactly what the
 append-only tree exists to prevent.
 
@@ -34,7 +34,7 @@ continues, most critically across tool use. For those providers, reasoning is
 conversation state, so assistant nodes carry one provider-labeled part holding the
 provider's own block, stored untouched as a blob reference and tagged `internal`. It
 cannot be rebuilt from streamed deltas, because the signature would be missing. Renderers
-for a different provider omit the part, so switching models mid-thread still works; what
+for a different provider omit the part, so switching models mid-thread still works. What
 you cannot do is resume a suspended turn on a different model, which was always true.
 
 **Interrupted output becomes a tree node**, marked `interrupted`, because "continue where
@@ -48,7 +48,7 @@ enough to query.
 
 **The tenant is in the schema from day one**, including blob addressing: a blob address
 lives inside its conversation, which lives inside its tenant. Encrypting content is
-optional host policy; the schema decision is the scoping, never the cipher.
+optional host policy. The schema decision is the scoping, never the cipher.
 
 ## Summaries are derived, and they cost real money
 
@@ -92,7 +92,7 @@ forever and shared by every branch descending from it.
 ## The operation set
 
 The operations are closed and domain-neutral. Hosts extend the value space, never the
-type space; otherwise no generic consumer could read an unfamiliar stream.
+type space. Otherwise no generic consumer could read an unfamiliar stream.
 
 | Shape | Operations | Semantics |
 | --- | --- | --- |
@@ -105,7 +105,7 @@ preference is `state.set` on a register. The framework never learns what the ite
 
 `state.clear` empties a slot of either shape and names no keys, so "dismiss everything"
 is one blind write instead of a read-the-members-then-remove-each round trip. Register
-and set shipped first; adding the sequence shape later breaks nothing, and declared slot
+and set shipped first. Adding the sequence shape later breaks nothing, and declared slot
 ordering (below) covers the common need that was generating pressure for it.
 
 ## Slot declarations
@@ -135,7 +135,7 @@ newest first, retrieved documents want relevance order. A resolver cannot carry 
 ordering, because each resolver sees one member. Without the `order` field, the first
 coding-agent host would have hidden its ordering inside resolver output, invisible to any
 rebuild. The field is a declared, versioned ordering the framework applies, and its
-version lands on the context record. Today only `insertion` actually runs; `recency` and
+version lands on the context record. Today only `insertion` actually runs. `recency` and
 `rank` are declared, carried, and refused at assembly instead of silently mis-sorted.
 `rank` also hides a gap: it names a member field, and a member has no field to name,
 because a member is a reference and a version, or a piece of content whose only fields
@@ -146,7 +146,7 @@ and deciding it means a new field on a permanent event.
 a set slot's members reach the prompt, and `evict: oldest`, the only ordering there is,
 keeps the newest that many. Every accepted operation still lives on the log and every
 step still replays all of them, so a slot that grows without bound costs a growing replay
-forever; the budget only stops it costing a growing prompt. An evicted member is not a
+forever. The budget only stops it costing a growing prompt. An evicted member is not a
 removed one: it comes back the moment something newer leaves, so `onRemoved` has nothing
 to say about it.
 

@@ -5,9 +5,9 @@ Conversation history, the audit trail, metrics, diagnostics, and the live client
 are all views derived from that log, the way a checked-out working tree in git is a
 convenient copy you can delete and rebuild from the commit history. When a view and the
 log disagree, the log wins and the view gets rebuilt. The docs call these views
-**projections**; when you see that word, think "a view computed from the log."
+**projections**. When you see that word, think "a view computed from the log."
 
-We built it this way because separate recorders drift: five systems each keeping their
+We built it this way because separate recorders drift. Five systems each keeping their
 own record of what happened will eventually disagree, and you end up debugging why the
 trace says one thing and the UI says another. One log and five readers can't disagree.
 
@@ -17,11 +17,11 @@ What falls out:
   up later.
 - **Token-by-token streaming never enters the log.** Deltas ride a separate, best-effort
   channel, and every fact that matters reappears in a logged event.
-- **Projections strip sensitive content on the way out; the log keeps everything.** So
+- **Projections strip sensitive content on the way out. The log keeps everything.** So
   reading the raw log directly is treated as a security problem.
 - **Audit scope is a filter on the audit view.** Widen it later and re-apply it to
   history you already have.
-- **Deletion takes two steps.** The mark hides the conversation instantly; the destroy
+- **Deletion takes two steps.** The mark hides the conversation instantly. The destroy
   step erases it once every view has caught up, so audit keeps its evidence.
 
 ## One log, and no separate bus
@@ -54,7 +54,7 @@ producer publishes once, and the broker delivers a copy to every subscriber. Who
 that component. Getting an event to five consumers just means five readers each read the
 same log, and audit is one more downstream reader with no special standing.
 
-The framework calls a destination for events a **sink**; the five across the bottom of
+The framework calls a destination for events a **sink**. The five across the bottom of
 that diagram are the five sinks this document keeps coming back to. The client stream is
 **lossy**, meaning its messages may be dropped or merged in transit, and that is fine for
 reasons the next section covers.
@@ -120,7 +120,7 @@ consumers are you serving?
 | **Metrics**       | Aggregated           | Long; thinned as it ages | Counts only, no content       | At-least-once, additive |
 
 (On the delivery column: "at-least-once" means a record may arrive twice and never zero
-times, so consumers dedupe on `id`; "at-most-once" means a record may be dropped.)
+times, so consumers dedupe on `id`. "At-most-once" means a record may be dropped.)
 
 Look at how different those rows are. Audit's guarantees would make diagnostics absurdly
 expensive. The client stream's guarantees would make audit useless. The log-first split
@@ -138,7 +138,7 @@ cheap. Transient events are the firehose: token deltas and partial tool argument
 wants both. A dashboard wants only the milestones. One combined stream would force every
 consumer to pay for the most expensive case.
 
-**Projections redact; the source never does.** The client is the least trusted consumer,
+**Projections redact. The source never does.** The client is the least trusted consumer,
 so system prompts, raw tool arguments, internal reasoning, and other tenants' data (a
 tenant is one customer's isolated space) must not reach it by default. Redacting at write time would poison every other sink, because audit
 needs content the client must never see. So the framework writes everything, and each
@@ -161,7 +161,7 @@ mistake.
 actor. The real chain runs `user → agent → (sub-agent) → tool → external system`, and the
 record carries all of it, never a bare user ID. "Acting on behalf of" is the property a
 security review looks for. The envelope already carries the chain, through `initiator`,
-`principal`, and `parentRunId`. A `principal` is a stand-in ID the host issues; the
+`principal`, and `parentRunId`. A `principal` is a stand-in ID the host issues. The
 record never stores a name or an email. The host keeps the mapping from stand-in ID to
 person outside the event system, where the host can delete it.
 
@@ -316,7 +316,7 @@ carries a head guard.
 
 - **The transport for transient deltas between processes, and how much of a delta it
   carries.** `StreamHub` settles fan-out within one process. [`scaling.md`](./scaling.md)
-  lays out the transport options and why a lossy one suffices;
+  lays out the transport options and why a lossy one suffices.
   [`diagnostics.md`](./diagnostics.md) argues the fidelity half, where most of the value
   is in the timing and little is in the text. Neither question is live until a second
   process exists, and the single-process reference driver has none.
