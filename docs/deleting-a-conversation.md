@@ -1,0 +1,72 @@
+# Deleting a conversation
+
+Deletion is where "the log is forever" collides with "someone asked us to erase their
+data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
+mark hides the conversation immediately, which keeps the promise the person actually
+cares about. The destroy step physically erases it later, and it waits until every
+registered view of the log has read past everything being deleted. The gap between the
+two steps exists to protect the audit trail: audit reads the log like any other reader,
+readers lag, and an immediate physical delete could destroy records a lagging audit
+reader had not captured yet.
+
+What survives destruction: audit's own copy of the deletion mark, kept in a store built
+to outlive the conversation, with stand-in IDs and no names or emails in it.
+
+This page assumes the mental model from [`event-log.md`](./event-log.md): one log,
+projections reading it.
+
+## Step 1: Mark
+
+The conversation writer appends one event, `conversation.deletion.marked`, to the
+conversation's own stream. The moment it lands, the content is invisible to users and
+never enters a model prompt again. The mark also freezes the conversation: the writer
+refuses every later write, and no run may start or resume. Without the freeze, the
+stream would keep growing and step 2 would never catch up.
+
+## Step 2: Destroy
+
+The driver physically removes the content, the blobs, and the log records. But first,
+every registered projection has to confirm it has read past everything being deleted.
+Every stream under the conversation counts, because a run's own stream holds most of
+what audit wants.
+
+Destruction waits on the slowest reader's **checkpoint**, its saved bookmark of how far
+through the log it has read. A reader that never saved a bookmark counts as "has not
+read it yet," never as "does not care."
+
+## The details
+
+- **A deadline changes the label, and nothing else.** You can tell step 2 how long to
+  wait. When the deadline passes, the outcome reports "overdue" instead of "behind,"
+  naming the readers that hold the gate. Nothing gets destroyed past a lagging reader,
+  because the hole that would leave can never be refilled: the records you would rebuild
+  from are the records being destroyed. If you truly want to proceed, you unregister the
+  reader. A person makes that call on purpose; a timeout never makes it as a side
+  effect. The clock starts at the mark, because that is when the obligation began.
+- **Nothing schedules step 2. A host asks for it.** Forgotten deletions still surface:
+  listing a tenant (one customer's isolated space) reports every mark still standing and
+  how long each has waited, so "did a deletion get stuck?" always has an answer. When to
+  ask is the host's call, like every other schedule in the framework.
+- **Destruction writes no event.** It removes every stream in the conversation,
+  including the stream that would have to hold the record. What survives: audit's copy
+  of the mark, and the tombstone the driver keeps so the destroyed streams can never
+  come back. The trail proves a deletion was requested and names who asked for it. The
+  bytes being gone follows mechanically from the gate.
+- **Audit keeps stand-in IDs, never identities.** Audit records identify actors by
+  host-issued stand-in IDs and keyed hashes (hashes made with a secret key, so a record
+  can prove what content was without containing any of it). When someone asks for their
+  data to be deleted, the host starts by deleting its own mapping from stand-in ID to
+  person. Nobody edits audit records. What survives is still a per-person trail under a
+  stand-in ID.
+- **Eval datasets never hold up a deletion.** A dataset case copies the content it needs
+  at capture time. A regression suite survives the conversation it came from, and no
+  lagging dataset store keeps a deleted person's bytes alive.
+- **Blob cleanup is the destroy step itself.** Every blob address starts with the
+  conversation it belongs to, so destroying the conversation removes its blobs in the
+  same stroke.
+
+## Still to decide
+
+**Whether stand-in-ID audit records satisfy an erasure request.** What survives deletion
+is still a per-person trail under a stand-in ID, so re-identification stays possible.
+This needs legal review, not an engineering decision.

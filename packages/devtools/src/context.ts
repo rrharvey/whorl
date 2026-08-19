@@ -10,7 +10,7 @@
  * key and opens no writer on anything.
  *
  * A slot-bearing recipe rebuilds only as far as the pin, never the resolved
- * text — the same limit `docs/implementation-plan.md` records for `/verify`
+ * text — the same limit `docs/how-a-turn-runs.md` records for `/verify`
  * itself: a `ref` member's record is its pin, not its bytes, so a full rebuild
  * needs the host's own resolvers, which this function does not have.
  */

@@ -5,8 +5,8 @@
  * `model.output.delta` streams a model's answer token-by-token, but is never
  * reconciled server-side against the `message.appended` that eventually
  * carries the full text — that's a deliberate wire-protocol stance (see
- * `docs/implementation-plan.md`: "a client reconciles echoes and deltas on
- * reconnect"). A tool call has the same shape of problem: `tool.call.*`
+ * `docs/event-log.md`, "Reconnecting mid-run": a client reconciles echoes
+ * and deltas on reconnect). A tool call has the same shape of problem: `tool.call.*`
  * events stream its lifecycle, and the assistant message that requested it
  * never carries the outcome — the result shows up later as its own
  * tool-role message. Both are "something in flight, until a durable event

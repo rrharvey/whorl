@@ -397,7 +397,7 @@ export interface RestatementSteps {
  * `emittedEventIds` names every event a hook's own calls to `propose`/
  * `appendMessage` produced — a denied `context.state.denied` included, since
  * that is exactly what a reader wants traceable back to the hook that tried
- * it. This is what `docs/event-taxonomy.md` already reserves this name for,
+ * it. This is what `docs/context-record.md` already reserves this name for,
  * on `context.assembled`, ahead of this build actually writing one.
  */
 export interface ProposalHookVersion {

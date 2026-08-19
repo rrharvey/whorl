@@ -2,7 +2,7 @@
  * Content redaction — the one thing every other file in this package leans on.
  *
  * `ContentPart` already carries tags that say what a piece of content *is*
- * (`docs/event-taxonomy.md`, `packages/events/src/tags.ts`). This is where the
+ * (`docs/content-parts.md`, `packages/events/src/tags.ts`). This is where the
  * client-stream sink turns that into a decision about what it may show: a tag
  * in `revealTags` means the bytes pass through, anything else — no tags,
  * an internal tag, a tag this build has never heard of — comes out redacted.

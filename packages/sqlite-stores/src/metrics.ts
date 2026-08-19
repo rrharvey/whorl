@@ -21,7 +21,7 @@
  * spend record under a pseudonym, with no conversation to go with it. That
  * matches what audit does on purpose and is not, here, a decision anyone made —
  * how long metrics rows live is still an open question in
- * `docs/metrics-and-cost.md`, and a host that has answered it sweeps this table
+ * `docs/metrics.md`, and a host that has answered it sweeps this table
  * itself.
  *
  * Scope, the same as the driver underneath it: single-user development and test.

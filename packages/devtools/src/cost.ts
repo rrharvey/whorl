@@ -2,7 +2,7 @@
  * What a conversation, or one run inside it, cost — the metrics projection,
  * run ad hoc against one stream and torn down once it has caught up.
  *
- * A price sheet is host policy `metrics-and-cost.md` deliberately ships none
+ * A price sheet is host policy `metrics.md` deliberately ships none
  * of, so `CostOptions.prices` is how a caller supplies its own; left out,
  * every figure reads `unpriced` and tokens still show.
  */

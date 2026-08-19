@@ -1,0 +1,204 @@
+# Metrics and cost
+
+The metrics projection (`whorl-metrics`) reads the durable log and derives every number a
+host wants to watch: latency per model call and per tool call, steps per run, token
+counts, cache hits, failure rates, and time to first token. There is no second
+measurement path threaded through the loop, because metrics code sprinkled through a loop
+is the most common way frameworks end up with a latency number that disagrees with the
+trace. If the log wrote it, metrics can compute it, and the two can never disagree.
+
+Cost follows one rule: events record tokens, never dollars. The projection multiplies
+recorded token counts through a price sheet the host supplies, and stamps every cost row
+with the sheet's version, so any figure can be re-derived and any pricing correction is a
+re-run instead of an argument. The framework ships the meter and no prices: a host that
+supplies no sheet gets full token counts and latency, and every cost figure reads
+`unpriced` with a named reason. The projection never guesses. A model the sheet does not
+know, a usage field with no rate behind it, or a response with no usage at all each
+produce a named reason and no number, because a figure that looks whole and is not would
+be believed.
+
+What this page does not cover: dashboards, alerting, and host-side transport like
+Prometheus or OTLP. The framework computes rows; where they go and how long they live is
+the host's business.
+
+## Metrics is the fifth projection
+
+Its row in the table from [`event-log.md`](./event-log.md):
+
+| | Fidelity | Retention | Redaction | Delivery guarantee |
+| --- | --- | --- | --- | --- |
+| **Metrics** | Structured subset — counts, timings, usage; never content | Medium; totals long, samples short | Trivial by construction — reads numbers and versions, never content | At-least-once; drops duplicates by `id` |
+
+Most of what a metrics system wants is already derivable from durable events, so the
+projection computes it instead of recording it again:
+
+| Metric | Source |
+| --- | --- |
+| Model latency (request → response) | `model.request.started.ts → model.response.completed.ts` |
+| Tool latency | `tool.call.started.ts → tool.call.completed.ts` |
+| Step latency, steps per run | `step.*` pairs; log structure |
+| Retries, failure rates | `*.failed` counts over attempts |
+| Suspension wait time | `tool.call.completed.durationMs` — see the corrections below |
+| Summarization and judge spend | Sub-runs via `parentRunId`, already metered as runs |
+| Token counts, cache hits | The `usage` block on `model.response.completed` |
+| Time to first token, tokens/sec | Stream timing on the same event |
+
+**Using `ts` here is legal, and the boundary is worth stating.** The envelope bans `ts`
+from ordering. Latency within one stream is a subtraction between two timestamps written
+by a single writer against a single clock, which claims no ordering. Timing across
+streams, like parent-to-child spawn latency, inherits ordinary clock-skew caveats, and
+the projection reports it as approximate.
+
+**At-least-once plus drop-duplicates-by-`id` is what makes the meter billable.** The
+consumer contract already says a redelivered event is legal and `id` is the key, which is
+exactly the property a billing-grade meter usually has to build for itself. A metrics
+projection that double-counts a redelivery has a consumer bug.
+
+**Eval isolation comes free.** Production metrics are never pointed at eval streams, and
+an experiment's cost query points the same aggregation at exactly the streams reachable
+from its runs' `experimentRef` fields. "Cost is a query, not an estimate" is true because
+this projection exists.
+
+**One known defect in that query, found while building the spend ceiling.** A `runId`
+total walks `parentRunId` and picks up every sub-run beneath it, because a sub-run's
+spend is part of its parent's bill. An `experimentRef` total does not: it filters on the
+eval block, and a summarization sub-run inside an eval run carries none. That is correct
+labeling, because a summarization is genuinely a conversation run, and it means the model
+call it made is real spend the experiment's total misses. The fix is query-side and in
+one file: seed the walk from the rows that carry the ref, then walk down. Until it lands,
+an experiment's total is a floor, never a bill.
+
+**The raw-log security boundary applies unchanged.** The metrics projection is a log
+consumer and gets the same security review as any other. Cheap to pass, since it resolves
+no content, and not exempt.
+
+## The two facts the log could not otherwise yield
+
+Both are payload additions to events that already exist, and neither touches the
+envelope. The field definitions live in
+[`events-reference.md`](./events-reference.md).
+
+**`usage` on `model.response.completed`.** `usage.normalized` carries the portable
+subset; `usage.provider` carries the provider's raw object verbatim, because providers
+disagree about what they report. Usage is per-response, never cumulative: run totals are
+the projection's job, not the emitter's. Interrupted spend is not invisible spend either:
+`model.response.failed` and `run.cancelled` carry whatever partial usage the provider
+surfaced, and where it reported nothing, the projection may estimate from the delta count
+and labels the result an estimate.
+
+**Stream timing on the same events.** `firstTokenAt` and `lastTokenAt`, measured by the
+model adapter. The redundancy rule from
+[`surviving-a-crash.md`](./surviving-a-crash.md) requires this: the arrival of the first
+token is otherwise witnessed only by the droppable streaming channel, and a fact that
+exists only there violates the rule the whole durability split rests on.
+
+Measuring at the adapter is the definition, never an implementation detail: one process,
+one clock, no skew between the request timestamp and the first-token timestamp. It also
+fixes which number this is: **provider time-to-first-token**, from request sent to first
+token received at the adapter. What a user perceives additionally includes the streaming
+channel, the network, and the client's render loop; that is a different number measured
+in a different place, reported through diagnostics if anyone wants it, and never
+retrofitted onto this field. The projection derives time to first token as
+`firstTokenAt − model.request.started.ts`, and output tokens per second as
+`outputTokens / (lastTokenAt − firstTokenAt)`.
+
+These fields cost no new disk waits. `model.response.completed` rides the
+response-completion flush the durability rules already pay for, and the fields add a few
+dozen bytes to two events.
+
+## Cost is derived, never recorded
+
+This is a deliberate non-recording, written down so nobody helpfully adds a `costUsd`
+field to an event payload later.
+
+**Events record tokens and versions; the projection applies a price sheet.** The model
+and its version are already on the context record, the `usage` block supplies the
+quantities, and the projection multiplies through a versioned price sheet, stamping
+`priceSheetVersion` on every row it emits, so "why does this number say what it says" is
+always answerable.
+
+The argument is permanence. Prices change, providers issue retroactive corrections, hosts
+negotiate private rates, and currencies move. A dollar figure baked into a permanent
+event is wrong the first time any of that happens, with no legal way to fix it, because
+events are never edited. Tokens are facts; dollars are a policy applied to facts. Facts
+go in events, and policy goes in projections. The payoff: recomputing an old experiment's
+cost under a corrected sheet is a re-run over retained facts, exactly like widening the
+audit filter, and bounded the same way.
+
+**The framework ships the meter and none of the numbers.** A host that writes no code
+gets a working per-run meter, every model call with its tokens, latency, and
+time-to-first-token, rolled up by run, by conversation, and by experiment, and every cost
+figure reads `unpriced` with a named reason until a sheet arrives. Supplying a sheet is
+about ten lines.
+
+**Public list prices were rejected as a default.** They are wrong for anyone with a
+negotiated rate, and wrong quietly: a dashboard showing list price to a contracted
+customer is a bigger error than showing nothing, because somebody will believe it. They
+also go stale on the provider's schedule, which would turn the framework's release
+cadence into a pricing dependency.
+
+## Three corrections the build made
+
+The design predated the code, and building the projection corrected it in three places.
+They are recorded here because each one is the kind of thing a reader would otherwise
+trust the older wording about.
+
+**There is no `run.resumed` event.** An earlier version of the table derived suspension
+wait time from `run.paused.ts → run.resumed.ts`, and no such event exists. What resume
+actually writes is a `tool.call.completed` whose `durationMs` is the wait, plus a
+`run.status.changed` marker on the conversation stream. The wait is recoverable, from a
+different event on a different stream, and the projection reads it there.
+
+**`run.cancelled` did not carry usage until the metrics work went in.** The field was
+specified and never on the payload. Nothing had ever written a `run.cancelled`, because
+cancellation surfaces as `model.response.failed` plus `run.failed`, so the fields went on
+while the shape was still free to change, and the version stayed at 1 because no old
+records existed to contradict it.
+
+**A run whose process dies mid-request is invisible spend, and nothing here fixes it.**
+Run events buffer and flush once per step, so a crashed run can legitimately have no
+terminal event, and a stream that ends right after `model.request.started` leaves a span
+that never closes. The projection emits no record, and that spend is never metered.
+"Interrupted spend is not invisible" holds for a stream that broke, and not for a process
+that died. The tempting fix, a staleness timeout, would replace a fact with a clock and
+start inventing spend that may not have happened. The chosen answer is to leave it and
+make it visible: a run stream whose last record is a `model.request.started` is the
+signature, and finding those is a diagnostics query.
+
+One case left this list: a suspended run used to look identical to a dead one for hours,
+since neither had a terminal event. Now a suspension that runs out ends its run with
+`run.failed`, so those spans close, and an expired suspension meters as a long wait,
+never as a long model call. The step and the run carry the whole wait, because that is
+how long they really lasted; the model call closed on `model.response.completed` before
+the tool call started, so no cost figure moves. What tells the wait apart from ordinary
+slowness is the failure code both rows carry, `suspension-expired`.
+
+## Retention and rollups belong to the host
+
+The framework ships no retention window and no summary tables. It computes the numbers
+and writes one row per source event; how long rows live and whether anything summarizes
+them is the host's call.
+
+A summary is not a neutral compression. How coarse it is and what it drops are answers to
+questions about a particular deployment: what its dashboards ask, what its finance team
+needs monthly, what its regulator wants kept. Those differ enough between hosts that a
+shipped default would be wrong for most, and wrong in a way nobody notices until they
+need the thing that was dropped. Summaries are also the hardest decision to change your
+mind about: add a field to a summary next year and there is nothing to fill it from,
+because the detail it would have come from is what the summary replaced.
+
+What the framework does owe is a store a host can build on. Rows carry their source
+event's id, a timestamp, and the correlation ids, so grouping by any window is a query.
+Whatever a host builds reads rows and never events, because a projection emitting
+summaries directly would have to hold a running total across restarts, and the fold stays
+one record per source event, keyed on that event, so reprocessing overwrites instead of
+double-counting.
+
+## Still to decide
+
+**Which usage fields normalize across providers.** Reasoning tokens, cache tiers, and
+batch discounts may or may not be portable. This wants a survey, and `packages/anthropic`
+is the only provider package, so the trigger is the second provider. `usage.provider`
+carries the raw object either way, so nothing is lost while the normalized set settles.
+Whether dataset cases should copy the source run's usage rows folds into the same
+question.

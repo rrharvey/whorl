@@ -2,32 +2,28 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: pre-alpha.** Nothing is published. The design is written down in
-> [`docs/`](./docs) and the code is being built in the order set out in the
-> [implementation plan](./docs/implementation-plan.md).
+> **Status: pre-alpha.** Nothing is published. The design and its current state are
+> written down in [`docs/`](./docs); start with
+> [`docs/start-here.md`](./docs/start-here.md).
 
 The core premise is that the event log is the source of truth, not a side effect of it.
 Conversation state, audit records, metrics, and the client stream are all projections of
 one ordered, durable log — so they can never quietly disagree with each other.
 
-## Design docs
+## Docs
 
-Read these in roughly this order:
+[`docs/README.md`](./docs/README.md) is the index and the reading order. The first three
+are the ones to start with:
 
-| Document                                                            | What it covers                                                             |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`event-log.md`](./docs/event-log.md)                               | One log, its readers, and what the client and audit each see               |
-| [`storage-driver.md`](./docs/storage-driver.md)                     | The interface a host implements, and the reference driver                  |
-| [`scaling.md`](./docs/scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps              |
-| [`event-taxonomy.md`](./docs/event-taxonomy.md)                     | The envelope, naming, the type list, payload rules, versioning             |
-| [`conversation-and-context.md`](./docs/conversation-and-context.md) | The message tree, slots, and what gets sent to the model                   |
-| [`default-assembly-policy.md`](./docs/default-assembly-policy.md)   | What the framework's own assembly policy does, rule by rule                |
-| [`metrics-and-cost.md`](./docs/metrics-and-cost.md)                 | Token counts, timings, and where dollar figures come from                  |
-| [`eval-harness.md`](./docs/eval-harness.md)                         | Replay modes, fixtures, matching, datasets, experiments, scoring           |
-| [`diagnostics.md`](./docs/diagnostics.md)                           | Sampled traces, the transient channel, and faults that never become events |
-| [`devtools.md`](./docs/devtools.md)                                 | The dev tools surface: one function library, an HTTP server, a CLI         |
-| [`implementation-plan.md`](./docs/implementation-plan.md)           | Build order, and what must be right before the first real event            |
-| [`turn-sequence.md`](./docs/turn-sequence.md)                       | What one turn actually does today, in order, as sequence diagrams          |
+| Document                                          | What it covers                                                       |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| [`start-here.md`](./docs/start-here.md)           | What whorl is, the package map, and a five-minute first run          |
+| [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes           |
+| [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion          |
+
+The rest of `docs/` covers the events reference, storage, the conversation tree, context
+assembly, metrics, diagnostics, the eval harness, hosting, scaling, and the dev tools;
+the index lists all twenty-two pages.
 
 ## Packages
 
@@ -51,6 +47,7 @@ Read these in roughly this order:
 | [`whorl-http`](./packages/http)                   | An HTTP host over the client stream, on SSE                           |
 | [`whorl-browser`](./packages/browser)             | The other end of that host: transport, and the tree it rebuilds       |
 | [`whorl-anthropic`](./packages/anthropic)         | The Anthropic renderer and model adapter                              |
+| [`whorl-agent`](./packages/agent)                 | `createAgent` and `tool`: a small host's whole config, in one call    |
 | [`whorl-devtools`](./packages/devtools)           | The dev tools surface: one function library, an HTTP server, a CLI    |
 | [`whorl-devtools-ui`](./packages/devtools-ui)     | The web UI skin for `whorl-devtools`, served by its `uiDir` option    |
 
@@ -67,9 +64,8 @@ and `/audit` read the two projections that follow the same log, each keeping its
 the same file. `/diag` reads the third reader, which is the one that is not a projection: it
 writes to a file that rotates, keeps no place at all, and so can never hold up a deletion.
 
-More land in the order the [implementation plan](./docs/implementation-plan.md) sets out.
-That plan's [Where we are](./docs/implementation-plan.md#where-we-are) section tracks what
-is built.
+[`docs/start-here.md`](./docs/start-here.md#where-the-project-stands) tracks what is
+built and what is deliberately deferred.
 
 ## Getting started
 
