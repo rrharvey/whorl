@@ -25,23 +25,29 @@ the host's business.
 
 Its row in the table from [`event-log.md`](./event-log.md):
 
-| | Fidelity | Retention | Redaction | Delivery guarantee |
-| --- | --- | --- | --- | --- |
+|             | Fidelity                                                  | Retention                          | Redaction                                                           | Delivery guarantee                      |
+| ----------- | --------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |
 | **Metrics** | Structured subset — counts, timings, usage; never content | Medium; totals long, samples short | Trivial by construction — reads numbers and versions, never content | At-least-once; drops duplicates by `id` |
 
 Most of what a metrics system wants is already derivable from durable events, so the
 projection computes it instead of recording it again:
 
-| Metric | Source |
-| --- | --- |
-| Model latency (request → response) | `model.request.started.ts → model.response.completed.ts` |
-| Tool latency | `tool.call.started.ts → tool.call.completed.ts` |
-| Step latency, steps per run | `step.*` pairs; log structure |
-| Retries, failure rates | `*.failed` counts over attempts |
-| Suspension wait time | `tool.call.completed.durationMs` — see the corrections below |
-| Summarization and judge spend | Sub-runs via `parentRunId`, already metered as runs |
-| Token counts, cache hits | The `usage` block on `model.response.completed` |
-| Time to first token, tokens/sec | Stream timing on the same event |
+| Metric                             | Source                                                       |
+| ---------------------------------- | ------------------------------------------------------------ |
+| Model latency (request → response) | `model.request.started.ts → model.response.completed.ts`     |
+| Tool latency                       | `tool.call.started.ts → tool.call.completed.ts`              |
+| Step latency, steps per run        | `step.*` pairs; log structure                                |
+| Retries, failure rates             | `model.request.retried` and `*.failed` counts over attempts  |
+| Suspension wait time               | `tool.call.completed.durationMs` — see the corrections below |
+| Summarization and judge spend      | Sub-runs via `parentRunId`, already metered as runs          |
+| Token counts, cache hits           | The `usage` block on `model.response.completed`              |
+| Time to first token, tokens/sec    | Stream timing on the same event                              |
+
+**A retried request explains its own latency.** The model-call row carries `retryCount`
+and `retryWaitMs` when the adapter retried the request, summed off the
+`model.request.retried` events between the request and its response. Latency stays
+response minus request, and the waits sit inside it. A call that took 1.2 minutes with
+`retryWaitMs` near that number was throttled, not slow.
 
 **Using `ts` here is legal, and the boundary is worth stating.** The envelope bans `ts`
 from ordering. Latency within one stream is a subtraction between two timestamps written

@@ -39,6 +39,7 @@ export const STEP_COMPLETED = 'step.completed'
 export const STEP_FAILED = 'step.failed'
 export const CONTEXT_ASSEMBLED = 'context.assembled'
 export const MODEL_REQUEST_STARTED = 'model.request.started'
+export const MODEL_REQUEST_RETRIED = 'model.request.retried'
 export const MODEL_RESPONSE_COMPLETED = 'model.response.completed'
 export const MODEL_RESPONSE_FAILED = 'model.response.failed'
 export const MODEL_OUTPUT_DELTA = 'model.output.delta'
@@ -601,6 +602,35 @@ export type ModelRequestStarted = RunScopedEvent<
 >
 
 /**
+ * One attempt failed with a service-level error and the adapter is trying
+ * again. A rate limit, an overload, a server error, a dropped connection.
+ *
+ * One event per failed attempt, staged before the wait begins. A request that
+ * exhausts its retries still ends in `model.response.failed`. This event is
+ * what explains a slow response: the waits it records sit inside the gap
+ * between `model.request.started` and the response event.
+ */
+export interface ModelRequestRetriedPayload {
+  /** 1-based. The attempt that failed. The retry is attempt + 1. */
+  readonly attempt: number
+  /** Stable and machine-readable, same vocabulary as `model.response.failed`. */
+  readonly code: string
+  /** For a human. Never parsed. */
+  readonly message: string
+  /** HTTP status, where the provider gave one. Absent on a connection error. */
+  readonly status?: number
+  /** How long the provider asked us to wait, read off its retry-after headers. */
+  readonly retryAfterMs?: number
+  /** How long the adapter actually waited before the next attempt. */
+  readonly delayMs: number
+}
+
+export type ModelRequestRetried = RunScopedEvent<
+  typeof MODEL_REQUEST_RETRIED,
+  ModelRequestRetriedPayload
+>
+
+/**
  * Timing and usage for one response, never cumulative.
  *
  * The output itself is not here. It rides `message.appended`, and writing it
@@ -616,6 +646,8 @@ export interface ModelResponseCompletedPayload {
   readonly firstTokenAt?: number
   readonly lastTokenAt?: number
   readonly deltaCount: number
+  /** Attempts that failed and were retried before this response. Absent means none. */
+  readonly retries?: number
 }
 
 export type ModelResponseCompleted = RunScopedEvent<
@@ -636,6 +668,8 @@ export interface ModelResponseFailedPayload extends Failure {
   readonly usage?: ModelUsage
   readonly firstTokenAt?: number
   readonly lastTokenAt?: number
+  /** Attempts that failed and were retried before this one. Absent means none. */
+  readonly retries?: number
 }
 
 export type ModelResponseFailed = RunScopedEvent<
@@ -1116,6 +1150,7 @@ export type DurableRunEvent =
   | ContextAssembled
   | ContextCompacted
   | ModelRequestStarted
+  | ModelRequestRetried
   | ModelResponseCompleted
   | ModelResponseFailed
   | ToolCallRequested
@@ -1150,6 +1185,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [CONTEXT_ASSEMBLED]: 1,
   [CONTEXT_COMPACTED]: CONTEXT_COMPACTED_VERSION,
   [MODEL_REQUEST_STARTED]: 1,
+  [MODEL_REQUEST_RETRIED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,
   [MODEL_RESPONSE_FAILED]: 1,
   [MODEL_OUTPUT_DELTA]: 1,

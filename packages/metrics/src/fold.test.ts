@@ -14,6 +14,7 @@ import {
 } from '@rharvey/whorl-events'
 import type { StorageDriver, StreamStart } from '@rharvey/whorl-log'
 import {
+  MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
@@ -145,6 +146,72 @@ describe('streaming throughput', () => {
     ])
     // A division that would report infinity is not a measurement.
     expect(one(records, 'model-call').outputTokensPerSecond).toBeUndefined()
+  })
+})
+
+describe('a request the adapter retried', () => {
+  const RESPONSE = {
+    stopReason: 'end',
+    usage: { normalized: { inputTokens: 10, outputTokens: 5 }, provider: {} },
+    deltaCount: 2,
+    retries: 2,
+  }
+  const retried = (seq: number, ts: number, delayMs: number): DurableEvent =>
+    event(MODEL_REQUEST_RETRIED, seq, ts, {
+      attempt: seq - 1,
+      code: 'overloaded_error',
+      message: 'overloaded',
+      status: 529,
+      delayMs,
+    })
+
+  it('sums the waits onto the model-call row, where they explain the latency', async () => {
+    const records = await foldAll([
+      event(MODEL_REQUEST_STARTED, 1, 1_000, REQUEST),
+      retried(2, 1_100, 1_200),
+      retried(3, 2_400, 8_000),
+      event(MODEL_RESPONSE_COMPLETED, 4, 12_000, RESPONSE),
+    ])
+    const call = one(records, 'model-call')
+    expect(call.retryCount).toBe(2)
+    expect(call.retryWaitMs).toBe(9_200)
+    // The latency stays response minus request. The waits sit inside it.
+    expect(call.latencyMs).toBe(11_000)
+  })
+
+  it('writes no record for the retried event itself', async () => {
+    const records = await foldAll([
+      event(MODEL_REQUEST_STARTED, 1, 1_000, REQUEST),
+      retried(2, 1_100, 500),
+    ])
+    expect(records).toHaveLength(0)
+  })
+
+  it('carries the waits onto a response that still failed', async () => {
+    const records = await foldAll([
+      event(MODEL_REQUEST_STARTED, 1, 1_000, REQUEST),
+      retried(2, 1_100, 500),
+      event(MODEL_RESPONSE_FAILED, 3, 2_000, {
+        code: 'overloaded_error',
+        message: 'still overloaded',
+        parts: [],
+        deltaCount: 0,
+        retries: 1,
+      }),
+    ])
+    const call = one(records, 'model-call')
+    expect(call.retryCount).toBe(1)
+    expect(call.retryWaitMs).toBe(500)
+  })
+
+  it('leaves both fields off a call that was never retried', async () => {
+    const records = await foldAll([
+      event(MODEL_REQUEST_STARTED, 1, 1_000, REQUEST),
+      event(MODEL_RESPONSE_COMPLETED, 2, 2_000, { ...RESPONSE, retries: undefined }),
+    ])
+    const call = one(records, 'model-call')
+    expect('retryCount' in call).toBe(false)
+    expect('retryWaitMs' in call).toBe(false)
   })
 })
 

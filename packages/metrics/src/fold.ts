@@ -34,6 +34,7 @@
 import type { DurableEvent } from '@rharvey/whorl-events'
 import type { StreamFold, StreamStart } from '@rharvey/whorl-log'
 import {
+  MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
@@ -49,6 +50,7 @@ import {
   TOOL_CALL_FAILED,
   type EvalProvenance,
   type Failure,
+  type ModelRequestRetriedPayload,
   type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
   type ModelResponseFailedPayload,
@@ -115,7 +117,14 @@ interface StreamSpans {
   // "set to undefined" as different things.
   openStep?: { readonly stepIndex: number; readonly at: number } | undefined
   openRequest?:
-    | { readonly at: number; readonly model: string; readonly providerId: string }
+    | {
+        readonly at: number
+        readonly model: string
+        readonly providerId: string
+        /** Attempts retried so far, and the waiting they cost, off `model.request.retried`. */
+        retries: number
+        retryWaitMs: number
+      }
     | undefined
 }
 
@@ -175,7 +184,24 @@ function foldEvent(
     case MODEL_REQUEST_STARTED: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as ModelRequestStartedPayload
-      spans.openRequest = { at: event.ts, model: payload.model, providerId: payload.providerId }
+      spans.openRequest = {
+        at: event.ts,
+        model: payload.model,
+        providerId: payload.providerId,
+        retries: 0,
+        retryWaitMs: 0,
+      }
+      return []
+    }
+
+    case MODEL_REQUEST_RETRIED: {
+      // No record of its own. The waits accumulate on the open span and land on
+      // the model-call row, where they explain an inflated latency.
+      if (spans.openRequest === undefined) return []
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const payload = event.payload as ModelRequestRetriedPayload
+      spans.openRequest.retries += 1
+      spans.openRequest.retryWaitMs += payload.delayMs
       return []
     }
 
@@ -307,6 +333,9 @@ function modelCall(
       ? {}
       : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
     ...(request === undefined ? {} : { latencyMs: event.ts - request.at }),
+    ...(request === undefined || request.retries === 0
+      ? {}
+      : { retryCount: request.retries, retryWaitMs: request.retryWaitMs }),
     ...(request === undefined || firstTokenAt === undefined
       ? {}
       : { ttftMs: firstTokenAt - request.at }),

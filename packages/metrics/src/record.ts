@@ -149,6 +149,10 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly requestedAt?: number
   /** Response minus request. Absent when the opening event was out of reach. */
   readonly latencyMs?: number
+  /** Attempts that failed and were retried before this outcome. Absent means none. */
+  readonly retryCount?: number
+  /** Time spent waiting between attempts. It sits inside `latencyMs`, and is what explains an inflated one. */
+  readonly retryWaitMs?: number
   /** Provider time to first token: one process, one clock, so no skew. */
   readonly ttftMs?: number
   readonly outputTokensPerSecond?: number

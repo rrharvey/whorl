@@ -10,6 +10,7 @@
 export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from './render.js'
 
 // `MessagesClient` rides along because `AnthropicAdapterOptions.client` asks
-// for one, and a caller bringing a retrying client or a test double has to be
-// able to name the shape it must satisfy.
+// for one, and a caller bringing a proxied client or a test double has to be
+// able to name the shape it must satisfy. Retries are the adapter's own job,
+// so it can report each one.
 export { anthropicAdapter, type AnthropicAdapterOptions, type MessagesClient } from './adapter.js'

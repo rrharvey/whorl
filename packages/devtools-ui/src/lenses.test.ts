@@ -108,6 +108,26 @@ describe('litRows', () => {
     expect(shows(odd, ['trouble'])).toEqual([true, true, true, false])
   })
 
+  it('lights a retry as trouble, off the happy path even though it recovered', () => {
+    const retried = [
+      event('model.request.retried', { runId: 'r1' }),
+      event('model.response.completed', { runId: 'r1' }),
+    ]
+    expect(shows(retried, ['trouble'])).toEqual([true, false])
+  })
+
+  it('keeps a retried row from closing the model call it sits inside', () => {
+    const calls = [
+      event('model.request.started', { runId: 'r1' }),
+      event('model.request.retried', { runId: 'r1' }),
+      event('model.response.completed', { runId: 'r1' }),
+      event('model.request.started', { runId: 'r1' }),
+      event('model.response.failed', { runId: 'r1' }),
+    ]
+    // The narrow model lens still pairs each request with its real ending.
+    expect(shows(calls, ['model'])).toEqual([false, false, true, false, true])
+  })
+
   it('lights a message where it stands, having no second row to wait for', () => {
     expect(shows(run, ['messages'])).toEqual(run.map((each) => each.type === 'message.appended'))
   })

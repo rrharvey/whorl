@@ -1,8 +1,23 @@
 import type Anthropic from '@anthropic-ai/sdk'
-import { APIError } from '@anthropic-ai/sdk'
-import { ModelStreamError, type ModelDelta, type ProviderRequest } from '@rharvey/whorl-run'
+import {
+  APIConnectionError,
+  APIConnectionTimeoutError,
+  APIError,
+  APIUserAbortError,
+} from '@anthropic-ai/sdk'
+import {
+  ModelStreamError,
+  type ModelDelta,
+  type ModelRetryNotice,
+  type ProviderRequest,
+} from '@rharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
-import { anthropicAdapter, type MessageStreamLike, type MessagesClient } from './adapter.js'
+import {
+  anthropicAdapter,
+  type AnthropicAdapterOptions,
+  type MessageStreamLike,
+  type MessagesClient,
+} from './adapter.js'
 import { anthropicRenderer } from './render.js'
 
 const REQUEST: ProviderRequest = anthropicRenderer.render({
@@ -56,24 +71,35 @@ interface Script {
   /** Thrown from the iterator after this many events have been yielded. */
   readonly breakAfter?: number
   readonly failure?: unknown
+  /** Each `stream` call consumes one and throws it before yielding anything. */
+  readonly connectFailures?: readonly unknown[]
 }
+
+type StreamOptions = { readonly signal?: AbortSignal; readonly maxRetries?: number } | undefined
 
 interface Fake extends MessagesClient {
   readonly sent: Anthropic.MessageStreamParams[]
+  readonly streamOptions: StreamOptions[]
 }
 
 /** The smallest client that still honours the contract the adapter depends on. */
 function fakeClient(script: Script = {}): Fake {
   const sent: Anthropic.MessageStreamParams[] = []
+  const streamOptions: StreamOptions[] = []
   const events = script.events ?? [textDelta('hi there')]
+  const pending = [...(script.connectFailures ?? [])]
 
   return {
     sent,
+    streamOptions,
     messages: {
-      stream(params: Anthropic.MessageStreamParams): MessageStreamLike {
+      stream(params: Anthropic.MessageStreamParams, options?: StreamOptions): MessageStreamLike {
         sent.push(params)
+        streamOptions.push(options)
+        const refused = pending.shift()
         return {
           async *[Symbol.asyncIterator]() {
+            if (refused !== undefined) throw refused
             let yielded = 0
             for (const event of events) {
               if (script.breakAfter !== undefined && yielded >= script.breakAfter) {
@@ -90,12 +116,21 @@ function fakeClient(script: Script = {}): Fake {
   }
 }
 
-const adapter = (script?: Script, now?: () => number) => {
+const adapter = (script?: Script, over: Partial<AnthropicAdapterOptions> = {}) => {
   const client = fakeClient(script)
-  return {
+  const waits: number[] = []
+  const model = anthropicAdapter({
     client,
-    model: anthropicAdapter({ client, ...(now === undefined ? {} : { now }) }),
-  }
+    // Waits are recorded, never taken, so a test asserting the schedule runs
+    // in no time at all. `random: () => 0` makes the backoff exact.
+    sleep: (ms) => {
+      waits.push(ms)
+      return Promise.resolve()
+    },
+    random: () => 0,
+    ...over,
+  })
+  return { client, model, waits }
 }
 
 describe('the request', () => {
@@ -150,7 +185,12 @@ describe('deltas', () => {
 
   it('stamps timing at the adapter, before the sink sees anything', async () => {
     let tick = 1_000
-    const { model } = adapter({ events: [textDelta('a'), textDelta('b')] }, () => (tick += 10))
+    const { model } = adapter(
+      { events: [textDelta('a'), textDelta('b')] },
+      {
+        now: () => (tick += 10),
+      },
+    )
     const response = await model.send(REQUEST, {
       // A consumer that burns time must not move the numbers.
       onDelta: () => {
@@ -348,5 +388,185 @@ describe('a stream that breaks', () => {
     if (!(thrown instanceof ModelStreamError)) return
     // Absent rather than zeroed. The event never fakes a fact.
     expect(thrown.partial.usage).toBeUndefined()
+  })
+})
+
+const overloaded = () =>
+  new APIError(529, { type: 'overloaded_error' }, 'overloaded', undefined, 'overloaded_error')
+const rateLimited = (headers: Record<string, string>) =>
+  new APIError(
+    429,
+    { type: 'rate_limit_error' },
+    'rate limited',
+    new Headers(headers),
+    'rate_limit_error',
+  )
+
+describe('retries', () => {
+  it('turns the SDK’s own silent retries off on every call', async () => {
+    const { client, model } = adapter()
+    await model.send(REQUEST, {})
+    expect(client.streamOptions).toStrictEqual([{ maxRetries: 0 }])
+  })
+
+  it('retries a rate limit and reports what it saw and what it will wait', async () => {
+    const seen: ModelRetryNotice[] = []
+    const { client, model, waits } = adapter({
+      connectFailures: [rateLimited({ 'retry-after-ms': '1200' })],
+    })
+    const response = await model.send(REQUEST, { onRetry: (retry) => seen.push(retry) })
+
+    expect(response.deltaCount).toBe(1)
+    expect(client.sent).toHaveLength(2)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({
+      attempt: 1,
+      code: 'rate_limit_error',
+      status: 429,
+      retryAfterMs: 1200,
+      delayMs: 1200,
+    })
+    expect(waits).toStrictEqual([1200])
+  })
+
+  it('reads `retry-after` in seconds', async () => {
+    const { model, waits } = adapter({ connectFailures: [rateLimited({ 'retry-after': '2' })] })
+    await model.send(REQUEST, {})
+    expect(waits).toStrictEqual([2000])
+  })
+
+  it('reads `retry-after` as a date, against the injected clock', async () => {
+    const at = Date.parse('2026-01-01T00:00:00Z')
+    const { model, waits } = adapter(
+      { connectFailures: [rateLimited({ 'retry-after': 'Thu, 01 Jan 2026 00:00:03 GMT' })] },
+      { now: () => at },
+    )
+    await model.send(REQUEST, {})
+    expect(waits).toStrictEqual([3000])
+  })
+
+  it('backs off on its own when the provider named no wait', async () => {
+    const { model, waits } = adapter({ connectFailures: [overloaded(), overloaded()] })
+    await model.send(REQUEST, {})
+    // The SDK's schedule, kept: half a second, doubling.
+    expect(waits).toStrictEqual([500, 1000])
+  })
+
+  it('jitters the backoff downward, never upward', async () => {
+    const { model, waits } = adapter({ connectFailures: [overloaded()] }, { random: () => 1 })
+    await model.send(REQUEST, {})
+    expect(waits).toStrictEqual([375])
+  })
+
+  it('gives up after the budget and throws the last failure, still marked retriable', async () => {
+    const seen: ModelRetryNotice[] = []
+    const { client, model } = adapter({
+      connectFailures: [overloaded(), overloaded(), overloaded()],
+    })
+    const thrown = await model
+      .send(REQUEST, { onRetry: (retry) => seen.push(retry) })
+      .catch((error: unknown) => error)
+
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    if (!(thrown instanceof ModelStreamError)) return
+    expect(thrown.code).toBe('overloaded_error')
+    expect(thrown.retriable).toBe(true)
+    expect(seen.map((retry) => retry.attempt)).toStrictEqual([1, 2])
+    expect(client.sent).toHaveLength(3)
+  })
+
+  it('honours `maxRetries: 0` by never retrying at all', async () => {
+    const seen: ModelRetryNotice[] = []
+    const { client, model, waits } = adapter({ connectFailures: [overloaded()] }, { maxRetries: 0 })
+    const thrown = await model
+      .send(REQUEST, { onRetry: (retry) => seen.push(retry) })
+      .catch((error: unknown) => error)
+
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    expect(seen).toHaveLength(0)
+    expect(waits).toHaveLength(0)
+    expect(client.sent).toHaveLength(1)
+  })
+
+  it('never retries a request the provider rejected', async () => {
+    const rejected = new APIError(
+      400,
+      { type: 'invalid_request_error' },
+      'bad request',
+      undefined,
+      'invalid_request_error',
+    )
+    const { client, model } = adapter({ connectFailures: [rejected] })
+    const thrown = await model.send(REQUEST, {}).catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    expect(client.sent).toHaveLength(1)
+  })
+
+  it('never retries once anything has streamed, even on a retriable failure', async () => {
+    const seen: ModelRetryNotice[] = []
+    const { client, model } = adapter({
+      events: [textDelta('half'), textDelta('an answer')],
+      breakAfter: 1,
+      failure: overloaded(),
+    })
+    const thrown = await model
+      .send(REQUEST, { onRetry: (retry) => seen.push(retry) })
+      .catch((error: unknown) => error)
+
+    // Whatever streamed may have reached the user already. A second answer
+    // behind it would not be a retry of the same request any more.
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    expect(seen).toHaveLength(0)
+    expect(client.sent).toHaveLength(1)
+  })
+
+  it('counts `message_start` as the stream being established', async () => {
+    const start: Anthropic.MessageStreamEvent = { type: 'message_start', message: message() }
+    const { client, model } = adapter({
+      events: [start, textDelta('x')],
+      breakAfter: 1,
+      failure: overloaded(),
+    })
+    const thrown = await model.send(REQUEST, {}).catch((error: unknown) => error)
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    expect(client.sent).toHaveLength(1)
+  })
+
+  it('names a timeout, a dropped connection, and an abort for what they are', async () => {
+    const cases: [unknown, string, boolean][] = [
+      [new APIConnectionTimeoutError(), 'timeout', true],
+      [new APIConnectionError({}), 'connection-error', true],
+      [new APIUserAbortError(), 'cancelled', false],
+    ]
+    for (const [failure, code, retriable] of cases) {
+      const { model } = adapter({ connectFailures: [failure] }, { maxRetries: 0 })
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const thrown = await model.send(REQUEST, {}).catch((error: unknown) => error)
+      expect(thrown).toBeInstanceOf(ModelStreamError)
+      if (!(thrown instanceof ModelStreamError)) return
+      expect(thrown.code).toBe(code)
+      expect(thrown.retriable).toBe(retriable)
+    }
+  })
+
+  it('stops when the caller aborts during the wait', async () => {
+    const controller = new AbortController()
+    const { model } = adapter(
+      { connectFailures: [overloaded(), overloaded()] },
+      {
+        sleep: () => {
+          controller.abort()
+          return Promise.resolve()
+        },
+      },
+    )
+    const thrown = await model
+      .send(REQUEST, { signal: controller.signal })
+      .catch((error: unknown) => error)
+
+    expect(thrown).toBeInstanceOf(ModelStreamError)
+    if (!(thrown instanceof ModelStreamError)) return
+    expect(thrown.code).toBe('cancelled')
+    expect(thrown.retriable).toBe(false)
   })
 })

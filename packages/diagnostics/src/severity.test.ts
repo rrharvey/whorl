@@ -12,6 +12,10 @@ describe('severityOf', () => {
     expect(severityOf('tool.call.expired')).toBe('warn')
   })
 
+  it('reads a retry as a warning, because the framework recovered on its own', () => {
+    expect(severityOf('model.request.retried')).toBe('warn')
+  })
+
   /**
    * Both are somebody's decision being carried out. Filing them as problems
    * would light up a dashboard during ordinary operation, which teaches people

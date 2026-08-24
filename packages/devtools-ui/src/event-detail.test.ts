@@ -12,6 +12,13 @@ describe('describeEvent', () => {
     expect(describeEvent('context.assembled', { model: 'fake-model', headNodeId: 'n1' })).toBe(
       'fake-model · from n1',
     )
+    expect(
+      describeEvent('model.request.retried', {
+        code: 'overloaded_error',
+        attempt: 1,
+        delayMs: 500,
+      }),
+    ).toBe('overloaded_error · attempt 1 · waiting 500ms')
     expect(describeEvent('model.request.started', { model: 'm', renderedBytes: 2048 })).toBe(
       'm · 2.0KB sent',
     )
@@ -143,6 +150,53 @@ describe('eventFacts', () => {
     expect(eventFacts('run.completed', {}, nameNode)).toEqual([])
     expect(eventFacts('something.new', { anything: 1 }, nameNode)).toEqual([])
     expect(eventFacts('run.started', undefined, nameNode)).toEqual([])
+  })
+
+  it('says what a retry saw and how long it waited', () => {
+    expect(
+      eventFacts(
+        'model.request.retried',
+        {
+          attempt: 1,
+          code: 'rate_limit_error',
+          message: 'rate limited',
+          status: 429,
+          retryAfterMs: 1200,
+          delayMs: 1200,
+        },
+        nameNode,
+      ),
+    ).toEqual([
+      { label: 'code', value: 'rate_limit_error' },
+      { label: 'what went wrong', value: 'rate limited' },
+      { label: 'attempt that failed', value: '1' },
+      { label: 'http status', value: '429' },
+      { label: 'provider asked to wait', value: '1.2s' },
+      { label: 'waited', value: '1.2s' },
+    ])
+    // A connection error names no status and no asked-for wait, and neither
+    // line appears.
+    expect(
+      eventFacts(
+        'model.request.retried',
+        { attempt: 2, code: 'connection-error', message: 'connection lost', delayMs: 500 },
+        nameNode,
+      ),
+    ).toEqual([
+      { label: 'code', value: 'connection-error' },
+      { label: 'what went wrong', value: 'connection lost' },
+      { label: 'attempt that failed', value: '2' },
+      { label: 'waited', value: '500ms' },
+    ])
+  })
+
+  it('counts the retries a response survived', () => {
+    const facts = eventFacts(
+      'model.response.completed',
+      { stopReason: 'end', deltaCount: 2, retries: 2 },
+      nameNode,
+    )
+    expect(facts).toContainEqual({ label: 'attempts retried first', value: '2' })
   })
 })
 

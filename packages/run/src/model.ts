@@ -54,9 +54,32 @@ export interface ModelDelta {
   readonly toolCallId?: ToolCallId
 }
 
+/**
+ * One failed attempt the adapter chose to retry.
+ *
+ * Reported just before the wait begins, never awaited. The final failure is
+ * not one of these. It arrives as a {@link ModelStreamError} instead.
+ */
+export interface ModelRetryNotice {
+  /** 1-based. The attempt that failed. The retry will be attempt + 1. */
+  readonly attempt: number
+  /** Same vocabulary as {@link ModelStreamError.code}. Stable and machine-readable. */
+  readonly code: string
+  /** For a human. Never parsed. */
+  readonly message: string
+  /** HTTP status, where the provider gave one. Absent on a connection error. */
+  readonly status?: number
+  /** How long the provider asked us to wait, read off its retry-after headers. */
+  readonly retryAfterMs?: number
+  /** How long the adapter will actually wait before the next attempt. */
+  readonly delayMs: number
+}
+
 export interface SendOptions {
   /** Called as bytes arrive, never awaited. A slow consumer must not skew timing. */
   readonly onDelta?: (delta: ModelDelta) => void
+  /** Called once per failed attempt the adapter retries, never awaited. */
+  readonly onRetry?: (retry: ModelRetryNotice) => void
   readonly signal?: AbortSignal
 }
 

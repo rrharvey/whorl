@@ -81,6 +81,7 @@ import { inlineText, renderedHash, textHash } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
+  MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
@@ -551,6 +552,10 @@ export async function runSteps(
       refs,
     )
 
+    // How many attempts the adapter retried before the response events below.
+    // The count rides on the closing event so a reader scanning for slow calls
+    // sees it without pairing up the retried rows.
+    let retries = 0
     try {
       response = await request.adapter.send(rendered, {
         onDelta: (delta) =>
@@ -558,6 +563,21 @@ export async function runSteps(
             ...refs,
             ...(delta.toolCallId === undefined ? {} : { toolCallId: delta.toolCallId }),
           }),
+        onRetry: (retry) => {
+          retries += 1
+          run.stage(
+            MODEL_REQUEST_RETRIED,
+            {
+              attempt: retry.attempt,
+              code: retry.code,
+              message: retry.message,
+              ...(retry.status === undefined ? {} : { status: retry.status }),
+              ...(retry.retryAfterMs === undefined ? {} : { retryAfterMs: retry.retryAfterMs }),
+              delayMs: retry.delayMs,
+            },
+            refs,
+          )
+        },
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       })
     } catch (error) {
@@ -574,6 +594,7 @@ export async function runSteps(
           ...(partial.usage === undefined ? {} : { usage: partial.usage }),
           ...(partial.firstTokenAt === undefined ? {} : { firstTokenAt: partial.firstTokenAt }),
           ...(partial.lastTokenAt === undefined ? {} : { lastTokenAt: partial.lastTokenAt }),
+          ...(retries === 0 ? {} : { retries }),
         },
         refs,
       )
@@ -599,6 +620,7 @@ export async function runSteps(
         deltaCount: response.deltaCount,
         ...(response.firstTokenAt === undefined ? {} : { firstTokenAt: response.firstTokenAt }),
         ...(response.lastTokenAt === undefined ? {} : { lastTokenAt: response.lastTokenAt }),
+        ...(retries === 0 ? {} : { retries }),
       },
       refs,
     )

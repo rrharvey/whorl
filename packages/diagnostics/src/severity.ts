@@ -25,10 +25,15 @@ export type Severity = 'error' | 'warn' | 'info'
  *
  * An expiry is `warn` rather than `error` because nothing failed: a suspension
  * ran out because nobody answered in time. Worth noticing, not worth paging.
+ *
+ * A retry is `warn` for the same reason. The framework recovered from a
+ * service error on its own, and the event exists to explain the wait, not to
+ * wake somebody.
  */
 const BY_SUFFIX: Readonly<Record<string, Severity>> = {
   failed: 'error',
   expired: 'warn',
+  retried: 'warn',
   denied: 'info',
   cancelled: 'info',
 }

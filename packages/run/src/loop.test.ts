@@ -41,6 +41,7 @@ import {
   isStated,
   type ContextAssembledPayload,
   type FixtureProvenance,
+  type ModelResponseCompletedPayload,
   type ModelResponseFailedPayload,
   type ToolCallStartedPayload,
   type TransientRunEvent,
@@ -478,6 +479,84 @@ describe('a stream that breaks', () => {
       'run.status.changed',
       'run.status.changed',
     ])
+  })
+})
+
+describe('a request the adapter retried', () => {
+  const RETRY = {
+    code: 'rate_limit_error',
+    message: 'rate limited',
+    status: 429,
+    retryAfterMs: 1200,
+    delayMs: 1200,
+  }
+
+  it('stages one `model.request.retried` per attempt, then counts them on the response', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel({
+      retries: [RETRY, { code: 'overloaded_error', message: 'overloaded', delayMs: 500 }],
+    })
+    const result = await take(store, conversation, causedBy, { adapter })
+
+    expect(result.ok).toBe(true)
+    const events = await runEvents(store, result)
+    expect(types(events)).toStrictEqual([
+      'run.started',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.request.retried',
+      'model.request.retried',
+      'model.response.completed',
+      'step.completed',
+      'run.completed',
+    ])
+
+    const retried = events.filter((event) => event.type === 'model.request.retried')
+    expect(retried.map((event) => event.payload)).toStrictEqual([
+      { attempt: 1, ...RETRY },
+      { attempt: 2, code: 'overloaded_error', message: 'overloaded', delayMs: 500 },
+    ])
+    // The service refused and the framework tried again. The model did nothing.
+    expect(retried[0]?.initiator).toBe('system')
+
+    const completed = events.find((event) => event.type === 'model.response.completed')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const payload = completed?.payload as ModelResponseCompletedPayload | undefined
+    expect(payload?.retries).toBe(2)
+  })
+
+  it('counts the retries on a response that still failed', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel({
+      retries: [RETRY],
+      deltas: [{ kind: 'output', text: 'a' }],
+      failAfter: 0,
+      failure: { code: 'overloaded_error', message: 'still overloaded', retriable: true },
+    })
+    const result = await take(store, conversation, causedBy, { adapter })
+
+    expect(result.ok).toBe(false)
+    const events = await runEvents(store, result)
+    const failed = events.find((event) => event.type === 'model.response.failed')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const payload = failed?.payload as ModelResponseFailedPayload | undefined
+    expect(payload?.retries).toBe(1)
+  })
+
+  it('leaves the count off entirely when nothing was retried', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy)
+
+    const events = await runEvents(store, result)
+    const completed = events.find((event) => event.type === 'model.response.completed')
+    expect(completed).toBeDefined()
+    // Absent rather than zero. The event never states a fact it has no need to.
+    const payload: unknown = completed?.payload
+    expect(typeof payload === 'object' && payload !== null && 'retries' in payload).toBe(false)
   })
 })
 

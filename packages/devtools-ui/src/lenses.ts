@@ -66,11 +66,19 @@ const alone = (): undefined => undefined
  * A denial and a cancellation count here, though the diagnostics severity rule
  * files both as ordinary. That rule is deciding whether to wake somebody;
  * this one is helping a reader find where things left the happy path, and a
- * refused tool call is exactly that.
+ * refused tool call is exactly that. A retry counts too. The request recovered,
+ * and the waiting it recorded is exactly what a reader hunting a slow response
+ * needs to find.
  */
 const troubled: Test = (type) => {
   const last = type.slice(type.lastIndexOf('.') + 1)
-  return last === 'failed' || last === 'expired' || last === 'denied' || last === 'cancelled'
+  return (
+    last === 'failed' ||
+    last === 'expired' ||
+    last === 'denied' ||
+    last === 'cancelled' ||
+    last === 'retried'
+  )
 }
 
 /** A bad end, but only within one family — `model.`, `tool.`, `run.`. */
@@ -84,7 +92,11 @@ export const LENSES: readonly Lens[] = [
     id: 'model',
     label: 'model',
     opens: oneOf('model.request.started'),
-    ends: (type) => type === 'model.response.completed' || troubledUnder('model.')(type),
+    // A retried attempt does not end the call. The same request is about to go
+    // out again, and pairing it here would mispair every call after it.
+    ends: (type) =>
+      type === 'model.response.completed' ||
+      (troubledUnder('model.')(type) && !type.endsWith('.retried')),
     // Assembling the context is part of making the call, so it widens with it.
     wide: under('model.', 'context.'),
     // Not the step: nothing says a step holds only one model call, and keying

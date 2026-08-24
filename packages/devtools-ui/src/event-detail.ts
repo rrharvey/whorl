@@ -51,6 +51,13 @@ export function describeEvent(type: string, payload: unknown): string {
       const bytes = count(fields['renderedBytes'])
       return bytes === undefined ? model : `${model} · ${formatBytes(bytes)} sent`
     }
+    case 'model.request.retried': {
+      const code = text(fields['code']) ?? ''
+      const attempt = count(fields['attempt'])
+      const wait = count(fields['delayMs'])
+      const tried = attempt === undefined ? code : `${code} · attempt ${attempt}`
+      return wait === undefined ? tried : `${tried} · waiting ${formatMs(wait)}`
+    }
     case 'model.response.completed': {
       const stop = text(fields['stopReason']) ?? ''
       const usage = read(read(fields['usage'])['normalized'])
@@ -286,6 +293,19 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
       add('size of what was sent', bytes === undefined ? undefined : formatBytes(bytes))
       break
     }
+    case 'model.request.retried': {
+      add('code', text(fields['code']))
+      add('what went wrong', text(fields['message']))
+      const attempt = count(fields['attempt'])
+      add('attempt that failed', attempt === undefined ? undefined : String(attempt))
+      const status = count(fields['status'])
+      add('http status', status === undefined ? undefined : String(status))
+      const asked = count(fields['retryAfterMs'])
+      add('provider asked to wait', asked === undefined ? undefined : formatMs(asked))
+      const wait = count(fields['delayMs'])
+      add('waited', wait === undefined ? undefined : formatMs(wait))
+      break
+    }
     case 'model.response.completed':
     case 'model.response.failed': {
       const stop = text(fields['stopReason'])
@@ -300,6 +320,8 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
       add('tokens read from cache', cacheRead === undefined ? undefined : formatTokens(cacheRead))
       const pieces = count(fields['deltaCount'])
       add('arrived in', pieces === undefined ? undefined : `${pieces} ${plural(pieces, 'piece')}`)
+      const retries = count(fields['retries'])
+      add('attempts retried first', retries === undefined ? undefined : String(retries))
       break
     }
     case 'tool.call.requested': {

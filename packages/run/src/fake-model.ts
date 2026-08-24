@@ -13,6 +13,7 @@ import {
   type ModelAdapter,
   type ModelDelta,
   type ModelResponse,
+  type ModelRetryNotice,
   type ModelUsage,
   type PartialResponse,
   type SendOptions,
@@ -27,6 +28,8 @@ export interface FakeScript {
   readonly toolCalls?: readonly ToolCall[]
   readonly stopReason?: StopReason
   readonly usage?: ModelUsage
+  /** Delivered in order through `onRetry` before any delta. `attempt` is filled in. */
+  readonly retries?: readonly Omit<ModelRetryNotice, 'attempt'>[]
   /** Throws a {@link ModelStreamError} after this many deltas have gone out. */
   readonly failAfter?: number
   readonly failure?: {
@@ -76,6 +79,10 @@ export function fakeModel(script: FakeScript | readonly FakeScript[] = {}): Fake
         ...(current.toolCalls === undefined ? {} : { toolCalls: current.toolCalls }),
         ...(firstTokenAt === undefined ? {} : { firstTokenAt, lastTokenAt: firstTokenAt + count }),
       })
+
+      for (const [index, retry] of (current.retries ?? []).entries()) {
+        options.onRetry?.({ ...retry, attempt: index + 1 })
+      }
 
       for (const delta of deltas) {
         if (current.failAfter !== undefined && count >= current.failAfter) {

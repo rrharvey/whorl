@@ -119,6 +119,10 @@ describe('toClientEvent — the type allowlist', () => {
     expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, {}))).toBeUndefined()
   })
 
+  it('drops model.request.retried — an operator fact, read in devtools', () => {
+    expect(toClientEvent(runEvent('model.request.retried', { attempt: 1 }))).toBeUndefined()
+  })
+
   it('drops an event type this build has never heard of', () => {
     // Simulates a newer producer's type. The safe default at a redaction
     // boundary is to exclude what's unrecognized, not forward it.

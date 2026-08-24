@@ -23,11 +23,11 @@ the destination.
 
 ## The three inputs
 
-| Input | What it is | Why the log alone will not do |
-| --- | --- | --- |
-| **The durable log** | Sampled traces of runs — steps, model calls, tool calls | Nothing; this part really is a reader |
-| **The streaming channel** | Token deltas and partial tool arguments | Transient events never enter the log, by design |
-| **Faults** | A rejected write, an undecodable record, a sink that threw | These are not events and never will be — see below |
+| Input                     | What it is                                                 | Why the log alone will not do                      |
+| ------------------------- | ---------------------------------------------------------- | -------------------------------------------------- |
+| **The durable log**       | Sampled traces of runs — steps, model calls, tool calls    | Nothing; this part really is a reader              |
+| **The streaming channel** | Token deltas and partial tool arguments                    | Transient events never enter the log, by design    |
+| **Faults**                | A rejected write, an undecodable record, a sink that threw | These are not events and never will be — see below |
 
 Its row in the table in [`event-log.md`](./event-log.md): sampled, short retention,
 metadata only, best effort.
@@ -196,8 +196,9 @@ The envelope carries no severity and no visibility hints, because those are per-
 concerns and stamping them into permanent events would couple the views the log exists to
 keep apart. Diagnostics is the view that most wants a severity field, so here is what it
 does instead: severity comes from the event type. A `*.failed`, `*.denied`, or
-`*.expired` is a problem. A `run.cancelled` is an outcome someone asked for. Everything
-else is ordinary. The mapping lives in the diagnostics package, where it can change in a
+`*.expired` is a problem. A `run.cancelled` is an outcome someone asked for. A
+`*.retried` warns, because the framework recovered from a service error on its own and
+the event exists to explain the wait, not to wake somebody. Everything else is ordinary. The mapping lives in the diagnostics package, where it can change in a
 point release, which is exactly the property a recorded number would lose. Faults are
 their own severity by construction: nothing on that channel is ordinary.
 

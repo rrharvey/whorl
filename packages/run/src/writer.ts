@@ -58,6 +58,7 @@ import {
   type RunStatusChangedPayload,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
+  MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
   MODEL_RESPONSE_FAILED,
@@ -111,6 +112,9 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [CONTEXT_ASSEMBLED]: 'system',
   [CONTEXT_COMPACTED]: 'system',
   [MODEL_REQUEST_STARTED]: 'system',
+  // The service refused and the framework chose to try again. The model
+  // produced nothing.
+  [MODEL_REQUEST_RETRIED]: 'system',
   [MODEL_RESPONSE_COMPLETED]: 'model',
   [MODEL_RESPONSE_FAILED]: 'model',
   [MODEL_OUTPUT_DELTA]: 'model',

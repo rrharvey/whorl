@@ -26,22 +26,22 @@ carry the mechanics: content and secrets, the context record, and crash recovery
 
 ## The envelope
 
-| Field | What it holds |
-| --- | --- |
-| `id` | A unique event id, a ULID (an id that sorts by creation time and needs no coordination to mint) |
-| `type` | The type name. Consumers switch on it |
-| `ev` | The envelope version: which rules read this record. Not the same as `v` |
-| `v` | The schema version of this type's payload. Not the stream's version, not the envelope's |
-| `conversationId` | Required on every event. Conversation-scoped events have no `runId` to derive it from, and nothing can add it afterwards |
-| `seq` | The event's position in its stream, assigned in order by the stream's single writer. Durable events only |
-| `ts` | Wall-clock time, for humans reading logs. Never used for ordering |
-| `traceId`, `runId?`, `parentRunId?`, `stepId?`, `toolCallId?` | The correlation ids. A missing `runId` means the event belongs to the conversation scope |
-| `causedBy?` | The id of the event that triggered this one |
-| `tenantId` | Which tenant (one customer's isolated space) owns this |
-| `durability` | `durable` or `transient`. A reader could derive it from `type`, but reading a field is cheaper than carrying the whole type list |
-| `initiator` | The kind of actor: `model`, `user`, or `system` |
-| `principal` | Which actor: a stand-in id the host issued for a specific user, service account, or API key. Never a name, an email, or a username |
-| `fulfilledBy?` | The actor that resolved a suspended tool call, in the same shape as `principal` |
+| Field                                                         | What it holds                                                                                                                      |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                          | A unique event id, a ULID (an id that sorts by creation time and needs no coordination to mint)                                    |
+| `type`                                                        | The type name. Consumers switch on it                                                                                              |
+| `ev`                                                          | The envelope version: which rules read this record. Not the same as `v`                                                            |
+| `v`                                                           | The schema version of this type's payload. Not the stream's version, not the envelope's                                            |
+| `conversationId`                                              | Required on every event. Conversation-scoped events have no `runId` to derive it from, and nothing can add it afterwards           |
+| `seq`                                                         | The event's position in its stream, assigned in order by the stream's single writer. Durable events only                           |
+| `ts`                                                          | Wall-clock time, for humans reading logs. Never used for ordering                                                                  |
+| `traceId`, `runId?`, `parentRunId?`, `stepId?`, `toolCallId?` | The correlation ids. A missing `runId` means the event belongs to the conversation scope                                           |
+| `causedBy?`                                                   | The id of the event that triggered this one                                                                                        |
+| `tenantId`                                                    | Which tenant (one customer's isolated space) owns this                                                                             |
+| `durability`                                                  | `durable` or `transient`. A reader could derive it from `type`, but reading a field is cheaper than carrying the whole type list   |
+| `initiator`                                                   | The kind of actor: `model`, `user`, or `system`                                                                                    |
+| `principal`                                                   | Which actor: a stand-in id the host issued for a specific user, service account, or API key. Never a name, an email, or a username |
+| `fulfilledBy?`                                                | The actor that resolved a suspended tool call, in the same shape as `principal`                                                    |
 
 The envelope carries no redaction flag, no visibility hints, and no severity. Each
 projection decides those for itself, and a flag stamped into a permanent record cannot
@@ -118,36 +118,41 @@ humans. Each stream is gapless within itself.
 
 Prefix matching is how a reader subscribes, so types are dotted and lowercase. The verb
 set is closed: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`. A new type reuses an
-existing verb or makes a case for a new one. We closed the set because `finished`,
-`done`, `ended`, and `complete` otherwise creep in meaning slightly different things, and
-no consumer can write generic handling against that.
+`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`. A new type
+reuses an existing verb or makes a case for a new one. We closed the set because
+`finished`, `done`, `ended`, and `complete` otherwise creep in meaning slightly
+different things, and no consumer can write generic handling against that.
 
-`marked` is the newest verb, and it exists because `requested` would have lied.
-Everywhere else, `requested` promises a later event carrying the outcome:
-`tool.call.requested` and `approval.requested` both keep that promise, and a consumer
-that pairs the two is right to. A deletion mark has no such partner and never will,
-because the outcome destroys the stream the outcome would be written on. `marked` says:
-this record put something into a state it stays in, and nothing further is coming.
+`marked` exists because `requested` would have lied. Everywhere else, `requested`
+promises a later event carrying the outcome: `tool.call.requested` and
+`approval.requested` both keep that promise, and a consumer that pairs the two is right
+to. A deletion mark has no such partner and never will, because the outcome destroys the
+stream the outcome would be written on. `marked` says: this record put something into a
+state it stays in, and nothing further is coming.
+
+`retried` exists because `failed` would have lied the other way. `failed` promises the
+thing is over, and a retried attempt is not over. The same request is about to go out
+again, and its real outcome arrives later as `model.response.completed` or
+`model.response.failed`.
 
 ## The type list
 
-| Entity | Events |
-| --- | --- |
-| Run | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`, `run.status.changed` |
-| Step | `step.started`, `step.completed`, `step.failed` |
-| Context | `context.assembled`, `context.compacted` |
-| Context state | `context.state.appended`, `context.state.denied` |
-| Model | `model.request.started`, `model.response.completed`, `model.response.failed` |
-| Message | `message.appended` |
-| Tree | `branch.created`, `path.moved` |
-| Deletion | `conversation.deletion.marked` |
-| Tool | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
-| Guardrail | `guardrail.evaluated` |
-| Config | `config.changed` |
-| Score | `score.evaluated` — currently stored as a row, see below |
-| Approval | `approval.requested`, `approval.granted`, `approval.denied`, `approval.expired` |
-| _Transient_ | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` and `deltaIndex`, and no `seq` |
+| Entity        | Events                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Run           | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`, `run.status.changed`                                       |
+| Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
+| Context       | `context.assembled`, `context.compacted`                                                                                                               |
+| Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
+| Model         | `model.request.started`, `model.request.retried`, `model.response.completed`, `model.response.failed`                                                  |
+| Message       | `message.appended`                                                                                                                                     |
+| Tree          | `branch.created`, `path.moved`                                                                                                                         |
+| Deletion      | `conversation.deletion.marked`                                                                                                                         |
+| Tool          | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
+| Guardrail     | `guardrail.evaluated`                                                                                                                                  |
+| Config        | `config.changed`                                                                                                                                       |
+| Score         | `score.evaluated` — currently stored as a row, see below                                                                                               |
+| Approval      | `approval.requested`, `approval.granted`, `approval.denied`, `approval.expired`                                                                        |
+| _Transient_   | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` and `deltaIndex`, and no `seq`                         |
 
 Notes on the types that need them:
 
@@ -185,6 +190,15 @@ Notes on the types that need them:
   summary standing in for one prefix. It also names the `runId` of the sub-run that wrote
   the summaries, because summarization is a model call and its spend gets metered like
   any other run's.
+- **`model.request.retried` records one attempt that hit a service-level error and was
+  tried again.** A rate limit, an overload, a server error, a dropped connection. The
+  payload carries the attempt number, the failure's `code` and `message`, the HTTP
+  `status` where the provider gave one, `retryAfterMs` where the provider named a wait,
+  and `delayMs`, the wait the adapter actually took. Those waits sit inside the gap
+  between `model.request.started` and the response event, so this is the record that
+  explains a slow response. The response events carry an optional `retries` count, so a
+  reader scanning for slow calls sees it without pairing up the retried rows. A request
+  that exhausts its retries still ends in `model.response.failed`.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
   `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
