@@ -24,16 +24,16 @@ storage layer's own "single-user development and test" scope.
 
 ## The eight routes
 
-| Route | What it does |
-| --- | --- |
+| Route                              | What it does                                                                                                                 |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `POST /conversations/:id/messages` | Appends a user message at `expectedHeadNodeId` and starts a turn. Answers when the message write is durable; the run streams |
-| `POST /conversations/:id/branches` | Creates a branch: edit, regenerate, retry, or fork |
-| `POST /conversations/:id/path` | Moves the head without appending: a rewind or a branch switch |
-| `POST /conversations/:id/deletion` | Marks the conversation deleted ([`deleting-a-conversation.md`](./deleting-a-conversation.md)) |
-| `GET /conversations/:id/stream` | The live event stream, over server-sent events |
-| `POST /runs/:id/tool-result` | Submits a client-side tool's answer; `resumeTurn` continues the run |
-| `POST /runs/:id/cancel` | Cancels a running turn |
-| `GET /runs/:id` | Reads one run's events back |
+| `POST /conversations/:id/branches` | Creates a branch: edit, regenerate, retry, or fork                                                                           |
+| `POST /conversations/:id/path`     | Moves the head without appending: a rewind or a branch switch                                                                |
+| `POST /conversations/:id/deletion` | Marks the conversation deleted ([`deleting-a-conversation.md`](./deleting-a-conversation.md))                                |
+| `GET /conversations/:id/stream`    | The live event stream, over server-sent events                                                                               |
+| `POST /runs/:id/tool-result`       | Submits a client-side tool's answer; `resumeTurn` continues the run                                                          |
+| `POST /runs/:id/cancel`            | Cancels a running turn                                                                                                       |
+| `GET /runs/:id`                    | Reads one run's events back                                                                                                  |
 
 Two routes start model work (`messages`, `tool-result`) and neither waits for the run:
 each responds as soon as the one write it is responsible for is on disk. Three routes are

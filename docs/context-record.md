@@ -26,26 +26,26 @@ rebuild trustworthy.
 
 Identity plus proof, never the payload itself:
 
-| Field | Notes |
-| --- | --- |
-| `headNodeId` | The leaf the transcript ended on. Walk parents to recover the path |
-| `substitutions[]` | Which summaries stood in for which ranges: ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}` |
-| `deviations[]` | What the assembler did that the tree does not imply — see below |
-| `slots` | Active slot members with pins and hashes. A restated field, like the two below. (A slot is named state shown to the model outside the transcript) |
-| `model`, `providerId` | Which model, at which provider. Stated outright because one renderer serves every model a provider offers, so `rendererVersion` cannot answer this |
-| `systemPrompt` | The prompt text itself: stated in full (text plus hash) on a run's first step, on every change, and on a set cadence; a `{hash, seq}` pointer in between |
-| `tools` | The offered tools, restated the same way — for each one, exactly the request-facing slice: name, description, input schema |
-| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params | Which template and which schema revisions produced the values, present on every record so "did this run use Tuesday's prompt" needs no pointer-following |
-| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion` | Which assembly policy ran, and under which reducers (the code that folds events into state). The id names the policy; the version names how it behaved |
-| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?` | Any other code whose output enters the payload. `budgetEstimatorVersion` is required whenever the size budget is estimated |
-| `memberRendererVersions[]?` | `id@version` per renderer that turned a slot member into text this step |
-| `placementPolicy`, `slotOrderingVersions`, `restatementSteps`, `slotBlockPosition?` | Declared configuration that changes the rendered bytes or the record's shape. `restatementSteps` carries one cadence per restated field |
-| `rngSeed?` | The only randomness assembly may read. A policy that samples takes its seed from here, so a rebuild makes the same selection |
-| `proposalHookVersions[]?` | Which proposal-phase hooks ran, and which hook emitted each recorded operation |
-| `assembledAt` | The clock value assembly used. If the date or time enters the prompt in any form, it comes from this field, because reading the wall clock inside assembly would break rebuilding |
-| `cacheBreakpoint?` | Where the policy said the payload stops being identical next step, so the renderer can tell the provider what to cache. A region plus a node id, never a block number |
-| `renderedHash` | The hash of the exact provider payload sent |
-| `contextIntegrity` | `reconstructible` \| `snapshot-only` |
+| Field                                                                               | Notes                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `headNodeId`                                                                        | The leaf the transcript ended on. Walk parents to recover the path                                                                                                                |
+| `substitutions[]`                                                                   | Which summaries stood in for which ranges: ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                       |
+| `deviations[]`                                                                      | What the assembler did that the tree does not imply — see below                                                                                                                   |
+| `slots`                                                                             | Active slot members with pins and hashes. A restated field, like the two below. (A slot is named state shown to the model outside the transcript)                                 |
+| `model`, `providerId`                                                               | Which model, at which provider. Stated outright because one renderer serves every model a provider offers, so `rendererVersion` cannot answer this                                |
+| `systemPrompt`                                                                      | The prompt text itself: stated in full (text plus hash) on a run's first step, on every change, and on a set cadence; a `{hash, seq}` pointer in between                          |
+| `tools`                                                                             | The offered tools, restated the same way — for each one, exactly the request-facing slice: name, description, input schema                                                        |
+| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params   | Which template and which schema revisions produced the values, present on every record so "did this run use Tuesday's prompt" needs no pointer-following                          |
+| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                       | Which assembly policy ran, and under which reducers (the code that folds events into state). The id names the policy; the version names how it behaved                            |
+| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                  | Any other code whose output enters the payload. `budgetEstimatorVersion` is required whenever the size budget is estimated                                                        |
+| `memberRendererVersions[]?`                                                         | `id@version` per renderer that turned a slot member into text this step                                                                                                           |
+| `placementPolicy`, `slotOrderingVersions`, `restatementSteps`, `slotBlockPosition?` | Declared configuration that changes the rendered bytes or the record's shape. `restatementSteps` carries one cadence per restated field                                           |
+| `rngSeed?`                                                                          | The only randomness assembly may read. A policy that samples takes its seed from here, so a rebuild makes the same selection                                                      |
+| `proposalHookVersions[]?`                                                           | Which proposal-phase hooks ran, and which hook emitted each recorded operation                                                                                                    |
+| `assembledAt`                                                                       | The clock value assembly used. If the date or time enters the prompt in any form, it comes from this field, because reading the wall clock inside assembly would break rebuilding |
+| `cacheBreakpoint?`                                                                  | Where the policy said the payload stops being identical next step, so the renderer can tell the provider what to cache. A region plus a node id, never a block number             |
+| `renderedHash`                                                                      | The hash of the exact provider payload sent                                                                                                                                       |
+| `contextIntegrity`                                                                  | `reconstructible` \| `snapshot-only`                                                                                                                                              |
 
 Every field on that list obeys the one payload rule from
 [`events-reference.md`](./events-reference.md): nothing grows with the length of the run.
@@ -75,13 +75,13 @@ we did" cannot drift.
 
 Every deviation names its `kind`. The kinds the framework's own policies write:
 
-| Kind | Payload |
-| --- | --- |
-| `evicted` | `nodeIds[]`, `estimatedTokens` |
-| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text |
-| `unpaired-tool-call:dropped` | `toolCallId`, `nodeIds[]` dropped with it |
-| `slot-member-drifted` | `slot`, `key?`, `pinnedHash`, `observedHash` |
-| `slot-budget-evicted` | `slot`, `evictedCount`, `maxMembers` |
+| Kind                             | Payload                                      |
+| -------------------------------- | -------------------------------------------- |
+| `evicted`                        | `nodeIds[]`, `estimatedTokens`               |
+| `unpaired-tool-call:synthesized` | `toolCallId`, the synthesized result text    |
+| `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it    |
+| `slot-member-drifted`            | `slot`, `key?`, `pinnedHash`, `observedHash` |
+| `slot-budget-evicted`            | `slot`, `evictedCount`, `maxMembers`         |
 
 The vocabulary grows, and a host's own assembly policy may add to it. So a reader that
 meets a kind it does not recognize keeps the deviation. Dropping one would turn "the

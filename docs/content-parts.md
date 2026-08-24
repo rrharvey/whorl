@@ -99,13 +99,13 @@ default-sensitive rule with no tag vocabulary at all could not render a conversa
 because the user's own screen would refuse the user's own message, and the predictable
 workaround, hard-coded per-type exceptions, would erode the rule into folklore.
 
-| Tag | Meaning |
-| --- | --- |
-| `user-content` | The user's own words and uploads |
-| `model-output` | Text the model produced for the user |
-| `internal` | Reasoning, system prompts, scaffolding |
-| `tool-io` | Tool arguments and results |
-| `secret` | Credential-shaped content — dropped at emit, see below |
+| Tag            | Meaning                                                |
+| -------------- | ------------------------------------------------------ |
+| `user-content` | The user's own words and uploads                       |
+| `model-output` | Text the model produced for the user                   |
+| `internal`     | Reasoning, system prompts, scaffolding                 |
+| `tool-io`      | Tool arguments and results                             |
+| `secret`       | Credential-shaped content — dropped at emit, see below |
 
 Three properties matter more than the names.
 

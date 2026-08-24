@@ -50,19 +50,19 @@ recorded event and calls the same `render`, so it never runs the estimator again
 
 Everything the host can set, and what it defaults to:
 
-| Field | Default | Notes |
-| --- | --- | --- |
-| `systemPrompt` | none | Text plus a version string; both are recorded |
-| `tools` | none | The declarations the request offers, in the host's order |
-| `maxSteps` | `20` | How many steps one turn may take before the loop gives up |
-| `restatementSteps` | `20` per field | One cadence per restated field (`systemPrompt`, `tools`, `slots`). A run shorter than its cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
-| `budgetLimit` | required, no default | In the estimator's own units |
-| `headroom` | `0.05` | Fraction of `budgetLimit` the eviction search holds back |
-| `estimator` | `whorl/chars-4` | Byte length divided by four, version `1` |
-| `includeDate` | `false` | When true, renders `assembledAt` as a date line |
-| `includeInterrupted` | `false` | Whether `interrupted` nodes reach the provider |
-| `placementPolicy` | `substitute` | The framework default, unchanged here |
-| `slotBlockPosition` | `after` | Whether the slot block renders after the transcript or in front of it |
+| Field                | Default              | Notes                                                                                                                                                                                      |
+| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `systemPrompt`       | none                 | Text plus a version string; both are recorded                                                                                                                                              |
+| `tools`              | none                 | The declarations the request offers, in the host's order                                                                                                                                   |
+| `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                                                                                                  |
+| `restatementSteps`   | `20` per field       | One cadence per restated field (`systemPrompt`, `tools`, `slots`). A run shorter than its cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
+| `budgetLimit`        | required, no default | In the estimator's own units                                                                                                                                                               |
+| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                                                                                                   |
+| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                                                                                                   |
+| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                            |
+| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                             |
+| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
+| `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                      |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
 window is worse than a startup error, because guessing a window is how truncation bugs
@@ -223,26 +223,26 @@ absent from records this policy produced.
 
 ## The record it writes
 
-| Field | What the default fills in |
-| --- | --- |
-| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `3` |
-| `systemPrompt` | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
-| `systemPromptVersion` | The host's declared version, or absent when none |
-| `tools` | The offered tools — name, description, input schema — restated the same way; absent when the run offers none |
-| `toolSchemaVersions` | `name@schemaVersion` per offered tool, on every record |
-| `rendererVersion` | The renderer for the target provider |
-| `budgetEstimatorVersion` | `whorl/chars-4@1` |
-| `reducerVersion` | The framework's, since no custom reducer is declared |
-| `resolverVersions[]` | One per resolver a rendered slot member used |
-| `memberRendererVersions[]` | `id@version` per member renderer that actually wrote text this step; empty when none did |
-| `includeDate`, `includeInterrupted` | The host's settings, default `false` |
-| `placementPolicy` | `substitute` |
-| `slotBlockPosition` | The host's setting, default `after` |
-| `slotOrderingVersions` | One per declared slot, naming which ordering code laid out its members |
-| `restatementSteps` | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own |
-| `cacheBreakpoint` | The region the stable prefix ends in, plus a node id when that region is the transcript; absent when nothing stable existed to name |
-| `contextIntegrity` | `reconstructible`, unless a slot member drifted or a renderer that ran declared otherwise |
-| `rngSeed` | Absent |
+| Field                                       | What the default fills in                                                                                                                    |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `3`                                                                                                                         |
+| `systemPrompt`                              | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
+| `systemPromptVersion`                       | The host's declared version, or absent when none                                                                                             |
+| `tools`                                     | The offered tools — name, description, input schema — restated the same way; absent when the run offers none                                 |
+| `toolSchemaVersions`                        | `name@schemaVersion` per offered tool, on every record                                                                                       |
+| `rendererVersion`                           | The renderer for the target provider                                                                                                         |
+| `budgetEstimatorVersion`                    | `whorl/chars-4@1`                                                                                                                            |
+| `reducerVersion`                            | The framework's, since no custom reducer is declared                                                                                         |
+| `resolverVersions[]`                        | One per resolver a rendered slot member used                                                                                                 |
+| `memberRendererVersions[]`                  | `id@version` per member renderer that actually wrote text this step; empty when none did                                                     |
+| `includeDate`, `includeInterrupted`         | The host's settings, default `false`                                                                                                         |
+| `placementPolicy`                           | `substitute`                                                                                                                                 |
+| `slotBlockPosition`                         | The host's setting, default `after`                                                                                                          |
+| `slotOrderingVersions`                      | One per declared slot, naming which ordering code laid out its members                                                                       |
+| `restatementSteps`                          | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own                                                                    |
+| `cacheBreakpoint`                           | The region the stable prefix ends in, plus a node id when that region is the transcript; absent when nothing stable existed to name          |
+| `contextIntegrity`                          | `reconstructible`, unless a slot member drifted or a renderer that ran declared otherwise                                                    |
+| `rngSeed`                                   | Absent                                                                                                                                       |
 
 `contextIntegrity` drops to `snapshot-only` for two reasons, and both mean the same
 thing: the bytes sent this step can no longer be built again from what was pinned. Either

@@ -94,11 +94,11 @@ forever and shared by every branch descending from it.
 The operations are closed and domain-neutral. Hosts extend the value space, never the
 type space. Otherwise no generic consumer could read an unfamiliar stream.
 
-| Shape | Operations | Semantics |
-| --- | --- | --- |
-| register | `state.set`, `state.clear` | last write on the path wins |
-| set | `state.add`, `state.remove`, `state.clear` | membership; safe to apply twice |
-| sequence | `state.insert`, `state.remove_at` | ordered, positional — deferred |
+| Shape    | Operations                                 | Semantics                       |
+| -------- | ------------------------------------------ | ------------------------------- |
+| register | `state.set`, `state.clear`                 | last write on the path wins     |
+| set      | `state.add`, `state.remove`, `state.clear` | membership; safe to apply twice |
+| sequence | `state.insert`, `state.remove_at`          | ordered, positional — deferred  |
 
 Domain gestures map onto these. Selecting an item is `state.add` on a set slot. A user
 preference is `state.set` on a register. The framework never learns what the item is.
@@ -170,11 +170,11 @@ existing operations later would be guesswork, which is why the field exists from
 
 Two independent axes: who initiated an operation, and where it executes.
 
-| | Initiator | Execution | Run lifecycle |
-| --- | --- | --- | --- |
-| Server-side tool | model | in-process | continues |
-| Client-side tool | model | remote | suspends, resumes |
-| Direct user action | user | remote | idle, or arrives mid-run |
+|                    | Initiator | Execution  | Run lifecycle            |
+| ------------------ | --------- | ---------- | ------------------------ |
+| Server-side tool   | model     | in-process | continues                |
+| Client-side tool   | model     | remote     | suspends, resumes        |
+| Direct user action | user      | remote     | idle, or arrives mid-run |
 
 **There is no separate extension point for proposing state.** Every one of these,
 including the pre-assembly hook in [`context-assembly.md`](./context-assembly.md), emits

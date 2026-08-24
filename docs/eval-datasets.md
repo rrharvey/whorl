@@ -30,18 +30,18 @@ record's `headNodeId`, never the message that triggered the run, because the two
 whenever a pre-assembly hook appended something, and that message belongs in the copied
 transcript.
 
-| Field | Notes |
-| --- | --- |
-| `caseId`, `datasetId`, `tenantId` | Cases are immutable. A case never crosses a tenant: capture refuses a dataset in another one, the same outright refusal a replay makes |
-| `provenance` | Source tenant, conversation, run, and entry node; capture time and capturing principal. Recorded ids and nothing else |
-| `basis` | The host's asserted reason to keep the copy, including whether it outlives erasure of the source. Capture refuses without one |
-| `content.transcript` | The source tree path up to the entry point, node ids stripped |
-| `content.slots` | The slot members the prompt held at the entry point, in render order, copied out of the first context record |
-| `content.slotsChangedMidRun` | Whether the run wrote its slot block again after that step. A case cannot carry those writes, so a replay refuses instead of sending a wrong prompt |
-| `content.fixtures` | The recorded tool call pairs a replay may answer from, sub-runs included |
-| `content.reference` | Every message the run appended, the model's and the tools' alike, plus how it ended |
-| `content.blobs` | The bytes behind every blob-backed part above, keyed by content hash |
-| `sourceErasedAt`, `tombstone` | Written when the sweep finds the source erased |
+| Field                             | Notes                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `caseId`, `datasetId`, `tenantId` | Cases are immutable. A case never crosses a tenant: capture refuses a dataset in another one, the same outright refusal a replay makes              |
+| `provenance`                      | Source tenant, conversation, run, and entry node; capture time and capturing principal. Recorded ids and nothing else                               |
+| `basis`                           | The host's asserted reason to keep the copy, including whether it outlives erasure of the source. Capture refuses without one                       |
+| `content.transcript`              | The source tree path up to the entry point, node ids stripped                                                                                       |
+| `content.slots`                   | The slot members the prompt held at the entry point, in render order, copied out of the first context record                                        |
+| `content.slotsChangedMidRun`      | Whether the run wrote its slot block again after that step. A case cannot carry those writes, so a replay refuses instead of sending a wrong prompt |
+| `content.fixtures`                | The recorded tool call pairs a replay may answer from, sub-runs included                                                                            |
+| `content.reference`               | Every message the run appended, the model's and the tools' alike, plus how it ended                                                                 |
+| `content.blobs`                   | The bytes behind every blob-backed part above, keyed by content hash                                                                                |
+| `sourceErasedAt`, `tombstone`     | Written when the sweep finds the source erased                                                                                                      |
 
 **Everything erasable sits under one optional `content` field**, which is what makes
 erasing a case structural instead of a rule spread over six fields: a reader that has

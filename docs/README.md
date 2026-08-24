@@ -3,30 +3,30 @@
 Read these in order. Every page opens with a short summary that carries the key points,
 and the body explains the rest in plain language.
 
-| # | Document | What it covers |
-| --- | --- | --- |
-| 1 | [`start-here.md`](./start-here.md) | What whorl is, the package map, the five-minute path, where the project stands |
-| 2 | [`how-a-turn-runs.md`](./how-a-turn-runs.md) | One message in, one answer out, with every event it writes |
-| 3 | [`event-log.md`](./event-log.md) | The log, the projections, redaction, and auditing |
-| 4 | [`deleting-a-conversation.md`](./deleting-a-conversation.md) | The two-step deletion lifecycle, and what survives it |
-| 5 | [`events-reference.md`](./events-reference.md) | The event envelope, naming, the type list, and the consumer contract |
-| 6 | [`content-parts.md`](./content-parts.md) | How content rides events: blobs, tags, secrets, and the two kinds of hash |
-| 7 | [`context-record.md`](./context-record.md) | The `context.assembled` record, and what makes a rebuild trustworthy |
-| 8 | [`surviving-a-crash.md`](./surviving-a-crash.md) | Durability tiers, resume, stalled writers, and races on the head |
-| 9 | [`storage.md`](./storage.md) | The driver interface a host implements, and the two shipped drivers |
-| 10 | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) | Reader bookmarks, the deletion gate, and rebuilding a projection |
-| 11 | [`conversation.md`](./conversation.md) | The message tree, slots, and how state is computed by replay |
-| 12 | [`context-assembly.md`](./context-assembly.md) | How the prompt gets built: the purity rule, resolvers, budgets, rendering |
-| 13 | [`default-assembly-policy.md`](./default-assembly-policy.md) | The framework's own assembly policy, rule by rule |
-| 14 | [`metrics.md`](./metrics.md) | Token counts, timings, and where dollar figures come from |
-| 15 | [`diagnostics.md`](./diagnostics.md) | Sampled traces, the fault channel, and the shape-never-content rule |
-| 16 | [`eval-replay.md`](./eval-replay.md) | Replaying a recorded run: the shim, fixtures, matching, divergence |
-| 17 | [`eval-scoring.md`](./eval-scoring.md) | Scorers, score rows, and reading results |
-| 18 | [`eval-datasets.md`](./eval-datasets.md) | Capturing cases, and how deletion reaches the copies |
-| 19 | [`eval-experiments.md`](./eval-experiments.md) | Variants, trials, the spend ceiling, and fail-fast |
-| 20 | [`hosting.md`](./hosting.md) | The HTTP host, the browser client, and the agent package |
-| 21 | [`scaling.md`](./scaling.md) | The ladder from one SQLite file to many nodes, and what swaps |
-| 22 | [`devtools.md`](./devtools.md) | The dev tools: a function library, an HTTP server, a CLI, and the web UI |
+| #   | Document                                                       | What it covers                                                                 |
+| --- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 1   | [`start-here.md`](./start-here.md)                             | What whorl is, the package map, the five-minute path, where the project stands |
+| 2   | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                   | One message in, one answer out, with every event it writes                     |
+| 3   | [`event-log.md`](./event-log.md)                               | The log, the projections, redaction, and auditing                              |
+| 4   | [`deleting-a-conversation.md`](./deleting-a-conversation.md)   | The two-step deletion lifecycle, and what survives it                          |
+| 5   | [`events-reference.md`](./events-reference.md)                 | The event envelope, naming, the type list, and the consumer contract           |
+| 6   | [`content-parts.md`](./content-parts.md)                       | How content rides events: blobs, tags, secrets, and the two kinds of hash      |
+| 7   | [`context-record.md`](./context-record.md)                     | The `context.assembled` record, and what makes a rebuild trustworthy           |
+| 8   | [`surviving-a-crash.md`](./surviving-a-crash.md)               | Durability tiers, resume, stalled writers, and races on the head               |
+| 9   | [`storage.md`](./storage.md)                                   | The driver interface a host implements, and the two shipped drivers            |
+| 10  | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) | Reader bookmarks, the deletion gate, and rebuilding a projection               |
+| 11  | [`conversation.md`](./conversation.md)                         | The message tree, slots, and how state is computed by replay                   |
+| 12  | [`context-assembly.md`](./context-assembly.md)                 | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
+| 13  | [`default-assembly-policy.md`](./default-assembly-policy.md)   | The framework's own assembly policy, rule by rule                              |
+| 14  | [`metrics.md`](./metrics.md)                                   | Token counts, timings, and where dollar figures come from                      |
+| 15  | [`diagnostics.md`](./diagnostics.md)                           | Sampled traces, the fault channel, and the shape-never-content rule            |
+| 16  | [`eval-replay.md`](./eval-replay.md)                           | Replaying a recorded run: the shim, fixtures, matching, divergence             |
+| 17  | [`eval-scoring.md`](./eval-scoring.md)                         | Scorers, score rows, and reading results                                       |
+| 18  | [`eval-datasets.md`](./eval-datasets.md)                       | Capturing cases, and how deletion reaches the copies                           |
+| 19  | [`eval-experiments.md`](./eval-experiments.md)                 | Variants, trials, the spend ceiling, and fail-fast                             |
+| 20  | [`hosting.md`](./hosting.md)                                   | The HTTP host, the browser client, and the agent package                       |
+| 21  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 22  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
 
 ## Removed documents
 

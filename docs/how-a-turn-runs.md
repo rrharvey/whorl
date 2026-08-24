@@ -28,16 +28,16 @@ deliberately leaves out.
 
 ## The cast
 
-| In the diagrams | What it is                                                              |
-| --------------- | ----------------------------------------------------------------------- |
-| `host`          | `examples/chat/src/main.ts`: the terminal program. Host code, and none of it framework code |
+| In the diagrams | What it is                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `host`          | `examples/chat/src/main.ts`: the terminal program. Host code, and none of it framework code            |
 | `conv`          | `ConversationWriter`: the only thing that moves the head (the node the conversation currently ends on) |
-| `run`           | `RunWriter`: the run's own stream, plus the borrowed `conv`             |
-| `policy`        | `whorl/default@3`: the default assembly policy                          |
-| `renderer`      | `anthropic/messages@2`: blocks in, Messages API bytes out               |
-| `adapter`       | `anthropicAdapter`: the SDK call and the stream                         |
-| `tools`         | A `toolRegistry` holding one read-only tool, `current_time`             |
-| `store`         | `SqliteDriver`: one database file holding every stream                  |
+| `run`           | `RunWriter`: the run's own stream, plus the borrowed `conv`                                            |
+| `policy`        | `whorl/default@3`: the default assembly policy                                                         |
+| `renderer`      | `anthropic/messages@2`: blocks in, Messages API bytes out                                              |
+| `adapter`       | `anthropicAdapter`: the SDK call and the stream                                                        |
+| `tools`         | A `toolRegistry` holding one read-only tool, `current_time`                                            |
+| `store`         | `SqliteDriver`: one database file holding every stream                                                 |
 
 Each writer owns a `LogWriter` in front of the driver. The `LogWriter` hands out `seq`
 numbers (each stream's own sequence counter) in order and buffers the bytes. Nothing

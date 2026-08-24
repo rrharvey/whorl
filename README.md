@@ -15,11 +15,11 @@ one ordered, durable log — so they can never quietly disagree with each other.
 [`docs/README.md`](./docs/README.md) is the index and the reading order. The first three
 are the ones to start with:
 
-| Document                                          | What it covers                                                       |
-| ------------------------------------------------- | -------------------------------------------------------------------- |
-| [`start-here.md`](./docs/start-here.md)           | What whorl is, the package map, and a five-minute first run          |
-| [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes           |
-| [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion          |
+| Document                                          | What it covers                                              |
+| ------------------------------------------------- | ----------------------------------------------------------- |
+| [`start-here.md`](./docs/start-here.md)           | What whorl is, the package map, and a five-minute first run |
+| [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes  |
+| [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion |
 
 The rest of `docs/` covers the events reference, storage, the conversation tree, context
 assembly, metrics, diagnostics, the eval harness, hosting, scaling, and the dev tools;

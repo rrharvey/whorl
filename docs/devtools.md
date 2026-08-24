@@ -84,19 +84,19 @@ a directory and knows nothing else about it.
 
 ## Mostly a reader
 
-| Question | Existing machinery |
-| --- | --- |
-| Which tenants, conversations, runs? | `listTenants`, `listConversations`, `listStreams` on the driver |
-| What does this conversation look like? | The tree fold `packages/conversation` already uses |
-| What happened in this run? | A fold over the run stream: steps, model calls, tool calls, outcomes |
-| What did the model actually see? | `context.assembled`, rebuilt through `replay`, checked by `renderedHash` |
-| What did it cost? | The metrics store ([`metrics.md`](./metrics.md)) |
-| How did this run score? | The eval store's score rows |
-| How did the replay differ? | The divergence comparison over the two logs |
-| What is in this dataset, experiment? | The dataset and experiment stores |
-| Is any run stalled? Suspension expired? | `findStalledRuns`, `findExpiredSuspensions` — queries, never state |
-| Is a projection holding a deletion? | `listCheckpoints` and `readerLag` |
-| What broke that never became an event? | The fault channel's shipped file destination, read back |
+| Question                                | Existing machinery                                                       |
+| --------------------------------------- | ------------------------------------------------------------------------ |
+| Which tenants, conversations, runs?     | `listTenants`, `listConversations`, `listStreams` on the driver          |
+| What does this conversation look like?  | The tree fold `packages/conversation` already uses                       |
+| What happened in this run?              | A fold over the run stream: steps, model calls, tool calls, outcomes     |
+| What did the model actually see?        | `context.assembled`, rebuilt through `replay`, checked by `renderedHash` |
+| What did it cost?                       | The metrics store ([`metrics.md`](./metrics.md))                         |
+| How did this run score?                 | The eval store's score rows                                              |
+| How did the replay differ?              | The divergence comparison over the two logs                              |
+| What is in this dataset, experiment?    | The dataset and experiment stores                                        |
+| Is any run stalled? Suspension expired? | `findStalledRuns`, `findExpiredSuspensions` — queries, never state       |
+| Is a projection holding a deletion?     | `listCheckpoints` and `readerLag`                                        |
+| What broke that never became an event?  | The fault channel's shipped file destination, read back                  |
 
 What the dev tools write durably, they write through machinery other pages already
 govern: a replay is a replay, a promoted case goes through capture, a human's judgment
@@ -240,17 +240,17 @@ failures, pick a case, state a hypothesis as a variant, replay, compare, report)
 Each view, the reader it folds, and the one check that makes it more than a pretty
 printer:
 
-| View | Folds | The check it can show |
-| --- | --- | --- |
-| Conversation tree | The conversation fold | Branch reasons; which path is live; what a fork abandoned |
-| Event stream | The conversation's streams, in order, live | Where the time went, per step, per call |
-| Context inspector | `context.assembled` through `replay` | The rebuild's hash equals `renderedHash` — shown, never assumed |
-| Deviations timeline | `deviations[]` across a conversation's runs | When truncation started biting; when a slot drifted |
-| Cost | The metrics store, nested by `parentRunId` | Sub-runs visible inside their parent |
-| Divergence diff | Source and replay logs side by side | First departure highlighted; match tier on every answered call |
-| Experiment | The experiment store's distributions | Spend against the ceiling; no winner declared |
-| Dataset | The dataset store | Membership by version; what an erasure sweep removed |
-| Health | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event |
+| View                | Folds                                          | The check it can show                                           |
+| ------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| Conversation tree   | The conversation fold                          | Branch reasons; which path is live; what a fork abandoned       |
+| Event stream        | The conversation's streams, in order, live     | Where the time went, per step, per call                         |
+| Context inspector   | `context.assembled` through `replay`           | The rebuild's hash equals `renderedHash` — shown, never assumed |
+| Deviations timeline | `deviations[]` across a conversation's runs    | When truncation started biting; when a slot drifted             |
+| Cost                | The metrics store, nested by `parentRunId`     | Sub-runs visible inside their parent                            |
+| Divergence diff     | Source and replay logs side by side            | First departure highlighted; match tier on every answered call  |
+| Experiment          | The experiment store's distributions           | Spend against the ceiling; no winner declared                   |
+| Dataset             | The dataset store                              | Membership by version; what an erasure sweep removed            |
+| Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event  |
 
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,

@@ -126,13 +126,13 @@ nothing in it replays like any other.
 For each requested call, in order, first hit wins, and every consumed fixture leaves the
 pool, so a fixture answers once.
 
-| Tier | Status | Rule |
-| --- | --- | --- |
-| `exact` | Built | Same tool, normalized-arguments hash equal (stable key order, declared-incidental fields stripped) |
-| `identity` | Built | Same tool, declared `identityFields` equal — the tool says which arguments *are* the call, like `{path}` for a file read |
-| `matcher` | **Deferred** | Host-supplied matcher accepts a candidate. Versioned, pure, no clock, no network |
-| `positional` | **Deferred** | Same tool, next unconsumed occurrence in recorded order. Opted into per tool, never a silent default |
-| — | Miss | Nothing above answered; falls to the miss policy |
+| Tier         | Status       | Rule                                                                                                                     |
+| ------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `exact`      | Built        | Same tool, normalized-arguments hash equal (stable key order, declared-incidental fields stripped)                       |
+| `identity`   | Built        | Same tool, declared `identityFields` equal — the tool says which arguments _are_ the call, like `{path}` for a file read |
+| `matcher`    | **Deferred** | Host-supplied matcher accepts a candidate. Versioned, pure, no clock, no network                                         |
+| `positional` | **Deferred** | Same tool, next unconsumed occurrence in recorded order. Opted into per tool, never a silent default                     |
+| —            | Miss         | Nothing above answered; falls to the miss policy                                                                         |
 
 The replay tries the built tiers and nothing else. A tool that opted into a deferred
 tier still misses, and the failure says the tier is not built.
@@ -158,12 +158,12 @@ construction.
 Declared in the tool's eval spec, with a per-experiment override. A tool with no spec
 fails on a miss.
 
-| Policy | Status | Semantics |
-| --- | --- | --- |
-| `fail` | Built | The call fails, evented normally. The only option for an effectful tool while `simulate` is deferred |
-| `stub` | Built | The static result the spec declared. For tools whose result rarely matters, like a clock |
-| `simulate` | **Deferred** | An LLM-simulated result from a sub-run, metered, tagged `simulated` so scorers can discount it |
-| `live` | **Deferred** | Execute against the world. Only for tools whose spec claims `safeToReplayLive`, only when the experiment opts in |
+| Policy     | Status       | Semantics                                                                                                        |
+| ---------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `fail`     | Built        | The call fails, evented normally. The only option for an effectful tool while `simulate` is deferred             |
+| `stub`     | Built        | The static result the spec declared. For tools whose result rarely matters, like a clock                         |
+| `simulate` | **Deferred** | An LLM-simulated result from a sub-run, metered, tagged `simulated` so scorers can discount it                   |
+| `live`     | **Deferred** | Execute against the world. Only for tools whose spec claims `safeToReplayLive`, only when the experiment opts in |
 
 The deferred rows describe what those policies will do, because a policy added later must
 not contradict what a spec already promises. A spec asking for one gets a failed call
@@ -223,8 +223,8 @@ yet. A scorer's input holds no taint, so taint-aware scoring is a seam still to 
 traced.
 
 **What matching cannot fix.** A recorded multi-turn conversation embeds user turns that
-responded to the old assistant output. Replay changes turn *k*, and the recorded user
-turn *k+1*, "yes, do that," may now point at a different "that." No matcher repairs that,
+responded to the old assistant output. Replay changes turn _k_, and the recorded user
+turn _k+1_, "yes, do that," may now point at a different "that." No matcher repairs that,
 and the limitation is fundamental to what-if replay everywhere. So a case is one
 exchange, cut at the boundary, with taint flagging the cases that were cut badly. A
 simulated user would add a second source of variance inside the measurement, and
@@ -236,15 +236,15 @@ The dividing line: facts from outside the system replay as fixtures, the system'
 pure functions re-execute, and the thing under test runs live and is the only thing that
 does.
 
-| Source of impurity | Live run | Replay |
-| --- | --- | --- |
-| Tool execution | The world | Fixtures via the shim |
-| Pre-assembly hook | Runs, impure by design | **Does not run.** Its recorded messages came along with the copied path; its slot operations need a case. No hook can be passed to a replay at all — there is no field for one, which makes the rule structural |
-| Human approvals | A human decides | Recorded outcome as fixture — when one exists. Nothing writes `approval.*` yet |
-| Guardrails | Evaluated live | Re-evaluated under the experiment's policy version — when guardrail code exists, which it does not yet |
-| Wall clock | `assembledAt`, from the log writer | A new run has a real clock. Where the date enters the prompt, comparability dies; pinning is a caller decision |
-| Sampling randomness | Nothing records one; no policy sets `rngSeed` | A seed is minted per trial and kept on the trial's row, never the record — nothing reads it yet |
-| Model responses | The provider | **Live, deliberately.** The one impurity replay exists to expose, and why experiments need trials |
+| Source of impurity  | Live run                                      | Replay                                                                                                                                                                                                          |
+| ------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool execution      | The world                                     | Fixtures via the shim                                                                                                                                                                                           |
+| Pre-assembly hook   | Runs, impure by design                        | **Does not run.** Its recorded messages came along with the copied path; its slot operations need a case. No hook can be passed to a replay at all — there is no field for one, which makes the rule structural |
+| Human approvals     | A human decides                               | Recorded outcome as fixture — when one exists. Nothing writes `approval.*` yet                                                                                                                                  |
+| Guardrails          | Evaluated live                                | Re-evaluated under the experiment's policy version — when guardrail code exists, which it does not yet                                                                                                          |
+| Wall clock          | `assembledAt`, from the log writer            | A new run has a real clock. Where the date enters the prompt, comparability dies; pinning is a caller decision                                                                                                  |
+| Sampling randomness | Nothing records one; no policy sets `rngSeed` | A seed is minted per trial and kept on the trial's row, never the record — nothing reads it yet                                                                                                                 |
+| Model responses     | The provider                                  | **Live, deliberately.** The one impurity replay exists to expose, and why experiments need trials                                                                                                               |
 
 The approvals/guardrails split is written down ahead of the code so the first thing to
 write either event lands on the right side of the line. A summarization inside a replay

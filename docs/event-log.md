@@ -111,13 +111,13 @@ policy, and it bounds how far back a widened audit filter can ever reach.
 Every design question in this document resolves to one question: which of these five
 consumers are you serving?
 
-|                   | Fidelity             | Retention            | Redaction                         | Delivery guarantee      |
-| ----------------- | -------------------- | -------------------- | --------------------------------- | ----------------------- |
-| **Client stream** | Partial, mergeable   | Ephemeral            | Heaviest — least trusted consumer | At-most-once acceptable |
-| **Audit trail**   | Structured subset    | Longest / regulatory | Minimal, but content by reference | At-least-once, durable  |
-| **Conversation**  | Authoritative, complete | User-controlled   | Tenant-scoped                     | Safe to apply twice, crash-safe |
-| **Diagnostics**   | Sampled              | Short                | Metadata only, never content      | Best effort             |
-| **Metrics**       | Aggregated           | Long; thinned as it ages | Counts only, no content       | At-least-once, additive |
+|                   | Fidelity                | Retention                | Redaction                         | Delivery guarantee              |
+| ----------------- | ----------------------- | ------------------------ | --------------------------------- | ------------------------------- |
+| **Client stream** | Partial, mergeable      | Ephemeral                | Heaviest — least trusted consumer | At-most-once acceptable         |
+| **Audit trail**   | Structured subset       | Longest / regulatory     | Minimal, but content by reference | At-least-once, durable          |
+| **Conversation**  | Authoritative, complete | User-controlled          | Tenant-scoped                     | Safe to apply twice, crash-safe |
+| **Diagnostics**   | Sampled                 | Short                    | Metadata only, never content      | Best effort                     |
+| **Metrics**       | Aggregated              | Long; thinned as it ages | Counts only, no content           | At-least-once, additive         |
 
 (On the delivery column: "at-least-once" means a record may arrive twice and never zero
 times, so consumers dedupe on `id`. "At-most-once" means a record may be dropped.)
