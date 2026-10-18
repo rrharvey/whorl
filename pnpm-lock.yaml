@@ -118,6 +118,9 @@ importers:
         specifier: workspace:^
         version: link:../tools
     devDependencies:
+      '@rrharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

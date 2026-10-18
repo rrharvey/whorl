@@ -1,3 +1,4 @@
+import { conversationId, principalId, runId, tenantId } from '@rrharvey/whorl-events'
 import type { ToolContext } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { tool } from './tool.js'
@@ -12,6 +13,10 @@ const CONTEXT: ToolContext = {
       throw new Error('no spend in this test')
     },
   },
+  scope: { tenantId: tenantId('acme'), conversationId: conversationId('conv_1') },
+  runId: runId('run_1'),
+  principal: principalId('usr_1'),
+  path: [],
 }
 
 describe('tool', () => {

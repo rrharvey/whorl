@@ -46,7 +46,9 @@ export {
   type ToolModelReply,
   type ToolModelRequest,
   type ToolModelUsage,
+  type ToolPathMessage,
   type ToolRegistry,
+  type ToolScope,
 } from './execute.js'
 
 export {

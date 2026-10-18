@@ -31,6 +31,7 @@
     "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
+    "@rrharvey/whorl-events": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
