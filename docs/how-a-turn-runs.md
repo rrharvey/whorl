@@ -286,6 +286,10 @@ surface small on purpose, so these stay out of the diagrams:
   [`conversation.md`](./conversation.md) covers them.
 - **Compaction.** A summary is a sub-run with its own `run.started` and its own recorded
   spend. The chat never runs long enough to need one.
+- **A tool's own spend.** A tool that calls a model or a paid service records it through
+  `context.meter`. Its model calls land on a sub-run beneath the run, and other spend
+  rides on the tool call's outcome event. `current_time` spends nothing.
+  [`metrics.md`](./metrics.md#a-tools-own-spend) covers it.
 - **Suspension.** A tool the host does not run locally suspends the run between steps:
   `runTurn` returns `{ok: 'suspended'}` with the tool call's id, and `resumeTurn`
   continues the run when the answer arrives. The chat's one tool runs locally, so the

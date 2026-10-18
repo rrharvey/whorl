@@ -40,6 +40,8 @@ projection computes it instead of recording it again:
 | Retries, failure rates             | `model.request.retried` and `*.failed` counts over attempts  |
 | Suspension wait time               | `tool.call.completed.durationMs` — see the corrections below |
 | Summarization and judge spend      | Sub-runs via `parentRunId`, already metered as runs          |
+| A tool's own model calls           | A sub-run the tool's meter opens, metered the same way       |
+| A tool's other paid spend          | `spend` on `tool.call.completed` and `tool.call.failed`      |
 | Token counts, cache hits           | The `usage` block on `model.response.completed`              |
 | Time to first token, tokens/sec    | Stream timing on the same event                              |
 
@@ -111,6 +113,49 @@ retrofitted onto this field. The projection derives time to first token as
 These fields cost no new disk waits. `model.response.completed` rides the
 response-completion flush the durability rules already pay for, and the fields add a few
 dozen bytes to two events.
+
+## A tool's own spend
+
+A tool can spend money the run never sees. A scorer calls a model, a lookup calls an
+embedding API, and a search tool pays per query. The handler records that spend through
+`context.meter`, and the projection meters it with rules it already had. Spend a handler
+makes without the meter reaches no record, so no row and no spend cap can see it.
+
+**A tool's model call is one step of a sub-run.** `meter.model` opens a run beneath the
+run that called the tool, the way a compaction does. That run's `run.started` carries
+`parentRunId`, and its envelope names the `toolCallId` of the call that opened it. Each
+model call is one step on it, with the same `model.request.started` and
+`model.response.completed` a loop step writes. The projection turns each one into an
+ordinary model-call row. A run's total picks those rows up by walking `parentRunId`, and
+a conversation's total picks them up because the sub-run lives in the same conversation.
+
+We chose a sub-run over usage reported on the tool result. A sub-run gives each call its
+own latency, time to first token, and failure record, and the projection needed no new
+rules to read it. The sub-run appends nothing to the conversation tree. A compaction's
+summary is conversation content. A scorer's verdict is not, and it reaches the model only
+through the tool's own result.
+
+**Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
+1)` adds a quantity under a name. The loop writes the totals as `spend` on
+`tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still
+reports what it paid. The tool-call row carries the quantities, and the price sheet's
+`priceForMeter` prices them per unit. A name the sheet has no rate for makes the row
+`unpriced`, with the name in `field`. We added no event for this. The outcome event
+already closes the span the spend happened in, and it holds one entry per name, so it
+does not grow with how much the tool did.
+
+A token ceiling does not see this second kind, because it is not tokens. A cost ceiling
+sees it once the sheet prices the meter.
+
+**The meter runs a tool's model calls one at a time.** The projection pairs a request
+with its response by holding one open request per stream, because the loop makes one
+model call per step. Two calls in flight on one sub-run would be paired wrongly, so a tool
+that starts two at once gets them in turn.
+
+**A replay spends none of it.** The eval shim answers a tool call before any handler
+runs, so a replayed tool makes no model calls and reports no spend. The recorded answer
+already holds what the tool's model said.
+[`eval-replay.md`](./eval-replay.md#where-every-impurity-goes) has the rule.
 
 ## Cost is derived, never recorded
 
@@ -208,3 +253,8 @@ is the only provider package, so the trigger is the second provider. `usage.prov
 carries the raw object either way, so nothing is lost while the normalized set settles.
 Whether dataset cases should copy the source run's usage rows folds into the same
 question.
+
+**Whether a tool's model calls may overlap.** The meter runs them one at a time. Letting
+them overlap means the projection pairs each response with its request by `stepId`
+instead of holding one open request per stream. The trigger is a tool whose calls are too
+slow to make in sequence.

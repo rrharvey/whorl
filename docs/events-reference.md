@@ -163,7 +163,9 @@ Notes on the types that need them:
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
   Each sub-agent run has its own stream and its own `seq` space, and readers find
-  children by index on `parentRunId`.
+  children by index on `parentRunId`. A tool's own model calls take the same shape: the
+  sub-run its meter opens also names the calling `toolCallId` on its `run.started`
+  envelope.
 - **There is no generic `error` event.** Errors are a payload shape on the `*.failed`
   types, which keeps each failure attached to the thing that failed. A standalone error
   type becomes the dumping ground for everything nobody modeled.
@@ -221,6 +223,9 @@ Notes on the types that need them:
   must not blindly retry, so the outcome is recorded as unknown and surfaced to a
   status-check hook or a human. That is the limit: effectful tools that ignore the key
   get at-least-once with unknown-outcome detection, never exactly-once.
+- **`tool.call.completed` and `tool.call.failed` may carry `spend`**: one
+  `{meter, quantity}` per name the handler reported through its meter, such as paid
+  search queries. Quantities, never prices.
 - **`tool.call.requested` carries the candidate set** where the model constructed one, so
   a client-fulfilled result can be checked against what was actually offered.
 - **A tool outcome's payload may carry a `fixture` block**,
