@@ -64,6 +64,7 @@ import {
   type ModelAdapter,
   type Renderer,
   type SamplingParams,
+  type StepSettingsFunction,
 } from '@rharvey/whorl-run'
 import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rharvey/whorl-tools'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
@@ -93,6 +94,8 @@ export interface HttpHostOptions {
   readonly adapter: ModelAdapter
   readonly model: string
   readonly sampling: SamplingParams
+  /** Per-step model, sampling and tool choice, handed to every turn and every resume. */
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
   readonly now?: () => number
@@ -517,6 +520,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         adapter: options.adapter,
         model: options.model,
         sampling: options.sampling,
+        ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
         assembly: options.assembly,
         tools,
         runId: startedRunId,
@@ -691,6 +695,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         adapter: options.adapter,
         model: options.model,
         sampling: options.sampling,
+        ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
         assembly: options.assembly,
         tools,
         runId: targetRunId,

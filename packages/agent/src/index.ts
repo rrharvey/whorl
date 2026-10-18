@@ -40,7 +40,13 @@
  */
 
 import type { SecretHashKey } from '@rharvey/whorl-conversation'
-import type { AssemblyConfig, ModelAdapter, Renderer, SamplingParams } from '@rharvey/whorl-run'
+import type {
+  AssemblyConfig,
+  ModelAdapter,
+  Renderer,
+  SamplingParams,
+  StepSettingsFunction,
+} from '@rharvey/whorl-run'
 import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rharvey/whorl-tools'
 import { loadOrCreateSecretHashKey } from './secret-key.js'
 
@@ -69,6 +75,12 @@ export interface CreateAgentOptions {
   readonly db?: string
   readonly budgetLimit?: number
   readonly sampling?: SamplingParams
+  /**
+   * Picks the model, the sampling and the tool choice for each step of a turn.
+   * Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+   * and every step runs the same way.
+   */
+  readonly stepSettings?: StepSettingsFunction
 }
 
 /** What a caller injects to run turns live — see `@rharvey/whorl-devtools`'s `HostOptions`, same shape. */
@@ -77,6 +89,7 @@ export interface AgentHostOptions {
   readonly adapter: ModelAdapter
   readonly model: string
   readonly sampling: SamplingParams
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
   readonly secretHashKey: SecretHashKey
@@ -97,6 +110,7 @@ export function createAgent(options: CreateAgentOptions): AgentConfig {
       adapter: options.adapter,
       model: options.model,
       sampling: options.sampling ?? DEFAULT_SAMPLING,
+      ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
       assembly: {
         budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
         systemPrompt: {

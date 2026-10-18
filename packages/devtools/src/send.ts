@@ -184,6 +184,7 @@ export async function sendMessage(
     adapter: host.adapter,
     model: host.model,
     sampling: host.sampling,
+    ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     ...(host.tools === undefined ? {} : { tools: host.tools }),
     // The run's own events are most of what a live screen is waiting for, so
@@ -233,6 +234,7 @@ export async function resumeSuspendedCall(
     adapter: host.adapter,
     model: host.model,
     sampling: host.sampling,
+    ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     ...(host.tools === undefined ? {} : { tools: host.tools }),
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
