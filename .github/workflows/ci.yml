@@ -1,0 +1,69 @@
+# Runs on every pull request and every push to main.
+#
+# `check` runs `pnpm check`, the same command a developer runs before calling
+# work done. The Postgres tests skip there, because WHORL_POSTGRES_URL is unset.
+#
+# `postgres` runs `pnpm test:postgres` against a Postgres service container.
+# The job sets WHORL_POSTGRES_URL, so scripts/test-postgres.sh starts no Docker
+# container of its own and uses the service. The image matches the script's
+# default, postgres:18-alpine.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run still going for the old one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Reads the pnpm version from `packageManager` in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: whorl
+          POSTGRES_PASSWORD: whorl
+          POSTGRES_DB: whorl
+        ports:
+          - 5432:5432
+        # The runner waits for this check to pass before the first step runs.
+        options: >-
+          --health-cmd "pg_isready --host 127.0.0.1 --username whorl --dbname whorl"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      WHORL_POSTGRES_URL: postgres://whorl:whorl@localhost:5432/whorl
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:postgres

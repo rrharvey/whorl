@@ -10,8 +10,23 @@
 # developer already runs is never touched. WHORL_POSTGRES_PORT and
 # WHORL_POSTGRES_IMAGE override the port and the image. Extra arguments go to
 # vitest, so `pnpm test:postgres -t 'watch'` runs one case.
+#
+# If WHORL_POSTGRES_URL is already set, the script starts no container and
+# runs the tests against that server. CI uses this path, because its job
+# brings its own Postgres as a service container.
 
 set -euo pipefail
+
+run_tests() {
+  # The crash tests run a child process that imports built packages.
+  pnpm build
+  pnpm vitest run --project node packages/postgres "$@"
+}
+
+if [[ -n "${WHORL_POSTGRES_URL:-}" ]]; then
+  run_tests "$@"
+  exit
+fi
 
 port="${WHORL_POSTGRES_PORT:-54329}"
 image="${WHORL_POSTGRES_IMAGE:-postgres:18-alpine}"
@@ -19,7 +34,7 @@ name="whorl-test-postgres-$$"
 
 if ! docker info >/dev/null 2>&1; then
   echo "test:postgres needs Docker, and \`docker info\` failed." >&2
-  echo "To use a server you already run, set WHORL_POSTGRES_URL and run \`pnpm test\`." >&2
+  echo "To use a server you already run, set WHORL_POSTGRES_URL and run this again." >&2
   exit 1
 fi
 
@@ -41,7 +56,4 @@ done
 docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username whorl --dbname whorl
 
 export WHORL_POSTGRES_URL="postgres://whorl:whorl@127.0.0.1:${port}/whorl"
-
-# The crash tests run a child process that imports built packages.
-pnpm build
-pnpm vitest run --project node packages/postgres "$@"
+run_tests "$@"

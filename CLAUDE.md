@@ -10,7 +10,7 @@ pnpm lint           # oxlint + oxfmt --check
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
-pnpm test:postgres  # the Postgres tests, in a throwaway Docker container — skipped by `pnpm test`
+pnpm test:postgres  # the Postgres tests, in a throwaway Docker container (or WHORL_POSTGRES_URL if set) — skipped by `pnpm test`
 pnpm clean          # tsc --build --clean plus dist/tsbuildinfo/coverage removal
 ```
 
@@ -25,6 +25,10 @@ pnpm vitest run -t 'gapless prefix'
 ```
 
 Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
+
+CI (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm test:postgres` on every PR
+and every push to `main`. The Postgres job uses a service container and sets
+`WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
 ## Repo conventions
 

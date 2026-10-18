@@ -91,7 +91,12 @@ key, so a test that costs money is not one environment variable away from every 
 
 The Postgres tests skip unless `WHORL_POSTGRES_URL` names a server, so `pnpm check` needs
 no database. `pnpm test:postgres` starts a throwaway Postgres container on port 54329,
-runs those tests against it, and removes it. It needs Docker.
+runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGRES_URL`
+already set, it skips the container and uses that server.
+
+CI runs `pnpm check` and `pnpm test:postgres` on every pull request and every push to
+`main`. The Postgres job points `WHORL_POSTGRES_URL` at a Postgres service container.
+[`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 Individual steps:
 

@@ -221,9 +221,18 @@ no Postgres.
 `127.0.0.1:54329`, away from the default port so a server the developer already runs is
 never touched. It builds the workspace, runs every Postgres test against the container,
 and removes the container however the run ends. `WHORL_POSTGRES_PORT` and
-`WHORL_POSTGRES_IMAGE` override the port and the image. A developer who already runs a
-server sets `WHORL_POSTGRES_URL` and runs `pnpm test`, and each test file drops the
-schemas it made once it finishes.
+`WHORL_POSTGRES_IMAGE` override the port and the image. When `WHORL_POSTGRES_URL` is
+already set, `pnpm test:postgres` starts no container and runs the same tests against
+that server. A developer who already runs a server can use either command, and each test
+file drops the schemas it made once it finishes.
+
+CI runs both halves on every pull request and every push to `main`. The workflow in
+`.github/workflows/ci.yml` has two jobs. The `check` job runs `pnpm check`, where the
+Postgres tests skip. The `postgres` job starts a `postgres:18-alpine` service container,
+the same image the script defaults to, and sets `WHORL_POSTGRES_URL` to it. It then runs
+`pnpm test:postgres`, which takes the server it is given. We used a service container
+because GitHub starts it, waits for its health check, and removes it, so the job needs
+no Docker commands of its own.
 
 Each case gets a fresh schema, the way `:memory:` gives each SQLite case a fresh
 database. Four test files run:
@@ -247,4 +256,3 @@ database. Four test files run:
 - NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))
 - Custom `Client` class for the listener ([#57](https://github.com/rrharvey/whorl/issues/57))
 - Metrics totals walk in SQL ([#58](https://github.com/rrharvey/whorl/issues/58))
-- Postgres tests in CI ([#59](https://github.com/rrharvey/whorl/issues/59))
