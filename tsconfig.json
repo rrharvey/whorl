@@ -35,6 +35,7 @@
     { "path": "./packages/diagnostics" },
     { "path": "./packages/store-conformance" },
     { "path": "./packages/sqlite-stores" },
+    { "path": "./packages/postgres-stores" },
     { "path": "./packages/http" },
     { "path": "./packages/browser" },
     { "path": "./packages/anthropic" },
