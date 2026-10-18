@@ -42,6 +42,7 @@ export const MODEL_REQUEST_STARTED = 'model.request.started'
 export const MODEL_REQUEST_RETRIED = 'model.request.retried'
 export const MODEL_RESPONSE_COMPLETED = 'model.response.completed'
 export const MODEL_RESPONSE_FAILED = 'model.response.failed'
+export const MODEL_REQUEST_ABANDONED = 'model.request.abandoned'
 export const MODEL_OUTPUT_DELTA = 'model.output.delta'
 export const MODEL_REASONING_DELTA = 'model.reasoning.delta'
 export const TOOL_CALL_REQUESTED = 'tool.call.requested'
@@ -678,6 +679,27 @@ export type ModelResponseFailed = RunScopedEvent<
 >
 
 /**
+ * A request whose process ended before any response was recorded, closed by
+ * recovery in a later process.
+ *
+ * Neither response event fits, because each would claim something nobody
+ * knows. `model.response.failed` says the provider answered with an error, and
+ * `run.cancelled` says somebody stopped the run. What recovery knows is
+ * narrower: the request went out, the process that sent it is gone, and no
+ * response reached the log. The provider may still have billed all of it.
+ *
+ * `causedBy` is the `model.request.started` it closes. Recovery writes it, so
+ * the envelope's `initiator` is `system`. The run then ends with `step.failed`
+ * and `run.failed` carrying the same code.
+ */
+export type ModelRequestAbandonedPayload = Failure
+
+export type ModelRequestAbandoned = RunScopedEvent<
+  typeof MODEL_REQUEST_ABANDONED,
+  ModelRequestAbandonedPayload
+>
+
+/**
  * One piece of streamed output. Never durable, never sequenced.
  *
  * `deltaIndex` is one counter per `anchorId`, shared by output and reasoning,
@@ -1179,6 +1201,7 @@ export type DurableRunEvent =
   | ModelRequestRetried
   | ModelResponseCompleted
   | ModelResponseFailed
+  | ModelRequestAbandoned
   | ToolCallRequested
   | ToolCallAuthorized
   | ToolCallDenied
@@ -1214,6 +1237,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [MODEL_REQUEST_RETRIED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,
   [MODEL_RESPONSE_FAILED]: 1,
+  [MODEL_REQUEST_ABANDONED]: 1,
   [MODEL_OUTPUT_DELTA]: 1,
   [MODEL_REASONING_DELTA]: 1,
   [TOOL_CALL_REQUESTED]: 1,

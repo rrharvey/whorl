@@ -67,6 +67,13 @@ export interface MetricsTotals {
    * total at all.
    */
   readonly unpriced: number
+  /**
+   * Requests whose process died, closed by recovery, with no usage reported and
+   * none estimated. The provider may have billed each one in full, so a total
+   * with this above zero is a floor. A spend cap reading it should treat it the
+   * way it treats `unpriced`.
+   */
+  readonly unmetered: number
 }
 
 /**
@@ -130,6 +137,7 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
   let amount = 0
   let currency: string | undefined
   let unpriced = 0
+  let unmetered = 0
   const sheets = new Set<string>()
 
   for (const record of scoped) {
@@ -138,6 +146,13 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
     if (record.kind === 'run') runs += 1
 
     if (record.kind === 'step') continue
+    if (
+      record.kind === 'model-call' &&
+      record.outcome === 'abandoned' &&
+      record.usage === undefined
+    ) {
+      unmetered += 1
+    }
     if (record.kind !== 'tool-call' && record.usage !== undefined) {
       inputTokens += record.usage.inputTokens
       outputTokens += record.usage.outputTokens
@@ -172,6 +187,7 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
       ? {}
       : { cost: { currency, amount, priceSheetVersions: [...sheets].toSorted() } }),
     unpriced,
+    unmetered,
   }
 }
 

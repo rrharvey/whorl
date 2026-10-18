@@ -206,15 +206,32 @@ cancellation surfaces as `model.response.failed` plus `run.failed`, so the field
 while the shape was still free to change, and the version stayed at 1 because no old
 records existed to contradict it.
 
-**A run whose process dies mid-request is invisible spend, and nothing here fixes it.**
-Run events buffer and flush once per step, so a crashed run can legitimately have no
-terminal event, and a stream that ends right after `model.request.started` leaves a span
-that never closes. The projection emits no record, and that spend is never metered.
-"Interrupted spend is not invisible" holds for a stream that broke, and not for a process
-that died. The tempting fix, a staleness timeout, would replace a fact with a clock and
-start inventing spend that may not have happened. The chosen answer is to leave it and
-make it visible: a run stream whose last record is a `model.request.started` is the
-signature, and finding those is a diagnostics query.
+**A run whose process died mid-request used to be invisible spend.** Run events sat in
+the buffer until the step's next flush, so a process killed mid-request left no durable
+record that the request ever went out. The projection emitted nothing, and no cap could
+see the spend. We rejected a staleness timeout as the fix, because it would replace a
+fact with a clock and start inventing spend that may not have happened.
+
+Two changes close it. The loop now flushes `model.request.started` to disk before the
+request goes out, because a request is spend. And a host calls
+`recoverAbandonedRequests` for a conversation when it starts, before it runs a turn
+there. Each request still open in a run that never ended gets a
+`model.request.abandoned`, then `step.failed` and `run.failed`, all with the code
+`request-abandoned`. `whorl-serve` does this the first time it opens each conversation's
+writer.
+
+The projection reads that event as a model-call row with outcome `abandoned`. The row
+carries no latency, because recovery's clock says when a later process noticed, which
+measures nothing about the model. A host estimator receives `outcome: 'abandoned'` and
+the request's `renderedBytes`, and what it returns is marked `estimated`. With no
+estimate, the totals count the row in `unmetered`. A spend cap should treat `unmetered`
+the way it treats `unpriced`, and the eval runner's ceiling does: any unmetered spend
+makes it unenforceable.
+
+The host is what says the process is gone, never a timer. A host that has just started
+knows no turn of its own is running yet. Recovery that runs while another process still
+has a turn going ends that turn: recovery takes over the run's stream, and the other
+process's next write is rejected. The second writer wins.
 
 One case left this list: a suspended run used to look identical to a dead one for hours,
 since neither had a terminal event. Now a suspension that runs out ends its run with
@@ -253,6 +270,12 @@ is the only provider package, so the trigger is the second provider. `usage.prov
 carries the raw object either way, so nothing is lost while the normalized set settles.
 Whether dataset cases should copy the source run's usage rows folds into the same
 question.
+
+**What closes a run that died between requests.** Recovery closes only a run with a
+request still open, because that run holds spend nobody measured. A run that died
+mid-tool or mid-assembly still has no ending, and reads as running for good. The trigger
+is crash resume for runs that were not suspended, which would either carry such a run on
+or end it.
 
 **Whether a tool's model calls may overlap.** The meter runs them one at a time. Letting
 them overlap means the projection pairs each response with its request by `stepId`

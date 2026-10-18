@@ -58,6 +58,7 @@ import {
   type RunStatusChangedPayload,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
+  MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -117,6 +118,8 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   [MODEL_REQUEST_RETRIED]: 'system',
   [MODEL_RESPONSE_COMPLETED]: 'model',
   [MODEL_RESPONSE_FAILED]: 'model',
+  // Recovery closed it, in a later process. The model said nothing anyone saw.
+  [MODEL_REQUEST_ABANDONED]: 'system',
   [MODEL_OUTPUT_DELTA]: 'model',
   [MODEL_REASONING_DELTA]: 'model',
   // The model asked, and the framework decided and ran. A tool result is not

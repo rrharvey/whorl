@@ -122,11 +122,16 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
     const stepIndex = stepCount
     stepCount += 1
     writer.stage(STEP_STARTED, { stepIndex }, refs)
-    writer.stage(
+    const started = writer.stage(
       MODEL_REQUEST_STARTED,
       { providerId: request.providerId, model: request.model, renderedBytes: request.requestBytes },
       refs,
     )
+    // On disk before the call goes out, as the loop does for its own requests.
+    // A process that dies mid-call then leaves a request recovery can close and
+    // the metrics projection can count. A flush that fails throws here, and
+    // the call is never made.
+    await writer.flushThrough(started.seq)
 
     let reply: ToolModelReply<T>
     try {
@@ -159,8 +164,8 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
       },
       refs,
     )
-    // One flush per step, the same as the loop: a crash loses at most the
-    // step that was running.
+    // Flushed again at the end of the step, so the usage is on disk by the time
+    // the tool has the answer to act on.
     const done = writer.stage(STEP_COMPLETED, { stepIndex }, refs)
     await writer.flushThrough(done.seq)
     return reply.value

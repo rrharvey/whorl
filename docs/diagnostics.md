@@ -211,11 +211,11 @@ reports it, and it is labeled client-measured at the destination. It never becom
 event, because the framework did not witness it, and an event is a record of something
 the framework saw.
 
-**Stalled runs are a query, never a record.** Metrics deliberately emits nothing for a
-run whose stream ends at `model.request.started`, because nothing distinguishes a dead
-process from a run waiting on a client-side tool that will answer in an hour. The case
-surfaces as a question asked of the log on demand: list the streams, look at each one's
-last record. That needs `listStreams` and a read, and no store, no state at all. Going and looking
+**Stalled runs are a query, never a record.** A run whose stream ends at
+`model.request.started` is either a slow model or a process that died, and nothing in
+the log tells the two apart. A host that has just started knows which, and its recovery
+closes the request so metrics can count it. Until then the case surfaces as a question
+asked of the log on demand: list the streams, look at each one's last record. That needs `listStreams` and a read, and no store, no state at all. Going and looking
 wins wherever it works, because it holds nothing and so can never be stale or hold a
 deletion.
 

@@ -30,7 +30,7 @@ import { MemoryExecutionStore, type ExperimentExecution, type TrialRecord } from
 import type { ExperimentDeclaration, SpendCeiling } from './experiment.js'
 import { MemoryExperimentStore } from './experiment-store.js'
 import { createScoringProjection } from './projection.js'
-import { runExperiment } from './runner.js'
+import { runExperiment, type SpendReader } from './runner.js'
 import type { Scorer } from './scorer.js'
 import { runCompleted, tokensUsed } from './scorers.js'
 import { MemoryEvalStore } from './store.js'
@@ -233,6 +233,8 @@ interface RunOptions {
   /** Defaults to the version the dataset is at. */
   readonly datasetVersion?: number
   readonly onTrial?: (trial: TrialRecord) => void
+  /** Stands between the runner and the metrics store, for a test that needs a reading the store cannot make. */
+  readonly totals?: (metrics: MemoryMetricsStore) => SpendReader
 }
 
 interface HarnessOptions {
@@ -360,7 +362,7 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
         scorers,
         secretHashKey: SECRET_HASH_KEY,
         context: CONTEXT,
-        spend: { totals: metrics, metrics: meter },
+        spend: { totals: options.totals?.(metrics) ?? metrics, metrics: meter },
         scoring,
         now: NOW,
         ...(options.signal === undefined ? {} : { signal: options.signal }),
@@ -695,6 +697,26 @@ describe('the spend ceiling', () => {
     expect(execution.reason?.code).toBe('unpriced-spend')
     expect(execution.trialRecords).toHaveLength(1)
     expect(execution.spend?.unpriced).toBeGreaterThan(0)
+  })
+
+  it('stops when a request went out that nobody could meter', async () => {
+    const test = await harness(3)
+    // The reading carries one request recovery closed after its process died.
+    // It may have cost anything, so a token ceiling far above the rest of the
+    // spend still cannot say the experiment is under it.
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      trials: 2,
+      totals: (metrics) => ({
+        totals: (query) => ({ ...metrics.totals(query), unmetered: 1 }),
+      }),
+    })
+
+    expect(execution.state).toBe('ceiling-unenforceable')
+    expect(execution.reason?.code).toBe('unmetered-spend')
+    expect(execution.trialRecords).toHaveLength(1)
+    expect(execution.spend?.unmetered).toBe(1)
   })
 })
 
