@@ -1,7 +1,14 @@
 import { createServer, type Server } from 'node:http'
 import type { ToolCall } from '@rharvey/whorl-conversation'
 import { toolCallId } from '@rharvey/whorl-events'
-import { createHttpHost, type HttpHost, type HttpHostOptions } from '@rharvey/whorl-http'
+import {
+  createHttpHost,
+  IdentityRejectedError,
+  insecureLocalDevIdentity,
+  type HttpHost,
+  type HttpHostOptions,
+  type IdentityResolver,
+} from '@rharvey/whorl-http'
 import type { StorageDriver } from '@rharvey/whorl-log'
 import {
   inlineText,
@@ -15,7 +22,7 @@ import {
 import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
+import { NoSuchRunError, RunNotRunningError, StaleHeadConflict, WhorlHttpError } from './types.js'
 import { createTransport, type Transport } from './transport.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
@@ -117,6 +124,7 @@ async function setup(
   const driver = new SqliteDriver({ path: ':memory:' })
   const host = createHttpHost({
     driver,
+    identity: insecureLocalDevIdentity({ tenantId: 't1', principal: 'usr_1' }),
     secretHashKey: SECRET_HASH_KEY,
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ text: 'hi there' }]),
@@ -135,7 +143,7 @@ async function setup(
   if (address === null || typeof address === 'string') throw new Error('expected a network address')
   const baseUrl = `http://127.0.0.1:${address.port}`
   const conversationId = freshConversationId()
-  const transport = createTransport({ baseUrl, tenantId: 't1', conversationId })
+  const transport = createTransport({ baseUrl, conversationId })
   return { baseUrl, transport, conversationId }
 }
 
@@ -169,7 +177,6 @@ describe('createTransport — REST methods', () => {
   it('sendMessage returns the accepted run/head/seq', async () => {
     const { transport } = await setup()
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'hello',
       expectedHeadNodeId: null,
     })
@@ -179,9 +186,9 @@ describe('createTransport — REST methods', () => {
 
   it('sendMessage throws StaleHeadConflict on a second empty-conversation claim', async () => {
     const { transport } = await setup()
-    await transport.sendMessage({ principal: 'usr_1', text: 'first', expectedHeadNodeId: null })
+    await transport.sendMessage({ text: 'first', expectedHeadNodeId: null })
     await expect(
-      transport.sendMessage({ principal: 'usr_1', text: 'second', expectedHeadNodeId: null }),
+      transport.sendMessage({ text: 'second', expectedHeadNodeId: null }),
     ).rejects.toBeInstanceOf(StaleHeadConflict)
   })
 
@@ -200,7 +207,6 @@ describe('createTransport — REST methods', () => {
   it('cancelRun aborts an in-flight run, and getRunState reports it finished', async () => {
     const { transport } = await setup({ adapter: hangingAdapter() })
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'hello',
       expectedHeadNodeId: null,
     })
@@ -215,7 +221,6 @@ describe('createTransport — REST methods', () => {
       assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
     })
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'please approve',
       expectedHeadNodeId: null,
     })
@@ -226,7 +231,6 @@ describe('createTransport — REST methods', () => {
     expect(paused.pausedToolCallId).toBe(APPROVE_CALL.toolCallId)
 
     await transport.answerToolCall(accepted.runId, {
-      principal: 'usr_1',
       toolCallId: APPROVE_CALL.toolCallId,
       result: { content: 'yes' },
     })
@@ -240,7 +244,6 @@ describe('createTransport — subscribe', () => {
   it('delivers durable events and fires onCaughtUp', async () => {
     const { transport } = await setup()
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'hello',
       expectedHeadNodeId: null,
     })
@@ -283,7 +286,6 @@ describe('createTransport — subscribe', () => {
     })
 
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'hello',
       expectedHeadNodeId: null,
     })
@@ -300,7 +302,6 @@ describe('createTransport — subscribe', () => {
   it('a reconnect (forced via setRunId) does not re-deliver already-seen conversation events', async () => {
     const { transport } = await setup()
     const accepted = await transport.sendMessage({
-      principal: 'usr_1',
       text: 'hello',
       expectedHeadNodeId: null,
     })
@@ -332,5 +333,70 @@ describe('createTransport — subscribe', () => {
 
     expect(messageAppendedCount.value).toBe(2)
     sub.unsubscribe()
+  })
+})
+
+/** Accepts only `Bearer good`, the way a real resolver accepts only a valid token. */
+const bearerOnly: IdentityResolver = ({ headers }) => {
+  if (headers.get('authorization') !== 'Bearer good') throw new IdentityRejectedError(401)
+  return { tenantId: 't1', principal: 'usr_1' }
+}
+
+describe('createTransport — headers', () => {
+  it('sends the supplied headers on requests and on the stream', async () => {
+    const { baseUrl, conversationId } = await setup({ identity: bearerOnly })
+    let calls = 0
+    const transport = createTransport({
+      baseUrl,
+      conversationId,
+      headers: () => {
+        calls += 1
+        return { authorization: 'Bearer good' }
+      },
+    })
+
+    const accepted = await transport.sendMessage({ text: 'hello', expectedHeadNodeId: null })
+    let caughtUp = false
+    const events: string[] = []
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {
+        caughtUp = true
+      },
+      onEvent(event) {
+        events.push(event.type)
+      },
+      onError(error) {
+        throw error instanceof Error ? error : new Error(String(error))
+      },
+    })
+    sub.setRunId(accepted.runId)
+    await waitFor(() => caughtUp && events.includes('run.completed'))
+    sub.unsubscribe()
+    // Called per request, so a token refreshed between requests is picked up.
+    expect(calls).toBeGreaterThanOrEqual(2)
+  })
+
+  it('surfaces a refused request and a refused stream as a 401', async () => {
+    const { baseUrl, conversationId } = await setup({ identity: bearerOnly })
+    const transport = createTransport({ baseUrl, conversationId })
+
+    const sent = transport.sendMessage({ text: 'hello', expectedHeadNodeId: null })
+    await expect(sent).rejects.toBeInstanceOf(WhorlHttpError)
+    await expect(sent).rejects.toMatchObject({ status: 401 })
+
+    const errors: unknown[] = []
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {},
+      onEvent() {},
+      onError(error) {
+        errors.push(error)
+      },
+    })
+    await waitFor(() => errors.length > 0)
+    sub.unsubscribe()
+    expect(errors[0]).toBeInstanceOf(WhorlHttpError)
+    expect(errors[0]).toMatchObject({ status: 401 })
   })
 })

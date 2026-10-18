@@ -311,6 +311,8 @@ it atomically under the current epoch, so a superseded writer's commands get rej
 All four commands have an HTTP route in `packages/http`. Cancellation and tool results
 are run-scoped and have routes of their own. Neither touches the head, so neither
 carries a head guard.
+Every one of those routes takes its tenant and principal from the identity resolver the
+host supplies, never from the request body ([`hosting.md`](./hosting.md#who-is-calling)).
 
 ## Still to decide
 

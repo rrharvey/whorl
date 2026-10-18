@@ -19,7 +19,6 @@
  * the log.
  */
 
-import type { IncomingMessage } from 'node:http'
 import { traceId, ulid, type TraceId } from '@rharvey/whorl-events'
 
 /** W3C trace context allows lowercase hex only — `A` is a malformed header, not an uppercase one. */
@@ -55,20 +54,15 @@ export function parseTraceparent(header: string | undefined): string | undefined
   return trace
 }
 
-function headerValue(req: IncomingMessage, name: string): string | undefined {
-  const raw = req.headers[name]
-  // Two `traceparent` headers on one request is malformed under the spec, and
-  // Node hands those over joined into one string or as an array depending on
-  // the header. Either way the parse below rejects it.
-  if (Array.isArray(raw)) return undefined
-  return raw
-}
-
 /**
  * The caller's trace id when it sent a usable one, and a fresh id when it did
  * not. Never throws — an unreadable header is a missing header.
+ *
+ * Two `traceparent` headers on one request is malformed under the spec.
+ * `Headers` joins repeats with a comma, and the joined value fails the parse,
+ * so a repeated header is treated as a missing one.
  */
-export function traceFromRequest(req: IncomingMessage): TraceId {
-  const inbound = parseTraceparent(headerValue(req, 'traceparent'))
+export function traceFromHeaders(headers: Headers): TraceId {
+  const inbound = parseTraceparent(headers.get('traceparent') ?? undefined)
   return traceId(inbound ?? `trace_${ulid()}`)
 }
