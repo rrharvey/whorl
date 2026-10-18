@@ -314,14 +314,6 @@ carries a head guard.
 Every one of those routes takes its tenant and principal from the identity resolver the
 host supplies, never from the request body ([`hosting.md`](./hosting.md#who-is-calling)).
 
-## Still to decide
+## Open issues
 
-- **The transport for transient deltas between processes, and how much of a delta it
-  carries.** `StreamHub` settles fan-out within one process. [`scaling.md`](./scaling.md)
-  lays out the transport options and why a lossy one suffices.
-  [`diagnostics.md`](./diagnostics.md) argues the fidelity half, where most of the value
-  is in the timing and little is in the text. Neither question is live until a second
-  process exists, and the single-process reference driver has none.
-
-One more open question, about what deletion leaves behind, lives on
-[`deleting-a-conversation.md`](./deleting-a-conversation.md).
+- Cross-process delta transport ([#44](https://github.com/rrharvey/whorl/issues/44))

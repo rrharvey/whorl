@@ -318,9 +318,6 @@ deleting a conversation is a `DELETE` sweep instead of removing a file. Both are
 to a reference driver aimed at single-user development and test. A host that needs a
 different blast radius writes a different driver, which is what the interface is for.
 
-## Still to decide
+## Open issues
 
-**What a full cold-start walk costs.** The id-ordered listing gives a projection
-rebuilding a whole deployment a safe way to walk every tenant, conversation, and stream.
-How often such a rebuild should run, and what it costs at size, is unmeasured. The
-trigger is the first deployment big enough to care.
+- Cost of a cold-start walk ([#54](https://github.com/rrharvey/whorl/issues/54))

@@ -98,15 +98,15 @@ type space. Otherwise no generic consumer could read an unfamiliar stream.
 | -------- | ------------------------------------------ | ------------------------------- |
 | register | `state.set`, `state.clear`                 | last write on the path wins     |
 | set      | `state.add`, `state.remove`, `state.clear` | membership; safe to apply twice |
-| sequence | `state.insert`, `state.remove_at`          | ordered, positional — deferred  |
+| sequence | `state.insert`, `state.remove_at`          | ordered, positional, not built  |
 
 Domain gestures map onto these. Selecting an item is `state.add` on a set slot. A user
 preference is `state.set` on a register. The framework never learns what the item is.
 
 `state.clear` empties a slot of either shape and names no keys, so "dismiss everything"
 is one blind write instead of a read-the-members-then-remove-each round trip. Register
-and set shipped first. Adding the sequence shape later breaks nothing, and declared slot
-ordering (below) covers the common need that was generating pressure for it.
+and set are built. Declared slot ordering (below) covers the common need that a sequence
+would serve ([#26](https://github.com/rrharvey/whorl/issues/26)).
 
 ## Slot declarations
 
@@ -137,10 +137,9 @@ coding-agent host would have hidden its ordering inside resolver output, invisib
 rebuild. The field is a declared, versioned ordering the framework applies, and its
 version lands on the context record. Today only `insertion` actually runs. `recency` and
 `rank` are declared, carried, and refused at assembly instead of silently mis-sorted.
-`rank` also hides a gap: it names a member field, and a member has no field to name,
-because a member is a reference and a version, or a piece of content whose only fields
-are its media type, size, hash, and tags. Where a host writes a rank down is undecided,
-and deciding it means a new field on a permanent event.
+`rank` names a member field, and a member has no field to name, because a member is a
+reference and a version, or a piece of content whose only fields are its media type,
+size, hash, and tags ([#62](https://github.com/rrharvey/whorl/issues/62)).
 
 **A budget bounds what renders, never what is stored.** `maxMembers` decides how many of
 a set slot's members reach the prompt, and `evict: oldest`, the only ordering there is,
@@ -204,8 +203,7 @@ would detach operations from paths, which is the side-table leak the replay desi
 exists to prevent. The UI should say the change did not carry over, because the user
 likely assumes it did.
 
-## Still to decide
+## Open issues
 
-**Whether the sequence shape ships.** `state.insert` and `state.remove_at` stay deferred
-until something needs them. Declared slot ordering removed most of the pressure, and the
-trigger is a host that needs a member placed at a position instead of sorted into one.
+- Sequence shape ([#26](https://github.com/rrharvey/whorl/issues/26))
+- Where a member's rank is written ([#62](https://github.com/rrharvey/whorl/issues/62))

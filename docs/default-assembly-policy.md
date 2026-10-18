@@ -265,22 +265,9 @@ them declares a slot, writes a proposal hook, or writes its own policy. Compacti
 out for a second reason: a summary is produced by a sub-run, and a policy that started
 one would make assembly impure.
 
-## Still to decide
+## Open issues
 
-**Whether `headroom` at 5% is enough.** A guess until a real payload is measured against
-a real provider count.
-
-**Whether an accurate estimator ships as an opt-in.** `whorl/chars-4` stays the default
-permanently, because a bundled tokenizer would add a dependency and a cache to
-`packages/run`, which has neither, and a default a host cannot get for free is not a
-default. Open is whether an accurate one ships beside it for hosts that care about the
-headroom number.
-
-**Whether `includeDate` belongs here or in the system prompt.** A host that templates its
-own prompt has a better place to put a date than a framework flag.
-
-**What a member renderer's format does with a secret.** The fixed marker wins over the
-renderer, which is right for the secret and ugly for the format: a renderer emitting
-table rows gets a bare `[secret removed: …]` line mid-table. Safe, and broken-looking.
-The answer, if it ever matters, is a second hook that lets the renderer wrap the marker
-text in its own format, and the trigger is the first host whose renderer breaks on one.
+- Headroom at 5% ([#27](https://github.com/rrharvey/whorl/issues/27))
+- Accurate estimator as an opt-in ([#28](https://github.com/rrharvey/whorl/issues/28))
+- Where `includeDate` belongs ([#29](https://github.com/rrharvey/whorl/issues/29))
+- Secret marker in member renderers ([#30](https://github.com/rrharvey/whorl/issues/30))

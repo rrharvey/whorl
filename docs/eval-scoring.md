@@ -16,9 +16,7 @@ recipe versions.
 Scorers read structure, trajectory, and the context record, and no content at all: no
 message text, no tool arguments, no system prompt. That is the same rule the metrics
 projection follows, and it is why a scorer needs no tag policy and no blob reads.
-Model-graded scoring, where an LLM judge reads a transcript and grades it, is designed
-(a judge is a metered sub-run with its own log, so every grade is auditable to its
-transcript) and none of it is built yet.
+Model-graded scoring is not built ([#68](https://github.com/rrharvey/whorl/issues/68)).
 
 ## A row, not an event
 
@@ -31,20 +29,17 @@ storage driver interface for every driver anybody writes. The row carries the do
 payload name for name, so if a score ever does become an event, its shape is settled
 ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)).
 
-Two of those fields have no writer yet. `judgeRunId` waits for a scorer that can produce
-one, which is a model call, which is a sub-run, which needs a writer and a model adapter
-a projection has no business holding. And a case's stored reference outputs have no
-reader yet either, so content checks against them wait too.
+Nothing writes `judgeRunId` ([#68](https://github.com/rrharvey/whorl/issues/68)), and
+nothing reads a case's stored reference outputs
+([#63](https://github.com/rrharvey/whorl/issues/63)).
 
 ## Deterministic scorers
 
 Pure, versioned, and rerunnable. They cover structural asserts (terminal event type,
 required tool called), trajectory metrics (steps, tokens, taint depth), and configuration
 checks against the context record. That last kind catches misconfigured experiments,
-which are otherwise a silent class of wrong conclusions. Content checks on the final
-output are the one kind nothing ships, because they need the conversation stream, content
-resolution, and a declared tag policy. A scorer is local code, never a permanent event,
-so the interface can grow when they arrive.
+which are otherwise a silent class of wrong conclusions. No scorer checks the content of
+a run's final output ([#69](https://github.com/rrharvey/whorl/issues/69)).
 
 **A scorer that throws writes a row saying so.** Letting the throw out of the projection
 would stop the stream, and a stopped reader holds the deletion gate for as long as the
@@ -83,3 +78,9 @@ it differs from its source's by construction. Nothing runs, so nothing cares, bu
 reader comparing the two logs side by side will notice.
 
 A score row on a replay names the recorded run it came from, so the two are joinable.
+
+## Open issues
+
+- Reading stored reference outputs ([#63](https://github.com/rrharvey/whorl/issues/63))
+- LLM judges ([#68](https://github.com/rrharvey/whorl/issues/68))
+- Content checks on final output ([#69](https://github.com/rrharvey/whorl/issues/69))

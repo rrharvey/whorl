@@ -38,8 +38,8 @@ naming it is refused at declaration with a message saying so. And five knobs a v
 genuinely can move never reach the record at all: `maxSteps`,
 `defaultSuspensionTimeoutMs`, `budgetLimit`, `headroom`, and the miss-policy overrides.
 The first two were simply never there. `budgetLimit` and `headroom` are off deliberately,
-because they change which nodes survive, and the deviations list already records that.
-The still-to-decide section carries what would end it.
+because they change which nodes survive, and the deviations list already records that
+([#39](https://github.com/rrharvey/whorl/issues/39)).
 
 **A delta is a closed record, and what it does not name it does not change.** Every key
 is written out, so a variant naming something this build cannot set is a compile error in
@@ -77,8 +77,8 @@ There is no clock policy, and the reason is worth stating. The only clock a turn
 the `now` it is handed, and pinning that would pin every timestamp the log writes, so
 every duration in the meter would read zero for the whole experiment. The knob that does
 something useful is `includeDate`, an ordinary assembly field that fixes whether the date
-reaches the prompt at all. A real policy waits for a way to pin the assembly date without
-pinning the log's clock.
+reaches the prompt at all. Pinning the assembly date alone:
+[#75](https://github.com/rrharvey/whorl/issues/75).
 
 **Three stores, and the split is what makes the ceiling answerable.** A declaration is
 derived from no log and written before anything runs, so it goes in a store of its own,
@@ -98,8 +98,8 @@ Each execution of a case under a variant is an eval run: `run.started` carries
 ([`events-reference.md`](./events-reference.md)). Only the run-sourced shape has a writer
 today. A case-driven replay writes it too, naming the case beside the recorded run, so a
 reader holding only `run.started` can find the recording without going through the
-dataset. The case-only shape waits for a synthetic or hand-authored case, which nothing
-builds yet.
+dataset. The case-only shape has no writer
+([#76](https://github.com/rrharvey/whorl/issues/76)).
 
 ## Trials and ordering
 
@@ -123,9 +123,9 @@ case. And no case runs a second time before every case has run once, so an exper
 cut short produced a thin distribution over as much of the dataset as it reached instead
 of a complete answer for two cases and nothing for the rest.
 
-Significance testing and sequential stopping are deferred: report the distribution
-honestly and let humans read it, because bolted-on inference invites false confidence
-faster than it prevents it. Variance and standard deviation stay, because they describe
+The runner does no significance testing or sequential stopping. It reports the
+distribution honestly and lets humans read it, because bolted-on inference invites false
+confidence faster than it prevents it. Variance and standard deviation stay, because they describe
 the sample in front of you and claim nothing about a population.
 
 ## The ceiling
@@ -152,8 +152,8 @@ condition as never having declared one.
 **One kind of spend the query does not see, and it is real money.** A summarization
 inside an eval run is an ordinary sub-run carrying no eval block, and the
 `experimentRef` total does not walk `parentRunId`, so its model call is spend the
-ceiling never counts. That defect has a known one-file fix. Until it lands, an
-experiment's cost is a query that undercounts.
+ceiling never counts. Known bug:
+[#55](https://github.com/rrharvey/whorl/issues/55).
 
 **Spend nobody could measure stops the experiment.** A request whose process died is
 closed by recovery on the next start, and the meter counts it as `unmetered`
@@ -194,34 +194,12 @@ the experiment exists to make would compare incomparable things with nothing say
 The same argument settles the case list: a case no variant can run is dropped once,
 before the walk, and recorded on the execution, so every variant runs the identical set.
 
-## Still to decide
+## Open issues
 
-**How much of a variant a configuration check can see.** Five of a variant's knobs never
-reach the context record, so the checking scorer cannot assert on them, and one gap is
-sharper: the summary carries `systemPromptVersion` and never the prompt text, and nothing
-at declaration time makes two variants with different prompt text carry different
-versions. So the one change an experiment most often tests can be invisible to the scorer
-whose job is catching misconfiguration. Three answers are plausible, put the missing
-knobs on the record, put the prompt hash on the summary, or refuse a declaration whose
-variants collide on a version, and the deferral ends with the first scorer that needs to
-assert on one of them.
-
-**What a wedged meter should cost.** The runner waits for the meter before every spend
-reading, with no timeout: a projection that stops answering rejects the wait and ends the
-experiment, so what is left hanging is a meter that is alive and a long way behind. The
-deferral ends with a host pointing the runner at a meter something else is also reading,
-which is the arrangement where that backlog has no bound anyone here can see. A meter of
-the runner's own has only this runner's trials to be behind on.
-
-**Per-step settings in a variant.** A variant is data read from a declaration, and a
-turn's `stepSettings` is a function, so an experiment cannot vary a turn's per-step
-shape. `replayRun` and `replayCase` take the function directly, so a single replay can.
-Two answers are plausible: a per-step table on the variant, or a function the host
-registers by id the way a variant names its renderer with `rendererId`. The deferral ends
-with the first experiment that needs to compare two turn shapes.
-
-**Judging each step's model.** The run summary a scorer reads carries the last step's
-recipe only. A turn that routes on one model and answers on another records both models
-on its context records, and a scorer sees only the second. The deferral ends with the
-first scorer that needs to judge the steps' models apart, and the likely answer is one
-recipe summary per step.
+- Variant knobs a check can see ([#39](https://github.com/rrharvey/whorl/issues/39))
+- Cost of a wedged meter ([#40](https://github.com/rrharvey/whorl/issues/40))
+- Per-step settings in a variant ([#41](https://github.com/rrharvey/whorl/issues/41))
+- Judging each step's model ([#42](https://github.com/rrharvey/whorl/issues/42))
+- Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
+- Pinning the assembly date ([#75](https://github.com/rrharvey/whorl/issues/75))
+- Hand-authored eval cases ([#76](https://github.com/rrharvey/whorl/issues/76))

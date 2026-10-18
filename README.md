@@ -70,7 +70,7 @@ the same file. `/diag` reads the third reader, which is the one that is not a pr
 writes to a file that rotates, keeps no place at all, and so can never hold up a deletion.
 
 [`docs/start-here.md`](./docs/start-here.md#where-the-project-stands) tracks what is
-built and what is deliberately deferred.
+built and what is not.
 
 ## Getting started
 

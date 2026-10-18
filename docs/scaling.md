@@ -168,10 +168,6 @@ At five thousand concurrent viewers across ten nodes, on rungs 2 and 3:
 
 All comfortable for Postgres and for any of the candidate stores above.
 
-## Still to decide
+## Open issues
 
-**Where the Postgres driver's write ceiling sits.** Postgres commits notifying
-transactions one at a time across the server, and every append on `whorl-postgres`
-notifies. Hundreds of appends per second sit well under that ceiling, and nobody has
-measured where it binds. The trigger is the first deployment whose append rate
-approaches a thousand per second. [`postgres.md`](./postgres.md) has the likely answer.
+- NOTIFY write ceiling ([#51](https://github.com/rrharvey/whorl/issues/51))

@@ -4,7 +4,7 @@ The eval harness (`whorl-eval`) answers "what would have happened if": re-run a 
 conversation turn with a different prompt, a different model, or a tool taken away, and
 compare. It leans entirely on things that already exist. A replayed run is a normal run
 with its own stream and events. A fixture is a recorded tool answer, read back. A scorer
-is a projection, like audit. An LLM judge is a sub-run, like summarization. And because
+is a projection, like audit. And because
 projections read specific streams instead of subscribing to a shared feed, production
 readers are simply never pointed at eval streams, so isolation costs nothing.
 
@@ -126,16 +126,16 @@ nothing in it replays like any other.
 For each requested call, in order, first hit wins, and every consumed fixture leaves the
 pool, so a fixture answers once.
 
-| Tier         | Status       | Rule                                                                                                                     |
-| ------------ | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `exact`      | Built        | Same tool, normalized-arguments hash equal (stable key order, declared-incidental fields stripped)                       |
-| `identity`   | Built        | Same tool, declared `identityFields` equal — the tool says which arguments _are_ the call, like `{path}` for a file read |
-| `matcher`    | **Deferred** | Host-supplied matcher accepts a candidate. Versioned, pure, no clock, no network                                         |
-| `positional` | **Deferred** | Same tool, next unconsumed occurrence in recorded order. Opted into per tool, never a silent default                     |
-| —            | Miss         | Nothing above answered; falls to the miss policy                                                                         |
+| Tier       | Status | Rule                                                                                                                     |
+| ---------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `exact`    | Built  | Same tool, normalized-arguments hash equal (stable key order, declared-incidental fields stripped)                       |
+| `identity` | Built  | Same tool, declared `identityFields` equal — the tool says which arguments _are_ the call, like `{path}` for a file read |
+| —          | Miss   | Nothing above answered; falls to the miss policy                                                                         |
 
-The replay tries the built tiers and nothing else. A tool that opted into a deferred
-tier still misses, and the failure says the tier is not built.
+The replay tries these tiers and nothing else. A tool that opts into `matcher` or
+`positional` still misses, and the failure says the tier is not built
+([#64](https://github.com/rrharvey/whorl/issues/64),
+[#65](https://github.com/rrharvey/whorl/issues/65)).
 
 The identity tier declines any call that supplied none of its identity fields, which
 covers more than a tool that declared none. Both cases key to the empty object, and an
@@ -158,17 +158,15 @@ construction.
 Declared in the tool's eval spec, with a per-experiment override. A tool with no spec
 fails on a miss.
 
-| Policy     | Status       | Semantics                                                                                                        |
-| ---------- | ------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `fail`     | Built        | The call fails, evented normally. The only option for an effectful tool while `simulate` is deferred             |
-| `stub`     | Built        | The static result the spec declared. For tools whose result rarely matters, like a clock                         |
-| `simulate` | **Deferred** | An LLM-simulated result from a sub-run, metered, tagged `simulated` so scorers can discount it                   |
-| `live`     | **Deferred** | Execute against the world. Only for tools whose spec claims `safeToReplayLive`, only when the experiment opts in |
+| Policy | Status | Semantics                                                                                |
+| ------ | ------ | ---------------------------------------------------------------------------------------- |
+| `fail` | Built  | The call fails, evented normally. The only option for an effectful tool                  |
+| `stub` | Built  | The static result the spec declared. For tools whose result rarely matters, like a clock |
 
-The deferred rows describe what those policies will do, because a policy added later must
-not contradict what a spec already promises. A spec asking for one gets a failed call
-saying the policy is not built. Quietly falling back to `fail` would contradict the
-declaration.
+A spec asking for `simulate` or `live` gets a failed call saying the policy is not built
+([#66](https://github.com/rrharvey/whorl/issues/66),
+[#67](https://github.com/rrharvey/whorl/issues/67)). Quietly falling back to `fail` would
+contradict the declaration.
 
 **`fail` fails the call, never the step.** `tool.call.failed` is written, the model is
 handed an error node the way it is for a tool that threw, and the run carries on. That is
@@ -218,9 +216,8 @@ A run would have to know it was replaying to mark its own steps, which "the loop
 not know" forbids, and computing it afterwards makes "taint is reporting, never control
 flow" true by construction. The comparison carries its own version, already at 2 since
 refused calls started counting, because a change to what counts as departing changes
-every number computed from it. Scorers decide what to do with taint. Nothing reads it
-yet. A scorer's input holds no taint, so taint-aware scoring is a seam still to be
-traced.
+every number computed from it. No scorer reads taint
+([#70](https://github.com/rrharvey/whorl/issues/70)).
 
 **What matching cannot fix.** A recorded multi-turn conversation embeds user turns that
 responded to the old assistant output. Replay changes turn _k_, and the recorded user
@@ -240,14 +237,12 @@ does.
 | ------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tool execution      | The world                                     | Fixtures via the shim                                                                                                                                                                                           |
 | Pre-assembly hook   | Runs, impure by design                        | **Does not run.** Its recorded messages came along with the copied path; its slot operations need a case. No hook can be passed to a replay at all — there is no field for one, which makes the rule structural |
-| Human approvals     | A human decides                               | Recorded outcome as fixture — when one exists. Nothing writes `approval.*` yet                                                                                                                                  |
-| Guardrails          | Evaluated live                                | Re-evaluated under the experiment's policy version — when guardrail code exists, which it does not yet                                                                                                          |
 | Wall clock          | `assembledAt`, from the log writer            | A new run has a real clock. Where the date enters the prompt, comparability dies; pinning is a caller decision                                                                                                  |
-| Sampling randomness | Nothing records one; no policy sets `rngSeed` | A seed is minted per trial and kept on the trial's row, never the record — nothing reads it yet                                                                                                                 |
+| Sampling randomness | Nothing records one; no policy sets `rngSeed` | A seed is minted per trial and kept on the trial's row, never the record — nothing reads it                                                                                                                     |
 | Model responses     | The provider                                  | **Live, deliberately.** The one impurity replay exists to expose, and why experiments need trials                                                                                                               |
 
-The approvals/guardrails split is written down ahead of the code so the first thing to
-write either event lands on the right side of the line. A summarization inside a replay
+Human approvals and guardrails don't exist yet
+([#71](https://github.com/rrharvey/whorl/issues/71)). A summarization inside a replay
 is an ordinary sub-run: built without the fulfiller and without the eval block, it
 offers no tools, needs no fixtures, and its own model call is live. A tool's own model
 calls are the opposite case. They run inside the handler, and the shim answers before any
@@ -271,22 +266,22 @@ or variant A against variant B on the same case:
   labeled.
 
 The comparison takes two arbitrary run addresses, so pointing it at two variants works
-today. What it cannot do is feed a score distribution, because a scorer sees one run and
-neither the taint nor the run it was compared against.
+today. It cannot feed a score distribution
+([#70](https://github.com/rrharvey/whorl/issues/70)).
 
 ## What the harness is not
 
-Dashboards are queries over score rows. Statistical inference waits until marginal calls
-are made on eval output. Online eval and A/B on live traffic carry a different risk
+Dashboards are queries over score rows. The harness does no statistical inference. Online eval and A/B on live traffic carry a different risk
 profile entirely. Simulated users are answered by single-exchange cases plus taint. And
 anything that writes configuration based on scores is an agent acting on the framework,
 out of scope on purpose.
 
-## Still to decide
+## Open issues
 
-**What tells the third kind of system-fulfilled answer apart.** Today `fulfilledBy` kind
-`system` with no fixture block means a stand-in or a miss, distinguished by the failure a
-miss also writes. `simulate` will be a third with no source call, and something then has
-to say which: a content tag on the result part, or one more optional field on
-`fulfilledBy`. The deferral ends with `simulate`, and picking before two of them exist is
-cheaper than picking after.
+- Third kind of system-fulfilled answer ([#43](https://github.com/rrharvey/whorl/issues/43))
+- `matcher` tier ([#64](https://github.com/rrharvey/whorl/issues/64))
+- `positional` tier ([#65](https://github.com/rrharvey/whorl/issues/65))
+- `simulate` miss policy ([#66](https://github.com/rrharvey/whorl/issues/66))
+- `live` miss policy ([#67](https://github.com/rrharvey/whorl/issues/67))
+- Taint-aware scoring ([#70](https://github.com/rrharvey/whorl/issues/70))
+- Approvals and guardrails in replay ([#71](https://github.com/rrharvey/whorl/issues/71))

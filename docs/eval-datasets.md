@@ -49,8 +49,8 @@ content has all of it, and a reader that has none cannot half-read an erased cas
 
 **Reference outputs are not instructions.** Nothing replays them. A case that reproduces
 them exactly and a case that departs are both valid runs, and which matters is a scorer's
-decision. Human-authored gold labels have no field yet. The first scorer that needs one
-shapes it.
+decision. A case has no field for human-authored gold labels
+([#74](https://github.com/rrharvey/whorl/issues/74)).
 
 **The version is on the dataset, never the case.** A dataset starts at 1 and goes up by
 one on every membership change, a case added or a case erased, because a score is
@@ -173,6 +173,12 @@ durable copy under a recorded basis, so the conversation a replay leaves behind 
 marked deleted once the scores are durable. Two things this does not reach, both
 ordering. Re-scoring one specific run still needs that run's own log, because re-running
 the case draws a fresh sample from a model whose output varies. And the divergence
-comparison reads two run logs, so it cannot yet be pointed at a case's stored reference
-outputs. Until it can, "keep the source until taint is computed" still applies, and a
-perfect replay of a case whose source has been destroyed reads as tainted from step 0.
+comparison reads two run logs, never a case's stored reference outputs
+([#63](https://github.com/rrharvey/whorl/issues/63)). So keep the source until taint is
+computed. A perfect replay of a case whose source has been destroyed reads as tainted
+from step 0.
+
+## Open issues
+
+- Reading stored reference outputs ([#63](https://github.com/rrharvey/whorl/issues/63))
+- Gold labels on a case ([#74](https://github.com/rrharvey/whorl/issues/74))

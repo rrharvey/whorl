@@ -297,28 +297,10 @@ code.
 | `interrupted-stream` | A cancel mid-answer, leaving an assistant message marked `interrupted`       |
 | `deletion`           | A deletion mid-run, with a silent stream and a run failed for that reason    |
 
-## Still to decide
+## Open issues
 
-**A deletion signal on the stream.** A client cannot close a deleted conversation live
-today. Forwarding `conversation.deletion.marked` with its `reason` would fix it, and
-whorl-browser would need a field to carry it. The trigger is the first client that has to
-hide a conversation the moment another device deletes it.
-
-**Naming the expired tool call.** `tool.call.expired` carries the run and the tool's
-name, and no `toolCallId`. A client cannot tell which pending call expired, so the call
-stays pending until the next connection. Adding the id to the envelope closes it, and the
-first client-side tool with a timeout a user can hit is the trigger.
-
-**A version for the client protocol.** The client envelope carries no `ev`, so the
-envelope version's refuse-what-you-cannot-read rule stops at the host. Additions are safe
-under the ignore rule. The first breaking change to a client event shape is the trigger
-to add one.
-
-**Argument deltas for hosts that reveal tool input.** A host that sets `revealTags` to
-include `tool-io` still gets no `tool.arguments.delta`. Forwarding them only to such hosts
-closes it, once a client wants to draw a tool call's arguments as they stream.
-
-**Echoes and the tree.** whorl-browser folds an echoed `message.appended` into its tree
-like any other. A host that sends echoes, and then crashes before the write, would leave
-a node the log never recorded. The first host that sends echoes has to settle whether
-the tree takes them.
+- Deletion signal on the stream ([#19](https://github.com/rrharvey/whorl/issues/19))
+- Naming the expired tool call ([#20](https://github.com/rrharvey/whorl/issues/20))
+- Argument deltas for revealed tool input ([#21](https://github.com/rrharvey/whorl/issues/21))
+- Echoes in the client tree ([#22](https://github.com/rrharvey/whorl/issues/22))
+- Protocol version ([#14](https://github.com/rrharvey/whorl/issues/14))

@@ -57,8 +57,13 @@ the voice.
 - Keep a doc well under 3,000 words. When one grows past that, split it into
   pages instead of compressing it.
 - Put the why next to the what. Each rule sits beside its reason.
-- End a design doc with a "Still to decide" section. Each entry names the thing
-  that would close it.
+- Docs describe what the code does and the decisions behind it. Open questions,
+  unbuilt features, to-dos, and known bugs go in GitHub issues, never in a doc,
+  because a doc that tracks them goes stale. A doc may end with an "Open issues"
+  section that links each issue with a few words and nothing more.
+- An issue whose work changes what a doc says names that doc under
+  **Docs to update**. The PR that settles the issue updates the doc and removes
+  its line from "Open issues".
 
 **Sentences.**
 
