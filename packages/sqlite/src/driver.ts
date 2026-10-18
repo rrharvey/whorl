@@ -29,7 +29,7 @@ import {
   tenantId,
   type ConversationId,
   type TenantId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   DestroyRacedError,
   StaleEpochError,
@@ -48,7 +48,7 @@ import {
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 
 /** Where a host's log lives unless it says otherwise. */
 export const DEFAULT_DATABASE_PATH = 'data/whorl.db'

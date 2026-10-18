@@ -9,10 +9,10 @@ import {
   MODEL_REQUEST_STARTED,
   readJsonlTail,
   type DiagnosticRecord,
-} from '@rharvey/whorl-diagnostics'
-import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { readerLag, type ReaderLag } from '@rharvey/whorl-log'
-import { findExpiredSuspensions, type SuspensionWait } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-diagnostics'
+import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
+import { readerLag, type ReaderLag } from '@rrharvey/whorl-log'
+import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl-run'
 
 export interface StalledRunView {
   readonly stream: StreamId

@@ -19,7 +19,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { streamKey, type StreamId } from '@rharvey/whorl-log'
+import { streamKey, type StreamId } from '@rrharvey/whorl-log'
 
 /**
  * Bumped whenever the tables below change shape. Nothing is published, so there
@@ -30,7 +30,7 @@ export const STORE_SCHEMA_VERSION = 1
 /**
  * The driver schema versions these tables have been checked to sit beside.
  *
- * Bumping `SCHEMA_VERSION` in `@rharvey/whorl-sqlite` should mean coming back
+ * Bumping `SCHEMA_VERSION` in `@rrharvey/whorl-sqlite` should mean coming back
  * here, looking at `checkpoints` and `meta`, and adding the new number once
  * those two still line up with what {@link writeCheckpointRow} writes.
  *

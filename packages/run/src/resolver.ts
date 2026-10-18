@@ -10,7 +10,7 @@
  * step, right before `decide`.
  */
 
-import type { ContentPart } from '@rharvey/whorl-events'
+import type { ContentPart } from '@rrharvey/whorl-events'
 
 export interface Resolver {
   /** Matches a slot declaration's `resolver` field. */

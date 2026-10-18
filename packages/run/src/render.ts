@@ -12,8 +12,8 @@
  * payload.
  */
 
-import type { NodeId, ToolCallId } from '@rharvey/whorl-events'
-import type { ProviderReasoning } from '@rharvey/whorl-conversation'
+import type { NodeId, ToolCallId } from '@rrharvey/whorl-events'
+import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
 
 /**
  * How much thinking to spend, named the same way at every provider.
@@ -138,7 +138,7 @@ export interface Block {
  * `context.assembled` states when it records the tools. The rest never reaches
  * the provider — the effect flags on the declaration, and the matching fields
  * and miss policies in the opt-in eval spec beside it — so it belongs to
- * `@rharvey/whorl-tools` and not here.
+ * `@rrharvey/whorl-tools` and not here.
  */
 export interface OfferedTool {
   readonly name: string

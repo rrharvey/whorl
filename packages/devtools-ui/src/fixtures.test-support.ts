@@ -13,7 +13,7 @@ import type {
   ConversationTreeView,
   TimelineEvent,
   TimelineRun,
-} from '@rharvey/whorl-devtools'
+} from '@rrharvey/whorl-devtools'
 
 // The type parameter appears only in the return on purpose: which brand is
 // meant comes from where the value is being put, never from the string itself.

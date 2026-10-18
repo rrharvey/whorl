@@ -1,4 +1,4 @@
-import type { ContentPart, RefContent } from '@rharvey/whorl-events'
+import type { ContentPart, RefContent } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { contentShape, contentShapes } from './content.js'
 

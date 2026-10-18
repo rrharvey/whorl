@@ -36,10 +36,10 @@
  * out the facts and the host owns the schedule.
  */
 
-import { applyEvent, EMPTY_TREE } from '@rharvey/whorl-conversation'
-import type { ConversationId, TenantId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
-import { readStream } from '@rharvey/whorl-run'
+import { applyEvent, EMPTY_TREE } from '@rrharvey/whorl-conversation'
+import type { ConversationId, TenantId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
+import { readStream } from '@rrharvey/whorl-run'
 import type { CaseId, CaseProvenance, DatasetId, EvalCase } from './case.js'
 import type { DatasetStore } from './dataset-store.js'
 

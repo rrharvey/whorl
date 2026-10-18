@@ -4,7 +4,7 @@ import {
   tenantId,
   type ConversationId,
   type TenantId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import {
   StaleEpochError,
@@ -30,7 +30,7 @@ const STREAM: StreamId = {
 /**
  * The smallest driver that still enforces the contract, so these tests exercise
  * the writer rather than SQLite. The real driver is qualified by
- * `@rharvey/whorl-conformance`.
+ * `@rrharvey/whorl-conformance`.
  */
 class MemoryDriver implements StorageDriver {
   readonly #streams = new Map<
@@ -132,7 +132,7 @@ class MemoryDriver implements StorageDriver {
   }
   destroyConversation(): Promise<void> {
     // Nothing here deletes anything. These tests are about the writer, and the
-    // real behaviour is qualified by `@rharvey/whorl-conformance`.
+    // real behaviour is qualified by `@rrharvey/whorl-conformance`.
     return Promise.resolve()
   }
 

@@ -20,7 +20,7 @@
  * and the answer turns out to be about a configuration nobody ran.
  */
 
-import type { TenantId } from '@rharvey/whorl-events'
+import type { TenantId } from '@rrharvey/whorl-events'
 import { checkExperiment } from './experiment-parse.js'
 import {
   DEFAULT_FAIL_FAST_AFTER,

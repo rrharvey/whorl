@@ -19,8 +19,8 @@
  * both the one worth asking about and the most expensive to ask about.
  */
 
-import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { readerLag } from '@rharvey/whorl-log'
+import type { StorageDriver, StreamId } from '@rrharvey/whorl-log'
+import { readerLag } from '@rrharvey/whorl-log'
 import { messageOf } from './fault.js'
 import type { DiagnosticSink } from './sink.js'
 import { safeSink } from './sink.js'

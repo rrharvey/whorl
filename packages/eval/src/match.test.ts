@@ -4,8 +4,8 @@
  * that has answered not answering again.
  */
 
-import { runId, toolCallId } from '@rharvey/whorl-events'
-import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+import { runId, toolCallId } from '@rrharvey/whorl-events'
+import type { ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import type { Fixture } from './fixtures.js'
 import { createFixturePool } from './match.js'

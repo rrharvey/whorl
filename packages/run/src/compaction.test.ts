@@ -3,10 +3,10 @@ import {
   type CommandContext,
   type ConversationWriter,
   type ToolCall,
-} from '@rharvey/whorl-conversation'
-import { conversationId, principalId, tenantId, toolCallId, traceId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-conversation'
+import { conversationId, principalId, tenantId, toolCallId, traceId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   compactRange,

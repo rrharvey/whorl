@@ -50,10 +50,15 @@
  * spend this ceiling does not count.
  */
 
-import type { CommandContext, SecretHashKey } from '@rharvey/whorl-conversation'
-import { conversationId as toConversationId, runId as toRunId, ulid } from '@rharvey/whorl-events'
-import { streamTail, type LogNotifier, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
-import type { RenderedSlot, TransientSink } from '@rharvey/whorl-run'
+import type { CommandContext, SecretHashKey } from '@rrharvey/whorl-conversation'
+import { conversationId as toConversationId, runId as toRunId, ulid } from '@rrharvey/whorl-events'
+import {
+  streamTail,
+  type LogNotifier,
+  type StorageDriver,
+  type StreamId,
+} from '@rrharvey/whorl-log'
+import type { RenderedSlot, TransientSink } from '@rrharvey/whorl-run'
 import type { CaseId, EvalCase } from './case.js'
 import type { DatasetStore } from './dataset-store.js'
 import type {

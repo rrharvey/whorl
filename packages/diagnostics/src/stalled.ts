@@ -4,7 +4,7 @@
  * The metrics projection deliberately emits nothing for these. A run stream
  * whose last record is `model.request.started` has a span that never closed,
  * and inventing a timeout to close it would invent spend. A host closes them
- * instead, when it starts: `recoverAbandonedRequests` in `@rharvey/whorl-run`
+ * instead, when it starts: `recoverAbandonedRequests` in `@rrharvey/whorl-run`
  * writes `model.request.abandoned` on each, and metrics then counts the request
  * as spend nobody measured. What this finds is the set no recovery has closed
  * yet, which is either a slow model or a process that died since.
@@ -26,9 +26,9 @@
  * or a health endpoint rather than in a loop.
  */
 
-import { decodeEvent } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { streamTail } from '@rharvey/whorl-log'
+import { decodeEvent } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
+import { streamTail } from '@rrharvey/whorl-log'
 
 /** The event a stalled run's stream ends on. */
 export const MODEL_REQUEST_STARTED = 'model.request.started'

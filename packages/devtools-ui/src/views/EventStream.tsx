@@ -11,7 +11,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   TimelineEvent,
-} from '@rharvey/whorl-devtools'
+} from '@rrharvey/whorl-devtools'
 import { IconChevronRight, IconPlayerPlay } from '@tabler/icons-solidjs'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'

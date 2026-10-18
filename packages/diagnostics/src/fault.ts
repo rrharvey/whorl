@@ -16,7 +16,7 @@
  *   the reader precisely because the reader may be gone.
  */
 
-import { StaleEpochError, StreamDestroyedError } from '@rharvey/whorl-log'
+import { StaleEpochError, StreamDestroyedError } from '@rrharvey/whorl-log'
 
 export type FaultDetail =
   /** A write arrived under an epoch that has been superseded. The writer is a zombie and must halt. */

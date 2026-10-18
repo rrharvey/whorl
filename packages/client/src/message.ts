@@ -8,13 +8,13 @@
  * that decides what content a client may see.
  */
 
-import type { ContentTag, NodeId, ToolCallId } from '@rharvey/whorl-events'
+import type { ContentTag, NodeId, ToolCallId } from '@rrharvey/whorl-events'
 import type {
   MessageNode,
   MessageRole,
   ProviderReasoning,
   ToolCall,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
 
 export interface ClientToolCall {

@@ -14,8 +14,8 @@ import {
   toolCallId,
   traceId,
   type DurableEvent,
-} from '@rharvey/whorl-events'
-import type { StorageDriver, StreamId, StreamStart } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver, StreamId, StreamStart } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -32,7 +32,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   type ContextAssembledPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'

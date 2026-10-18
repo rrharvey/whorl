@@ -9,7 +9,7 @@ import {
   pathTo,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -18,8 +18,8 @@ import {
   traceId,
   type DurableEvent,
   type EventId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
@@ -36,9 +36,9 @@ import {
   type ProviderRequest,
   type Restated,
   type StepSettingsFunction,
-} from '@rharvey/whorl-run'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { toolRegistry, type ReadOnlyTool } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { toolRegistry, type ReadOnlyTool } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { anthropicRenderer } from './render.js'
 

@@ -2,7 +2,7 @@
  * The reference storage driver, on `node:sqlite`.
  *
  * A reference driver ships with the framework so most hosts never write one.
- * It is qualified by `@rharvey/whorl-conformance`, the same kit a third-party
+ * It is qualified by `@rrharvey/whorl-conformance`, the same kit a third-party
  * driver has to pass.
  */
 

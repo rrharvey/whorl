@@ -3,7 +3,7 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -12,15 +12,15 @@ import {
   traceId,
   type DurableEvent,
   type EventId,
-} from '@rharvey/whorl-events'
-import type { ToolCall } from '@rharvey/whorl-conversation'
-import { toolCallId } from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
+import type { ToolCall } from '@rrharvey/whorl-conversation'
+import { toolCallId } from '@rrharvey/whorl-events'
 import {
   StreamDestroyedError,
   type ConversationScope,
   type StorageDriver,
-} from '@rharvey/whorl-log'
-import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-log'
+import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rrharvey/whorl-slots'
 import {
   idempotencyKey,
   ToolError,
@@ -30,8 +30,8 @@ import {
   type ToolDeclaration,
   type ToolHandler,
   type ToolResult,
-} from '@rharvey/whorl-tools'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-tools'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CompactionOutcome } from './compaction.js'
 import { inlineText, renderedHash } from './content.js'

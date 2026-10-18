@@ -29,7 +29,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
 import {
   distributionsOf,
   summarize as summarizeRecords,
@@ -41,9 +41,9 @@ import {
   type ScoreRecord,
   type ScoreSummary,
   type VariantDistribution,
-} from '@rharvey/whorl-eval'
-import type { RunKind } from '@rharvey/whorl-run'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-eval'
+import type { RunKind } from '@rrharvey/whorl-run'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
 export interface EvalQuery {

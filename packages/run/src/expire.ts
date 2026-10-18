@@ -11,10 +11,10 @@
  * neither can drift from the other.
  */
 
-import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
-import { suspensionTimeoutMs, type ToolDeclaration } from '@rharvey/whorl-tools'
+import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
+import type { DurableEvent, RunId, ToolCallId } from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
+import { suspensionTimeoutMs, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import {
   TOOL_CALL_EXPIRED,
   TOOL_CALL_EXPIRED_VERSION,

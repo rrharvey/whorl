@@ -31,7 +31,7 @@
  * push the shared part down into `packages/log` rather than copy this.
  */
 
-import { decodeEvent } from '@rharvey/whorl-events'
+import { decodeEvent } from '@rrharvey/whorl-events'
 import type {
   ConversationScope,
   LogRecord,
@@ -39,8 +39,8 @@ import type {
   StreamHub,
   StreamId,
   StreamSubscription,
-} from '@rharvey/whorl-log'
-import { streamKey } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
+import { streamKey } from '@rrharvey/whorl-log'
 import { classifyReaderFault, messageOf } from './fault.js'
 import type { Sampler } from './sample.js'
 import { SAMPLE_ALL } from './sample.js'

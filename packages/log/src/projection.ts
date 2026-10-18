@@ -34,7 +34,7 @@
  *   run that stopped writing is dead or merely waiting. Nothing can answer that.
  */
 
-import { decodeEvent, type DurableEvent } from '@rharvey/whorl-events'
+import { decodeEvent, type DurableEvent } from '@rrharvey/whorl-events'
 import type { LogRecord, StorageDriver } from './driver.js'
 import type { StreamHub, StreamSubscription } from './hub.js'
 import { streamKey, type ConversationScope, type StreamId } from './stream.js'

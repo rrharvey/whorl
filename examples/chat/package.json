@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-example-chat",
+  "name": "@rrharvey/whorl-example-chat",
   "version": "0.0.0",
   "private": true,
   "description": "A chat you can step through, and verify afterwards",
@@ -11,17 +11,17 @@
     "start": "pnpm chat"
   },
   "dependencies": {
-    "@rharvey/whorl-anthropic": "workspace:^",
-    "@rharvey/whorl-audit": "workspace:^",
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-diagnostics": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-metrics": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-sqlite": "workspace:^",
-    "@rharvey/whorl-sqlite-stores": "workspace:^",
-    "@rharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl-anthropic": "workspace:^",
+    "@rrharvey/whorl-audit": "workspace:^",
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-diagnostics": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-sqlite-stores": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

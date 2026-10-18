@@ -28,10 +28,10 @@
  * was erased.
  */
 
-import type { ConversationId, NodeId, PrincipalId, RunId, TenantId } from '@rharvey/whorl-events'
-import type { MessageDraft } from '@rharvey/whorl-conversation'
-import type { BlobRecord } from '@rharvey/whorl-log'
-import type { Failure, RenderedSlot } from '@rharvey/whorl-run'
+import type { ConversationId, NodeId, PrincipalId, RunId, TenantId } from '@rrharvey/whorl-events'
+import type { MessageDraft } from '@rrharvey/whorl-conversation'
+import type { BlobRecord } from '@rrharvey/whorl-log'
+import type { Failure, RenderedSlot } from '@rrharvey/whorl-run'
 import type { Fixture } from './fixtures.js'
 
 /**

@@ -18,8 +18,8 @@
  * schema forgot fails here.
  */
 
-import { toClientEvent } from '@rharvey/whorl-client'
-import { CONVERSATION_DELETION_MARKED, TREE_EVENT_VERSIONS } from '@rharvey/whorl-conversation'
+import { toClientEvent } from '@rrharvey/whorl-client'
+import { CONVERSATION_DELETION_MARKED, TREE_EVENT_VERSIONS } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   eventId,
@@ -29,7 +29,7 @@ import {
   toolCallId,
   traceId,
   type WhorlEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_DENIED,
@@ -37,13 +37,13 @@ import {
   RUN_EVENT_VERSIONS,
   RUN_STATUS_CHANGED,
   TOOL_CALL_EXPIRED,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import {
   ToolError,
   toolRegistry,
   type ReadOnlyTool,
   type ToolDeclaration,
-} from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { everyForwardedType, frame } from './protocol-fixtures.test-support.js'
 import { protocolValidator } from './protocol-schema.test-support.js'

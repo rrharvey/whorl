@@ -9,10 +9,10 @@ import {
   traceId,
   type ConversationScopedEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
-import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
-import { StreamHub, type LogRecord, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import { CONVERSATION_DELETION_MARKED } from '@rrharvey/whorl-conversation'
+import { StreamHub, type LogRecord, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   MODEL_RESPONSE_COMPLETED,
@@ -20,7 +20,7 @@ import {
   TOOL_CALL_STARTED,
   type ToolCallCompletedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import { readerLag } from './lag.js'
 import { AuditStoppedError, createAuditProjection, UnreadableRecordError } from './projection.js'

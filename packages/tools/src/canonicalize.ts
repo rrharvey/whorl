@@ -7,7 +7,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import type { ContentHash } from '@rharvey/whorl-events'
+import type { ContentHash } from '@rrharvey/whorl-events'
 import type { ToolEvalSpec } from './eval.js'
 
 /**

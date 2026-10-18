@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-eval",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-eval",
+  "version": "0.1.0",
   "description": "Scorers as projections over recorded runs, and replaying one under a new configuration",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/eval"
+  },
   "files": [
     "dist"
   ],
@@ -13,21 +17,25 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-slots": "workspace:^",
-    "@rharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-slots": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-memory": "workspace:^",
-    "@rharvey/whorl-metrics": "workspace:^",
+    "@rrharvey/whorl-memory": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

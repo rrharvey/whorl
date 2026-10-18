@@ -11,7 +11,7 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -22,10 +22,10 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import type { ToolDeclaration } from '@rharvey/whorl-tools'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { expireSuspension, findExpiredSuspensions, type SuspensionWait } from './expire.js'

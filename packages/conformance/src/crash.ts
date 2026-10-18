@@ -13,8 +13,8 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { conversationId, runId, tenantId } from '@rharvey/whorl-events'
-import { openWriter, type StorageDriver, type StreamId } from '@rharvey/whorl-log'
+import { conversationId, runId, tenantId } from '@rrharvey/whorl-events'
+import { openWriter, type StorageDriver, type StreamId } from '@rrharvey/whorl-log'
 import { describe, expect, it } from 'vitest'
 
 /** What the crash suite needs to know about a driver. */

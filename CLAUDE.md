@@ -6,12 +6,13 @@
 pnpm check          # lint + build + typecheck + type-aware lint + test — run before calling work done
 pnpm build          # tsc --build across the workspace (solution-style project references)
 pnpm typecheck      # per-package `tsc --project tsconfig.test.json` (sources *and* tests)
-pnpm lint           # oxlint + oxfmt --check
+pnpm lint           # oxlint + oxfmt --check + scripts/packages.mjs check (package manifests)
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
 pnpm test:postgres  # the Postgres tests, in a throwaway Docker container (or WHORL_POSTGRES_URL if set) — skipped by `pnpm test`
 pnpm clean          # tsc --build --clean plus dist/tsbuildinfo/coverage removal
+pnpm packages:version 0.2.0  # set every package's version (releases are lockstep)
 ```
 
 A hook auto-formats every file after Write/Edit/NotebookEdit. Don't run
@@ -42,10 +43,18 @@ and every push to `main`. The Postgres job uses a service container and sets
   which the package's `tsconfig.json` must also exclude — vitest does not collect it, and the
   name keeps it out of `dist` alongside the tests.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
-  `package.json` (`@rharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
+  `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
-  `pnpm-workspace.yaml`, never a literal range.
+  `pnpm-workspace.yaml`, never a literal range. The `package.json` also carries the shared
+  version, `files`, `repository` with its `directory`, `publishConfig.registry`
+  (`https://npm.pkg.github.com`) and the `prepublishOnly` guard. `pnpm lint` names any
+  that are missing.
+- **Publishing** goes to GitHub Packages only, never the public npm registry. Every package
+  under `packages/` is published, and `examples/*` and the root stay `"private": true`.
+  Pushing a `v<version>` tag runs `.github/workflows/publish.yml`, which publishes with
+  `pnpm publish` so `workspace:^` and `catalog:` become real ranges. Never run
+  `npm publish`, and never publish by hand. README's "Releasing" section has the steps.
 
 ## Writing style
 

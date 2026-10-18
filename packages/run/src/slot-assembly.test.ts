@@ -2,18 +2,18 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
   tenantId,
   traceId,
   type ContentHash,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import type { SlotDeclaration, SlotMember, SlotOperation } from '@rharvey/whorl-slots'
-import { emptySlotState, foldSlotOperations } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import type { SlotDeclaration, SlotMember, SlotOperation } from '@rrharvey/whorl-slots'
+import { emptySlotState, foldSlotOperations } from '@rrharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
 import { secretTombstone } from './default.js'
 import { resolverRegistry, type Resolver } from './resolver.js'

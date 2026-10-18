@@ -27,8 +27,8 @@ import type {
   RunId,
   TenantId,
   TraceId,
-} from '@rharvey/whorl-events'
-import type { RunKind } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import type { RunKind } from '@rrharvey/whorl-run'
 
 /**
  * The version of the run summary every scorer here reads.

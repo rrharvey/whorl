@@ -9,10 +9,10 @@
  * looking at the source rather than at something rebuilt from it.
  */
 
-import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rharvey/whorl-conversation'
-import type { RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { CONTEXT_ASSEMBLED, readStream } from '@rharvey/whorl-run'
+import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
+import type { RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { CONTEXT_ASSEMBLED, readStream } from '@rrharvey/whorl-run'
 import { listRuns, runTrace, type RunListing } from './runs.js'
 
 export interface TimelineEvent {

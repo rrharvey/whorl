@@ -20,8 +20,8 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { ExecutionStore, ExperimentExecution, ExperimentId } from '@rharvey/whorl-eval'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+import type { ExecutionStore, ExperimentExecution, ExperimentId } from '@rrharvey/whorl-eval'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asText, prepareStoreSchema } from './schema.js'
 
 export class SqliteExecutionStore implements ExecutionStore {

@@ -2,8 +2,8 @@
 
 The dev tools are where a person, or a coding agent working on their behalf, reads what
 the framework recorded and tries things against it. One package,
-`@rharvey/whorl-devtools`, holds a function library and two thin skins over it: an HTTP
-server that feeds the web UI (`@rharvey/whorl-devtools-ui`), and a `whorl` CLI that
+`@rrharvey/whorl-devtools`, holds a function library and two thin skins over it: an HTTP
+server that feeds the web UI (`@rrharvey/whorl-devtools-ui`), and a `whorl` CLI that
 prints JSON for coding agents. Neither skin implements a query of its own. Both call the
 same functions, so the web view and the CLI can never disagree about what a run cost.
 
@@ -30,8 +30,11 @@ inspector (`verifyRun`, with a three-way `clean`/`diverged`/`incomplete` status 
 of one collapsed boolean), cost at both scopes, scoring over recorded runs, and health
 (reader lag, stalled runs, expired suspensions). Replay and the divergence comparison are
 wired into both skins, including a one-delta `editPrompt` shortcut. `whorl-serve` is a
-standalone command that boots the server against a real database and the built UI. It
-ships with no host by default, and a `--host-module <path>` flag imports a caller's own
+standalone command that boots the server against a real database and the built UI. With
+no `--ui` flag and no `uiDir` in its config, it looks for the
+`@rrharvey/whorl-devtools-ui` package beside its own package, then among the
+dependencies of the project its config file sits in. The second place is where pnpm puts
+the UI package when a host installs both. `whorl-serve` ships with no host by default, and a `--host-module <path>` flag imports a caller's own
 `HostOptions`, so verify and replay work without writing code.
 
 The web UI (Vite and SolidJS) is one screen: the conversation's recorded event stream,

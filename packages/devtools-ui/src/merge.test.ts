@@ -1,4 +1,4 @@
-import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rharvey/whorl-devtools'
+import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
 import { event, run } from './fixtures.test-support.js'
 import { mergeTimeline } from './merge.js'

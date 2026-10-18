@@ -36,20 +36,20 @@ import {
   type StepId,
   type TenantId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type {
   ApplyResult,
   CommandContext,
   ConversationWriter,
   MessageDraft,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   openWriter,
   type LogNotifier,
   type LogWriter,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,

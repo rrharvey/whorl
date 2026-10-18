@@ -16,7 +16,7 @@
  * `traceId`, so one flip covers a whole tree of runs.
  */
 
-import type { TraceId } from '@rharvey/whorl-events'
+import type { TraceId } from '@rrharvey/whorl-events'
 
 /** Whether this trace is kept. */
 export type Sampler = (traceId: TraceId) => boolean

@@ -11,10 +11,10 @@
  * up as drift, not as a step failure. See `SlotMemberDriftedDeviation`.
  */
 
-import type { ConversationWriter } from '@rharvey/whorl-conversation'
-import type { ContentHash, ContentPart, DurableEvent } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
-import type { MemberRenderer, SlotDeclaration, SlotMember } from '@rharvey/whorl-slots'
+import type { ConversationWriter } from '@rrharvey/whorl-conversation'
+import type { ContentHash, ContentPart, DurableEvent } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
+import type { MemberRenderer, SlotDeclaration, SlotMember } from '@rrharvey/whorl-slots'
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'

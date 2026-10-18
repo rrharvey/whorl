@@ -15,8 +15,8 @@
  * one bad record could still read everything after it.
  */
 
-import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '@rharvey/whorl-events'
-import type { LogRecord, StorageDriver, StreamId } from '@rharvey/whorl-log'
+import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '@rrharvey/whorl-events'
+import type { LogRecord, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import {
   BRANCH_CREATED,
   CONVERSATION_DELETION_MARKED,
@@ -196,7 +196,7 @@ export function applyRecords(
  * Reads a stream from the start and folds it, stopping after `through`.
  *
  * Pages until a short batch comes back, the same loop `readAll` in
- * `@rharvey/whorl-conformance` uses. There is no checkpoint here yet; a
+ * `@rrharvey/whorl-conformance` uses. There is no checkpoint here yet; a
  * conversation is small enough to fold whole, and `saveCheckpoint` is for
  * projections that span every stream in a tenant.
  */

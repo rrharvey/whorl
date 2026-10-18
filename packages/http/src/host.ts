@@ -26,8 +26,8 @@
  */
 
 import type { RequestListener } from 'node:http'
-import type { ClientEvent } from '@rharvey/whorl-client'
-import { toClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent } from '@rrharvey/whorl-client'
+import { toClientEvent } from '@rrharvey/whorl-client'
 import type {
   ApplyResult,
   BranchReason,
@@ -35,7 +35,7 @@ import type {
   ConversationWriter,
   DeletionReason,
   SecretHashKey,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   nodeId,
@@ -50,7 +50,7 @@ import {
   type RunId,
   type TenantId,
   type WhorlEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   LocalLogNotifier,
   StaleEpochError,
@@ -60,7 +60,7 @@ import {
   type LogNotifier,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import {
   inlineText,
   readStream,
@@ -72,8 +72,8 @@ import {
   type Renderer,
   type SamplingParams,
   type StepSettingsFunction,
-} from '@rharvey/whorl-run'
-import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rrharvey/whorl-tools'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import {
   IdentityRejectedError,

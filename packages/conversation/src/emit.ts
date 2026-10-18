@@ -7,7 +7,7 @@
  * so an untagged part stays untagged and a secret that reached disk stays on it.
  */
 
-import type { ContentPart, ContentTag } from '@rharvey/whorl-events'
+import type { ContentPart, ContentTag } from '@rrharvey/whorl-events'
 import type { SecretHasher } from './content.js'
 import type { MessageNode, MessageRole } from './node.js'
 

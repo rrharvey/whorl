@@ -4,11 +4,11 @@ import {
   runId as toRunId,
   tenantId as toTenantId,
   type ContentPart,
-} from '@rharvey/whorl-events'
-import { openConversation } from '@rharvey/whorl-conversation'
-import { blobUri, type StorageDriver, type VerifiedTail } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { sha256 } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import { openConversation } from '@rrharvey/whorl-conversation'
+import { blobUri, type StorageDriver, type VerifiedTail } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { sha256 } from '@rrharvey/whorl-run'
 import type { EvalCase } from './case.js'
 import { captureCase } from './capture.js'
 import { MemoryDatasetStore, type AddCaseOutcome } from './dataset-store.js'

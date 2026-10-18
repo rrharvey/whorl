@@ -1,4 +1,4 @@
-import type { NormalizedUsage } from '@rharvey/whorl-run'
+import type { NormalizedUsage } from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { priceSpend, priceUsage, staticPriceSheet, type PriceSheet } from './price.js'
 

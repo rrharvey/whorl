@@ -15,15 +15,15 @@
  * the same either way.
  */
 
-import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import type { ContentPart, EventId, Initiator, NodeId } from '@rharvey/whorl-events'
+import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
+import type { ContentPart, EventId, Initiator, NodeId } from '@rrharvey/whorl-events'
 import {
   checkOperation,
   type FoldedSlotState,
   type SlotDeclaration,
   type SlotMember,
   type SlotOperation,
-} from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-slots'
 import {
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_APPENDED_VERSION,

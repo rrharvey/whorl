@@ -2,8 +2,8 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
-import { conversationId, principalId, tenantId, traceId } from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-conversation'
+import { conversationId, principalId, tenantId, traceId } from '@rrharvey/whorl-events'
 import {
   type BlobRecord,
   type Checkpoint,
@@ -15,9 +15,9 @@ import {
   type OpenedStream,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { createProposalEmitter, proposalHookRegistry } from './hook.js'

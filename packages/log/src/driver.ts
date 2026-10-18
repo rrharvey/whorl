@@ -8,10 +8,10 @@
  * there is to get wrong.
  *
  * A conformance test kit checks that a driver implementation follows all these
- * rules correctly, and `@rharvey/whorl-conformance` holds it.
+ * rules correctly, and `@rrharvey/whorl-conformance` holds it.
  */
 
-import type { ContentHash, ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
+import type { ContentHash, ConversationId, PrincipalId, TenantId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StreamId } from './stream.js'
 
 /**

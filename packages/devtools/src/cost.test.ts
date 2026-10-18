@@ -1,5 +1,5 @@
-import { staticPriceSheet } from '@rharvey/whorl-metrics'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { staticPriceSheet } from '@rrharvey/whorl-metrics'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { conversationCost, runCost } from './cost.js'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'

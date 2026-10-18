@@ -28,8 +28,8 @@ import type {
   TenantId,
   ToolCallId,
   TraceId,
-} from '@rharvey/whorl-events'
-import type { Failure } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import type { Failure } from '@rrharvey/whorl-run'
 
 /** Proof that a piece of content was what it was, holding none of it. */
 export interface AuditContentRef {

@@ -1,4 +1,4 @@
-import type { ReplayResult, RunTaint } from '@rharvey/whorl-devtools'
+import type { ReplayResult, RunTaint } from '@rrharvey/whorl-devtools'
 import { createSignal, For, Show } from 'solid-js'
 import type { ReplayRequest, Scope } from '../api.js'
 import { isNotConfigured, postCompare, postReplay } from '../api.js'

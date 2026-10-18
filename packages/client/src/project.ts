@@ -33,7 +33,7 @@ import {
   MESSAGE_APPENDED,
   PATH_MOVED,
   type MessageNode,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import type {
   ContentTag,
   ConversationId,
@@ -43,7 +43,7 @@ import type {
   StepId,
   ToolCallId,
   WhorlEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   CONTEXT_COMPACTED,
   MODEL_OUTPUT_DELTA,
@@ -75,7 +75,7 @@ import {
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
 import { projectMessageNode, type ClientMessageNode } from './message.js'
 

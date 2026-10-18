@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-events",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-events",
+  "version": "0.1.0",
   "description": "The event envelope, content parts, and identifiers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/events"
+  },
   "files": [
     "dist",
     "README.md"
@@ -14,9 +18,13 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "devDependencies": {
     "@types/node": "catalog:",

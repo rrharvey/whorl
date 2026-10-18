@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ModelAdapter, Renderer } from '@rharvey/whorl-run'
+import type { ModelAdapter, Renderer } from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAgent } from './index.js'
 import { tool } from './tool.js'

@@ -1,11 +1,11 @@
-import { conversationId, tenantId } from '@rharvey/whorl-events'
+import { conversationId, tenantId } from '@rrharvey/whorl-events'
 import {
   blobUri,
   type ConversationScope,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { textHash } from './content.js'
 import type { RestatedBlob } from './events.js'

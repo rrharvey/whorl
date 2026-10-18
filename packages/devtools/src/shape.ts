@@ -7,7 +7,7 @@
  * inline text is what it is.
  */
 
-import type { ContentPart } from '@rharvey/whorl-events'
+import type { ContentPart } from '@rrharvey/whorl-events'
 
 export type ContentSummary =
   | {

@@ -23,8 +23,8 @@
  * are before any run.
  */
 
-import type { Effort, PlacementPolicy, SlotBlockPosition } from '@rharvey/whorl-run'
-import type { ParseResult } from '@rharvey/whorl-tools'
+import type { Effort, PlacementPolicy, SlotBlockPosition } from '@rrharvey/whorl-run'
+import type { ParseResult } from '@rrharvey/whorl-tools'
 import { BASELINE_VARIANT_ID, type Variant, type VariantDelta } from './variant.js'
 import type { ExperimentInput } from './experiment.js'
 

@@ -3,13 +3,13 @@
  * that says what it is told to, a renderer that turns blocks into JSON, and a
  * recorded run to replay.
  *
- * The model is written out here rather than borrowed from `@rharvey/whorl-run`,
+ * The model is written out here rather than borrowed from `@rrharvey/whorl-run`,
  * whose own scripted adapter is deliberately not part of its public surface.
  * The interface is two members wide, so a local one costs less than reaching
  * across a package boundary that was closed on purpose.
  */
 
-import { openConversation, type ToolCall } from '@rharvey/whorl-conversation'
+import { openConversation, type ToolCall } from '@rrharvey/whorl-conversation'
 import {
   conversationId as toConversationId,
   principalId,
@@ -17,8 +17,8 @@ import {
   toolCallId as toToolCallId,
   traceId,
   type ContentPart,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   inlineText,
   proposalHookRegistry,
@@ -32,8 +32,8 @@ import {
   type SamplingParams,
   type StepSettingsFunction,
   type TurnResult,
-} from '@rharvey/whorl-run'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-run'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import {
   ToolError,
   toolRegistry,
@@ -42,8 +42,8 @@ import {
   type ReadOnlyTool,
   type ToolRegistry,
   type ToolResult,
-} from '@rharvey/whorl-tools'
-import type { CommandContext } from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-tools'
+import type { CommandContext } from '@rrharvey/whorl-conversation'
 import type { RetentionBasis } from './case.js'
 import type { DatasetStore } from './dataset-store.js'
 

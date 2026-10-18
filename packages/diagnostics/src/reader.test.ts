@@ -11,10 +11,10 @@ import {
   traceId,
   type ConversationScopedEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
-import { StreamHub, type LogRecord, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { inlineText } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import { StreamHub, type LogRecord, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { inlineText } from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JsonlDiagnosticSink, readJsonlTail } from './jsonl.js'
 import { createDiagnosticsReader } from './reader.js'

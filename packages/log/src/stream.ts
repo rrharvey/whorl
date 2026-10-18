@@ -7,7 +7,7 @@
  * waits on another.
  */
 
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
 
 /**
  * Run-scoped events already carry `conversationId`, so a run's stream is named

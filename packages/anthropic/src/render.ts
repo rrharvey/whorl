@@ -29,7 +29,7 @@ import {
   type Renderer,
   type RenderInput,
   type ToolChoice,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 
 export const PROVIDER_ID = 'anthropic'
 

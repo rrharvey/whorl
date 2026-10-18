@@ -12,7 +12,7 @@ import type {
   ConversationTreeView,
   HealthReport,
   TimelineEvent,
-} from '@rharvey/whorl-devtools'
+} from '@rrharvey/whorl-devtools'
 import {
   createEffect,
   createMemo,

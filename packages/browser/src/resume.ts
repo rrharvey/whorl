@@ -13,7 +13,7 @@
  * know which position to move anyway.
  */
 
-import type { ClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent } from '@rrharvey/whorl-client'
 
 /**
  * How many recent event ids to remember for duplicate filtering. The resume

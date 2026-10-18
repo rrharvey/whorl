@@ -1,7 +1,7 @@
 /**
  * Durable audit, metrics, eval, and dataset stores on the reference SQLite file.
  *
- * `@rharvey/whorl-audit`, `@rharvey/whorl-metrics`, and `@rharvey/whorl-eval`
+ * `@rrharvey/whorl-audit`, `@rrharvey/whorl-metrics`, and `@rrharvey/whorl-eval`
  * each ship a store that keeps everything in a Map, which is durable for exactly
  * as long as the process is. These keep the same records in the database the log
  * already lives in, so one file holds a local host's whole state — the log, the
@@ -10,8 +10,8 @@
  * Its own package because of what a store like this has to know. Writing records
  * and the checkpoint in one transaction means writing the driver's `checkpoints`
  * row directly, so the code needs both the record shapes from the projection
- * packages and the table shapes from the driver. `@rharvey/whorl-audit` must not
- * know about a driver, and `@rharvey/whorl-sqlite` must not depend on the
+ * packages and the table shapes from the driver. `@rrharvey/whorl-audit` must not
+ * know about a driver, and `@rrharvey/whorl-sqlite` must not depend on the
  * projections above it, so the one place that can hold both is a package that
  * sits over all three.
  *

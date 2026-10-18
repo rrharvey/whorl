@@ -30,7 +30,7 @@ import {
   type StorageDriver,
   type StreamHub,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'
 import type { Scorer } from './scorer.js'

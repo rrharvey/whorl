@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-tools",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-tools",
+  "version": "0.1.0",
   "description": "The tool declaration: what a tool is, and how a replay matches its calls",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/tools"
+  },
   "files": [
     "dist"
   ],
@@ -13,12 +17,16 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

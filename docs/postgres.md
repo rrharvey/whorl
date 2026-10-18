@@ -26,7 +26,7 @@ how the tests run. [`storage.md`](./storage.md) has the interface itself.
 ## Connecting
 
 ```ts
-import { PostgresDriver } from '@rharvey/whorl-postgres'
+import { PostgresDriver } from '@rrharvey/whorl-postgres'
 
 const driver = await PostgresDriver.connect({
   connectionString: process.env.DATABASE_URL,
@@ -63,8 +63,9 @@ wait on each other.
 **The schema version has no migration path**
 ([#52](https://github.com/rrharvey/whorl/issues/52)). The driver writes `SCHEMA_VERSION`
 into its `meta` table and refuses a schema that carries a different one. The SQLite
-driver does the same with `PRAGMA user_version`. Nothing is published, so the remedy for
-a mismatch is to drop the schema and let the driver rebuild it.
+driver does the same with `PRAGMA user_version`. Whorl is pre-alpha and its packages are
+published only privately, so the remedy for a mismatch is to drop the schema and let the
+driver rebuild it.
 
 ## The schema is the SQLite one
 
@@ -165,7 +166,7 @@ the driver's tables make. Where SQLite breaks a tie on its hidden row number, th
 tables carry an `inserted` column the server numbers.
 
 ```ts
-import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres-stores'
+import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres-stores'
 
 const audit = await PostgresAuditStore.open(driver)
 const meter = await PostgresMetricsStore.open(driver)

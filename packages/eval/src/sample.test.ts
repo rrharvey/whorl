@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { runId as toRunId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+import { runId as toRunId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import { listRecordedRuns, selectForCapture, type RecordedRun } from './sample.js'
 import { countingTools, recordRun, SOURCE_SCOPE, type ScriptedStep } from './replay.test-support.js'
 

@@ -2,7 +2,7 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   decodeEvent,
@@ -14,7 +14,7 @@ import {
   type DurableEvent,
   type EventId,
   type NodeId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   streamKey,
   type AppendHandle,
@@ -28,8 +28,8 @@ import {
   type OpenedStream,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'

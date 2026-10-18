@@ -14,8 +14,8 @@
  * tests. So a miss is an answer too: a failure, or a stand-in result.
  */
 
-import type { ContentPart, ToolCallId } from '@rharvey/whorl-events'
-import type { ToolArguments, ToolDeclaration, ToolResult } from '@rharvey/whorl-tools'
+import type { ContentPart, ToolCallId } from '@rrharvey/whorl-events'
+import type { ToolArguments, ToolDeclaration, ToolResult } from '@rrharvey/whorl-tools'
 import type { Failure, FixtureProvenance } from './events.js'
 
 /** What the loop tells a fulfiller about the call it is about to answer. */

@@ -39,9 +39,9 @@ import {
   type CommandContext,
   type ConversationWriter,
   type SecretHashKey,
-} from '@rharvey/whorl-conversation'
-import type { NodeId, RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-conversation'
+import type { NodeId, RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_APPENDED_VERSION,
@@ -58,9 +58,9 @@ import {
   type StepSettingsFunction,
   type TransientSink,
   type TurnResult,
-} from '@rharvey/whorl-run'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
-import type { ToolEvalSpec, ToolRegistry } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
+import type { ToolEvalSpec, ToolRegistry } from '@rrharvey/whorl-tools'
 import type { CaseId, EvalCase } from './case.js'
 import type { DatasetStore } from './dataset-store.js'
 import { createReplayFulfiller } from './fulfiller.js'

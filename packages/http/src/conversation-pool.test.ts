@@ -1,7 +1,7 @@
-import type { SecretHashKey } from '@rharvey/whorl-conversation'
-import { conversationId, principalId, tenantId, traceId } from '@rharvey/whorl-events'
-import { StaleEpochError, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import type { SecretHashKey } from '@rrharvey/whorl-conversation'
+import { conversationId, principalId, tenantId, traceId } from '@rrharvey/whorl-events'
+import { StaleEpochError, type ConversationScope, type StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ConversationPool } from './conversation-pool.js'
 

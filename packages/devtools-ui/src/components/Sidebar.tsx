@@ -1,4 +1,4 @@
-import type { ConversationListing } from '@rharvey/whorl-devtools'
+import type { ConversationListing } from '@rrharvey/whorl-devtools'
 import { createResource, createSignal, For, Show } from 'solid-js'
 import { fetchConversations } from '../api.js'
 import type { Route } from '../router.js'

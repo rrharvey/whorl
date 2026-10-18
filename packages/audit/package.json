@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-audit",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-audit",
+  "version": "0.1.0",
   "description": "The audit projection: a versioned filter over the log, checkpointed per stream",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/audit"
+  },
   "files": [
     "dist"
   ],
@@ -13,18 +17,22 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^"
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-memory": "workspace:^",
+    "@rrharvey/whorl-memory": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

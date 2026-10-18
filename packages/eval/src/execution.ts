@@ -19,7 +19,7 @@
  * anybody can do; splitting a pooled ref afterwards is not possible at all.
  */
 
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
 import type { CaseId, DatasetId } from './case.js'
 import type { ExperimentId } from './experiment.js'
 

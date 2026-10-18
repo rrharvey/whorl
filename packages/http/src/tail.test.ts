@@ -6,15 +6,15 @@ import {
   tenantId,
   traceId,
   type ConversationScopedEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   LocalLogNotifier,
   openWriter,
   StreamHub,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tailStream } from './tail.js'
 

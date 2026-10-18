@@ -7,7 +7,7 @@
  * quiet while the reader walks through it.
  */
 
-import type { TimelineEvent } from '@rharvey/whorl-devtools'
+import type { TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

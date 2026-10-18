@@ -4,8 +4,8 @@
  * never lands at all.
  */
 
-import { principalId, tenantId } from '@rharvey/whorl-events'
-import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+import { principalId, tenantId } from '@rrharvey/whorl-events'
+import type { ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { ExperimentError, type ExperimentInput } from './experiment.js'
 import { MemoryExperimentStore } from './experiment-store.js'

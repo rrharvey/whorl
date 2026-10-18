@@ -12,15 +12,15 @@
  * because the loop has nowhere to go with that except to the real tool.
  */
 
-import type { ContentPart } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import type { FixtureProvenance, Fulfilment, ToolFulfiller } from '@rharvey/whorl-run'
+import type { ContentPart } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { FixtureProvenance, Fulfilment, ToolFulfiller } from '@rrharvey/whorl-run'
 import {
   defaultEvalSpec,
   type ToolDeclaration,
   type ToolEvalSpec,
   type ToolResult,
-} from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-tools'
 import type { FixtureSet } from './fixtures.js'
 import { createFixturePool, REPLAY_TIERS } from './match.js'
 

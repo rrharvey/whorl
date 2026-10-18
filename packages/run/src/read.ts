@@ -11,8 +11,8 @@
  * and a projection built now would be built against one reader.
  */
 
-import { decodeEvent, type DurableEvent } from '@rharvey/whorl-events'
-import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
+import { decodeEvent, type DurableEvent } from '@rrharvey/whorl-events'
+import type { StorageDriver, StreamId } from '@rrharvey/whorl-log'
 
 /**
  * Reads a stream from `fromSeq` and decodes it, stopping after `through`.

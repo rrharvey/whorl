@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   APPROVE,

@@ -18,7 +18,7 @@
  * estimator.
  */
 
-import type { MessageNode, ToolCall } from '@rharvey/whorl-conversation'
+import type { MessageNode, ToolCall } from '@rrharvey/whorl-conversation'
 import {
   nodeId,
   toolCallId as toToolCallId,
@@ -26,9 +26,9 @@ import {
   type ContentPart,
   type NodeId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { MemberRenderer } from '@rharvey/whorl-slots'
-import { parseArguments } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-events'
+import type { MemberRenderer } from '@rrharvey/whorl-slots'
+import { parseArguments } from '@rrharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
 import type {
   CacheBreakpoint,

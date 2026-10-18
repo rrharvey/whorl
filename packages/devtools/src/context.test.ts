@@ -1,5 +1,5 @@
-import { runId as toRunId } from '@rharvey/whorl-events'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { runId as toRunId } from '@rrharvey/whorl-events'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { verifyRun } from './context.js'
 import {
@@ -9,7 +9,7 @@ import {
   scriptedModel,
   SCOPE,
 } from './fixtures.test-support.js'
-import type { RenderInput, ProviderRequest, Renderer } from '@rharvey/whorl-run'
+import type { RenderInput, ProviderRequest, Renderer } from '@rrharvey/whorl-run'
 
 describe('verifyRun', () => {
   let driver: SqliteDriver

@@ -48,8 +48,8 @@ import {
   ConversationWriter,
   openConversation,
   type ConversationWriterOptions,
-} from '@rharvey/whorl-conversation'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-conversation'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 
 function poolKey(scope: ConversationScope): string {
   return `${scope.tenantId}:${scope.conversationId}`

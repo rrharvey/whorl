@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { traceId } from '@rharvey/whorl-events'
+import { traceId } from '@rrharvey/whorl-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { JsonlDiagnosticSink, readJsonlTail } from './jsonl.js'
 import type { DiagnosticRecord } from './record.js'

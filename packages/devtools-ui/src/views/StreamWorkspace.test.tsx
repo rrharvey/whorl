@@ -5,7 +5,7 @@
  * this component, so if an append disposes it, all of it is gone.
  */
 
-import type { TimelineEvent } from '@rharvey/whorl-devtools'
+import type { TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { beforeEach, describe, expect, it } from 'vitest'

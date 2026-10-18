@@ -30,14 +30,14 @@ import type {
   TenantId,
   ToolCallId,
   TraceId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type {
   EvalProvenance,
   MeteredSpend,
   NormalizedUsage,
   RunKind,
   StopReason,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 
 /**
  * The version of the derivation rules this build ships.

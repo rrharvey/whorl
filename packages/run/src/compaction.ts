@@ -19,16 +19,16 @@ import {
   pathTo,
   type ConversationTree,
   type MessageNode,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   nodeId,
   type DurableEvent,
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { NO_TOOLS } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { CONTEXT_COMPACTED, type Substitution } from './events.js'
 import { DEFAULT_POLICY } from './default.js'
 import { NO_HOOKS } from './hook.js'

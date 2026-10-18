@@ -5,8 +5,8 @@ import {
   principalId,
   runId as toRunId,
   tenantId as toTenantId,
-} from '@rharvey/whorl-events'
-import { inlineText } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import { inlineText } from '@rrharvey/whorl-run'
 import type { EvalCase, RetentionBasis } from './case.js'
 import { MemoryDatasetStore } from './dataset-store.js'
 

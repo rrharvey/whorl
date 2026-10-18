@@ -10,7 +10,7 @@
  * fixtures prove the same code the shipped client runs.
  */
 
-import type { ClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent } from '@rrharvey/whorl-client'
 import { applyClientEvent as applyToTree, EMPTY_TREE, type ConversationTree } from './fold.js'
 import {
   applyClientEvent as applyToProvisional,

@@ -65,37 +65,37 @@ importers:
 
   examples/chat:
     dependencies:
-      '@rharvey/whorl-anthropic':
+      '@rrharvey/whorl-anthropic':
         specifier: workspace:^
         version: link:../../packages/anthropic
-      '@rharvey/whorl-audit':
+      '@rrharvey/whorl-audit':
         specifier: workspace:^
         version: link:../../packages/audit
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../../packages/conversation
-      '@rharvey/whorl-diagnostics':
+      '@rrharvey/whorl-diagnostics':
         specifier: workspace:^
         version: link:../../packages/diagnostics
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../../packages/events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../../packages/log
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../../packages/metrics
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../../packages/run
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../../packages/sqlite
-      '@rharvey/whorl-sqlite-stores':
+      '@rrharvey/whorl-sqlite-stores':
         specifier: workspace:^
         version: link:../../packages/sqlite-stores
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../../packages/tools
     devDependencies:
@@ -108,13 +108,13 @@ importers:
 
   packages/agent:
     dependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
@@ -133,23 +133,23 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
         version: 0.116.0
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
       '@types/node':
@@ -164,20 +164,20 @@ importers:
 
   packages/audit:
     dependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
     devDependencies:
-      '@rharvey/whorl-memory':
+      '@rrharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
       '@types/node':
@@ -192,29 +192,29 @@ importers:
 
   packages/browser:
     dependencies:
-      '@rharvey/whorl-client':
+      '@rrharvey/whorl-client':
         specifier: workspace:^
         version: link:../client
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
     devDependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-http':
+      '@rrharvey/whorl-http':
         specifier: workspace:^
         version: link:../http
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
       '@types/node':
@@ -232,13 +232,13 @@ importers:
 
   packages/client:
     dependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
     devDependencies:
@@ -254,10 +254,10 @@ importers:
 
   packages/conformance:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
       vitest:
@@ -273,14 +273,14 @@ importers:
 
   packages/conversation:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
     devDependencies:
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
       '@types/node':
@@ -295,37 +295,37 @@ importers:
 
   packages/devtools:
     dependencies:
-      '@rharvey/whorl-audit':
+      '@rrharvey/whorl-audit':
         specifier: workspace:^
         version: link:../audit
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-diagnostics':
+      '@rrharvey/whorl-diagnostics':
         specifier: workspace:^
         version: link:../diagnostics
-      '@rharvey/whorl-eval':
+      '@rrharvey/whorl-eval':
         specifier: workspace:^
         version: link:../eval
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
-      '@rharvey/whorl-sqlite-stores':
+      '@rrharvey/whorl-sqlite-stores':
         specifier: workspace:^
         version: link:../sqlite-stores
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
@@ -347,7 +347,7 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^5.2.8
         version: 5.3.0
-      '@rharvey/whorl-devtools':
+      '@rrharvey/whorl-devtools':
         specifier: workspace:^
         version: link:../devtools
       '@solidjs/testing-library':
@@ -377,20 +377,20 @@ importers:
 
   packages/diagnostics:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
     devDependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-memory':
+      '@rrharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
       '@types/node':
@@ -405,29 +405,29 @@ importers:
 
   packages/eval:
     dependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-slots':
+      '@rrharvey/whorl-slots':
         specifier: workspace:^
         version: link:../slots
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
-      '@rharvey/whorl-memory':
+      '@rrharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
       '@types/node':
@@ -454,26 +454,26 @@ importers:
 
   packages/http:
     dependencies:
-      '@rharvey/whorl-client':
+      '@rrharvey/whorl-client':
         specifier: workspace:^
         version: link:../client
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
       '@types/node':
@@ -488,7 +488,7 @@ importers:
 
   packages/log:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
     devDependencies:
@@ -504,14 +504,14 @@ importers:
 
   packages/memory:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
     devDependencies:
-      '@rharvey/whorl-conformance':
+      '@rrharvey/whorl-conformance':
         specifier: workspace:^
         version: link:../conformance
       '@types/node':
@@ -526,23 +526,23 @@ importers:
 
   packages/metrics:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
     devDependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-memory':
+      '@rrharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
       '@types/node':
@@ -557,10 +557,10 @@ importers:
 
   packages/postgres:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
       '@types/pg':
@@ -570,7 +570,7 @@ importers:
         specifier: 'catalog:'
         version: 8.23.1
     devDependencies:
-      '@rharvey/whorl-conformance':
+      '@rrharvey/whorl-conformance':
         specifier: workspace:^
         version: link:../conformance
       '@types/node':
@@ -585,25 +585,25 @@ importers:
 
   packages/postgres-stores:
     dependencies:
-      '@rharvey/whorl-audit':
+      '@rrharvey/whorl-audit':
         specifier: workspace:^
         version: link:../audit
-      '@rharvey/whorl-eval':
+      '@rrharvey/whorl-eval':
         specifier: workspace:^
         version: link:../eval
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
-      '@rharvey/whorl-postgres':
+      '@rrharvey/whorl-postgres':
         specifier: workspace:^
         version: link:../postgres
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
       '@types/pg':
@@ -613,7 +613,7 @@ importers:
         specifier: 'catalog:'
         version: 8.23.1
     devDependencies:
-      '@rharvey/whorl-store-conformance':
+      '@rrharvey/whorl-store-conformance':
         specifier: workspace:^
         version: link:../store-conformance
       '@types/node':
@@ -628,23 +628,23 @@ importers:
 
   packages/run:
     dependencies:
-      '@rharvey/whorl-conversation':
+      '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-slots':
+      '@rrharvey/whorl-slots':
         specifier: workspace:^
         version: link:../slots
-      '@rharvey/whorl-tools':
+      '@rrharvey/whorl-tools':
         specifier: workspace:^
         version: link:../tools
     devDependencies:
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
       '@types/node':
@@ -659,7 +659,7 @@ importers:
 
   packages/slots:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
     devDependencies:
@@ -675,14 +675,14 @@ importers:
 
   packages/sqlite:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
     devDependencies:
-      '@rharvey/whorl-conformance':
+      '@rrharvey/whorl-conformance':
         specifier: workspace:^
         version: link:../conformance
       '@types/node':
@@ -697,29 +697,29 @@ importers:
 
   packages/sqlite-stores:
     dependencies:
-      '@rharvey/whorl-audit':
+      '@rrharvey/whorl-audit':
         specifier: workspace:^
         version: link:../audit
-      '@rharvey/whorl-eval':
+      '@rrharvey/whorl-eval':
         specifier: workspace:^
         version: link:../eval
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      '@rharvey/whorl-sqlite':
+      '@rrharvey/whorl-sqlite':
         specifier: workspace:^
         version: link:../sqlite
     devDependencies:
-      '@rharvey/whorl-store-conformance':
+      '@rrharvey/whorl-store-conformance':
         specifier: workspace:^
         version: link:../store-conformance
       '@types/node':
@@ -734,22 +734,22 @@ importers:
 
   packages/store-conformance:
     dependencies:
-      '@rharvey/whorl-audit':
+      '@rrharvey/whorl-audit':
         specifier: workspace:^
         version: link:../audit
-      '@rharvey/whorl-eval':
+      '@rrharvey/whorl-eval':
         specifier: workspace:^
         version: link:../eval
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
-      '@rharvey/whorl-log':
+      '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      '@rharvey/whorl-metrics':
+      '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
-      '@rharvey/whorl-run':
+      '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
       vitest:
@@ -765,7 +765,7 @@ importers:
 
   packages/tools:
     dependencies:
-      '@rharvey/whorl-events':
+      '@rrharvey/whorl-events':
         specifier: workspace:^
         version: link:../events
     devDependencies:

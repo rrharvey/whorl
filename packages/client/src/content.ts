@@ -17,7 +17,7 @@
  * for free — an unrecognized string was never going to be `in` it.
  */
 
-import type { ContentHash, ContentPart, ContentTag } from '@rharvey/whorl-events'
+import type { ContentHash, ContentPart, ContentTag } from '@rrharvey/whorl-events'
 
 interface ClientContentBase {
   readonly mediaType: string

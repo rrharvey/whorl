@@ -28,14 +28,10 @@ import { pathToFileURL } from 'node:url'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { createDevtoolsServer } from './server.js'
 import type { HostOptions } from './host.js'
+import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
 
 const DEFAULT_PORT = 4319
 const DEFAULT_CONFIG_PATH = './devtools.local.mjs'
-
-// A sibling-package convenience default for this repo's own use, not a
-// general contract — `docs/devtools.md` says the server "knows nothing else
-// about" the UI directory otherwise. `--ui` overrides this.
-const DEFAULT_UI_DIR = new URL('../../devtools-ui/dist', import.meta.url).pathname
 
 export interface ServeConfig {
   readonly db?: string
@@ -104,19 +100,25 @@ async function main(): Promise<void> {
         : resolveDatabasePath()
   const port = Number(readFlag(argv, 'port') ?? config.port ?? DEFAULT_PORT)
   const host = readFlag(argv, 'host') ?? config.bindAddress ?? '127.0.0.1'
+  // With no `--ui` and no `uiDir` in the config, `findUiDir` looks beside this
+  // package first and then in the host project the config file sits in.
   const uiDirFlag = readFlag(argv, 'ui')
   const uiDir =
-    uiDirFlag ?? (config.uiDir === undefined ? DEFAULT_UI_DIR : relativeToConfig(config.uiDir))
+    uiDirFlag ??
+    (config.uiDir === undefined ? findUiDir(configDir) : relativeToConfig(config.uiDir))
   const diagnosticsFileFlag = readFlag(argv, 'diagnostics-file')
   const diagnosticsFile =
     diagnosticsFileFlag ??
     (config.diagnosticsFile === undefined ? undefined : relativeToConfig(config.diagnosticsFile))
   const hostModule = readFlag(argv, 'host-module')
 
-  if (!existsSync(join(uiDir, 'index.html'))) {
+  if (uiDir === undefined) {
     throw new Error(
-      `no built UI at ${uiDir} — run "pnpm --filter @rharvey/whorl-devtools-ui build" first, or pass --ui`,
+      `no built UI found — install ${DEVTOOLS_UI_PACKAGE} in your project, run "pnpm --filter ${DEVTOOLS_UI_PACKAGE} build" in a whorl clone, or pass --ui`,
     )
+  }
+  if (!existsSync(join(uiDir, 'index.html'))) {
+    throw new Error(`no built UI at ${uiDir} — check --ui or the config's uiDir`)
   }
 
   const hostOptions = hostModule !== undefined ? await loadHost(hostModule) : config.hostOptions

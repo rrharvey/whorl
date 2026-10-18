@@ -7,7 +7,7 @@ import {
   openConversation,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -16,10 +16,10 @@ import {
   traceId,
   type DurableEvent,
   type RunId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { toolRegistry, type ToolDeclaration } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { toolRegistry, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { CONTEXT_ASSEMBLED, type ContextAssembledPayload } from './events.js'

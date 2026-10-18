@@ -1,5 +1,5 @@
-import type { ContentPart, ContentTag } from '@rharvey/whorl-events'
-import { inlineText } from '@rharvey/whorl-run'
+import type { ContentPart, ContentTag } from '@rrharvey/whorl-events'
+import { inlineText } from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_REVEAL_TAGS, projectContent } from './content.js'
 

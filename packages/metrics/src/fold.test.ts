@@ -11,8 +11,8 @@ import {
   tenantId,
   traceId,
   type DurableEvent,
-} from '@rharvey/whorl-events'
-import type { StorageDriver, StreamStart } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver, StreamStart } from '@rrharvey/whorl-log'
 import {
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
@@ -24,7 +24,7 @@ import {
   STEP_FAILED,
   STEP_STARTED,
   type ModelRequestStartedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { createMetricsFold, type MetricsFoldOptions } from './fold.js'
 import { staticPriceSheet } from './price.js'

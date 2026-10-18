@@ -9,9 +9,9 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { StreamHub, type OpenedStream, type OpenOptions, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { createMetricsProjection, MemoryMetricsStore } from '@rharvey/whorl-metrics'
+import { StreamHub, type OpenedStream, type OpenOptions, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { createMetricsProjection, MemoryMetricsStore } from '@rrharvey/whorl-metrics'
 import {
   CONTEXT_ASSEMBLED,
   inlineText,
@@ -20,8 +20,8 @@ import {
   type ContextAssembledPayload,
   type ModelAdapter,
   type ModelResponse,
-} from '@rharvey/whorl-run'
-import { toolCallId as toToolCallId } from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-run'
+import { toolCallId as toToolCallId } from '@rrharvey/whorl-events'
 import { captureCase } from './capture.js'
 import type { CaseId } from './case.js'
 import { MemoryDatasetStore } from './dataset-store.js'

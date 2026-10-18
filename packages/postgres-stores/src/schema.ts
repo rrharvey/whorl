@@ -17,14 +17,14 @@
  *
  * Unlike the SQLite family, these stores never write the driver's tables
  * directly. The one driver row they need, a reader's checkpoint, goes through
- * `saveCheckpointWith` from `@rharvey/whorl-postgres`, the same function the
+ * `saveCheckpointWith` from `@rrharvey/whorl-postgres`, the same function the
  * driver itself uses. So a change to the driver's tables cannot leave these
  * stores writing a stale shape, and they have no driver version to check.
  * Their own tables carry a version in `projection_meta`, and a store refuses
  * tables written by another one.
  */
 
-import type { PostgresDriver } from '@rharvey/whorl-postgres'
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
 import { escapeIdentifier, type Pool, type PoolClient } from 'pg'
 
 /**

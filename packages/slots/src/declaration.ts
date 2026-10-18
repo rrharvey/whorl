@@ -12,7 +12,7 @@
  * defined later, once there is a resolver to check it against.
  */
 
-import type { ContentPart, Initiator } from '@rharvey/whorl-events'
+import type { ContentPart, Initiator } from '@rrharvey/whorl-events'
 
 /**
  * Which operations a slot accepts. `register` is last-write-wins

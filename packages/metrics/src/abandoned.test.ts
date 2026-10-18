@@ -8,7 +8,7 @@
  * as spend it cannot measure, or as an estimate when the host supplies one.
  */
 
-import { openConversation, type SecretHashKey } from '@rharvey/whorl-conversation'
+import { openConversation, type SecretHashKey } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -16,9 +16,9 @@ import {
   stepId,
   tenantId,
   traceId,
-} from '@rharvey/whorl-events'
-import { StreamHub, type ConversationScope } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import { StreamHub, type ConversationScope } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   ModelStreamError,
@@ -28,7 +28,7 @@ import {
   type ModelResponse,
   type ProviderRequest,
   type RenderInput,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { UsageEstimateInput } from './fold.js'
 import { staticPriceSheet } from './price.js'

@@ -3,7 +3,7 @@
  * it enters the DOM as text nodes only, never through `innerHTML`.
  */
 
-import type { ContentSummary } from '@rharvey/whorl-devtools'
+import type { ContentSummary } from '@rrharvey/whorl-devtools'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatBytes } from '../format.js'
 import { Badge } from './Badge.jsx'

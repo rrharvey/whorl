@@ -1,7 +1,7 @@
 /**
  * The one encoder in the system.
  *
- * `driver.ts` in `@rharvey/whorl-log` states the rule it enforces: the framework
+ * `driver.ts` in `@rrharvey/whorl-log` states the rule it enforces: the framework
  * encodes, so a driver stores bytes and never decodes them. If a second encoder
  * existed, two of them would have to agree forever about a format that is
  * already on disk.
@@ -14,7 +14,7 @@
  * fields it knows and ignore the rest without any special handling.
  *
  * No canonicalization. Nothing hashes a whole event record — content hashes
- * cover a `ContentPart`, and `canonicalize` in `@rharvey/whorl-tools` covers
+ * cover a `ContentPart`, and `canonicalize` in `@rrharvey/whorl-tools` covers
  * tool arguments. Sorting keys here would buy nothing and cost every encode.
  */
 

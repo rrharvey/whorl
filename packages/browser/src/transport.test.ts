@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
-import type { ToolCall } from '@rharvey/whorl-conversation'
-import { toolCallId } from '@rharvey/whorl-events'
+import type { ToolCall } from '@rrharvey/whorl-conversation'
+import { toolCallId } from '@rrharvey/whorl-events'
 import {
   createHttpHost,
   IdentityRejectedError,
@@ -8,8 +8,8 @@ import {
   type HttpHost,
   type HttpHostOptions,
   type IdentityResolver,
-} from '@rharvey/whorl-http'
-import type { StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-http'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   inlineText,
   ModelStreamError,
@@ -18,9 +18,9 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
-} from '@rharvey/whorl-run'
-import type { ToolDeclaration } from '@rharvey/whorl-tools'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-run'
+import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NoSuchRunError, RunNotRunningError, StaleHeadConflict, WhorlHttpError } from './types.js'
 import { createTransport, type Transport } from './transport.js'

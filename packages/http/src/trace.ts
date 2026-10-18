@@ -19,7 +19,7 @@
  * the log.
  */
 
-import { traceId, ulid, type TraceId } from '@rharvey/whorl-events'
+import { traceId, ulid, type TraceId } from '@rrharvey/whorl-events'
 
 /** W3C trace context allows lowercase hex only — `A` is a malformed header, not an uppercase one. */
 const LOWER_HEX = /^[0-9a-f]+$/

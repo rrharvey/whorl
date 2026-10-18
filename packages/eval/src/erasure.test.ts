@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { destroyMarkedConversation, openConversation } from '@rharvey/whorl-conversation'
-import { conversationId as toConversationId, type ConversationId } from '@rharvey/whorl-events'
+import { destroyMarkedConversation, openConversation } from '@rrharvey/whorl-conversation'
+import { conversationId as toConversationId, type ConversationId } from '@rrharvey/whorl-events'
 import {
   checkDeletionGate,
   StreamHub,
@@ -9,9 +9,9 @@ import {
   type ReaderRegister,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { readStream } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { readStream } from '@rrharvey/whorl-run'
 import type { CaseId, EvalCase, RetentionBasis } from './case.js'
 import { captureCase } from './capture.js'
 import { MemoryDatasetStore } from './dataset-store.js'

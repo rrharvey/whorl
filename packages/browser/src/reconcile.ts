@@ -20,8 +20,8 @@
  * list should track.
  */
 
-import type { ClientContent, ClientEvent } from '@rharvey/whorl-client'
-import type { EventId, RunId, StepId, ToolCallId } from '@rharvey/whorl-events'
+import type { ClientContent, ClientEvent } from '@rrharvey/whorl-client'
+import type { EventId, RunId, StepId, ToolCallId } from '@rrharvey/whorl-events'
 import type { ConversationTree } from './fold.js'
 
 const MODEL_OUTPUT_DELTA = 'model.output.delta'

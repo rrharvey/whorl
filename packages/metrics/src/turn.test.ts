@@ -6,10 +6,10 @@
  * way to catch the fold assuming an order or a shape the loop does not produce.
  */
 
-import { openConversation, type SecretHashKey } from '@rharvey/whorl-conversation'
-import { conversationId, principalId, tenantId, traceId } from '@rharvey/whorl-events'
-import { StreamHub, type ConversationScope, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+import { openConversation, type SecretHashKey } from '@rrharvey/whorl-conversation'
+import { conversationId, principalId, tenantId, traceId } from '@rrharvey/whorl-events'
+import { StreamHub, type ConversationScope, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   runTurn,
@@ -18,7 +18,7 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticPriceSheet } from './price.js'
 import { createMetricsProjection } from './projection.js'

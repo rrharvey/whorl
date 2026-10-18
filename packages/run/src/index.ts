@@ -8,7 +8,7 @@
  * already read is not allowed to be missing after a crash.
  *
  * Nothing here knows what a provider is. `ModelAdapter` and `Renderer` are the
- * two seams; `@rharvey/whorl-anthropic` is one implementation of them.
+ * two seams; `@rrharvey/whorl-anthropic` is one implementation of them.
  */
 
 // Closing model requests whose process died before the answer came back, so

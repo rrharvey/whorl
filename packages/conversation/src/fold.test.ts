@@ -8,7 +8,7 @@ import {
   type ConversationScopedEvent,
   type DurableEvent,
   type NodeId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { BRANCH_CREATED, MESSAGE_APPENDED, PATH_MOVED } from './events.js'
 import {

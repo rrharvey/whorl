@@ -1,14 +1,14 @@
 /**
  * The store kit, against the Postgres family.
  *
- * Every case lives in `@rharvey/whorl-store-conformance`, which the SQLite
+ * Every case lives in `@rrharvey/whorl-store-conformance`, which the SQLite
  * family runs too. This file only says how to make a fresh schema, how to open
  * each store over it, and how to reach the tables directly. Skipped without
  * `WHORL_POSTGRES_URL`, which `pnpm test:postgres` sets.
  */
 
-import { PostgresDriver } from '@rharvey/whorl-postgres'
-import { runStoreConformance } from '@rharvey/whorl-store-conformance'
+import { PostgresDriver } from '@rrharvey/whorl-postgres'
+import { runStoreConformance } from '@rrharvey/whorl-store-conformance'
 import { describe } from 'vitest'
 import { PostgresAuditStore } from './audit.js'
 import { PostgresDatasetStore } from './dataset.js'

@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-http",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-http",
+  "version": "0.1.0",
   "description": "An HTTP host: SSE event stream plus the request/response commands that drive a run",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/http"
+  },
   "files": [
     "dist"
   ],
@@ -13,20 +17,24 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rharvey/whorl-client": "workspace:^",
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl-client": "workspace:^",
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

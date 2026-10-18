@@ -7,9 +7,9 @@
  * variant that quietly ran as the baseline.
  */
 
-import { principalId, tenantId } from '@rharvey/whorl-events'
-import type { AssemblyConfig } from '@rharvey/whorl-run'
-import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+import { principalId, tenantId } from '@rrharvey/whorl-events'
+import type { AssemblyConfig } from '@rrharvey/whorl-run'
+import type { ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import {
   configFor,

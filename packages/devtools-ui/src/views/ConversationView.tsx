@@ -11,7 +11,7 @@
  * below keeps running and the reader keeps their place.
  */
 
-import type { ConversationTimeline, ConversationTreeView } from '@rharvey/whorl-devtools'
+import type { ConversationTimeline, ConversationTreeView } from '@rrharvey/whorl-devtools'
 import { createResource, onCleanup, Show } from 'solid-js'
 import type { Scope } from '../api.js'
 import { fetchConversationTimeline, fetchConversationTree, subscribeTimeline } from '../api.js'

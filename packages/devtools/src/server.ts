@@ -29,11 +29,11 @@ import {
   traceId,
   ulid,
   type RunId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { LocalLogNotifier, StreamHub } from '@rharvey/whorl-log'
-import type { PriceSheet } from '@rharvey/whorl-metrics'
-import type { Scorer } from '@rharvey/whorl-eval'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
+import type { PriceSheet } from '@rrharvey/whorl-metrics'
+import type { Scorer } from '@rrharvey/whorl-eval'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
 import { verifyRun } from './context.js'

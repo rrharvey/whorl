@@ -27,8 +27,8 @@ import {
   type RunId,
   type StepId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import {
   RUN_CANCELLED,
   RUN_COMPLETED,

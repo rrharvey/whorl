@@ -20,12 +20,12 @@
  * projection then saves the checkpoint separately, which costs a second write
  * and never costs a record.
  *
- * `@rharvey/whorl-sqlite-stores` has that store, on the reference driver's file.
+ * `@rrharvey/whorl-sqlite-stores` has that store, on the reference driver's file.
  * {@link MemoryAuditStore} below is for tests and for a process whose trail does
  * not need to outlive it.
  */
 
-import type { ProjectionBatch, ProjectionStore } from '@rharvey/whorl-log'
+import type { ProjectionBatch, ProjectionStore } from '@rrharvey/whorl-log'
 import type { AuditRecord } from './record.js'
 
 export type AuditBatch = ProjectionBatch<AuditRecord>

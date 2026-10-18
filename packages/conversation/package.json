@@ -1,8 +1,12 @@
 {
-  "name": "@rharvey/whorl-conversation",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@rrharvey/whorl-conversation",
+  "version": "0.1.0",
   "description": "The conversation tree: a fold over the log, and the commands that move its head",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/conversation"
+  },
   "files": [
     "dist"
   ],
@@ -13,16 +17,20 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

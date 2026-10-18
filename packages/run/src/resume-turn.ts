@@ -14,9 +14,9 @@
  * a zombie.
  */
 
-import type { DurableEvent, RunId, ToolCallId } from '@rharvey/whorl-events'
-import type { StreamId } from '@rharvey/whorl-log'
-import type { ToolResult } from '@rharvey/whorl-tools'
+import type { DurableEvent, RunId, ToolCallId } from '@rrharvey/whorl-events'
+import type { StreamId } from '@rrharvey/whorl-log'
+import type { ToolResult } from '@rrharvey/whorl-tools'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
@@ -35,7 +35,7 @@ import {
   type TurnRequest,
   type TurnResult,
 } from './loop.js'
-import { NO_TOOLS } from '@rharvey/whorl-tools'
+import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'

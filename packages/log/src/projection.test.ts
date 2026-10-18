@@ -3,7 +3,7 @@
  * that holds state across events. `packages/audit` covers the rest of the loop,
  * because its suite was written against this code before it moved here.
  *
- * The driver is a local fake rather than `@rharvey/whorl-memory`, which is what
+ * The driver is a local fake rather than `@rrharvey/whorl-memory`, which is what
  * every other test in this package does: the memory driver depends on this
  * package, so reaching for it here would be a circular reference.
  */
@@ -18,7 +18,7 @@ import {
   traceId,
   type DurableEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import type {
   Checkpoint,

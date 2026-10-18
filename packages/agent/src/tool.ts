@@ -1,6 +1,6 @@
 /**
  * `tool`: write a name, a description, a schema, and a function — get back
- * the `ToolHandler` shape `@rharvey/whorl-tools` actually wants.
+ * the `ToolHandler` shape `@rrharvey/whorl-tools` actually wants.
  *
  * `ToolHandler`'s `effectful: true` and `effectful: false` are two different
  * interfaces on purpose (`honorsIdempotencyKey` only makes sense on the
@@ -10,7 +10,7 @@
  * alongside it.
  */
 
-import type { ToolArguments, ToolContext, ToolHandler, ToolResult } from '@rharvey/whorl-tools'
+import type { ToolArguments, ToolContext, ToolHandler, ToolResult } from '@rrharvey/whorl-tools'
 
 /** What `run` may answer with. A plain string is shorthand for `{ content: string }`. */
 export type ToolOutcome = ToolResult | string

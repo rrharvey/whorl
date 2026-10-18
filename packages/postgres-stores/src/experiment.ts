@@ -19,9 +19,9 @@ import type {
   ExperimentId,
   ExperimentInput,
   ExperimentStore,
-} from '@rharvey/whorl-eval'
-import { resolveExperiment, wrongTenant } from '@rharvey/whorl-eval'
-import type { PostgresDriver } from '@rharvey/whorl-postgres'
+} from '@rrharvey/whorl-eval'
+import { resolveExperiment, wrongTenant } from '@rrharvey/whorl-eval'
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema, transaction, type Queryable } from './schema.js'
 

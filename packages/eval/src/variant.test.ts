@@ -17,9 +17,9 @@ import type {
   RenderInput,
   Renderer,
   ResolverRegistry,
-} from '@rharvey/whorl-run'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
-import { toolRegistry, type ToolDeclaration, type ToolEvalSpec } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
+import { toolRegistry, type ToolDeclaration, type ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import {
   applyVariant,

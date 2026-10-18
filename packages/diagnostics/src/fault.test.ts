@@ -1,4 +1,4 @@
-import { StaleEpochError, StreamDestroyedError } from '@rharvey/whorl-log'
+import { StaleEpochError, StreamDestroyedError } from '@rrharvey/whorl-log'
 import { describe, expect, it } from 'vitest'
 import { classifyReaderFault, classifyWriteFault, messageOf } from './fault.js'
 

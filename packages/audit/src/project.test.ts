@@ -9,7 +9,7 @@ import {
   traceId,
   type ConversationScopedEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   inlineText,
   MODEL_RESPONSE_COMPLETED,
@@ -25,8 +25,8 @@ import {
   type ToolCallExpiredPayload,
   type ToolCallRequestedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
-import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-run'
+import { CONVERSATION_DELETION_MARKED } from '@rrharvey/whorl-conversation'
 import { describe, expect, it } from 'vitest'
 import {
   APPROVAL_PREFIX,

@@ -3,7 +3,7 @@ import {
   MESSAGE_APPENDED,
   type BranchCreatedPayload,
   type MessageNode,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   eventId,
@@ -17,7 +17,7 @@ import {
   type ConversationScopedEvent,
   type RunScopedEvent,
   type TransientEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   CONTEXT_ASSEMBLED,
   inlineText,
@@ -38,7 +38,7 @@ import {
   type RunStatusChangedPayload,
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { toClientEvent } from './project.js'
 

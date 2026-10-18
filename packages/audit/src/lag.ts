@@ -7,4 +7,4 @@
  * deletion gate, which is the thing lag exists to keep honest.
  */
 
-export { readerLag, type ReaderLag, type ReaderLagOptions } from '@rharvey/whorl-log'
+export { readerLag, type ReaderLag, type ReaderLagOptions } from '@rrharvey/whorl-log'

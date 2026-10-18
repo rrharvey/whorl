@@ -1,4 +1,4 @@
-import type { ConversationTreeView } from '@rharvey/whorl-devtools'
+import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
 import {
   callUpTo,
