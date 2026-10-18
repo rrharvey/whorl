@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-slots",
+  "name": "@rrharvey/whorl-slots",
   "version": "0.0.0",
   "private": true,
   "description": "The slot declaration: what a slot is, the operations that mutate it, and the framework-owned fold over them",
@@ -18,7 +18,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

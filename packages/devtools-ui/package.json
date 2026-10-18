@@ -1,8 +1,8 @@
 {
-  "name": "@rharvey/whorl-devtools-ui",
+  "name": "@rrharvey/whorl-devtools-ui",
   "version": "0.0.0",
   "private": true,
-  "description": "The web UI skin for @rharvey/whorl-devtools — static files served by its uiDir option",
+  "description": "The web UI skin for @rrharvey/whorl-devtools — static files served by its uiDir option",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,7 @@
   "devDependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.7",
     "@fontsource/jetbrains-mono": "^5.2.8",
-    "@rharvey/whorl-devtools": "workspace:^",
+    "@rrharvey/whorl-devtools": "workspace:^",
     "@solidjs/testing-library": "^0.8.10",
     "@tabler/icons-solidjs": "^3.46.0",
     "jsdom": "^28.0.1",

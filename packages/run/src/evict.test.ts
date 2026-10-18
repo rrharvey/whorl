@@ -1,4 +1,4 @@
-import { nodeId, type NodeId } from '@rharvey/whorl-events'
+import { nodeId, type NodeId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { evict, evictionTarget, groupBlocks, type Group } from './evict.js'
 import type { Block, BlockRole } from './render.js'

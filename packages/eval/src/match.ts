@@ -19,7 +19,7 @@ import {
   type MatchTier,
   type ToolArguments,
   type ToolEvalSpec,
-} from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-tools'
 import type { Fixture } from './fixtures.js'
 
 /**

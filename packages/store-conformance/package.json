@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-store-conformance",
+  "name": "@rrharvey/whorl-store-conformance",
   "version": "0.0.0",
   "private": true,
   "description": "The kit that qualifies a family of durable stores",
@@ -18,12 +18,12 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-audit": "workspace:^",
-    "@rharvey/whorl-eval": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-metrics": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-audit": "workspace:^",
+    "@rrharvey/whorl-eval": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
     "vitest": "catalog:"
   },
   "devDependencies": {

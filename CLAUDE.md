@@ -42,7 +42,7 @@ and every push to `main`. The Postgres job uses a service container and sets
   which the package's `tsconfig.json` must also exclude — vitest does not collect it, and the
   name keeps it out of `dist` alongside the tests.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
-  `package.json` (`@rharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
+  `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
   `pnpm-workspace.yaml`, never a literal range.

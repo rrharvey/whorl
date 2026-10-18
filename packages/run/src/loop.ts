@@ -49,7 +49,7 @@ import {
   type ConversationWriter,
   type MessageDraft,
   type ToolCall,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   runId as toRunId,
   stepId as toStepId,
@@ -58,14 +58,14 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   StreamDestroyedError,
   type ConversationScope,
   type LogNotifier,
   type StorageDriver,
-} from '@rharvey/whorl-log'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-log'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import {
   idempotencyKey,
   NO_TOOLS,
@@ -75,8 +75,8 @@ import {
   type ToolHandler,
   type ToolRegistry,
   type ToolResult,
-} from '@rharvey/whorl-tools'
-import type { CommandContext } from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-tools'
+import type { CommandContext } from '@rrharvey/whorl-conversation'
 import {
   compactRange,
   resolveActiveSubstitutions,

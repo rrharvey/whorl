@@ -7,7 +7,7 @@
  * total has to come out with all three in it.
  */
 
-import { openConversation, type SecretHashKey } from '@rharvey/whorl-conversation'
+import { openConversation, type SecretHashKey } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -15,9 +15,9 @@ import {
   toolCallId,
   traceId,
   type RunId,
-} from '@rharvey/whorl-events'
-import { StreamHub, type ConversationScope, type StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import { StreamHub, type ConversationScope, type StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   runTurn,
@@ -26,8 +26,8 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
-} from '@rharvey/whorl-run'
-import { toolRegistry } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import { toolRegistry } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticPriceSheet, type PriceSheetSpec } from './price.js'
 import { createMetricsProjection } from './projection.js'

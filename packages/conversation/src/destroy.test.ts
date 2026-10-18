@@ -6,9 +6,9 @@ import {
   traceId,
   type ContentPart,
   type NodeId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
 import type { SecretHashKey } from './content.js'

@@ -18,9 +18,9 @@ import {
   type RunId,
   type RunScopedEvent,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { StorageDriver, StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver, StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   TOOL_CALL_COMPLETED,
   TOOL_CALL_FAILED,
@@ -29,7 +29,7 @@ import {
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadFixtures } from './fixtures.js'
 

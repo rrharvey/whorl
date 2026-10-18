@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-conversation",
+  "name": "@rrharvey/whorl-conversation",
   "version": "0.0.0",
   "private": true,
   "description": "The conversation tree: a fold over the log, and the commands that move its head",
@@ -18,11 +18,11 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

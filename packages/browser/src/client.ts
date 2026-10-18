@@ -6,7 +6,7 @@
  * (interface + factory function, not a bare class).
  */
 
-import type { ClientEvent, ClientMessageNode } from '@rharvey/whorl-client'
+import type { ClientEvent, ClientMessageNode } from '@rrharvey/whorl-client'
 import {
   nodeId,
   runId,
@@ -14,7 +14,7 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import { currentPath, pathTo, type ConversationTree } from './fold.js'
 import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'

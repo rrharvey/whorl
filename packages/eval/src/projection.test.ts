@@ -18,9 +18,9 @@ import {
   traceId,
   type ConversationScopedEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
-import { StreamHub, type LogRecord, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import { StreamHub, type LogRecord, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   MODEL_RESPONSE_COMPLETED,
@@ -33,7 +33,7 @@ import {
   type ModelResponseCompletedPayload,
   type RunStartedPayload,
   type ToolCallCompletedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createScoringProjection } from './projection.js'
 import type { ScoreRecord } from './record.js'

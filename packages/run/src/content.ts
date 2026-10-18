@@ -9,7 +9,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import type { ContentHash, ContentTag, InlineContent } from '@rharvey/whorl-events'
+import type { ContentHash, ContentTag, InlineContent } from '@rrharvey/whorl-events'
 
 const UTF8 = new TextEncoder()
 

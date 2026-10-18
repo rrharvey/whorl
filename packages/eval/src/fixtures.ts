@@ -32,8 +32,8 @@ import {
   type DurableEvent,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import {
   readStream,
   TOOL_CALL_COMPLETED,
@@ -44,8 +44,8 @@ import {
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
-} from '@rharvey/whorl-run'
-import { parseArguments, type ToolArguments } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import { parseArguments, type ToolArguments } from '@rrharvey/whorl-tools'
 
 /** A stream holding one run's events. */
 type RunStream = Extract<StreamId, { scope: 'run' }>

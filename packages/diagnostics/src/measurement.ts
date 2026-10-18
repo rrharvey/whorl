@@ -15,7 +15,7 @@
  * taken from the report.
  */
 
-import type { ConversationId, RunId, TraceId } from '@rharvey/whorl-events'
+import type { ConversationId, RunId, TraceId } from '@rrharvey/whorl-events'
 import type { MeasurementRecord } from './record.js'
 import type { DiagnosticSink } from './sink.js'
 import { safeSink } from './sink.js'

@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-postgres",
+  "name": "@rrharvey/whorl-postgres",
   "version": "0.0.0",
   "private": true,
   "description": "A storage driver on Postgres, for hosts that already run one",
@@ -18,13 +18,13 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
     "@types/pg": "catalog:",
     "pg": "catalog:"
   },
   "devDependencies": {
-    "@rharvey/whorl-conformance": "workspace:^",
+    "@rrharvey/whorl-conformance": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

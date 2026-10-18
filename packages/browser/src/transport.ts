@@ -1,5 +1,5 @@
 /**
- * REST + a hand-rolled SSE reader/reconnect loop over `@rharvey/whorl-http`'s
+ * REST + a hand-rolled SSE reader/reconnect loop over `@rrharvey/whorl-http`'s
  * five routes.
  *
  * `EventSource` is deliberately not used: it can't set custom query params
@@ -10,7 +10,7 @@
  * anyway, so reading `seq` off the parsed envelope skips that step).
  */
 
-import type { ClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent } from '@rrharvey/whorl-client'
 import {
   NoSuchRunError,
   RunNotRunningError,

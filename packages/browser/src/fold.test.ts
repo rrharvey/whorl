@@ -1,5 +1,5 @@
-import type { ClientEvent } from '@rharvey/whorl-client'
-import { conversationId, eventId, nodeId } from '@rharvey/whorl-events'
+import type { ClientEvent } from '@rrharvey/whorl-client'
+import { conversationId, eventId, nodeId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { applyClientEvent, currentPath, EMPTY_TREE, pathTo } from './fold.js'
 

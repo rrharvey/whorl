@@ -18,8 +18,8 @@
  *
  * ```js
  * // devtools.local.mjs
- * import { createAgent, tool } from '@rharvey/whorl-agent'
- * import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
+ * import { createAgent, tool } from '@rrharvey/whorl-agent'
+ * import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
  *
  * export default createAgent({
  *   renderer: anthropicRenderer,
@@ -33,21 +33,21 @@
  * then `whorl-serve --config devtools.local.mjs`, and the UI is the client.
  *
  * `renderer`/`adapter`/`model` stay host-supplied rather than this package
- * importing `@rharvey/whorl-anthropic` itself: every package here but that one
+ * importing `@rrharvey/whorl-anthropic` itself: every package here but that one
  * has no runtime dependency on a model provider, and a facade that broke that
  * would be the one package in the framework you could not typecheck or test
  * without an SDK and an API key.
  */
 
-import type { SecretHashKey } from '@rharvey/whorl-conversation'
+import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import type {
   AssemblyConfig,
   ModelAdapter,
   Renderer,
   SamplingParams,
   StepSettingsFunction,
-} from '@rharvey/whorl-run'
-import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rrharvey/whorl-tools'
 import { loadOrCreateSecretHashKey } from './secret-key.js'
 
 export {
@@ -83,7 +83,7 @@ export interface CreateAgentOptions {
   readonly stepSettings?: StepSettingsFunction
 }
 
-/** What a caller injects to run turns live — see `@rharvey/whorl-devtools`'s `HostOptions`, same shape. */
+/** What a caller injects to run turns live — see `@rrharvey/whorl-devtools`'s `HostOptions`, same shape. */
 export interface AgentHostOptions {
   readonly renderer: Renderer
   readonly adapter: ModelAdapter

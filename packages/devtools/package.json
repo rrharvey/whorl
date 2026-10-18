@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-devtools",
+  "name": "@rrharvey/whorl-devtools",
   "version": "0.0.0",
   "private": true,
   "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
@@ -22,17 +22,17 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-audit": "workspace:^",
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-diagnostics": "workspace:^",
-    "@rharvey/whorl-eval": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-metrics": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-sqlite": "workspace:^",
-    "@rharvey/whorl-sqlite-stores": "workspace:^",
-    "@rharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl-audit": "workspace:^",
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-diagnostics": "workspace:^",
+    "@rrharvey/whorl-eval": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-sqlite-stores": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

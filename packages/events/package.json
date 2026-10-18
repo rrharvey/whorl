@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-events",
+  "name": "@rrharvey/whorl-events",
   "version": "0.0.0",
   "private": true,
   "description": "The event envelope, content parts, and identifiers",

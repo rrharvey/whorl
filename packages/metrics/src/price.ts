@@ -17,7 +17,7 @@
  * unavailable, each with its own name, and none of them produces a number.
  */
 
-import type { MeteredSpend, NormalizedUsage } from '@rharvey/whorl-run'
+import type { MeteredSpend, NormalizedUsage } from '@rrharvey/whorl-run'
 import type { CostBreakdown, CostFigure } from './record.js'
 
 /**

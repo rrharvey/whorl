@@ -6,8 +6,8 @@
  * asks it rather than guessing.
  */
 
-import { tenantId, type TenantId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+import { tenantId, type TenantId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 
 /** No tenant is findable, or more than one exists and none was named. */
 export class TenantResolutionError extends Error {

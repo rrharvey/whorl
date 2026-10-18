@@ -1,4 +1,4 @@
-import { runDriverConformance } from '@rharvey/whorl-conformance'
+import { runDriverConformance } from '@rrharvey/whorl-conformance'
 import { SqliteDriver } from './driver.js'
 
 // The whole kit, against the reference driver. `:memory:` gives each case a

@@ -10,7 +10,7 @@
  * (see `tail.ts`).
  */
 
-import type { ClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent } from '@rrharvey/whorl-client'
 
 export type RunBusListener = (event: ClientEvent) => void
 

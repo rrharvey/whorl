@@ -11,15 +11,15 @@
  * different refusals to a reader, even where they come from the same fact.
  */
 
-import type { DurableEvent, NodeId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+import type { DurableEvent, NodeId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   hasValue,
   isStated,
   readStream,
   type ContextAssembledPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import type { RunAddress } from './replay.js'
 
 /** Every step's recipe, in the order the run wrote them. */

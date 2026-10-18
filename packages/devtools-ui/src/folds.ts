@@ -7,7 +7,7 @@
  * on screen, so a branch nobody is looking at never enters the count.
  */
 
-import type { ConversationTreeView } from '@rharvey/whorl-devtools'
+import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
 
 type Node = ConversationTreeView['nodes'][number]
 

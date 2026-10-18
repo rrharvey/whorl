@@ -3,7 +3,7 @@
  * alone, and check the rebuild's hash against the one that was recorded.
  *
  * This is `examples/chat`'s `/verify` command, generalized: parameterized on
- * the renderer instead of hardcoding `@rharvey/whorl-anthropic` — see
+ * the renderer instead of hardcoding `@rrharvey/whorl-anthropic` — see
  * `docs/devtools.md`, "inject the renderer/adapter" — and reading the
  * conversation tree straight off the log with `foldStream` rather than through
  * a live `ConversationWriter`, so a read-only inspection needs no secret hash
@@ -15,9 +15,9 @@
  * needs the host's own resolvers, which this function does not have.
  */
 
-import { foldStream, pathTo } from '@rharvey/whorl-conversation'
-import type { RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import { foldStream, pathTo } from '@rrharvey/whorl-conversation'
+import type { RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
@@ -31,7 +31,7 @@ import {
   type ContextAssembledPayload,
   type Renderer,
   type Restated,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 
 export interface VerifyOptions {
   readonly renderer: Renderer

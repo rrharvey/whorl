@@ -3,7 +3,7 @@
  * in `server.ts`. Same-origin in production (the built UI is served by the
  * devtools server itself); proxied by `vite.config.ts` in dev.
  *
- * Only element types come from `@rharvey/whorl-devtools` via `import type`
+ * Only element types come from `@rrharvey/whorl-devtools` via `import type`
  * (erased, no runtime code enters the bundle) — the server's envelope
  * shapes (`{tenants}`, `{conversations}`, ...) aren't exported from the
  * library, so they're declared here instead.
@@ -22,7 +22,7 @@ import type {
   scoreRun,
   StalledRunView,
   SuspendedCallView,
-} from '@rharvey/whorl-devtools'
+} from '@rrharvey/whorl-devtools'
 
 export type ScoreRecord = Awaited<ReturnType<typeof scoreRun>>[number]
 export type ReaderLagEntry = HealthReport['readerLag'][number]

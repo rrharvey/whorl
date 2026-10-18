@@ -25,7 +25,7 @@
  * already there and changes nothing.
  */
 
-import type { ConversationId, NodeId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, NodeId, RunId, TenantId } from '@rrharvey/whorl-events'
 import type { CaseId, CaseTombstone, DatasetId, EvalCase } from './case.js'
 
 export interface Dataset {
@@ -164,7 +164,7 @@ interface DatasetState {
  * For tests, and for nothing else. It holds the **only** copy of the content it
  * captured — the whole point of capture is that the copy outlives the log, and
  * this one does not outlive the process. Use the SQLite store in
- * `@rharvey/whorl-sqlite-stores` for anything a suite is meant to run against
+ * `@rrharvey/whorl-sqlite-stores` for anything a suite is meant to run against
  * twice.
  */
 export class MemoryDatasetStore implements DatasetStore {

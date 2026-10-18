@@ -18,7 +18,7 @@
  * is not a client, and it has to work in a process with no HTTP host at all.
  */
 
-import type { TransientRunEvent, TransientSink } from '@rharvey/whorl-run'
+import type { TransientRunEvent, TransientSink } from '@rrharvey/whorl-run'
 import { messageOf } from './fault.js'
 import type { DeltaRecord } from './record.js'
 import type { Sampler } from './sample.js'

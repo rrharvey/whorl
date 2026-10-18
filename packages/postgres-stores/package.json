@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-postgres-stores",
+  "name": "@rrharvey/whorl-postgres-stores",
   "version": "0.0.0",
   "private": true,
   "description": "Durable audit, metrics, and eval stores in the Postgres database the log lives in",
@@ -18,18 +18,18 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-audit": "workspace:^",
-    "@rharvey/whorl-eval": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-metrics": "workspace:^",
-    "@rharvey/whorl-postgres": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-audit": "workspace:^",
+    "@rrharvey/whorl-eval": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
+    "@rrharvey/whorl-postgres": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
     "@types/pg": "catalog:",
     "pg": "catalog:"
   },
   "devDependencies": {
-    "@rharvey/whorl-store-conformance": "workspace:^",
+    "@rrharvey/whorl-store-conformance": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

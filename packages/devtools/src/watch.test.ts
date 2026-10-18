@@ -17,8 +17,8 @@ import type {
   StreamId,
   StreamSubscription,
   SubscribeOptions,
-} from '@rharvey/whorl-log'
-import { streamKey } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
+import { streamKey } from '@rrharvey/whorl-log'
 import { describe, expect, it, vi } from 'vitest'
 import { watchConversation } from './watch.js'
 

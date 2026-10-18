@@ -13,7 +13,7 @@
  * cannot drift apart.
  */
 
-import { createAuditProjection } from '@rharvey/whorl-audit'
+import { createAuditProjection } from '@rrharvey/whorl-audit'
 import {
   createScoringProjection,
   DEFAULT_SCORING_READER,
@@ -21,7 +21,7 @@ import {
   type ExperimentExecution,
   type ExperimentInput,
   type Scorer,
-} from '@rharvey/whorl-eval'
+} from '@rrharvey/whorl-eval'
 import {
   conversationId,
   encodeEvent,
@@ -35,15 +35,15 @@ import {
   traceId,
   type RunId,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   StreamHub,
   type ConversationScope,
   type LogRecord,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl-metrics'
+} from '@rrharvey/whorl-log'
+import { createMetricsProjection, staticPriceSheet } from '@rrharvey/whorl-metrics'
 import {
   inlineText,
   MODEL_REQUEST_STARTED,
@@ -59,7 +59,7 @@ import {
   type RunStartedPayload,
   type ToolCallCompletedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   DurableAuditStore,

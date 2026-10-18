@@ -115,7 +115,7 @@ async function main(): Promise<void> {
 
   if (!existsSync(join(uiDir, 'index.html'))) {
     throw new Error(
-      `no built UI at ${uiDir} — run "pnpm --filter @rharvey/whorl-devtools-ui build" first, or pass --ui`,
+      `no built UI at ${uiDir} — run "pnpm --filter @rrharvey/whorl-devtools-ui build" first, or pass --ui`,
     )
   }
 

@@ -33,9 +33,9 @@
  * from it, and a number has to say which rules produced it.
  */
 
-import { MESSAGE_APPENDED, type MessageNode } from '@rharvey/whorl-conversation'
-import type { EventId, RunId, StepId, ToolCallId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+import { MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
+import type { EventId, RunId, StepId, ToolCallId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   MODEL_RESPONSE_COMPLETED,
   readStream,
@@ -48,7 +48,7 @@ import {
   type FulfilledBy,
   type StepStartedPayload,
   type ToolCallRequestedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import type { RunAddress } from './replay.js'
 
 /**

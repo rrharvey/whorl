@@ -21,9 +21,9 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { AuditBatch, AuditRecord, AuditStore } from '@rharvey/whorl-audit'
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+import type { AuditBatch, AuditRecord, AuditStore } from '@rrharvey/whorl-audit'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
 export interface AuditQuery {

@@ -34,7 +34,7 @@ import {
   type EventId,
   type NodeId,
   type PrincipalId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   openWriter,
   type ConversationScope,
@@ -42,7 +42,7 @@ import {
   type LogWriter,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import type {
   AppendMessageCommand,
   ApplyResult,
@@ -285,7 +285,7 @@ export class ConversationWriter {
    * the three commands above, which are the tree events. This is the seam
    * for everything else that has to land on the conversation stream, tier-1
    * sync like every other conversation-scoped write, starting with
-   * `tool.call.expired`: its type lives in `@rharvey/whorl-run`, which this
+   * `tool.call.expired`: its type lives in `@rrharvey/whorl-run`, which this
    * package must not depend on, so the caller supplies `type` and `version`
    * rather than this package knowing every event it might ever be asked to
    * record.

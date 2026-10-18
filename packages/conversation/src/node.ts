@@ -12,7 +12,7 @@
  * Two separate types would mean two things to keep in step.
  */
 
-import type { ContentPart, NodeId, ToolCallId } from '@rharvey/whorl-events'
+import type { ContentPart, NodeId, ToolCallId } from '@rrharvey/whorl-events'
 
 /** Who the message came from. */
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool'

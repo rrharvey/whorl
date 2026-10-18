@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { MESSAGE_APPENDED, type MessageNode } from '@rharvey/whorl-conversation'
+import { MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
 import {
   conversationId as toConversationId,
   nodeId as toNodeId,
   runId as toRunId,
   toolCallId as toToolCallId,
-} from '@rharvey/whorl-events'
-import { blobUri, type StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-events'
+import { blobUri, type StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import {
   CONTEXT_ASSEMBLED,
   inlineText,
@@ -17,7 +17,7 @@ import {
   TOOL_CALL_REQUESTED,
   type ContextAssembledPayload,
   type ToolCallRequestedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import type { EvalCase } from './case.js'
 import { captureCase } from './capture.js'
 import { MemoryDatasetStore } from './dataset-store.js'

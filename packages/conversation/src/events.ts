@@ -12,7 +12,7 @@
  * the head the log already shows.
  */
 
-import type { ConversationScopedEvent, NodeId } from '@rharvey/whorl-events'
+import type { ConversationScopedEvent, NodeId } from '@rrharvey/whorl-events'
 import type { BranchReason, MessageNode } from './node.js'
 
 export const MESSAGE_APPENDED = 'message.appended'

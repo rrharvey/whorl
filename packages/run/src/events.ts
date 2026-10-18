@@ -25,7 +25,7 @@ import type {
   RunScopedEvent,
   ToolCallId,
   TransientEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 
@@ -959,7 +959,7 @@ export interface ToolCallExpiredPayload {
   /** The run that started it, since the envelope's `runId` is absent on this scope. */
   readonly runId: RunId
   readonly waitedMs: number
-  /** What it was waiting under, per the three-layer resolution in `@rharvey/whorl-tools`. */
+  /** What it was waiting under, per the three-layer resolution in `@rrharvey/whorl-tools`. */
   readonly timeoutMs: number
 }
 

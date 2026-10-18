@@ -1,4 +1,4 @@
-import { runId, traceId } from '@rharvey/whorl-events'
+import { runId, traceId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { hashTrace, SAMPLE_ALL, sampleRate, tracePosition } from './sample.js'
 

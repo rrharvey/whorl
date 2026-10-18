@@ -6,7 +6,7 @@
  * shape something we had to keep working.
  */
 
-import type { ToolCall } from '@rharvey/whorl-conversation'
+import type { ToolCall } from '@rrharvey/whorl-conversation'
 import { inlineText } from './content.js'
 import {
   ModelStreamError,

@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-log",
+  "name": "@rrharvey/whorl-log",
   "version": "0.0.0",
   "private": true,
   "description": "The durable event log: the storage driver interface, and the writer that owns buffering and seq",
@@ -18,7 +18,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

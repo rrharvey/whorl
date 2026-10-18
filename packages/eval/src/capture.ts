@@ -32,15 +32,15 @@ import {
   MESSAGE_APPENDED,
   pathTo,
   type MessageNode,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   ulid,
   type ContentHash,
   type ContentPart,
   type DurableEvent,
   type PrincipalId,
-} from '@rharvey/whorl-events'
-import { blobHash, type BlobRecord, type StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import { blobHash, type BlobRecord, type StorageDriver } from '@rrharvey/whorl-log'
 import {
   hasValue,
   isStated,
@@ -55,7 +55,7 @@ import {
   type ModelResponseCompletedPayload,
   type RenderedSlot,
   type RunCompletedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import type {
   CaseId,
   CaseMessage,

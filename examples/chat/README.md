@@ -75,7 +75,7 @@ stream on its own, and derives latency and time-to-first-token from timestamps t
 If those numbers ever disagree with what the turn actually did, the projection is wrong and this
 is where it shows — the same reason `/verify` rebuilds a payload rather than trusting one.
 
-The rows go in the same file as the log, through `@rharvey/whorl-sqlite-stores`, so one path
+The rows go in the same file as the log, through `@rrharvey/whorl-sqlite-stores`, so one path
 holds this example's whole state. That is what lets the checkpoint be real: the store writes its
 rows and its position in one transaction, and a restart picks up where it stopped rather than
 folding the conversation from the beginning every time. A store that kept its rows in memory

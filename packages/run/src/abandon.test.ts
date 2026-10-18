@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openConversation, type ConversationWriter } from '@rharvey/whorl-conversation'
+import { openConversation, type ConversationWriter } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -22,14 +22,14 @@ import {
   tenantId,
   traceId,
   type RunId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   StaleEpochError,
   type ConversationScope,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   abandonRequest,
@@ -59,9 +59,9 @@ const runDist = join(here, '..', 'dist', 'index.js')
 
 /** Plain JavaScript importing built packages, for the reason `crash.test.ts` gives. */
 const CHILD = `
-import { openConversation } from '@rharvey/whorl-conversation'
-import { inlineText, runTurn } from '@rharvey/whorl-run'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { openConversation } from '@rrharvey/whorl-conversation'
+import { inlineText, runTurn } from '@rrharvey/whorl-run'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 
 const [path] = process.argv.slice(2)
 const scope = ${JSON.stringify(SCOPE)}

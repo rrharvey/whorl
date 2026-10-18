@@ -9,16 +9,16 @@
  * registered with a deletion gate.
  */
 
-import { ulid, type RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { StreamHub } from '@rharvey/whorl-log'
+import { ulid, type RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { StreamHub } from '@rrharvey/whorl-log'
 import {
   createScoringProjection,
   DEFAULT_SCORERS,
   MemoryEvalStore,
   type ScoreRecord,
   type Scorer,
-} from '@rharvey/whorl-eval'
+} from '@rrharvey/whorl-eval'
 
 export interface ScoreOptions {
   readonly scorers?: readonly Scorer[]

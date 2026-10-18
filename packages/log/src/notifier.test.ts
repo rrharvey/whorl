@@ -1,4 +1,4 @@
-import { conversationId, runId, tenantId } from '@rharvey/whorl-events'
+import { conversationId, runId, tenantId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { LocalLogNotifier } from './notifier.js'
 import type { StreamId } from './stream.js'

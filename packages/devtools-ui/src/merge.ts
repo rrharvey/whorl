@@ -10,7 +10,7 @@
  * Framework-free and unit-tested.
  */
 
-import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rharvey/whorl-devtools'
+import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rrharvey/whorl-devtools'
 import { compositeKey } from './keys.js'
 
 /**

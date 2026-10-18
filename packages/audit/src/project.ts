@@ -21,8 +21,8 @@
 import {
   CONVERSATION_DELETION_MARKED,
   type ConversationDeletionMarkedPayload,
-} from '@rharvey/whorl-conversation'
-import type { DurableEvent } from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-conversation'
+import type { DurableEvent } from '@rrharvey/whorl-events'
 import {
   TOOL_CALL_AUTHORIZED,
   TOOL_CALL_COMPLETED,
@@ -38,7 +38,7 @@ import {
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { DEFAULT_AUDIT_FILTER, type AuditFilter } from './filter.js'
 import { contentRef, type AuditDetails, type AuditRecord } from './record.js'
 

@@ -8,11 +8,11 @@
  * stands in for the tool.
  */
 
-import type { DurableEvent, RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { readStream } from '@rharvey/whorl-run'
-import { toolRegistry, type ToolRegistry, type ToolResult } from '@rharvey/whorl-tools'
+import type { DurableEvent, RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { readStream } from '@rrharvey/whorl-run'
+import { toolRegistry, type ToolRegistry, type ToolResult } from '@rrharvey/whorl-tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loadFixtures } from './fixtures.js'
 import { replayRun } from './replay.js'

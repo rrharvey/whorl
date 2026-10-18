@@ -10,7 +10,7 @@ does. The payoff: the history the model saw, the history the user saw, and
 the record of what happened can never quietly disagree. You can even rebuild the exact
 bytes a past model call sent and check them against a recorded hash.
 
-The fastest way to try it is `@rharvey/whorl-agent` plus `whorl-serve`. One `createAgent()`
+The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-serve`. One `createAgent()`
 call turns a system prompt, a model, and your tools into a running agent with a web UI, a
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
@@ -77,7 +77,7 @@ everything runs from a clone.
 ```sh
 pnpm install
 pnpm build
-pnpm --filter @rharvey/whorl-devtools-ui build
+pnpm --filter @rrharvey/whorl-devtools-ui build
 ```
 
 **2. Describe your agent.** `whorl-serve` reads a `devtools.local.mjs` from the directory
@@ -85,8 +85,8 @@ you run it in. `createAgent` builds the shape that file exports:
 
 ```js
 // devtools.local.mjs
-import { createAgent, tool } from '@rharvey/whorl-agent'
-import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
+import { createAgent, tool } from '@rrharvey/whorl-agent'
+import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
 
 const time = tool({
   name: 'current_time',

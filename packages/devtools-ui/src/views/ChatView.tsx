@@ -8,7 +8,7 @@
  * timings, the forks not taken.
  */
 
-import type { ConversationNodeView } from '@rharvey/whorl-devtools'
+import type { ConversationNodeView } from '@rrharvey/whorl-devtools'
 import { For, Show } from 'solid-js'
 import { ContentParts } from '../components/ContentParts.jsx'
 import type { StreamNode } from '../stream.js'

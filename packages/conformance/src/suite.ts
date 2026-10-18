@@ -20,7 +20,7 @@ import {
   tenantId,
   type ContentHash,
   type ConversationId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   blobUri,
   DestroyRacedError,
@@ -30,7 +30,7 @@ import {
   type LogRecord,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 /** Builds a driver over storage no earlier driver in the suite has touched. */

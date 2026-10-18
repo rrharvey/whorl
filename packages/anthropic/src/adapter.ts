@@ -21,12 +21,12 @@ import Anthropic, {
   APIError,
   APIUserAbortError,
 } from '@anthropic-ai/sdk'
-import type { ProviderReasoning, ToolCall } from '@rharvey/whorl-conversation'
+import type { ProviderReasoning, ToolCall } from '@rrharvey/whorl-conversation'
 import {
   toolCallId as toToolCallId,
   type ContentPart,
   type ToolCallId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   inlineText,
   ModelStreamError,
@@ -37,7 +37,7 @@ import {
   type ProviderRequest,
   type SendOptions,
   type StopReason,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { PROVIDER_ID } from './render.js'
 
 /**

@@ -11,7 +11,7 @@
  * code can still read a stream a newer version wrote to.
  */
 
-import { selectByPath, type ConversationTree } from '@rharvey/whorl-conversation'
+import { selectByPath, type ConversationTree } from '@rrharvey/whorl-conversation'
 import {
   nodeId,
   type ContentHash,
@@ -20,7 +20,7 @@ import {
   type Initiator,
   type NodeId,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   foldSlotOperations,
   type FoldedSlotState,
@@ -28,7 +28,7 @@ import {
   type SlotMember,
   type SlotOperation,
   type SlotScope,
-} from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-slots'
 import { CONTEXT_STATE_APPENDED } from './events.js'
 
 interface AnchoredOperation {

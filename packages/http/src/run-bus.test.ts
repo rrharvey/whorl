@@ -1,5 +1,5 @@
-import type { ClientEvent } from '@rharvey/whorl-client'
-import { conversationId, eventId } from '@rharvey/whorl-events'
+import type { ClientEvent } from '@rrharvey/whorl-client'
+import { conversationId, eventId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { RunBus } from './run-bus.js'
 

@@ -27,7 +27,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { ConversationId, NodeId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, NodeId, RunId, TenantId } from '@rrharvey/whorl-events'
 import type {
   AddCaseOutcome,
   CaseId,
@@ -37,9 +37,9 @@ import type {
   DatasetInput,
   DatasetStore,
   EvalCase,
-} from '@rharvey/whorl-eval'
-import type { BlobRecord } from '@rharvey/whorl-log'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-eval'
+import type { BlobRecord } from '@rrharvey/whorl-log'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction } from './schema.js'
 
 export class SqliteDatasetStore implements DatasetStore {

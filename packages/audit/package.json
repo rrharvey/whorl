@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-audit",
+  "name": "@rrharvey/whorl-audit",
   "version": "0.0.0",
   "private": true,
   "description": "The audit projection: a versioned filter over the log, checkpointed per stream",
@@ -18,13 +18,13 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^"
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-memory": "workspace:^",
+    "@rrharvey/whorl-memory": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

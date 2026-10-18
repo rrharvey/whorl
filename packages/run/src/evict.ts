@@ -11,7 +11,7 @@
  * slack. The real limit is checked once, later, against the rendered bytes.
  */
 
-import type { NodeId } from '@rharvey/whorl-events'
+import type { NodeId } from '@rrharvey/whorl-events'
 import type { Block } from './render.js'
 
 /**

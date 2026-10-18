@@ -6,9 +6,9 @@ import {
   runId,
   tenantId,
   traceId,
-} from '@rharvey/whorl-events'
-import type { LogRecord, StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import type { LogRecord, StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import { afterEach, describe, expect, it } from 'vitest'
 import { watchReaderLag } from './lag-watch.js'
 import { faultAt } from './narrow.test-support.js'

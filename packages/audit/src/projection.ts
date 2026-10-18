@@ -18,18 +18,18 @@ import {
   type StorageDriver,
   type StreamHub,
   type StreamId,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 import { DEFAULT_AUDIT_FILTER, type AuditFilter } from './filter.js'
 import { DEFAULT_AUDIT_READER, toAuditRecord } from './project.js'
 import type { AuditRecord } from './record.js'
 import type { AuditStore } from './store.js'
 
-export { UnreadableRecordError } from '@rharvey/whorl-log'
+export { UnreadableRecordError } from '@rrharvey/whorl-log'
 /**
  * Thrown when `waitFor` is asked for a position the projection stopped before
  * reaching. Named separately here because it is audit's published surface.
  */
-export { ProjectionStoppedError as AuditStoppedError } from '@rharvey/whorl-log'
+export { ProjectionStoppedError as AuditStoppedError } from '@rrharvey/whorl-log'
 
 export interface AuditProjectionConfig {
   readonly driver: StorageDriver

@@ -1,9 +1,9 @@
-import type { MessageNode, MessageRole, ToolCall } from '@rharvey/whorl-conversation'
-import { nodeId, toolCallId, type ContentHash, type ContentPart } from '@rharvey/whorl-events'
-import type { MemberRenderer } from '@rharvey/whorl-slots'
+import type { MessageNode, MessageRole, ToolCall } from '@rrharvey/whorl-conversation'
+import { nodeId, toolCallId, type ContentHash, type ContentPart } from '@rrharvey/whorl-events'
+import type { MemberRenderer } from '@rrharvey/whorl-slots'
 import { describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
-import type { ReadOnlyTool } from '@rharvey/whorl-tools'
+import type { ReadOnlyTool } from '@rrharvey/whorl-tools'
 import {
   DEFAULT_POLICY,
   secretTombstone,

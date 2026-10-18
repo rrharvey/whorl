@@ -6,11 +6,11 @@
  * changes, and what the two runs did is what gets read.
  */
 
-import { conversationId, type DurableEvent, type RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
-import { readStream, TOOL_CALL_COMPLETED, type ToolCallCompletedPayload } from '@rharvey/whorl-run'
-import type { ToolDeclaration, ToolEvalSpec } from '@rharvey/whorl-tools'
+import { conversationId, type DurableEvent, type RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import { readStream, TOOL_CALL_COMPLETED, type ToolCallCompletedPayload } from '@rrharvey/whorl-run'
+import type { ToolDeclaration, ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { replayRun, type ReplayResult, type RunAddress } from './replay.js'
 import {

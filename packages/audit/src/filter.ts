@@ -26,8 +26,8 @@
  * the same reason.
  */
 
-import { CONVERSATION_DELETION_MARKED } from '@rharvey/whorl-conversation'
-import type { DurableEvent } from '@rharvey/whorl-events'
+import { CONVERSATION_DELETION_MARKED } from '@rrharvey/whorl-conversation'
+import type { DurableEvent } from '@rrharvey/whorl-events'
 import {
   TOOL_CALL_AUTHORIZED,
   TOOL_CALL_COMPLETED,
@@ -36,7 +36,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 
 /**
  * The version of the filter this build ships. Bump it whenever the default

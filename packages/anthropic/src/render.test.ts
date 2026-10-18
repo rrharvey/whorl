@@ -1,7 +1,7 @@
-import type { ProviderReasoning } from '@rharvey/whorl-conversation'
-import { nodeId, toolCallId } from '@rharvey/whorl-events'
-import { inlineText, renderedHash, type Block, type RenderInput } from '@rharvey/whorl-run'
-import type { ToolDeclaration } from '@rharvey/whorl-tools'
+import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
+import { nodeId, toolCallId } from '@rrharvey/whorl-events'
+import { inlineText, renderedHash, type Block, type RenderInput } from '@rrharvey/whorl-run'
+import type { ToolDeclaration } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { anthropicRenderer, RENDERER_VERSION } from './render.js'
 

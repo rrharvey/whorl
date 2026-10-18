@@ -1,5 +1,5 @@
-import type { ClientEvent } from '@rharvey/whorl-client'
-import { conversationId, eventId, runId, stepId, toolCallId } from '@rharvey/whorl-events'
+import type { ClientEvent } from '@rrharvey/whorl-client'
+import { conversationId, eventId, runId, stepId, toolCallId } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { applyClientEvent as applyToTree, EMPTY_TREE } from './fold.js'
 import { applyClientEvent, EMPTY_RECONCILED, reconcileAgainstTree } from './reconcile.js'

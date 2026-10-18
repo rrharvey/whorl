@@ -19,10 +19,16 @@
  */
 
 import { existsSync } from 'node:fs'
-import type { PriceSheet } from '@rharvey/whorl-metrics'
-import type { Scorer } from '@rharvey/whorl-eval'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { conversationId, principalId, runId as toRunId, traceId, ulid } from '@rharvey/whorl-events'
+import type { PriceSheet } from '@rrharvey/whorl-metrics'
+import type { Scorer } from '@rrharvey/whorl-eval'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import {
+  conversationId,
+  principalId,
+  runId as toRunId,
+  traceId,
+  ulid,
+} from '@rrharvey/whorl-events'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
 import { verifyRun } from './context.js'

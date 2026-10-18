@@ -1,8 +1,8 @@
 {
-  "name": "@rharvey/whorl-browser",
+  "name": "@rrharvey/whorl-browser",
   "version": "0.0.0",
   "private": true,
-  "description": "A framework-agnostic client for @rharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
+  "description": "A framework-agnostic client for @rrharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
   "files": [
     "dist",
     "protocol"
@@ -19,16 +19,16 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-client": "workspace:^",
-    "@rharvey/whorl-events": "workspace:^"
+    "@rrharvey/whorl-client": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^"
   },
   "devDependencies": {
-    "@rharvey/whorl-conversation": "workspace:^",
-    "@rharvey/whorl-http": "workspace:^",
-    "@rharvey/whorl-log": "workspace:^",
-    "@rharvey/whorl-run": "workspace:^",
-    "@rharvey/whorl-sqlite": "workspace:^",
-    "@rharvey/whorl-tools": "workspace:^",
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-http": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^",
     "@types/node": "catalog:",
     "ajv": "catalog:",
     "typescript": "catalog:",

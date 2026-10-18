@@ -10,7 +10,7 @@
  * doesn't recognize.
  */
 
-import type { ContentHash, ContentPart, Initiator } from '@rharvey/whorl-events'
+import type { ContentHash, ContentPart, Initiator } from '@rrharvey/whorl-events'
 import type { SlotScope } from './declaration.js'
 
 /**

@@ -2,8 +2,8 @@
 
 The dev tools are where a person, or a coding agent working on their behalf, reads what
 the framework recorded and tries things against it. One package,
-`@rharvey/whorl-devtools`, holds a function library and two thin skins over it: an HTTP
-server that feeds the web UI (`@rharvey/whorl-devtools-ui`), and a `whorl` CLI that
+`@rrharvey/whorl-devtools`, holds a function library and two thin skins over it: an HTTP
+server that feeds the web UI (`@rrharvey/whorl-devtools-ui`), and a `whorl` CLI that
 prints JSON for coding agents. Neither skin implements a query of its own. Both call the
 same functions, so the web view and the CLI can never disagree about what a run cost.
 

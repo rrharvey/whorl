@@ -7,16 +7,16 @@
  * actually writes.
  */
 
-import { foldStream } from '@rharvey/whorl-conversation'
+import { foldStream } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   runId,
   tenantId,
   type DurableEvent,
   type RunId,
-} from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   CONTEXT_ASSEMBLED,
   readStream,
@@ -29,8 +29,8 @@ import {
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
   type ToolCallStartedPayload,
-} from '@rharvey/whorl-run'
-import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { ToolEvalSpec } from '@rrharvey/whorl-tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   countingTools,

@@ -24,7 +24,7 @@ import {
   type NodeId,
   type RunId,
   type TenantId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type {
   AddCaseOutcome,
   CaseId,
@@ -34,9 +34,9 @@ import type {
   DatasetInput,
   DatasetStore,
   EvalCase,
-} from '@rharvey/whorl-eval'
-import type { BlobRecord } from '@rharvey/whorl-log'
-import type { PostgresDriver } from '@rharvey/whorl-postgres'
+} from '@rrharvey/whorl-eval'
+import type { BlobRecord } from '@rrharvey/whorl-log'
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
 import { parse } from './records.js'
 import {
   asBytes,

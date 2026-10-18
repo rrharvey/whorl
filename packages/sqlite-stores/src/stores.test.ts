@@ -1,7 +1,7 @@
 /**
  * The store kit, against the SQLite family.
  *
- * Every case lives in `@rharvey/whorl-store-conformance`, which the Postgres
+ * Every case lives in `@rrharvey/whorl-store-conformance`, which the Postgres
  * family runs too. This file only says how to make a fresh database file, how
  * to open each store over it, and how to reach the tables directly.
  *
@@ -13,8 +13,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { runStoreConformance } from '@rharvey/whorl-store-conformance'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { runStoreConformance } from '@rrharvey/whorl-store-conformance'
 import { afterAll } from 'vitest'
 import { SqliteAuditStore } from './audit.js'
 import { SqliteDatasetStore } from './dataset.js'

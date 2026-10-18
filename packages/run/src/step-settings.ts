@@ -15,7 +15,7 @@
  * calls the function again.
  */
 
-import type { MessageNode } from '@rharvey/whorl-conversation'
+import type { MessageNode } from '@rrharvey/whorl-conversation'
 import { AssemblyError } from './policy.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 

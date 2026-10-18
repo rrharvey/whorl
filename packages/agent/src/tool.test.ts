@@ -1,4 +1,4 @@
-import type { ToolContext } from '@rharvey/whorl-tools'
+import type { ToolContext } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { tool } from './tool.js'
 

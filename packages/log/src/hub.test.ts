@@ -1,4 +1,4 @@
-import { conversationId, runId, tenantId } from '@rharvey/whorl-events'
+import { conversationId, runId, tenantId } from '@rrharvey/whorl-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   Checkpoint,
@@ -114,7 +114,7 @@ class FakeDriver implements StorageDriver {
   }
   destroyConversation(): Promise<void> {
     // These tests are about the hub's read loop. Destruction is qualified by
-    // `@rharvey/whorl-conformance`.
+    // `@rrharvey/whorl-conformance`.
     return Promise.resolve()
   }
 

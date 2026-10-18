@@ -8,7 +8,7 @@ import {
   type CommandContext,
   type ConversationWriter,
   type ToolCall,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
@@ -18,16 +18,16 @@ import {
   type DurableEvent,
   type EventId,
   type RunId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import {
   ToolError,
   toolRegistry,
   type ToolArguments,
   type ToolContext,
   type ToolResult,
-} from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { fakeModel } from './fake-model.js'

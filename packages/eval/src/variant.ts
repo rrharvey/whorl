@@ -42,9 +42,9 @@ import type {
   SamplingParams,
   SlotBlockPosition,
   SystemPrompt,
-} from '@rharvey/whorl-run'
-import type { SlotDeclaration } from '@rharvey/whorl-slots'
-import { parseToolEvalSpec, type ToolDeclaration, type ToolEvalSpec } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
+import { parseToolEvalSpec, type ToolDeclaration, type ToolEvalSpec } from '@rrharvey/whorl-tools'
 import type { ReplayCaseRequest } from './replay-case.js'
 
 /**

@@ -1,4 +1,4 @@
-import { runDriverConformance } from '@rharvey/whorl-conformance'
+import { runDriverConformance } from '@rrharvey/whorl-conformance'
 import { describe } from 'vitest'
 import { dropSchemasAfterAll, freshDriver, POSTGRES_URL } from './postgres.test-support.js'
 

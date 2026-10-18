@@ -31,15 +31,15 @@
  * paired wrongly. A tool that starts two at once gets them run in turn.
  */
 
-import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import { stepId as toStepId, ulid, type RunId, type ToolCallId } from '@rharvey/whorl-events'
-import type { LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
+import { stepId as toStepId, ulid, type RunId, type ToolCallId } from '@rrharvey/whorl-events'
+import type { LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   ToolError,
   type ToolMeter,
   type ToolModelReply,
   type ToolModelRequest,
-} from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-tools'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,

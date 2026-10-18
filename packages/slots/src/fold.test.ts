@@ -1,4 +1,4 @@
-import type { ContentPart } from '@rharvey/whorl-events'
+import type { ContentPart } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { emptySlotState, foldSlotOperation, foldSlotOperations } from './fold.js'
 import type { SlotMember, SlotOperation } from './operation.js'

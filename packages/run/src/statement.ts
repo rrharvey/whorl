@@ -9,7 +9,7 @@
  * the conversation, which is what this file is for.
  */
 
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import type { RestatedBlob, RestatedValue } from './events.js'
 
 const UTF8 = new TextDecoder()

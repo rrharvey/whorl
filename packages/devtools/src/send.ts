@@ -26,7 +26,7 @@
  * refused as stale rather than racing.
  */
 
-import { openConversation, type ConversationWriter } from '@rharvey/whorl-conversation'
+import { openConversation, type ConversationWriter } from '@rrharvey/whorl-conversation'
 import {
   nodeId,
   runId,
@@ -35,17 +35,17 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   inlineText,
   recoverAbandonedRequests,
   resumeTurn,
   runTurn,
   type TurnResult,
-} from '@rharvey/whorl-run'
-import type { ToolResult } from '@rharvey/whorl-tools'
-import type { BranchReason, CommandContext } from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-run'
+import type { ToolResult } from '@rrharvey/whorl-tools'
+import type { BranchReason, CommandContext } from '@rrharvey/whorl-conversation'
 import type { HostOptions } from './host.js'
 
 /**

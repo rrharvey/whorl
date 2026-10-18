@@ -18,8 +18,8 @@
  * does.
  */
 
-import type { ClientEvent, ClientMessageNode } from '@rharvey/whorl-client'
-import { toClientEvent } from '@rharvey/whorl-client'
+import type { ClientEvent, ClientMessageNode } from '@rrharvey/whorl-client'
+import { toClientEvent } from '@rrharvey/whorl-client'
 import {
   BRANCH_CREATED,
   CONVERSATION_DELETION_MARKED,
@@ -34,7 +34,7 @@ import {
   type MessageNode,
   type PathMoved,
   type ToolCall,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   ENVELOPE_VERSION,
@@ -54,7 +54,7 @@ import {
   type StepId,
   type ToolCallId,
   type WhorlEvent,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import {
   CONTEXT_COMPACTED,
   CONTEXT_COMPACTED_VERSION,
@@ -102,7 +102,7 @@ import {
   type ToolCallFailed,
   type ToolCallRequested,
   type ToolCallStarted,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import type { StreamQuery } from './resume.js'
 
 // ── The fixture file shape. `protocol/fixture.schema.json` describes the same. ──

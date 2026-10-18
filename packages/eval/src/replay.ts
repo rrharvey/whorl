@@ -44,9 +44,9 @@ import {
   type ConversationWriter,
   type MessageDraft,
   type SecretHashKey,
-} from '@rharvey/whorl-conversation'
-import type { EventId, NodeId, RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-conversation'
+import type { EventId, NodeId, RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   runTurn,
   type AssemblyConfig,
@@ -58,8 +58,8 @@ import {
   type StepSettingsFunction,
   type TransientSink,
   type TurnResult,
-} from '@rharvey/whorl-run'
-import type { ToolEvalSpec, ToolRegistry } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { ToolEvalSpec, ToolRegistry } from '@rrharvey/whorl-tools'
 import { entryNodeOf, heldSlotContent, readRecipes } from './entry.js'
 import { loadFixtures, type FixtureSet } from './fixtures.js'
 import { createReplayFulfiller } from './fulfiller.js'

@@ -14,8 +14,8 @@
  *   being the contract.
  */
 
-import type { ContentPart, ToolCallId } from '@rharvey/whorl-events'
-import type { ProviderReasoning, ToolCall } from '@rharvey/whorl-conversation'
+import type { ContentPart, ToolCallId } from '@rrharvey/whorl-events'
+import type { ProviderReasoning, ToolCall } from '@rrharvey/whorl-conversation'
 import type { ProviderRequest } from './render.js'
 
 /**

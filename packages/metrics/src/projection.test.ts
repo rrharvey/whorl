@@ -10,9 +10,9 @@ import {
   traceId,
   type ConversationScopedEvent,
   type RunScopedEvent,
-} from '@rharvey/whorl-events'
-import { StreamHub, type LogRecord, type StreamId } from '@rharvey/whorl-log'
-import { MemoryDriver } from '@rharvey/whorl-memory'
+} from '@rrharvey/whorl-events'
+import { StreamHub, type LogRecord, type StreamId } from '@rrharvey/whorl-log'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
   MODEL_REQUEST_STARTED,
@@ -31,7 +31,7 @@ import {
   type RunStartedPayload,
   type ToolCallCompletedPayload,
   type ToolCallExpiredPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticPriceSheet } from './price.js'
 import { createMetricsProjection } from './projection.js'

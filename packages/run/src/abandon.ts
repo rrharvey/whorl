@@ -30,9 +30,9 @@
  * writer the caller already holds.
  */
 
-import type { CommandContext, ConversationWriter } from '@rharvey/whorl-conversation'
-import type { DurableEvent, EventId, RunId, StepId } from '@rharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
+import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
+import type { DurableEvent, EventId, RunId, StepId } from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_STARTED,

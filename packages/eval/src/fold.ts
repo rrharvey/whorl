@@ -32,8 +32,8 @@
  * same to a report.
  */
 
-import { decodeEvent, type DurableEvent, type ToolCallId } from '@rharvey/whorl-events'
-import type { StreamFold, StreamId, StreamStart } from '@rharvey/whorl-log'
+import { decodeEvent, type DurableEvent, type ToolCallId } from '@rrharvey/whorl-events'
+import type { StreamFold, StreamId, StreamStart } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -63,7 +63,7 @@ import {
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { SUMMARY_VERSION, type ScoreRecord } from './record.js'
 import type { RecipeSummary, RunSummary, Scorer, ToolCallSummary } from './scorer.js'
 

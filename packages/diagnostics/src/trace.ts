@@ -7,8 +7,8 @@
  * The payload itself is never copied.
  */
 
-import type { DurableEvent } from '@rharvey/whorl-events'
-import type { StreamId } from '@rharvey/whorl-log'
+import type { DurableEvent } from '@rrharvey/whorl-events'
+import type { StreamId } from '@rrharvey/whorl-log'
 import { contentShapes } from './content.js'
 import type { FailureDetail, TraceRecord } from './record.js'
 import { severityOf } from './severity.js'

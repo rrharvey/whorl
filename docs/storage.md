@@ -209,7 +209,7 @@ its own job.
 **`putBlob` writes, `readBlob` reads, and the address is the content hash.** Writing the
 same content twice stores one copy and returns one address. The caller supplies the hash,
 so no driver has to agree with the framework about how content gets hashed. The address
-format, `blob:` plus the hash, is defined once in `@rharvey/whorl-log` and never per
+format, `blob:` plus the hash, is defined once in `@rrharvey/whorl-log` and never per
 driver, so a conversation moved between two drivers still resolves its references.
 
 **Blob addresses are scoped to a conversation, which is the unit of deletion.** Three

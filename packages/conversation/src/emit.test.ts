@@ -1,4 +1,4 @@
-import { nodeId, toolCallId, type ContentPart } from '@rharvey/whorl-events'
+import { nodeId, toolCallId, type ContentPart } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import type { SecretHasher } from './content.js'
 import { dropSecretAtEmit, tagAtEmit, tagNodeAtEmit } from './emit.js'

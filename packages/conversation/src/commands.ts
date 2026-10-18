@@ -20,7 +20,7 @@ import type {
   PrincipalId,
   ToolCallId,
   TraceId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type { DeletionReason } from './events.js'
 import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 

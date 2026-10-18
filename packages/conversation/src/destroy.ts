@@ -58,7 +58,7 @@
  * it. Lag says a reader has stopped; only this says an erasure is late.
  */
 
-import type { ConversationId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, TenantId } from '@rrharvey/whorl-events'
 import {
   checkDeletionGate,
   type ConversationScope,
@@ -66,8 +66,8 @@ import {
   type ReaderRegister,
   type StorageDriver,
   type StreamId,
-} from '@rharvey/whorl-log'
-import { DestroyRacedError } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
+import { DestroyRacedError } from '@rrharvey/whorl-log'
 import { foldStream } from './fold.js'
 
 /** The conversation stream for a scope — the one the mark is written on. */

@@ -7,7 +7,7 @@ import {
   MESSAGE_APPENDED,
   openConversation,
   type ToolCall,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId as toConversationId,
   principalId,
@@ -15,8 +15,8 @@ import {
   tenantId as toTenantId,
   toolCallId,
   traceId,
-} from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   inlineText,
   ModelStreamError,
@@ -26,9 +26,9 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
-} from '@rharvey/whorl-run'
-import type { ToolDeclaration } from '@rharvey/whorl-tools'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-run'
+import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
 import { RunBus, type DeltaBus } from './run-bus.js'

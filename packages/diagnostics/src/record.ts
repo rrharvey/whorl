@@ -20,8 +20,8 @@ import type {
   TenantId,
   ToolCallId,
   TraceId,
-} from '@rharvey/whorl-events'
-import type { StreamId } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-events'
+import type { StreamId } from '@rrharvey/whorl-log'
 import type { ContentShape } from './content.js'
 import type { FaultDetail } from './fault.js'
 import type { Severity } from './severity.js'

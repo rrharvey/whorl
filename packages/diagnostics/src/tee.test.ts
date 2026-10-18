@@ -5,8 +5,8 @@ import {
   runId,
   tenantId,
   traceId,
-} from '@rharvey/whorl-events'
-import type { TransientRunEvent } from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-events'
+import type { TransientRunEvent } from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { deltaAt, faultAt } from './narrow.test-support.js'
 import { sampleRate } from './sample.js'

@@ -17,8 +17,8 @@
  * backed up, is the host's decision.
  */
 
-import type { AuditBatch, AuditRecord, AuditStore } from '@rharvey/whorl-audit'
-import type { PostgresDriver } from '@rharvey/whorl-postgres'
+import type { AuditBatch, AuditRecord, AuditStore } from '@rrharvey/whorl-audit'
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
 import {
   appendRecords,
   countRecords,

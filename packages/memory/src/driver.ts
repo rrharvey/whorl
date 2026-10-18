@@ -11,7 +11,7 @@
  * the SQLite driver makes: a clock can go backwards, a counter cannot.
  */
 
-import type { ConversationId, PrincipalId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, PrincipalId, TenantId } from '@rrharvey/whorl-events'
 import {
   DestroyRacedError,
   StaleEpochError,
@@ -30,7 +30,7 @@ import {
   type StorageDriver,
   type StreamId,
   type VerifiedTail,
-} from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-log'
 
 interface StreamState {
   readonly id: StreamId

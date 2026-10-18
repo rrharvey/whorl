@@ -129,7 +129,7 @@ pnpm clean          # remove build output
 A package is `packages/<name>/` containing:
 
 ```
-package.json          name "@rharvey/whorl-<name>", "type": "module", version 0.0.0,
+package.json          name "@rrharvey/whorl-<name>", "type": "module", version 0.0.0,
                       exports "." -> { types: ./dist/index.d.ts, default: ./dist/index.js },
                       scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json"
 tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist;

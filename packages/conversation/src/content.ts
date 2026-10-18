@@ -10,7 +10,7 @@
  */
 
 import { createHmac } from 'node:crypto'
-import type { ContentHash } from '@rharvey/whorl-events'
+import type { ContentHash } from '@rrharvey/whorl-events'
 
 /**
  * A key shorter than the hash it feeds is the weak part of the chain, and

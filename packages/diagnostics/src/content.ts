@@ -18,7 +18,7 @@
  * can do is record less than it could have.
  */
 
-import type { ContentHash, ContentPart, ContentTag } from '@rharvey/whorl-events'
+import type { ContentHash, ContentPart, ContentTag } from '@rrharvey/whorl-events'
 
 /** One piece of content, as its size, type, hash, and tags. Never its bytes. */
 export interface ContentShape {

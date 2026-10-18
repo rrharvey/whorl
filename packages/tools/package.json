@@ -1,5 +1,5 @@
 {
-  "name": "@rharvey/whorl-tools",
+  "name": "@rrharvey/whorl-tools",
   "version": "0.0.0",
   "private": true,
   "description": "The tool declaration: what a tool is, and how a replay matches its calls",
@@ -18,7 +18,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rharvey/whorl-events": "workspace:^"
+    "@rrharvey/whorl-events": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

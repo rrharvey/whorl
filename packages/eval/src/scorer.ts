@@ -26,7 +26,7 @@ import type {
   TenantId,
   ToolCallId,
   TraceId,
-} from '@rharvey/whorl-events'
+} from '@rrharvey/whorl-events'
 import type {
   CacheBreakpoint,
   ContextIntegrity,
@@ -38,7 +38,7 @@ import type {
   SlotBlockPosition,
   StopReason,
   ToolChoice,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 
 /** One tool call the run made, stripped of its arguments and its result. */
 export interface ToolCallSummary {

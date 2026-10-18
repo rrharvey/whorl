@@ -31,8 +31,8 @@
  * call per step. Nothing here grows with the length of the run.
  */
 
-import type { DurableEvent } from '@rharvey/whorl-events'
-import type { StreamFold, StreamStart } from '@rharvey/whorl-log'
+import type { DurableEvent } from '@rrharvey/whorl-events'
+import type { StreamFold, StreamStart } from '@rrharvey/whorl-log'
 import {
   MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_RETRIED,
@@ -67,7 +67,7 @@ import {
   type ToolCallCompletedPayload,
   type ToolCallExpiredPayload,
   type ToolCallFailedPayload,
-} from '@rharvey/whorl-run'
+} from '@rrharvey/whorl-run'
 import { priceSpend, priceUsage, type PriceSheet } from './price.js'
 import {
   METRICS_VERSION,

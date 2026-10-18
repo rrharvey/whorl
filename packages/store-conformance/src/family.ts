@@ -13,7 +13,7 @@
  * is free to offer more on top.
  */
 
-import type { AuditRecord, AuditStore } from '@rharvey/whorl-audit'
+import type { AuditRecord, AuditStore } from '@rrharvey/whorl-audit'
 import type {
   DatasetStore,
   DistributionQuery,
@@ -25,15 +25,15 @@ import type {
   ScoreRecord,
   ScoreSummary,
   VariantDistribution,
-} from '@rharvey/whorl-eval'
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-eval'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import type {
   MetricsRecord,
   MetricsStore,
   MetricsTotals,
   TotalsQuery,
-} from '@rharvey/whorl-metrics'
+} from '@rrharvey/whorl-metrics'
 
 /** The narrowing every record store's `records` takes. */
 export interface RecordQuery {

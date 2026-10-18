@@ -26,16 +26,16 @@ import type {
   ConversationWriter,
   MessageDraft,
   MessageNode,
-} from '@rharvey/whorl-conversation'
-import type { EventId } from '@rharvey/whorl-events'
-import type { StorageDriver } from '@rharvey/whorl-log'
+} from '@rrharvey/whorl-conversation'
+import type { EventId } from '@rrharvey/whorl-events'
+import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   emptySlotState,
   foldSlotOperation,
   type FoldedSlotState,
   type SlotDeclaration,
   type SlotOperation,
-} from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-slots'
 import type { CompactionOutcome, CompactionRangeRequest } from './compaction.js'
 import { readStream } from './read.js'
 import type { ResolverRegistry } from './resolver.js'

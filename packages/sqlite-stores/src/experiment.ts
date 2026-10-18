@@ -22,9 +22,9 @@ import type {
   ExperimentId,
   ExperimentInput,
   ExperimentStore,
-} from '@rharvey/whorl-eval'
-import { resolveExperiment, wrongTenant } from '@rharvey/whorl-eval'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-eval'
+import { resolveExperiment, wrongTenant } from '@rrharvey/whorl-eval'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction } from './schema.js'
 
 export class SqliteExperimentStore implements ExperimentStore {

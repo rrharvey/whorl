@@ -15,9 +15,9 @@
  * already covered writes nothing and does not move the dataset's version.
  */
 
-import type { RunId } from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { readStream, RUN_CANCELLED, RUN_COMPLETED, RUN_FAILED } from '@rharvey/whorl-run'
+import type { RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { readStream, RUN_CANCELLED, RUN_COMPLETED, RUN_FAILED } from '@rrharvey/whorl-run'
 
 /**
  * How a recorded run ended.

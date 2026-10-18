@@ -1,4 +1,4 @@
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { conversationTree, listConversations } from './conversations.js'
 import { PRINCIPAL, recordTurn, scriptedModel, SCOPE, TENANT } from './fixtures.test-support.js'

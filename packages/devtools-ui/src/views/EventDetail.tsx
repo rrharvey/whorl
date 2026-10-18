@@ -19,7 +19,7 @@ import type {
   SuspendedCallView,
   TimelineEvent,
   TimelineRun,
-} from '@rharvey/whorl-devtools'
+} from '@rrharvey/whorl-devtools'
 import type { ScoreRecord } from '../api.js'
 import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'

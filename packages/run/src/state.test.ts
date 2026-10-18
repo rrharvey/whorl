@@ -3,17 +3,17 @@ import {
   secretHasher,
   type CommandContext,
   type ConversationWriter,
-} from '@rharvey/whorl-conversation'
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   principalId,
   tenantId,
   traceId,
   type ContentHash,
-} from '@rharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rharvey/whorl-log'
-import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rharvey/whorl-slots'
+} from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { emptySlotState, type SlotDeclaration, type SlotOperation } from '@rrharvey/whorl-slots'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ContextStateAppendedPayload } from './events.js'
 import { readStream } from './read.js'

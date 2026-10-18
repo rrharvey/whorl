@@ -28,7 +28,7 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { ConversationId, RunId, TenantId } from '@rharvey/whorl-events'
+import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
 import {
   totalUp,
   type MetricsBatch,
@@ -36,8 +36,8 @@ import {
   type MetricsStore,
   type MetricsTotals,
   type TotalsQuery,
-} from '@rharvey/whorl-metrics'
-import type { SqliteDriver } from '@rharvey/whorl-sqlite'
+} from '@rrharvey/whorl-metrics'
+import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
 export interface MetricsQuery {

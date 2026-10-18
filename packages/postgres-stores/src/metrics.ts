@@ -14,7 +14,7 @@
  * `docs/metrics.md`, and a host that has answered it sweeps this table itself.
  */
 
-import type { PostgresDriver } from '@rharvey/whorl-postgres'
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
 import {
   totalUp,
   type MetricsBatch,
@@ -22,7 +22,7 @@ import {
   type MetricsStore,
   type MetricsTotals,
   type TotalsQuery,
-} from '@rharvey/whorl-metrics'
+} from '@rrharvey/whorl-metrics'
 import {
   appendRecords,
   countRecords,

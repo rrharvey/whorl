@@ -26,7 +26,7 @@ how the tests run. [`storage.md`](./storage.md) has the interface itself.
 ## Connecting
 
 ```ts
-import { PostgresDriver } from '@rharvey/whorl-postgres'
+import { PostgresDriver } from '@rrharvey/whorl-postgres'
 
 const driver = await PostgresDriver.connect({
   connectionString: process.env.DATABASE_URL,
@@ -165,7 +165,7 @@ the driver's tables make. Where SQLite breaks a tie on its hidden row number, th
 tables carry an `inserted` column the server numbers.
 
 ```ts
-import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres-stores'
+import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres-stores'
 
 const audit = await PostgresAuditStore.open(driver)
 const meter = await PostgresMetricsStore.open(driver)

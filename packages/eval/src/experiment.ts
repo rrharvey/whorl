@@ -30,8 +30,8 @@
  * not possible at all.
  */
 
-import type { PrincipalId, TenantId } from '@rharvey/whorl-events'
-import type { ToolEvalSpec } from '@rharvey/whorl-tools'
+import type { PrincipalId, TenantId } from '@rrharvey/whorl-events'
+import type { ToolEvalSpec } from '@rrharvey/whorl-tools'
 import type { DatasetId } from './case.js'
 import {
   applyVariant,

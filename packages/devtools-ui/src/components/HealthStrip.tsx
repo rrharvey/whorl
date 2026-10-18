@@ -17,7 +17,7 @@
  * projection that has not folded it yet, and only this can tell you which.
  */
 
-import type { HealthReport } from '@rharvey/whorl-devtools'
+import type { HealthReport } from '@rrharvey/whorl-devtools'
 import { For, Show } from 'solid-js'
 import { formatMs } from '../format.js'
 

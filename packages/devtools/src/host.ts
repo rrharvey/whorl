@@ -2,22 +2,22 @@
  * What a caller supplies to run anything live: the provider seam and the
  * secret hash key every conversation write needs.
  *
- * Nothing in this package imports `@rharvey/whorl-anthropic` — see
+ * Nothing in this package imports `@rrharvey/whorl-anthropic` — see
  * `docs/devtools.md`, "inject the renderer/adapter; never import
  * `packages/anthropic`." A caller that wants live turns or replays passes its
  * own renderer and adapter, the same shape `createHttpHost` already takes
  * them in.
  */
 
-import type { SecretHashKey } from '@rharvey/whorl-conversation'
+import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import type {
   AssemblyConfig,
   ModelAdapter,
   Renderer,
   SamplingParams,
   StepSettingsFunction,
-} from '@rharvey/whorl-run'
-import type { ToolRegistry } from '@rharvey/whorl-tools'
+} from '@rrharvey/whorl-run'
+import type { ToolRegistry } from '@rrharvey/whorl-tools'
 
 export interface HostOptions {
   readonly renderer: Renderer
