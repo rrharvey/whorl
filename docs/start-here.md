@@ -71,8 +71,8 @@ reading order for the code:
 You need [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 11+, an Anthropic
 API key, and a GitHub token that can read rrharvey's packages. The packages are private
 on GitHub Packages. The README's
-[installing section](../README.md#installing-from-github-packages) shows the two-line
-`.npmrc` your project needs and which token to use.
+[installing section](../README.md#installing-from-github-packages) shows the `.npmrc`
+lines your project and your user-level `~/.npmrc` need, and which token to use.
 
 **1. Install the packages** in your project:
 
