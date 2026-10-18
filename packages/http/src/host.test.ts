@@ -31,6 +31,7 @@ import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
+import { IdentityRejectedError, type IdentityResolver } from './identity.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 const NOW = 1_770_000_000_000
@@ -161,6 +162,23 @@ const CLIENT_TOOL: ToolDeclaration = {
   clientSide: true,
 }
 
+/**
+ * Reads the caller's identity from two test-only headers, defaulting to tenant
+ * `t1` and principal `usr_1`. A real host verifies a token here. These tests
+ * cover what the host does with an identity once it has one, so they let each
+ * request say which tenant it is. An `x-reject` header makes the resolver
+ * refuse the request with that status.
+ */
+const headerIdentity: IdentityResolver = ({ headers }) => {
+  const reject = headers.get('x-reject')
+  if (reject === '401') throw new IdentityRejectedError(401)
+  if (reject === '403') throw new IdentityRejectedError(403)
+  return {
+    tenantId: headers.get('x-tenant') ?? 't1',
+    principal: headers.get('x-principal') ?? 'usr_1',
+  }
+}
+
 let conversationCounter = 0
 function freshConversationId(): string {
   conversationCounter += 1
@@ -184,6 +202,7 @@ async function setup(
   const driver = extras.wrapDriver === undefined ? inner : extras.wrapDriver(inner)
   const host = createHttpHost({
     driver,
+    identity: headerIdentity,
     secretHashKey: SECRET_HASH_KEY,
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ text: 'hi there' }]),
@@ -372,9 +391,9 @@ async function fetchRunState(
   tenantId: string,
   conversationId: string,
 ): Promise<RunStateBody> {
-  const res = await fetch(
-    `${baseUrl}/runs/${runId}?tenantId=${tenantId}&conversationId=${conversationId}`,
-  )
+  const res = await fetch(`${baseUrl}/runs/${runId}?conversationId=${conversationId}`, {
+    headers: { 'x-tenant': tenantId },
+  })
   expect(res.status).toBe(200)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   return (await res.json()) as RunStateBody
@@ -389,8 +408,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -400,9 +417,7 @@ describe('createHttpHost', () => {
     const sent = (await sendRes.json()) as { runId: string; head: string; seq: number }
     expect(sent.runId).toBeTypeOf('string')
 
-    const streamRes = await fetch(
-      `${baseUrl}/conversations/${convo}/stream?tenantId=t1&runId=${sent.runId}`,
-    )
+    const streamRes = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${sent.runId}`)
     expect(streamRes.status).toBe(200)
 
     const events = await collectSseUntil(streamRes, (seen) => hasEvent(seen, 'caught-up'))
@@ -424,8 +439,6 @@ describe('createHttpHost', () => {
         traceparent: `00-${inbound}-00f067aa0ba902b7-01`,
       },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -456,8 +469,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -477,8 +488,6 @@ describe('createHttpHost', () => {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          tenantId: 't1',
-          principal: 'usr_1',
           text: 'hi',
           expectedHeadNodeId: null,
         }),
@@ -509,8 +518,6 @@ describe('createHttpHost', () => {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          tenantId: 't1',
-          principal: 'usr_1',
           text: 'hi',
           expectedHeadNodeId: null,
         }),
@@ -565,9 +572,7 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
         conversationId: convo,
-        principal: 'usr_1',
         toolCallId: 'call_x',
         result: { content: 'yes' },
       }),
@@ -588,8 +593,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'please approve',
         expectedHeadNodeId: null,
       }),
@@ -607,9 +610,7 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
         conversationId: convo,
-        principal: 'usr_1',
         toolCallId: APPROVE_CALL.toolCallId,
         result: { content: 'yes' },
       }),
@@ -633,8 +634,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'please approve',
         expectedHeadNodeId: null,
       }),
@@ -653,9 +652,7 @@ describe('createHttpHost', () => {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          tenantId: 't1',
           conversationId: convo,
-          principal: 'usr_1',
           toolCallId: APPROVE_CALL.toolCallId,
           result: { content: 'yes' },
         }),
@@ -688,8 +685,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -701,13 +696,13 @@ describe('createHttpHost', () => {
     // stable, fully-written history rather than racing the run.
     await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
 
-    const fullRes = await fetch(`${baseUrl}/conversations/${convo}/stream?tenantId=t1`)
+    const fullRes = await fetch(`${baseUrl}/conversations/${convo}/stream`)
     const full = await collectSseUntil(fullRes, (seen) => hasEvent(seen, 'caught-up'))
     const fullMessages = full.filter((event) => event.event === 'message.appended')
     expect(fullMessages).toHaveLength(2)
 
     const resumedRes = await fetch(
-      `${baseUrl}/conversations/${convo}/stream?tenantId=t1&sinceConversationSeq=1`,
+      `${baseUrl}/conversations/${convo}/stream?sinceConversationSeq=1`,
     )
     const resumed = await collectSseUntil(resumedRes, (seen) => hasEvent(seen, 'caught-up'))
     const resumedMessages = resumed.filter((event) => event.event === 'message.appended')
@@ -722,8 +717,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -764,8 +757,6 @@ describe('createHttpHost', () => {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          tenantId: 't1',
-          principal: 'usr_1',
           text: 'hi',
           expectedHeadNodeId: null,
         }),
@@ -790,8 +781,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -801,9 +790,7 @@ describe('createHttpHost', () => {
 
     // Connect while the run is still in flight, so a live bus delivery and
     // the log tail's next poll both get a chance at the same durable events.
-    const streamRes = await fetch(
-      `${baseUrl}/conversations/${convo}/stream?tenantId=t1&runId=${runId}`,
-    )
+    const streamRes = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${runId}`)
     const events = await collectSseUntil(streamRes, (seen) => hasEvent(seen, 'run.completed'))
 
     const counts = new Map<string, number>()
@@ -817,40 +804,25 @@ describe('createHttpHost', () => {
     for (const [id, count] of counts) expect(count, `event ${id} delivered ${count} times`).toBe(1)
   })
 
-  it('rejects a principal containing "@" with 400, not 500', async () => {
-    const { baseUrl } = await setup()
+  it('answers 500 and writes nothing when the resolver returns an email as the principal', async () => {
+    // The caller sent nothing wrong, so this is not a 400. The resolver handed
+    // back an identity no permanent record may carry, which is the host's bug.
+    const { baseUrl, driver } = await setup()
     const convo = freshConversationId()
 
     const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'a@b',
-        text: 'hi',
-        expectedHeadNodeId: null,
-      }),
+      headers: { 'content-type': 'application/json', 'x-principal': 'a@b' },
+      body: JSON.stringify({ text: 'hi', expectedHeadNodeId: null }),
     })
-    expect(sendRes.status).toBe(400)
-
-    const resumeRes = await fetch(`${baseUrl}/runs/run_x/tool-result`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        tenantId: 't1',
-        conversationId: convo,
-        principal: 'a@b',
-        toolCallId: 'call_x',
-        result: { content: 'yes' },
-      }),
-    })
-    expect(resumeRes.status).toBe(400)
+    expect(sendRes.status).toBe(500)
+    expect(await conversationEvents(driver, convo)).toHaveLength(0)
   })
 
   it('GET /runs/:id for a run that never existed is a 404, not a 200', async () => {
     const { baseUrl } = await setup()
     const convo = freshConversationId()
-    const res = await fetch(`${baseUrl}/runs/run_never_started?tenantId=t1&conversationId=${convo}`)
+    const res = await fetch(`${baseUrl}/runs/run_never_started?conversationId=${convo}`)
     expect(res.status).toBe(404)
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const body = (await res.json()) as { error: string }
@@ -865,8 +837,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -884,7 +854,7 @@ describe('createHttpHost', () => {
     const counter = countReads()
     const { baseUrl } = await setup({ pollIntervalMs: 60_000 }, { wrapDriver: counter.wrap })
     const convo = freshConversationId()
-    const streamUrl = `${baseUrl}/conversations/${convo}/stream?tenantId=t1`
+    const streamUrl = `${baseUrl}/conversations/${convo}/stream`
 
     const first = await fetch(streamUrl)
     expect(first.status).toBe(200)
@@ -903,8 +873,6 @@ describe('createHttpHost', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        tenantId: 't1',
-        principal: 'usr_1',
         text: 'hello',
         expectedHeadNodeId: null,
       }),
@@ -937,16 +905,12 @@ describe('createHttpHost', () => {
     )
     const convo = freshConversationId()
 
-    const convoTail = sseCollector(
-      await fetch(`${baseUrl}/conversations/${convo}/stream?tenantId=t1`),
-    )
+    const convoTail = sseCollector(await fetch(`${baseUrl}/conversations/${convo}/stream`))
     try {
       const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          tenantId: 't1',
-          principal: 'usr_1',
           text: 'hello',
           expectedHeadNodeId: null,
         }),
@@ -958,7 +922,7 @@ describe('createHttpHost', () => {
       // Connect the run stream while the adapter is still mid-turn, so the
       // run entry also sees live flush pokes and earns the slow backstop.
       const runTail = sseCollector(
-        await fetch(`${baseUrl}/conversations/${convo}/stream?tenantId=t1&runId=${runId}`),
+        await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${runId}`),
       )
       try {
         await Promise.all([
@@ -988,6 +952,7 @@ describe('createHttpHost', () => {
     // a load balancer. Closed by this test; the driver stays with afterEach.
     const hostB = createHttpHost({
       driver,
+      identity: headerIdentity,
       secretHashKey: SECRET_HASH_KEY,
       renderer: jsonRenderer,
       adapter: scriptedAdapter([{ text: 'hi there' }]),
@@ -1011,8 +976,6 @@ describe('createHttpHost', () => {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
-            tenantId: 't1',
-            principal: 'usr_1',
             text: 'hi',
             expectedHeadNodeId,
           }),
@@ -1117,7 +1080,7 @@ function postMessage(
   return fetch(`${baseUrl}/conversations/${convo}/messages`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tenantId: 't1', principal: 'usr_1', text, expectedHeadNodeId }),
+    body: JSON.stringify({ text, expectedHeadNodeId }),
   })
 }
 
@@ -1219,7 +1182,7 @@ describe('closing conversation writers nothing is using', () => {
   })
 })
 
-/** Posts one conversation command, with the tenant and principal every one of them carries. */
+/** Posts one conversation command as the default test caller. */
 function postCommand(
   baseUrl: string,
   path: string,
@@ -1228,7 +1191,7 @@ function postCommand(
   return fetch(`${baseUrl}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tenantId: 't1', principal: 'usr_1', ...body }),
+    body: JSON.stringify(body),
   })
 }
 
@@ -1491,5 +1454,239 @@ describe('the conversation commands that start no run', () => {
     expect(res.status).toBe(200)
 
     await waitFor(() => Promise.resolve(counter.counts.closed >= 1))
+  })
+})
+
+/** Reads SSE frames for `ms` of silence, then closes. For asserting that something never arrives. */
+async function collectFor(response: Response, ms: number): Promise<SseEvent[]> {
+  const collector = sseCollector(response)
+  let seen: readonly SseEvent[] = []
+  try {
+    await collector.collectUntil((events) => {
+      seen = [...events]
+      return false
+    }, ms)
+  } catch (error) {
+    if (!(error instanceof Error) || error.message !== 'SSE read timed out') throw error
+  } finally {
+    await collector.close()
+  }
+  return [...seen]
+}
+
+function asTenant(tenant: string): Record<string, string> {
+  return { 'content-type': 'application/json', 'x-tenant': tenant }
+}
+
+describe('who is calling', () => {
+  it('answers the 401 or 403 the resolver chose, and writes nothing', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+
+    for (const status of ['401', '403']) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two statuses, checked one at a time
+      const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-reject': status },
+        body: JSON.stringify({ text: 'hi', expectedHeadNodeId: null }),
+      })
+      expect(res.status).toBe(Number(status))
+      expect(res.headers.get('access-control-allow-origin')).toBe('*')
+      // oxlint-disable-next-line eslint/no-await-in-loop, typescript/no-unsafe-type-assertion
+      expect((await res.json()) as unknown).toStrictEqual({
+        error: status === '401' ? 'unauthenticated' : 'forbidden',
+      })
+    }
+
+    // The stream refuses before it starts, so the caller gets a status and not
+    // an event stream that never says anything.
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`, {
+      headers: { 'x-reject': '401' },
+    })
+    expect(stream.status).toBe(401)
+    expect(stream.headers.get('content-type')).toBe('application/json')
+
+    expect(await conversationEvents(driver, convo)).toHaveLength(0)
+  })
+
+  it('asks the resolver nothing for a preflight or an unknown path', async () => {
+    let asked = 0
+    const { baseUrl } = await setup({
+      identity: () => {
+        asked += 1
+        throw new IdentityRejectedError(401)
+      },
+    })
+
+    const preflight = await fetch(`${baseUrl}/conversations/c/messages`, { method: 'OPTIONS' })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-headers')).toContain('Authorization')
+    expect((await fetch(`${baseUrl}/nope`)).status).toBe(404)
+    expect(asked).toBe(0)
+  })
+
+  it('ignores a tenant and principal written into the body', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+
+    const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tenantId: 't2',
+        principal: 'usr_somebody_else',
+        text: 'hi',
+        expectedHeadNodeId: null,
+      }),
+    })
+    expect(res.status).toBe(202)
+
+    // The message landed in the resolved tenant, as the resolved principal.
+    const events = await conversationEvents(driver, convo)
+    expect(events[0]).toMatchObject({ type: MESSAGE_APPENDED, principal: 'usr_1' })
+    const elsewhere = await readStream(driver, {
+      scope: 'conversation',
+      tenantId: toTenantId('t2'),
+      conversationId: toConversationId(convo),
+    })
+    expect(elsewhere).toHaveLength(0)
+  })
+
+  it("keeps one tenant out of another tenant's conversation and run", async () => {
+    // Tenant t1 owns the conversation. Its run pauses on a client-side tool,
+    // and once answered it hangs in the adapter, so the test can reach the run
+    // both paused and in flight.
+    const { baseUrl, driver } = await setup({
+      adapter: pauseThenHangAdapter(),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const sent = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: asTenant('t1'),
+      body: JSON.stringify({ text: 'please approve', expectedHeadNodeId: null }),
+    })
+    expect(sent.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId, head } = (await sent.json()) as { runId: string; head: string }
+    await waitFor(async () => {
+      const state = await fetchRunState(baseUrl, runId, 't1', convo)
+      return state.pausedToolCallId === APPROVE_CALL.toolCallId
+    })
+    const before = await conversationEvents(driver, convo)
+    const runBefore = await readStream(driver, {
+      scope: 'run',
+      tenantId: toTenantId('t1'),
+      conversationId: toConversationId(convo),
+      runId: toRunId(runId),
+    })
+
+    // Read: t2 sees no such run, and its stream of the same id is empty.
+    const runRes = await fetch(`${baseUrl}/runs/${runId}?conversationId=${convo}`, {
+      headers: asTenant('t2'),
+    })
+    expect(runRes.status).toBe(404)
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${runId}`, {
+      headers: asTenant('t2'),
+    })
+    expect(stream.status).toBe(200)
+    const streamed = await collectSseUntil(stream, (seen) => hasEvent(seen, 'caught-up'))
+    expect(streamed.map((event) => event.event)).toStrictEqual(['caught-up'])
+
+    // Write: every command lands in t2's own empty conversation of that id,
+    // or is refused there. None of them reaches t1's.
+    const asT2 = (path: string, body: Record<string, unknown>): Promise<Response> =>
+      fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: asTenant('t2'),
+        body: JSON.stringify(body),
+      })
+    const stale = await asT2(`/conversations/${convo}/messages`, {
+      text: 'let me in',
+      expectedHeadNodeId: head,
+    })
+    expect(stale.status).toBe(409)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect(((await stale.json()) as { actualHead: unknown }).actualHead).toBeNull()
+    const branch = await asT2(`/conversations/${convo}/branches`, {
+      expectedHeadNodeId: head,
+      fromNodeId: head,
+      reason: 'fork',
+      text: 'let me in',
+    })
+    expect(branch.status).toBe(400)
+    const path = await asT2(`/conversations/${convo}/path`, {
+      expectedHeadNodeId: head,
+      toNodeId: head,
+    })
+    expect(path.status).toBe(400)
+    const answer = await asT2(`/runs/${runId}/tool-result`, {
+      conversationId: convo,
+      toolCallId: APPROVE_CALL.toolCallId,
+      result: { content: 'approved by the wrong tenant' },
+    })
+    expect(answer.status).toBe(404)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await answer.json()) as unknown).toStrictEqual({ error: 'no-such-run' })
+    const deletion = await asT2(`/conversations/${convo}/deletion`, { reason: 'user-request' })
+    expect(deletion.status).toBe(200)
+
+    expect(await conversationEvents(driver, convo)).toStrictEqual(before)
+    expect(
+      await readStream(driver, {
+        scope: 'run',
+        tenantId: toTenantId('t1'),
+        conversationId: toConversationId(convo),
+        runId: toRunId(runId),
+      }),
+    ).toStrictEqual(runBefore)
+    expect((await fetchRunState(baseUrl, runId, 't1', convo)).pausedToolCallId).toBe(
+      APPROVE_CALL.toolCallId,
+    )
+
+    // Cancel: t1 answers its tool call and the run goes back in flight. t2
+    // cannot cancel it, and t1 still can.
+    const resumed = await fetch(`${baseUrl}/runs/${runId}/tool-result`, {
+      method: 'POST',
+      headers: asTenant('t1'),
+      body: JSON.stringify({
+        conversationId: convo,
+        toolCallId: APPROVE_CALL.toolCallId,
+        result: { content: 'yes' },
+      }),
+    })
+    expect(resumed.status).toBe(202)
+    const wrongCancel = await fetch(`${baseUrl}/runs/${runId}/cancel`, {
+      method: 'POST',
+      headers: asTenant('t2'),
+    })
+    expect(wrongCancel.status).toBe(404)
+    expect((await fetchRunState(baseUrl, runId, 't1', convo)).finished).toBe(false)
+    const rightCancel = await fetch(`${baseUrl}/runs/${runId}/cancel`, {
+      method: 'POST',
+      headers: asTenant('t1'),
+    })
+    expect(rightCancel.status).toBe(202)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+  })
+
+  it("does not hand one tenant another tenant's live tokens when their ids run together", async () => {
+    // Tenant `a` with conversation `b:c`, and tenant `a:b` with conversation
+    // `c`. Joined with a colon, both are `a:b:c`, and the delta bus would
+    // carry `a`'s streaming text to `a:b`'s viewer.
+    const { baseUrl } = await setup({ adapter: delayedAdapter(150, 'for tenant a only') })
+
+    const watcher = await fetch(`${baseUrl}/conversations/c/stream`, { headers: asTenant('a:b') })
+    expect(watcher.status).toBe(200)
+    const watched = collectFor(watcher, 500)
+
+    const sent = await fetch(`${baseUrl}/conversations/${encodeURIComponent('b:c')}/messages`, {
+      method: 'POST',
+      headers: asTenant('a'),
+      body: JSON.stringify({ text: 'hello', expectedHeadNodeId: null }),
+    })
+    expect(sent.status).toBe(202)
+
+    expect((await watched).map((event) => event.event)).toStrictEqual(['caught-up'])
   })
 })

@@ -11,6 +11,14 @@
 
 export { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
 
+export {
+  IdentityRejectedError,
+  insecureLocalDevIdentity,
+  type IdentityRequest,
+  type IdentityResolver,
+  type ResolvedIdentity,
+} from './identity.js'
+
 // `HttpHostOptions.bus` asks for a `DeltaBus`, so a caller has to be able to
 // name one. `RunBus` is the in-process implementation, exported for a host
 // sharing one bus across several hosts.
