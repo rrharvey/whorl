@@ -1,7 +1,12 @@
 import { createServer, type Server } from 'node:http'
 import type { ToolCall } from '@rharvey/whorl-conversation'
 import { toolCallId } from '@rharvey/whorl-events'
-import { createHttpHost, type HttpHost, type HttpHostOptions } from '@rharvey/whorl-http'
+import {
+  createHttpHost,
+  insecureLocalDevIdentity,
+  type HttpHost,
+  type HttpHostOptions,
+} from '@rharvey/whorl-http'
 import type { StorageDriver } from '@rharvey/whorl-log'
 import {
   inlineText,
@@ -122,6 +127,7 @@ async function setup(over: Partial<HttpHostOptions> = {}): Promise<ConversationC
   const driver = new SqliteDriver({ path: ':memory:' })
   const host = createHttpHost({
     driver,
+    identity: insecureLocalDevIdentity({ tenantId: 't1', principal: 'usr_1' }),
     secretHashKey: SECRET_HASH_KEY,
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ text: 'hi there' }]),
@@ -141,9 +147,7 @@ async function setup(over: Partial<HttpHostOptions> = {}): Promise<ConversationC
   const conversationId = freshConversationId()
   const client = createConversationClient({
     baseUrl,
-    tenantId: 't1',
     conversationId,
-    principal: 'usr_1',
   })
   opened.push({ server, host, driver, clients: [client], baseUrl, conversationId })
   return client
@@ -155,9 +159,7 @@ function openAnotherClient(): ConversationClient {
   if (last === undefined) throw new Error('call setup first')
   const client = createConversationClient({
     baseUrl: last.baseUrl,
-    tenantId: 't1',
     conversationId: last.conversationId,
-    principal: 'usr_1',
   })
   last.clients.push(client)
   return client
