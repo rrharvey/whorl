@@ -48,6 +48,34 @@ an inbound trace id unchanged after strict validation, so a host's own request t
 and whorl's sampling agree about which trace a request belongs to
 ([`diagnostics.md`](./diagnostics.md)).
 
+## Mounting the routes
+
+`createHttpHost` returns the routes in two shapes. `host.fetch` is a Web-standard
+handler that takes a `Request` and returns a `Response`, for Bun, Deno, Cloudflare
+Workers, Hono and anything else built on those types. `host.requestListener` is the same
+routes for `node:http` and Express. We wrote the routes once, against `Request` and
+`Response`. The Node listener copies each Node request into a `Request` and copies the
+`Response` back out, so the two shapes cannot drift apart.
+
+```ts
+const host = createHttpHost({ ...options, identity, basePath: '/whorl' })
+
+Bun.serve({ fetch: host.fetch }) // the whole server
+app.all('/whorl/*', (c) => host.fetch(c.req.raw)) // Hono, beside the app's own routes
+createServer(host.requestListener).listen(8080) // node:http
+```
+
+`basePath` puts the eight routes under a prefix such as `/whorl`, so they can sit beside
+a host's own routes on one server. A request outside the prefix answers 404. Leave
+`basePath` unset when the server in front strips its own prefix before handing the
+request over, as Express's `app.use('/whorl', ...)` does.
+
+The stream route answers at once with a body that the server writes to as events arrive.
+The stream stops when the client goes away, which the handler learns two ways. The
+request's `signal` aborts, or the server cancels the response body. Either one ends the
+log tails and drops the delta subscription, so a closed tab holds nothing open on the
+server. Closing the host ends every open stream.
+
 ## Who is calling
 
 `createHttpHost` requires an `identity` option: a function that takes the request's
@@ -164,3 +192,8 @@ belongs in the resolver's input or in a separate hook.
 **Handing the resolver more than headers.** The resolver sees the method, URL and headers.
 A host whose own auth middleware has already run would rather hand over what that
 middleware found. The first host that cannot get there from headers closes this.
+
+**A cap on request body size.** Every write route reads its JSON body whole, with no size
+limit, and the Node listener reads the body before the resolver runs. The first
+deployment open to the public internet closes this, and it decides whether the cap
+belongs in `whorl-http` or in the server in front.
