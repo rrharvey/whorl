@@ -52,14 +52,12 @@ None of the three is in the log, because none is something the framework saw hap
 deadline passing is not an event.
 
 **The honest gaps.** Model output deltas do not appear for runs hosted elsewhere, because
-transient events never cross a process boundary. The cost view shows what the run in hand
-spent and does not nest sub-runs inside their parent, so summarizations and judges
-underneath it are invisible there. The deviations timeline, the experiment view, and the
-dataset view have no reader yet. Promote-to-case and annotate are unwired: `captureCase`
-and the score-row path exist, and this package never calls them. The fault tail is
-withheld on purpose, because a fault record commonly names no conversation, so showing
-every fault under one conversation's heading would be worse than showing none. No skill
-ships beside the CLI yet.
+transient events never cross a process boundary
+([#34](https://github.com/rrharvey/whorl/issues/34)). The cost view does not nest
+sub-runs, the deviations, experiment and dataset views have no reader, and promote-to-case
+and annotate are unwired ([#72](https://github.com/rrharvey/whorl/issues/72)). The fault
+tail is withheld on purpose, because a fault record commonly names no conversation, so
+showing every fault under one conversation's heading would be worse than showing none.
 
 ## One surface, three consumers
 
@@ -231,9 +229,8 @@ Three decisions make a CLI a coding agent can drive:
   clean. One: ran, and it is not (the replay diverged, a run is suspended). Two: could
   not run. A CI step gates on a check without parsing prose.
 
-A skill should ship beside the bin: a short instructions file teaching the loop (list
-failures, pick a case, state a hypothesis as a variant, replay, compare, report), so
-"review my agent" is a one-line prompt to a coding agent. It does not exist yet.
+No review skill ships beside the bin
+([#73](https://github.com/rrharvey/whorl/issues/73)).
 
 ## What the web UI shows
 
@@ -268,28 +265,12 @@ versioned software, changeable until published, because events are forever and e
 are not. Everything hard about this surface was paid for when the events were designed,
 so the dev tools can be rewritten wholesale without a migration.
 
-## Still to decide
+## Open issues
 
-**Reading a database another process is writing.** The CLI and a standalone server open
-the database directly, and the driver contract says nothing about cross-process readers.
-The conformance kit exercises crashes, never concurrent processes. Until it does, the
-supported arrangements are the in-process mount and a database nothing live is writing.
-The deferral ends with the first host that wants dev tools pointed at a running
-application's database.
-
-**What identifies a human annotator in a score row.** A scorer name by convention, or a
-field of its own. Picking before a real annotation screen exists picks badly. The
-deferral ends with building the annotation view.
-
-**A transient relay.** Someone will eventually want live tokens from a run hosted in
-another process, which means a host-side forwarder from its writer sink to this server.
-The deferral ends with a real debugging session that needed the tokens live and did not
-have them.
-
-**Auth beyond loopback.** Never a user system. Possibly a single shared token, so a port
-forward is not an open door. The deferral ends with the first deployment of the dev
-tools anywhere but a developer's own machine.
-
-**Whether the CLI hosts interactive chat.** The server hosts conversations. The CLI reads
-and replays. A terminal chat exists in `examples/chat`, and the cost of waiting is zero,
-because the library call the CLI would wrap already exists.
+- Reading a live database ([#32](https://github.com/rrharvey/whorl/issues/32))
+- Human annotator identity ([#33](https://github.com/rrharvey/whorl/issues/33))
+- Live token relay ([#34](https://github.com/rrharvey/whorl/issues/34))
+- Auth beyond loopback ([#35](https://github.com/rrharvey/whorl/issues/35))
+- Interactive chat in the CLI ([#36](https://github.com/rrharvey/whorl/issues/36))
+- Missing dev tools views ([#72](https://github.com/rrharvey/whorl/issues/72))
+- Review skill for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))

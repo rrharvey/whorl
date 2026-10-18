@@ -195,9 +195,6 @@ than the last, so payload-level deduplication does nothing. A prompt large enoug
 recording it inline is the wrong trade takes the same road: stored as a reference. That
 path needs the resolver machinery, so it is not settled here.
 
-## Still to decide
+## Open issues
 
-**How long historical recipe versions stay runnable.** The window length decides a
-maintenance cost. The trigger is rebuild tooling acquiring a real customer, which it may
-never do. Audit is the only candidate, and answering this before then would be paying
-maintenance for a capability nobody asked for.
+- Historical recipe version window ([#25](https://github.com/rrharvey/whorl/issues/25))

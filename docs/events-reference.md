@@ -315,10 +315,6 @@ reads it. This section is where the reasoning lives. Change one and change the o
   by code that knows only the current version. A type name is never reused with different
   semantics.
 
-## Still to decide
+## Open issues
 
-**Which usage fields are portable across providers.** Reasoning tokens, cache tiers, and
-batch discounts may or may not normalize across providers. This wants a survey, and
-`packages/anthropic` is the only provider package today, so a survey of one is not a
-survey. The trigger is the second provider. `usage.provider` carries the raw object
-either way, so nothing is lost while the normalized set settles.
+- Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))

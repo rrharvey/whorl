@@ -144,15 +144,9 @@ verification schedule unpassable.
 
 **Removal markers.** A transcript node recording a selection is permanent, and the slot
 content is not. After a removal, the model would see history referencing an item absent
-from its context, and would either invent it or ask a confused question. So the plan is a
-brief framework-worded marker at the position. Whether to render one is declared per slot
-(`onRemoved: tombstone | silent`). The wording is fixed by the framework, for the same
-reason the secret marker's wording is: text a host writes is text `renderedHash` covers
-but no version names. This is not built yet. The record's `slots` field has no
-shape for a member with no content, the replay deletes a removed member outright so there
-is no position left to mark, and one `state.clear` would leave a marker per member
-forever. The retired implementation plan
-([`README.md`](./README.md#removed-documents)) carries all three gaps.
+from its context, and would either invent it or ask a confused question. Assembly renders
+no marker at the position today
+([#61](https://github.com/rrharvey/whorl/issues/61)).
 
 **Unpaired tool calls are the renderer's problem, never the store's.** The store must be
 able to hold a tool call with no result, because a suspended client-side tool, an expired
@@ -218,9 +212,7 @@ single default would be wrong for one of them every time. A what-if replay recor
 version change instead of hiding it: the original version is already on the record, so
 the replay carries both and can say which fields moved.
 
-## Still to decide
+## Open issues
 
-**The sampling rate for resolver verification.** Host-tunable, with the default unset.
-The posture matches diagnostics, verify everything until a host says otherwise, but the
-cost here falls on latency instead of storage, so it wants a measurement that answer
-never needed.
+- Resolver verification sampling rate ([#24](https://github.com/rrharvey/whorl/issues/24))
+- Removal markers ([#61](https://github.com/rrharvey/whorl/issues/61))

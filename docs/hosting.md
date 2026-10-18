@@ -187,19 +187,8 @@ writes it beside the database (`data/agent.db.secret-key`), outside the file it 
 Keep that file, because the hashes of dropped secrets can only be checked while it
 exists.
 
-## Still to decide
+## Open issues
 
-**Access to one conversation inside a tenant.** The resolver decides the tenant, and any
-principal of that tenant can read and write every conversation in it. A deployment where
-principals of one tenant must not see each other's conversations needs a second check per
-conversation. The first such deployment closes this, and it decides whether the check
-belongs in the resolver's input or in a separate hook.
-
-**Handing the resolver more than headers.** The resolver sees the method, URL and headers.
-A host whose own auth middleware has already run would rather hand over what that
-middleware found. The first host that cannot get there from headers closes this.
-
-**A cap on request body size.** Every write route reads its JSON body whole, with no size
-limit, and the Node listener reads the body before the resolver runs. The first
-deployment open to the public internet closes this, and it decides whether the cap
-belongs in `whorl-http` or in the server in front.
+- Per-conversation access in a tenant ([#46](https://github.com/rrharvey/whorl/issues/46))
+- Resolver input beyond headers ([#47](https://github.com/rrharvey/whorl/issues/47))
+- Request body size cap ([#48](https://github.com/rrharvey/whorl/issues/48))

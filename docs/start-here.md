@@ -16,7 +16,7 @@ SQLite file, and the full paper trail. The five-minute path below walks through 
 
 Status, honestly: pre-alpha. Nothing is published to npm. All seven build stages are done
 and tested. "Built" means the pieces exist and do what the design says. It does not mean
-finished, and the section at the bottom says exactly what is deferred.
+finished, and the section at the bottom says what is not built.
 
 Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
 [`event-log.md`](./event-log.md). The full reading order lives in [`README.md`](./README.md).
@@ -69,7 +69,8 @@ reading order for the code:
 ## The five-minute path
 
 You need [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 11+, and an Anthropic
-API key. Nothing is on npm yet, so everything runs from a clone.
+API key. Nothing is published yet ([#7](https://github.com/rrharvey/whorl/issues/7)), so
+everything runs from a clone.
 
 **1. Build the repo, including the UI:**
 
@@ -153,18 +154,21 @@ That claim has honest edges, recorded here so nobody discovers them the hard way
 
 - Some late machinery is wired up only by tests. Dataset capture, the sweep that carries
   a deletion into dataset copies, and the experiment runner are functions a host calls,
-  and no host calls them on a schedule yet.
-- Some pieces were deliberately deferred, each with a named trigger that would end the
-  deferral: the `simulate` and `live` replay miss policies, the `matcher` and
-  `positional` match tiers, LLM judges, content checks on run output, simulated users,
-  multi-turn eval cases, dashboards, and online eval.
-- One known defect is recorded and not fixed: an experiment's cost query misses the spend
-  of sub-runs inside an eval run.
+  and no host calls them on a schedule.
+- Not built: the `matcher` and `positional` match tiers ([#64](https://github.com/rrharvey/whorl/issues/64),
+  [#65](https://github.com/rrharvey/whorl/issues/65)), the `simulate` and `live` miss
+  policies ([#66](https://github.com/rrharvey/whorl/issues/66),
+  [#67](https://github.com/rrharvey/whorl/issues/67)), LLM judges
+  ([#68](https://github.com/rrharvey/whorl/issues/68)), and content checks on run output
+  ([#69](https://github.com/rrharvey/whorl/issues/69)).
+- Known bug: experiment totals miss sub-run spend
+  ([#55](https://github.com/rrharvey/whorl/issues/55)).
 - Every schema version was reset to 1 on 2026-08-16, before anything shipped. If you have
   a development database from before then, delete it and let it rebuild.
 
-Each design doc ends with a "Still to decide" section. Those sections are the live list
-of open questions, and every entry names the thing that would close it.
+Open questions, unbuilt features, and known bugs live in
+[GitHub issues](https://github.com/rrharvey/whorl/issues), never in these docs. A doc's
+"Open issues" section links the ones that touch it.
 
 The full build history, stage by stage, used to live in `docs/implementation-plan.md`.
 We deleted it once the build caught up with it. Git history keeps the final text

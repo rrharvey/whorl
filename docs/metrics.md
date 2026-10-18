@@ -67,14 +67,9 @@ an experiment's cost query points the same aggregation at exactly the streams re
 from its runs' `experimentRef` fields. "Cost is a query, not an estimate" is true because
 this projection exists.
 
-**One known defect in that query, found while building the spend ceiling.** A `runId`
-total walks `parentRunId` and picks up every sub-run beneath it, because a sub-run's
-spend is part of its parent's bill. An `experimentRef` total does not: it filters on the
-eval block, and a summarization sub-run inside an eval run carries none. That is correct
-labeling, because a summarization is genuinely a conversation run, and it means the model
-call it made is real spend the experiment's total misses. The fix is query-side and in
-one file: seed the walk from the rows that carry the ref, then walk down. Until it lands,
-an experiment's total is a floor, never a bill.
+A `runId` total walks `parentRunId` and picks up every sub-run beneath it, because a
+sub-run's spend is part of its parent's bill. Known bug: an `experimentRef` total misses
+sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55)).
 
 **The raw-log security boundary applies unchanged.** The metrics projection is a log
 consumer and gets the same security review as any other. Cheap to pass, since it resolves
@@ -262,22 +257,9 @@ summaries directly would have to hold a running total across restarts, and the f
 one record per source event, keyed on that event, so reprocessing overwrites instead of
 double-counting.
 
-## Still to decide
+## Open issues
 
-**Which usage fields normalize across providers.** Reasoning tokens, cache tiers, and
-batch discounts may or may not be portable. This wants a survey, and `packages/anthropic`
-is the only provider package, so the trigger is the second provider. `usage.provider`
-carries the raw object either way, so nothing is lost while the normalized set settles.
-Whether dataset cases should copy the source run's usage rows folds into the same
-question.
-
-**What closes a run that died between requests.** Recovery closes only a run with a
-request still open, because that run holds spend nobody measured. A run that died
-mid-tool or mid-assembly still has no ending, and reads as running for good. The trigger
-is crash resume for runs that were not suspended, which would either carry such a run on
-or end it.
-
-**Whether a tool's model calls may overlap.** The meter runs them one at a time. Letting
-them overlap means the projection pairs each response with its request by `stepId`
-instead of holding one open request per stream. The trigger is a tool whose calls are too
-slow to make in sequence.
+- Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))
+- Runs that died between requests ([#49](https://github.com/rrharvey/whorl/issues/49))
+- Overlapping tool model calls ([#50](https://github.com/rrharvey/whorl/issues/50))
+- Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))

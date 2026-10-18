@@ -60,7 +60,8 @@ lock Postgres holds for whoever asks, with no table behind it, and here it makes
 second process wait for the first. The lock is keyed by schema name, so two schemas never
 wait on each other.
 
-**The schema version has no migration path yet.** The driver writes `SCHEMA_VERSION`
+**The schema version has no migration path**
+([#52](https://github.com/rrharvey/whorl/issues/52)). The driver writes `SCHEMA_VERSION`
 into its `meta` table and refuses a schema that carries a different one. The SQLite
 driver does the same with `PRAGMA user_version`. Nothing is published, so the remedy for
 a mismatch is to drop the schema and let the driver rebuild it.
@@ -201,7 +202,7 @@ while it commits any transaction that sent a notification, so appends on this dr
 commit one at a time across the whole server. Each commit holds it for about the
 length of one disk flush. At the hundreds of appends per second the scaling page
 estimates for thousands of users, that is comfortable. Past that it is the first ceiling
-this driver hits, and the open question below says how it would be found.
+this driver hits ([#51](https://github.com/rrharvey/whorl/issues/51)).
 
 **Each driver holds one connection beyond its pool**, for the listener. A host with
 twenty processes holds twenty listening connections.
@@ -238,23 +239,12 @@ database. Four test files run:
 - `packages/postgres-stores` runs the store kit's `runStoreConformance`, the same cases
   the SQLite stores pass.
 
-## Still to decide
+## Open issues
 
-**Whether the notification lock caps write throughput.** The lock that serializes
-notifying commits is cheap at the write rates this driver was built for. Nobody has
-measured where it starts to bind. The trigger is the first deployment whose append rate
-approaches a thousand per second. The likely answer then is an option to stop sending
-notifications, with wake hints carried by a distributed `LogNotifier` instead.
-
-**A migration path for the schema.** The driver refuses a schema written by another
-version, and the remedy today is to drop it. That stops being acceptable once a host
-keeps data it cannot rebuild. The trigger is the first schema change after a host has
-gone live on this driver.
-
-**Whether the SQLite stores' reads should return promises too.** The Postgres stores
-answer every read with a promise and the SQLite stores answer synchronously, so code
-written against one family does not type-check against the other. The store kit papers
-over the gap by wrapping the SQLite reads. We left the SQLite stores alone because every
-caller of them today is synchronous. The trigger is the first host that reads stores
-from both families, or one that moves from SQLite to Postgres and has to rewrite its
-reads.
+- NOTIFY write ceiling ([#51](https://github.com/rrharvey/whorl/issues/51))
+- Schema migrations ([#52](https://github.com/rrharvey/whorl/issues/52))
+- Async SQLite store reads ([#53](https://github.com/rrharvey/whorl/issues/53))
+- NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))
+- Custom `Client` class for the listener ([#57](https://github.com/rrharvey/whorl/issues/57))
+- Metrics totals walk in SQL ([#58](https://github.com/rrharvey/whorl/issues/58))
+- Postgres tests in CI ([#59](https://github.com/rrharvey/whorl/issues/59))

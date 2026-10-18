@@ -150,10 +150,6 @@ So audit gets proof of content, never content. When a user deletes a conversatio
 blobs go, and audit's references stop resolving. That is intended, and anyone expecting
 to read message text out of an audit record in three years needs to know it now.
 
-## Still to decide
+## Open issues
 
-**The extended tag vocabulary.** Finer categories, like kinds of personal data or
-host-specific labels, and per-field tagging inside structured tool results. Consumers
-ignore tags they do not recognize, so growing the set later breaks nothing, and deferring
-costs nothing. The trigger is a host that needs a distinction the five tags cannot
-express.
+- Extended tag vocabulary ([#23](https://github.com/rrharvey/whorl/issues/23))

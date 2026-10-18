@@ -264,16 +264,7 @@ Sampling is the row that could have gone the other way: recording the decision a
 field on a permanent event for the benefit of a short-retention best-effort view.
 Deriving it costs a hash.
 
-## Still to decide
+## Open issues
 
-**Whether a fault deserves a durable event after all.** Not the ones above, which cannot
-be events. But a host operating at scale may want "this conversation's audit reader has
-been stuck for six hours" to be a fact with a retention policy instead of a line in a
-tracing service that ages out in a week. That is a new event type in a new scope,
-additive and ignorable by old readers, and it wants a real operator asking for it.
-
-**Whether streamed deltas are worth forwarding at full fidelity.** A sampled trace that
-keeps every token delta is the largest thing diagnostics produces, and most of the value
-is in the timing. Keeping arrival times and dropping the text would be much smaller and
-is probably enough, and "probably enough" is a thing to check against a real incident
-before building it in.
+- Durable events for faults ([#37](https://github.com/rrharvey/whorl/issues/37))
+- Delta text in sampled traces ([#38](https://github.com/rrharvey/whorl/issues/38))

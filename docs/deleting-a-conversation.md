@@ -65,8 +65,6 @@ read it yet," never as "does not care."
   conversation it belongs to, so destroying the conversation removes its blobs in the
   same stroke.
 
-## Still to decide
+## Open issues
 
-**Whether stand-in-ID audit records satisfy an erasure request.** What survives deletion
-is still a per-person trail under a stand-in ID, so re-identification stays possible.
-This needs legal review, not an engineering decision.
+- Erasure and stand-in-ID audit records ([#31](https://github.com/rrharvey/whorl/issues/31))
