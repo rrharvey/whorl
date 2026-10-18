@@ -859,6 +859,9 @@ async function rebuild(
     blocks,
     sampling: recipe.sampling,
     tools: tools ?? [],
+    // Off the record like the rest. Absent on a step that set none, and on
+    // every record written before the field existed.
+    ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
   })
   const hash = renderedHash(rebuilt.body)
   const how = [shape('prompt', recipe.systemPrompt), shape('tools', recipe.tools)]

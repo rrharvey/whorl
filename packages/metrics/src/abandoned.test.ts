@@ -19,7 +19,16 @@ import {
 } from '@rharvey/whorl-events'
 import { StreamHub, type ConversationScope } from '@rharvey/whorl-log'
 import { MemoryDriver } from '@rharvey/whorl-memory'
-import { openRun, recoverAbandonedRequests } from '@rharvey/whorl-run'
+import {
+  inlineText,
+  ModelStreamError,
+  openRun,
+  recoverAbandonedRequests,
+  runTurn,
+  type ModelResponse,
+  type ProviderRequest,
+  type RenderInput,
+} from '@rharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { UsageEstimateInput } from './fold.js'
 import { staticPriceSheet } from './price.js'
@@ -39,7 +48,10 @@ const CONTEXT = {
 const RUN = toRunId('run_died')
 const PRICES = staticPriceSheet({
   version: 'v1',
-  prices: { 'fake/fake-1': { inputPerMillion: 2, outputPerMillion: 10 } },
+  prices: {
+    'fake/fake-1': { inputPerMillion: 2, outputPerMillion: 10 },
+    'fake/fake-big': { inputPerMillion: 20, outputPerMillion: 100 },
+  },
 })
 
 const open: Array<{ close: () => Promise<void> }> = []
@@ -155,6 +167,75 @@ describe('a request whose process died', () => {
     })
     expect(store.records().find((record) => record.kind === 'model-call')).toMatchObject({
       usageBasis: 'estimated',
+    })
+  })
+})
+
+describe('a request from a step that picked its own model', () => {
+  it('is metered against the model that step called', async () => {
+    const driver = new MemoryDriver()
+    open.push(driver)
+    const conversation = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    const asked = await conversation.appendMessage({
+      ...CONTEXT,
+      initiator: 'user',
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [inlineText('a hard question')],
+    })
+    if (!asked.ok) throw new Error('the message did not land')
+
+    // The send never answers on its own. By the time it is called the request
+    // is on disk, which is the moment a crash would hit.
+    let sent!: () => void
+    const reached = new Promise<void>((resolve) => {
+      sent = resolve
+    })
+    let abort!: (error: Error) => void
+    const turn = runTurn({
+      driver,
+      conversation,
+      context: { ...CONTEXT, causedBy: asked.eventId },
+      renderer: {
+        providerId: 'fake',
+        version: 'fake/json@1',
+        render: (input: RenderInput): ProviderRequest => ({
+          providerId: 'fake',
+          model: input.model,
+          rendererVersion: 'fake/json@1',
+          body: new TextEncoder().encode(JSON.stringify(input.blocks.length)),
+          sampling: input.sampling,
+        }),
+      },
+      adapter: {
+        providerId: 'fake',
+        send: () =>
+          new Promise<ModelResponse>((_resolve, reject) => {
+            abort = reject
+            sent()
+          }),
+      },
+      model: 'fake-1',
+      sampling: { maxOutputTokens: 64 },
+      assembly: { budgetLimit: 100_000 },
+      stepSettings: () => ({ model: 'fake-big' }),
+    })
+    await reached
+
+    // A restarted process takes the conversation and recovers. The old turn
+    // is then let go, and its late writes are rejected.
+    await recover(driver)
+    abort(new ModelStreamError('connection-error', 'gone', { parts: [], deltaCount: 0 }))
+    await turn.catch(() => undefined)
+
+    const store = await meter(driver, {
+      estimateUsage: () => ({ inputTokens: 1_000_000, outputTokens: 0 }),
+    })
+    expect(store.records().find((record) => record.kind === 'model-call')).toMatchObject({
+      outcome: 'abandoned',
+      model: 'fake-big',
+      usageBasis: 'estimated',
+      cost: { state: 'priced', amount: 20 },
     })
   })
 })

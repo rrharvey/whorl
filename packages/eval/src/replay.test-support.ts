@@ -30,6 +30,7 @@ import {
   type RenderInput,
   type Renderer,
   type SamplingParams,
+  type StepSettingsFunction,
   type TurnResult,
 } from '@rharvey/whorl-run'
 import type { SlotDeclaration } from '@rharvey/whorl-slots'
@@ -174,6 +175,8 @@ export const jsonRenderer: Renderer = {
             .join(''),
         })),
         tools: input.tools.map((tool) => tool.name),
+        // Left out of the JSON when unset, so every other test's bytes stay put.
+        toolChoice: input.toolChoice,
       }),
     )
     return {
@@ -409,6 +412,8 @@ export async function recordRun(
     readonly text?: string
     /** How many steps the run may take. Set to 1 with a script that asks for a tool to record a failure. */
     readonly maxSteps?: number
+    /** Per-step model, sampling and tool choice for the recording. */
+    readonly stepSettings?: StepSettingsFunction
   } = {},
 ): Promise<TurnResult> {
   const conversation = await openConversation(driver, options.scope ?? SOURCE_SCOPE, {
@@ -434,6 +439,7 @@ export async function recordRun(
       adapter: scriptedModel(script),
       model: 'fake-1',
       sampling: SAMPLING,
+      ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
       assembly: {
         budgetLimit: 100_000,
         tools: registry.declarations,

@@ -34,7 +34,7 @@ deliberately leaves out.
 | `conv`          | `ConversationWriter`: the only thing that moves the head (the node the conversation currently ends on) |
 | `run`           | `RunWriter`: the run's own stream, plus the borrowed `conv`                                            |
 | `policy`        | `whorl/default@3`: the default assembly policy                                                         |
-| `renderer`      | `anthropic/messages@2`: blocks in, Messages API bytes out                                              |
+| `renderer`      | `anthropic/messages@3`: blocks in, Messages API bytes out                                              |
 | `adapter`       | `anthropicAdapter`: the SDK call and the stream                                                        |
 | `tools`         | A `toolRegistry` holding one read-only tool, `current_time`                                            |
 | `store`         | `SqliteDriver`: one database file holding every stream                                                 |
@@ -114,10 +114,11 @@ sequenceDiagram
     run->>run: stage run.started, step.started
 
     rect rgba(130, 130, 130, 0.12)
-    Note over run,renderer: decide, render, hash, record, then check the size
-    run->>policy: decide(currentPath, config)
+    Note over run,renderer: pick, decide, render, hash, record, then check the size
+    run->>run: stepSettings(stepIndex, toolCalls, path), when the host gave one
+    run->>policy: decide(currentPath, model, sampling, config)
     policy-->>run: blocks, deviations, recipe
-    run->>renderer: render(model, blocks, sampling, tools)
+    run->>renderer: render(model, blocks, sampling, tools, toolChoice)
     renderer-->>run: request bytes
     run->>run: stage context.assembled with renderedHash
     run->>run: measure bytes against budgetLimit
@@ -181,7 +182,7 @@ registers `current_time` precisely so the loop has a reason to go around twice.
 The order inside the step, straight from `packages/run/src/loop.ts`:
 
 ```
-decide → render → renderedHash → stage context.assembled → hard-limit check
+pick step settings → decide → render → renderedHash → stage context.assembled → hard-limit check
        → model.request.started (flushed and awaited)
        → send → model.response.completed → message.appended (flushed immediately)
        → no calls? step.completed, run.completed, done
@@ -209,6 +210,36 @@ decision the assembly made, carried on `context.assembled`) stores `systemPrompt
 `tools` as pointers (the hash plus the `seq` of the step that stated the value in full)
 instead of restating them. `/verify` follows each pointer, one hop
 and no further, and checks the pointer's hash against the statement it names.
+
+## Choosing settings per step
+
+A turn names one `model` and one `sampling` block, and by default every step uses them.
+A host that wants a fixed-shape turn also passes `stepSettings`, a function the loop
+calls once per step. Take a support turn: step 0 must call one routing tool on a cheap
+model, and step 1 must answer on a stronger model with no tools at all. Without this, a
+model that skips the routing tool or calls it twice is a failure the host has to catch.
+
+The loop calls the function after the step's hooks and before assembly. The function
+gets the step index, the names of the tool calls the run has asked for so far, and the
+path assembly is about to read. It returns any of `model`, `sampling` and `toolChoice`.
+Anything it leaves out falls back to the turn's own value. A `toolChoice` is `auto`,
+`any` (call some tool), `tool` with a name (call that one), or `none`. A step that names
+a tool the run does not offer fails with `tool-choice-not-offered` before any model
+call, so the record says which step asked for what.
+
+`context.assembled` records each step's model, sampling and tool choice. The loop
+writes `toolChoice` itself, because it changes the request and never the blocks the
+policy builds. `/verify` and eval replay both read these values off the record, and
+neither calls the function again. `resumeTurn` does call it, for the steps after a
+suspension. It rebuilds the tool call names from the run's `tool.call.requested`
+events, so the function sees the list the live run would have passed.
+
+The Anthropic renderer writes `tool_choice` only when a step set one. The Messages API
+refuses a forced call (`any` or `tool`) while thinking is on. So a step that forces a
+call goes out with thinking turned off, and every other step keeps the setting where
+the model decides how much to think. Newer models refuse forced calls outright. On
+those, a forcing step fails at the provider, and the host should use `auto` with an
+instruction instead.
 
 ## When the stream breaks
 
@@ -275,8 +306,9 @@ sequenceDiagram
 interesting one: its recipe points back at the first step for the prompt text and the
 tool declarations, and the rebuild follows those pointers and checks their hashes. Every
 input that changes the bytes comes off the record, the tools included, so the rebuild
-needs no tool registry at all. A match means the recorded hash covers the exact payload
-the model saw. A mismatch is worth more than an error would be: it says the record and
+needs no tool registry at all. Each step's model, sampling and tool choice come off the
+record too, so a turn whose steps chose different settings rebuilds the same way. A
+match means the recorded hash covers the exact payload the model saw. A mismatch is worth more than an error would be: it says the record and
 the code have drifted apart, which is the thing that would otherwise go unnoticed.
 
 One input stays outside the record: `budgetLimit`. `replay` applies the recorded

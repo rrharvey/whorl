@@ -31,7 +31,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import { fakeModel } from './fake-model.js'
-import { runTurn, type TurnResult } from './loop.js'
+import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
 import type { ProviderRequest, RenderInput, Renderer } from './render.js'
 
@@ -95,9 +95,11 @@ async function asked(): Promise<{
 /** One step that asks for `score`, then one that answers. */
 async function turnWith(
   run: (args: ToolArguments, context: ToolContext) => Promise<ToolResult>,
+  extra: Partial<TurnRequest> = {},
 ): Promise<{ store: StorageDriver; result: TurnResult }> {
   const { store, conversation, causedBy } = await asked()
   const result = await runTurn({
+    ...extra,
     driver: store,
     conversation,
     context: { ...USER, initiator: 'system', causedBy },
@@ -146,6 +148,17 @@ async function parentAndChild(
   const child = children[0]
   if (own === undefined || child === undefined) throw new Error('streams missing')
   return { parent: own, child }
+}
+
+/** The model each `model.request.started` on a stream names, in order. */
+function requestedModels(events: readonly DurableEvent[]): unknown[] {
+  return events
+    .filter((event) => event.type === 'model.request.started')
+    .map((event) => (isRecord(event.payload) ? event.payload['model'] : undefined))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 const USAGE = {
@@ -200,6 +213,35 @@ describe('a tool that records its own model calls', () => {
       (event) => event.type === 'message.appended',
     )
     expect(appended).toHaveLength(4)
+  })
+
+  it('leaves step settings to the run’s own steps', async () => {
+    // The run's steps call `big`. The tool's call names its own model, and its
+    // sub-run takes no steps from the turn, so the function is asked once per
+    // run step and never for the sub-run's.
+    const stepsAsked: number[] = []
+    const { store, result } = await turnWith(
+      async (_args, context) => {
+        const verdict = await context.meter.model(
+          { providerId: 'judge', model: 'judge-1', requestBytes: 8 },
+          () => Promise.resolve({ value: 'good', usage: USAGE }),
+        )
+        return { content: verdict }
+      },
+      {
+        stepSettings: (step) => {
+          stepsAsked.push(step.stepIndex)
+          return { model: 'big' }
+        },
+      },
+    )
+    expect(result.ok).toBe(true)
+    expect(stepsAsked).toStrictEqual([0, 1])
+
+    const { parent, child } = await parentAndChild(store, result.runId)
+    expect(requestedModels(parent)).toStrictEqual(['big', 'big'])
+    expect(requestedModels(child)).toStrictEqual(['judge-1'])
+    expect(child.some((event) => event.type === 'context.assembled')).toBe(false)
   })
 
   it('opens no stream for a tool that makes no model call', async () => {

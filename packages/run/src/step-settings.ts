@@ -1,0 +1,101 @@
+/**
+ * Per-step settings: which model a step calls, with which sampling knobs, and
+ * what the model may do with the tools.
+ *
+ * A turn names one `model` and one `sampling` for the whole run. A host that
+ * wants a fixed-shape turn passes a function as well, and the loop asks it once
+ * per step. Step 0 can then force one named tool on a cheap model, and step 1
+ * can answer with no tools on a different one. Anything the function leaves out
+ * falls back to the turn's own values, so a host that passes no function sends
+ * exactly what it sent before this existed.
+ *
+ * The loop records what the function chose on that step's `context.assembled`.
+ * The model and the sampling were already on the record, and the tool choice
+ * joined them. So a rebuild reads every per-step value off the record and never
+ * calls the function again.
+ */
+
+import type { MessageNode } from '@rharvey/whorl-conversation'
+import { AssemblyError } from './policy.js'
+import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+
+/**
+ * What the function is told about the step it is choosing for.
+ *
+ * Everything here comes from the log, so `resumeTurn` hands the function the
+ * same values after a suspension that the live loop would have. A function
+ * that reads anything else, a clock or a counter of its own, gives a resumed
+ * run different choices with nothing on the record to say why.
+ */
+export interface StepContext {
+  /** Which step of the run this is, counting from 0. */
+  readonly stepIndex: number
+  /**
+   * The name of every tool call this run has asked for so far, in order,
+   * whatever became of it. One entry per `tool.call.requested` on the run's
+   * stream, which is where `resumeTurn` rebuilds the list from. Empty on
+   * step 0.
+   */
+  readonly toolCalls: readonly string[]
+  /** Root to head, oldest first. The same path the step's assembly reads. */
+  readonly path: readonly MessageNode[]
+}
+
+/** What a step may set. A field left out keeps the turn's own value. */
+export interface StepSettings {
+  readonly model?: string
+  /** Replaces the turn's `sampling` whole. Half a sampling block is not one. */
+  readonly sampling?: SamplingParams
+  readonly toolChoice?: ToolChoice
+}
+
+/**
+ * Called once per step, after the step's pre-assembly hooks and before its
+ * assembly.
+ *
+ * Synchronous and pure in the sense {@link StepContext} describes. Throwing an
+ * `AssemblyError` fails the step with that error's code. Any other throw is a
+ * bug in the host and propagates.
+ */
+export type StepSettingsFunction = (step: StepContext) => StepSettings
+
+/** The values one step runs with, after the fallbacks. */
+export interface ResolvedStepSettings {
+  readonly model: string
+  readonly sampling: SamplingParams
+  readonly toolChoice: ToolChoice | undefined
+}
+
+/**
+ * Fills in the turn's own values and checks the tool choice against the
+ * offered tools.
+ *
+ * The check is here and not left to the provider. A request that names a tool
+ * the run does not offer fails at the provider with an error that says nothing
+ * about which step chose it. Failing here puts `step.failed` on the record,
+ * with the step's index and the name it asked for.
+ */
+export function resolveStepSettings(
+  turn: { readonly model: string; readonly sampling: SamplingParams },
+  chosen: StepSettings,
+  tools: readonly OfferedTool[],
+): ResolvedStepSettings {
+  const { toolChoice } = chosen
+  if (toolChoice?.kind === 'tool' && !tools.some((tool) => tool.name === toolChoice.name)) {
+    throw new AssemblyError(
+      'tool-choice-not-offered',
+      `the step asked the model to call ${toolChoice.name}, and the run offers no tool by that name`,
+    )
+  }
+  if (toolChoice?.kind === 'any' && tools.length === 0) {
+    throw new AssemblyError(
+      'tool-choice-not-offered',
+      'the step asked the model to call a tool, and the run offers none',
+    )
+  }
+  return {
+    model: chosen.model ?? turn.model,
+    sampling: chosen.sampling ?? turn.sampling,
+    toolChoice,
+  }
+}

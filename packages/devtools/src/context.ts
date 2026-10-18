@@ -180,6 +180,9 @@ async function rebuildStep(
     blocks,
     sampling: recipe.sampling,
     tools: tools ?? [],
+    // Off the record like the rest. Absent on a step that set none, and on
+    // every record written before the field existed.
+    ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
   })
   const hash = renderedHash(rebuilt.body)
   if (hash !== recipe.renderedHash) {
