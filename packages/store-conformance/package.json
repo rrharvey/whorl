@@ -1,0 +1,33 @@
+{
+  "name": "@rharvey/whorl-store-conformance",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The kit that qualifies a family of durable stores",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json"
+  },
+  "dependencies": {
+    "@rharvey/whorl-audit": "workspace:^",
+    "@rharvey/whorl-eval": "workspace:^",
+    "@rharvey/whorl-events": "workspace:^",
+    "@rharvey/whorl-log": "workspace:^",
+    "@rharvey/whorl-metrics": "workspace:^",
+    "@rharvey/whorl-run": "workspace:^",
+    "vitest": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

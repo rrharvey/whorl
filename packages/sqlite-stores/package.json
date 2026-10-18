@@ -27,6 +27,7 @@
     "@rharvey/whorl-sqlite": "workspace:^"
   },
   "devDependencies": {
+    "@rharvey/whorl-store-conformance": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

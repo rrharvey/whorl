@@ -36,33 +36,35 @@ writing to it, step by step.
 
 ## The map
 
-The repo is a pnpm workspace with 22 packages. They layer cleanly, and the layers are the
+The repo is a pnpm workspace with 24 packages. They layer cleanly, and the layers are the
 reading order for the code:
 
-| Layer               | Package                                            | What it holds                                                                                                 |
-| ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Foundations         | [`whorl-events`](../packages/events)               | What every event carries: the shared fields, identifiers, content parts. Its README is the consumer contract. |
-|                     | [`whorl-slots`](../packages/slots)                 | Slot declarations: named state shown to the model outside the transcript                                      |
-|                     | [`whorl-tools`](../packages/tools)                 | The tool declaration, and how a replay matches recorded calls                                                 |
-| The log             | [`whorl-log`](../packages/log)                     | The storage driver interface, the writer that owns ordering, projection machinery                             |
-|                     | [`whorl-sqlite`](../packages/sqlite)               | The reference driver, on `node:sqlite`                                                                        |
-|                     | [`whorl-postgres`](../packages/postgres)           | A driver on Postgres, for many processes sharing one log. Depends on `pg`.                                    |
-|                     | [`whorl-memory`](../packages/memory)               | A second driver, in memory, proving the contract is portable                                                  |
-|                     | [`whorl-conformance`](../packages/conformance)     | The test kit that qualifies a driver                                                                          |
-| The core            | [`whorl-conversation`](../packages/conversation)   | The message tree, and the commands that change it                                                             |
-|                     | [`whorl-run`](../packages/run)                     | The turn: building each model call's context, running tools, pausing and resuming, crash recovery             |
-| Views over the log  | [`whorl-client`](../packages/client)               | What the least trusted consumer may see, and nothing else                                                     |
-|                     | [`whorl-audit`](../packages/audit)                 | What was done and on whose authority                                                                          |
-|                     | [`whorl-metrics`](../packages/metrics)             | Tokens, latency, and cost, derived from the log                                                               |
-|                     | [`whorl-diagnostics`](../packages/diagnostics)     | Sampled traces, live deltas, and faults that never become events                                              |
-|                     | [`whorl-eval`](../packages/eval)                   | Scoring, replay, datasets, and experiments over recorded runs                                                 |
-|                     | [`whorl-sqlite-stores`](../packages/sqlite-stores) | Durable rows for every projection, in the log's own file                                                      |
-| Hosts and providers | [`whorl-http`](../packages/http)                   | An HTTP host: streams events out, accepts commands in                                                         |
-|                     | [`whorl-browser`](../packages/browser)             | The client for that host, and the tree it rebuilds                                                            |
-|                     | [`whorl-anthropic`](../packages/anthropic)         | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
-|                     | [`whorl-agent`](../packages/agent)                 | `createAgent` and `tool`: a small host's whole config, in one call                                            |
-| Dev tools           | [`whorl-devtools`](../packages/devtools)           | A function library, an HTTP server, and the `whorl` / `whorl-serve` CLIs                                      |
-|                     | [`whorl-devtools-ui`](../packages/devtools-ui)     | The web UI `whorl-serve` serves                                                                               |
+| Layer               | Package                                                    | What it holds                                                                                                 |
+| ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Foundations         | [`whorl-events`](../packages/events)                       | What every event carries: the shared fields, identifiers, content parts. Its README is the consumer contract. |
+|                     | [`whorl-slots`](../packages/slots)                         | Slot declarations: named state shown to the model outside the transcript                                      |
+|                     | [`whorl-tools`](../packages/tools)                         | The tool declaration, and how a replay matches recorded calls                                                 |
+| The log             | [`whorl-log`](../packages/log)                             | The storage driver interface, the writer that owns ordering, projection machinery                             |
+|                     | [`whorl-sqlite`](../packages/sqlite)                       | The reference driver, on `node:sqlite`                                                                        |
+|                     | [`whorl-postgres`](../packages/postgres)                   | A driver on Postgres, for many processes sharing one log. Depends on `pg`.                                    |
+|                     | [`whorl-memory`](../packages/memory)                       | A second driver, in memory, proving the contract is portable                                                  |
+|                     | [`whorl-conformance`](../packages/conformance)             | The test kit that qualifies a driver                                                                          |
+|                     | [`whorl-store-conformance`](../packages/store-conformance) | The test kit that qualifies a family of durable stores                                                        |
+| The core            | [`whorl-conversation`](../packages/conversation)           | The message tree, and the commands that change it                                                             |
+|                     | [`whorl-run`](../packages/run)                             | The turn: building each model call's context, running tools, pausing and resuming, crash recovery             |
+| Views over the log  | [`whorl-client`](../packages/client)                       | What the least trusted consumer may see, and nothing else                                                     |
+|                     | [`whorl-audit`](../packages/audit)                         | What was done and on whose authority                                                                          |
+|                     | [`whorl-metrics`](../packages/metrics)                     | Tokens, latency, and cost, derived from the log                                                               |
+|                     | [`whorl-diagnostics`](../packages/diagnostics)             | Sampled traces, live deltas, and faults that never become events                                              |
+|                     | [`whorl-eval`](../packages/eval)                           | Scoring, replay, datasets, and experiments over recorded runs                                                 |
+|                     | [`whorl-sqlite-stores`](../packages/sqlite-stores)         | Durable rows for every projection, in the log's own file                                                      |
+|                     | [`whorl-postgres-stores`](../packages/postgres-stores)     | The same durable rows, in the Postgres database the log lives in. Depends on `pg`.                            |
+| Hosts and providers | [`whorl-http`](../packages/http)                           | An HTTP host: streams events out, accepts commands in                                                         |
+|                     | [`whorl-browser`](../packages/browser)                     | The client for that host, and the tree it rebuilds                                                            |
+|                     | [`whorl-anthropic`](../packages/anthropic)                 | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
+|                     | [`whorl-agent`](../packages/agent)                         | `createAgent` and `tool`: a small host's whole config, in one call                                            |
+| Dev tools           | [`whorl-devtools`](../packages/devtools)                   | A function library, an HTTP server, and the `whorl` / `whorl-serve` CLIs                                      |
+|                     | [`whorl-devtools-ui`](../packages/devtools-ui)             | The web UI `whorl-serve` serves                                                                               |
 
 ## The five-minute path
 
