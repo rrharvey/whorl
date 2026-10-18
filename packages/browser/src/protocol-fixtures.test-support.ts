@@ -19,7 +19,7 @@
  */
 
 import type { ClientEvent, ClientMessageNode } from '@rrharvey/whorl-client'
-import { toClientEvent } from '@rrharvey/whorl-client'
+import { CLIENT_PROTOCOL_VERSION, toClientEvent } from '@rrharvey/whorl-client'
 import {
   BRANCH_CREATED,
   CONVERSATION_DELETION_MARKED,
@@ -167,6 +167,8 @@ export interface FixtureConnection {
 export interface Fixture {
   readonly name: string
   readonly description: string
+  /** The protocol version the fixture proves, sent as the `Whorl-Protocol` header. */
+  readonly protocol: number
   readonly conversationId: string
   readonly connections: readonly FixtureConnection[]
 }
@@ -625,7 +627,10 @@ export class RawEvents {
 
 // ── Frames and expectations ──
 
-export const CAUGHT_UP_FRAME: FixtureFrame = { event: 'caught-up', data: {} }
+export const CAUGHT_UP_FRAME: FixtureFrame = {
+  event: 'caught-up',
+  data: { protocol: CLIENT_PROTOCOL_VERSION },
+}
 
 /** A raw event as the frame the host would send, through the real projection. */
 export function frame(event: WhorlEvent): FixtureFrame {
@@ -707,6 +712,7 @@ function simpleTurn(): Fixture {
     name: 'simple-turn',
     description:
       'One question and one streamed answer. The client opens the stream on an empty conversation, sends a message, and switches to watching the run the send started.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
@@ -871,6 +877,7 @@ function toolCallTurn(): Fixture {
     name: 'tool-call',
     description:
       'A run that calls a host-side tool, then asks for a client-side tool and pauses until the client answers. The pending tool call is provisional state until its tool message lands in the tree.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
@@ -1008,6 +1015,7 @@ function branchAndSwitch(): Fixture {
     name: 'branch-and-switch',
     description:
       'A conversation opened after the fact, so everything arrives in the replay and no deltas appear. The user edited their second message, which forks the tree under node_a1, then switched back to the first branch. A regenerate, retry, or fork is the same write with a different reason.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
@@ -1097,6 +1105,7 @@ function reconnectMidRun(): Fixture {
     name: 'reconnect-mid-run',
     description:
       'The connection drops twice while the model streams. Durable events resume from the saved positions. Deltas never replay, so the streamed text after a reconnect starts wherever the next delta does, and the durable message is what makes the answer whole.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
@@ -1199,6 +1208,7 @@ function interruptedStream(): Fixture {
     name: 'interrupted-stream',
     description:
       'The user cancels while the model streams. What already streamed is a fact, so it lands as an assistant message marked interrupted, and the run ends with run.failed and code cancelled. A model that fails part way produces the same shape with its own code.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {
@@ -1280,6 +1290,7 @@ function deletion(): Fixture {
     name: 'deletion',
     description:
       'Another device marks the conversation deleted while the model answers. The mark itself never reaches the client, because the client projection does not forward conversation.deletion.marked. The answer is refused, the run fails with code conversation-deleted, and no finished marker follows, because the conversation takes no more writes. The client learns of the deletion from the 410 its next write gets.',
+    protocol: CLIENT_PROTOCOL_VERSION,
     conversationId: raw.conversationId,
     connections: [
       {

@@ -40,5 +40,6 @@ export {
   NoSuchRunError,
   RunNotRunningError,
   StaleHeadConflict,
+  UnsupportedProtocolError,
   WhorlHttpError,
 } from './types.js'

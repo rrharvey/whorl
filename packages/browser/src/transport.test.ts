@@ -22,7 +22,14 @@ import {
 import type { ToolDeclaration } from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NoSuchRunError, RunNotRunningError, StaleHeadConflict, WhorlHttpError } from './types.js'
+import { startRefusingHost } from './protocol.test-support.js'
+import {
+  NoSuchRunError,
+  RunNotRunningError,
+  StaleHeadConflict,
+  UnsupportedProtocolError,
+  WhorlHttpError,
+} from './types.js'
 import { createTransport, type Transport } from './transport.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
@@ -398,5 +405,91 @@ describe('createTransport — headers', () => {
     sub.unsubscribe()
     expect(errors[0]).toBeInstanceOf(WhorlHttpError)
     expect(errors[0]).toMatchObject({ status: 401 })
+  })
+})
+
+describe('createTransport — protocol version', () => {
+  it('names its version on every request and stream connection, over any supplied header', async () => {
+    const seen: (string | null)[] = []
+    const { baseUrl, conversationId } = await setup({
+      identity: ({ headers }) => {
+        seen.push(headers.get('whorl-protocol'))
+        return { tenantId: 't1', principal: 'usr_1' }
+      },
+    })
+    const transport = createTransport({
+      baseUrl,
+      conversationId,
+      headers: { 'Whorl-Protocol': '99' },
+    })
+
+    const accepted = await transport.sendMessage({ text: 'hello', expectedHeadNodeId: null })
+    let caughtUp = false
+    const sub = transport.subscribe({
+      onConnecting() {},
+      onCaughtUp() {
+        caughtUp = true
+      },
+      onEvent() {},
+    })
+    await waitFor(() => caughtUp)
+    sub.unsubscribe()
+    await transport.getRunState(accepted.runId)
+
+    expect(seen.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(seen)).toStrictEqual(new Set(['1']))
+  })
+
+  it('throws UnsupportedProtocolError for a refused version, and stops the stream for good', async () => {
+    const host = await startRefusingHost([2, 3])
+    try {
+      const transport = createTransport({ baseUrl: host.baseUrl, conversationId: 'c1' })
+
+      const sent = transport.sendMessage({ text: 'hello', expectedHeadNodeId: null })
+      await expect(sent).rejects.toBeInstanceOf(UnsupportedProtocolError)
+      await expect(sent).rejects.toMatchObject({
+        status: 406,
+        protocol: 1,
+        supported: [2, 3],
+        outdated: true,
+      })
+      await expect(transport.cancelRun('run_1')).rejects.toBeInstanceOf(UnsupportedProtocolError)
+      await expect(transport.getRunState('run_1')).rejects.toBeInstanceOf(UnsupportedProtocolError)
+
+      const errors: unknown[] = []
+      let connecting = 0
+      const sub = transport.subscribe({
+        onConnecting() {
+          connecting += 1
+        },
+        onCaughtUp() {},
+        onEvent() {},
+        onError(error) {
+          errors.push(error)
+        },
+      })
+      await waitFor(() => errors.length > 0)
+      // Several reconnect delays' worth, so a retry would have shown up.
+      await new Promise((resolve) => setTimeout(resolve, 800))
+      sub.unsubscribe()
+      expect(connecting).toBe(1)
+      expect(errors).toHaveLength(1)
+      expect(errors[0]).toBeInstanceOf(UnsupportedProtocolError)
+      expect(host.requests.every((headers) => headers['whorl-protocol'] === '1')).toBe(true)
+    } finally {
+      await host.close()
+    }
+  })
+
+  it('says the host is the one behind when it speaks only older versions', async () => {
+    const host = await startRefusingHost([0])
+    try {
+      const transport = createTransport({ baseUrl: host.baseUrl, conversationId: 'c1' })
+      await expect(
+        transport.sendMessage({ text: 'hello', expectedHeadNodeId: null }),
+      ).rejects.toMatchObject({ outdated: false, supported: [0] })
+    } finally {
+      await host.close()
+    }
   })
 })

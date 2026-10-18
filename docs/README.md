@@ -27,8 +27,9 @@ and the body explains the rest in plain language.
 | 20  | [`eval-experiments.md`](./eval-experiments.md)                 | Variants, trials, the spend ceiling, and fail-fast                             |
 | 21  | [`hosting.md`](./hosting.md)                                   | The HTTP host, the browser client, and the agent package                       |
 | 22  | [`client-protocol.md`](./client-protocol.md)                   | The wire contract for a client in any language, with its schema and fixtures   |
-| 23  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 24  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
+| 23  | [`protocol-version.md`](./protocol-version.md)                 | The version header, the 406 refusal, and when the version goes up              |
+| 24  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 25  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
 
 ## Removed documents
 

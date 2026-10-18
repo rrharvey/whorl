@@ -1,6 +1,7 @@
 {
   "name": "deletion",
   "description": "Another device marks the conversation deleted while the model answers. The mark itself never reaches the client, because the client projection does not forward conversation.deletion.marked. The answer is refused, the run fails with code conversation-deleted, and no finished marker follows, because the conversation takes no more writes. The client learns of the deletion from the 410 its next write gets.",
+  "protocol": 1,
   "conversationId": "conv_deleted",
   "connections": [
     {
@@ -89,7 +90,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         },
         {
           "event": "model.output.delta",
@@ -285,7 +288,9 @@
       "frames": [
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         }
       ],
       "checkpoints": [

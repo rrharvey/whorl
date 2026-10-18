@@ -12,6 +12,7 @@
  */
 
 import { readdirSync, writeFileSync } from 'node:fs'
+import { CLIENT_PROTOCOL_VERSION } from '@rrharvey/whorl-client'
 import { describe, expect, it } from 'vitest'
 import { currentPath } from './fold.js'
 import {
@@ -96,6 +97,18 @@ describe('protocol fixtures', () => {
 
       it('is valid against the strict fixture schema', () => {
         expect(strict.checkFixture(readJson(fileFor(fixture.name)))).toStrictEqual([])
+      })
+
+      it('proves the protocol version whorl-browser speaks, and every caught-up frame says so', () => {
+        const file = readFixture(fixture.name)
+        expect(file.protocol).toBe(CLIENT_PROTOCOL_VERSION)
+        const caughtUp = file.connections.flatMap((connection) =>
+          connection.frames.filter((candidate) => candidate.event === 'caught-up'),
+        )
+        expect(caughtUp.length).toBeGreaterThan(0)
+        for (const candidate of caughtUp) {
+          expect(candidate.data).toStrictEqual({ protocol: file.protocol })
+        }
       })
 
       it('ends every connection on a checkpoint', () => {

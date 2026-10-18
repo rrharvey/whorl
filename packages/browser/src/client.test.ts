@@ -21,7 +21,8 @@ import type { ToolDeclaration } from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createConversationClient, type ClientState, type ConversationClient } from './client.js'
-import { StaleHeadConflict } from './types.js'
+import { startRefusingHost } from './protocol.test-support.js'
+import { StaleHeadConflict, UnsupportedProtocolError } from './types.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 const NOW = 1_770_000_000_000
@@ -354,5 +355,23 @@ describe('createConversationClient', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(states.length).toBe(countAtClose)
     unsubscribe()
+  })
+})
+
+describe('createConversationClient — protocol version', () => {
+  it('closes and says why when the host refuses its protocol version', async () => {
+    const host = await startRefusingHost([2])
+    const client = createConversationClient({ baseUrl: host.baseUrl, conversationId: 'c1' })
+    try {
+      await waitFor(() => client.getState().unsupportedProtocol !== undefined)
+      const state = client.getState()
+      expect(state.connectionStatus).toBe('closed')
+      expect(state.unsupportedProtocol).toBeInstanceOf(UnsupportedProtocolError)
+      expect(state.unsupportedProtocol?.outdated).toBe(true)
+      await expect(client.sendMessage('hello')).rejects.toBeInstanceOf(UnsupportedProtocolError)
+    } finally {
+      client.close()
+      await host.close()
+    }
   })
 })

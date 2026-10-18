@@ -1,6 +1,7 @@
 {
   "name": "simple-turn",
   "description": "One question and one streamed answer. The client opens the stream on an empty conversation, sends a message, and switches to watching the run the send started.",
+  "protocol": 1,
   "conversationId": "conv_simple",
   "connections": [
     {
@@ -9,7 +10,9 @@
       "frames": [
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         }
       ],
       "checkpoints": [
@@ -124,7 +127,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         },
         {
           "event": "model.output.delta",
@@ -461,7 +466,9 @@
       "frames": [
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         }
       ],
       "checkpoints": [

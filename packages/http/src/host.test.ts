@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '@rrharvey/whorl-client'
 import {
   BRANCH_CREATED,
   CONVERSATION_DELETION_MARKED,
@@ -208,8 +209,22 @@ const inProcessHosts = new Map<string, (request: Request) => Promise<Response>>(
 const realFetch = globalThis.fetch.bind(globalThis)
 let inProcessCounter = 0
 
+/**
+ * A request header that only this file reads. A request carrying it goes out
+ * with no `Whorl-Protocol` header at all, so a test can check the refusal for
+ * a client that names no version.
+ */
+const OMIT_PROTOCOL = 'x-test-omit-protocol'
+
 function routedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const request = new Request(input, init)
+  // Every real client names the protocol version on every request, so a test
+  // request does too unless it names one itself or asks for none.
+  if (request.headers.has(OMIT_PROTOCOL)) {
+    request.headers.delete(OMIT_PROTOCOL)
+  } else if (!request.headers.has(CLIENT_PROTOCOL_HEADER)) {
+    request.headers.set(CLIENT_PROTOCOL_HEADER, String(CLIENT_PROTOCOL_VERSION))
+  }
   const handler = inProcessHosts.get(new URL(request.url).origin)
   return handler === undefined ? realFetch(request) : handler(request)
 }
@@ -1880,5 +1895,115 @@ describeBothHandlers('mounting and disconnecting', () => {
       ended = (await readWithTimeout(reader, 2000)).done
     }
     expect(ended).toBe(true)
+  })
+})
+
+describeBothHandlers('the protocol version', () => {
+  const REFUSAL = { error: 'unsupported-protocol', supported: [CLIENT_PROTOCOL_VERSION] }
+
+  it('echoes the version on every answer and on the caught-up frame', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+
+    const sent = await postMessage(baseUrl, convo, 'hello', null)
+    expect(sent.status).toBe(202)
+    expect(sent.headers.get(CLIENT_PROTOCOL_HEADER)).toBe('1')
+
+    const stale = await postMessage(baseUrl, convo, 'again', null)
+    expect(stale.status).toBe(409)
+    expect(stale.headers.get(CLIENT_PROTOCOL_HEADER)).toBe('1')
+
+    const refused = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-reject': '401' },
+      body: JSON.stringify({ text: 'hi', expectedHeadNodeId: null }),
+    })
+    expect(refused.status).toBe(401)
+    expect(refused.headers.get(CLIENT_PROTOCOL_HEADER)).toBe('1')
+
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`)
+    expect(stream.headers.get(CLIENT_PROTOCOL_HEADER)).toBe('1')
+    const frames = await collectSseUntil(stream, (seen) => hasEvent(seen, 'caught-up'))
+    expect(frames.find((frame) => frame.event === 'caught-up')?.data).toStrictEqual({
+      protocol: CLIENT_PROTOCOL_VERSION,
+    })
+  })
+
+  it('refuses a request that names no version with a 406, before the resolver or the route', async () => {
+    let asked = 0
+    const { baseUrl, driver } = await setup({
+      identity: () => {
+        asked += 1
+        return { tenantId: 't1', principal: 'usr_1' }
+      },
+    })
+    const convo = freshConversationId()
+
+    const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', [OMIT_PROTOCOL]: '1' },
+      body: JSON.stringify({ text: 'hi', expectedHeadNodeId: null }),
+    })
+    expect(res.status).toBe(406)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    expect(res.headers.get(CLIENT_PROTOCOL_HEADER)).toBe('1')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await res.json()) as unknown).toStrictEqual(REFUSAL)
+
+    // The stream refuses the same way, with a JSON body and no events.
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`, {
+      headers: { [OMIT_PROTOCOL]: '1' },
+    })
+    expect(stream.status).toBe(406)
+    expect(stream.headers.get('content-type')).toBe('application/json')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await stream.json()) as unknown).toStrictEqual(REFUSAL)
+
+    expect(asked).toBe(0)
+    expect(await conversationEvents(driver, convo)).toHaveLength(0)
+  })
+
+  it.each(['2', '0', '01', '1.0', 'v1', ''])(
+    'refuses version %j with a 406 on every route',
+    async (version) => {
+      const { baseUrl, driver } = await setup()
+      const convo = freshConversationId()
+      const headers = { 'content-type': 'application/json', [CLIENT_PROTOCOL_HEADER]: version }
+
+      const routes: [string, RequestInit][] = [
+        [
+          `/conversations/${convo}/messages`,
+          { method: 'POST', body: '{"text":"hi","expectedHeadNodeId":null}' },
+        ],
+        [`/conversations/${convo}/branches`, { method: 'POST', body: '{}' }],
+        [`/conversations/${convo}/path`, { method: 'POST', body: '{}' }],
+        [`/conversations/${convo}/deletion`, { method: 'POST', body: '{}' }],
+        [`/conversations/${convo}/stream`, {}],
+        ['/runs/run_1/tool-result', { method: 'POST', body: '{}' }],
+        ['/runs/run_1/cancel', { method: 'POST' }],
+        [`/runs/run_1?conversationId=${convo}`, {}],
+      ]
+      for (const [path, init] of routes) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- one route at a time
+        const res = await fetch(`${baseUrl}${path}`, { ...init, headers })
+        // oxlint-disable-next-line eslint/no-await-in-loop -- read before the next route
+        const body: unknown = await res.json()
+        // The path rides along so a failure names the route that answered.
+        expect({ path, status: res.status, body }).toStrictEqual({
+          path,
+          status: 406,
+          body: REFUSAL,
+        })
+      }
+      expect(await conversationEvents(driver, convo)).toHaveLength(0)
+    },
+  )
+
+  it('lets a browser send the version header and read it back', async () => {
+    const { baseUrl } = await setup()
+    const preflight = await fetch(`${baseUrl}/conversations/c/messages`, { method: 'OPTIONS' })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-headers')).toContain(CLIENT_PROTOCOL_HEADER)
+    expect(preflight.headers.get('access-control-expose-headers')).toBe(CLIENT_PROTOCOL_HEADER)
   })
 })

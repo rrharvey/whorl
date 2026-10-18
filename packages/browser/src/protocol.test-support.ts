@@ -10,7 +10,8 @@
  * with a 401. Only `IDENTITY_HEADERS` and `headerIdentity` know that.
  */
 
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
+import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '@rrharvey/whorl-client'
 import type { ToolCall } from '@rrharvey/whorl-conversation'
 import {
   createHttpHost,
@@ -39,6 +40,14 @@ export const IDENTITY_HEADERS: Readonly<Record<string, string>> = {
   'x-test-tenant': TENANT,
   'x-test-principal': PRINCIPAL,
 }
+
+/** The protocol version header every client sends on every request. */
+export const PROTOCOL_HEADERS: Readonly<Record<string, string>> = {
+  [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
+}
+
+/** Everything a request in these tests sends besides its body. */
+const REQUEST_HEADERS = { ...PROTOCOL_HEADERS, ...IDENTITY_HEADERS }
 
 /** Reads the two test headers, and refuses a request that lacks either. */
 const headerIdentity: IdentityResolver = ({ headers }) => {
@@ -162,6 +171,7 @@ export async function startHost(over: Partial<HttpHostOptions> = {}): Promise<Ru
 export interface PostResult {
   readonly status: number
   readonly body: unknown
+  readonly headers: Headers
 }
 
 /** A POST, with the identity headers. */
@@ -172,11 +182,15 @@ export async function post(
 ): Promise<PostResult> {
   const res = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...IDENTITY_HEADERS },
+    headers: { 'content-type': 'application/json', ...REQUEST_HEADERS },
     body: JSON.stringify(body),
   })
   const text = await res.text()
-  return { status: res.status, body: text.length === 0 ? undefined : JSON.parse(text) }
+  return {
+    status: res.status,
+    body: text.length === 0 ? undefined : JSON.parse(text),
+    headers: res.headers,
+  }
 }
 
 /** A GET, with the identity headers. */
@@ -186,9 +200,13 @@ export async function get(
   query: Record<string, string> = {},
 ): Promise<PostResult> {
   const params = new URLSearchParams(query)
-  const res = await fetch(`${baseUrl}${path}?${params.toString()}`, { headers: IDENTITY_HEADERS })
+  const res = await fetch(`${baseUrl}${path}?${params.toString()}`, { headers: REQUEST_HEADERS })
   const text = await res.text()
-  return { status: res.status, body: text.length === 0 ? undefined : JSON.parse(text) }
+  return {
+    status: res.status,
+    body: text.length === 0 ? undefined : JSON.parse(text),
+    headers: res.headers,
+  }
 }
 
 /** The protocol's own stream parameters. */
@@ -227,7 +245,7 @@ export async function openStream(
   const controller = new AbortController()
   const res = await fetch(streamUrl(baseUrl, conversationId, query), {
     signal: controller.signal,
-    headers: IDENTITY_HEADERS,
+    headers: REQUEST_HEADERS,
   })
   const body = res.body
   if (body === null) throw new Error('stream response had no body')
@@ -276,4 +294,33 @@ export async function openStream(
 /** True once some frame names `type` on its `event:` line. */
 export function hasEvent(frames: readonly string[], type: string): boolean {
   return frames.some((frame) => frame.split('\n').includes(`event: ${type}`))
+}
+
+/**
+ * A host from the future, or the past: it answers every request with the 406
+ * a host gives for a protocol version it cannot speak, and lists `supported`
+ * as the versions it can. `requests` records each request's headers.
+ */
+export async function startRefusingHost(supported: readonly number[]): Promise<{
+  readonly baseUrl: string
+  readonly requests: readonly IncomingHttpHeaders[]
+  close(): Promise<void>
+}> {
+  const requests: IncomingHttpHeaders[] = []
+  const server = createServer((req, res) => {
+    requests.push(req.headers)
+    res.writeHead(406, {
+      'content-type': 'application/json',
+      [CLIENT_PROTOCOL_HEADER]: String(Math.max(...supported)),
+    })
+    res.end(JSON.stringify({ error: 'unsupported-protocol', supported }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, resolve))
+  const address = server.address()
+  if (address === null || typeof address === 'string') throw new Error('expected a network address')
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    requests,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
 }

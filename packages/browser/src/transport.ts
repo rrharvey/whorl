@@ -12,10 +12,16 @@
 
 import type { ClientEvent } from '@rrharvey/whorl-client'
 import {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  UNSUPPORTED_PROTOCOL,
+} from '@rrharvey/whorl-client'
+import {
   NoSuchRunError,
   RunNotRunningError,
   ConversationDeletedError,
   StaleHeadConflict,
+  UnsupportedProtocolError,
   WhorlHttpError,
   type CancelAccepted,
   type RunStateResponse,
@@ -32,6 +38,10 @@ export interface SubscribeHandlers {
   /** Fires once per physical connection, once catch-up is complete. */
   onCaughtUp(): void
   onEvent(event: ClientEvent): void
+  /**
+   * Fires for a failed connection. An `UnsupportedProtocolError` is the last
+   * call: the subscription stops reconnecting after it.
+   */
   onError?(error: unknown): void
 }
 
@@ -77,6 +87,25 @@ function errorBody(value: unknown): string | undefined {
 }
 
 /**
+ * The refusal any route gives when the host cannot speak this client's
+ * protocol version, or undefined for every other answer.
+ */
+function unsupportedProtocol(status: number, body: unknown): UnsupportedProtocolError | undefined {
+  if (status !== 406 || errorBody(body) !== UNSUPPORTED_PROTOCOL || !isRecord(body))
+    return undefined
+  const listed = body['supported']
+  const supported = Array.isArray(listed)
+    ? listed.filter((version): version is number => typeof version === 'number')
+    : []
+  return new UnsupportedProtocolError(CLIENT_PROTOCOL_VERSION, supported)
+}
+
+/** The typed error for a refusal every route can give, or the generic one. */
+function httpError(status: number, body: unknown, message: string): WhorlHttpError {
+  return unsupportedProtocol(status, body) ?? new WhorlHttpError(status, body, message)
+}
+
+/**
  * Headers sent on every request, the event stream included. This is where a
  * page puts the credential the server's identity resolver reads, such as
  * `{ authorization: 'Bearer ...' }`. A function is called again before every
@@ -101,6 +130,9 @@ export function createTransport(options: TransportOptions): Transport {
     const base = typeof supplied === 'function' ? await supplied() : supplied
     const headers = new Headers(base)
     for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+    // Set last, so a supplied header of the same name cannot claim a version
+    // this code does not speak.
+    headers.set(CLIENT_PROTOCOL_HEADER, String(CLIENT_PROTOCOL_VERSION))
     return headers
   }
 
@@ -131,7 +163,7 @@ export function createTransport(options: TransportOptions): Transport {
         throw new StaleHeadConflict(typeof actualHead === 'string' ? actualHead : null)
       }
       if (status === 410) throw new ConversationDeletedError(options.conversationId)
-      throw new WhorlHttpError(status, body, `sendMessage failed with ${status}`)
+      throw httpError(status, body, `sendMessage failed with ${status}`)
     },
 
     async answerToolCall(runId, params) {
@@ -142,7 +174,7 @@ export function createTransport(options: TransportOptions): Transport {
       })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
       if (status === 202) return body as ToolResultAccepted
-      throw new WhorlHttpError(status, body, `answerToolCall failed with ${status}`)
+      throw httpError(status, body, `answerToolCall failed with ${status}`)
     },
 
     async cancelRun(runId) {
@@ -150,7 +182,7 @@ export function createTransport(options: TransportOptions): Transport {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
       if (status === 202) return body as CancelAccepted
       if (status === 404 && errorBody(body) === 'not-running') throw new RunNotRunningError(runId)
-      throw new WhorlHttpError(status, body, `cancelRun failed with ${status}`)
+      throw httpError(status, body, `cancelRun failed with ${status}`)
     },
 
     async getRunState(runId) {
@@ -160,7 +192,7 @@ export function createTransport(options: TransportOptions): Transport {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
       if (status === 200) return body as RunStateResponse
       if (status === 404 && errorBody(body) === 'no-such-run') throw new NoSuchRunError(runId)
-      throw new WhorlHttpError(status, body, `getRunState failed with ${status}`)
+      throw httpError(status, body, `getRunState failed with ${status}`)
     },
 
     subscribe(handlers) {
@@ -211,13 +243,17 @@ export function createTransport(options: TransportOptions): Transport {
         // JSON error and no events. It is reported and retried like a dropped
         // connection, so a header function that refreshes the token gets its
         // chance on the next attempt.
+        //
+        // A refusal of this client's protocol version is the exception. No
+        // retry can fix it, so the subscription stops for good.
         if (!res.ok) {
-          const failed = new WhorlHttpError(
+          const failed = httpError(
             res.status,
             await parseJsonBody(res),
             `stream failed with ${res.status}`,
           )
           if (!controller.signal.aborted) handlers.onError?.(failed)
+          if (failed instanceof UnsupportedProtocolError) lifecycle.abort()
           return
         }
         const body = res.body

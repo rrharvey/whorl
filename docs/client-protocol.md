@@ -13,7 +13,8 @@ sees them, with the state the reference client is in at chosen points. A fixture
 describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
 the fixtures and matching every checkpoint.
 
-The core rules, up front. The client builds its message tree from durable events alone.
+The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol`
+header. The client builds its message tree from durable events alone.
 Token deltas show the answer early, may be dropped, and never replay, so a client throws
 away everything provisional on each new connection. The client saves one position per
 stream, read from each event's own `seq`, and sends both when it reconnects. It drops a
@@ -31,6 +32,7 @@ get ignored.
 
 The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every
 other shape sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on.
+The schema describes protocol version 1, and `ProtocolVersion` holds that number.
 
 The published schema allows fields and event types it does not list, because a client
 ignores what it does not recognize. The tests in `packages/browser` load a strict copy
@@ -44,6 +46,15 @@ listed or comes out of the projection dropped.
 `protocol-fixtures.test-support.ts` builds the fixtures from raw events through the same
 projection, and a test fails when the files fall behind it. `WHORL_WRITE_FIXTURES=1`
 rewrites them after a deliberate change.
+
+## The protocol version
+
+Every request and every stream connection names the protocol version in one header,
+`Whorl-Protocol: 1`. The host refuses a request with no version, or one it cannot speak,
+with `406 {"error":"unsupported-protocol","supported":[1]}`, before identity and before
+the route. It answers every request with the same header, and the `caught-up` frame
+repeats the version. [`protocol-version.md`](./protocol-version.md) has the rule for when
+the number goes up and what an old app does with the refusal.
 
 ## Connecting
 
@@ -85,9 +96,9 @@ conversation and every run number their events separately from 1, so two frames 
 connection can carry the same `id:`. We rejected the SSE standard's `Last-Event-ID` resume
 header for the same reason. It cannot say which stream it means.
 
-One frame breaks the pattern. `caught-up`, with `data: {}`, arrives once per connection,
-after the host has replayed everything since the client's positions. A client may show
-"live" from that point. Deltas can arrive before it, because they flow from the moment the
+One frame breaks the pattern. `caught-up`, with `data: {"protocol":1}`, arrives once per
+connection, after the host has replayed everything since the client's positions. Its
+`protocol` is the version the connection speaks. A client may show "live" from that point. Deltas can arrive before it, because they flow from the moment the
 connection opens.
 
 ## The events
@@ -257,6 +268,9 @@ from the 410 its next write gets. The fixture `deletion` records this.
 
 A client must:
 
+- Send `Whorl-Protocol: 1` on every request and stream connection, and treat a 406 as
+  final. It stops reconnecting and tells the user to update when `supported` is all
+  newer versions.
 - Ignore event types and fields it does not recognize, and keep a branch point whose
   `reason` it does not know.
 - Drop a second copy of any event id, and build the tree from durable events alone.
@@ -276,7 +290,9 @@ A client must not assume:
 
 ## The fixtures
 
-Each fixture is one conversation as a client sees it. It lists connections in order.
+Each fixture is one conversation as a client sees it. Its `protocol` field names the
+version it proves, which the client sends as `Whorl-Protocol` on every connection. Every
+`caught-up` frame in it repeats that version. It lists connections in order.
 Each connection carries the `request` the client must send, given the run it watches,
 the `frames` in arrival order, and `checkpoints`. Each checkpoint names how many frames
 have been read and the state expected then: the full tree, the current path, the
@@ -303,4 +319,3 @@ code.
 - Naming the expired tool call ([#20](https://github.com/rrharvey/whorl/issues/20))
 - Argument deltas for revealed tool input ([#21](https://github.com/rrharvey/whorl/issues/21))
 - Echoes in the client tree ([#22](https://github.com/rrharvey/whorl/issues/22))
-- Protocol version ([#14](https://github.com/rrharvey/whorl/issues/14))

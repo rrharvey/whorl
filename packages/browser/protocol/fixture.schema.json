@@ -12,6 +12,10 @@
     "description": {
       "type": "string"
     },
+    "protocol": {
+      "description": "The protocol version this fixture proves. The client sends it as the Whorl-Protocol header on every connection, and every caught-up frame repeats it.",
+      "$ref": "client-protocol.schema.json#/$defs/ProtocolVersion"
+    },
     "conversationId": {
       "$ref": "client-protocol.schema.json#/$defs/Id"
     },
@@ -23,7 +27,7 @@
       }
     }
   },
-  "required": ["name", "description", "conversationId", "connections"],
+  "required": ["name", "description", "protocol", "conversationId", "connections"],
   "$defs": {
     "Connection": {
       "description": "One physical stream connection. Before reading its frames, the client throws away everything provisional, because deltas are never replayed.",
