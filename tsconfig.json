@@ -33,6 +33,7 @@
     { "path": "./packages/metrics" },
     { "path": "./packages/eval" },
     { "path": "./packages/diagnostics" },
+    { "path": "./packages/store-conformance" },
     { "path": "./packages/sqlite-stores" },
     { "path": "./packages/http" },
     { "path": "./packages/browser" },
