@@ -233,6 +233,8 @@ interface RunOptions {
   /** Defaults to the version the dataset is at. */
   readonly datasetVersion?: number
   readonly onTrial?: (trial: TrialRecord) => void
+  /** Reads the ceiling through a promise, the way a store over a network database answers. */
+  readonly asyncTotals?: boolean
 }
 
 interface HarnessOptions {
@@ -360,7 +362,13 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
         scorers,
         secretHashKey: SECRET_HASH_KEY,
         context: CONTEXT,
-        spend: { totals: metrics, metrics: meter },
+        spend: {
+          totals:
+            options.asyncTotals === true
+              ? { totals: (query) => Promise.resolve(metrics.totals(query)) }
+              : metrics,
+          metrics: meter,
+        },
         scoring,
         now: NOW,
         ...(options.signal === undefined ? {} : { signal: options.signal }),
@@ -632,6 +640,20 @@ describe('the spend ceiling', () => {
       scored: 2,
       passed: 2,
     })
+  })
+
+  it('reads the same ceiling from a store that answers with a promise', async () => {
+    const test = await harness(3)
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 20 },
+      variants: [HOTTER],
+      trials: 2,
+      asyncTotals: true,
+    })
+
+    expect(execution.state).toBe('ceiling-reached')
+    expect(execution.spend?.totalTokens).toBe(30)
   })
 
   it('leaves a variant whose last trial hit the ceiling readable as a full result', async () => {
