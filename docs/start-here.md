@@ -36,7 +36,7 @@ writing to it, step by step.
 
 ## The map
 
-The repo is a pnpm workspace with 21 packages. They layer cleanly, and the layers are the
+The repo is a pnpm workspace with 22 packages. They layer cleanly, and the layers are the
 reading order for the code:
 
 | Layer               | Package                                            | What it holds                                                                                                 |
@@ -46,6 +46,7 @@ reading order for the code:
 |                     | [`whorl-tools`](../packages/tools)                 | The tool declaration, and how a replay matches recorded calls                                                 |
 | The log             | [`whorl-log`](../packages/log)                     | The storage driver interface, the writer that owns ordering, projection machinery                             |
 |                     | [`whorl-sqlite`](../packages/sqlite)               | The reference driver, on `node:sqlite`                                                                        |
+|                     | [`whorl-postgres`](../packages/postgres)           | A driver on Postgres, for many processes sharing one log. Depends on `pg`.                                    |
 |                     | [`whorl-memory`](../packages/memory)               | A second driver, in memory, proving the contract is portable                                                  |
 |                     | [`whorl-conformance`](../packages/conformance)     | The test kit that qualifies a driver                                                                          |
 | The core            | [`whorl-conversation`](../packages/conversation)   | The message tree, and the commands that change it                                                             |
@@ -58,7 +59,7 @@ reading order for the code:
 |                     | [`whorl-sqlite-stores`](../packages/sqlite-stores) | Durable rows for every projection, in the log's own file                                                      |
 | Hosts and providers | [`whorl-http`](../packages/http)                   | An HTTP host: streams events out, accepts commands in                                                         |
 |                     | [`whorl-browser`](../packages/browser)             | The client for that host, and the tree it rebuilds                                                            |
-|                     | [`whorl-anthropic`](../packages/anthropic)         | The Anthropic renderer and adapter. The one package with an external runtime dependency.                      |
+|                     | [`whorl-anthropic`](../packages/anthropic)         | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
 |                     | [`whorl-agent`](../packages/agent)                 | `createAgent` and `tool`: a small host's whole config, in one call                                            |
 | Dev tools           | [`whorl-devtools`](../packages/devtools)           | A function library, an HTTP server, and the `whorl` / `whorl-serve` CLIs                                      |
 |                     | [`whorl-devtools-ui`](../packages/devtools-ui)     | The web UI `whorl-serve` serves                                                                               |

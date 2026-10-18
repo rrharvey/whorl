@@ -21,9 +21,9 @@ are the ones to start with:
 | [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes  |
 | [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion |
 
-The rest of `docs/` covers the events reference, storage, the conversation tree, context
-assembly, metrics, diagnostics, the eval harness, hosting, scaling, and the dev tools;
-the index lists all twenty-two pages.
+The rest of `docs/` covers the events reference, storage, the Postgres driver, the
+conversation tree, context assembly, metrics, diagnostics, the eval harness, hosting,
+scaling, and the dev tools; the index lists all twenty-three pages.
 
 ## Packages
 
@@ -34,6 +34,7 @@ the index lists all twenty-two pages.
 | [`whorl-slots`](./packages/slots)                 | Slot declarations, the operation set, and the fold over them          |
 | [`whorl-log`](./packages/log)                     | The driver interface, the writer that owns `seq`, and projections     |
 | [`whorl-sqlite`](./packages/sqlite)               | The reference storage driver, on `node:sqlite`                        |
+| [`whorl-postgres`](./packages/postgres)           | A storage driver on Postgres, for many processes sharing one log      |
 | [`whorl-memory`](./packages/memory)               | A second driver, in memory, that proves the contract is portable      |
 | [`whorl-conformance`](./packages/conformance)     | The kit that qualifies a storage driver                               |
 | [`whorl-conversation`](./packages/conversation)   | The conversation tree, and the commands that move its head            |
@@ -51,9 +52,10 @@ the index lists all twenty-two pages.
 | [`whorl-devtools`](./packages/devtools)           | The dev tools surface: one function library, an HTTP server, a CLI    |
 | [`whorl-devtools-ui`](./packages/devtools-ui)     | The web UI skin for `whorl-devtools`, served by its `uiDir` option    |
 
-Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly
-one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host
-that ships its own provider package never installs it.
+Two packages have a runtime dependency, and every other package has none.
+`whorl-anthropic` depends on `@anthropic-ai/sdk`, and a host that ships its own provider
+package never installs it. `whorl-postgres` depends on `pg`, the Postgres client, and its
+type definitions, and a host that stays on SQLite never installs it.
 
 ## Examples
 
@@ -84,6 +86,10 @@ key, so a test that costs money is not one environment variable away from every 
 `pnpm test:live` is the opt-in, and reads `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) from a
 `.env` at the repo root.
 
+The Postgres tests skip unless `WHORL_POSTGRES_URL` names a server, so `pnpm check` needs
+no database. `pnpm test:postgres` starts a throwaway Postgres container on port 54329,
+runs those tests against it, and removes it. It needs Docker.
+
 Individual steps:
 
 ```sh
@@ -92,6 +98,7 @@ pnpm watch          # incremental rebuild on change
 pnpm test           # run the test suite once
 pnpm test:watch     # re-run tests on change
 pnpm test:live      # the tests that call a real provider — opt-in, costs money
+pnpm test:postgres  # the Postgres tests, against a throwaway Docker container
 pnpm typecheck      # type-check sources and tests
 pnpm lint           # lint rules and formatting
 pnpm lint:types     # the lint rules that need type information (slower)
