@@ -30,8 +30,11 @@ inspector (`verifyRun`, with a three-way `clean`/`diverged`/`incomplete` status 
 of one collapsed boolean), cost at both scopes, scoring over recorded runs, and health
 (reader lag, stalled runs, expired suspensions). Replay and the divergence comparison are
 wired into both skins, including a one-delta `editPrompt` shortcut. `whorl-serve` is a
-standalone command that boots the server against a real database and the built UI. It
-ships with no host by default, and a `--host-module <path>` flag imports a caller's own
+standalone command that boots the server against a real database and the built UI. With
+no `--ui` flag and no `uiDir` in its config, it looks for the
+`@rrharvey/whorl-devtools-ui` package beside its own package, then among the
+dependencies of the project its config file sits in. The second place is where pnpm puts
+the UI package when a host installs both. `whorl-serve` ships with no host by default, and a `--host-module <path>` flag imports a caller's own
 `HostOptions`, so verify and replay work without writing code.
 
 The web UI (Vite and SolidJS) is one screen: the conversation's recorded event stream,
