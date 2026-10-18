@@ -1,0 +1,469 @@
+{
+  "name": "branch-and-switch",
+  "description": "A conversation opened after the fact, so everything arrives in the replay and no deltas appear. The user edited their second message, which forks the tree under node_a1, then switched back to the first branch. A regenerate, retry, or fork is the same write with a different reason.",
+  "conversationId": "conv_branch",
+  "connections": [
+    {
+      "note": "A conversation-only connection from the start. The run markers name finished runs, so a client adopts none of them.",
+      "request": {},
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_branch",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 30,
+                  "hash": "sha256:3e0743a18b5f42707168c176fe9a54dddec53651b8635a09fecff720d497c603",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Suggest a name for a grey cat."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_branch",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_03",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_branch",
+            "seq": 3,
+            "causedBy": "evt_hidden_1",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 15,
+                  "hash": "sha256:3b45840420b704d8963cec02389d64c02e68c984bbd6ce6ccc142e2d0183bcc6",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "How about Miso?"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 4,
+          "data": {
+            "id": "evt_04",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_branch",
+            "seq": 4,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "finished"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 5,
+          "data": {
+            "id": "evt_05",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000500,
+            "conversationId": "conv_branch",
+            "seq": 5,
+            "payload": {
+              "nodeId": "node_u2",
+              "parentNodeId": "node_a1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 17,
+                  "hash": "sha256:f3697878310c39f77b4ff4625af66d8ab22b57bb694a2a07543ef49b9d2fda2c",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Something longer?"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 6,
+          "data": {
+            "id": "evt_06",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000600,
+            "conversationId": "conv_branch",
+            "seq": 6,
+            "causedBy": "evt_05",
+            "payload": {
+              "runId": "run_2",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 7,
+          "data": {
+            "id": "evt_07",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000700,
+            "conversationId": "conv_branch",
+            "seq": 7,
+            "causedBy": "evt_hidden_2",
+            "payload": {
+              "nodeId": "node_a2",
+              "parentNodeId": "node_u2",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 17,
+                  "hash": "sha256:b2150aeb7b198dde570d2b135bbf09292862d889b25cf6fbde4dcda5d189adfc",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Sir Pounce-a-lot."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 8,
+          "data": {
+            "id": "evt_08",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000800,
+            "conversationId": "conv_branch",
+            "seq": 8,
+            "causedBy": "evt_05",
+            "payload": {
+              "runId": "run_2",
+              "status": "finished"
+            }
+          }
+        },
+        {
+          "event": "branch.created",
+          "id": 9,
+          "data": {
+            "id": "evt_09",
+            "type": "branch.created",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_branch",
+            "seq": 9,
+            "payload": {
+              "fromNodeId": "node_a1",
+              "reason": "edit"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 10,
+          "data": {
+            "id": "evt_10",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_branch",
+            "seq": 10,
+            "payload": {
+              "nodeId": "node_u2b",
+              "parentNodeId": "node_a1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 18,
+                  "hash": "sha256:72bdf95bb76d270ed00e94d6100c8627f5b114d54b2d26df85a9fa46ae6eaa7f",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Something shorter?"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "path.moved",
+          "id": 11,
+          "data": {
+            "id": "evt_11",
+            "type": "path.moved",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_branch",
+            "seq": 11,
+            "payload": {
+              "fromNodeId": "node_u2b",
+              "toNodeId": "node_a2"
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {}
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 10,
+          "note": "The edit landed. node_a1 has two children, and the head is on the new branch.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 30,
+                      "hash": "sha256:3e0743a18b5f42707168c176fe9a54dddec53651b8635a09fecff720d497c603",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Suggest a name for a grey cat."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 15,
+                      "hash": "sha256:3b45840420b704d8963cec02389d64c02e68c984bbd6ce6ccc142e2d0183bcc6",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "How about Miso?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_u2",
+                  "parentNodeId": "node_a1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:f3697878310c39f77b4ff4625af66d8ab22b57bb694a2a07543ef49b9d2fda2c",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Something longer?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_u2",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:b2150aeb7b198dde570d2b135bbf09292862d889b25cf6fbde4dcda5d189adfc",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Sir Pounce-a-lot."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_u2b",
+                  "parentNodeId": "node_a1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 18,
+                      "hash": "sha256:72bdf95bb76d270ed00e94d6100c8627f5b114d54b2d26df85a9fa46ae6eaa7f",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Something shorter?"
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_u2", "node_u2b"],
+                "node_u2": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [
+                {
+                  "fromNodeId": "node_a1",
+                  "reason": "edit"
+                }
+              ],
+              "head": "node_u2b"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_u2b"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 10,
+              "runSeq": 0,
+              "runId": null
+            }
+          }
+        },
+        {
+          "after": 12,
+          "note": "path.moved switched back. The tree is unchanged, and only the head and the current path moved.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 30,
+                      "hash": "sha256:3e0743a18b5f42707168c176fe9a54dddec53651b8635a09fecff720d497c603",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Suggest a name for a grey cat."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 15,
+                      "hash": "sha256:3b45840420b704d8963cec02389d64c02e68c984bbd6ce6ccc142e2d0183bcc6",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "How about Miso?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_u2",
+                  "parentNodeId": "node_a1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:f3697878310c39f77b4ff4625af66d8ab22b57bb694a2a07543ef49b9d2fda2c",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Something longer?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_u2",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 17,
+                      "hash": "sha256:b2150aeb7b198dde570d2b135bbf09292862d889b25cf6fbde4dcda5d189adfc",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Sir Pounce-a-lot."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_u2b",
+                  "parentNodeId": "node_a1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 18,
+                      "hash": "sha256:72bdf95bb76d270ed00e94d6100c8627f5b114d54b2d26df85a9fa46ae6eaa7f",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Something shorter?"
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_u2", "node_u2b"],
+                "node_u2": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [
+                {
+                  "fromNodeId": "node_a1",
+                  "reason": "edit"
+                }
+              ],
+              "head": "node_a2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_u2", "node_a2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 11,
+              "runSeq": 0,
+              "runId": null
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

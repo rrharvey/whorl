@@ -33,6 +33,7 @@ export {
   type ClientRunCancelledPayload,
   type ClientRunStartedPayload,
   type ClientToolCallCompletedPayload,
+  type ClientToolCallFailedPayload,
   type ClientToolCallRequestedPayload,
   type ClientToolCallStartedPayload,
 } from './project.js'

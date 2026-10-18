@@ -126,6 +126,12 @@ per stream, and the server sends only what is newer. The details, including how 
 echoes and dropped deltas reconcile, are in
 [`event-log.md`](./event-log.md#reconnecting-mid-run).
 
+A client written in another language builds against
+[`client-protocol.md`](./client-protocol.md). It covers the frames, the resume rules, the
+head guard, and what a client may assume. It also points at a JSON Schema for every event
+and HTTP body, and at recorded fixtures a client can replay to prove it matches
+`whorl-browser`.
+
 Inside the server, one `StreamHub` per process follows the streams
 ([`scaling.md`](./scaling.md)), and a writer pool holds each conversation's writer while
 requests for it keep arriving. A writer held forever is memory that grows with every

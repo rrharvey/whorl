@@ -72,6 +72,7 @@ import {
   type RunCancelledPayload,
   type RunStartedPayload,
   type ToolCallCompletedPayload,
+  type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
   type ToolCallStartedPayload,
 } from '@rharvey/whorl-run'
@@ -161,6 +162,12 @@ export interface ClientToolCallCompletedPayload {
   readonly fulfilledBy: { readonly kind: ToolCallCompletedPayload['fulfilledBy']['kind'] }
 }
 
+export interface ClientToolCallFailedPayload extends Failure {
+  readonly name: string
+  readonly durationMs: number
+  readonly fulfilledBy?: { readonly kind: ToolCallCompletedPayload['fulfilledBy']['kind'] }
+}
+
 /**
  * Turns one raw event into what the client-stream sink may forward, or
  * `undefined` when the event is not client surface at all.
@@ -183,7 +190,6 @@ export function toClientEvent(
     case CONTEXT_COMPACTED:
     case TOOL_CALL_AUTHORIZED:
     case TOOL_CALL_DENIED:
-    case TOOL_CALL_FAILED:
     case TOOL_CALL_EXPIRED:
     case BRANCH_CREATED:
     case PATH_MOVED:
@@ -270,6 +276,26 @@ export function toClientEvent(
         isError: payload.isError,
         durationMs: payload.durationMs,
         fulfilledBy: { kind: payload.fulfilledBy.kind },
+      }
+      return envelope(event, projected)
+    }
+
+    case TOOL_CALL_FAILED: {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const payload = event.payload as ToolCallFailedPayload
+      // `fulfilledBy` is cut down to its kind here for the reason
+      // `tool.call.completed` cuts it: the eval fixture block it may carry
+      // says which recorded run a replay read the answer from, and that is
+      // not the client's business.
+      const projected: ClientToolCallFailedPayload = {
+        code: payload.code,
+        message: payload.message,
+        ...(payload.retriable === undefined ? {} : { retriable: payload.retriable }),
+        name: payload.name,
+        durationMs: payload.durationMs,
+        ...(payload.fulfilledBy === undefined
+          ? {}
+          : { fulfilledBy: { kind: payload.fulfilledBy.kind } }),
       }
       return envelope(event, projected)
     }

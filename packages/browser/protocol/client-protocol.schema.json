@@ -1,0 +1,1480 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rrharvey/whorl/packages/browser/protocol/client-protocol.schema.json",
+  "title": "Whorl client protocol",
+  "description": "What a whorl host sends a client, and the HTTP bodies around it. The root validates one client event: the JSON in an event frame's data line. docs/client-protocol.md is the prose that goes with this file. Objects allow fields this file does not list, because clients ignore fields they do not recognize. An event whose type this file does not list is valid when its envelope is, for the same reason.",
+  "$ref": "#/$defs/ClientEvent",
+  "$defs": {
+    "Id": {
+      "description": "An opaque id. Compare ids for equality and never parse them.",
+      "type": "string",
+      "minLength": 1
+    },
+    "Seq": {
+      "description": "A position in one stream, counting from 1. The conversation and every run number their events separately.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "Count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "EpochMs": {
+      "description": "Wall-clock milliseconds since 1970. For display only, never for ordering.",
+      "type": "integer"
+    },
+    "Envelope": {
+      "description": "The fields every client event carries. The host has already removed everything the client may not see.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Unique per event. A second copy of an id already seen is a duplicate and gets dropped."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Lowercase and dotted, like tool.call.started."
+        },
+        "durability": {
+          "enum": ["durable", "transient"]
+        },
+        "ts": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id",
+          "description": "Present on run-scoped events, absent on conversation-scoped ones. Its presence says which stream seq counts on."
+        },
+        "stepId": {
+          "$ref": "#/$defs/Id"
+        },
+        "toolCallId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq",
+          "description": "Durable events only. Counts on the run's stream when runId is present, and on the conversation's stream when it is absent."
+        },
+        "causedBy": {
+          "$ref": "#/$defs/Id",
+          "description": "The event that led to this one. It may name an event the client never receives."
+        },
+        "payload": {
+          "description": "The fact itself. Its shape depends on type."
+        }
+      },
+      "required": ["id", "type", "durability", "ts", "conversationId", "payload"],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "durability": {
+                "const": "durable"
+              }
+            }
+          },
+          "then": {
+            "required": ["seq"]
+          },
+          "else": {
+            "not": {
+              "required": ["seq"]
+            }
+          }
+        }
+      ]
+    },
+    "ClientEvent": {
+      "description": "One client event. A known type must match its shape below. An unknown type only has to be a valid envelope.",
+      "$ref": "#/$defs/Envelope",
+      "allOf": [
+        {
+          "$ref": "#/$defs/KnownEventRules"
+        }
+      ]
+    },
+    "KnownEventType": {
+      "description": "Every type a host built from this version of whorl sends.",
+      "enum": [
+        "message.appended",
+        "branch.created",
+        "path.moved",
+        "run.status.changed",
+        "tool.call.expired",
+        "run.started",
+        "run.completed",
+        "run.failed",
+        "run.cancelled",
+        "run.paused",
+        "step.started",
+        "step.completed",
+        "step.failed",
+        "context.compacted",
+        "model.response.completed",
+        "model.response.failed",
+        "model.output.delta",
+        "tool.call.requested",
+        "tool.call.authorized",
+        "tool.call.denied",
+        "tool.call.started",
+        "tool.call.completed",
+        "tool.call.failed"
+      ]
+    },
+    "KnownEventRules": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "message.appended"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/MessageAppendedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "branch.created"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/BranchCreatedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "path.moved"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/PathMovedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.status.changed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunStatusChangedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.expired"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallExpiredEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.started"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunStartedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.completed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunCompletedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.failed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunFailedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.cancelled"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunCancelledEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "run.paused"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/RunPausedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "step.started"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/StepStartedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "step.completed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/StepCompletedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "step.failed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/StepFailedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "context.compacted"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ContextCompactedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "model.response.completed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ModelResponseCompletedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "model.response.failed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ModelResponseFailedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "model.output.delta"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ModelOutputDeltaEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.requested"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallRequestedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.authorized"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallAuthorizedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.denied"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallDeniedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.started"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallStartedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.completed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallCompletedEvent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "tool.call.failed"
+              }
+            },
+            "required": ["type"]
+          },
+          "then": {
+            "$ref": "#/$defs/ToolCallFailedEvent"
+          }
+        }
+      ]
+    },
+    "ConversationScope": {
+      "description": "Counts on the conversation's stream: durable, and no runId.",
+      "properties": {
+        "durability": {
+          "const": "durable"
+        }
+      },
+      "not": {
+        "required": ["runId"]
+      }
+    },
+    "RunScope": {
+      "description": "Counts on the run's stream: durable, with a runId.",
+      "properties": {
+        "durability": {
+          "const": "durable"
+        }
+      },
+      "required": ["runId"]
+    },
+    "StepScope": {
+      "description": "A run-scoped event inside one step.",
+      "properties": {
+        "durability": {
+          "const": "durable"
+        }
+      },
+      "required": ["runId", "stepId"]
+    },
+    "ToolCallScope": {
+      "description": "A run-scoped event about one tool call.",
+      "properties": {
+        "durability": {
+          "const": "durable"
+        }
+      },
+      "required": ["runId", "stepId", "toolCallId"]
+    },
+    "MessageAppendedEvent": {
+      "description": "A message landed in the tree and the head moved to it.",
+      "$ref": "#/$defs/ConversationScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/MessageNode"
+        }
+      }
+    },
+    "BranchCreatedEvent": {
+      "description": "The next message.appended starts a new branch under fromNodeId. Descriptive only, because the fork is already visible as a node with two children.",
+      "$ref": "#/$defs/ConversationScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/BranchCreatedPayload"
+        }
+      }
+    },
+    "PathMovedEvent": {
+      "description": "The head moved to a node that already exists: a rewind, or a switch between branches.",
+      "$ref": "#/$defs/ConversationScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/PathMovedPayload"
+        }
+      }
+    },
+    "RunStatusChangedEvent": {
+      "description": "Which run is active, written to the conversation stream so a client that is not watching any run can find it.",
+      "$ref": "#/$defs/ConversationScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/RunStatusChangedPayload"
+        }
+      }
+    },
+    "ToolCallExpiredEvent": {
+      "description": "A client-side tool call waited too long for its answer, and its run fails next. Conversation-scoped because its run may be gone. It names the run and the tool's name, and carries no toolCallId today.",
+      "$ref": "#/$defs/ConversationScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallExpiredPayload"
+        }
+      }
+    },
+    "RunStartedEvent": {
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/RunStartedPayload"
+        }
+      }
+    },
+    "RunCompletedEvent": {
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/RunCompletedPayload"
+        }
+      }
+    },
+    "RunFailedEvent": {
+      "description": "The run ended on an error. A cancelled run ends here with code cancelled.",
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/Failure"
+        }
+      }
+    },
+    "RunCancelledEvent": {
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/RunCancelledPayload"
+        }
+      }
+    },
+    "RunPausedEvent": {
+      "description": "The run is waiting for a client-side tool's answer, named by toolCallId.",
+      "$ref": "#/$defs/StepScope",
+      "required": ["toolCallId"],
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/RunPausedPayload"
+        }
+      }
+    },
+    "StepStartedEvent": {
+      "$ref": "#/$defs/StepScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/StepIndexPayload"
+        }
+      }
+    },
+    "StepCompletedEvent": {
+      "$ref": "#/$defs/StepScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/StepIndexPayload"
+        }
+      }
+    },
+    "StepFailedEvent": {
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/StepFailedPayload"
+        }
+      }
+    },
+    "ContextCompactedEvent": {
+      "$ref": "#/$defs/RunScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ContextCompactedPayload"
+        }
+      }
+    },
+    "ModelResponseCompletedEvent": {
+      "description": "The model finished its answer for this step. Every model.output.delta of the step is superseded.",
+      "$ref": "#/$defs/StepScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ModelResponseCompletedPayload"
+        }
+      }
+    },
+    "ModelResponseFailedEvent": {
+      "description": "The model's answer broke off. parts holds what had streamed, and the same text lands as an assistant message with interrupted set.",
+      "$ref": "#/$defs/StepScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ModelResponseFailedPayload"
+        }
+      }
+    },
+    "ModelOutputDeltaEvent": {
+      "description": "A piece of the model's answer as it streams. Transient: no seq, never replayed, may be dropped or merged.",
+      "properties": {
+        "durability": {
+          "const": "transient"
+        },
+        "payload": {
+          "$ref": "#/$defs/ModelOutputDeltaPayload"
+        }
+      },
+      "required": ["runId", "stepId"]
+    },
+    "ToolCallRequestedEvent": {
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallRequestedPayload"
+        }
+      }
+    },
+    "ToolCallAuthorizedEvent": {
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallAuthorizedPayload"
+        }
+      }
+    },
+    "ToolCallDeniedEvent": {
+      "description": "The call was refused before it ran, for example because no tool has that name.",
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/Failure"
+        }
+      }
+    },
+    "ToolCallStartedEvent": {
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallStartedPayload"
+        }
+      }
+    },
+    "ToolCallCompletedEvent": {
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallCompletedPayload"
+        }
+      }
+    },
+    "ToolCallFailedEvent": {
+      "$ref": "#/$defs/ToolCallScope",
+      "properties": {
+        "payload": {
+          "$ref": "#/$defs/ToolCallFailedPayload"
+        }
+      }
+    },
+    "Content": {
+      "description": "One piece of content. kind says whether the bytes are here (inline), stored elsewhere (ref), or withheld from this client (redacted). The metadata is the same in all three.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/InlineContent"
+        },
+        {
+          "$ref": "#/$defs/RefContent"
+        },
+        {
+          "$ref": "#/$defs/RedactedContent"
+        }
+      ]
+    },
+    "InlineContent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "inline"
+        },
+        "data": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "hash": {
+          "$ref": "#/$defs/Hash"
+        },
+        "tags": {
+          "$ref": "#/$defs/Tags"
+        }
+      },
+      "required": ["kind", "data", "mediaType", "bytes", "hash", "tags"]
+    },
+    "RefContent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ref"
+        },
+        "uri": {
+          "type": "string"
+        },
+        "preview": {
+          "type": "string",
+          "description": "The first few characters, for debugging. Never build state from it."
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "hash": {
+          "$ref": "#/$defs/Hash"
+        },
+        "tags": {
+          "$ref": "#/$defs/Tags"
+        }
+      },
+      "required": ["kind", "uri", "mediaType", "bytes", "hash", "tags"]
+    },
+    "RedactedContent": {
+      "description": "The host withheld the bytes. A dropped secret looks the same.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "redacted"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "bytes": {
+          "$ref": "#/$defs/Count"
+        },
+        "hash": {
+          "$ref": "#/$defs/Hash"
+        },
+        "tags": {
+          "$ref": "#/$defs/Tags"
+        }
+      },
+      "required": ["kind", "mediaType", "bytes", "hash", "tags"]
+    },
+    "Hash": {
+      "description": "An algorithm name, a colon, and the digest, like sha256:2cf2...",
+      "type": "string",
+      "pattern": "^[^:]+:.+$"
+    },
+    "Tags": {
+      "description": "What kind of content this is: user-content, model-output, internal, tool-io, or secret. A host may add its own, and a client ignores tags it does not recognize.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "MessageNode": {
+      "description": "One message in the conversation tree.",
+      "type": "object",
+      "properties": {
+        "nodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "parentNodeId": {
+          "$ref": "#/$defs/Id",
+          "description": "Absent on a root message."
+        },
+        "role": {
+          "enum": ["user", "assistant", "system", "tool"]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Content"
+          }
+        },
+        "interrupted": {
+          "type": "boolean",
+          "description": "The answer broke off part way. parts holds what streamed."
+        },
+        "reasoning": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string"
+            },
+            "block": {
+              "$ref": "#/$defs/Content"
+            }
+          },
+          "required": ["provider", "block"]
+        },
+        "toolCalls": {
+          "description": "On an assistant message: the tools it asked for. Each answer arrives later as a tool message with the same toolCallId.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "toolCallId": {
+                "$ref": "#/$defs/Id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "arguments": {
+                "$ref": "#/$defs/Content"
+              }
+            },
+            "required": ["toolCallId", "name", "arguments"]
+          }
+        },
+        "toolCallId": {
+          "$ref": "#/$defs/Id",
+          "description": "On a tool message: the call it answers."
+        },
+        "isError": {
+          "type": "boolean",
+          "description": "On a tool message: the tool failed."
+        }
+      },
+      "required": ["nodeId", "role", "parts"]
+    },
+    "NormalizedUsage": {
+      "type": "object",
+      "properties": {
+        "inputTokens": {
+          "$ref": "#/$defs/Count"
+        },
+        "outputTokens": {
+          "$ref": "#/$defs/Count"
+        },
+        "cacheReadTokens": {
+          "$ref": "#/$defs/Count"
+        },
+        "cacheWriteTokens": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "required": ["inputTokens", "outputTokens"]
+    },
+    "Failure": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Stable and machine-readable."
+        },
+        "message": {
+          "type": "string",
+          "description": "For a human. Never parse it."
+        },
+        "retriable": {
+          "type": "boolean"
+        }
+      },
+      "required": ["code", "message"]
+    },
+    "BranchCreatedPayload": {
+      "type": "object",
+      "properties": {
+        "fromNodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reason": {
+          "type": "string",
+          "description": "edit, regenerate, retry, or fork. The list may grow. Keep the branch point for a reason you do not recognize."
+        }
+      },
+      "required": ["fromNodeId", "reason"]
+    },
+    "PathMovedPayload": {
+      "type": "object",
+      "properties": {
+        "fromNodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "toNodeId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["toNodeId"]
+    },
+    "RunStatusChangedPayload": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "enum": ["running", "paused", "finished"]
+        },
+        "toolCallId": {
+          "$ref": "#/$defs/Id",
+          "description": "With paused: the client-side tool call the run waits on."
+        }
+      },
+      "required": ["runId", "status"]
+    },
+    "ToolCallExpiredPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "waitedMs": {
+          "$ref": "#/$defs/Count"
+        },
+        "timeoutMs": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "required": ["name", "runId", "waitedMs", "timeoutMs"]
+    },
+    "RunStartedPayload": {
+      "type": "object",
+      "properties": {
+        "runKind": {
+          "enum": ["conversation", "eval"]
+        }
+      },
+      "required": ["runKind"]
+    },
+    "RunCompletedPayload": {
+      "type": "object",
+      "properties": {
+        "stepCount": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "required": ["stepCount"]
+    },
+    "RunCancelledPayload": {
+      "type": "object",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Content"
+          }
+        },
+        "deltaCount": {
+          "$ref": "#/$defs/Count"
+        },
+        "usage": {
+          "$ref": "#/$defs/NormalizedUsage"
+        },
+        "firstTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "lastTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        }
+      },
+      "required": ["parts", "deltaCount"]
+    },
+    "RunPausedPayload": {
+      "type": "object",
+      "properties": {
+        "stepIndex": {
+          "$ref": "#/$defs/Count"
+        },
+        "head": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["stepIndex", "head"]
+    },
+    "StepIndexPayload": {
+      "type": "object",
+      "properties": {
+        "stepIndex": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "required": ["stepIndex"]
+    },
+    "StepFailedPayload": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retriable": {
+          "type": "boolean"
+        },
+        "stepIndex": {
+          "$ref": "#/$defs/Count"
+        }
+      },
+      "required": ["code", "message", "stepIndex"]
+    },
+    "ContextCompactedPayload": {
+      "type": "object",
+      "properties": {
+        "substitutions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fromNodeId": {
+                "$ref": "#/$defs/Id"
+              },
+              "toNodeId": {
+                "$ref": "#/$defs/Id"
+              },
+              "summaryNodeId": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "required": ["fromNodeId", "toNodeId", "summaryNodeId"]
+          }
+        },
+        "runId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["substitutions", "runId"]
+    },
+    "ModelResponseCompletedPayload": {
+      "type": "object",
+      "properties": {
+        "stopReason": {
+          "enum": ["end", "max-tokens", "stop-sequence", "tool-use", "other"]
+        },
+        "usage": {
+          "$ref": "#/$defs/NormalizedUsage"
+        },
+        "firstTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "lastTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "deltaCount": {
+          "$ref": "#/$defs/Count",
+          "description": "How many deltas the model streamed for this answer, whether or not they reached this client."
+        }
+      },
+      "required": ["stopReason", "usage", "deltaCount"]
+    },
+    "ModelResponseFailedPayload": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retriable": {
+          "type": "boolean"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Content"
+          }
+        },
+        "deltaCount": {
+          "$ref": "#/$defs/Count"
+        },
+        "usage": {
+          "$ref": "#/$defs/NormalizedUsage"
+        },
+        "firstTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        },
+        "lastTokenAt": {
+          "$ref": "#/$defs/EpochMs"
+        }
+      },
+      "required": ["code", "message", "parts", "deltaCount"]
+    },
+    "ModelOutputDeltaPayload": {
+      "type": "object",
+      "properties": {
+        "anchorId": {
+          "$ref": "#/$defs/Id",
+          "description": "Groups the deltas of one model answer. It names an event the client never receives, so treat it as a key."
+        },
+        "deltaIndex": {
+          "$ref": "#/$defs/Count",
+          "description": "Counts from 0 per anchorId. A gap means a delta was dropped or merged."
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["anchorId", "deltaIndex", "text"]
+    },
+    "ToolCallRequestedPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "arguments": {
+          "$ref": "#/$defs/Content"
+        },
+        "candidateIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": ["name", "arguments"]
+    },
+    "ToolCallAuthorizedPayload": {
+      "type": "object",
+      "properties": {
+        "decidedBy": {
+          "enum": ["policy", "human"]
+        }
+      },
+      "required": ["decidedBy"]
+    },
+    "ToolCallStartedPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["name"]
+    },
+    "ToolCallCompletedPayload": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/Content"
+        },
+        "isError": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "$ref": "#/$defs/Count"
+        },
+        "fulfilledBy": {
+          "$ref": "#/$defs/FulfilledBy"
+        }
+      },
+      "required": ["name", "result", "isError", "durationMs", "fulfilledBy"]
+    },
+    "ToolCallFailedPayload": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "retriable": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "durationMs": {
+          "$ref": "#/$defs/Count"
+        },
+        "fulfilledBy": {
+          "$ref": "#/$defs/FulfilledBy"
+        }
+      },
+      "required": ["code", "message", "name", "durationMs"]
+    },
+    "FulfilledBy": {
+      "description": "Who produced the outcome: the host's own tool, a client answering a client-side tool, or the system.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": ["tool", "client", "system"]
+        }
+      },
+      "required": ["kind"]
+    },
+    "SseFrame": {
+      "description": "One server-sent event frame, as its three fields. On the wire it is an event: line, an optional id: line, one data: line holding the JSON, and a blank line. An event frame's event line equals data.type.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CaughtUpFrame"
+        },
+        {
+          "$ref": "#/$defs/EventFrame"
+        }
+      ]
+    },
+    "CaughtUpFrame": {
+      "description": "Sent once per connection, after the replay of everything since the client's positions. Everything after it is live.",
+      "type": "object",
+      "properties": {
+        "event": {
+          "const": "caught-up"
+        },
+        "data": {
+          "type": "object",
+          "maxProperties": 0
+        }
+      },
+      "required": ["event", "data"]
+    },
+    "EventFrame": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string",
+          "not": {
+            "const": "caught-up"
+          }
+        },
+        "id": {
+          "$ref": "#/$defs/Seq",
+          "description": "The event's seq, on durable events only. It does not say which stream it counts on, so never resume from it."
+        },
+        "data": {
+          "$ref": "#/$defs/ClientEvent"
+        }
+      },
+      "required": ["event", "data"]
+    },
+    "StreamQuery": {
+      "description": "The query parameters of GET /conversations/{id}/stream, decoded to numbers. Identity is not among them: a host reads it from the request in its own way, usually from headers.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id",
+          "description": "The run to watch besides the conversation. One run per connection."
+        },
+        "sinceConversationSeq": {
+          "$ref": "#/$defs/Count",
+          "description": "The highest seq seen on the conversation stream. Leave it out, or send 0, to replay from the start."
+        },
+        "sinceRunSeq": {
+          "$ref": "#/$defs/Count",
+          "description": "The highest seq seen on the watched run's stream. Only meaningful with runId."
+        }
+      }
+    },
+    "SendMessageRequest": {
+      "description": "POST /conversations/{id}/messages. Appends a user message at the head and starts a run.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedHeadNodeId": {
+          "description": "The head this client believes is current. null claims the conversation is empty. The key is required either way.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["text", "expectedHeadNodeId"]
+    },
+    "SendMessageAccepted": {
+      "description": "202 from POST /conversations/{id}/messages. The user message is durable. The run streams.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "head": {
+          "$ref": "#/$defs/Id",
+          "description": "The node id of the message just written."
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq",
+          "description": "Its message.appended seq on the conversation stream."
+        }
+      },
+      "required": ["runId", "head", "seq"]
+    },
+    "CreateBranchRequest": {
+      "description": "POST /conversations/{id}/branches. Writes a user message under fromNodeId. Starts no run.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedHeadNodeId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fromNodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "reason": {
+          "enum": ["edit", "regenerate", "retry", "fork"]
+        }
+      },
+      "required": ["text", "expectedHeadNodeId", "fromNodeId", "reason"]
+    },
+    "MovePathRequest": {
+      "description": "POST /conversations/{id}/path. Moves the head to a node that exists.",
+      "type": "object",
+      "properties": {
+        "toNodeId": {
+          "$ref": "#/$defs/Id"
+        },
+        "expectedHeadNodeId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["toNodeId", "expectedHeadNodeId"]
+    },
+    "HeadMoved": {
+      "description": "200 from POST .../branches and POST .../path.",
+      "type": "object",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": ["head", "seq"]
+    },
+    "MarkDeletedRequest": {
+      "description": "POST /conversations/{id}/deletion. Carries no head guard.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "enum": ["user-request", "retention", "admin"]
+        }
+      },
+      "required": ["reason"]
+    },
+    "DeletionMarked": {
+      "description": "200 from POST .../deletion.",
+      "type": "object",
+      "properties": {
+        "seq": {
+          "$ref": "#/$defs/Seq"
+        }
+      },
+      "required": ["seq"]
+    },
+    "ToolResultRequest": {
+      "description": "POST /runs/{runId}/tool-result. Answers a paused run's client-side tool call and resumes the run.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "toolCallId": {
+          "$ref": "#/$defs/Id"
+        },
+        "result": {
+          "type": "object",
+          "properties": {
+            "content": {
+              "type": "string"
+            },
+            "isError": {
+              "type": "boolean"
+            }
+          },
+          "required": ["content"]
+        }
+      },
+      "required": ["conversationId", "toolCallId", "result"]
+    },
+    "RunAccepted": {
+      "description": "202 from POST /runs/{runId}/tool-result and POST /runs/{runId}/cancel.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": ["runId"]
+    },
+    "RunState": {
+      "description": "200 from GET /runs/{runId}?conversationId={id}.",
+      "type": "object",
+      "properties": {
+        "runId": {
+          "$ref": "#/$defs/Id"
+        },
+        "finished": {
+          "type": "boolean"
+        },
+        "pausedToolCallId": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["runId", "finished", "pausedToolCallId"]
+    },
+    "StaleHead": {
+      "description": "409 from any route with a head guard. The write did not happen. actualHead is the real head, null for an empty conversation.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "stale-head"
+        },
+        "actualHead": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["error", "actualHead"]
+    },
+    "Deleted": {
+      "description": "410 from any write to a deleted conversation. Retrying cannot succeed.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "deleted"
+        }
+      },
+      "required": ["error"]
+    },
+    "Refusal": {
+      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": ["error"]
+    }
+  }
+}

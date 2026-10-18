@@ -25,8 +25,9 @@ and the body explains the rest in plain language.
 | 18  | [`eval-datasets.md`](./eval-datasets.md)                       | Capturing cases, and how deletion reaches the copies                           |
 | 19  | [`eval-experiments.md`](./eval-experiments.md)                 | Variants, trials, the spend ceiling, and fail-fast                             |
 | 20  | [`hosting.md`](./hosting.md)                                   | The HTTP host, the browser client, and the agent package                       |
-| 21  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 22  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
+| 21  | [`client-protocol.md`](./client-protocol.md)                   | The wire contract for a client in any language, with its schema and fixtures   |
+| 22  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 23  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
 
 ## Removed documents
 

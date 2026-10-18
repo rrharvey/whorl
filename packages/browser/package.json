@@ -4,7 +4,8 @@
   "private": true,
   "description": "A framework-agnostic client for @rharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
   "files": [
-    "dist"
+    "dist",
+    "protocol"
   ],
   "type": "module",
   "exports": {
@@ -29,6 +30,7 @@
     "@rharvey/whorl-sqlite": "workspace:^",
     "@rharvey/whorl-tools": "workspace:^",
     "@types/node": "catalog:",
+    "ajv": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
