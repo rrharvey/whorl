@@ -1,15 +1,17 @@
-import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
-import { parseTraceparent, traceFromRequest } from './trace.js'
+import { parseTraceparent, traceFromHeaders } from './trace.js'
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736'
 const PARENT = '00f067aa0ba902b7'
 const VALID = `00-${TRACE}-${PARENT}-01`
 
-function request(headers: IncomingMessage['headers']): IncomingMessage {
-  // Only `headers` is read, so a stand-in beats standing up a real socket.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { headers } as IncomingMessage
+/** Builds request headers, with an array value sent as that header repeated. */
+function request(values: Record<string, string | readonly string[]>): Headers {
+  const headers = new Headers()
+  for (const [name, value] of Object.entries(values)) {
+    for (const one of typeof value === 'string' ? [value] : value) headers.append(name, one)
+  }
+  return headers
 }
 
 describe('parseTraceparent', () => {
@@ -55,26 +57,26 @@ describe('parseTraceparent', () => {
   })
 })
 
-describe('traceFromRequest', () => {
+describe('traceFromHeaders', () => {
   it('adopts the caller id exactly, with nothing added to it', () => {
-    expect(traceFromRequest(request({ traceparent: VALID }))).toBe(TRACE)
+    expect(traceFromHeaders(request({ traceparent: VALID }))).toBe(TRACE)
   })
 
   it('mints a fresh id when there is no header', () => {
-    expect(traceFromRequest(request({}))).toMatch(/^trace_[0-9A-HJKMNP-TV-Z]{26}$/)
+    expect(traceFromHeaders(request({}))).toMatch(/^trace_[0-9A-HJKMNP-TV-Z]{26}$/)
   })
 
   it('mints a fresh id when the header is malformed, rather than throwing', () => {
-    expect(traceFromRequest(request({ traceparent: 'nonsense' }))).toMatch(/^trace_/)
+    expect(traceFromHeaders(request({ traceparent: 'nonsense' }))).toMatch(/^trace_/)
   })
 
   it('mints a fresh id when the header arrives twice', () => {
-    expect(traceFromRequest(request({ traceparent: [VALID, VALID] }))).toMatch(/^trace_/)
+    expect(traceFromHeaders(request({ traceparent: [VALID, VALID] }))).toMatch(/^trace_/)
   })
 
   it('gives two requests on one trace the same id', () => {
-    const first = traceFromRequest(request({ traceparent: VALID }))
-    const second = traceFromRequest(request({ traceparent: `00-${TRACE}-${'a'.repeat(16)}-00` }))
+    const first = traceFromHeaders(request({ traceparent: VALID }))
+    const second = traceFromHeaders(request({ traceparent: `00-${TRACE}-${'a'.repeat(16)}-00` }))
     expect(first).toBe(second)
   })
 })
