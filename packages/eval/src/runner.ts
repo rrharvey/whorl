@@ -89,12 +89,17 @@ import {
  * What the runner needs from a metrics store: the totals query that already
  * exists, narrowed to the two fields it passes.
  *
- * Narrow on purpose. `MemoryMetricsStore` and `SqliteMetricsStore` both satisfy
- * this as they stand, and the eval package takes no dependency on the metrics
- * one to ask a question metrics already answers.
+ * Narrow on purpose. `MemoryMetricsStore`, `SqliteMetricsStore` and
+ * `PostgresMetricsStore` all satisfy this as they stand, and the eval package
+ * takes no dependency on the metrics one to ask a question metrics already
+ * answers. The answer may come back as a promise, because a store over a
+ * network database cannot answer any other way.
  */
 export interface SpendReader {
-  totals(query: { readonly reader?: string; readonly experimentRef?: string }): SpendTotals
+  totals(query: {
+    readonly reader?: string
+    readonly experimentRef?: string
+  }): SpendTotals | Promise<SpendTotals>
 }
 
 /** The fields of a metrics total a ceiling is read from. */
@@ -861,7 +866,7 @@ async function readSpend(
 ): Promise<SpendReading> {
   const waited = await catchUp(request, trial)
   if (waited !== undefined) return { stop: waited }
-  const totals = request.spend.totals.totals({
+  const totals = await request.spend.totals.totals({
     reader: request.spend.metrics.reader,
     experimentRef,
   })

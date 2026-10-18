@@ -8,6 +8,12 @@
  * It is written as its own package on purpose. The implementation plan asks for
  * the kit to be a separate track from any driver, so it takes a factory and
  * knows nothing else.
+ *
+ * There are two suites. `runDriverConformance` is the contract, case by case.
+ * `runCrashConformance` kills a child process partway through writing and
+ * checks what survived, so it runs only against a driver whose storage
+ * outlives a process.
  */
 
+export { runCrashConformance, type CrashTarget } from './crash.js'
 export { readAll, runDriverConformance, type DriverFactory } from './suite.js'

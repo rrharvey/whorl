@@ -55,10 +55,11 @@ infrastructure, real durability, instant delivery. The honest ceiling is hundred
 concurrent users, because `node:sqlite` is synchronous and every commit briefly blocks
 the event loop.
 
-**Rung 2: several nodes, one shared database.** Swap the driver for a Postgres-class one
-(same schema as the SQLite driver, with the epoch check already inside the append
-transaction) and route requests with conversation affinity, below. No new framework code,
-and no new infrastructure beyond the database. Thousands of concurrent users.
+**Rung 2: several nodes, one shared database.** Swap the driver for `whorl-postgres` and
+route requests with conversation affinity, below. The driver keeps the SQLite driver's
+schema, with the epoch check inside the append transaction, and its `watch` carries wake
+hints between nodes over `LISTEN/NOTIFY`. No new framework code, and no new
+infrastructure beyond the database. Thousands of concurrent users.
 
 **Rung 3: popular.** Add the lossy publish/subscribe channel. A distributed `LogNotifier`
 rides it to carry wake hints between nodes, and a distributed `DeltaBus`
@@ -85,7 +86,8 @@ code:
   memory that grows with every conversation the node has ever seen. Reopening costs a
   replay of the stream, so how long to keep a writer is a number the deployment sets.
 - **Wakes stay local.** The in-process notifier covers everyone watching, so no
-  distributed wake transport is needed yet.
+  distributed wake transport is needed yet. On `whorl-postgres` the driver's `watch`
+  carries wakes between nodes anyway, so for wakes affinity only saves a round trip.
 
 Affinity is a routing hint, never a correctness requirement. When it breaks, a rebalance,
 a deploy, a failover, the epoch rule makes the handoff safe: the losing node's writer
@@ -125,14 +127,17 @@ a tenant to its own database or disk without decoding a single record. A shardin
 is a thin router in front of N inner drivers, each of which passes the conformance kit
 unchanged. The framework never learns sharding exists.
 
-## Candidate rung-3 drivers
+## Drivers past SQLite
 
-**Postgres, the natural first.** The SQLite driver's schema ports directly: a `records`
-table keyed `(stream_key, seq)`, a stream-metadata table holding the epoch, the epoch
+**Postgres, built.** `whorl-postgres` ports the SQLite driver's schema directly: a
+`records` table keyed `(stream_key, seq)`, a `streams` table holding the epoch, the epoch
 check and the inserts in one transaction. `watch` maps to `LISTEN/NOTIFY`, one listening
 connection per process on a single channel, each notification carrying stream key and
 tail seq, fanned out in-process to whichever hub entries match. Notifications fire on
 commit and may be dropped under load, which is exactly what a hint is allowed to do.
+[`postgres.md`](./postgres.md) covers the locks, the costs, and the tests.
+
+The rest are candidates, unbuilt.
 
 **DynamoDB.** Partition key = stream key, sort key = `seq`. A conditional write on the
 epoch attribute enforces the single writer, and DynamoDB Streams can back `watch`.
@@ -142,9 +147,9 @@ writes standing in for the epoch check.
 
 **FoundationDB.** Ordered key-value with real transactions. Streams become key ranges.
 
-Each is its own project with its own dependency and CI story. The interface plus the
-conformance kit, including its crash tests and its two-live-writers scenario, is the
-whole qualification bar.
+Each candidate is its own project with its own dependency and CI story. The interface
+plus the conformance kit, including its crash suite and its two-live-writers scenario, is
+the whole qualification bar. `whorl-postgres` cleared it unchanged.
 
 ## Sanity numbers
 
@@ -161,4 +166,12 @@ At five thousand concurrent viewers across ten nodes, on rungs 2 and 3:
 - **Latency** on the wake path is one read after commit. The old cost, every viewer
   polling every stream five times a second, is gone. Polling survives only as insurance.
 
-All comfortable for any of the candidate stores above.
+All comfortable for Postgres and for any of the candidate stores above.
+
+## Still to decide
+
+**Where the Postgres driver's write ceiling sits.** Postgres commits notifying
+transactions one at a time across the server, and every append on `whorl-postgres`
+notifies. Hundreds of appends per second sit well under that ceiling, and nobody has
+measured where it binds. The trigger is the first deployment whose append rate
+approaches a thousand per second. [`postgres.md`](./postgres.md) has the likely answer.

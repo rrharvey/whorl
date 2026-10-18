@@ -21,39 +21,44 @@ are the ones to start with:
 | [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes  |
 | [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion |
 
-The rest of `docs/` covers the events reference, storage, the conversation tree, context
-assembly, metrics, diagnostics, the eval harness, hosting, scaling, and the dev tools;
-the index lists all twenty-two pages.
+The rest of `docs/` covers the events reference, storage, the Postgres driver, the
+conversation tree, context assembly, metrics, diagnostics, the eval harness, hosting,
+the client protocol, scaling, and the dev tools; the index lists all twenty-four pages.
 
 ## Packages
 
-| Package                                           | What it holds                                                         |
-| ------------------------------------------------- | --------------------------------------------------------------------- |
-| [`whorl-events`](./packages/events)               | The envelope, identifiers, ULIDs, content tags, and `ContentPart`     |
-| [`whorl-tools`](./packages/tools)                 | The tool declaration, and how a replay matches its calls              |
-| [`whorl-slots`](./packages/slots)                 | Slot declarations, the operation set, and the fold over them          |
-| [`whorl-log`](./packages/log)                     | The driver interface, the writer that owns `seq`, and projections     |
-| [`whorl-sqlite`](./packages/sqlite)               | The reference storage driver, on `node:sqlite`                        |
-| [`whorl-memory`](./packages/memory)               | A second driver, in memory, that proves the contract is portable      |
-| [`whorl-conformance`](./packages/conformance)     | The kit that qualifies a storage driver                               |
-| [`whorl-conversation`](./packages/conversation)   | The conversation tree, and the commands that move its head            |
-| [`whorl-run`](./packages/run)                     | Assembly, the model interface, the two streams a turn writes          |
-| [`whorl-client`](./packages/client)               | What the least trusted consumer may see, and nothing else             |
-| [`whorl-audit`](./packages/audit)                 | What was done and on whose authority, kept for as long as it must     |
-| [`whorl-metrics`](./packages/metrics)             | Tokens, latency, and cost, derived from the log rather than in it     |
-| [`whorl-eval`](./packages/eval)                   | Scorers over recorded runs, replay under a new setup, and experiments |
-| [`whorl-diagnostics`](./packages/diagnostics)     | Sampled traces, live deltas, and the faults that never become events  |
-| [`whorl-sqlite-stores`](./packages/sqlite-stores) | Durable rows for every projection and store, in the log's own file    |
-| [`whorl-http`](./packages/http)                   | An HTTP host over the client stream, on SSE                           |
-| [`whorl-browser`](./packages/browser)             | The other end of that host: transport, and the tree it rebuilds       |
-| [`whorl-anthropic`](./packages/anthropic)         | The Anthropic renderer and model adapter                              |
-| [`whorl-agent`](./packages/agent)                 | `createAgent` and `tool`: a small host's whole config, in one call    |
-| [`whorl-devtools`](./packages/devtools)           | The dev tools surface: one function library, an HTTP server, a CLI    |
-| [`whorl-devtools-ui`](./packages/devtools-ui)     | The web UI skin for `whorl-devtools`, served by its `uiDir` option    |
+| Package                                                   | What it holds                                                         |
+| --------------------------------------------------------- | --------------------------------------------------------------------- |
+| [`whorl-events`](./packages/events)                       | The envelope, identifiers, ULIDs, content tags, and `ContentPart`     |
+| [`whorl-tools`](./packages/tools)                         | The tool declaration, and how a replay matches its calls              |
+| [`whorl-slots`](./packages/slots)                         | Slot declarations, the operation set, and the fold over them          |
+| [`whorl-log`](./packages/log)                             | The driver interface, the writer that owns `seq`, and projections     |
+| [`whorl-sqlite`](./packages/sqlite)                       | The reference storage driver, on `node:sqlite`                        |
+| [`whorl-postgres`](./packages/postgres)                   | A storage driver on Postgres, for many processes sharing one log      |
+| [`whorl-memory`](./packages/memory)                       | A second driver, in memory, that proves the contract is portable      |
+| [`whorl-conformance`](./packages/conformance)             | The kit that qualifies a storage driver                               |
+| [`whorl-store-conformance`](./packages/store-conformance) | The kit that qualifies a family of durable stores                     |
+| [`whorl-conversation`](./packages/conversation)           | The conversation tree, and the commands that move its head            |
+| [`whorl-run`](./packages/run)                             | Assembly, the model interface, the two streams a turn writes          |
+| [`whorl-client`](./packages/client)                       | What the least trusted consumer may see, and nothing else             |
+| [`whorl-audit`](./packages/audit)                         | What was done and on whose authority, kept for as long as it must     |
+| [`whorl-metrics`](./packages/metrics)                     | Tokens, latency, and cost, derived from the log rather than in it     |
+| [`whorl-eval`](./packages/eval)                           | Scorers over recorded runs, replay under a new setup, and experiments |
+| [`whorl-diagnostics`](./packages/diagnostics)             | Sampled traces, live deltas, and the faults that never become events  |
+| [`whorl-sqlite-stores`](./packages/sqlite-stores)         | Durable rows for every projection and store, in the log's own file    |
+| [`whorl-postgres-stores`](./packages/postgres-stores)     | The same stores, in the Postgres database the log lives in            |
+| [`whorl-http`](./packages/http)                           | An HTTP host over the client stream, on SSE                           |
+| [`whorl-browser`](./packages/browser)                     | The other end of that host: transport, and the tree it rebuilds       |
+| [`whorl-anthropic`](./packages/anthropic)                 | The Anthropic renderer and model adapter                              |
+| [`whorl-agent`](./packages/agent)                         | `createAgent` and `tool`: a small host's whole config, in one call    |
+| [`whorl-devtools`](./packages/devtools)                   | The dev tools surface: one function library, an HTTP server, a CLI    |
+| [`whorl-devtools-ui`](./packages/devtools-ui)             | The web UI skin for `whorl-devtools`, served by its `uiDir` option    |
 
-Every package but `whorl-anthropic` has no runtime dependencies. That one has exactly
-one, `@anthropic-ai/sdk`, and it is the only reason the claim needs a qualifier — a host
-that ships its own provider package never installs it.
+Three packages have a runtime dependency, and every other package has none.
+`whorl-anthropic` depends on `@anthropic-ai/sdk`, and a host that ships its own provider
+package never installs it. `whorl-postgres` and `whorl-postgres-stores` depend on `pg`, the
+Postgres client, and its type definitions, and a host that stays on SQLite never installs
+them.
 
 ## Examples
 
@@ -84,6 +89,10 @@ key, so a test that costs money is not one environment variable away from every 
 `pnpm test:live` is the opt-in, and reads `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) from a
 `.env` at the repo root.
 
+The Postgres tests skip unless `WHORL_POSTGRES_URL` names a server, so `pnpm check` needs
+no database. `pnpm test:postgres` starts a throwaway Postgres container on port 54329,
+runs those tests against it, and removes it. It needs Docker.
+
 Individual steps:
 
 ```sh
@@ -92,6 +101,7 @@ pnpm watch          # incremental rebuild on change
 pnpm test           # run the test suite once
 pnpm test:watch     # re-run tests on change
 pnpm test:live      # the tests that call a real provider — opt-in, costs money
+pnpm test:postgres  # the Postgres tests, against a throwaway Docker container
 pnpm typecheck      # type-check sources and tests
 pnpm lint           # lint rules and formatting
 pnpm lint:types     # the lint rules that need type information (slower)

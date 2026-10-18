@@ -10,6 +10,7 @@ pnpm lint           # oxlint + oxfmt --check
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
+pnpm test:postgres  # the Postgres tests, in a throwaway Docker container — skipped by `pnpm test`
 pnpm clean          # tsc --build --clean plus dist/tsbuildinfo/coverage removal
 ```
 

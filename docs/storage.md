@@ -8,20 +8,21 @@ recovery. The driver's whole job: open a stream for appending, read a stream for
 answer "what streams and conversations do you hold," store a reader's saved position,
 hold blobs, and destroy a conversation when asked.
 
-Three packages back the interface. `whorl-sqlite` is the reference driver, built on
-`node:sqlite`, which ships inside Node 24, so the framework keeps its zero-dependency
-posture. It is known-correct, and most hosts will never write their own.
-`whorl-memory` is a second driver that holds everything in memory, which proves the
-contract is portable and gives tests a fast backend. `whorl-conformance` is the test kit
-that qualifies any driver, including crash tests that kill the process mid-write.
+Four packages back the interface. `whorl-sqlite` is the reference driver, built on
+`node:sqlite`, which ships inside Node 24 and so adds no dependency. Most hosts never
+write their own. `whorl-postgres` lets many processes share one log in a host's own
+Postgres. `whorl-memory` holds everything in memory, which proves the contract is
+portable and gives tests a fast backend. `whorl-conformance` is the test kit that
+qualifies every driver, including a crash suite that kills a process mid-write.
 
 One honest limit: no test can prove a driver truthful about durability. A driver that
 claims a flush completed while still buffering, or hardware that lies about reaching the
 disk, passes every test and fails in a real power loss. The framework's guarantee is
 conditional on a truthful driver, which is the caveat every database ships with.
 
-This page covers the interface and the two shipped drivers. The reader-side machinery,
-saved positions and rebuilds, lives in
+This page covers the interface and the SQLite and memory drivers.
+[`postgres.md`](./postgres.md) covers Postgres. The reader-side machinery, saved
+positions and rebuilds, lives in
 [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md).
 
 ## Append is durable, and the driver holds no buffer
@@ -112,10 +113,10 @@ is the driver's half of that rule.
 
 **The handle carries the epoch**, so `append` takes no epoch argument and no call site
 can pass the wrong one. **The driver enforces staleness, never the framework**, and the
-check is atomic with the append: in SQLite, the epoch comparison and the inserts sit in
-one transaction, and a mismatch rolls the whole thing back. A rejected write throws a
-distinguishable error carrying the current epoch, so the old writer halts and diagnostics
-can say what happened.
+check is atomic with the append: in SQLite and Postgres, the epoch comparison and the
+inserts sit in one transaction, and a mismatch rolls the whole thing back. A rejected
+write throws a distinguishable error carrying the current epoch, so the old writer halts
+and diagnostics can say what happened.
 
 We rejected making the epoch an opaque token. A token would let a driver backed by etcd
 or S3 return its own native lease id, but then only that driver would know what "stale"
@@ -288,9 +289,9 @@ only.
 
 The reference SQLite driver leaves `watch` out on purpose: `node:sqlite`'s change hooks
 only fire for writes on the same connection, so a SQLite `watch` would repeat what the
-in-process poke already said and reveal nothing about another process. The in-memory
-driver implements it, which keeps the conformance block honest: one contract, two
-drivers, and both the skip and the pass visible in the same test run.
+in-process poke already said and reveal nothing about another process. The in-memory and
+Postgres drivers implement it, so the conformance run shows both the skip and the pass.
+The Postgres driver builds it on `LISTEN/NOTIFY`, and its hints cross processes.
 
 ## The reference driver uses one database
 
