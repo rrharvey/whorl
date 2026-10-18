@@ -22,6 +22,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:live": "vitest run --config vitest.live.config.ts",
+    "test:postgres": "bash scripts/test-postgres.sh",
     "test:coverage": "vitest run --coverage",
     "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm lint:types && pnpm test"
   },
