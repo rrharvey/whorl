@@ -1,10 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/rrharvey/whorl/packages/browser/protocol/client-protocol.schema.json",
-  "title": "Whorl client protocol",
-  "description": "What a whorl host sends a client, and the HTTP bodies around it. The root validates one client event: the JSON in an event frame's data line. docs/client-protocol.md is the prose that goes with this file. Objects allow fields this file does not list, because clients ignore fields they do not recognize. An event whose type this file does not list is valid when its envelope is, for the same reason.",
+  "title": "Whorl client protocol, version 1",
+  "description": "What a whorl host sends a client, and the HTTP bodies around it. The root validates one client event: the JSON in an event frame's data line. docs/client-protocol.md is the prose that goes with this file. This file describes protocol version 1, the version a client names in its Whorl-Protocol header (see ProtocolVersion). Objects allow fields this file does not list, because clients ignore fields they do not recognize. An event whose type this file does not list is valid when its envelope is, for the same reason.",
   "$ref": "#/$defs/ClientEvent",
   "$defs": {
+    "ProtocolVersion": {
+      "description": "The version of the client protocol this file describes. A client sends it as the Whorl-Protocol request header on every request and every stream connection, written as plain digits: Whorl-Protocol: 1. The host answers every request with the same header and repeats the version in the caught-up frame. A request that names no version, or one the host cannot speak, gets 406 with an UnsupportedProtocol body. The version stays the same for a change a client already ignores, such as a new field or a new event type. It goes up when a field is removed or renamed, or an event comes to mean something else.",
+      "type": "integer",
+      "const": 1
+    },
     "Id": {
       "description": "An opaque id. Compare ids for equality and never parse them.",
       "type": "string",
@@ -1208,7 +1213,7 @@
       ]
     },
     "CaughtUpFrame": {
-      "description": "Sent once per connection, after the replay of everything since the client's positions. Everything after it is live.",
+      "description": "Sent once per connection, after the replay of everything since the client's positions. Everything after it is live. Its data names the protocol version the connection speaks.",
       "type": "object",
       "properties": {
         "event": {
@@ -1216,7 +1221,12 @@
         },
         "data": {
           "type": "object",
-          "maxProperties": 0
+          "properties": {
+            "protocol": {
+              "$ref": "#/$defs/ProtocolVersion"
+            }
+          },
+          "required": ["protocol"]
         }
       },
       "required": ["event", "data"]
@@ -1466,8 +1476,26 @@
       },
       "required": ["error"]
     },
+    "UnsupportedProtocol": {
+      "description": "406 from any route, before identity is checked or the route runs, when the request's Whorl-Protocol header names no version or one the host cannot speak. Nothing was read or written, and retrying cannot succeed. supported lists every version the host speaks. When each one is higher than the client's own, the client is out of date and its user needs to update it.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "unsupported-protocol"
+        },
+        "supported": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "required": ["error", "supported"]
+    },
     "Refusal": {
-      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs.",
+      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs. A refused protocol version gets 406 with an UnsupportedProtocol body instead.",
       "type": "object",
       "properties": {
         "error": {

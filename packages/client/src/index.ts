@@ -25,6 +25,15 @@ export {
 } from './message.js'
 
 export {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  parseProtocolVersion,
+  UNSUPPORTED_PROTOCOL,
+  type CaughtUpData,
+  type UnsupportedProtocolBody,
+} from './protocol.js'
+
+export {
   toClientEvent,
   type ClientEvent,
   type ClientModelResponseCompletedPayload,

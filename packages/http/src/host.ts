@@ -20,14 +20,26 @@
  * command's write is on disk before the route answers, so there is nothing
  * left in flight for the caller to wait on.
  *
+ * Every request names the client protocol version it speaks in a
+ * `Whorl-Protocol` header. A request naming a version this host cannot serve,
+ * or none, gets a 406 listing the versions it can, before the identity
+ * resolver or the route runs. Every answer carries the header back, and the
+ * stream repeats the version in its `caught-up` frame.
+ *
  * The routes are written once, against the Web `Request` and `Response`. The
  * host hands them out as a `fetch` handler, and `node.ts` wraps the same
  * handler as a Node `RequestListener`.
  */
 
 import type { RequestListener } from 'node:http'
-import type { ClientEvent } from '@rrharvey/whorl-client'
-import { toClientEvent } from '@rrharvey/whorl-client'
+import type { CaughtUpData, ClientEvent, UnsupportedProtocolBody } from '@rrharvey/whorl-client'
+import {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  parseProtocolVersion,
+  toClientEvent,
+  UNSUPPORTED_PROTOCOL,
+} from '@rrharvey/whorl-client'
 import type {
   ApplyResult,
   BranchReason,
@@ -104,8 +116,27 @@ const CORS_HEADERS = {
   // `traceparent` is listed so a browser's preflight lets it through. Without
   // it a cross-origin caller cannot hand this host a trace to join.
   // `Authorization` is listed so a browser can send the bearer token the
-  // identity resolver reads.
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, traceparent',
+  // identity resolver reads. `Whorl-Protocol` is listed because every request
+  // has to name the protocol version it speaks.
+  'Access-Control-Allow-Headers': `Content-Type, Authorization, traceparent, ${CLIENT_PROTOCOL_HEADER}`,
+  // A browser hides response headers from a cross-origin page unless they are
+  // listed here, and a client reads the version the host answered with.
+  'Access-Control-Expose-Headers': CLIENT_PROTOCOL_HEADER,
+} as const
+
+/**
+ * The protocol versions this host can serve. A request naming any other
+ * version, or none, gets a 406 before its route runs.
+ */
+const SUPPORTED_PROTOCOLS: readonly number[] = [CLIENT_PROTOCOL_VERSION]
+
+/**
+ * Sent on every answer. With one version supported, the version served is
+ * always that one, and a 406 names it too, as the version this host speaks.
+ */
+const RESPONSE_HEADERS = {
+  ...CORS_HEADERS,
+  [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
 } as const
 
 export interface HttpHostOptions {
@@ -306,9 +337,12 @@ async function readJsonBody(request: Request): Promise<unknown> {
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    headers: { ...RESPONSE_HEADERS, 'Content-Type': 'application/json' },
   })
 }
+
+/** The `caught-up` frame's data: the protocol version this connection speaks. */
+const CAUGHT_UP_DATA: CaughtUpData = { protocol: CLIENT_PROTOCOL_VERSION }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -976,7 +1010,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         if (watchedRunId !== undefined) pending.add('run')
         function noteCaughtUp(which: 'conversation' | 'run'): void {
           pending.delete(which)
-          if (pending.size === 0) send({ event: 'caught-up', data: {} })
+          if (pending.size === 0) send({ event: 'caught-up', data: CAUGHT_UP_DATA })
         }
 
         function forward(event: DurableEvent): void {
@@ -1034,7 +1068,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       },
     })
 
-    return new Response(body, { status: 200, headers: { ...SSE_HEADERS, ...CORS_HEADERS } })
+    return new Response(body, { status: 200, headers: { ...SSE_HEADERS, ...RESPONSE_HEADERS } })
   }
 
   // A record over every route name, so the compiler refuses a route with no handler.
@@ -1063,13 +1097,24 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
     // A browser sends a preflight with no credentials at all, so asking who
     // is calling here would refuse every cross-origin caller.
-    if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS })
+    if (method === 'OPTIONS') return new Response(null, { status: 204, headers: RESPONSE_HEADERS })
 
     const pathname = stripBasePath(basePath, url.pathname)
     const matched = pathname === undefined ? undefined : matchRoute(method, pathname)
     // An unknown path is answered before the resolver runs, so the resolver
     // only ever sees requests for these eight routes.
     if (matched === undefined) return json(404, { error: 'not-found' })
+
+    // Before the resolver, so an app too old to be served hears "update"
+    // and never a credential error it cannot fix.
+    const protocol = parseProtocolVersion(request.headers.get(CLIENT_PROTOCOL_HEADER))
+    if (protocol === undefined || !SUPPORTED_PROTOCOLS.includes(protocol)) {
+      const refusal: UnsupportedProtocolBody = {
+        error: UNSUPPORTED_PROTOCOL,
+        supported: SUPPORTED_PROTOCOLS,
+      }
+      return json(406, refusal)
+    }
 
     const caller = await resolveCaller(options.identity, {
       method,

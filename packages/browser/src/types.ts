@@ -90,6 +90,33 @@ export class RunNotRunningError extends WhorlHttpError {
   }
 }
 
+/**
+ * Any route — `406 {error: 'unsupported-protocol', supported}`.
+ *
+ * The host cannot speak the protocol version this client sends. Retrying
+ * cannot fix it, so the stream stops reconnecting. `outdated` says which side
+ * is behind: true when every version the host speaks is newer than this
+ * client's, which means the app needs an update.
+ */
+export class UnsupportedProtocolError extends WhorlHttpError {
+  /** The version this client sent. */
+  readonly protocol: number
+  /** Every version the host can speak. */
+  readonly supported: readonly number[]
+  readonly outdated: boolean
+
+  constructor(protocol: number, supported: readonly number[]) {
+    super(
+      406,
+      { error: 'unsupported-protocol', supported },
+      `the host does not speak protocol ${protocol}; it speaks ${supported.join(', ')}`,
+    )
+    this.protocol = protocol
+    this.supported = supported
+    this.outdated = supported.length > 0 && supported.every((version) => version > protocol)
+  }
+}
+
 /** `GET /runs/:id` — `404 {error: 'no-such-run'}`. */
 export class NoSuchRunError extends WhorlHttpError {
   constructor(runId: string) {

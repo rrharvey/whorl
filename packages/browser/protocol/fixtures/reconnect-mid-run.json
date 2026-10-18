@@ -1,6 +1,7 @@
 {
   "name": "reconnect-mid-run",
   "description": "The connection drops twice while the model streams. Durable events resume from the saved positions. Deltas never replay, so the streamed text after a reconnect starts wherever the next delta does, and the durable message is what makes the answer whole.",
+  "protocol": 1,
   "conversationId": "conv_reconnect",
   "connections": [
     {
@@ -89,7 +90,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         },
         {
           "event": "model.output.delta",
@@ -187,7 +190,9 @@
       "frames": [
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         },
         {
           "event": "model.output.delta",
@@ -418,7 +423,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         }
       ],
       "checkpoints": [

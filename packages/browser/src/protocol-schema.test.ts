@@ -18,7 +18,11 @@
  * schema forgot fails here.
  */
 
-import { toClientEvent } from '@rrharvey/whorl-client'
+import {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  toClientEvent,
+} from '@rrharvey/whorl-client'
 import { CONVERSATION_DELETION_MARKED, TREE_EVENT_VERSIONS } from '@rrharvey/whorl-conversation'
 import {
   conversationId,
@@ -50,10 +54,13 @@ import { protocolValidator } from './protocol-schema.test-support.js'
 import {
   get,
   hasEvent,
+  IDENTITY_HEADERS,
   openStream,
   post,
+  PROTOCOL_HEADERS,
   scriptedAdapter,
   startHost,
+  type PostResult,
   type RawStream,
   type RunningHost,
   type ScriptStep,
@@ -197,7 +204,13 @@ interface Answer {
   readonly route: string
   readonly status: number
   readonly body: unknown
+  readonly headers: Headers
   readonly definition: string
+}
+
+/** A raw `fetch` answer, read the way `post` and `get` read theirs. */
+async function settled(res: Response): Promise<PostResult> {
+  return { status: res.status, body: await res.json(), headers: res.headers }
 }
 
 /** Everything one recorded scenario produced. */
@@ -215,6 +228,7 @@ afterEach(async () => {
 })
 
 function definitionFor(status: number, ok: string): string {
+  if (status === 406) return 'UnsupportedProtocol'
   if (status === 409) return 'StaleHead'
   if (status === 410) return 'Deleted'
   if (status >= 400) return 'Refusal'
@@ -232,7 +246,7 @@ async function record(
   play: (context: {
     readonly host: RunningHost
     readonly runId: string
-    readonly answer: (route: string, status: number, body: unknown, ok: string) => void
+    readonly answer: (route: string, result: PostResult, ok: string) => void
     readonly live: RawStream
   }) => Promise<void>,
 ): Promise<Recording> {
@@ -240,8 +254,9 @@ async function record(
   hosts.push(host)
   const recording: Recording = { streams: [], answers: [] }
   recordings.push(recording)
-  const answer = (route: string, status: number, body: unknown, ok: string): void => {
-    recording.answers.push({ route, status, body, definition: definitionFor(status, ok) })
+  const answer = (route: string, result: PostResult, ok: string): void => {
+    const { status, body, headers } = result
+    recording.answers.push({ route, status, body, headers, definition: definitionFor(status, ok) })
   }
 
   const live = await openStream(host.baseUrl, 'c1')
@@ -251,7 +266,7 @@ async function record(
     text: 'hello',
     expectedHeadNodeId: null,
   })
-  answer('messages', sent.status, sent.body, 'SendMessageAccepted')
+  answer('messages', sent, 'SendMessageAccepted')
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked against the schema with the other answers
   const started = (sent.body as { runId: string }).runId
   await play({ host, runId: started, answer, live })
@@ -266,7 +281,7 @@ async function record(
   recording.streams.push(replay)
   await replay.waitFor((frames) => hasEvent(frames, 'caught-up'))
   const state = await get(host.baseUrl, `/runs/${started}`, { conversationId: 'c1' })
-  answer('run state', state.status, state.body, 'RunState')
+  answer('run state', state, 'RunState')
   return recording
 }
 
@@ -312,7 +327,7 @@ function recordedTurns(): Promise<Recording[]> {
           toolCallId: 'call_approve',
           result: { content: 'yes' },
         })
-        answer('tool-result', answered.status, answered.body, 'RunAccepted')
+        answer('tool-result', answered, 'RunAccepted')
       },
     ),
     // A cancel while the model streams, then the writes the tree takes.
@@ -322,7 +337,7 @@ function recordedTurns(): Promise<Recording[]> {
       async ({ host, runId: run, answer, live }) => {
         await live.waitFor((frames) => hasEvent(frames, 'model.output.delta'))
         const cancelled = await post(host.baseUrl, `/runs/${run}/cancel`)
-        answer('cancel', cancelled.status, cancelled.body, 'RunAccepted')
+        answer('cancel', cancelled, 'RunAccepted')
         await live.waitFor((frames) =>
           frames.some((raw) => JSON.stringify(parseSseFrame(raw)?.data).includes('"finished"')),
         )
@@ -338,31 +353,44 @@ function recordedTurns(): Promise<Recording[]> {
           fromNodeId: question,
           reason: 'edit',
         })
-        answer('branches', branched.status, branched.body, 'HeadMoved')
+        answer('branches', branched, 'HeadMoved')
         const stale = await post(host.baseUrl, '/conversations/c1/path', {
           toNodeId: answerNode,
           expectedHeadNodeId: answerNode,
         })
-        answer('path', stale.status, stale.body, 'HeadMoved')
+        answer('path', stale, 'HeadMoved')
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the 200 body is checked with the other answers
         const head = (branched.body as { head: string }).head
         const moved = await post(host.baseUrl, '/conversations/c1/path', {
           toNodeId: answerNode,
           expectedHeadNodeId: head,
         })
-        answer('path', moved.status, moved.body, 'HeadMoved')
+        answer('path', moved, 'HeadMoved')
         const marked = await post(host.baseUrl, '/conversations/c1/deletion', {
           reason: 'user-request',
         })
-        answer('deletion', marked.status, marked.body, 'DeletionMarked')
+        answer('deletion', marked, 'DeletionMarked')
         const refused = await post(host.baseUrl, '/conversations/c1/messages', {
           text: 'are you there?',
           expectedHeadNodeId: answerNode,
         })
-        answer('messages', refused.status, refused.body, 'SendMessageAccepted')
+        answer('messages', refused, 'SendMessageAccepted')
         // A request that proves no identity is refused before any route runs.
-        const anonymous = await fetch(`${host.baseUrl}/conversations/c1/stream`)
-        answer('stream', anonymous.status, await anonymous.json(), 'Refusal')
+        const anonymous = await fetch(`${host.baseUrl}/conversations/c1/stream`, {
+          headers: PROTOCOL_HEADERS,
+        })
+        answer('stream', await settled(anonymous), 'Refusal')
+        // So is one that names no protocol version, or one the host cannot speak.
+        const unversioned = await fetch(`${host.baseUrl}/conversations/c1/stream`, {
+          headers: IDENTITY_HEADERS,
+        })
+        answer('stream', await settled(unversioned), 'Refusal')
+        const future = await fetch(`${host.baseUrl}/conversations/c1/messages`, {
+          method: 'POST',
+          headers: { ...IDENTITY_HEADERS, [CLIENT_PROTOCOL_HEADER]: '2' },
+          body: '{}',
+        })
+        answer('messages', await settled(future), 'SendMessageAccepted')
       },
     ),
   ])
@@ -436,10 +464,18 @@ describe('the schema against the reference host', () => {
         for (const error of strict.check(answer.definition, answer.body)) {
           problems.push(`${answer.route} answer: ${error}`)
         }
+        const version = answer.headers.get(CLIENT_PROTOCOL_HEADER)
+        if (version !== String(CLIENT_PROTOCOL_VERSION)) {
+          problems.push(`${answer.route} answer: ${CLIENT_PROTOCOL_HEADER} is ${String(version)}`)
+        }
       }
       for (const stream of recording.streams) {
         if (stream.headers.get('content-type') !== 'text/event-stream') {
           problems.push(`stream content-type: ${String(stream.headers.get('content-type'))}`)
+        }
+        const version = stream.headers.get(CLIENT_PROTOCOL_HEADER)
+        if (version !== String(CLIENT_PROTOCOL_VERSION)) {
+          problems.push(`stream: ${CLIENT_PROTOCOL_HEADER} is ${String(version)}`)
         }
         let caughtUp = 0
         for (const raw of stream.frames) {
@@ -453,7 +489,7 @@ describe('the schema against the reference host', () => {
     }
     expect(problems).toStrictEqual([])
 
-    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 401, 409, 410])
+    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 401, 406, 409, 410])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)
   }, 30_000)

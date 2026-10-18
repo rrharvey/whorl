@@ -1,6 +1,7 @@
 {
   "name": "tool-call",
   "description": "A run that calls a host-side tool, then asks for a client-side tool and pauses until the client answers. The pending tool call is provisional state until its tool message lands in the tree.",
+  "protocol": 1,
   "conversationId": "conv_tools",
   "connections": [
     {
@@ -89,7 +90,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         },
         {
           "event": "model.output.delta",

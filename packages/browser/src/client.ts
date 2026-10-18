@@ -19,7 +19,12 @@ import { currentPath, pathTo, type ConversationTree } from './fold.js'
 import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
 import { createTransport, type RequestHeaders } from './transport.js'
-import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
+import {
+  NoSuchRunError,
+  RunNotRunningError,
+  StaleHeadConflict,
+  UnsupportedProtocolError,
+} from './types.js'
 
 export interface ConversationClientOptions {
   readonly baseUrl: string
@@ -49,6 +54,13 @@ export interface ClientState {
   readonly pendingToolCalls: readonly ToolCallProgress[]
   /** The active run's answer, accumulated from deltas, until the durable message supersedes it. */
   readonly streamingText: string | undefined
+  /**
+   * Set when the host refused this client's protocol version. The stream has
+   * stopped for good and `connectionStatus` is `closed`. When its `outdated`
+   * is true, the app is older than every version the host speaks, and the
+   * user needs to update it.
+   */
+  readonly unsupportedProtocol: UnsupportedProtocolError | undefined
 }
 
 export interface CancelResult {
@@ -115,6 +127,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
 
   let folded: FoldedState = EMPTY_FOLDED_STATE
   let connectionStatus: ClientState['connectionStatus'] = 'connecting'
+  let unsupportedProtocol: UnsupportedProtocolError | undefined
   let activeRun: ActiveRun | undefined
   // The head just written by our own `sendMessage`, ahead of the SSE echo —
   // read-your-writes, so a second send doesn't have to wait for the stream.
@@ -172,6 +185,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       pendingToolCalls: Array.from(provisional.toolCalls.values()),
       streamingText:
         deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),
+      unsupportedProtocol,
     }
   }
 
@@ -238,6 +252,14 @@ export function createConversationClient(options: ConversationClientOptions): Co
       emit()
     },
     onEvent,
+    onError(error) {
+      // Every other failure is retried by the transport. This one ends the
+      // subscription, so the state has to say why nothing will arrive.
+      if (!(error instanceof UnsupportedProtocolError)) return
+      unsupportedProtocol = error
+      connectionStatus = 'closed'
+      emit()
+    },
   })
 
   async function sendMessage(

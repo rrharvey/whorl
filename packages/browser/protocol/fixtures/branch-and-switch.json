@@ -1,6 +1,7 @@
 {
   "name": "branch-and-switch",
   "description": "A conversation opened after the fact, so everything arrives in the replay and no deltas appear. The user edited their second message, which forks the tree under node_a1, then switched back to the first branch. A regenerate, retry, or fork is the same write with a different reason.",
+  "protocol": 1,
   "conversationId": "conv_branch",
   "connections": [
     {
@@ -245,7 +246,9 @@
         },
         {
           "event": "caught-up",
-          "data": {}
+          "data": {
+            "protocol": 1
+          }
         }
       ],
       "checkpoints": [

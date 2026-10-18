@@ -76,6 +76,17 @@ request's `signal` aborts, or the server cancels the response body. Either one e
 log tails and drops the delta subscription, so a closed tab holds nothing open on the
 server. Closing the host ends every open stream.
 
+## Which protocol a request speaks
+
+Every request names the client protocol version in a `Whorl-Protocol` header, and today
+the only version is 1. The host checks it after matching the route and before the
+identity resolver runs. A request with no version, or one the host cannot serve, gets
+`406 {"error":"unsupported-protocol","supported":[1]}` and nothing else happens. We
+check before identity so an app too old to be served hears "update" and never a
+credential error. Every answer carries the header back, and the stream's `caught-up`
+frame repeats the version. [`protocol-version.md`](./protocol-version.md) has the rule for
+when the number goes up.
+
 ## Who is calling
 
 `createHttpHost` requires an `identity` option: a function that takes the request's
@@ -106,7 +117,8 @@ Before a cross-origin call, a browser sends a preflight: an `OPTIONS` request th
 permission and carries no credentials. The host answers preflights and unknown paths
 before the resolver runs, so the resolver never refuses a request that could not have
 proved anything. The cross-origin (CORS) headers allow any origin and list
-`Authorization`. That is safe for credentials sent in a header. A browser never attaches
+`Authorization` and `Whorl-Protocol`. They also expose `Whorl-Protocol`, so a page can
+read the version the host answered with. That is safe for credentials sent in a header. A browser never attaches
 cookies to a request answered with a `*` origin, so another site cannot borrow a
 signed-in user's session. A host that authenticates with cookies across origins needs its
 own CORS layer in front.
@@ -145,9 +157,12 @@ replay of the stream.
 React or Solid adapter wraps. The client sends no tenant or principal. `headers` carries
 the credential the server's resolver reads, and it can be a function, which the client
 calls again before every request and every stream reconnect so a refreshed token takes
-effect. The stream is a `fetch` read by hand, because the browser's built-in `EventSource`
-cannot set headers. A refused stream reaches `onError` as a `WhorlHttpError` with the
-status, and the client retries it like a dropped connection.
+effect. The client sets `Whorl-Protocol` on every request itself. The stream is a `fetch` read by
+hand, because the browser's built-in `EventSource` cannot set headers. A refused stream
+reaches `onError` as a `WhorlHttpError` with the status, and the client retries it like a
+dropped connection. A 406 is the exception, because no retry can fix it. The client stops
+reconnecting, sets `connectionStatus` to `closed`, and puts an `UnsupportedProtocolError`
+in the state's `unsupportedProtocol` field.
 
 It maintains three layers of state, and the layering is the design:
 
