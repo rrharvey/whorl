@@ -450,7 +450,7 @@ describe('the schema against the reference host', () => {
     }
     expect(problems).toStrictEqual([])
 
-    expect([...statuses].toSorted()).toStrictEqual([200, 202, 409, 410])
+    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 409, 410])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)
   }, 30_000)
