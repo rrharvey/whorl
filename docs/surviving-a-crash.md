@@ -125,13 +125,18 @@ means nothing until "step" means one exact thing.
 
 ### The three durability tiers
 
-**Tier 1 reaches disk synchronously, with no exceptions.** Six cases. Each one is a write
+**Tier 1 reaches disk synchronously, with no exceptions.** Seven cases. Each one is a write
 the loop flushes and waits on before proceeding (an fsync: the call that makes the
 operating system put buffered bytes on the physical disk).
 
 - `tool.call.started` for an effectful tool, before the tool executes. A lost intent
   record means an effect happened with no evidence it was attempted, and the idempotency
   reconciliation below never triggers.
+- `model.request.started`, before the request goes out. A request is spend the provider
+  may bill whether or not anyone is left to read the answer. A request with no durable
+  record is spend no meter can ever count, so a host's recovery has to be able to find
+  it. [`metrics.md`](./metrics.md#three-corrections-the-build-made) covers how recovery
+  closes one.
 - Any suspending `tool.call.started`, whatever its effectfulness declaration. Handing
   work to a client is an effect on the world: a browser tab now holds work the log must
   know exists, or resume cannot reconcile the result that comes back.
@@ -147,7 +152,7 @@ operating system put buffered bytes on the physical disk).
   is unacceptable.
 
 **Tier 2 batches at step boundaries.** Every other durable event may buffer within a step
-and flush together at its end: one fsync per step. A crash loses at most the current
+and flush together at its end: one fsync per step, beside the one before the request. A crash loses at most the current
 step's tail, and resume redoes only work with no external consequences. The tier-1 list
 is what makes that true instead of approximately true.
 

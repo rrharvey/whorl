@@ -80,7 +80,7 @@ with nothing held in memory.
 
 ## One turn, no tool call
 
-Three fsyncs, in three places, for three different reasons. They are marked below. (An
+Four fsyncs, for four different reasons. They are marked below. (An
 fsync is the call that makes the operating system put buffered bytes on the physical
 disk. Until it returns, a crash can still lose them.)
 
@@ -124,6 +124,8 @@ sequenceDiagram
     end
 
     run->>run: stage model.request.started
+    run->>store: flushThrough (fsync 2)
+    Note right of run: the request is spend.<br/>it reaches disk before it goes out
     run->>adapter: send(request, onDelta)
     adapter->>api: messages.stream
 
@@ -142,12 +144,12 @@ sequenceDiagram
     Note over run,store: the answer becomes a node, through the same path the question took
     run->>conv: appendMessage(role assistant, expectedHeadNodeId as before)
     conv->>store: append message.appended
-    conv->>store: flushThrough (fsync 2)
+    conv->>store: flushThrough (fsync 3)
     conv-->>run: ok, head, seq
     end
 
     run->>run: stage step.completed, run.completed
-    run->>store: flushThrough (fsync 3, the run stream's only one this step)
+    run->>store: flushThrough (fsync 4, the run stream's second this step)
     run->>store: close(run stream)
     run-->>host: runId, head, usage
     host-->>user: tokens in, tokens out, deltas, ms
@@ -163,10 +165,13 @@ past in your terminal exists nowhere else.
 step that fails for being too big still leaves a record of what it tried to send, and a
 step that failed that way is exactly the one somebody will want to read back.
 
-**The run's own events buffer and flush once per step.** One fsync per step. A crash
-loses the tail of the current step and nothing older. The two message appends get
-flushed immediately instead, because losing a message the user already watched appear is
-the exact divergence this design exists to stop.
+**The run's own events buffer, with one exception.** Everything the step stages after
+the request flushes once, at the step's end. A crash loses the tail of the current step
+and nothing older. `model.request.started` flushes on its own before the send, because a
+request is spend, and a process that dies mid-request must leave a record that recovery
+can find and the meter can count. The two message appends get flushed immediately too,
+because losing a message the user already watched appear is the exact divergence this
+design exists to stop.
 
 ## When the model calls a tool
 
@@ -177,6 +182,7 @@ The order inside the step, straight from `packages/run/src/loop.ts`:
 
 ```
 decide → render → renderedHash → stage context.assembled → hard-limit check
+       → model.request.started (flushed and awaited)
        → send → model.response.completed → message.appended (flushed immediately)
        → no calls? step.completed, run.completed, done
        → per call: tool.call.requested

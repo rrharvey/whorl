@@ -118,7 +118,7 @@ humans. Each stream is gapless within itself.
 
 Prefix matching is how a reader subscribes, so types are dotted and lowercase. The verb
 set is closed: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`. A new type
+`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`. A new type
 reuses an existing verb or makes a case for a new one. We closed the set because
 `finished`, `done`, `ended`, and `complete` otherwise creep in meaning slightly
 different things, and no consumer can write generic handling against that.
@@ -135,6 +135,12 @@ thing is over, and a retried attempt is not over. The same request is about to g
 again, and its real outcome arrives later as `model.response.completed` or
 `model.response.failed`.
 
+`abandoned` exists because every other ending would claim something nobody knows. A
+request whose process died has an outcome no one saw. `failed` would say the provider
+answered with an error, `cancelled` that somebody stopped it, and `expired` that a
+deadline ran out. `model.request.abandoned` says only that a later process gave up
+waiting. The provider may still have billed the whole request.
+
 ## The type list
 
 | Entity        | Events                                                                                                                                                 |
@@ -143,7 +149,7 @@ again, and its real outcome arrives later as `model.response.completed` or
 | Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
 | Context       | `context.assembled`, `context.compacted`                                                                                                               |
 | Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
-| Model         | `model.request.started`, `model.request.retried`, `model.response.completed`, `model.response.failed`                                                  |
+| Model         | `model.request.started`, `model.request.retried`, `model.request.abandoned`, `model.response.completed`, `model.response.failed`                       |
 | Message       | `message.appended`                                                                                                                                     |
 | Tree          | `branch.created`, `path.moved`                                                                                                                         |
 | Deletion      | `conversation.deletion.marked`                                                                                                                         |
@@ -201,6 +207,11 @@ Notes on the types that need them:
   explains a slow response. The response events carry an optional `retries` count, so a
   reader scanning for slow calls sees it without pairing up the retried rows. A request
   that exhausts its retries still ends in `model.response.failed`.
+- **`model.request.abandoned` is written by recovery, never by the loop.** A host that
+  starts finds requests still open in runs that never ended and closes each one, with
+  `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
+  follow with the same code. [`metrics.md`](./metrics.md#three-corrections-the-build-made)
+  covers how it is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
   `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
