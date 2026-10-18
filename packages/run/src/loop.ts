@@ -56,6 +56,7 @@ import {
   toolCallId as toToolCallId,
   ulid,
   type NodeId,
+  type PrincipalId,
   type RunId,
   type ToolCallId,
 } from '@rrharvey/whorl-events'
@@ -71,8 +72,10 @@ import {
   NO_TOOLS,
   parseArguments,
   ToolError,
+  type ToolContext,
   type ToolDeclaration,
   type ToolHandler,
+  type ToolPathMessage,
   type ToolRegistry,
   type ToolResult,
 } from '@rrharvey/whorl-tools'
@@ -720,6 +723,8 @@ export async function runSteps(
         now,
         tools: config.tools,
         head,
+        conversation: request.conversation,
+        principal: request.context.principal,
         meter: (toolCallId) =>
           openToolMeter({
             driver: request.driver,
@@ -869,6 +874,10 @@ interface CallOptions {
   readonly tools: readonly ToolDeclaration[]
   /** The conversation head before this call runs. `run.paused` records it, if this one suspends. */
   readonly head: NodeId
+  /** Where a handler's scope and path come from. Read only when a handler runs. */
+  readonly conversation: ConversationWriter
+  /** The principal of the command that started or resumed the run, handed to the handler. */
+  readonly principal: PrincipalId
   /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
   readonly fulfiller?: ToolFulfiller
   /** Opens the meter a handler records its own spend through. Only a handler that runs gets one. */
@@ -994,6 +1003,7 @@ async function runCall(
       idempotencyKey: key,
       meter: session.meter,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...whoseCall(run.runId, options),
     })
     outcome = { result }
   } catch (error) {
@@ -1017,6 +1027,30 @@ async function runCall(
   return 'failure' in outcome
     ? failCall(run, refs, call.name, outcome.failure, durationMs, undefined, spend)
     : complete(run, refs, call.name, outcome.result, durationMs, { kind: 'tool' }, spend)
+}
+
+/**
+ * The part of a handler's context that says whose turn this is.
+ *
+ * Built fresh for every call that reaches a handler. The scope is copied so a
+ * handler holds plain values. The path is copied node by node, so a handler
+ * that writes to what it was given cannot change the tree the next step is
+ * assembled from. Read at the moment the call starts, after the calls before
+ * it in the step appended their results, so the path ends at the newest node.
+ */
+function whoseCall(
+  runId: RunId,
+  options: CallOptions,
+): Pick<ToolContext, 'scope' | 'runId' | 'principal' | 'path'> {
+  const { tenantId, conversationId } = options.conversation.scope
+  return {
+    scope: { tenantId, conversationId },
+    runId,
+    principal: options.principal,
+    path: currentPath(options.conversation.tree).map(
+      (node): ToolPathMessage => ({ nodeId: node.nodeId, role: node.role, parts: node.parts }),
+    ),
+  }
 }
 
 /**

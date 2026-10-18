@@ -123,6 +123,41 @@ cookies to a request answered with a `*` origin, so another site cannot borrow a
 signed-in user's session. A host that authenticates with cookies across origins needs its
 own CORS layer in front.
 
+## What a tool handler is told
+
+`createHttpHost` takes one `tools` registry, and that registry serves every turn the
+host runs, for every tenant. A handler is one function shared by all of them. So the
+turn loop tells each call whose turn it belongs to, in the `ToolContext` it passes
+beside the arguments:
+
+| Field       | What it holds                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `scope`     | `{tenantId, conversationId}`: the resolver's tenant and the conversation the request named |
+| `runId`     | The run that asked for the call. A resumed run keeps its first id                          |
+| `principal` | The resolver's principal for the request that started or resumed the run                   |
+| `path`      | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
+
+A search tool reads `context.scope.tenantId` to know which tenant's data to search.
+The tenant comes from the resolver, so a handler inherits the same isolation the
+storage keys give. A caller cannot name another tenant to a tool, because nothing in a request body
+reaches the context.
+
+We passed the run's identity in the context. We did not build a registry per caller.
+The loop already holds all four values when it calls a handler, so the context costs
+nothing. A registry built per request would put that wiring in every host.
+
+The `path` is the same root-to-head list that assembly and the step settings read.
+The user message the turn answers is the last entry with the `user` role. The path
+is read when the call starts, so a second call in one step also sees the first
+call's result. The loop copies each node, so a handler that changes what it was given
+cannot change the next step's prompt. Each part is the part the log recorded. A large
+one arrives as a `ref` with a uri, and a secret arrives `dropped`, so a handler
+checks `kind` before reading `data`.
+
+A principal can change partway through a run. A client-side tool's answer resumes the
+run under the principal of the request that sent the answer. Calls after the resume
+see that principal.
+
 ## What goes down the stream
 
 The stream route serves two kinds of event and a client subscribes to what it needs.

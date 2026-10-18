@@ -780,6 +780,48 @@ describe('a turn with tools', () => {
     ])
   })
 
+  it('tells the handler whose turn it serves, and the path it was asked from', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store, 'find me a soup')
+    const seen: ToolContext[] = []
+    const handler: ToolHandler = {
+      declaration: ECHO,
+      run: (_args, context) => {
+        seen.push(context)
+        return { content: 'ok' }
+      },
+    }
+    const callTwo: ToolCall = { ...CALL_ONE, toolCallId: toolCallId('call_2') }
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE, callTwo] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    expect(seen).toHaveLength(2)
+    for (const context of seen) {
+      expect(context.scope).toStrictEqual(SCOPE)
+      expect(context.runId).toBe(result.runId)
+      expect(context.principal).toBe(USER.principal)
+    }
+    // The first call sees the question and the answer that asked. The second
+    // also sees the first call's result, which landed before it started.
+    const [first, second] = seen
+    expect(first?.path.map((message) => message.role)).toStrictEqual(['user', 'assistant'])
+    expect(second?.path.map((message) => message.role)).toStrictEqual(['user', 'assistant', 'tool'])
+    const question = first?.path.findLast((message) => message.role === 'user')
+    expect(question?.parts[0]).toMatchObject({ kind: 'inline', data: 'find me a soup' })
+    // Copies of the tree's nodes, with only the three fields the type names.
+    expect(Object.keys(first?.path[0] ?? {}).toSorted()).toStrictEqual(['nodeId', 'parts', 'role'])
+    expect(first?.path[1]?.nodeId).toBe(
+      [...(await foldStream(store, conversation.stream)).nodes.values()][1]?.nodeId,
+    )
+  })
+
   it('points the second step back at the first, for the prompt and the tools', async () => {
     const store = driver()
     const { conversation, causedBy } = await asked(store)

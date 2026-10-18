@@ -328,6 +328,11 @@ surface small on purpose, so these stay out of the diagrams:
   `context.meter`. Its model calls land on a sub-run beneath the run, and other spend
   rides on the tool call's outcome event. `current_time` spends nothing.
   [`metrics.md`](./metrics.md#a-tools-own-spend) covers it.
+- **Whose turn a tool serves.** Beside the arguments, every handler gets the run's
+  tenant and conversation (`context.scope`), its `runId`, the `principal` it acts for,
+  and the `path` from the first message to the head. One registry serves every turn, so
+  these fields are how a handler knows whose data to read.
+  [`hosting.md`](./hosting.md#what-a-tool-handler-is-told) covers them.
 - **Suspension.** A tool the host does not run locally suspends the run between steps:
   `runTurn` returns `{ok: 'suspended'}` with the tool call's id, and `resumeTurn`
   continues the run when the answer arrives. The chat's one tool runs locally, so the

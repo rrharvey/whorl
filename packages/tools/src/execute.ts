@@ -14,11 +14,47 @@
  * for.
  */
 
+import type {
+  ContentPart,
+  ConversationId,
+  NodeId,
+  PrincipalId,
+  RunId,
+  TenantId,
+} from '@rrharvey/whorl-events'
 import type { EffectfulTool, ReadOnlyTool, ToolDeclaration, ToolResult } from './declaration.js'
 import type { EffectfulEvalSpec, ReadOnlyEvalSpec } from './eval.js'
 
 /** The arguments a tool is called with, after parsing. */
 export type ToolArguments = Readonly<Record<string, unknown>>
+
+/**
+ * Which conversation a call belongs to, and under which tenant.
+ *
+ * The same two fields the storage layer keys every stream by, so a handler can
+ * hand this straight to a driver or to its own tenant-keyed store. It is
+ * written out here because this package sits below the one that defines the
+ * storage layer's copy.
+ */
+export interface ToolScope {
+  readonly tenantId: TenantId
+  readonly conversationId: ConversationId
+}
+
+/**
+ * One message on the path a call was made from, as the conversation tree holds
+ * it.
+ *
+ * Three fields of the tree's message node, copied out. The run hands over
+ * copies so a handler cannot change the tree the next step is built from.
+ * `parts` are the parts the log recorded. A large one is a `ref` with a uri,
+ * and a secret is `dropped`, so a handler reading text checks `kind` first.
+ */
+export interface ToolPathMessage {
+  readonly nodeId: NodeId
+  readonly role: 'user' | 'assistant' | 'system' | 'tool'
+  readonly parts: readonly ContentPart[]
+}
 
 /**
  * What a handler is told about the call it is running.
@@ -28,6 +64,11 @@ export type ToolArguments = Readonly<Record<string, unknown>>
  * the handler whether to use it — a key that appeared only for effectful
  * tools would make this a field a handler has to check for before it can
  * trust it's there.
+ *
+ * `scope`, `runId`, `principal` and `path` say whose turn this is. One
+ * registry serves every turn a host runs, for every tenant, so these fields
+ * are the only way a handler learns which tenant's data to read. They are
+ * always present for the same reason the key is.
  */
 export interface ToolContext {
   readonly toolCallId: string
@@ -40,6 +81,23 @@ export interface ToolContext {
    * record, so no metrics row and no spend cap can see it.
    */
   readonly meter: ToolMeter
+  /** The tenant and conversation the run belongs to. */
+  readonly scope: ToolScope
+  /** The run that asked for this call. A resumed run keeps the id it started with. */
+  readonly runId: RunId
+  /**
+   * Who the run is acting for: the principal on the command that started the
+   * run, or on the one that resumed it after a client-side tool answered. It is
+   * the host's own stand-in ID, never a name or an email.
+   */
+  readonly principal: PrincipalId
+  /**
+   * The conversation from its first message down to the head, oldest first,
+   * as it stands when this call starts. It ends at the assistant message that
+   * asked for the call, or at the result of the call before it in the same
+   * step. The user message the turn answers is the last `user` entry.
+   */
+  readonly path: readonly ToolPathMessage[]
 }
 
 /**

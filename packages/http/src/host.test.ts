@@ -28,7 +28,12 @@ import {
   type RenderInput,
   type Renderer,
 } from '@rrharvey/whorl-run'
-import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+import {
+  toolRegistry,
+  type ToolContext,
+  type ToolDeclaration,
+  type ToolHandler,
+} from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
@@ -1797,6 +1802,147 @@ function countingBus(): { bus: DeltaBus; live: () => number } {
     },
   }
 }
+
+const LOOKUP: ToolDeclaration = {
+  name: 'lookup',
+  description: 'Looks something up in the caller’s own data',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: false,
+}
+
+const LOOKUP_CALL: ToolCall = {
+  toolCallId: toolCallId('call_lookup'),
+  name: 'lookup',
+  arguments: inlineText('{}', ['tool-io'], 'application/json'),
+}
+
+/**
+ * Asks for `lookup` on a turn's first step and answers in text on the next.
+ *
+ * It keeps no count of its own, so two turns can share it at once. The test
+ * renderer writes only how many blocks a request holds, and a first step holds
+ * one: the user's question.
+ */
+function lookupAdapter(): ModelAdapter {
+  return {
+    providerId: 'fake',
+    send(request): Promise<ModelResponse> {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const { blocks } = JSON.parse(new TextDecoder().decode(request.body)) as { blocks: number }
+      const first = blocks === 1
+      return Promise.resolve({
+        parts: first ? [] : [inlineText('found it', ['model-output'])],
+        deltaCount: first ? 0 : 1,
+        ...(first ? { toolCalls: [LOOKUP_CALL] } : {}),
+        stopReason: first ? 'tool-use' : 'end',
+        usage: { normalized: { inputTokens: 10, outputTokens: 5 }, provider: {} },
+      })
+    },
+  }
+}
+
+/** Sends one message as `tenant` and `principal`, and returns the run it started. */
+async function sendAs(
+  baseUrl: string,
+  convo: string,
+  tenant: string,
+  principal: string,
+  text: string,
+): Promise<string> {
+  const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+    method: 'POST',
+    headers: { ...asTenant(tenant), 'x-principal': principal },
+    body: JSON.stringify({ text, expectedHeadNodeId: null }),
+  })
+  expect(res.status).toBe(202)
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  return ((await res.json()) as { runId: string }).runId
+}
+
+/** The text of the last user message on the path a handler was given. */
+function question(context: ToolContext | undefined): string | undefined {
+  const part = context?.path.findLast((message) => message.role === 'user')?.parts[0]
+  return part?.kind === 'inline' ? part.data : undefined
+}
+
+describeBothHandlers('what a tool handler is told', () => {
+  it('names the tenant, conversation, principal and run it serves', async () => {
+    const seen: ToolContext[] = []
+    const lookup: ToolHandler = {
+      declaration: LOOKUP,
+      run: (_args, context) => {
+        seen.push(context)
+        return { content: 'one recipe' }
+      },
+    }
+    const { baseUrl } = await setup({
+      adapter: lookupAdapter(),
+      tools: toolRegistry([lookup]),
+    })
+    const convo = freshConversationId()
+
+    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'any soups?')
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.scope).toStrictEqual({ tenantId: 't1', conversationId: convo })
+    expect(seen[0]?.principal).toBe('usr_a')
+    expect(seen[0]?.runId).toBe(runId)
+    expect(question(seen[0])).toBe('any soups?')
+  })
+
+  it('gives two turns running at once for two tenants each their own', async () => {
+    // Each handler waits until both are inside it, so the two calls overlap
+    // for certain. The wait gives up after a while, so a host that ran the
+    // turns one after the other fails the `overlapped` check and does not hang.
+    const seen: ToolContext[] = []
+    const overlapped: boolean[] = []
+    const inside = Promise.withResolvers<void>()
+    const lookup: ToolHandler = {
+      declaration: LOOKUP,
+      run: async (_args, context) => {
+        seen.push(context)
+        if (seen.length === 2) inside.resolve()
+        overlapped.push(
+          await Promise.race([
+            inside.promise.then(() => true),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 2000)),
+          ]),
+        )
+        return { content: `recipes for ${context.scope.tenantId}` }
+      },
+    }
+    const { baseUrl } = await setup({
+      adapter: lookupAdapter(),
+      tools: toolRegistry([lookup]),
+    })
+    // One conversation id for both. The tenant alone keeps them apart.
+    const convo = freshConversationId()
+
+    const [runA, runB] = await Promise.all([
+      sendAs(baseUrl, convo, 't1', 'usr_a', 'soups for t1'),
+      sendAs(baseUrl, convo, 't2', 'usr_b', 'soups for t2'),
+    ])
+    await waitFor(async () => (await fetchRunState(baseUrl, runA, 't1', convo)).finished)
+    await waitFor(async () => (await fetchRunState(baseUrl, runB, 't2', convo)).finished)
+
+    expect(overlapped).toStrictEqual([true, true])
+    const byTenant = new Map(seen.map((context) => [context.scope.tenantId as string, context]))
+    expect(byTenant.get('t1')).toMatchObject({
+      scope: { tenantId: 't1', conversationId: convo },
+      principal: 'usr_a',
+      runId: runA,
+    })
+    expect(byTenant.get('t2')).toMatchObject({
+      scope: { tenantId: 't2', conversationId: convo },
+      principal: 'usr_b',
+      runId: runB,
+    })
+    expect(question(byTenant.get('t1'))).toBe('soups for t1')
+    expect(question(byTenant.get('t2'))).toBe('soups for t2')
+  })
+})
 
 describeBothHandlers('mounting and disconnecting', () => {
   it('serves the routes under a base path and nothing outside it', async () => {

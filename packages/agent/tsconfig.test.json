@@ -7,5 +7,13 @@
     "declaration": false,
     "declarationMap": false
   },
-  "exclude": []
+  "exclude": [],
+  // Only the tests build ids by hand. The build config stays without it, so the
+  // package's runtime dependencies do not grow.
+  "references": [
+    { "path": "../conversation" },
+    { "path": "../events" },
+    { "path": "../run" },
+    { "path": "../tools" }
+  ]
 }
