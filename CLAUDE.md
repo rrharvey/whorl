@@ -64,6 +64,9 @@ the voice.
 - An issue whose work changes what a doc says names that doc under
   **Docs to update**. The PR that settles the issue updates the doc and removes
   its line from "Open issues".
+- Reference an issue in a doc as a markdown link to its URL,
+  `[#51](https://github.com/rrharvey/whorl/issues/51)`. A bare `#51` does not
+  link inside a rendered file.
 
 **Sentences.**
 
