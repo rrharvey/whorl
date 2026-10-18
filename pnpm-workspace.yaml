@@ -7,6 +7,7 @@ packages:
 catalog:
   '@anthropic-ai/sdk': ^0.116.0
   '@types/node': ^24.13.3
+  ajv: ^8.20.0
   solid-js: ^1.9.14
   typescript: ^7.0.2
   vite: ^8.2.0
