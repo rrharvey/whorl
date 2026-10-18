@@ -1,0 +1,353 @@
+{
+  "name": "interrupted-stream",
+  "description": "The user cancels while the model streams. What already streamed is a fact, so it lands as an assistant message marked interrupted, and the run ends with run.failed and code cancelled. A model that fails part way produces the same shape with its own code.",
+  "conversationId": "conv_interrupted",
+  "connections": [
+    {
+      "note": "Two deltas arrive. Then POST /runs/run_1/cancel answers 202, and the host writes the outcome.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_interrupted",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 21,
+                  "hash": "sha256:df2ed8b396c98f27e12b1e5beef1415cd5d60701ac8560cde3d687abb5e5cb3f",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Tell me a long story."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_interrupted",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {}
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_07",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000700,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 0,
+              "text": "Once upon a time, "
+            }
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_08",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000800,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 1,
+              "text": "a lighthouse keeper"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_10",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_interrupted",
+            "seq": 3,
+            "causedBy": "evt_09",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 37,
+                  "hash": "sha256:6f63d5a75a4660598128b9cb0dfb4e927449cd1a373b9363535a04258a4b5b61",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Once upon a time, a lighthouse keeper"
+                }
+              ],
+              "interrupted": true
+            }
+          }
+        },
+        {
+          "event": "model.response.failed",
+          "id": 5,
+          "data": {
+            "id": "evt_09",
+            "type": "model.response.failed",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "code": "cancelled",
+              "message": "aborted",
+              "retriable": false,
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 37,
+                  "hash": "sha256:6f63d5a75a4660598128b9cb0dfb4e927449cd1a373b9363535a04258a4b5b61",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Once upon a time, a lighthouse keeper"
+                }
+              ],
+              "deltaCount": 2
+            }
+          }
+        },
+        {
+          "event": "step.failed",
+          "id": 6,
+          "data": {
+            "id": "evt_11",
+            "type": "step.failed",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "seq": 6,
+            "causedBy": "evt_10",
+            "payload": {
+              "code": "cancelled",
+              "message": "aborted",
+              "retriable": false,
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "run.failed",
+          "id": 7,
+          "data": {
+            "id": "evt_12",
+            "type": "run.failed",
+            "durability": "durable",
+            "ts": 1770000001200,
+            "conversationId": "conv_interrupted",
+            "runId": "run_1",
+            "seq": 7,
+            "causedBy": "evt_11",
+            "payload": {
+              "code": "cancelled",
+              "message": "aborted",
+              "retriable": false
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 4,
+          "data": {
+            "id": "evt_13",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000001300,
+            "conversationId": "conv_interrupted",
+            "seq": 4,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "finished"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 7,
+          "note": "Streaming, before the cancel.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 21,
+                      "hash": "sha256:df2ed8b396c98f27e12b1e5beef1415cd5d60701ac8560cde3d687abb5e5cb3f",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Tell me a long story."
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [
+                {
+                  "anchorId": "evt_06",
+                  "runId": "run_1",
+                  "stepId": "step_1",
+                  "text": "Once upon a time, a lighthouse keeper",
+                  "lastIndex": 1
+                }
+              ],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 2,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 12,
+          "note": "The interrupted answer is in the tree. model.response.failed cleared the streamed text.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 21,
+                      "hash": "sha256:df2ed8b396c98f27e12b1e5beef1415cd5d60701ac8560cde3d687abb5e5cb3f",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Tell me a long story."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 37,
+                      "hash": "sha256:6f63d5a75a4660598128b9cb0dfb4e927449cd1a373b9363535a04258a4b5b61",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Once upon a time, a lighthouse keeper"
+                    }
+                  ],
+                  "interrupted": true
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 4,
+              "runSeq": 7,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

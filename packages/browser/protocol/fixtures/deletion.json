@@ -1,0 +1,333 @@
+{
+  "name": "deletion",
+  "description": "Another device marks the conversation deleted while the model answers. The mark itself never reaches the client, because the client projection does not forward conversation.deletion.marked. The answer is refused, the run fails with code conversation-deleted, and no finished marker follows, because the conversation takes no more writes. The client learns of the deletion from the 410 its next write gets.",
+  "conversationId": "conv_deleted",
+  "connections": [
+    {
+      "note": "The deletion mark took conversation seq 3 and was not sent. The run stream carries the failure.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_deleted",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 28,
+                  "hash": "sha256:ff41451059578a880b46647515fdb9e58bb4ee3ac51ad8c896e0743675378f2e",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Summarize the meeting notes."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_deleted",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {}
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_07",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000700,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 0,
+              "text": "The meeting "
+            }
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_08",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000800,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 1,
+              "text": "covered three topics"
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 5,
+          "data": {
+            "id": "evt_10",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "stopReason": "end",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 2
+            }
+          }
+        },
+        {
+          "event": "step.failed",
+          "id": 6,
+          "data": {
+            "id": "evt_11",
+            "type": "step.failed",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "seq": 6,
+            "causedBy": "evt_10",
+            "payload": {
+              "code": "conversation-deleted",
+              "message": "the conversation was deleted while the model answered",
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "run.failed",
+          "id": 7,
+          "data": {
+            "id": "evt_12",
+            "type": "run.failed",
+            "durability": "durable",
+            "ts": 1770000001200,
+            "conversationId": "conv_deleted",
+            "runId": "run_1",
+            "seq": 7,
+            "causedBy": "evt_11",
+            "payload": {
+              "code": "conversation-deleted",
+              "message": "the conversation was deleted while the model answered"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 7,
+          "note": "Streaming.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 28,
+                      "hash": "sha256:ff41451059578a880b46647515fdb9e58bb4ee3ac51ad8c896e0743675378f2e",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Summarize the meeting notes."
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [
+                {
+                  "anchorId": "evt_06",
+                  "runId": "run_1",
+                  "stepId": "step_1",
+                  "text": "The meeting covered three topics",
+                  "lastIndex": 1
+                }
+              ],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 2,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 10,
+          "note": "The answer never landed. model.response.completed cleared the streamed text, so the question is all that is left.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 28,
+                      "hash": "sha256:ff41451059578a880b46647515fdb9e58bb4ee3ac51ad8c896e0743675378f2e",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Summarize the meeting notes."
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 7,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "note": "The run failed, so the client stops watching it. The stream still opens and stays silent. Nothing on it says the conversation is gone.",
+      "request": {
+        "sinceConversationSeq": 2
+      },
+      "frames": [
+        {
+          "event": "caught-up",
+          "data": {}
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 1,
+          "note": "Unchanged.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 28,
+                      "hash": "sha256:ff41451059578a880b46647515fdb9e58bb4ee3ac51ad8c896e0743675378f2e",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Summarize the meeting notes."
+                    }
+                  ]
+                }
+              ],
+              "children": {},
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_u1"
+            },
+            "currentPath": ["node_u1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 2,
+              "runSeq": 0,
+              "runId": null
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
