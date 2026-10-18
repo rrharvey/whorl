@@ -3,8 +3,11 @@
  *
  * The metrics projection deliberately emits nothing for these. A run stream
  * whose last record is `model.request.started` has a span that never closed,
- * and inventing a timeout to close it would invent spend — so metrics leaves it
- * alone and the case surfaces here instead.
+ * and inventing a timeout to close it would invent spend. A host closes them
+ * instead, when it starts: `recoverAbandonedRequests` in `@rharvey/whorl-run`
+ * writes `model.request.abandoned` on each, and metrics then counts the request
+ * as spend nobody measured. What this finds is the set no recovery has closed
+ * yet, which is either a slow model or a process that died since.
  *
  * A run waiting on a client-side tool used to be indistinguishable from this,
  * and no longer is. A suspension that runs out now ends its run with a

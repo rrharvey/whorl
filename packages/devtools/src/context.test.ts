@@ -2,7 +2,13 @@ import { runId as toRunId } from '@rharvey/whorl-events'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { verifyRun } from './context.js'
-import { jsonRenderer, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
+import {
+  clockTools,
+  jsonRenderer,
+  recordTurn,
+  scriptedModel,
+  SCOPE,
+} from './fixtures.test-support.js'
 import type { RenderInput, ProviderRequest, Renderer } from '@rharvey/whorl-run'
 
 describe('verifyRun', () => {
@@ -23,6 +29,28 @@ describe('verifyRun', () => {
     expect(report.status).toBe('clean')
     expect(report.steps).toHaveLength(1)
     expect(report.steps[0]).toMatchObject({ status: 'match' })
+  })
+
+  it('rebuilds each step with the tool choice its record names', async () => {
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        { text: 'checking', toolCalls: [{ id: 'call_1', name: 'clock', args: {} }] },
+        { text: 'noon' },
+      ]),
+      'what time is it?',
+      {
+        tools: clockTools().registry,
+        stepSettings: ({ stepIndex }) =>
+          stepIndex === 0
+            ? { model: 'small', toolChoice: { kind: 'tool', name: 'clock' } }
+            : { model: 'big', toolChoice: { kind: 'none' } },
+      },
+    )
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
+    expect(report.status).toBe('clean')
+    expect(report.steps.map((step) => step.status)).toStrictEqual(['match', 'match'])
   })
 
   it('a renderer that produces different bytes is a mismatch, not a false positive', async () => {

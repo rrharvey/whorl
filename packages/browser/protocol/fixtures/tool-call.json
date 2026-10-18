@@ -1,0 +1,1094 @@
+{
+  "name": "tool-call",
+  "description": "A run that calls a host-side tool, then asks for a client-side tool and pauses until the client answers. The pending tool call is provisional state until its tool message lands in the tree.",
+  "conversationId": "conv_tools",
+  "connections": [
+    {
+      "note": "The client sent the message and watches the run it got back. The host-side tool runs at once. The client-side one pauses the run until POST /runs/run_1/tool-result answers it.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_tools",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 54,
+                  "hash": "sha256:1ed56b9d7a4350a9f02c1a8c4900701813d86e37cc9d1618d2d781261ee0d6de",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Book a table on the terrace if it will be dry tonight."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_tools",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {}
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_07",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000700,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 0,
+              "text": "Let me check the weather."
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_09",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_tools",
+            "seq": 3,
+            "causedBy": "evt_08",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 25,
+                  "hash": "sha256:5a9e9abc8f7ea9d23fc7537bea7eb69ffd0510cd92d17d49e5fd03400751cc38",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Let me check the weather."
+                }
+              ],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_weather",
+                  "name": "get_weather",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 5,
+          "data": {
+            "id": "evt_08",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000000800,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "stopReason": "tool-use",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 1
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 6,
+          "data": {
+            "id": "evt_10",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_weather",
+            "seq": 6,
+            "causedBy": "evt_09",
+            "payload": {
+              "name": "get_weather",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 17,
+                "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.started",
+          "id": 7,
+          "data": {
+            "id": "evt_11",
+            "type": "tool.call.started",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_weather",
+            "seq": 7,
+            "causedBy": "evt_10",
+            "payload": {
+              "name": "get_weather"
+            }
+          }
+        },
+        {
+          "event": "tool.call.completed",
+          "id": 8,
+          "data": {
+            "id": "evt_12",
+            "type": "tool.call.completed",
+            "durability": "durable",
+            "ts": 1770000001200,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_weather",
+            "seq": 8,
+            "causedBy": "evt_11",
+            "payload": {
+              "name": "get_weather",
+              "result": {
+                "mediaType": "text/plain",
+                "bytes": 23,
+                "hash": "sha256:24f85d545f84971978ee591514813fcb8f2b92ff1b61df2361f6e08c2c79dd2d",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              },
+              "isError": false,
+              "durationMs": 184,
+              "fulfilledBy": {
+                "kind": "tool"
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 4,
+          "data": {
+            "id": "evt_13",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001300,
+            "conversationId": "conv_tools",
+            "seq": 4,
+            "causedBy": "evt_12",
+            "payload": {
+              "nodeId": "node_t1",
+              "parentNodeId": "node_a1",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 23,
+                  "hash": "sha256:24f85d545f84971978ee591514813fcb8f2b92ff1b61df2361f6e08c2c79dd2d",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_weather"
+            }
+          }
+        },
+        {
+          "event": "step.completed",
+          "id": 9,
+          "data": {
+            "id": "evt_14",
+            "type": "step.completed",
+            "durability": "durable",
+            "ts": 1770000001400,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 9,
+            "causedBy": "evt_13",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 10,
+          "data": {
+            "id": "evt_15",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000001500,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "seq": 10,
+            "causedBy": "evt_14",
+            "payload": {
+              "stepIndex": 1
+            }
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_18",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000001800,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "causedBy": "evt_17",
+            "payload": {
+              "anchorId": "evt_17",
+              "deltaIndex": 0,
+              "text": "Dry and 18 degrees. Shall I book it?"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 5,
+          "data": {
+            "id": "evt_20",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000002000,
+            "conversationId": "conv_tools",
+            "seq": 5,
+            "causedBy": "evt_19",
+            "payload": {
+              "nodeId": "node_a2",
+              "parentNodeId": "node_t1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 36,
+                  "hash": "sha256:374da59e20590be4cafff3beed38b2ca372b69610b2cc07557f0997b2ab5154e",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Dry and 18 degrees. Shall I book it?"
+                }
+              ],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_booking",
+                  "name": "confirm_booking",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 26,
+                    "hash": "sha256:05ad249eae8fed92eb2fbed2e86344a22a8e44a42de537b5aed1aece03e49a23",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 13,
+          "data": {
+            "id": "evt_19",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000001900,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "seq": 13,
+            "causedBy": "evt_17",
+            "payload": {
+              "stopReason": "tool-use",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 1
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 14,
+          "data": {
+            "id": "evt_21",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000002100,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "toolCallId": "call_booking",
+            "seq": 14,
+            "causedBy": "evt_20",
+            "payload": {
+              "name": "confirm_booking",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 26,
+                "hash": "sha256:05ad249eae8fed92eb2fbed2e86344a22a8e44a42de537b5aed1aece03e49a23",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.started",
+          "id": 15,
+          "data": {
+            "id": "evt_22",
+            "type": "tool.call.started",
+            "durability": "durable",
+            "ts": 1770000002200,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "toolCallId": "call_booking",
+            "seq": 15,
+            "causedBy": "evt_21",
+            "payload": {
+              "name": "confirm_booking"
+            }
+          }
+        },
+        {
+          "event": "run.paused",
+          "id": 16,
+          "data": {
+            "id": "evt_23",
+            "type": "run.paused",
+            "durability": "durable",
+            "ts": 1770000002300,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "toolCallId": "call_booking",
+            "seq": 16,
+            "causedBy": "evt_22",
+            "payload": {
+              "stepIndex": 1,
+              "head": "node_a2"
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 6,
+          "data": {
+            "id": "evt_24",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000002400,
+            "conversationId": "conv_tools",
+            "seq": 6,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "paused",
+              "toolCallId": "call_booking"
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 7,
+          "data": {
+            "id": "evt_25",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000002500,
+            "conversationId": "conv_tools",
+            "seq": 7,
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "tool.call.completed",
+          "id": 17,
+          "data": {
+            "id": "evt_26",
+            "type": "tool.call.completed",
+            "durability": "durable",
+            "ts": 1770000002600,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "toolCallId": "call_booking",
+            "seq": 17,
+            "payload": {
+              "name": "confirm_booking",
+              "result": {
+                "mediaType": "text/plain",
+                "bytes": 3,
+                "hash": "sha256:8a798890fe93817163b10b5f7bd2ca4d25d84c52739a645a889c173eee7d9d3d",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              },
+              "isError": false,
+              "durationMs": 0,
+              "fulfilledBy": {
+                "kind": "client"
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 8,
+          "data": {
+            "id": "evt_27",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000002700,
+            "conversationId": "conv_tools",
+            "seq": 8,
+            "causedBy": "evt_26",
+            "payload": {
+              "nodeId": "node_t2",
+              "parentNodeId": "node_a2",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 3,
+                  "hash": "sha256:8a798890fe93817163b10b5f7bd2ca4d25d84c52739a645a889c173eee7d9d3d",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_booking"
+            }
+          }
+        },
+        {
+          "event": "step.completed",
+          "id": 18,
+          "data": {
+            "id": "evt_28",
+            "type": "step.completed",
+            "durability": "durable",
+            "ts": 1770000002800,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_2",
+            "seq": 18,
+            "causedBy": "evt_27",
+            "payload": {
+              "stepIndex": 1
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 19,
+          "data": {
+            "id": "evt_29",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000002900,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_3",
+            "seq": 19,
+            "causedBy": "evt_28",
+            "payload": {
+              "stepIndex": 2
+            }
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_32",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000003200,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_3",
+            "causedBy": "evt_31",
+            "payload": {
+              "anchorId": "evt_31",
+              "deltaIndex": 0,
+              "text": "Booked: "
+            }
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_33",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000003300,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_3",
+            "causedBy": "evt_31",
+            "payload": {
+              "anchorId": "evt_31",
+              "deltaIndex": 1,
+              "text": "table 4 at 19:30."
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 9,
+          "data": {
+            "id": "evt_35",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000003500,
+            "conversationId": "conv_tools",
+            "seq": 9,
+            "causedBy": "evt_34",
+            "payload": {
+              "nodeId": "node_a3",
+              "parentNodeId": "node_t2",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 25,
+                  "hash": "sha256:5dfebc14e7354b4f794f085380470fabf3bda203d7c5eb7468e7e77f5d834db5",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Booked: table 4 at 19:30."
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 22,
+          "data": {
+            "id": "evt_34",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000003400,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_3",
+            "seq": 22,
+            "causedBy": "evt_31",
+            "payload": {
+              "stopReason": "end",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 2
+            }
+          }
+        },
+        {
+          "event": "step.completed",
+          "id": 23,
+          "data": {
+            "id": "evt_36",
+            "type": "step.completed",
+            "durability": "durable",
+            "ts": 1770000003600,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "stepId": "step_3",
+            "seq": 23,
+            "causedBy": "evt_35",
+            "payload": {
+              "stepIndex": 2
+            }
+          }
+        },
+        {
+          "event": "run.completed",
+          "id": 24,
+          "data": {
+            "id": "evt_37",
+            "type": "run.completed",
+            "durability": "durable",
+            "ts": 1770000003700,
+            "conversationId": "conv_tools",
+            "runId": "run_1",
+            "seq": 24,
+            "causedBy": "evt_36",
+            "payload": {
+              "stepCount": 3
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 10,
+          "data": {
+            "id": "evt_38",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000003800,
+            "conversationId": "conv_tools",
+            "seq": 10,
+            "payload": {
+              "runId": "run_1",
+              "status": "finished"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 10,
+          "note": "get_weather has started. It is pending until its tool message lands, even though the assistant message that asked for it already has.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 54,
+                      "hash": "sha256:1ed56b9d7a4350a9f02c1a8c4900701813d86e37cc9d1618d2d781261ee0d6de",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Book a table on the terrace if it will be dry tonight."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:5a9e9abc8f7ea9d23fc7537bea7eb69ffd0510cd92d17d49e5fd03400751cc38",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Let me check the weather."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_weather",
+                      "name": "get_weather",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a1"
+            },
+            "currentPath": ["node_u1", "node_a1"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_weather",
+                  "runId": "run_1",
+                  "name": "get_weather",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 17,
+                    "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 3,
+              "runSeq": 7,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 21,
+          "note": "Paused on confirm_booking. get_weather left the pending list when its tool message landed. This is what a client shows as \"waiting for you\".",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 54,
+                      "hash": "sha256:1ed56b9d7a4350a9f02c1a8c4900701813d86e37cc9d1618d2d781261ee0d6de",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Book a table on the terrace if it will be dry tonight."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:5a9e9abc8f7ea9d23fc7537bea7eb69ffd0510cd92d17d49e5fd03400751cc38",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Let me check the weather."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_weather",
+                      "name": "get_weather",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 23,
+                      "hash": "sha256:24f85d545f84971978ee591514813fcb8f2b92ff1b61df2361f6e08c2c79dd2d",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_weather"
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_t1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 36,
+                      "hash": "sha256:374da59e20590be4cafff3beed38b2ca372b69610b2cc07557f0997b2ab5154e",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Dry and 18 degrees. Shall I book it?"
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_booking",
+                      "name": "confirm_booking",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 26,
+                        "hash": "sha256:05ad249eae8fed92eb2fbed2e86344a22a8e44a42de537b5aed1aece03e49a23",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_a2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_booking",
+                  "runId": "run_1",
+                  "name": "confirm_booking",
+                  "status": "started",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 26,
+                    "hash": "sha256:05ad249eae8fed92eb2fbed2e86344a22a8e44a42de537b5aed1aece03e49a23",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            },
+            "position": {
+              "conversationSeq": 6,
+              "runSeq": 16,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 33,
+          "note": "The client answered, the run resumed and finished. Nothing is in flight.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 54,
+                      "hash": "sha256:1ed56b9d7a4350a9f02c1a8c4900701813d86e37cc9d1618d2d781261ee0d6de",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Book a table on the terrace if it will be dry tonight."
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:5a9e9abc8f7ea9d23fc7537bea7eb69ffd0510cd92d17d49e5fd03400751cc38",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Let me check the weather."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_weather",
+                      "name": "get_weather",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 17,
+                        "hash": "sha256:0ee04e560ed3acf087b2285f8dc173d1828f479e2fceb2fa1fd10abf65e3ff1e",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 23,
+                      "hash": "sha256:24f85d545f84971978ee591514813fcb8f2b92ff1b61df2361f6e08c2c79dd2d",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_weather"
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_t1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 36,
+                      "hash": "sha256:374da59e20590be4cafff3beed38b2ca372b69610b2cc07557f0997b2ab5154e",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Dry and 18 degrees. Shall I book it?"
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_booking",
+                      "name": "confirm_booking",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 26,
+                        "hash": "sha256:05ad249eae8fed92eb2fbed2e86344a22a8e44a42de537b5aed1aece03e49a23",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t2",
+                  "parentNodeId": "node_a2",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 3,
+                      "hash": "sha256:8a798890fe93817163b10b5f7bd2ca4d25d84c52739a645a889c173eee7d9d3d",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_booking"
+                },
+                {
+                  "nodeId": "node_a3",
+                  "parentNodeId": "node_t2",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 25,
+                      "hash": "sha256:5dfebc14e7354b4f794f085380470fabf3bda203d7c5eb7468e7e77f5d834db5",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Booked: table 4 at 19:30."
+                    }
+                  ]
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_a2"],
+                "node_a2": ["node_t2"],
+                "node_t2": ["node_a3"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a3"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_a2", "node_t2", "node_a3"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 10,
+              "runSeq": 24,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

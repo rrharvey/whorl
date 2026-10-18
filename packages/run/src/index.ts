@@ -11,6 +11,20 @@
  * two seams; `@rharvey/whorl-anthropic` is one implementation of them.
  */
 
+// Closing model requests whose process died before the answer came back, so
+// the spend they may have cost reaches the metrics projection.
+export {
+  abandonRequest,
+  findAbandonedRequests,
+  openRequest,
+  recoverAbandonedRequests,
+  REQUEST_ABANDONED,
+  type AbandonedRequest,
+  type AbandonedRequestQuery,
+  type AbandonRequestOptions,
+  type RecoverRequest,
+} from './abandon.js'
+
 export {
   compactRange,
   resolveActiveSubstitutions,
@@ -32,6 +46,7 @@ export {
   isStated,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
+  MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -76,9 +91,12 @@ export {
   type EvictedDeviation,
   type Failure,
   type FixtureProvenance,
+  type MeteredSpend,
   type ModelDeltaPayload,
   type ModelOutputDelta,
   type ModelReasoningDelta,
+  type ModelRequestAbandoned,
+  type ModelRequestAbandonedPayload,
   type ModelRequestRetried,
   type ModelRequestRetriedPayload,
   type ModelRequestStarted,
@@ -159,6 +177,15 @@ export {
   type ProposalHookInvocation,
   type ProposalHookRegistry,
 } from './hook.js'
+
+// The meter a tool handler records its own spend through: model calls on a
+// sub-run of their own, and any other spend on the tool call's outcome event.
+export {
+  METER_CLOSED,
+  openToolMeter,
+  type ToolMeterOptions,
+  type ToolMeterSession,
+} from './meter.js'
 
 export {
   ModelStreamError,
@@ -290,6 +317,9 @@ export type {
   RenderedToolResult,
   Renderer,
   SamplingParams,
+  ToolChoice,
 } from './render.js'
+
+export type { StepContext, StepSettings, StepSettingsFunction } from './step-settings.js'
 
 export { readStatement } from './statement.js'

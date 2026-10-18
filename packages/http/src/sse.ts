@@ -1,18 +1,13 @@
 /**
- * Writing server-sent events. Nothing here decides what to send — `host.ts`
- * does that; this is just the wire format.
+ * The server-sent events wire format. Nothing here decides what to send.
+ * `host.ts` does that, and this file only spells each frame.
  */
 
-import type { ServerResponse } from 'node:http'
-
-export function startSse(res: ServerResponse, extraHeaders: Record<string, string> = {}): void {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache, no-transform',
-    Connection: 'keep-alive',
-    ...extraHeaders,
-  })
-}
+export const SSE_HEADERS = {
+  'Content-Type': 'text/event-stream',
+  'Cache-Control': 'no-cache, no-transform',
+  Connection: 'keep-alive',
+} as const
 
 export interface SseFrame {
   readonly event?: string
@@ -21,10 +16,10 @@ export interface SseFrame {
   readonly data: unknown
 }
 
-export function writeSseEvent(res: ServerResponse, frame: SseFrame): void {
+export function formatSseFrame(frame: SseFrame): string {
   let out = ''
   if (frame.event !== undefined) out += `event: ${frame.event}\n`
   if (frame.id !== undefined) out += `id: ${frame.id}\n`
   out += `data: ${JSON.stringify(frame.data)}\n\n`
-  res.write(out)
+  return out
 }

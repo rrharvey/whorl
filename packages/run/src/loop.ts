@@ -7,6 +7,7 @@
  * ```
  * decide → render → renderedHash → stage context.assembled → hard-limit check
  *        → over? stage step.failed, flush, stop
+ *        → model.request.started ── flush and wait
  *        → send → model.response.completed → message.appended (flushed immediately)
  *        → no calls? step.completed, run.completed, done
  *        → per call: tool.call.requested
@@ -30,6 +31,11 @@
  * and awaited. A failed flush halts the run rather than executing: an effect
  * with no record of the intent is the one failure resume can never
  * reconcile.
+ *
+ * The request gets the same treatment for a smaller reason. A request is
+ * spend, and spend with no durable record is spend no meter can count, so
+ * `model.request.started` is on disk before `send` and a failed flush stops
+ * the request from going out.
  */
 
 // Every await in this file is inside a loop, and every one of them has to be.
@@ -101,11 +107,13 @@ import {
   type EvalProvenance,
   type Failure,
   type FulfilledBy,
+  type MeteredSpend,
   type ProposalHookVersion,
   type Restated,
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
+import { openToolMeter, type ToolMeterSession } from './meter.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
   AssemblyError,
@@ -119,6 +127,11 @@ import {
 import type { Renderer, SamplingParams } from './render.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
+import {
+  resolveStepSettings,
+  type ResolvedStepSettings,
+  type StepSettingsFunction,
+} from './step-settings.js'
 import {
   openRun,
   type RunWriter,
@@ -135,8 +148,19 @@ export interface TurnRequest {
   readonly context: CommandContext
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
+  /** The model every step calls, unless {@link stepSettings} picks another for that step. */
   readonly model: string
+  /** The sampling every step uses, unless {@link stepSettings} picks another for that step. */
   readonly sampling: SamplingParams
+  /**
+   * Picks the model, the sampling and the tool choice for one step. Asked once
+   * per step, after the hooks and before assembly. Absent means every step
+   * runs with `model` and `sampling` and says nothing about tool choice.
+   *
+   * `resumeTurn` asks the same function for the steps after a suspension, with
+   * a context rebuilt from the log, so a host passes the same function to both.
+   */
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   /**
    * The handlers behind the declarations.
@@ -313,6 +337,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
       prior: {},
       head: undefined,
       seq: 0,
+      toolCalls: [],
     })
   } finally {
     await run.close()
@@ -325,6 +350,8 @@ export interface StepLoopStart {
   readonly prior: PriorStatements
   readonly head: NodeId | undefined
   readonly seq: number
+  /** The name of every tool call the run asked for before this step, in order. */
+  readonly toolCalls: readonly string[]
 }
 
 /**
@@ -373,6 +400,7 @@ export async function runSteps(
   let head: NodeId | undefined = start.head
   let seq = start.seq
   let response: ModelResponse | undefined
+  const toolCalls: string[] = [...start.toolCalls]
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -395,6 +423,7 @@ export async function runSteps(
     // model's answer has to be checked against the head the hooks left behind.
     let headBefore: NodeId | undefined
     let decision
+    let step: ResolvedStepSettings
     try {
       if (hooks.length > 0) {
         const emitter = await createProposalEmitter({
@@ -476,12 +505,19 @@ export async function runSteps(
         request.conversation.tree,
         request.conversation.head,
       )
+      const path = currentPath(request.conversation.tree)
+      // Asked after the hooks, so the function sees the path assembly sees.
+      step = resolveStepSettings(
+        request,
+        request.stepSettings?.({ stepIndex, toolCalls: [...toolCalls], path }) ?? {},
+        config.tools,
+      )
       decision = policy.decide(
         {
-          path: currentPath(request.conversation.tree),
-          model: request.model,
+          path,
+          model: step.model,
           providerId: request.adapter.providerId,
-          sampling: request.sampling,
+          sampling: step.sampling,
           assembledAt,
           stepIndex,
           slots,
@@ -496,10 +532,11 @@ export async function runSteps(
     }
 
     const rendered = request.renderer.render({
-      model: request.model,
+      model: step.model,
       blocks: decision.blocks,
-      sampling: request.sampling,
+      sampling: step.sampling,
       tools: config.tools,
+      ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
     })
 
     // Before the event that names them, never after.
@@ -520,6 +557,11 @@ export async function runSteps(
         // Loop-computed, never seen by `decide`/`replay` — neither changes
         // the rendered bytes, so neither belongs in `AssemblyInput`.
         deviations: [...hookDeviations, ...decision.recipe.deviations],
+        // Also loop-written, though this one does change the bytes. It goes
+        // from here straight to the renderer and never through the policy,
+        // because it changes the request and never the blocks. A rebuild
+        // reads it back off this field and hands it to the renderer as it was.
+        ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
         rendererVersion: rendered.rendererVersion,
         renderedHash: renderedHash(rendered.body),
         ...(proposalHookVersions.length === 0 ? {} : { proposalHookVersions }),
@@ -551,6 +593,18 @@ export async function runSteps(
       },
       refs,
     )
+    // A request is spend, so its record reaches disk before it goes out. A
+    // process that dies mid-request then leaves a request that recovery can
+    // find and close, and that the metrics projection can count. Without this
+    // the record sat in the buffer and died with the process.
+    try {
+      await run.flushThrough(started.seq)
+    } catch {
+      return await fail(
+        'request-not-durable',
+        'the request record could not be made durable, so the request was not sent',
+      )
+    }
 
     // How many attempts the adapter retried before the response events below.
     // The count rides on the closing event so a reader scanning for slow calls
@@ -656,12 +710,32 @@ export async function runSteps(
     // a real want and a separate decision: it changes what a crash mid-step
     // leaves behind, and nothing has argued for it yet.
     for (const call of calls) {
+      // Counted as the call is requested, which is when `tool.call.requested`
+      // is staged. That is the event `resumeTurn` counts, so the two agree on
+      // a step whose calls a suspension cut short.
+      toolCalls.push(call.name)
       const outcome = await runCall(run, registry, call, {
         refs,
         stepIndex,
         now,
         tools: config.tools,
         head,
+        meter: (toolCallId) =>
+          openToolMeter({
+            driver: request.driver,
+            conversation: request.conversation,
+            // Read when the meter opens, which is after the intent record, so
+            // the sub-run's chain starts at this call's `tool.call.started`.
+            context: {
+              ...request.context,
+              ...(run.cause === undefined ? {} : { causedBy: run.cause }),
+            },
+            parentRunId: run.runId,
+            toolCallId,
+            now,
+            ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
+            ...(request.signal === undefined ? {} : { signal: request.signal }),
+          }),
         ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       })
@@ -797,6 +871,8 @@ interface CallOptions {
   readonly head: NodeId
   /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
   readonly fulfiller?: ToolFulfiller
+  /** Opens the meter a handler records its own spend through. Only a handler that runs gets one. */
+  readonly meter: (toolCallId: ToolCallId) => ToolMeterSession
   readonly signal?: AbortSignal
 }
 
@@ -908,24 +984,39 @@ async function runCall(
   // is what makes "a tool that changes the world never runs under a replay"
   // a fact about the control flow rather than a rule to remember.
   const at = options.now()
+  // Opened after the intent record and closed before the outcome, so whatever
+  // the handler spent sits inside the span the outcome event closes.
+  const session = options.meter(call.toolCallId)
+  let outcome: { readonly result: ToolResult } | { readonly failure: Failure }
   try {
     const result = await handler.run(parsed.value, {
       toolCallId: call.toolCallId,
       idempotencyKey: key,
+      meter: session.meter,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     })
-    return complete(run, refs, call.name, result, options.now() - at, { kind: 'tool' })
+    outcome = { result }
   } catch (error) {
     const code = error instanceof ToolError ? error.code : 'tool-failed'
     const message = error instanceof Error ? error.message : String(error)
-    return failCall(
-      run,
-      refs,
-      call.name,
-      { code, message, ...(error instanceof ToolError ? { retriable: error.retriable } : {}) },
-      options.now() - at,
-    )
+    outcome = {
+      failure: {
+        code,
+        message,
+        ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
+      },
+    }
   }
+  // Measured before the meter closes, so the duration is the handler's own.
+  const durationMs = options.now() - at
+  // Outside the try, so a sub-run that could not be written fails the turn
+  // the way any other failed write does, and is never mistaken for the tool
+  // failing.
+  await session.finish('failure' in outcome ? outcome.failure : undefined)
+  const spend = session.spent()
+  return 'failure' in outcome
+    ? failCall(run, refs, call.name, outcome.failure, durationMs, undefined, spend)
+    : complete(run, refs, call.name, outcome.result, durationMs, { kind: 'tool' }, spend)
 }
 
 /**
@@ -1034,11 +1125,19 @@ function complete(
   result: ToolResult,
   durationMs: number,
   fulfilledBy: FulfilledBy,
+  spend: readonly MeteredSpend[] = [],
 ): CallOutcome {
   const isError = result.isError ?? false
   run.stage(
     TOOL_CALL_COMPLETED,
-    { name, result: inlineText(result.content, ['tool-io']), isError, durationMs, fulfilledBy },
+    {
+      name,
+      result: inlineText(result.content, ['tool-io']),
+      isError,
+      durationMs,
+      fulfilledBy,
+      ...(spend.length === 0 ? {} : { spend }),
+    },
     refs,
   )
   return { content: result.content, isError }
@@ -1060,6 +1159,7 @@ function failCall(
   failure: Failure,
   durationMs: number,
   fulfilledBy?: FulfilledBy,
+  spend: readonly MeteredSpend[] = [],
 ): CallOutcome {
   run.stage(
     TOOL_CALL_FAILED,
@@ -1070,6 +1170,7 @@ function failCall(
       ...(failure.retriable === undefined ? {} : { retriable: failure.retriable }),
       durationMs,
       ...(fulfilledBy === undefined ? {} : { fulfilledBy }),
+      ...(spend.length === 0 ? {} : { spend }),
     },
     refs,
   )

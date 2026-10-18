@@ -249,7 +249,10 @@ does.
 The approvals/guardrails split is written down ahead of the code so the first thing to
 write either event lands on the right side of the line. A summarization inside a replay
 is an ordinary sub-run: built without the fulfiller and without the eval block, it
-offers no tools, needs no fixtures, and its own model call is live.
+offers no tools, needs no fixtures, and its own model call is live. A tool's own model
+calls are the opposite case. They run inside the handler, and the shim answers before any
+handler is reached, so a replayed tool makes none of them. The recorded answer stands in
+for whatever they returned.
 
 ## Comparing two runs
 

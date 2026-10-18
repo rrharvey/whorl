@@ -156,9 +156,8 @@ That claim has honest edges, recorded here so nobody discovers them the hard way
   deferral: the `simulate` and `live` replay miss policies, the `matcher` and
   `positional` match tiers, LLM judges, content checks on run output, simulated users,
   multi-turn eval cases, dashboards, and online eval.
-- Two known defects are recorded, and neither is fixed: an experiment's cost query misses
-  the spend of sub-runs inside an eval run, and a run whose process dies mid-request is
-  spend that nothing meters.
+- One known defect is recorded and not fixed: an experiment's cost query misses the spend
+  of sub-runs inside an eval run.
 - Every schema version was reset to 1 on 2026-08-16, before anything shipped. If you have
   a development database from before then, delete it and let it rebuild.
 

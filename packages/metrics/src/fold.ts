@@ -34,6 +34,7 @@
 import type { DurableEvent } from '@rharvey/whorl-events'
 import type { StreamFold, StreamStart } from '@rharvey/whorl-log'
 import {
+  MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -50,6 +51,8 @@ import {
   TOOL_CALL_FAILED,
   type EvalProvenance,
   type Failure,
+  type MeteredSpend,
+  type ModelRequestAbandonedPayload,
   type ModelRequestRetriedPayload,
   type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
@@ -65,7 +68,7 @@ import {
   type ToolCallExpiredPayload,
   type ToolCallFailedPayload,
 } from '@rharvey/whorl-run'
-import { priceUsage, type PriceSheet } from './price.js'
+import { priceSpend, priceUsage, type PriceSheet } from './price.js'
 import {
   METRICS_VERSION,
   type MetricsRecord,
@@ -81,8 +84,17 @@ import {
 export interface UsageEstimateInput {
   readonly providerId: string
   readonly model: string
-  readonly deltaCount: number
-  readonly outcome: 'failed' | 'cancelled'
+  /**
+   * How many deltas the interrupted response streamed. Absent on an abandoned
+   * request, because the process that saw them is gone and no record says.
+   */
+  readonly deltaCount?: number
+  readonly outcome: 'failed' | 'cancelled' | 'abandoned'
+  /**
+   * The request's size in bytes, off `model.request.started`. An abandoned
+   * request has nothing else to go on, and input tokens grow with it.
+   */
+  readonly renderedBytes?: number
 }
 
 export interface MetricsFoldOptions {
@@ -121,6 +133,7 @@ interface StreamSpans {
         readonly at: number
         readonly model: string
         readonly providerId: string
+        readonly renderedBytes: number
         /** Attempts retried so far, and the waiting they cost, off `model.request.retried`. */
         retries: number
         retryWaitMs: number
@@ -188,6 +201,7 @@ function foldEvent(
         at: event.ts,
         model: payload.model,
         providerId: payload.providerId,
+        renderedBytes: payload.renderedBytes,
         retries: 0,
         retryWaitMs: 0,
       }
@@ -211,6 +225,9 @@ function foldEvent(
     case MODEL_RESPONSE_FAILED:
       return [modelCall(event, spans, options, 'failed')]
 
+    case MODEL_REQUEST_ABANDONED:
+      return [abandonedCall(event, spans, options)]
+
     case TOOL_CALL_COMPLETED: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as ToolCallCompletedPayload
@@ -224,6 +241,7 @@ function foldEvent(
           durationMs: payload.durationMs,
           isError: payload.isError,
           fulfilledBy: payload.fulfilledBy.kind,
+          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -240,6 +258,7 @@ function foldEvent(
           toolCallId: requireToolCallId(event),
           durationMs: payload.durationMs,
           failureCode: payload.code,
+          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -349,6 +368,41 @@ function modelCall(
   }
 }
 
+/**
+ * A request recovery closed after its process died.
+ *
+ * No latency, no time to first token, and no delta count. The closing event's
+ * clock says when a later process noticed, which measures nothing about the
+ * model, and the process that saw any deltas is gone. The row still names the
+ * model, so a host estimator can fill in usage and the sheet can price it.
+ * With no estimate it reads as `absent`, and the totals count it as
+ * unmetered: spend that may have happened and that nobody can put a number on.
+ */
+function abandonedCall(
+  event: DurableEvent,
+  spans: StreamSpans,
+  options: MetricsFoldOptions,
+): ModelCallMetrics {
+  const request = spans.openRequest
+  spans.openRequest = undefined
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const payload = event.payload as ModelRequestAbandonedPayload
+  const { usage, usageBasis } = resolveUsage(undefined, request, undefined, 'abandoned', options)
+  const model = request === undefined ? undefined : { ...request }
+  return {
+    ...common(event, spans, options.reader),
+    kind: 'model-call',
+    outcome: 'abandoned',
+    ...(request === undefined
+      ? {}
+      : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
+    failureCode: payload.code,
+    ...(usage === undefined ? {} : { usage }),
+    usageBasis,
+    cost: priceUsage(usage, options.prices, model),
+  }
+}
+
 function cancelledRun(
   event: DurableEvent,
   spans: StreamSpans,
@@ -445,9 +499,11 @@ interface ResolvedUsage {
 
 function resolveUsage(
   reported: NormalizedUsage | undefined,
-  request: { readonly model: string; readonly providerId: string } | undefined,
-  deltaCount: number,
-  outcome: 'failed' | 'cancelled',
+  request:
+    | { readonly model: string; readonly providerId: string; readonly renderedBytes?: number }
+    | undefined,
+  deltaCount: number | undefined,
+  outcome: UsageEstimateInput['outcome'],
   options: MetricsFoldOptions,
 ): ResolvedUsage {
   if (reported !== undefined) return { usage: reported, usageBasis: 'reported' }
@@ -457,8 +513,9 @@ function resolveUsage(
   const estimated = options.estimateUsage({
     providerId: request.providerId,
     model: request.model,
-    deltaCount,
+    ...(deltaCount === undefined ? {} : { deltaCount }),
     outcome,
+    ...(request.renderedBytes === undefined ? {} : { renderedBytes: request.renderedBytes }),
   })
   if (estimated === undefined) return { usage: undefined, usageBasis: 'absent' }
   return { usage: estimated, usageBasis: 'estimated' }
@@ -478,6 +535,20 @@ function tokensPerSecond(
   const seconds = (lastTokenAt - firstTokenAt) / 1000
   if (seconds <= 0) return {}
   return { outputTokensPerSecond: usage.outputTokens / seconds }
+}
+
+/**
+ * A tool call's own metered spend and its price, read by name off the payload.
+ * Nothing at all when the tool reported none, so a call that spent nothing has
+ * no cost figure to be counted as unpriced.
+ */
+function spendOf(
+  spend: readonly MeteredSpend[] | undefined,
+  options: MetricsFoldOptions,
+): Pick<ToolCallMetrics, 'spend' | 'cost'> {
+  if (spend === undefined || spend.length === 0) return {}
+  const copied = spend.map((entry) => ({ meter: entry.meter, quantity: entry.quantity }))
+  return { spend: copied, cost: priceSpend(copied, options.prices) }
 }
 
 function requireToolCallId(event: DurableEvent): ToolCallMetrics['toolCallId'] {

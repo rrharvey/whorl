@@ -65,6 +65,7 @@ import {
   readStatement,
   MODEL_OUTPUT_DELTA,
   readStream,
+  recoverAbandonedRequests,
   renderedHash,
   RUN_EVENT_VERSIONS,
   resolveConfig,
@@ -272,6 +273,17 @@ async function main(): Promise<void> {
       principal: PRINCIPAL,
       secretHashKey: secretHashKey(),
     })
+    // This process just took the conversation's writer, so no turn of its own
+    // is running yet. A request still open was sent by a chat that died before
+    // the answer came back. Closing it lets `/cost` count what it may have cost.
+    const recovered = await recoverAbandonedRequests({
+      driver: store,
+      conversation,
+      context: { traceId: traceId(`trace_${ulid()}`), initiator: 'system', principal: PRINCIPAL },
+    })
+    if (recovered.length > 0) {
+      console.log(`  closed ${recovered.length} request(s) a previous session left unanswered`)
+    }
     const adapter = anthropicAdapter({ apiKey: apiKey() })
     await meter.followConversation(SCOPE)
     await trail.followConversation(SCOPE)
@@ -847,6 +859,9 @@ async function rebuild(
     blocks,
     sampling: recipe.sampling,
     tools: tools ?? [],
+    // Off the record like the rest. Absent on a step that set none, and on
+    // every record written before the field existed.
+    ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
   })
   const hash = renderedHash(rebuilt.body)
   const how = [shape('prompt', recipe.systemPrompt), shape('tools', recipe.tools)]

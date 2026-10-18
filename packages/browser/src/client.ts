@@ -15,29 +15,22 @@ import {
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
-import {
-  applyClientEvent as applyToTree,
-  currentPath,
-  EMPTY_TREE,
-  pathTo,
-  type ConversationTree,
-} from './fold.js'
-import {
-  applyClientEvent as applyToReconciled,
-  EMPTY_RECONCILED,
-  reconcileAgainstTree,
-  resetOnReconnect,
-  type ReconciledState,
-  type ToolCallProgress,
-} from './reconcile.js'
-import { createTransport } from './transport.js'
+import { currentPath, pathTo, type ConversationTree } from './fold.js'
+import type { ToolCallProgress } from './reconcile.js'
+import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
+import { createTransport, type RequestHeaders } from './transport.js'
 import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
 
 export interface ConversationClientOptions {
   readonly baseUrl: string
-  readonly tenantId: string
   readonly conversationId: string
-  readonly principal: string
+  /**
+   * Sent on every request and every stream connection. The server's identity
+   * resolver reads its tenant and principal from these, typically from an
+   * `authorization` header. A function is called again before each request,
+   * so a refreshed token is used from the next one on.
+   */
+  readonly headers?: RequestHeaders
 }
 
 export interface ActiveRun {
@@ -116,12 +109,11 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
 export function createConversationClient(options: ConversationClientOptions): ConversationClient {
   const transport = createTransport({
     baseUrl: options.baseUrl,
-    tenantId: options.tenantId,
     conversationId: options.conversationId,
+    ...(options.headers === undefined ? {} : { headers: options.headers }),
   })
 
-  let tree: ConversationTree = EMPTY_TREE
-  let reconciled: ReconciledState = EMPTY_RECONCILED
+  let folded: FoldedState = EMPTY_FOLDED_STATE
   let connectionStatus: ClientState['connectionStatus'] = 'connecting'
   let activeRun: ActiveRun | undefined
   // The head just written by our own `sendMessage`, ahead of the SSE echo —
@@ -167,16 +159,17 @@ export function createConversationClient(options: ConversationClientOptions): Co
 
   function computeState(): ClientState {
     const run = activeRun
+    const { tree, provisional } = folded
     const deltasForRun =
       run === undefined
         ? []
-        : Array.from(reconciled.deltas.values()).filter((delta) => delta.runId === run.runId)
+        : Array.from(provisional.deltas.values()).filter((delta) => delta.runId === run.runId)
     return {
       connectionStatus,
       messages: currentPath(tree),
       tree,
       activeRun,
-      pendingToolCalls: Array.from(reconciled.toolCalls.values()),
+      pendingToolCalls: Array.from(provisional.toolCalls.values()),
       streamingText:
         deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),
     }
@@ -197,16 +190,15 @@ export function createConversationClient(options: ConversationClientOptions): Co
       }
     }
 
-    const previousHead = tree.head
-    tree = applyToTree(tree, event)
-    reconciled = reconcileAgainstTree(applyToReconciled(reconciled, event), tree)
+    const previousHead = folded.tree.head
+    folded = foldEvent(folded, event)
 
     // Whenever the head actually moves — whether it lands exactly on our
     // own guess or moves past it (e.g. the run's own assistant reply
     // appending right after), the tree is now at least as current as any
     // guess, so it takes over. Clearing only on an exact match would leave
     // a stale `pendingHead` permanently winning over an advancing tree.
-    if (tree.head !== previousHead) pendingHead = undefined
+    if (folded.tree.head !== previousHead) pendingHead = undefined
 
     if (
       event.type === RUN_PAUSED &&
@@ -237,7 +229,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       connectionStatus = connectionStatus === 'connecting' ? 'connecting' : 'reconnecting'
       // Deltas have no `seq` and are never replayed on reconnect — anything
       // provisional from the last connection can't be trusted.
-      reconciled = resetOnReconnect()
+      folded = resetProvisional(folded)
       emit()
     },
     onCaughtUp() {
@@ -252,10 +244,9 @@ export function createConversationClient(options: ConversationClientOptions): Co
     text: string,
     sendOptions?: { readonly branchFrom?: NodeId },
   ): Promise<{ readonly runId: RunId }> {
-    const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? tree.head ?? null
+    const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? folded.tree.head ?? null
     try {
       const accepted = await transport.sendMessage({
-        principal: options.principal,
         text,
         expectedHeadNodeId,
       })
@@ -264,7 +255,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       // POST is a full round trip. If the tree already holds the node we just
       // wrote, it is at least as current as this guess, and a guess set now
       // would go stale the moment the run appends its reply.
-      if (!tree.nodes.has(acceptedHead)) pendingHead = acceptedHead
+      if (!folded.tree.nodes.has(acceptedHead)) pendingHead = acceptedHead
       const started = runId(accepted.runId)
       activeRun = { runId: started, finished: false, pausedToolCallId: undefined }
       subscription.setRunId(accepted.runId)
@@ -288,7 +279,6 @@ export function createConversationClient(options: ConversationClientOptions): Co
   ): Promise<void> {
     if (activeRun === undefined) throw new Error('no active run to answer a tool call on')
     await transport.answerToolCall(activeRun.runId, {
-      principal: options.principal,
       toolCallId,
       result,
     })
@@ -327,7 +317,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
     sendMessage,
     answerToolCall,
     cancelActiveRun,
-    viewPath: (node) => pathTo(tree, node),
+    viewPath: (node) => pathTo(folded.tree, node),
     close() {
       subscription.unsubscribe()
       connectionStatus = 'closed'

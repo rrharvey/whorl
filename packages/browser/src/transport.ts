@@ -22,16 +22,9 @@ import {
   type SendMessageAccepted,
   type ToolResultAccepted,
 } from './types.js'
+import { createResumeState } from './resume.js'
 
 const RECONNECT_DELAY_MS = 250
-
-/**
- * How many recent event ids to remember for duplicate filtering. The seq
- * cursors already stop the server replaying old durable events, so dedup only
- * has to absorb the small overlap around a reconnect — remembering every id
- * forever would just grow without bound on a long-lived page.
- */
-const SEEN_ID_LIMIT = 1024
 
 export interface SubscribeHandlers {
   /** Fires before every physical connection attempt, first one included. */
@@ -50,14 +43,12 @@ export interface SubscriptionController {
 
 export interface Transport {
   sendMessage(params: {
-    readonly principal: string
     readonly text: string
     readonly expectedHeadNodeId: string | null
   }): Promise<SendMessageAccepted>
   answerToolCall(
     runId: string,
     params: {
-      readonly principal: string
       readonly toolCallId: string
       readonly result: { readonly content: string; readonly isError?: boolean }
     },
@@ -85,45 +76,51 @@ function errorBody(value: unknown): string | undefined {
   return isRecord(value) && typeof value['error'] === 'string' ? value['error'] : undefined
 }
 
-/** Only the fields this file needs to trust before handing an event to a caller. */
-function isClientEventShaped(value: unknown): value is ClientEvent {
-  return (
-    isRecord(value) &&
-    typeof value['id'] === 'string' &&
-    typeof value['type'] === 'string' &&
-    (value['durability'] === 'durable' || value['durability'] === 'transient') &&
-    typeof value['conversationId'] === 'string'
-  )
-}
+/**
+ * Headers sent on every request, the event stream included. This is where a
+ * page puts the credential the server's identity resolver reads, such as
+ * `{ authorization: 'Bearer ...' }`. A function is called again before every
+ * request and every stream reconnect, so a refreshed token is picked up
+ * without building a new client.
+ */
+export type RequestHeaders =
+  | Readonly<Record<string, string>>
+  | (() => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>)
 
 export interface TransportOptions {
   readonly baseUrl: string
-  readonly tenantId: string
   readonly conversationId: string
+  readonly headers?: RequestHeaders
 }
 
 export function createTransport(options: TransportOptions): Transport {
   const baseUrl = options.baseUrl.replace(/\/$/, '')
 
+  async function requestHeaders(extra: Record<string, string> = {}): Promise<Headers> {
+    const supplied = options.headers
+    const base = typeof supplied === 'function' ? await supplied() : supplied
+    const headers = new Headers(base)
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+    return headers
+  }
+
   async function post(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
     const res = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: await requestHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     return { status: res.status, body: await parseJsonBody(res) }
   }
 
   async function get(path: string): Promise<{ status: number; body: unknown }> {
-    const res = await fetch(`${baseUrl}${path}`)
+    const res = await fetch(`${baseUrl}${path}`, { headers: await requestHeaders() })
     return { status: res.status, body: await parseJsonBody(res) }
   }
 
   return {
     async sendMessage(params) {
       const { status, body } = await post(`/conversations/${options.conversationId}/messages`, {
-        tenantId: options.tenantId,
-        principal: params.principal,
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
       })
@@ -139,9 +136,7 @@ export function createTransport(options: TransportOptions): Transport {
 
     async answerToolCall(runId, params) {
       const { status, body } = await post(`/runs/${runId}/tool-result`, {
-        tenantId: options.tenantId,
         conversationId: options.conversationId,
-        principal: params.principal,
         toolCallId: params.toolCallId,
         result: params.result,
       })
@@ -160,7 +155,7 @@ export function createTransport(options: TransportOptions): Transport {
 
     async getRunState(runId) {
       const { status, body } = await get(
-        `/runs/${runId}?tenantId=${options.tenantId}&conversationId=${options.conversationId}`,
+        `/runs/${runId}?conversationId=${encodeURIComponent(options.conversationId)}`,
       )
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
       if (status === 200) return body as RunStateResponse
@@ -174,10 +169,9 @@ export function createTransport(options: TransportOptions): Transport {
       // in flight — `setRunId` aborts only the latter, to force a reconnect
       // without ending the subscription.
       const lifecycle = new AbortController()
-      let watchedRunId: string | undefined
-      let sinceConversationSeq = 0
-      let sinceRunSeq = 0
-      const seen = new Set<string>()
+      // The resume positions and the duplicate filter, kept across every
+      // physical connection this subscription makes.
+      const resume = createResumeState()
       let currentAbort: AbortController | undefined
       // Set right before `setRunId` aborts the current connection, so the
       // reconnect loop can skip its backoff for a caller-requested switch —
@@ -185,37 +179,9 @@ export function createTransport(options: TransportOptions): Transport {
       let reconnectImmediately = false
 
       function handleFrame(raw: string): void {
-        let eventName = 'message'
-        const dataLines: string[] = []
-        for (const line of raw.split('\n')) {
-          if (line.startsWith('event: ')) eventName = line.slice('event: '.length)
-          else if (line.startsWith('data: ')) dataLines.push(line.slice('data: '.length))
-        }
-        if (dataLines.length === 0) return
-        let data: unknown
-        try {
-          data = JSON.parse(dataLines.join('\n'))
-        } catch {
-          return
-        }
-        if (eventName === 'caught-up') {
-          handlers.onCaughtUp()
-          return
-        }
-        if (!isClientEventShaped(data)) return
-        if (seen.has(data.id)) return
-        seen.add(data.id)
-        if (seen.size > SEEN_ID_LIMIT) {
-          // A Set iterates in insertion order, so the first entry is the oldest.
-          const oldest = seen.values().next().value
-          if (oldest !== undefined) seen.delete(oldest)
-        }
-        if (data.seq !== undefined) {
-          if (data.runId === undefined)
-            sinceConversationSeq = Math.max(sinceConversationSeq, data.seq)
-          else if (data.runId === watchedRunId) sinceRunSeq = Math.max(sinceRunSeq, data.seq)
-        }
-        handlers.onEvent(data)
+        const outcome = resume.accept(raw)
+        if (outcome.kind === 'caught-up') handlers.onCaughtUp()
+        else if (outcome.kind === 'event') handlers.onEvent(outcome.event)
       }
 
       async function connectOnce(): Promise<void> {
@@ -223,23 +189,35 @@ export function createTransport(options: TransportOptions): Transport {
         currentAbort = controller
         handlers.onConnecting()
 
-        const params = new URLSearchParams({ tenantId: options.tenantId })
-        if (watchedRunId !== undefined) params.set('runId', watchedRunId)
-        if (sinceConversationSeq > 0) {
-          params.set('sinceConversationSeq', String(sinceConversationSeq))
+        const params = new URLSearchParams()
+        const query = resume.query()
+        if (query.runId !== undefined) params.set('runId', query.runId)
+        if (query.sinceConversationSeq !== undefined) {
+          params.set('sinceConversationSeq', String(query.sinceConversationSeq))
         }
-        if (watchedRunId !== undefined && sinceRunSeq > 0) {
-          params.set('sinceRunSeq', String(sinceRunSeq))
-        }
+        if (query.sinceRunSeq !== undefined) params.set('sinceRunSeq', String(query.sinceRunSeq))
 
         let res: Response
         try {
           res = await fetch(
             `${baseUrl}/conversations/${options.conversationId}/stream?${params.toString()}`,
-            { signal: controller.signal },
+            { signal: controller.signal, headers: await requestHeaders() },
           )
         } catch (error) {
           if (!controller.signal.aborted) handlers.onError?.(error)
+          return
+        }
+        // A refused stream, such as a 401 for an expired token, answers with a
+        // JSON error and no events. It is reported and retried like a dropped
+        // connection, so a header function that refreshes the token gets its
+        // chance on the next attempt.
+        if (!res.ok) {
+          const failed = new WhorlHttpError(
+            res.status,
+            await parseJsonBody(res),
+            `stream failed with ${res.status}`,
+          )
+          if (!controller.signal.aborted) handlers.onError?.(failed)
           return
         }
         const body = res.body
@@ -295,9 +273,7 @@ export function createTransport(options: TransportOptions): Transport {
           currentAbort?.abort()
         },
         setRunId(runId) {
-          if (runId === watchedRunId) return
-          watchedRunId = runId
-          sinceRunSeq = 0
+          if (!resume.watchRun(runId)) return
           reconnectImmediately = true
           currentAbort?.abort()
         },

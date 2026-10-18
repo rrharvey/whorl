@@ -40,6 +40,8 @@ projection computes it instead of recording it again:
 | Retries, failure rates             | `model.request.retried` and `*.failed` counts over attempts  |
 | Suspension wait time               | `tool.call.completed.durationMs` — see the corrections below |
 | Summarization and judge spend      | Sub-runs via `parentRunId`, already metered as runs          |
+| A tool's own model calls           | A sub-run the tool's meter opens, metered the same way       |
+| A tool's other paid spend          | `spend` on `tool.call.completed` and `tool.call.failed`      |
 | Token counts, cache hits           | The `usage` block on `model.response.completed`              |
 | Time to first token, tokens/sec    | Stream timing on the same event                              |
 
@@ -112,6 +114,49 @@ These fields cost no new disk waits. `model.response.completed` rides the
 response-completion flush the durability rules already pay for, and the fields add a few
 dozen bytes to two events.
 
+## A tool's own spend
+
+A tool can spend money the run never sees. A scorer calls a model, a lookup calls an
+embedding API, and a search tool pays per query. The handler records that spend through
+`context.meter`, and the projection meters it with rules it already had. Spend a handler
+makes without the meter reaches no record, so no row and no spend cap can see it.
+
+**A tool's model call is one step of a sub-run.** `meter.model` opens a run beneath the
+run that called the tool, the way a compaction does. That run's `run.started` carries
+`parentRunId`, and its envelope names the `toolCallId` of the call that opened it. Each
+model call is one step on it, with the same `model.request.started` and
+`model.response.completed` a loop step writes. The projection turns each one into an
+ordinary model-call row. A run's total picks those rows up by walking `parentRunId`, and
+a conversation's total picks them up because the sub-run lives in the same conversation.
+
+We chose a sub-run over usage reported on the tool result. A sub-run gives each call its
+own latency, time to first token, and failure record, and the projection needed no new
+rules to read it. The sub-run appends nothing to the conversation tree. A compaction's
+summary is conversation content. A scorer's verdict is not, and it reaches the model only
+through the tool's own result.
+
+**Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
+1)` adds a quantity under a name. The loop writes the totals as `spend` on
+`tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still
+reports what it paid. The tool-call row carries the quantities, and the price sheet's
+`priceForMeter` prices them per unit. A name the sheet has no rate for makes the row
+`unpriced`, with the name in `field`. We added no event for this. The outcome event
+already closes the span the spend happened in, and it holds one entry per name, so it
+does not grow with how much the tool did.
+
+A token ceiling does not see this second kind, because it is not tokens. A cost ceiling
+sees it once the sheet prices the meter.
+
+**The meter runs a tool's model calls one at a time.** The projection pairs a request
+with its response by holding one open request per stream, because the loop makes one
+model call per step. Two calls in flight on one sub-run would be paired wrongly, so a tool
+that starts two at once gets them in turn.
+
+**A replay spends none of it.** The eval shim answers a tool call before any handler
+runs, so a replayed tool makes no model calls and reports no spend. The recorded answer
+already holds what the tool's model said.
+[`eval-replay.md`](./eval-replay.md#where-every-impurity-goes) has the rule.
+
 ## Cost is derived, never recorded
 
 This is a deliberate non-recording, written down so nobody helpfully adds a `costUsd`
@@ -161,15 +206,32 @@ cancellation surfaces as `model.response.failed` plus `run.failed`, so the field
 while the shape was still free to change, and the version stayed at 1 because no old
 records existed to contradict it.
 
-**A run whose process dies mid-request is invisible spend, and nothing here fixes it.**
-Run events buffer and flush once per step, so a crashed run can legitimately have no
-terminal event, and a stream that ends right after `model.request.started` leaves a span
-that never closes. The projection emits no record, and that spend is never metered.
-"Interrupted spend is not invisible" holds for a stream that broke, and not for a process
-that died. The tempting fix, a staleness timeout, would replace a fact with a clock and
-start inventing spend that may not have happened. The chosen answer is to leave it and
-make it visible: a run stream whose last record is a `model.request.started` is the
-signature, and finding those is a diagnostics query.
+**A run whose process died mid-request used to be invisible spend.** Run events sat in
+the buffer until the step's next flush, so a process killed mid-request left no durable
+record that the request ever went out. The projection emitted nothing, and no cap could
+see the spend. We rejected a staleness timeout as the fix, because it would replace a
+fact with a clock and start inventing spend that may not have happened.
+
+Two changes close it. The loop now flushes `model.request.started` to disk before the
+request goes out, because a request is spend. And a host calls
+`recoverAbandonedRequests` for a conversation when it starts, before it runs a turn
+there. Each request still open in a run that never ended gets a
+`model.request.abandoned`, then `step.failed` and `run.failed`, all with the code
+`request-abandoned`. `whorl-serve` does this the first time it opens each conversation's
+writer.
+
+The projection reads that event as a model-call row with outcome `abandoned`. The row
+carries no latency, because recovery's clock says when a later process noticed, which
+measures nothing about the model. A host estimator receives `outcome: 'abandoned'` and
+the request's `renderedBytes`, and what it returns is marked `estimated`. With no
+estimate, the totals count the row in `unmetered`. A spend cap should treat `unmetered`
+the way it treats `unpriced`, and the eval runner's ceiling does: any unmetered spend
+makes it unenforceable.
+
+The host is what says the process is gone, never a timer. A host that has just started
+knows no turn of its own is running yet. Recovery that runs while another process still
+has a turn going ends that turn: recovery takes over the run's stream, and the other
+process's next write is rejected. The second writer wins.
 
 One case left this list: a suspended run used to look identical to a dead one for hours,
 since neither had a terminal event. Now a suspension that runs out ends its run with
@@ -208,3 +270,14 @@ is the only provider package, so the trigger is the second provider. `usage.prov
 carries the raw object either way, so nothing is lost while the normalized set settles.
 Whether dataset cases should copy the source run's usage rows folds into the same
 question.
+
+**What closes a run that died between requests.** Recovery closes only a run with a
+request still open, because that run holds spend nobody measured. A run that died
+mid-tool or mid-assembly still has no ending, and reads as running for good. The trigger
+is crash resume for runs that were not suspended, which would either carry such a run on
+or end it.
+
+**Whether a tool's model calls may overlap.** The meter runs them one at a time. Letting
+them overlap means the projection pairs each response with its request by `stepId`
+instead of holding one open request per stream. The trigger is a tool whose calls are too
+slow to make in sequence.

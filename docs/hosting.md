@@ -18,9 +18,9 @@ from events instead of asking for a snapshot. The routes that start model work a
 soon as their one write is durable and let the stream carry the rest, because a turn can
 take a while and holding an HTTP request open for it buys nothing.
 
-One honest limit: the HTTP host ships with no authentication. A caller
-supplies `tenantId` and `principal` in the request, trusted as-is, which matches the
-storage layer's own "single-user development and test" scope.
+`whorl-http` never reads a tenant or a principal from a request body. A resolver the host
+author supplies names the caller, and every read and write is keyed by the tenant it
+returns.
 
 ## The eight routes
 
@@ -48,6 +48,69 @@ an inbound trace id unchanged after strict validation, so a host's own request t
 and whorl's sampling agree about which trace a request belongs to
 ([`diagnostics.md`](./diagnostics.md)).
 
+## Mounting the routes
+
+`createHttpHost` returns the routes in two shapes. `host.fetch` is a Web-standard
+handler that takes a `Request` and returns a `Response`, for Bun, Deno, Cloudflare
+Workers, Hono and anything else built on those types. `host.requestListener` is the same
+routes for `node:http` and Express. We wrote the routes once, against `Request` and
+`Response`. The Node listener copies each Node request into a `Request` and copies the
+`Response` back out, so the two shapes cannot drift apart.
+
+```ts
+const host = createHttpHost({ ...options, identity, basePath: '/whorl' })
+
+Bun.serve({ fetch: host.fetch }) // the whole server
+app.all('/whorl/*', (c) => host.fetch(c.req.raw)) // Hono, beside the app's own routes
+createServer(host.requestListener).listen(8080) // node:http
+```
+
+`basePath` puts the eight routes under a prefix such as `/whorl`, so they can sit beside
+a host's own routes on one server. A request outside the prefix answers 404. Leave
+`basePath` unset when the server in front strips its own prefix before handing the
+request over, as Express's `app.use('/whorl', ...)` does.
+
+The stream route answers at once with a body that the server writes to as events arrive.
+The stream stops when the client goes away, which the handler learns two ways. The
+request's `signal` aborts, or the server cancels the response body. Either one ends the
+log tails and drops the delta subscription, so a closed tab holds nothing open on the
+server. Closing the host ends every open stream.
+
+## Who is calling
+
+`createHttpHost` requires an `identity` option: a function that takes the request's
+method, URL and headers and returns `{tenantId, principal}`. To refuse a request, it
+throws `IdentityRejectedError` with 401 for a request that proved no identity, or 403 for
+one that proved an identity with no access. We made the option required so a host cannot
+go live before someone decides how callers prove who they are.
+
+The resolver never sees the body, because credentials travel in headers and cookies.
+How the resolver checks them is the host's choice. A bearer token, a session cookie and a header stamped by a trusted proxy all fit,
+and `whorl-http` assumes none of them. The `principal` it returns lands in permanent
+records, so it must be a stand-in ID the host issued, never a name or an email. A resolver
+that returns an email-shaped principal gets a 500. The caller sent nothing wrong, and the
+bug is the host's.
+
+Tenant isolation comes from the storage keys. Every stream key carries the tenant id
+([`scaling.md`](./scaling.md)), and the host builds each key from the resolved tenant
+alone. Tenant A naming tenant B's conversation id reaches an empty conversation of A's own
+and never B's. The runs this process has in flight are keyed by tenant too, so A cannot
+cancel B's run, and a tool result sent for a run the caller's tenant does not have answers 404.
+
+`insecureLocalDevIdentity()` is a resolver that gives every request one fixed identity
+and checks nothing. It is for a laptop, behind localhost, and its name says so.
+`whorl-serve` does not use the eight routes at all. It reads the database directly for
+one local developer, so it needed no resolver.
+
+Before a cross-origin call, a browser sends a preflight: an `OPTIONS` request that asks
+permission and carries no credentials. The host answers preflights and unknown paths
+before the resolver runs, so the resolver never refuses a request that could not have
+proved anything. The cross-origin (CORS) headers allow any origin and list
+`Authorization`. That is safe for credentials sent in a header. A browser never attaches
+cookies to a request answered with a `*` origin, so another site cannot borrow a
+signed-in user's session. A host that authenticates with cookies across origins needs its
+own CORS layer in front.
+
 ## What goes down the stream
 
 The stream route serves two kinds of event and a client subscribes to what it needs.
@@ -63,6 +126,12 @@ per stream, and the server sends only what is newer. The details, including how 
 echoes and dropped deltas reconcile, are in
 [`event-log.md`](./event-log.md#reconnecting-mid-run).
 
+A client written in another language builds against
+[`client-protocol.md`](./client-protocol.md). It covers the frames, the resume rules, the
+head guard, and what a client may assume. It also points at a JSON Schema for every event
+and HTTP body, and at recorded fixtures a client can replay to prove it matches
+`whorl-browser`.
+
 Inside the server, one `StreamHub` per process follows the streams
 ([`scaling.md`](./scaling.md)), and a writer pool holds each conversation's writer while
 requests for it keep arriving. A writer held forever is memory that grows with every
@@ -71,9 +140,14 @@ replay of the stream.
 
 ## The browser client
 
-`createConversationClient({baseUrl, tenantId, conversationId, principal})` returns a
-plain `getState`/`subscribe` object with methods, no UI framework assumed, which is what
-a React or Solid adapter wraps.
+`createConversationClient({baseUrl, conversationId, headers})` returns a plain
+`getState`/`subscribe` object with methods, no UI framework assumed, which is what a
+React or Solid adapter wraps. The client sends no tenant or principal. `headers` carries
+the credential the server's resolver reads, and it can be a function, which the client
+calls again before every request and every stream reconnect so a refreshed token takes
+effect. The stream is a `fetch` read by hand, because the browser's built-in `EventSource`
+cannot set headers. A refused stream reaches `onError` as a `WhorlHttpError` with the
+status, and the client retries it like a dropped connection.
 
 It maintains three layers of state, and the layering is the design:
 
@@ -100,7 +174,8 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 ([`examples/chat`](../examples/chat) is those lines, commented) and most agents want the
 same wiring. `createAgent(options)` takes a renderer, an adapter, a model, a system
 prompt, and tools, and returns the database handle plus the host options that
-`whorl-serve` or `createHttpHost` consume. `tool()` wraps a name, a description, a JSON
+`whorl-serve` consumes. `createHttpHost` takes the same options plus a `driver` and an
+`identity` resolver. `tool()` wraps a name, a description, a JSON
 schema, and a function into a declaration. `effectful` and `honorsIdempotencyKey` carry
 the crash-safety answers from [`events-reference.md`](./events-reference.md).
 
@@ -114,8 +189,17 @@ exists.
 
 ## Still to decide
 
-**Authentication on the runtime routes.** The no-auth stance is right while the reference
-driver's own scope is single-user development. The trigger is the first deployment where
-the caller of these routes is not the same person who owns the database. What it grows
-then, a token, a session, a proxy contract, should be decided against a real deployment
-instead of guessed.
+**Access to one conversation inside a tenant.** The resolver decides the tenant, and any
+principal of that tenant can read and write every conversation in it. A deployment where
+principals of one tenant must not see each other's conversations needs a second check per
+conversation. The first such deployment closes this, and it decides whether the check
+belongs in the resolver's input or in a separate hook.
+
+**Handing the resolver more than headers.** The resolver sees the method, URL and headers.
+A host whose own auth middleware has already run would rather hand over what that
+middleware found. The first host that cannot get there from headers closes this.
+
+**A cap on request body size.** Every write route reads its JSON body whole, with no size
+limit, and the Node listener reads the body before the resolver runs. The first
+deployment open to the public internet closes this, and it decides whether the cap
+belongs in `whorl-http` or in the server in front.

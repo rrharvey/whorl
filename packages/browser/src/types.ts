@@ -6,9 +6,11 @@
  * package's own copy of the contract, kept close to `host.ts`'s route bodies.
  */
 
+/**
+ * No request carries a tenant or a principal. The server learns both from its
+ * identity resolver, which reads the headers set with the `headers` option.
+ */
 export interface SendMessageRequest {
-  readonly tenantId: string
-  readonly principal: string
   readonly text: string
   /** The key is always sent. `null` claims "this conversation is empty." */
   readonly expectedHeadNodeId: string | null
@@ -21,9 +23,7 @@ export interface SendMessageAccepted {
 }
 
 export interface ToolResultRequest {
-  readonly tenantId: string
   readonly conversationId: string
-  readonly principal: string
   readonly toolCallId: string
   readonly result: { readonly content: string; readonly isError?: boolean }
 }
@@ -43,7 +43,6 @@ export interface RunStateResponse {
 }
 
 export interface StreamParams {
-  readonly tenantId: string
   readonly runId?: string
   readonly sinceConversationSeq?: number
   readonly sinceRunSeq?: number

@@ -387,3 +387,56 @@ describe('tools', () => {
     ).toThrow(/not JSON/)
   })
 })
+
+describe('tool choice', () => {
+  const clock: ToolDeclaration = {
+    name: 'current_time',
+    description: 'The current time in a time zone',
+    inputSchema: { type: 'object', properties: {} },
+    schemaVersion: '1',
+    effectful: false,
+  }
+  const ask = (over: Partial<RenderInput>): Record<string, unknown> =>
+    decode(input([text('user', 'n1', 'what time is it?')], { tools: [clock], ...over }))
+
+  it('writes no `tool_choice` key when the step said nothing', () => {
+    expect(ask({})).not.toHaveProperty('tool_choice')
+  })
+
+  it('writes each kind the way the Messages API names it', () => {
+    expect(ask({ toolChoice: { kind: 'auto' } })['tool_choice']).toStrictEqual({ type: 'auto' })
+    expect(ask({ toolChoice: { kind: 'any' } })['tool_choice']).toStrictEqual({ type: 'any' })
+    expect(ask({ toolChoice: { kind: 'none' } })['tool_choice']).toStrictEqual({ type: 'none' })
+    expect(
+      ask({ toolChoice: { kind: 'tool', name: 'current_time' } })['tool_choice'],
+    ).toStrictEqual({ type: 'tool', name: 'current_time' })
+  })
+
+  it('writes `disable_parallel_tool_use` only when it is true', () => {
+    expect(
+      ask({ toolChoice: { kind: 'tool', name: 'current_time', disableParallelToolUse: true } })[
+        'tool_choice'
+      ],
+    ).toStrictEqual({ type: 'tool', name: 'current_time', disable_parallel_tool_use: true })
+    expect(
+      ask({ toolChoice: { kind: 'auto', disableParallelToolUse: false } })['tool_choice'],
+    ).toStrictEqual({ type: 'auto' })
+  })
+
+  it('turns thinking off on a step that forces a call, and only then', () => {
+    // The API refuses `any` and `tool` while thinking is on.
+    expect(ask({ toolChoice: { kind: 'any' } })['thinking']).toStrictEqual({ type: 'disabled' })
+    expect(ask({ toolChoice: { kind: 'tool', name: 'current_time' } })['thinking']).toStrictEqual({
+      type: 'disabled',
+    })
+    expect(ask({ toolChoice: { kind: 'auto' } })['thinking']).toStrictEqual({ type: 'adaptive' })
+    expect(ask({ toolChoice: { kind: 'none' } })['thinking']).toStrictEqual({ type: 'adaptive' })
+    expect(ask({})['thinking']).toStrictEqual({ type: 'adaptive' })
+  })
+
+  it('puts `tool_choice` right after `tools` in the bytes', () => {
+    const body = ask({ toolChoice: { kind: 'none' } })
+    const keys = Object.keys(body)
+    expect(keys.indexOf('tool_choice')).toBe(keys.indexOf('tools') + 1)
+  })
+})

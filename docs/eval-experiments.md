@@ -149,13 +149,17 @@ it just produced before asking what has been spent. A wait that rejects means th
 stopped, and a ceiling that cannot be read cannot be enforced, which is the same
 condition as never having declared one.
 
-**Two kinds of spend the query does not see, both real money.** A summarization inside an
-eval run is an ordinary sub-run carrying no eval block, and the `experimentRef` total
-does not walk `parentRunId`, so its model call is spend the ceiling never counts. That
-defect has a known one-file fix. And a run whose process dies mid-request closes no span,
-so the meter emits nothing while the provider was still paid. [`metrics.md`](./metrics.md)
-carries that one. Until the first lands, an experiment's cost is a query that
-undercounts.
+**One kind of spend the query does not see, and it is real money.** A summarization
+inside an eval run is an ordinary sub-run carrying no eval block, and the
+`experimentRef` total does not walk `parentRunId`, so its model call is spend the
+ceiling never counts. That defect has a known one-file fix. Until it lands, an
+experiment's cost is a query that undercounts.
+
+**Spend nobody could measure stops the experiment.** A request whose process died is
+closed by recovery on the next start, and the meter counts it as `unmetered`
+([`metrics.md`](./metrics.md#three-corrections-the-build-made)). The provider may have
+billed it in full, so a reading with any unmetered spend makes either kind of ceiling
+unenforceable, the same way unpriced spend does for a money ceiling.
 
 ## Fail-fast and outcomes
 
@@ -208,3 +212,16 @@ experiment, so what is left hanging is a meter that is alive and a long way behi
 deferral ends with a host pointing the runner at a meter something else is also reading,
 which is the arrangement where that backlog has no bound anyone here can see. A meter of
 the runner's own has only this runner's trials to be behind on.
+
+**Per-step settings in a variant.** A variant is data read from a declaration, and a
+turn's `stepSettings` is a function, so an experiment cannot vary a turn's per-step
+shape. `replayRun` and `replayCase` take the function directly, so a single replay can.
+Two answers are plausible: a per-step table on the variant, or a function the host
+registers by id the way a variant names its renderer with `rendererId`. The deferral ends
+with the first experiment that needs to compare two turn shapes.
+
+**Judging each step's model.** The run summary a scorer reads carries the last step's
+recipe only. A turn that routes on one model and answers on another records both models
+on its context records, and a scorer sees only the second. The deferral ends with the
+first scorer that needs to judge the steps' models apart, and the likely answer is one
+recipe summary per step.

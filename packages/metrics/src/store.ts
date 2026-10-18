@@ -67,6 +67,13 @@ export interface MetricsTotals {
    * total at all.
    */
   readonly unpriced: number
+  /**
+   * Requests whose process died, closed by recovery, with no usage reported and
+   * none estimated. The provider may have billed each one in full, so a total
+   * with this above zero is a floor. A spend cap reading it should treat it the
+   * way it treats `unpriced`.
+   */
+  readonly unmetered: number
 }
 
 /**
@@ -130,6 +137,7 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
   let amount = 0
   let currency: string | undefined
   let unpriced = 0
+  let unmetered = 0
   const sheets = new Set<string>()
 
   for (const record of scoped) {
@@ -137,23 +145,33 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
     if (record.kind === 'tool-call') toolCalls += 1
     if (record.kind === 'run') runs += 1
 
-    if (record.kind === 'model-call' || record.kind === 'run') {
-      if (record.usage !== undefined) {
-        inputTokens += record.usage.inputTokens
-        outputTokens += record.usage.outputTokens
-        cacheReadTokens += record.usage.cacheReadTokens ?? 0
-        cacheWriteTokens += record.usage.cacheWriteTokens ?? 0
-      }
-      const cost = record.cost
-      if (cost?.state === 'priced') {
-        amount += cost.amount
-        currency ??= cost.currency
-        sheets.add(cost.priceSheetVersion)
-      } else if (cost !== undefined && record.usage !== undefined) {
-        // Spend that exists and could not be priced. A row with no usage at all
-        // had nothing to price, so it is not a gap in the bill.
-        unpriced += 1
-      }
+    if (record.kind === 'step') continue
+    if (
+      record.kind === 'model-call' &&
+      record.outcome === 'abandoned' &&
+      record.usage === undefined
+    ) {
+      unmetered += 1
+    }
+    if (record.kind !== 'tool-call' && record.usage !== undefined) {
+      inputTokens += record.usage.inputTokens
+      outputTokens += record.usage.outputTokens
+      cacheReadTokens += record.usage.cacheReadTokens ?? 0
+      cacheWriteTokens += record.usage.cacheWriteTokens ?? 0
+    }
+    // A tool call's cost is its metered spend, so it counts beside the model
+    // calls. Its tokens are zero: the tool's model calls are rows of their own.
+    const spent =
+      record.kind === 'tool-call' ? record.spend !== undefined : record.usage !== undefined
+    const cost = record.cost
+    if (cost?.state === 'priced') {
+      amount += cost.amount
+      currency ??= cost.currency
+      sheets.add(cost.priceSheetVersion)
+    } else if (cost !== undefined && spent) {
+      // Spend that exists and could not be priced. A row with no usage at all
+      // had nothing to price, so it is not a gap in the bill.
+      unpriced += 1
     }
   }
 
@@ -169,6 +187,7 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
       ? {}
       : { cost: { currency, amount, priceSheetVersions: [...sheets].toSorted() } }),
     unpriced,
+    unmetered,
   }
 }
 
