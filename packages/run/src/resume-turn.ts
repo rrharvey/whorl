@@ -19,7 +19,12 @@ import type { StreamId } from '@rharvey/whorl-log'
 import type { ToolResult } from '@rharvey/whorl-tools'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
-import { CONTEXT_ASSEMBLED, STEP_COMPLETED, TOOL_CALL_COMPLETED } from './events.js'
+import {
+  CONTEXT_ASSEMBLED,
+  STEP_COMPLETED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_REQUESTED,
+} from './events.js'
 import { expireSuspension, expiryMessage, isExpired, measureSuspension } from './expire.js'
 import {
   advance,
@@ -79,6 +84,24 @@ function priorFrom(events: readonly DurableEvent[]): PriorStatements {
     prior = advance(prior, recipe, event.seq, event.payload['stepIndex'])
   }
   return prior
+}
+
+/**
+ * The name of every tool call the run asked for, in the order its
+ * `tool.call.requested` events were written.
+ *
+ * This is what the live loop hands a step-settings function as `toolCalls`.
+ * The live loop counts a call at the moment it stages that same event, so a
+ * resumed run asks the function with the list the live run would have used.
+ */
+function toolCallsFrom(events: readonly DurableEvent[]): readonly string[] {
+  const names: string[] = []
+  for (const event of events) {
+    if (event.type !== TOOL_CALL_REQUESTED) continue
+    if (!isRecord(event.payload) || typeof event.payload['name'] !== 'string') continue
+    names.push(event.payload['name'])
+  }
+  return names
 }
 
 /**
@@ -219,6 +242,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       prior: priorFrom(events),
       head: appended.head,
       seq: appended.seq,
+      toolCalls: toolCallsFrom(events),
     })
   } finally {
     await run.close()

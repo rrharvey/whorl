@@ -146,11 +146,38 @@ export interface OfferedTool {
   readonly inputSchema: Readonly<Record<string, unknown>>
 }
 
+/**
+ * Whether the model may, must, or must not call a tool on this step.
+ *
+ * - `auto`: the model decides. This is what a request that says nothing gets.
+ * - `any`: the model must call one of the offered tools, its pick.
+ * - `tool`: the model must call the tool named here.
+ * - `none`: the model must not call a tool, even though tools are offered.
+ *
+ * `disableParallelToolUse` asks for at most one call in the response. It is
+ * not on `none`, because a step that may call nothing has nothing to limit.
+ *
+ * Every field changes the request bytes, so the loop records the whole value
+ * on `context.assembled` as `toolChoice`.
+ */
+export type ToolChoice =
+  | { readonly kind: 'auto'; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'any'; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'tool'; readonly name: string; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'none' }
+
 /** Everything a renderer needs, and nothing that would let it call anyone. */
 export interface RenderInput {
   readonly model: string
   readonly blocks: readonly Block[]
   readonly sampling: SamplingParams
+  /**
+   * What the step allows the model to do with the tools. Absent means the host
+   * said nothing, and a renderer then writes no tool-choice field at all. A
+   * request that says nothing and a request that says `auto` out loud are
+   * different bytes, so the two stay apart here.
+   */
+  readonly toolChoice?: ToolChoice
   /**
    * The tools the request offers, in the order the host declared them.
    *
