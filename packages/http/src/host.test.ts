@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http'
+import { createServer } from 'node:http'
 import {
   BRANCH_CREATED,
   CONVERSATION_DELETION_MARKED,
@@ -29,8 +29,9 @@ import {
 } from '@rharvey/whorl-run'
 import type { ToolDeclaration } from '@rharvey/whorl-tools'
 import { SqliteDriver } from '@rharvey/whorl-sqlite'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
+import { RunBus, type DeltaBus } from './run-bus.js'
 import { IdentityRejectedError, type IdentityResolver } from './identity.js'
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
@@ -79,26 +80,32 @@ function scriptedAdapter(steps: readonly ScriptStep[]): ModelAdapter {
   }
 }
 
-/** Never resolves on its own — only settles (as a cancellation) once `signal` aborts. */
+/**
+ * Never resolves on its own — only settles (as a cancellation) once `signal`
+ * aborts. A signal that aborted before the call settles it at once, the way a
+ * real provider's `fetch` does. Through the in-process `fetch` handler a
+ * cancel can land before the run reaches the adapter.
+ */
 function hangingAdapter(): ModelAdapter {
   return {
     providerId: 'fake',
     send(_request, options): Promise<ModelResponse> {
       return new Promise((_resolve, reject) => {
-        options.signal?.addEventListener(
-          'abort',
-          () => {
-            reject(
-              new ModelStreamError(
-                'cancelled',
-                'aborted',
-                { parts: [], deltaCount: 0 },
-                { retriable: false },
-              ),
-            )
-          },
-          { once: true },
-        )
+        const cancelled = (): void => {
+          reject(
+            new ModelStreamError(
+              'cancelled',
+              'aborted',
+              { parts: [], deltaCount: 0 },
+              { retriable: false },
+            ),
+          )
+        }
+        if (options.signal?.aborted === true) {
+          cancelled()
+          return
+        }
+        options.signal?.addEventListener('abort', cancelled, { once: true })
       })
     },
   }
@@ -185,7 +192,72 @@ function freshConversationId(): string {
   return `conv_${conversationCounter}`
 }
 
-const opened: { server: Server; host: HttpHost; driver: StorageDriver }[] = []
+/**
+ * Which of the host's two handlers the tests in a block talk to.
+ *
+ * `node` serves `requestListener` on a real socket. `fetch` calls the
+ * `fetch` handler in this process: a stand-in for the global `fetch` sends
+ * every request for a `fetch`-mode origin straight to `host.fetch`, the way
+ * Bun or a Worker would call it, with no socket and no Node code between.
+ * The test bodies are the same either way, so every route test checks both.
+ */
+type HandlerKind = 'node' | 'fetch'
+let handlerKind: HandlerKind = 'node'
+
+const inProcessHosts = new Map<string, (request: Request) => Promise<Response>>()
+const realFetch = globalThis.fetch.bind(globalThis)
+let inProcessCounter = 0
+
+function routedFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const request = new Request(input, init)
+  const handler = inProcessHosts.get(new URL(request.url).origin)
+  return handler === undefined ? realFetch(request) : handler(request)
+}
+
+beforeAll(() => {
+  vi.stubGlobal('fetch', routedFetch)
+})
+afterAll(() => {
+  vi.unstubAllGlobals()
+})
+
+/** Runs `body` once per handler, so every test in it covers both. */
+function describeBothHandlers(name: string, body: () => void): void {
+  for (const kind of ['node', 'fetch'] as const) {
+    describe(`${name} (${kind} handler)`, () => {
+      beforeEach(() => {
+        handlerKind = kind
+      })
+      body()
+    })
+  }
+}
+
+/** Serves `host` through the current block's handler, and returns where to reach it. */
+async function serve(host: HttpHost): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  if (handlerKind === 'fetch') {
+    inProcessCounter += 1
+    const origin = `http://in-process-${inProcessCounter}.test`
+    inProcessHosts.set(origin, host.fetch)
+    return {
+      baseUrl: origin,
+      close: () => {
+        inProcessHosts.delete(origin)
+        return Promise.resolve()
+      },
+    }
+  }
+  const server = createServer(host.requestListener)
+  await new Promise<void>((resolve) => server.listen(0, resolve))
+  const address = server.address()
+  if (address === null || typeof address === 'string') throw new Error('expected a network address')
+  return {
+    baseUrl: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
+}
+
+const opened: { close: () => Promise<void>; host: HttpHost; driver: StorageDriver }[] = []
 
 interface SetupExtras {
   /** Leave `pollIntervalMs` unset, so the hub runs its production backstop schedule. */
@@ -213,13 +285,9 @@ async function setup(
     ...(extras.defaultIntervals === true ? {} : { pollIntervalMs: 15 }),
     ...over,
   })
-  const server = createServer(host.requestListener)
-  await new Promise<void>((resolve) => server.listen(0, resolve))
-  opened.push({ server, host, driver: inner })
-
-  const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('expected a network address')
-  return { baseUrl: `http://127.0.0.1:${address.port}`, driver }
+  const served = await serve(host)
+  opened.push({ close: served.close, host, driver: inner })
+  return { baseUrl: served.baseUrl, driver }
 }
 
 /** Counts `read` calls per stream kind while delegating everything to the real driver. */
@@ -253,10 +321,10 @@ function countReads(): {
 afterEach(async () => {
   const closing = opened.splice(0)
   await Promise.all(
-    closing.map(async ({ server, host, driver }) => {
+    closing.map(async ({ close, host, driver }) => {
       await host.close()
       await driver.close()
-      await new Promise<void>((resolve) => server.close(() => resolve()))
+      await close()
     }),
   )
 })
@@ -399,7 +467,7 @@ async function fetchRunState(
   return (await res.json()) as RunStateBody
 }
 
-describe('createHttpHost', () => {
+describeBothHandlers('createHttpHost', () => {
   it('sends a message, gets a 202, and the SSE stream shows the exchange', async () => {
     const { baseUrl } = await setup()
     const convo = freshConversationId()
@@ -420,11 +488,15 @@ describe('createHttpHost', () => {
     const streamRes = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${sent.runId}`)
     expect(streamRes.status).toBe(200)
 
-    const events = await collectSseUntil(streamRes, (seen) => hasEvent(seen, 'caught-up'))
+    // Until the run's end, and not just catch-up. The stream can connect while
+    // the turn is still going, and catch-up then covers only what was written.
+    const events = await collectSseUntil(
+      streamRes,
+      (seen) => hasEvent(seen, 'caught-up') && hasEvent(seen, 'run.completed'),
+    )
 
     const messageEvents = events.filter((event) => event.event === 'message.appended')
     expect(messageEvents).toHaveLength(2)
-    expect(hasEvent(events, 'run.completed')).toBe(true)
   })
 
   it('adopts an inbound traceparent, so one trace covers the message and the run', async () => {
@@ -962,13 +1034,8 @@ describe('createHttpHost', () => {
       now: () => NOW,
       pollIntervalMs: 15,
     })
-    const serverB = createServer(hostB.requestListener)
-    await new Promise<void>((resolve) => serverB.listen(0, resolve))
-    const addressB = serverB.address()
-    if (addressB === null || typeof addressB === 'string') {
-      throw new Error('expected a network address')
-    }
-    const baseUrlB = `http://127.0.0.1:${addressB.port}`
+    const servedB = await serve(hostB)
+    const baseUrlB = servedB.baseUrl
 
     try {
       const send = (base: string, expectedHeadNodeId: string | null): Promise<Response> =>
@@ -1026,7 +1093,7 @@ describe('createHttpHost', () => {
       )
     } finally {
       await hostB.close()
-      await new Promise<void>((resolve) => serverB.close(() => resolve()))
+      await servedB.close()
     }
   })
 })
@@ -1113,7 +1180,7 @@ async function currentHead(baseUrl: string, convo: string): Promise<string> {
   return body.actualHead
 }
 
-describe('closing conversation writers nothing is using', () => {
+describeBothHandlers('closing conversation writers nothing is using', () => {
   it('closes an idle writer and reopens it for the next message', async () => {
     // The sweep semantics live in the pool's own tests, which have no timer in
     // them. What this covers is the wiring: the option reaches the pool, the
@@ -1217,7 +1284,7 @@ async function messageNodeIds(driver: StorageDriver, convo: string): Promise<str
   )
 }
 
-describe('the conversation commands that start no run', () => {
+describeBothHandlers('the conversation commands that start no run', () => {
   it('cuts a branch at an older node and answers with the head it left', async () => {
     const { baseUrl, driver } = await setup()
     const convo = freshConversationId()
@@ -1478,7 +1545,7 @@ function asTenant(tenant: string): Record<string, string> {
   return { 'content-type': 'application/json', 'x-tenant': tenant }
 }
 
-describe('who is calling', () => {
+describeBothHandlers('who is calling', () => {
   it('answers the 401 or 403 the resolver chose, and writes nothing', async () => {
     const { baseUrl, driver } = await setup()
     const convo = freshConversationId()
@@ -1688,5 +1755,130 @@ describe('who is calling', () => {
     expect(sent.status).toBe(202)
 
     expect((await watched).map((event) => event.event)).toStrictEqual(['caught-up'])
+  })
+})
+
+/** A delta bus that counts live subscriptions, so a test can see a stream let go. */
+function countingBus(): { bus: DeltaBus; live: () => number } {
+  const inner = new RunBus()
+  let live = 0
+  return {
+    live: () => live,
+    bus: {
+      publish: (key, event) => {
+        inner.publish(key, event)
+      },
+      subscribe: (key, listener) => {
+        live += 1
+        const unsubscribe = inner.subscribe(key, listener)
+        let dropped = false
+        return () => {
+          if (dropped) return
+          dropped = true
+          live -= 1
+          unsubscribe()
+        }
+      },
+    },
+  }
+}
+
+describeBothHandlers('mounting and disconnecting', () => {
+  it('serves the routes under a base path and nothing outside it', async () => {
+    const { baseUrl } = await setup({ basePath: '/whorl/' })
+    const convo = freshConversationId()
+
+    const sent = await fetch(`${baseUrl}/whorl/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'hello', expectedHeadNodeId: null }),
+    })
+    expect(sent.status).toBe(202)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sent.json()) as { runId: string }
+
+    const stream = await fetch(`${baseUrl}/whorl/conversations/${convo}/stream?runId=${runId}`)
+    expect(stream.status).toBe(200)
+    expect(stream.headers.get('content-type')).toBe('text/event-stream')
+    const events = await collectSseUntil(stream, (seen) => hasEvent(seen, 'run.completed'))
+    expect(events.filter((event) => event.event === 'message.appended')).toHaveLength(2)
+
+    const state = await fetch(`${baseUrl}/whorl/runs/${runId}?conversationId=${convo}`)
+    expect(state.status).toBe(200)
+
+    // The bare path, and a path that only starts with the same letters, are
+    // the outer server's business and answer 404 here.
+    for (const outside of [`/conversations/${convo}/stream`, `/whorlish/runs/${runId}`]) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two paths, checked one at a time
+      expect((await fetch(`${baseUrl}${outside}`)).status).toBe(404)
+    }
+  })
+
+  it('refuses a base path that does not start with a slash', () => {
+    expect(() =>
+      createHttpHost({
+        driver: new SqliteDriver({ path: ':memory:' }),
+        identity: headerIdentity,
+        basePath: 'whorl',
+        secretHashKey: SECRET_HASH_KEY,
+        renderer: jsonRenderer,
+        adapter: scriptedAdapter([]),
+        model: 'fake-1',
+        sampling: { maxOutputTokens: 64 },
+        assembly: { budgetLimit: 100_000 },
+      }),
+    ).toThrow(TypeError)
+  })
+
+  it('drops the stream subscription when the client aborts its request', async () => {
+    const counting = countingBus()
+    const { baseUrl } = await setup({ bus: counting.bus })
+    const convo = freshConversationId()
+
+    const disconnect = new AbortController()
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`, {
+      signal: disconnect.signal,
+    })
+    expect(stream.status).toBe(200)
+    await waitFor(() => Promise.resolve(counting.live() === 1))
+
+    disconnect.abort()
+    await waitFor(() => Promise.resolve(counting.live() === 0))
+  })
+
+  it('drops the stream subscription when the client stops reading the body', async () => {
+    const counting = countingBus()
+    const { baseUrl } = await setup({ bus: counting.bus })
+    const convo = freshConversationId()
+
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`)
+    const collector = sseCollector(stream)
+    await collector.collectUntil((seen) => hasEvent(seen, 'caught-up'))
+    expect(counting.live()).toBe(1)
+
+    await collector.close()
+    await waitFor(() => Promise.resolve(counting.live() === 0))
+  })
+
+  it('ends an open stream when the host closes', async () => {
+    const { baseUrl } = await setup()
+    const convo = freshConversationId()
+    const stream = await fetch(`${baseUrl}/conversations/${convo}/stream`)
+    const body = stream.body
+    if (body === null) throw new Error('expected a streaming body')
+    const reader = body.getReader()
+
+    const host = opened.at(-1)?.host
+    if (host === undefined) throw new Error('expected an open host')
+    await host.close()
+
+    // Reads whatever was already sent, then sees the end of the body. A body
+    // left open would time a read out instead.
+    let ended = false
+    while (!ended) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- draining one body to its end
+      ended = (await readWithTimeout(reader, 2000)).done
+    }
+    expect(ended).toBe(true)
   })
 })

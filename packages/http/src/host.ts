@@ -19,9 +19,13 @@
  * `POST .../deletion`). Each is one command against the conversation, and that
  * command's write is on disk before the route answers, so there is nothing
  * left in flight for the caller to wait on.
+ *
+ * The routes are written once, against the Web `Request` and `Response`. The
+ * host hands them out as a `fetch` handler, and `node.ts` wraps the same
+ * handler as a Node `RequestListener`.
  */
 
-import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
+import type { RequestListener } from 'node:http'
 import type { ClientEvent } from '@rharvey/whorl-client'
 import { toClientEvent } from '@rharvey/whorl-client'
 import type {
@@ -76,10 +80,11 @@ import {
   type IdentityResolver,
   type ResolvedIdentity,
 } from './identity.js'
+import { toRequestListener } from './node.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
-import { startSse, writeSseEvent } from './sse.js'
+import { formatSseFrame, SSE_HEADERS, type SseFrame } from './sse.js'
 import { tailStream } from './tail.js'
-import { traceFromRequest } from './trace.js'
+import { traceFromHeaders } from './trace.js'
 
 /**
  * `*` is deliberate. A browser never attaches cookies to a request answered
@@ -111,6 +116,12 @@ export interface HttpHostOptions {
    * else.
    */
   readonly identity: IdentityResolver
+  /**
+   * A path prefix the eight routes sit under, such as `/whorl`. A request
+   * outside it answers 404. Leave it unset when the server in front already
+   * strips its own prefix before handing the request over.
+   */
+  readonly basePath?: string
   readonly secretHashKey: SecretHashKey
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
@@ -149,7 +160,18 @@ export interface HttpHostOptions {
   readonly idleWriterSweepMs?: number
 }
 
+/**
+ * The same eight routes in two shapes, sharing one set of handlers, writers and
+ * stream tails. Mount whichever one the server in front speaks.
+ */
 export interface HttpHost {
+  /**
+   * The Web-standard handler, for servers that speak `Request` and `Response`
+   * (Bun, Deno, Cloudflare Workers, Hono). It never rejects. Every failure
+   * comes back as a JSON error response.
+   */
+  readonly fetch: (request: Request) => Promise<Response>
+  /** The same routes for `node:http`, Express and anything else that takes a Node listener. */
   readonly requestListener: RequestListener
   close(): Promise<void>
 }
@@ -226,17 +248,6 @@ interface Caller {
   readonly principal: PrincipalId
 }
 
-/** Copies Node's header object into a Web `Headers`, keeping repeated headers as repeats. */
-function nodeHeaders(req: IncomingMessage): Headers {
-  const headers = new Headers()
-  for (const [name, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue
-    if (Array.isArray(value)) for (const one of value) headers.append(name, one)
-    else headers.set(name, value)
-  }
-  return headers
-}
-
 /**
  * Asks the host's resolver who is calling.
  *
@@ -278,24 +289,22 @@ function readToolResult(fields: Record<string, unknown>): ToolResult {
   return isError === undefined ? { content } : { content, isError }
 }
 
-async function readJsonBody(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = []
-  for await (const chunk of req) {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- no encoding is set, so this yields Buffer chunks, never strings
-    chunks.push(chunk as Buffer)
-  }
+async function readJsonBody(request: Request): Promise<unknown> {
+  const text = await request.text()
   let parsed: unknown
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    parsed = JSON.parse(text)
   } catch (error) {
     throw new HttpError(400, `invalid JSON body: ${String(error)}`)
   }
   return parsed
 }
 
-function writeJson(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { ...CORS_HEADERS, 'Content-Type': 'application/json' })
-  res.end(JSON.stringify(body))
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+  })
 }
 
 function errorMessage(error: unknown): string {
@@ -310,21 +319,15 @@ function errorMessage(error: unknown): string {
  * caller can win by retrying from the head it is given; a deleted conversation
  * is not coming back, and telling a client to retry would be a lie.
  */
-function writeRejection(res: ServerResponse, rejection: Extract<ApplyResult, { ok: false }>): void {
-  if (rejection.reason === 'deleted') {
-    writeJson(res, 410, { error: 'deleted' })
-    return
-  }
-  writeJson(res, 409, { error: 'stale-head', actualHead: rejection.actualHead ?? null })
+function rejectionResponse(rejection: Extract<ApplyResult, { ok: false }>): Response {
+  if (rejection.reason === 'deleted') return json(410, { error: 'deleted' })
+  return json(409, { error: 'stale-head', actualHead: rejection.actualHead ?? null })
 }
 
 /** A command that moved the head, on the wire: where it landed, and at which sequence. */
-function writeApplyResult(res: ServerResponse, result: ApplyResult): void {
-  if (!result.ok) {
-    writeRejection(res, result)
-    return
-  }
-  writeJson(res, 200, { head: result.head, seq: result.seq })
+function applyResultResponse(result: ApplyResult): Response {
+  if (!result.ok) return rejectionResponse(result)
+  return json(200, { head: result.head, seq: result.seq })
 }
 
 /** What every route that runs a conversation command reads out of the request first. */
@@ -341,11 +344,11 @@ interface CommandRequest {
  * read out of it.
  */
 async function readCommandRequest(
-  req: IncomingMessage,
+  request: Request,
   caller: Caller,
   conversationIdParam: string,
 ): Promise<CommandRequest> {
-  const fields = expectRecord(await readJsonBody(req))
+  const fields = expectRecord(await readJsonBody(request))
   return {
     fields,
     scope: {
@@ -353,7 +356,7 @@ async function readCommandRequest(
       conversationId: conversationId(conversationIdParam),
     },
     context: {
-      traceId: traceFromRequest(req),
+      traceId: traceFromHeaders(request.headers),
       initiator: 'user',
       principal: caller.principal,
     },
@@ -465,6 +468,24 @@ const ROUTES: readonly {
   { name: 'run', method: 'GET', pattern: /^\/runs\/([^/]+)$/ },
 ]
 
+/**
+ * Checks a `basePath` once, at startup. A trailing slash is dropped, so
+ * `/whorl/` and `/whorl` mean the same prefix.
+ */
+function normalizeBasePath(value: string | undefined): string {
+  if (value === undefined || value === '' || value === '/') return ''
+  if (!value.startsWith('/')) throw new TypeError(`basePath must start with "/", got "${value}"`)
+  return value.endsWith('/') ? value.slice(0, -1) : value
+}
+
+/** The path with the prefix taken off, or undefined when the path is outside it. */
+function stripBasePath(basePath: string, pathname: string): string | undefined {
+  if (basePath === '') return pathname
+  if (pathname === basePath) return '/'
+  if (pathname.startsWith(`${basePath}/`)) return pathname.slice(basePath.length)
+  return undefined
+}
+
 /** Which of the eight routes a request is for, and the conversation or run id in its path. */
 function matchRoute(
   method: string,
@@ -481,6 +502,7 @@ function matchRoute(
 export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
   const tools = options.tools ?? NO_TOOLS
+  const basePath = normalizeBasePath(options.basePath)
 
   // The notifier connects this host's writers to its stream hub: a flush
   // pokes the hub, and connected clients get the event without waiting for a
@@ -583,12 +605,15 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   }
 
   async function handleSendMessage(
-    req: IncomingMessage,
-    res: ServerResponse,
+    request: Request,
     caller: Caller,
     conversationIdParam: string,
-  ): Promise<void> {
-    const { fields, scope, context } = await readCommandRequest(req, caller, conversationIdParam)
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+    )
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
 
@@ -603,8 +628,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const conversation = lease.conversation
     if (!asked.ok) {
       lease.release()
-      writeRejection(res, asked)
-      return
+      return rejectionResponse(asked)
     }
 
     // Everything from here down is inside one try, so no throw can leave the
@@ -659,7 +683,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
           }
         })
 
-      writeJson(res, 202, { runId: startedRunId, head: asked.head, seq: asked.seq })
+      return json(202, { runId: startedRunId, head: asked.head, seq: asked.seq })
     } catch (error) {
       lease.release()
       throw error
@@ -677,12 +701,15 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    * answers, and nothing here asks the model for a reply on the new branch.
    */
   async function handleCreateBranch(
-    req: IncomingMessage,
-    res: ServerResponse,
+    request: Request,
     caller: Caller,
     conversationIdParam: string,
-  ): Promise<void> {
-    const { fields, scope, context } = await readCommandRequest(req, caller, conversationIdParam)
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+    )
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
     const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
@@ -702,17 +729,20 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // Nothing holds this writer after the command — no run took it — so the
     // lease goes back before anything else can throw and pin it.
     lease.release()
-    writeApplyResult(res, result)
+    return applyResultResponse(result)
   }
 
   /** Moves the head to a node that already exists: a rewind, or a switch between branches. */
   async function handleMovePath(
-    req: IncomingMessage,
-    res: ServerResponse,
+    request: Request,
     caller: Caller,
     conversationIdParam: string,
-  ): Promise<void> {
-    const { fields, scope, context } = await readCommandRequest(req, caller, conversationIdParam)
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+    )
     const expectedHeadNodeId = readExpectedHead(fields)
     const toNodeId = nodeId(requireString(fields, 'toNodeId'))
 
@@ -721,7 +751,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       return writer.movePath({ ...context, expectedHeadNodeId, toNodeId })
     })
     lease.release()
-    writeApplyResult(res, result)
+    return applyResultResponse(result)
   }
 
   /**
@@ -740,32 +770,31 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
    * has already happened, and there is nothing new to report about it.
    */
   async function handleMarkDeleted(
-    req: IncomingMessage,
-    res: ServerResponse,
+    request: Request,
     caller: Caller,
     conversationIdParam: string,
-  ): Promise<void> {
-    const { fields, scope, context } = await readCommandRequest(req, caller, conversationIdParam)
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+    )
     const reason = requireOneOf(fields, 'reason', DELETION_REASONS)
 
     const { result, lease } = await withConversation(scope, (writer) =>
       writer.markDeleted({ ...context, reason }),
     )
     lease.release()
-    if (!result.ok) {
-      writeRejection(res, result)
-      return
-    }
-    writeJson(res, 200, { seq: result.seq })
+    if (!result.ok) return rejectionResponse(result)
+    return json(200, { seq: result.seq })
   }
 
   async function handleToolResult(
-    req: IncomingMessage,
-    res: ServerResponse,
+    request: Request,
     caller: Caller,
     runIdParam: string,
-  ): Promise<void> {
-    const fields = expectRecord(await readJsonBody(req))
+  ): Promise<Response> {
+    const fields = expectRecord(await readJsonBody(request))
     const scope: ConversationScope = {
       tenantId: caller.tenantId,
       conversationId: conversationId(requireString(fields, 'conversationId')),
@@ -778,7 +807,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const lease = await leaseOrDeleted(scope)
     const conversation = lease.conversation
     const context: CommandContext = {
-      traceId: traceFromRequest(req),
+      traceId: traceFromHeaders(request.headers),
       initiator: 'user',
       principal: caller.principal,
     }
@@ -788,8 +817,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // would clobber the live run's, breaking cancel for it.
     if (abortControllers.has(liveKey)) {
       lease.release()
-      writeJson(res, 409, { error: 'already-running' })
-      return
+      return json(409, { error: 'already-running' })
     }
     // A run is found only under the caller's tenant and the conversation the
     // body names. Another tenant's run, or a run of a different conversation,
@@ -800,8 +828,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       const first = await options.driver.read(runStream, 1, 1)
       if (first.length === 0) {
         lease.release()
-        writeJson(res, 404, { error: 'no-such-run' })
-        return
+        return json(404, { error: 'no-such-run' })
       }
     } catch (error) {
       lease.release()
@@ -850,29 +877,24 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       throw error
     }
 
-    writeJson(res, 202, { runId: targetRunId })
+    return json(202, { runId: targetRunId })
   }
 
-  function handleCancel(res: ServerResponse, caller: Caller, runIdParam: string): void {
+  function handleCancel(caller: Caller, runIdParam: string): Response {
     const controller = abortControllers.get(liveRunKey(caller.tenantId, runId(runIdParam)))
-    if (controller === undefined) {
-      writeJson(res, 404, { error: 'not-running' })
-      return
-    }
+    if (controller === undefined) return json(404, { error: 'not-running' })
     controller.abort()
-    writeJson(res, 202, { runId: runIdParam })
+    return json(202, { runId: runIdParam })
   }
 
   async function handleRunState(
-    res: ServerResponse,
     caller: Caller,
     runIdParam: string,
     params: URLSearchParams,
-  ): Promise<void> {
+  ): Promise<Response> {
     const conversationParam = params.get('conversationId')
     if (conversationParam === null || conversationParam.length === 0) {
-      writeJson(res, 400, { error: 'missing conversationId' })
-      return
+      return json(400, { error: 'missing conversationId' })
     }
     const targetRunId = runId(runIdParam)
     const stream: StreamId & { readonly runId: RunId } = {
@@ -887,24 +909,30 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // it could just be a real run that hasn't flushed yet. Only a run this
     // process never started AND has nothing in the log is truly unknown.
     if (events.length === 0 && !abortControllers.has(liveRunKey(caller.tenantId, targetRunId))) {
-      writeJson(res, 404, { error: 'no-such-run' })
-      return
+      return json(404, { error: 'no-such-run' })
     }
     const state = reconcile(targetRunId, events)
-    writeJson(res, 200, {
+    return json(200, {
       runId: state.runId,
       finished: state.finished,
       pausedToolCallId: state.pausedToolCallId ?? null,
     })
   }
 
-  async function handleStream(
-    req: IncomingMessage,
-    res: ServerResponse,
+  /**
+   * The live event stream, as a body that is written to while the tails run.
+   *
+   * The stream stops for whichever comes first: the client goes away (the
+   * request's signal aborts, or the reader cancels the body), or the hub shuts
+   * down. Each of these ends the tails and drops the delta subscription, so a
+   * closed connection holds nothing open.
+   */
+  function handleStream(
+    request: Request,
     caller: Caller,
     conversationIdParam: string,
     params: URLSearchParams,
-  ): Promise<void> {
+  ): Response {
     const scope: ConversationScope = {
       tenantId: caller.tenantId,
       conversationId: conversationId(conversationIdParam),
@@ -913,142 +941,154 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const watchedRunId =
       runIdParam === null || runIdParam.length === 0 ? undefined : runId(runIdParam)
 
-    startSse(res, CORS_HEADERS)
+    const stop = new AbortController()
+    let unsubscribe: (() => void) | undefined
+    function finish(): void {
+      stop.abort()
+      unsubscribe?.()
+      unsubscribe = undefined
+    }
+    request.signal.addEventListener('abort', finish, { once: true })
 
-    const controller = new AbortController()
-    req.on('close', () => {
-      controller.abort()
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        function send(frame: SseFrame): void {
+          // After a cancel the body is closed, and writing to it would throw.
+          if (stop.signal.aborted) return
+          controller.enqueue(encoder.encode(formatSseFrame(frame)))
+        }
+        function end(): void {
+          finish()
+          try {
+            controller.close()
+          } catch {
+            // Already closed by a cancel. Nothing is left to end.
+          }
+        }
+
+        const pending = new Set<'conversation' | 'run'>(['conversation'])
+        if (watchedRunId !== undefined) pending.add('run')
+        function noteCaughtUp(which: 'conversation' | 'run'): void {
+          pending.delete(which)
+          if (pending.size === 0) send({ event: 'caught-up', data: {} })
+        }
+
+        function forward(event: DurableEvent): void {
+          const clientEvent = toClientEvent(event)
+          if (clientEvent === undefined) return
+          send({
+            event: clientEvent.type,
+            data: clientEvent,
+            ...(clientEvent.seq === undefined ? {} : { id: clientEvent.seq }),
+          })
+        }
+
+        const conversationStream: StreamId = { scope: 'conversation', ...scope }
+        const tails = [
+          tailStream(
+            hub,
+            conversationStream,
+            parseSeq(params.get('sinceConversationSeq')) + 1,
+            forward,
+            {
+              signal: stop.signal,
+              onCaughtUp: () => {
+                noteCaughtUp('conversation')
+              },
+            },
+          ),
+        ]
+        if (watchedRunId !== undefined) {
+          const runStream: StreamId = { scope: 'run', ...scope, runId: watchedRunId }
+          tails.push(
+            tailStream(hub, runStream, parseSeq(params.get('sinceRunSeq')) + 1, forward, {
+              signal: stop.signal,
+              onCaughtUp: () => {
+                noteCaughtUp('run')
+              },
+            }),
+          )
+        }
+
+        // A client that left before this ran has already aborted `stop`, and
+        // `finish` has nothing to drop yet. Subscribing now would leak.
+        if (!stop.signal.aborted) {
+          unsubscribe = bus.subscribe(conversationKey(scope), (event: ClientEvent) => {
+            send({ event: event.type, data: event })
+          })
+        }
+
+        void Promise.all(tails).then(end, (error: unknown) => {
+          console.error('stream failed', error)
+          end()
+        })
+      },
+      cancel() {
+        finish()
+      },
     })
 
-    const pending = new Set<'conversation' | 'run'>(['conversation'])
-    if (watchedRunId !== undefined) pending.add('run')
-    function noteCaughtUp(which: 'conversation' | 'run'): void {
-      pending.delete(which)
-      if (pending.size === 0) writeSseEvent(res, { event: 'caught-up', data: {} })
-    }
-
-    function forward(event: DurableEvent): void {
-      const clientEvent = toClientEvent(event)
-      if (clientEvent === undefined) return
-      writeSseEvent(res, {
-        event: clientEvent.type,
-        data: clientEvent,
-        ...(clientEvent.seq === undefined ? {} : { id: clientEvent.seq }),
-      })
-    }
-
-    const conversationStream: StreamId = { scope: 'conversation', ...scope }
-    const tails = [
-      tailStream(
-        hub,
-        conversationStream,
-        parseSeq(params.get('sinceConversationSeq')) + 1,
-        forward,
-        {
-          signal: controller.signal,
-          onCaughtUp: () => {
-            noteCaughtUp('conversation')
-          },
-        },
-      ),
-    ]
-    if (watchedRunId !== undefined) {
-      const runStream: StreamId = { scope: 'run', ...scope, runId: watchedRunId }
-      tails.push(
-        tailStream(hub, runStream, parseSeq(params.get('sinceRunSeq')) + 1, forward, {
-          signal: controller.signal,
-          onCaughtUp: () => {
-            noteCaughtUp('run')
-          },
-        }),
-      )
-    }
-
-    const unsubscribe = bus.subscribe(conversationKey(scope), (event: ClientEvent) => {
-      writeSseEvent(res, { event: event.type, data: event })
-    })
-    req.on('close', () => {
-      unsubscribe()
-    })
-
-    await Promise.all(tails)
+    return new Response(body, { status: 200, headers: { ...SSE_HEADERS, ...CORS_HEADERS } })
   }
 
-  async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://localhost')
-    const method = req.method ?? 'GET'
+  // A record over every route name, so the compiler refuses a route with no handler.
+  const routeHandlers: Record<
+    RouteName,
+    (
+      request: Request,
+      caller: Caller,
+      id: string,
+      params: URLSearchParams,
+    ) => Response | Promise<Response>
+  > = {
+    messages: (request, caller, id) => handleSendMessage(request, caller, id),
+    branches: (request, caller, id) => handleCreateBranch(request, caller, id),
+    path: (request, caller, id) => handleMovePath(request, caller, id),
+    deletion: (request, caller, id) => handleMarkDeleted(request, caller, id),
+    stream: (request, caller, id, params) => handleStream(request, caller, id, params),
+    'tool-result': (request, caller, id) => handleToolResult(request, caller, id),
+    cancel: (_request, caller, id) => handleCancel(caller, id),
+    run: (_request, caller, id, params) => handleRunState(caller, id, params),
+  }
+
+  async function route(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const method = request.method
 
     // A browser sends a preflight with no credentials at all, so asking who
     // is calling here would refuse every cross-origin caller.
-    if (method === 'OPTIONS') {
-      res.writeHead(204, CORS_HEADERS)
-      res.end()
-      return
-    }
+    if (method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS })
 
-    const route = matchRoute(method, url.pathname)
+    const pathname = stripBasePath(basePath, url.pathname)
+    const matched = pathname === undefined ? undefined : matchRoute(method, pathname)
     // An unknown path is answered before the resolver runs, so the resolver
     // only ever sees requests for these eight routes.
-    if (route === undefined) {
-      writeJson(res, 404, { error: 'not-found' })
-      return
-    }
+    if (matched === undefined) return json(404, { error: 'not-found' })
 
     const caller = await resolveCaller(options.identity, {
       method,
       url,
-      headers: nodeHeaders(req),
+      headers: request.headers,
     })
 
-    switch (route.name) {
-      case 'messages':
-        await handleSendMessage(req, res, caller, route.id)
-        return
-      case 'branches':
-        await handleCreateBranch(req, res, caller, route.id)
-        return
-      case 'path':
-        await handleMovePath(req, res, caller, route.id)
-        return
-      case 'deletion':
-        await handleMarkDeleted(req, res, caller, route.id)
-        return
-      case 'stream':
-        void handleStream(req, res, caller, route.id, url.searchParams).catch((error: unknown) => {
-          console.error('stream failed', error)
-          if (!res.headersSent)
-            writeJson(res, error instanceof HttpError ? error.status : 500, {
-              error: errorMessage(error),
-            })
-          else res.end()
-        })
-        return
-      case 'tool-result':
-        await handleToolResult(req, res, caller, route.id)
-        return
-      case 'cancel':
-        handleCancel(res, caller, route.id)
-        return
-      case 'run':
-        await handleRunState(res, caller, route.id, url.searchParams)
-        return
+    return await routeHandlers[matched.name](request, caller, matched.id, url.searchParams)
+  }
+
+  /** Never rejects. Every failure becomes a JSON error response with its status. */
+  const fetchHandler = async (request: Request): Promise<Response> => {
+    try {
+      return await route(request)
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500
+      if (status === 500) console.error('request failed', error)
+      return json(status, { error: errorMessage(error) })
     }
   }
 
-  const requestListener: RequestListener = (req, res) => {
-    void handleRequest(req, res).catch((error: unknown) => {
-      if (res.headersSent) {
-        res.end()
-        return
-      }
-      const status = error instanceof HttpError ? error.status : 500
-      if (status === 500) console.error('request failed', error)
-      writeJson(res, status, { error: errorMessage(error) })
-    })
-  }
-
   return {
-    requestListener,
+    fetch: fetchHandler,
+    requestListener: toRequestListener(fetchHandler),
     async close() {
       // First, so no sweep can start while shutdown waits below. Those runs
       // hold leases and a sweep would leave them alone, but relying on a second

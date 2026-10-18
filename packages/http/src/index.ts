@@ -5,8 +5,8 @@
  * No transport-agnostic parts of this belong to `packages/run` or
  * `packages/conversation` — those stay provider- and transport-free. This
  * package is the shell a real server wires up: bring a `StorageDriver`, a
- * `Renderer`/`ModelAdapter` pair, and get back a plain `node:http`
- * `RequestListener`.
+ * `Renderer`/`ModelAdapter` pair, and get back the routes as a Web-standard
+ * `fetch` handler and as a `node:http` `RequestListener`.
  */
 
 export { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
