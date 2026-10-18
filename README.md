@@ -79,21 +79,34 @@ Every package under `packages/` is published to GitHub Packages as
 share its visibility, so only an account that can read the repo can install them. None of
 them is on the public npm registry.
 
-A project that installs whorl needs two lines in an `.npmrc` beside its `package.json`.
-The first sends every `@rrharvey` package to GitHub. The second signs in with a token
-read from the environment, so the token itself never lands in the repo:
+A project that installs whorl needs one line in an `.npmrc` beside its `package.json`. It
+sends every `@rrharvey` package to GitHub:
 
 ```ini
 @rrharvey:registry=https://npm.pkg.github.com
+```
+
+The token goes in the user-level `~/.npmrc`, not the project's. pnpm 11 doesn't expand
+environment variables in credentials from a project `.npmrc`, because that file is
+committed and a changed registry line could send the secret elsewhere. It ignores the line
+with a warning and the install fails with a 401. In `~/.npmrc` it does expand them, so the
+token itself stays in the environment:
+
+```ini
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-`NODE_AUTH_TOKEN` must hold a token that can read packages. On a laptop, use a classic
-personal access token with the `read:packages` scope. The name `NODE_AUTH_TOKEN` keeps
-the token away from the `gh` CLI, which reads `GITHUB_TOKEN` and would sign in with it. In
-a GitHub Actions workflow of another repo, set `NODE_AUTH_TOKEN` to the job's own
-`secrets.GITHUB_TOKEN`. That works once each package's settings grant the repo read
-access, and the job needs `permissions: packages: read`.
+`NODE_AUTH_TOKEN` must hold a token that can read packages. On a laptop, either use a
+classic personal access token with the `read:packages` scope, or add the scope to the `gh`
+CLI's login with `gh auth refresh -h github.com -s read:packages` and run
+`NODE_AUTH_TOKEN=$(gh auth token) pnpm install`. The name `NODE_AUTH_TOKEN` keeps the
+token away from the `gh` CLI, which reads `GITHUB_TOKEN` and would sign in with it.
+
+In a GitHub Actions workflow of another repo, `actions/setup-node` with
+`registry-url: https://npm.pkg.github.com` and `scope: '@rrharvey'` writes the auth line
+into a user-level `.npmrc` it points pnpm at, so nothing else is needed. Set
+`NODE_AUTH_TOKEN` to the job's own `secrets.GITHUB_TOKEN`. That works once each package's
+settings grant the repo read access, and the job needs `permissions: packages: read`.
 
 Then install what the host uses, the same way as any other package:
 
