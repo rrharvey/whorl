@@ -6,8 +6,8 @@
  * API key, no network, and no clock. Everything that varies arrives in
  * `RenderInput`.
  *
- * Two shapes here are Anthropic's rather than ours, and both are why the
- * renderer is a separate seam from the adapter:
+ * Four shapes here are Anthropic's rather than ours, and all of them are why
+ * the renderer is a separate seam from the adapter:
  *
  * - **The system prompt is a top-level parameter, not a message.** System
  *   blocks become that parameter; every other block becomes a message.
@@ -16,6 +16,8 @@
  * - **`cache_control` goes on a content block, not on a message.** The policy
  *   marks the last block whose bytes the next step will repeat; this attaches
  *   the flag to the last content block that marked block produced.
+ * - **A step that forces a tool call goes out with thinking off.** The API
+ *   refuses `tool_choice` `any` or `tool` while thinking is on.
  */
 
 import {
@@ -26,6 +28,7 @@ import {
   type RenderedPart,
   type Renderer,
   type RenderInput,
+  type ToolChoice,
 } from '@rharvey/whorl-run'
 
 export const PROVIDER_ID = 'anthropic'
@@ -37,7 +40,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@2'
+export const RENDERER_VERSION = 'anthropic/messages@3'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -171,6 +174,49 @@ function toolParams(tools: readonly OfferedTool[]): readonly OpaqueContent[] {
 }
 
 /**
+ * The `tool_choice` parameter.
+ *
+ * `disable_parallel_tool_use` is written only when true, for the same reason
+ * `is_error` is: a key set to `false` is still bytes.
+ */
+function toolChoiceParam(choice: ToolChoice): OpaqueContent {
+  switch (choice.kind) {
+    case 'auto':
+    case 'any':
+      return {
+        type: choice.kind,
+        ...(choice.disableParallelToolUse === true ? { disable_parallel_tool_use: true } : {}),
+      }
+    case 'tool':
+      return {
+        type: 'tool',
+        name: choice.name,
+        ...(choice.disableParallelToolUse === true ? { disable_parallel_tool_use: true } : {}),
+      }
+    case 'none':
+      return { type: 'none' }
+    default:
+      return unknownChoice(choice)
+  }
+}
+
+function unknownChoice(choice: never): never {
+  throw new TypeError(`unknown tool choice: ${JSON.stringify(choice)}`)
+}
+
+/**
+ * Whether the step makes the model call a tool.
+ *
+ * The Messages API refuses a forced tool call while thinking is on. With
+ * thinking on it accepts only `auto` and `none`. So a step that forces a call
+ * goes out with thinking turned off, and every other step keeps adaptive
+ * thinking.
+ */
+function forcesCall(choice: ToolChoice | undefined): boolean {
+  return choice?.kind === 'any' || choice?.kind === 'tool'
+}
+
+/**
  * Consecutive blocks with the same role merge into one message.
  *
  * The API takes alternating turns, and the transcript can hold two assistant
@@ -253,10 +299,16 @@ function body(input: RenderInput): Record<string, unknown> {
   // No key at all when the run offers none. An empty array is still bytes, and
   // it would change `renderedHash` for every host that has no tools.
   if (input.tools.length > 0) built['tools'] = toolParams(input.tools)
+  // No key when the step said nothing, so a host that never sets a tool
+  // choice keeps the bytes it had before the field existed.
+  if (input.toolChoice !== undefined) built['tool_choice'] = toolChoiceParam(input.toolChoice)
 
   // Adaptive is the whole point: the model decides how much to think, and
-  // `effort` is the dial. A token budget would be a number we invented.
-  built['thinking'] = { type: 'adaptive' }
+  // `effort` is the dial. A token budget would be a number we invented. The one
+  // exception is a step that forces a tool call, which the API refuses while
+  // thinking is on. Models that cannot turn thinking off refuse forced calls
+  // too, so for them the request fails at the provider either way.
+  built['thinking'] = forcesCall(input.toolChoice) ? { type: 'disabled' } : { type: 'adaptive' }
   if (sampling.effort !== undefined) built['output_config'] = { effort: sampling.effort }
 
   // Sampling knobs go out only when the caller set one. The current Anthropic
