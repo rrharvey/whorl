@@ -137,6 +137,11 @@ export interface ExecutionSpend {
   readonly cost?: { readonly currency: string; readonly amount: number }
   /** Rows carrying spend nobody could price. Above zero and a money ceiling cannot be enforced. */
   readonly unpriced: number
+  /**
+   * Requests whose process died, closed by recovery, that nobody could put a
+   * number on. Above zero and no ceiling can be enforced. Absent means none.
+   */
+  readonly unmetered?: number
 }
 
 export type ExecutionState =

@@ -30,13 +30,20 @@ import { openConversation, type ConversationWriter } from '@rharvey/whorl-conver
 import {
   nodeId,
   runId,
+  traceId,
   ulid,
   type NodeId,
   type RunId,
   type ToolCallId,
 } from '@rharvey/whorl-events'
 import type { ConversationScope, LogNotifier, StorageDriver } from '@rharvey/whorl-log'
-import { inlineText, resumeTurn, runTurn, type TurnResult } from '@rharvey/whorl-run'
+import {
+  inlineText,
+  recoverAbandonedRequests,
+  resumeTurn,
+  runTurn,
+  type TurnResult,
+} from '@rharvey/whorl-run'
 import type { ToolResult } from '@rharvey/whorl-tools'
 import type { BranchReason, CommandContext } from '@rharvey/whorl-conversation'
 import type { HostOptions } from './host.js'
@@ -81,7 +88,7 @@ export class ConversationWriters {
       // Told after every flush, so a screen watching this conversation sees
       // the message land rather than waiting for its next poll.
       ...(this.#notifier === undefined ? {} : { notifier: this.#notifier }),
-    })
+    }).then((conversation) => this.#recover(conversation, principal))
     this.#open.set(key, opening)
     // A failed open must not stay cached, or one bad moment would make every
     // later message to this conversation fail the same way.
@@ -89,6 +96,35 @@ export class ConversationWriters {
       if (this.#open.get(key) === opening) this.#open.delete(key)
     })
     return opening
+  }
+
+  /**
+   * Closes any model request a process that died left open in this
+   * conversation, before the writer is handed out.
+   *
+   * This server has just taken the conversation's writer, so no turn of its own
+   * is running there yet. A request still open is one an earlier process sent
+   * and never saw answered. Closing it lets the metrics projection count it as
+   * spend that may have happened. A failure here fails the open and releases
+   * the writer, because a writer handed out over a recovery that did not happen
+   * would hide that spend for the life of the process.
+   */
+  async #recover(
+    conversation: ConversationWriter,
+    principal: CommandContext['principal'],
+  ): Promise<ConversationWriter> {
+    try {
+      await recoverAbandonedRequests({
+        driver: this.#driver,
+        conversation,
+        context: { traceId: traceId(`trace_${ulid()}`), initiator: 'system', principal },
+        ...(this.#notifier === undefined ? {} : { notifier: this.#notifier }),
+      })
+    } catch (error) {
+      await conversation.close().catch(() => undefined)
+      throw error
+    }
+    return conversation
   }
 
   /** A turn started and not yet finished, so shutdown can wait for it. */

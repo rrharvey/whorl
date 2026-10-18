@@ -16,8 +16,10 @@
 export { createMetricsFold, type MetricsFoldOptions, type UsageEstimateInput } from './fold.js'
 
 export {
+  priceSpend,
   priceUsage,
   staticPriceSheet,
+  type MeterPrice,
   type ModelPrice,
   type PriceSheet,
   type PriceSheetSpec,

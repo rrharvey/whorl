@@ -118,7 +118,7 @@ humans. Each stream is gapless within itself.
 
 Prefix matching is how a reader subscribes, so types are dotted and lowercase. The verb
 set is closed: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`. A new type
+`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`. A new type
 reuses an existing verb or makes a case for a new one. We closed the set because
 `finished`, `done`, `ended`, and `complete` otherwise creep in meaning slightly
 different things, and no consumer can write generic handling against that.
@@ -135,6 +135,12 @@ thing is over, and a retried attempt is not over. The same request is about to g
 again, and its real outcome arrives later as `model.response.completed` or
 `model.response.failed`.
 
+`abandoned` exists because every other ending would claim something nobody knows. A
+request whose process died has an outcome no one saw. `failed` would say the provider
+answered with an error, `cancelled` that somebody stopped it, and `expired` that a
+deadline ran out. `model.request.abandoned` says only that a later process gave up
+waiting. The provider may still have billed the whole request.
+
 ## The type list
 
 | Entity        | Events                                                                                                                                                 |
@@ -143,7 +149,7 @@ again, and its real outcome arrives later as `model.response.completed` or
 | Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
 | Context       | `context.assembled`, `context.compacted`                                                                                                               |
 | Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
-| Model         | `model.request.started`, `model.request.retried`, `model.response.completed`, `model.response.failed`                                                  |
+| Model         | `model.request.started`, `model.request.retried`, `model.request.abandoned`, `model.response.completed`, `model.response.failed`                       |
 | Message       | `message.appended`                                                                                                                                     |
 | Tree          | `branch.created`, `path.moved`                                                                                                                         |
 | Deletion      | `conversation.deletion.marked`                                                                                                                         |
@@ -163,7 +169,9 @@ Notes on the types that need them:
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
   Each sub-agent run has its own stream and its own `seq` space, and readers find
-  children by index on `parentRunId`.
+  children by index on `parentRunId`. A tool's own model calls take the same shape: the
+  sub-run its meter opens also names the calling `toolCallId` on its `run.started`
+  envelope.
 - **There is no generic `error` event.** Errors are a payload shape on the `*.failed`
   types, which keeps each failure attached to the thing that failed. A standalone error
   type becomes the dumping ground for everything nobody modeled.
@@ -199,6 +207,11 @@ Notes on the types that need them:
   explains a slow response. The response events carry an optional `retries` count, so a
   reader scanning for slow calls sees it without pairing up the retried rows. A request
   that exhausts its retries still ends in `model.response.failed`.
+- **`model.request.abandoned` is written by recovery, never by the loop.** A host that
+  starts finds requests still open in runs that never ended and closes each one, with
+  `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
+  follow with the same code. [`metrics.md`](./metrics.md#three-corrections-the-build-made)
+  covers how it is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
   `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
@@ -221,6 +234,9 @@ Notes on the types that need them:
   must not blindly retry, so the outcome is recorded as unknown and surfaced to a
   status-check hook or a human. That is the limit: effectful tools that ignore the key
   get at-least-once with unknown-outcome detection, never exactly-once.
+- **`tool.call.completed` and `tool.call.failed` may carry `spend`**: one
+  `{meter, quantity}` per name the handler reported through its meter, such as paid
+  search queries. Quantities, never prices.
 - **`tool.call.requested` carries the candidate set** where the model constructed one, so
   a client-fulfilled result can be checked against what was actually offered.
 - **A tool outcome's payload may carry a `fixture` block**,

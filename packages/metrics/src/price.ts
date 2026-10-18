@@ -17,7 +17,7 @@
  * unavailable, each with its own name, and none of them produces a number.
  */
 
-import type { NormalizedUsage } from '@rharvey/whorl-run'
+import type { MeteredSpend, NormalizedUsage } from '@rharvey/whorl-run'
 import type { CostBreakdown, CostFigure } from './record.js'
 
 /**
@@ -43,6 +43,18 @@ export interface PriceSheet {
   readonly currency: string
   /** `undefined` when this sheet has no entry. Never a guess, never a zero. */
   priceFor(providerId: string, model: string): ModelPrice | undefined
+  /**
+   * The price of one unit of spend a tool reported that is not a model call,
+   * such as one paid search query. `undefined` when this sheet has no entry.
+   * Optional, so a sheet written before tools could report spend still
+   * compiles, and every such spend reads `unpriced` under it.
+   */
+  priceForMeter?(meter: string): MeterPrice | undefined
+}
+
+/** One unit of a tool's metered spend, in the sheet's currency. */
+export interface MeterPrice {
+  readonly perUnit: number
 }
 
 export interface PriceSheetSpec {
@@ -51,6 +63,8 @@ export interface PriceSheetSpec {
   readonly currency?: string
   /** Keyed `providerId/model`, matched exactly. */
   readonly prices: Readonly<Record<string, ModelPrice>>
+  /** Keyed by the meter name a tool reports, matched exactly. */
+  readonly meters?: Readonly<Record<string, MeterPrice>>
 }
 
 /**
@@ -62,10 +76,12 @@ export interface PriceSheetSpec {
  */
 export function staticPriceSheet(spec: PriceSheetSpec): PriceSheet {
   const prices = new Map(Object.entries(spec.prices))
+  const meters = new Map(Object.entries(spec.meters ?? {}))
   return {
     version: spec.version,
     currency: spec.currency ?? 'USD',
     priceFor: (providerId, model) => prices.get(`${providerId}/${model}`),
+    priceForMeter: (meter) => meters.get(meter),
   }
 }
 
@@ -146,4 +162,43 @@ function missingRate(usage: NormalizedUsage, price: ModelPrice): string | undefi
 
 function perMillion(tokens: number, rate: number): number {
   return (tokens * rate) / 1_000_000
+}
+
+/**
+ * Prices the spend one tool call reported, or says why it could not.
+ *
+ * The same rule as {@link priceUsage}: one meter with no rate refuses the whole
+ * figure, because a total that silently left out the search queries it could
+ * not price would look like a bill and not be one. Tokens are zero on this
+ * figure because the tool call's own row carries none. The tool's model calls
+ * are rows of their own, on the sub-run that recorded them.
+ */
+export function priceSpend(
+  spend: readonly MeteredSpend[],
+  sheet: PriceSheet | undefined,
+): CostFigure {
+  if (sheet === undefined) return { state: 'unpriced', reason: 'no-price-sheet' }
+  const meters: Record<string, number> = {}
+  let amount = 0
+  for (const entry of spend) {
+    const price = sheet.priceForMeter?.(entry.meter)
+    if (price === undefined) {
+      return {
+        state: 'unpriced',
+        reason: 'missing-rate',
+        priceSheetVersion: sheet.version,
+        field: entry.meter,
+      }
+    }
+    const cost = entry.quantity * price.perUnit
+    meters[entry.meter] = cost
+    amount += cost
+  }
+  return {
+    state: 'priced',
+    priceSheetVersion: sheet.version,
+    currency: sheet.currency,
+    amount,
+    breakdown: { input: 0, output: 0, meters },
+  }
 }

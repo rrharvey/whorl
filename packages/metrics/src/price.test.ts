@@ -1,6 +1,6 @@
 import type { NormalizedUsage } from '@rharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
-import { priceUsage, staticPriceSheet } from './price.js'
+import { priceSpend, priceUsage, staticPriceSheet, type PriceSheet } from './price.js'
 
 const SHEET = staticPriceSheet({
   version: '2026-08-01',
@@ -67,5 +67,55 @@ describe('priceUsage', () => {
   it('separates "nothing to price" from "nothing said which model"', () => {
     expect(priceUsage(undefined, SHEET, MODEL)).toMatchObject({ reason: 'no-usage' })
     expect(priceUsage(USAGE, SHEET, undefined)).toMatchObject({ reason: 'unknown-model' })
+  })
+})
+
+describe('priceSpend', () => {
+  const metered = staticPriceSheet({
+    version: 'v2',
+    prices: {},
+    meters: { 'search/query': { perUnit: 0.01 }, 'maps/geocode': { perUnit: 0.005 } },
+  })
+
+  it('prices each meter by name and adds them up', () => {
+    const figure = priceSpend(
+      [
+        { meter: 'search/query', quantity: 3 },
+        { meter: 'maps/geocode', quantity: 2 },
+      ],
+      metered,
+    )
+    expect(figure).toMatchObject({ state: 'priced', priceSheetVersion: 'v2', currency: 'USD' })
+    if (figure.state !== 'priced') throw new Error('not priced')
+    expect(figure.amount).toBeCloseTo(0.04)
+    expect(figure.breakdown.input).toBe(0)
+  })
+
+  it('refuses the whole figure when one meter has no rate', () => {
+    expect(
+      priceSpend(
+        [
+          { meter: 'search/query', quantity: 1 },
+          { meter: 'translate/chars', quantity: 900 },
+        ],
+        metered,
+      ),
+    ).toStrictEqual({
+      state: 'unpriced',
+      reason: 'missing-rate',
+      priceSheetVersion: 'v2',
+      field: 'translate/chars',
+    })
+  })
+
+  it('reads a sheet written before meters existed as one with no rates', () => {
+    const old: PriceSheet = { version: 'v0', currency: 'USD', priceFor: () => undefined }
+    expect(priceSpend([{ meter: 'search/query', quantity: 1 }], old)).toMatchObject({
+      reason: 'missing-rate',
+    })
+    expect(priceSpend([{ meter: 'search/query', quantity: 1 }], undefined)).toStrictEqual({
+      state: 'unpriced',
+      reason: 'no-price-sheet',
+    })
   })
 })

@@ -31,7 +31,13 @@ import type {
   ToolCallId,
   TraceId,
 } from '@rharvey/whorl-events'
-import type { EvalProvenance, NormalizedUsage, RunKind, StopReason } from '@rharvey/whorl-run'
+import type {
+  EvalProvenance,
+  MeteredSpend,
+  NormalizedUsage,
+  RunKind,
+  StopReason,
+} from '@rharvey/whorl-run'
 
 /**
  * The version of the derivation rules this build ships.
@@ -60,6 +66,8 @@ export interface CostBreakdown {
   readonly output: number
   readonly cacheRead?: number
   readonly cacheWrite?: number
+  /** A tool's metered spend, priced per meter name. Only on a tool-call row. */
+  readonly meters?: Readonly<Record<string, number>>
 }
 
 /**
@@ -84,7 +92,7 @@ export type CostFigure =
       readonly reason: UnpricedReason
       /** Set whenever a sheet was in force, so "which sheet had no entry" is answerable. */
       readonly priceSheetVersion?: string
-      /** Which usage field had no rate, on `missing-rate`. */
+      /** Which usage field, or which tool meter, had no rate, on `missing-rate`. */
       readonly field?: string
     }
 
@@ -142,7 +150,8 @@ export interface MetricsRecordCommon {
 
 export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly kind: 'model-call'
-  readonly outcome: 'completed' | 'failed'
+  /** `abandoned`: the process that sent the request died, and recovery closed it later. */
+  readonly outcome: 'completed' | 'failed' | 'abandoned'
   /** From `model.request.started`, the only event that states them. */
   readonly providerId?: string
   readonly model?: string
@@ -158,7 +167,8 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly outputTokensPerSecond?: number
   readonly stopReason?: StopReason
   readonly failureCode?: string
-  readonly deltaCount: number
+  /** Absent on an abandoned request. The process that saw its deltas is gone, and no record says. */
+  readonly deltaCount?: number
   readonly usage?: NormalizedUsage
   readonly usageBasis: UsageBasis
   readonly cost: CostFigure
@@ -178,6 +188,13 @@ export interface ToolCallMetrics extends MetricsRecordCommon {
   /** On an expiry: how long the call waited, and what it was allowed. */
   readonly waitedMs?: number
   readonly timeoutMs?: number
+  /**
+   * Spend the tool reported that is not a model call, off the outcome event.
+   * The tool's own model calls are `model-call` rows on its sub-run.
+   */
+  readonly spend?: readonly MeteredSpend[]
+  /** What {@link ToolCallMetrics.spend} cost. Present exactly when `spend` is. */
+  readonly cost?: CostFigure
 }
 
 export interface StepMetrics extends MetricsRecordCommon {
