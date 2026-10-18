@@ -38,12 +38,16 @@
  * every trial has a stream to name, whether or not anything was written under
  * it.
  *
- * **One hole the ceiling cannot see, stated so it is not discovered.** A run's
- * events flush once per step, so a run that dies part-way through a model
- * request closes no span and produces no metrics row — the provider was still
- * paid. And a compaction inside an eval run is a sub-run whose `run.started`
- * carries no eval block, so the `experimentRef` query does not reach it. Both
- * are real spend this ceiling does not count.
+ * **A request whose process died counts once recovery has closed it.** The
+ * request is on disk before it goes out, and `recoverAbandonedRequests` closes
+ * it on the next start. The meter then reports it as `unmetered`, and any
+ * unmetered spend makes the ceiling unenforceable, because the provider may
+ * have billed it in full and no number says how much.
+ *
+ * **One hole the ceiling cannot see, stated so it is not discovered.** A
+ * compaction inside an eval run is a sub-run whose `run.started` carries no
+ * eval block, so the `experimentRef` query does not reach it. That is real
+ * spend this ceiling does not count.
  */
 
 import type { CommandContext, SecretHashKey } from '@rharvey/whorl-conversation'
@@ -101,6 +105,8 @@ export interface SpendTotals {
   readonly cacheWriteTokens: number
   readonly cost?: { readonly currency: string; readonly amount: number }
   readonly unpriced: number
+  /** Optional, so a store written before it existed still fits. Absent means none. */
+  readonly unmetered?: number
 }
 
 /**
@@ -948,6 +954,9 @@ function spendOf(totals: SpendTotals): ExecutionSpend {
       ? {}
       : { cost: { currency: totals.cost.currency, amount: totals.cost.amount } }),
     unpriced: totals.unpriced,
+    ...(totals.unmetered === undefined || totals.unmetered === 0
+      ? {}
+      : { unmetered: totals.unmetered }),
   }
 }
 
@@ -955,6 +964,21 @@ function overCeiling(
   ceiling: SpendCeiling,
   spend: ExecutionSpend,
 ): { stop?: { state: ExecutionState; reason: { code: string; message: string } } } {
+  // Before either kind of ceiling, because an unmetered request is unknown in
+  // tokens and in money alike.
+  if ((spend.unmetered ?? 0) > 0) {
+    return {
+      stop: {
+        state: 'ceiling-unenforceable',
+        reason: {
+          code: 'unmetered-spend',
+          message:
+            `${spend.unmetered} request(s) went out from a process that died before any response` +
+            ` was recorded, so what has been spent is not known and no ceiling can be enforced`,
+        },
+      },
+    }
+  }
   if (ceiling.kind === 'tokens') {
     if (spend.totalTokens < ceiling.totalTokens) return {}
     return {

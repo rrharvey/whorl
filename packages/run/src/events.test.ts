@@ -63,7 +63,7 @@ describe('RUN_EVENT_VERSIONS', () => {
     // The `Record<RunEventType, number>` type already forces this at build
     // time. The test is here for the transient half, which is easy to forget
     // because it never reaches the log — but still carries `v`.
-    expect(Object.keys(RUN_EVENT_VERSIONS)).toHaveLength(23)
+    expect(Object.keys(RUN_EVENT_VERSIONS)).toHaveLength(24)
     expect(RUN_EVENT_VERSIONS[MODEL_OUTPUT_DELTA]).toBe(1)
   })
 

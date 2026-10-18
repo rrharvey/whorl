@@ -265,7 +265,7 @@ describe('an estimator', () => {
       ],
       {
         prices: PRICES,
-        estimateUsage: (input) => ({ inputTokens: 0, outputTokens: input.deltaCount * 4 }),
+        estimateUsage: (input) => ({ inputTokens: 0, outputTokens: (input.deltaCount ?? 0) * 4 }),
       },
     )
     const call = one(records, 'model-call')

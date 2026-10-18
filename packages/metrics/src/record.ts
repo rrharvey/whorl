@@ -150,7 +150,8 @@ export interface MetricsRecordCommon {
 
 export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly kind: 'model-call'
-  readonly outcome: 'completed' | 'failed'
+  /** `abandoned`: the process that sent the request died, and recovery closed it later. */
+  readonly outcome: 'completed' | 'failed' | 'abandoned'
   /** From `model.request.started`, the only event that states them. */
   readonly providerId?: string
   readonly model?: string
@@ -166,7 +167,8 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly outputTokensPerSecond?: number
   readonly stopReason?: StopReason
   readonly failureCode?: string
-  readonly deltaCount: number
+  /** Absent on an abandoned request. The process that saw its deltas is gone, and no record says. */
+  readonly deltaCount?: number
   readonly usage?: NormalizedUsage
   readonly usageBasis: UsageBasis
   readonly cost: CostFigure

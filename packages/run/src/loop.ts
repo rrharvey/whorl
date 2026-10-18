@@ -7,6 +7,7 @@
  * ```
  * decide → render → renderedHash → stage context.assembled → hard-limit check
  *        → over? stage step.failed, flush, stop
+ *        → model.request.started ── flush and wait
  *        → send → model.response.completed → message.appended (flushed immediately)
  *        → no calls? step.completed, run.completed, done
  *        → per call: tool.call.requested
@@ -30,6 +31,11 @@
  * and awaited. A failed flush halts the run rather than executing: an effect
  * with no record of the intent is the one failure resume can never
  * reconcile.
+ *
+ * The request gets the same treatment for a smaller reason. A request is
+ * spend, and spend with no durable record is spend no meter can count, so
+ * `model.request.started` is on disk before `send` and a failed flush stops
+ * the request from going out.
  */
 
 // Every await in this file is inside a loop, and every one of them has to be.
@@ -553,6 +559,18 @@ export async function runSteps(
       },
       refs,
     )
+    // A request is spend, so its record reaches disk before it goes out. A
+    // process that dies mid-request then leaves a request that recovery can
+    // find and close, and that the metrics projection can count. Without this
+    // the record sat in the buffer and died with the process.
+    try {
+      await run.flushThrough(started.seq)
+    } catch {
+      return await fail(
+        'request-not-durable',
+        'the request record could not be made durable, so the request was not sent',
+      )
+    }
 
     // How many attempts the adapter retried before the response events below.
     // The count rides on the closing event so a reader scanning for slow calls
