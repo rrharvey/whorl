@@ -1,8 +1,12 @@
 {
   "name": "@rrharvey/whorl-eval",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Scorers as projections over recorded runs, and replaying one under a new configuration",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/eval"
+  },
   "files": [
     "dist"
   ],
@@ -13,9 +17,13 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
     "@rrharvey/whorl-conversation": "workspace:^",

@@ -1,8 +1,12 @@
 {
   "name": "@rrharvey/whorl-client",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The client-stream projection: redacts a raw event down to what the least trusted consumer may see",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/client"
+  },
   "files": [
     "dist"
   ],
@@ -13,9 +17,13 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
     "@rrharvey/whorl-conversation": "workspace:^",

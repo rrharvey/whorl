@@ -1,8 +1,12 @@
 {
   "name": "@rrharvey/whorl-agent",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "createAgent and tool: the config a small whorl host needs, in one call",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/agent"
+  },
   "files": [
     "dist"
   ],
@@ -13,9 +17,13 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
     "@rrharvey/whorl-conversation": "workspace:^",

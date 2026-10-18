@@ -1,0 +1,68 @@
+# Publishes every package under packages/ to GitHub Packages.
+#
+# Pushing a tag like v0.2.0 publishes. The tag must match the version every
+# package carries, which `pnpm packages:version` sets. Running the workflow by
+# hand from the Actions tab does everything except the upload, as a dry run.
+#
+# The packages go to GitHub Packages only, never to the public npm registry.
+# Each package's publishConfig names https://npm.pkg.github.com, and pnpm
+# always publishes there. GitHub links each package to this repo, so it
+# shares the repo's private visibility.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Lets the job's GITHUB_TOKEN upload packages owned by rrharvey.
+  packages: write
+
+# Two tags pushed close together publish one after the other, never at once.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the pnpm version pinned in package.json's packageManager.
+      - uses: pnpm/action-setup@v6
+
+      # registry-url and scope write an .npmrc that sends @rrharvey packages
+      # to GitHub Packages and signs in with NODE_AUTH_TOKEN.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          registry-url: https://npm.pkg.github.com
+          scope: '@rrharvey'
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check the tag matches the package version
+        if: github.event_name == 'push'
+        run: pnpm packages:check --tag "$GITHUB_REF_NAME"
+
+      - run: pnpm check
+
+      # `pnpm build` compiles the TypeScript packages. The web UI is a Vite
+      # bundle with its own build, and its dist/ is what the package ships.
+      - run: pnpm --filter @rrharvey/whorl-devtools-ui build
+
+      # pnpm publish rewrites workspace:^ and catalog: ranges to real
+      # versions in each published package.json. It skips a package whose
+      # version is already in the registry, so rerunning a failed job
+      # publishes only what is missing. --no-git-checks allows publishing
+      # from the detached checkout a tag produces.
+      - name: Publish
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then dry_run=; else dry_run=--dry-run; fi
+          pnpm --recursive --filter './packages/*' publish --no-git-checks $dry_run
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

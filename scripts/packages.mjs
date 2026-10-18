@@ -1,0 +1,140 @@
+#!/usr/bin/env node
+// Checks and versions the publishable packages under packages/.
+//
+// Whorl publishes to GitHub Packages only, and never to the public npm
+// registry. Every package under packages/ therefore names the GitHub registry
+// in `publishConfig.registry`, which both npm and pnpm use in place of their
+// default registry when publishing. The examples and the workspace root stay
+// `"private": true`, which makes npm and pnpm refuse to publish them at all.
+//
+// All the packages share one version, so a host installs a set that was
+// built and tested together.
+//
+//   node scripts/packages.mjs check              check every manifest
+//   node scripts/packages.mjs check --tag v0.2.0 also check the version matches a git tag
+//   node scripts/packages.mjs version 0.2.0      set every package to 0.2.0
+//   node scripts/packages.mjs guard-publish      refuse a publish not run by pnpm
+//
+// `guard-publish` is every package's `prepublishOnly` script. pnpm always
+// sends a package to its `publishConfig.registry`, even when the command
+// line names another registry. npm lets `--registry` win, and it also
+// publishes `workspace:^` and `catalog:` ranges as written, which no host can
+// install. So a publish that npm runs stops here.
+
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const ROOT = new URL('..', import.meta.url).pathname
+const SCOPE = '@rrharvey'
+const REGISTRY = 'https://npm.pkg.github.com'
+const REPOSITORY = 'git+https://github.com/rrharvey/whorl.git'
+const GUARD = 'node ../../scripts/packages.mjs guard-publish'
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
+
+function manifestsIn(dir) {
+  return readdirSync(join(ROOT, dir))
+    .map((name) => ({ dir: `${dir}/${name}`, path: join(ROOT, dir, name, 'package.json') }))
+    .filter(({ path }) => existsSync(path))
+}
+
+function read(path) {
+  return JSON.parse(readFileSync(path, 'utf8'))
+}
+
+function check(tag) {
+  const problems = []
+  const versions = new Set()
+
+  for (const { dir, path } of manifestsIn('packages')) {
+    const manifest = read(path)
+    const expectedName = `${SCOPE}/whorl-${dir.slice('packages/'.length)}`
+    if (manifest.name !== expectedName) {
+      problems.push(`${dir}: name is ${manifest.name}, expected ${expectedName}`)
+    }
+    if (manifest.private !== undefined) {
+      problems.push(`${dir}: drop "private", every package under packages/ is published`)
+    }
+    if (manifest.publishConfig?.registry !== REGISTRY) {
+      problems.push(`${dir}: publishConfig.registry must be ${REGISTRY}`)
+    }
+    if (manifest.repository?.url !== REPOSITORY || manifest.repository?.directory !== dir) {
+      problems.push(`${dir}: repository must be ${REPOSITORY} with directory ${dir}`)
+    }
+    if (!Array.isArray(manifest.files) || !manifest.files.includes('dist')) {
+      problems.push(`${dir}: files must list "dist", or the built code does not ship`)
+    }
+    if (manifest.scripts?.prepublishOnly !== GUARD) {
+      problems.push(`${dir}: scripts.prepublishOnly must be "${GUARD}"`)
+    }
+    if (typeof manifest.version !== 'string' || !SEMVER.test(manifest.version)) {
+      problems.push(`${dir}: version ${manifest.version} is not x.y.z`)
+    }
+    versions.add(manifest.version)
+  }
+
+  if (versions.size > 1) {
+    problems.push(`packages disagree on the version: ${[...versions].join(', ')}`)
+  }
+  if (tag !== undefined && (versions.size !== 1 || `v${[...versions][0]}` !== tag)) {
+    problems.push(`tag ${tag} does not match the package version ${[...versions].join(', ')}`)
+  }
+
+  for (const { dir, path } of [
+    ...manifestsIn('examples'),
+    { dir: 'the workspace root', path: join(ROOT, 'package.json') },
+  ]) {
+    if (read(path).private !== true) {
+      problems.push(`${dir}: must stay "private": true so it can never be published`)
+    }
+  }
+
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(problem)
+    process.exit(1)
+  }
+  console.log(`packages ok: ${manifestsIn('packages').length} at ${[...versions].join(', ')}`)
+}
+
+function setVersion(version) {
+  if (version === undefined || !SEMVER.test(version)) {
+    console.error('usage: node scripts/packages.mjs version <x.y.z>')
+    process.exit(1)
+  }
+  for (const { path } of manifestsIn('packages')) {
+    const manifest = read(path)
+    manifest.version = version
+    writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`)
+  }
+  console.log(`set ${manifestsIn('packages').length} packages to ${version}`)
+}
+
+function guardPublish() {
+  const agent = process.env['npm_config_user_agent'] ?? ''
+  if (!agent.startsWith('pnpm/')) {
+    console.error(
+      'publish whorl packages with pnpm, which always sends them to GitHub Packages. ' +
+        `This publish came from "${agent || 'an unknown tool'}".`,
+    )
+    process.exit(1)
+  }
+}
+
+const [command, ...rest] = process.argv.slice(2)
+if (command === 'guard-publish') {
+  guardPublish()
+} else if (command === 'check') {
+  const tagIndex = rest.indexOf('--tag')
+  const tag = tagIndex === -1 ? undefined : rest[tagIndex + 1]
+  if (tagIndex !== -1 && tag === undefined) {
+    console.error('--tag needs a value, like --tag v0.2.0')
+    process.exit(1)
+  }
+  check(tag)
+} else if (command === 'version') {
+  setVersion(rest[0])
+} else {
+  console.error(
+    'usage: node scripts/packages.mjs check [--tag vX.Y.Z] | version <x.y.z> | guard-publish',
+  )
+  process.exit(1)
+}

@@ -1,8 +1,12 @@
 {
   "name": "@rrharvey/whorl-conformance",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The kit that qualifies a storage driver",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/conformance"
+  },
   "files": [
     "dist"
   ],
@@ -13,9 +17,13 @@
       "default": "./dist/index.js"
     }
   },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json"
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
     "@rrharvey/whorl-events": "workspace:^",

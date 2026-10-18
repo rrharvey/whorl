@@ -16,7 +16,7 @@
     "clean": "tsc --build --clean && rm -rf packages/*/dist packages/*/*.tsbuildinfo examples/*/dist examples/*/*.tsbuildinfo coverage",
     "chat": "pnpm --filter @rrharvey/whorl-example-chat run start",
     "typecheck": "pnpm --recursive --if-present run typecheck",
-    "lint": "oxlint && oxfmt --check",
+    "lint": "oxlint && oxfmt --check && pnpm packages:check",
     "lint:types": "oxlint --type-aware",
     "format": "oxlint --fix && oxfmt",
     "test": "vitest run",
@@ -24,6 +24,8 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "test:postgres": "bash scripts/test-postgres.sh",
     "test:coverage": "vitest run --coverage",
+    "packages:check": "node scripts/packages.mjs check",
+    "packages:version": "node scripts/packages.mjs version",
     "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm lint:types && pnpm test"
   },
   "devDependencies": {

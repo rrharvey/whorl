@@ -2,9 +2,9 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: pre-alpha.** Nothing is published. The design and its current state are
-> written down in [`docs/`](./docs); start with
-> [`docs/start-here.md`](./docs/start-here.md).
+> **Status: pre-alpha.** The packages are published privately to GitHub Packages, and
+> never to the public npm registry. The design and its current state are written down in
+> [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md).
 
 The core premise is that the event log is the source of truth, not a side effect of it.
 Conversation state, audit records, metrics, and the client stream are all projections of
@@ -72,6 +72,70 @@ writes to a file that rotates, keeps no place at all, and so can never hold up a
 [`docs/start-here.md`](./docs/start-here.md#where-the-project-stands) tracks what is
 built and what is not.
 
+## Installing from GitHub Packages
+
+Every package under `packages/` is published to GitHub Packages as
+`@rrharvey/whorl-<name>`. The packages are private. They are linked to this repo and
+share its visibility, so only an account that can read the repo can install them. None of
+them is on the public npm registry.
+
+A project that installs whorl needs two lines in an `.npmrc` beside its `package.json`.
+The first sends every `@rrharvey` package to GitHub. The second signs in with a token
+read from the environment, so the token itself never lands in the repo:
+
+```ini
+@rrharvey:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+`NODE_AUTH_TOKEN` must hold a token that can read packages. On a laptop, use a classic
+personal access token with the `read:packages` scope. The name `NODE_AUTH_TOKEN` keeps
+the token away from the `gh` CLI, which reads `GITHUB_TOKEN` and would sign in with it. In
+a GitHub Actions workflow of another repo, set `NODE_AUTH_TOKEN` to the job's own
+`secrets.GITHUB_TOKEN`. That works once each package's settings grant the repo read
+access, and the job needs `permissions: packages: read`.
+
+Then install what the host uses, the same way as any other package:
+
+```sh
+pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
+pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
+```
+
+`whorl-devtools-ui` holds the built web UI. `whorl-serve` looks for it in the host
+project's own dependencies, so install it beside `whorl-devtools`.
+
+## Releasing
+
+All the packages share one version and are released together, so a host always installs
+a set that was built and tested together. While whorl is pre-alpha the version stays
+below 1.0. A minor bump (0.1.0 to 0.2.0) marks a change a host must react to, and a patch
+bump marks one it need not. The whorl packages depend on each other with ranges like
+`^0.1.0`, which accept patch releases only. So a host never mixes two minor versions.
+
+To release, set the version, commit it, and push a matching tag:
+
+```sh
+pnpm packages:version 0.2.0
+git commit -am "Release 0.2.0"
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+The tag starts [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). It
+checks that the tag matches every package's version, runs `pnpm check`, builds the web
+UI, and runs `pnpm publish` on every package with the job's own `GITHUB_TOKEN`.
+`pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
+published `package.json`, so a host installs plain version ranges. Running the workflow by
+hand from the Actions tab does everything except the upload.
+
+Three guards keep the packages off the public npm registry. Each package's
+`publishConfig.registry` names GitHub Packages, and pnpm publishes there even when the
+command line names another registry. Each package's `prepublishOnly` script refuses a
+publish that npm runs, because npm lets `--registry` win and would also publish the
+`workspace:^` ranges as written. `pnpm lint` fails if a package loses either setting, or
+if an example or the workspace root loses `"private": true`.
+
 ## Getting started
 
 Requires [Node.js](https://nodejs.org) 24+ and [pnpm](https://pnpm.io) 11+. A
@@ -108,7 +172,7 @@ pnpm test:watch     # re-run tests on change
 pnpm test:live      # the tests that call a real provider — opt-in, costs money
 pnpm test:postgres  # the Postgres tests, against a throwaway Docker container
 pnpm typecheck      # type-check sources and tests
-pnpm lint           # lint rules and formatting
+pnpm lint           # lint rules, formatting, and the package manifests
 pnpm lint:types     # the lint rules that need type information (slower)
 pnpm format         # apply fixes
 pnpm clean          # remove build output
@@ -129,9 +193,14 @@ pnpm clean          # remove build output
 A package is `packages/<name>/` containing:
 
 ```
-package.json          name "@rrharvey/whorl-<name>", "type": "module", version 0.0.0,
+package.json          name "@rrharvey/whorl-<name>", "type": "module", the version every
+                      other package carries, files ["dist"],
+                      repository { type git, url git+https://github.com/rrharvey/whorl.git,
+                                   directory packages/<name> },
+                      publishConfig { registry https://npm.pkg.github.com },
                       exports "." -> { types: ./dist/index.d.ts, default: ./dist/index.js },
-                      scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json"
+                      scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json",
+                               prepublishOnly "node ../../scripts/packages.mjs guard-publish"
 tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist;
                       include ["src/**/*.ts"], exclude ["src/**/*.test.ts"];
                       add types ["node"] if the package imports node: builtins
@@ -143,3 +212,6 @@ src/index.ts
 Then add a reference to it in the root [`tsconfig.json`](./tsconfig.json) so `tsc --build`
 picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from the
 `catalog:` in [`pnpm-workspace.yaml`](./pnpm-workspace.yaml) so versions stay in step.
+`pnpm lint` runs [`scripts/packages.mjs`](./scripts/packages.mjs), which names any field the
+new `package.json` is missing. The next release publishes the package, because every
+package under `packages/` is published.

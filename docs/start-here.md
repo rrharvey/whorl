@@ -14,8 +14,8 @@ The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-serve`. One `cr
 call turns a system prompt, a model, and your tools into a running agent with a web UI, a
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
-Status, honestly: pre-alpha. Nothing is published to npm. All seven build stages are done
-and tested. "Built" means the pieces exist and do what the design says. It does not mean
+Status, honestly: pre-alpha. The packages are published privately to GitHub Packages,
+and never to the public npm registry. All seven build stages are done and tested. "Built" means the pieces exist and do what the design says. It does not mean
 finished, and the section at the bottom says what is not built.
 
 Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
@@ -68,11 +68,22 @@ reading order for the code:
 
 ## The five-minute path
 
-You need [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 11+, and an Anthropic
-API key. Nothing is published yet ([#7](https://github.com/rrharvey/whorl/issues/7)), so
-everything runs from a clone.
+You need [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 11+, an Anthropic
+API key, and a GitHub token that can read rrharvey's packages. The packages are private
+on GitHub Packages. The README's
+[installing section](../README.md#installing-from-github-packages) shows the two-line
+`.npmrc` your project needs and which token to use.
 
-**1. Build the repo, including the UI:**
+**1. Install the packages** in your project:
+
+```sh
+pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
+pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
+```
+
+`whorl-devtools-ui` holds the built web UI, and `whorl-serve` finds it among your
+project's dependencies. To work from a clone of whorl instead, build the repo and the UI
+there:
 
 ```sh
 pnpm install
@@ -112,8 +123,8 @@ after a crash, is it safe to run this tool again with the same arguments?)
 **3. Serve it:**
 
 ```sh
-whorl-serve            # inside the workspace; from a sibling project,
-                       # node <clone>/packages/devtools/dist/serve.js works too
+pnpm exec whorl-serve  # in your project; from a clone, run
+                       # node <clone>/packages/devtools/dist/serve.js instead
 ```
 
 It prints `whorl-serve listening on http://127.0.0.1:4319 (...)`. Open that URL. The web
