@@ -530,6 +530,9 @@ importers:
       '@rharvey/whorl-memory':
         specifier: workspace:^
         version: link:../memory
+      '@rharvey/whorl-tools':
+        specifier: workspace:^
+        version: link:../tools
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

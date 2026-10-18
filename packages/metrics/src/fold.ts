@@ -50,6 +50,7 @@ import {
   TOOL_CALL_FAILED,
   type EvalProvenance,
   type Failure,
+  type MeteredSpend,
   type ModelRequestRetriedPayload,
   type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
@@ -65,7 +66,7 @@ import {
   type ToolCallExpiredPayload,
   type ToolCallFailedPayload,
 } from '@rharvey/whorl-run'
-import { priceUsage, type PriceSheet } from './price.js'
+import { priceSpend, priceUsage, type PriceSheet } from './price.js'
 import {
   METRICS_VERSION,
   type MetricsRecord,
@@ -224,6 +225,7 @@ function foldEvent(
           durationMs: payload.durationMs,
           isError: payload.isError,
           fulfilledBy: payload.fulfilledBy.kind,
+          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -240,6 +242,7 @@ function foldEvent(
           toolCallId: requireToolCallId(event),
           durationMs: payload.durationMs,
           failureCode: payload.code,
+          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -478,6 +481,20 @@ function tokensPerSecond(
   const seconds = (lastTokenAt - firstTokenAt) / 1000
   if (seconds <= 0) return {}
   return { outputTokensPerSecond: usage.outputTokens / seconds }
+}
+
+/**
+ * A tool call's own metered spend and its price, read by name off the payload.
+ * Nothing at all when the tool reported none, so a call that spent nothing has
+ * no cost figure to be counted as unpriced.
+ */
+function spendOf(
+  spend: readonly MeteredSpend[] | undefined,
+  options: MetricsFoldOptions,
+): Pick<ToolCallMetrics, 'spend' | 'cost'> {
+  if (spend === undefined || spend.length === 0) return {}
+  const copied = spend.map((entry) => ({ meter: entry.meter, quantity: entry.quantity }))
+  return { spend: copied, cost: priceSpend(copied, options.prices) }
 }
 
 function requireToolCallId(event: DurableEvent): ToolCallMetrics['toolCallId'] {

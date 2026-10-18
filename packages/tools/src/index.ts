@@ -42,6 +42,10 @@ export {
   type ToolArguments,
   type ToolContext,
   type ToolHandler,
+  type ToolMeter,
+  type ToolModelReply,
+  type ToolModelRequest,
+  type ToolModelUsage,
   type ToolRegistry,
 } from './execute.js'
 

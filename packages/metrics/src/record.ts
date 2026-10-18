@@ -31,7 +31,13 @@ import type {
   ToolCallId,
   TraceId,
 } from '@rharvey/whorl-events'
-import type { EvalProvenance, NormalizedUsage, RunKind, StopReason } from '@rharvey/whorl-run'
+import type {
+  EvalProvenance,
+  MeteredSpend,
+  NormalizedUsage,
+  RunKind,
+  StopReason,
+} from '@rharvey/whorl-run'
 
 /**
  * The version of the derivation rules this build ships.
@@ -60,6 +66,8 @@ export interface CostBreakdown {
   readonly output: number
   readonly cacheRead?: number
   readonly cacheWrite?: number
+  /** A tool's metered spend, priced per meter name. Only on a tool-call row. */
+  readonly meters?: Readonly<Record<string, number>>
 }
 
 /**
@@ -84,7 +92,7 @@ export type CostFigure =
       readonly reason: UnpricedReason
       /** Set whenever a sheet was in force, so "which sheet had no entry" is answerable. */
       readonly priceSheetVersion?: string
-      /** Which usage field had no rate, on `missing-rate`. */
+      /** Which usage field, or which tool meter, had no rate, on `missing-rate`. */
       readonly field?: string
     }
 
@@ -178,6 +186,13 @@ export interface ToolCallMetrics extends MetricsRecordCommon {
   /** On an expiry: how long the call waited, and what it was allowed. */
   readonly waitedMs?: number
   readonly timeoutMs?: number
+  /**
+   * Spend the tool reported that is not a model call, off the outcome event.
+   * The tool's own model calls are `model-call` rows on its sub-run.
+   */
+  readonly spend?: readonly MeteredSpend[]
+  /** What {@link ToolCallMetrics.spend} cost. Present exactly when `spend` is. */
+  readonly cost?: CostFigure
 }
 
 export interface StepMetrics extends MetricsRecordCommon {

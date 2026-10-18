@@ -1,7 +1,18 @@
+import type { ToolContext } from '@rharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { tool } from './tool.js'
 
-const CONTEXT = { toolCallId: 'call_1', idempotencyKey: 'idem_1' }
+/** None of these tools spends anything, so a meter that refuses everything is enough. */
+const CONTEXT: ToolContext = {
+  toolCallId: 'call_1',
+  idempotencyKey: 'idem_1',
+  meter: {
+    model: () => Promise.reject(new Error('no model calls in this test')),
+    spend: () => {
+      throw new Error('no spend in this test')
+    },
+  },
+}
 
 describe('tool', () => {
   it('defaults to a read-only declaration', () => {

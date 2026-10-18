@@ -852,6 +852,20 @@ export interface FulfilledBy {
  * and the model needs to see the reply. {@link ToolCallFailed} is the other
  * thing: the tool never got to answer.
  */
+/**
+ * A quantity of something a tool paid for that is not a model call, such as
+ * one search query against a paid API.
+ *
+ * A quantity and never a price, for the reason no event carries money: prices
+ * change, and a permanent event cannot be corrected. The metrics projection
+ * prices `meter` through the host's price sheet.
+ */
+export interface MeteredSpend {
+  /** What was used, named by the tool. The price sheet looks it up by this name. */
+  readonly meter: string
+  readonly quantity: number
+}
+
 export interface ToolCallCompletedPayload {
   readonly name: string
   readonly result: ContentPart
@@ -859,6 +873,16 @@ export interface ToolCallCompletedPayload {
   /** `tool.call.started.ts` to now. Stated so metrics needs no join. */
   readonly durationMs: number
   readonly fulfilledBy: FulfilledBy
+  /**
+   * What the handler reported through its meter's `spend`, one entry per
+   * meter name. Absent when it reported nothing. The handler's own model calls
+   * are not here. Each one is a step of a sub-run whose `run.started` names
+   * this call.
+   *
+   * Optional, and the version stays at 1: a record written before this field
+   * existed reads back as a call that reported no spend, which is what it was.
+   */
+  readonly spend?: readonly MeteredSpend[]
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>
@@ -867,6 +891,8 @@ export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolC
 export interface ToolCallFailedPayload extends Failure {
   readonly name: string
   readonly durationMs: number
+  /** What the handler reported spending before it failed. The same field the completion carries. */
+  readonly spend?: readonly MeteredSpend[]
   /**
    * Set when the failure was replayed from a recorded one rather than produced
    * here, and then it names the recorded call it came from.
