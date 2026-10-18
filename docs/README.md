@@ -14,7 +14,7 @@ and the body explains the rest in plain language.
 | 7   | [`context-record.md`](./context-record.md)                     | The `context.assembled` record, and what makes a rebuild trustworthy           |
 | 8   | [`surviving-a-crash.md`](./surviving-a-crash.md)               | Durability tiers, resume, stalled writers, and races on the head               |
 | 9   | [`storage.md`](./storage.md)                                   | The driver interface a host implements, and the SQLite and memory drivers      |
-| 10  | [`postgres.md`](./postgres.md)                                 | The Postgres driver: its locks, `LISTEN/NOTIFY`, costs, and tests              |
+| 10  | [`postgres.md`](./postgres.md)                                 | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests       |
 | 11  | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) | Reader bookmarks, the deletion gate, and rebuilding a projection               |
 | 12  | [`conversation.md`](./conversation.md)                         | The message tree, slots, and how state is computed by replay                   |
 | 13  | [`context-assembly.md`](./context-assembly.md)                 | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |

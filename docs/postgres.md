@@ -20,8 +20,8 @@ Postgres notification carrying the stream and its new tail. One connection per d
 listens and wakes local readers. A notification is a hint, so a lost one costs a reader
 some waiting and nothing else.
 
-This page covers connecting, the schema, the locks, `watch`, the costs, and how the
-tests run. [`storage.md`](./storage.md) has the interface itself.
+This page covers connecting, the schema, the locks, `watch`, the stores, the costs, and
+how the tests run. [`storage.md`](./storage.md) has the interface itself.
 
 ## Connecting
 
@@ -154,6 +154,46 @@ a rollback. So a hint never names records that are not yet durable.
 Every reader keeps a slow poll as a backstop, so none of these failure cases loses data.
 While the listener is down, appends still reach readers, one poll later.
 
+## Stores in the same database
+
+`whorl-postgres-stores` is the Postgres counterpart to `whorl-sqlite-stores`. It keeps
+the durable audit, metrics, eval, dataset, experiment, and execution stores in the
+driver's own schema, so a Postgres deployment has one database to run and back up. The
+tables are the SQLite family's, ported column for column, with the same three changes
+the driver's tables make. Where SQLite breaks a tie on its hidden row number, these
+tables carry an `inserted` column the server numbers.
+
+```ts
+import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres-stores'
+
+const audit = await PostgresAuditStore.open(driver)
+const meter = await PostgresMetricsStore.open(driver)
+const spend = await meter.totals({ conversationId })
+```
+
+Each store opens with an async `open`, because creating its table talks to the server.
+Every read returns a promise for the same reason. The SQLite family answers reads
+synchronously, because `node:sqlite` does. The experiment runner accepts either kind of
+metrics store.
+
+**Rows and checkpoint commit together.** The audit, metrics, and eval stores write a
+batch's rows and the reader's checkpoint in one transaction, and say so through
+`savesCheckpoint`. The checkpoint goes through `saveCheckpointWith`, a function the
+driver package exports, which writes the driver's checkpoint row through the store's own
+connection. The SQLite stores write that row with their own SQL, and so they check the
+driver's schema version. These stores share the driver's code, so they have no copy of
+the driver's tables to fall out of step with.
+
+**Every step that reads and then writes locks first.** A capture locks its dataset's
+row, so two captures into one dataset take turns at the version number. A tombstone and
+an erasure date both lock the case's row, so neither writes over the other. A new
+experiment declaration has no row to lock yet, so it takes an advisory lock named for
+the experiment.
+
+**Both families run one body of tests.** The cases live in `whorl-store-conformance`, a
+kit that takes a family of stores the way the driver kit takes a driver. The SQLite
+family and this one each hand it their stores, so the two cannot drift apart.
+
 ## What it costs
 
 **Commits that send a notification take turns.** Postgres takes one server-wide lock
@@ -185,7 +225,7 @@ server sets `WHORL_POSTGRES_URL` and runs `pnpm test`, and each test file drops 
 schemas it made once it finishes.
 
 Each case gets a fresh schema, the way `:memory:` gives each SQLite case a fresh
-database. Three test files run:
+database. Four test files run:
 
 - `conformance.test.ts` runs the kit's `runDriverConformance`, every case, `watch`
   included.
@@ -195,6 +235,8 @@ database. Three test files run:
   survived is a gapless prefix with a checkpoint no further than the log.
 - `driver.test.ts` covers what the kit cannot see: two drivers on one database, a cut
   listening connection, and the refusals at connect.
+- `packages/postgres-stores` runs the store kit's `runStoreConformance`, the same cases
+  the SQLite stores pass.
 
 ## Still to decide
 
@@ -208,3 +250,11 @@ notifications, with wake hints carried by a distributed `LogNotifier` instead.
 version, and the remedy today is to drop it. That stops being acceptable once a host
 keeps data it cannot rebuild. The trigger is the first schema change after a host has
 gone live on this driver.
+
+**Whether the SQLite stores' reads should return promises too.** The Postgres stores
+answer every read with a promise and the SQLite stores answer synchronously, so code
+written against one family does not type-check against the other. The store kit papers
+over the gap by wrapping the SQLite reads. We left the SQLite stores alone because every
+caller of them today is synchronous. The trigger is the first host that reads stores
+from both families, or one that moves from SQLite to Postgres and has to rewrite its
+reads.

@@ -50,7 +50,7 @@ events a second time. That is the trade, made on purpose: duplicates are a reade
 problem, and a reader can be built for them, while a hole in an audit trail is nobody's
 problem to fix, because nothing knows it is there.
 
-**The reference driver can close that gap, and leaning on it costs portability.** Every
+**The SQL drivers can close that gap, and leaning on it costs portability.** Every
 stream lives in one SQLite file, so a reader whose own output lives there too can write
 its rows and its checkpoint in one transaction, and then there is no gap to survive. It
 cannot go through `saveCheckpoint` to do it, because that method opens its own
@@ -60,8 +60,12 @@ reader, for the shipped projections. It sits above the driver and above the proj
 packages, because writing the row itself is the one job that needs to know both the
 record shapes and the driver's tables. It reads the driver's `PRAGMA user_version` and
 refuses a schema it has not been checked against, so a change to the driver's tables is a
-loud error there instead of a silent break. A driver backed by S3 could never offer this,
-so a projection that depends on the atomicity depends on SQLite.
+loud error there instead of a silent break. The Postgres driver offers the same thing
+more directly. It exports `saveCheckpointWith`, which writes the checkpoint row through a
+connection the caller already holds inside its own transaction. `packages/postgres-stores`
+uses it, so those stores never write the driver's tables themselves and have no driver
+version to check. A driver backed by S3 could never offer this, so a projection that
+depends on the atomicity depends on SQLite or Postgres.
 
 Two smaller rules round it out. Moving a checkpoint backwards is allowed, because the
 driver has no way to tell a rebuild from a mistake. The rebuild section below says why
