@@ -18,11 +18,14 @@ import {
 import type { StorageDriver } from '@rharvey/whorl-log'
 import { MemoryDriver } from '@rharvey/whorl-memory'
 import {
+  CONTEXT_ASSEMBLED,
   readStream,
   RUN_STARTED,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_FAILED,
   TOOL_CALL_STARTED,
+  type ContextAssembledPayload,
+  type StepSettingsFunction,
   type ToolCallCompletedPayload,
   type ToolCallFailedPayload,
   type ToolCallStartedPayload,
@@ -470,5 +473,50 @@ describe('a replay that cannot be set up', () => {
     await expect(attempt).rejects.toThrow('slot content')
     // Nothing was written: the replay's conversation was never opened.
     expect(await driver.listStreams(REPLAY_SCOPE)).toStrictEqual([])
+  })
+})
+
+/** Step 0 must search on a small model. Every later step answers on a big one. */
+const TWO_ROLES: StepSettingsFunction = (step) =>
+  step.toolCalls.length === 0
+    ? { model: 'small', toolChoice: { kind: 'tool', name: 'search' } }
+    : { model: 'big', toolChoice: { kind: 'none' } }
+
+function recipesOf(events: readonly DurableEvent[]): ContextAssembledPayload[] {
+  return (
+    events
+      .filter((event) => event.type === CONTEXT_ASSEMBLED)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      .map((event) => event.payload as ContextAssembledPayload)
+  )
+}
+
+/** What each step chose: its model and its tool choice. */
+function choiceOf(recipe: ContextAssembledPayload): unknown {
+  return [recipe.model, recipe.toolChoice]
+}
+
+describe('replaying a run whose steps chose their own settings', () => {
+  it('makes the same choice on every step, and renders the same bytes', async () => {
+    const recorded = await recordRun(driver, SEARCHED, countingTools().registry, {
+      stepSettings: TWO_ROLES,
+    })
+    expect(recorded.ok).toBe(true)
+    const source = recipesOf(
+      await readStream(driver, { scope: 'run', ...SOURCE_SCOPE, runId: recorded.runId }),
+    )
+
+    const outcome = await replay(recorded.runId, SEARCHED, { stepSettings: TWO_ROLES })
+    expect(outcome.result.ok).toBe(true)
+    const replayed = recipesOf(await replayEvents(outcome))
+
+    expect(source.map(choiceOf)).toStrictEqual([
+      ['small', { kind: 'tool', name: 'search' }],
+      ['big', { kind: 'none' }],
+    ])
+    expect(replayed.map(choiceOf)).toStrictEqual(source.map(choiceOf))
+    expect(replayed.map((recipe) => recipe.renderedHash)).toStrictEqual(
+      source.map((recipe) => recipe.renderedHash),
+    )
   })
 })

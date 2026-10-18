@@ -208,3 +208,16 @@ experiment, so what is left hanging is a meter that is alive and a long way behi
 deferral ends with a host pointing the runner at a meter something else is also reading,
 which is the arrangement where that backlog has no bound anyone here can see. A meter of
 the runner's own has only this runner's trials to be behind on.
+
+**Per-step settings in a variant.** A variant is data read from a declaration, and a
+turn's `stepSettings` is a function, so an experiment cannot vary a turn's per-step
+shape. `replayRun` and `replayCase` take the function directly, so a single replay can.
+Two answers are plausible: a per-step table on the variant, or a function the host
+registers by id the way a variant names its renderer with `rendererId`. The deferral ends
+with the first experiment that needs to compare two turn shapes.
+
+**Judging each step's model.** The run summary a scorer reads carries the last step's
+recipe only. A turn that routes on one model and answers on another records both models
+on its context records, and a scorer sees only the second. The deferral ends with the
+first scorer that needs to judge the steps' models apart, and the likely answer is one
+recipe summary per step.

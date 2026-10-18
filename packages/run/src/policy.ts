@@ -261,10 +261,14 @@ export interface PriorStatements {
 }
 
 /**
- * The recipe fields the policy knows. The renderer supplies the other two, so
- * they are the two this type leaves out.
+ * The recipe fields the policy knows. The renderer supplies `rendererVersion`
+ * and `renderedHash`. The loop supplies `toolChoice`, which changes the request
+ * and never the blocks, so a policy has nothing to decide about it.
  */
-export type PolicyRecipe = Omit<ContextAssembledPayload, 'rendererVersion' | 'renderedHash'>
+export type PolicyRecipe = Omit<
+  ContextAssembledPayload,
+  'rendererVersion' | 'renderedHash' | 'toolChoice'
+>
 
 export interface Decision {
   readonly blocks: readonly Block[]

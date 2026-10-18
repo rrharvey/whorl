@@ -120,6 +120,11 @@ import type { Renderer, SamplingParams } from './render.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
 import {
+  resolveStepSettings,
+  type ResolvedStepSettings,
+  type StepSettingsFunction,
+} from './step-settings.js'
+import {
   openRun,
   type RunWriter,
   type Staged,
@@ -135,8 +140,19 @@ export interface TurnRequest {
   readonly context: CommandContext
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
+  /** The model every step calls, unless {@link stepSettings} picks another for that step. */
   readonly model: string
+  /** The sampling every step uses, unless {@link stepSettings} picks another for that step. */
   readonly sampling: SamplingParams
+  /**
+   * Picks the model, the sampling and the tool choice for one step. Asked once
+   * per step, after the hooks and before assembly. Absent means every step
+   * runs with `model` and `sampling` and says nothing about tool choice.
+   *
+   * `resumeTurn` asks the same function for the steps after a suspension, with
+   * a context rebuilt from the log, so a host passes the same function to both.
+   */
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   /**
    * The handlers behind the declarations.
@@ -313,6 +329,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
       prior: {},
       head: undefined,
       seq: 0,
+      toolCalls: [],
     })
   } finally {
     await run.close()
@@ -325,6 +342,8 @@ export interface StepLoopStart {
   readonly prior: PriorStatements
   readonly head: NodeId | undefined
   readonly seq: number
+  /** The name of every tool call the run asked for before this step, in order. */
+  readonly toolCalls: readonly string[]
 }
 
 /**
@@ -373,6 +392,7 @@ export async function runSteps(
   let head: NodeId | undefined = start.head
   let seq = start.seq
   let response: ModelResponse | undefined
+  const toolCalls: string[] = [...start.toolCalls]
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -395,6 +415,7 @@ export async function runSteps(
     // model's answer has to be checked against the head the hooks left behind.
     let headBefore: NodeId | undefined
     let decision
+    let step: ResolvedStepSettings
     try {
       if (hooks.length > 0) {
         const emitter = await createProposalEmitter({
@@ -476,12 +497,19 @@ export async function runSteps(
         request.conversation.tree,
         request.conversation.head,
       )
+      const path = currentPath(request.conversation.tree)
+      // Asked after the hooks, so the function sees the path assembly sees.
+      step = resolveStepSettings(
+        request,
+        request.stepSettings?.({ stepIndex, toolCalls: [...toolCalls], path }) ?? {},
+        config.tools,
+      )
       decision = policy.decide(
         {
-          path: currentPath(request.conversation.tree),
-          model: request.model,
+          path,
+          model: step.model,
           providerId: request.adapter.providerId,
-          sampling: request.sampling,
+          sampling: step.sampling,
           assembledAt,
           stepIndex,
           slots,
@@ -496,10 +524,11 @@ export async function runSteps(
     }
 
     const rendered = request.renderer.render({
-      model: request.model,
+      model: step.model,
       blocks: decision.blocks,
-      sampling: request.sampling,
+      sampling: step.sampling,
       tools: config.tools,
+      ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
     })
 
     // Before the event that names them, never after.
@@ -520,6 +549,11 @@ export async function runSteps(
         // Loop-computed, never seen by `decide`/`replay` — neither changes
         // the rendered bytes, so neither belongs in `AssemblyInput`.
         deviations: [...hookDeviations, ...decision.recipe.deviations],
+        // Also loop-written, though this one does change the bytes. It goes
+        // from here straight to the renderer and never through the policy,
+        // because it changes the request and never the blocks. A rebuild
+        // reads it back off this field and hands it to the renderer as it was.
+        ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
         rendererVersion: rendered.rendererVersion,
         renderedHash: renderedHash(rendered.body),
         ...(proposalHookVersions.length === 0 ? {} : { proposalHookVersions }),
@@ -656,6 +690,10 @@ export async function runSteps(
     // a real want and a separate decision: it changes what a crash mid-step
     // leaves behind, and nothing has argued for it yet.
     for (const call of calls) {
+      // Counted as the call is requested, which is when `tool.call.requested`
+      // is staged. That is the event `resumeTurn` counts, so the two agree on
+      // a step whose calls a suspension cut short.
+      toolCalls.push(call.name)
       const outcome = await runCall(run, registry, call, {
         refs,
         stepIndex,

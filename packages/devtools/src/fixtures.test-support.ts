@@ -26,6 +26,7 @@ import {
   type RenderInput,
   type Renderer,
   type SamplingParams,
+  type StepSettingsFunction,
 } from '@rharvey/whorl-run'
 import {
   toolRegistry,
@@ -62,6 +63,8 @@ export const jsonRenderer: Renderer = {
             .join(''),
         })),
         tools: input.tools.map((tool) => tool.name),
+        // Left out of the JSON when unset, so every other test's bytes stay put.
+        toolChoice: input.toolChoice,
       }),
     )
     return {
@@ -188,7 +191,10 @@ export async function recordTurn(
   driver: StorageDriver,
   adapter: ModelAdapter,
   text: string,
-  options: { readonly tools?: ReturnType<typeof toolRegistry> } = {},
+  options: {
+    readonly tools?: ReturnType<typeof toolRegistry>
+    readonly stepSettings?: StepSettingsFunction
+  } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
     secretHashKey: SECRET_HASH_KEY,
@@ -212,6 +218,7 @@ export async function recordTurn(
     sampling: SAMPLING,
     assembly: { budgetLimit: 100_000, systemPrompt: { text: 'be terse', version: 'fixture@1' } },
     ...(options.tools === undefined ? {} : { tools: options.tools }),
+    ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
   })
   return result.runId
 }

@@ -290,6 +290,9 @@ export type {
   RenderedToolResult,
   Renderer,
   SamplingParams,
+  ToolChoice,
 } from './render.js'
+
+export type { StepContext, StepSettings, StepSettingsFunction } from './step-settings.js'
 
 export { readStatement } from './statement.js'
