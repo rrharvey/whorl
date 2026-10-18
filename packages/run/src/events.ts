@@ -27,7 +27,7 @@ import type {
   TransientEvent,
 } from '@rharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
-import type { OfferedTool, SamplingParams } from './render.js'
+import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -447,6 +447,18 @@ export interface ContextAssembledPayload {
   readonly model: string
   readonly providerId: string
   readonly sampling: SamplingParams
+  /**
+   * What this step allowed the model to do with the tools, exactly as the
+   * renderer was given it. Absent when the host said nothing, which is also
+   * every record written before the field existed. Both render with no
+   * tool-choice field, so a reader treats absent as "the provider's default".
+   *
+   * The loop writes it, and the policy does not. A tool choice changes the
+   * request and never the blocks, so assembly has nothing to decide about it.
+   * A new optional field is why `CONTEXT_ASSEMBLED`'s version does not bump
+   * for it: an older reader ignores a key it does not recognize.
+   */
+  readonly toolChoice?: ToolChoice
 
   // ── The system prompt ─────────────────────────────────────────────────────
   // Either the text, or a pointer back to the step that last stated it.

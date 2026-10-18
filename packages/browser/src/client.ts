@@ -18,14 +18,19 @@ import {
 import { currentPath, pathTo, type ConversationTree } from './fold.js'
 import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
-import { createTransport } from './transport.js'
+import { createTransport, type RequestHeaders } from './transport.js'
 import { NoSuchRunError, RunNotRunningError, StaleHeadConflict } from './types.js'
 
 export interface ConversationClientOptions {
   readonly baseUrl: string
-  readonly tenantId: string
   readonly conversationId: string
-  readonly principal: string
+  /**
+   * Sent on every request and every stream connection. The server's identity
+   * resolver reads its tenant and principal from these, typically from an
+   * `authorization` header. A function is called again before each request,
+   * so a refreshed token is used from the next one on.
+   */
+  readonly headers?: RequestHeaders
 }
 
 export interface ActiveRun {
@@ -104,8 +109,8 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
 export function createConversationClient(options: ConversationClientOptions): ConversationClient {
   const transport = createTransport({
     baseUrl: options.baseUrl,
-    tenantId: options.tenantId,
     conversationId: options.conversationId,
+    ...(options.headers === undefined ? {} : { headers: options.headers }),
   })
 
   let folded: FoldedState = EMPTY_FOLDED_STATE
@@ -242,7 +247,6 @@ export function createConversationClient(options: ConversationClientOptions): Co
     const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? folded.tree.head ?? null
     try {
       const accepted = await transport.sendMessage({
-        principal: options.principal,
         text,
         expectedHeadNodeId,
       })
@@ -275,7 +279,6 @@ export function createConversationClient(options: ConversationClientOptions): Co
   ): Promise<void> {
     if (activeRun === undefined) throw new Error('no active run to answer a tool call on')
     await transport.answerToolCall(activeRun.runId, {
-      principal: options.principal,
       toolCallId,
       result,
     })

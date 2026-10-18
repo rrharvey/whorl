@@ -10,7 +10,13 @@
  */
 
 import type { SecretHashKey } from '@rharvey/whorl-conversation'
-import type { AssemblyConfig, ModelAdapter, Renderer, SamplingParams } from '@rharvey/whorl-run'
+import type {
+  AssemblyConfig,
+  ModelAdapter,
+  Renderer,
+  SamplingParams,
+  StepSettingsFunction,
+} from '@rharvey/whorl-run'
 import type { ToolRegistry } from '@rharvey/whorl-tools'
 
 export interface HostOptions {
@@ -18,6 +24,8 @@ export interface HostOptions {
   readonly adapter: ModelAdapter
   readonly model: string
   readonly sampling: SamplingParams
+  /** Per-step model, sampling and tool choice, handed to every turn, resume and replay. */
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
   readonly secretHashKey: SecretHashKey

@@ -43,14 +43,12 @@ export interface SubscriptionController {
 
 export interface Transport {
   sendMessage(params: {
-    readonly principal: string
     readonly text: string
     readonly expectedHeadNodeId: string | null
   }): Promise<SendMessageAccepted>
   answerToolCall(
     runId: string,
     params: {
-      readonly principal: string
       readonly toolCallId: string
       readonly result: { readonly content: string; readonly isError?: boolean }
     },
@@ -78,34 +76,51 @@ function errorBody(value: unknown): string | undefined {
   return isRecord(value) && typeof value['error'] === 'string' ? value['error'] : undefined
 }
 
+/**
+ * Headers sent on every request, the event stream included. This is where a
+ * page puts the credential the server's identity resolver reads, such as
+ * `{ authorization: 'Bearer ...' }`. A function is called again before every
+ * request and every stream reconnect, so a refreshed token is picked up
+ * without building a new client.
+ */
+export type RequestHeaders =
+  | Readonly<Record<string, string>>
+  | (() => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>)
+
 export interface TransportOptions {
   readonly baseUrl: string
-  readonly tenantId: string
   readonly conversationId: string
+  readonly headers?: RequestHeaders
 }
 
 export function createTransport(options: TransportOptions): Transport {
   const baseUrl = options.baseUrl.replace(/\/$/, '')
 
+  async function requestHeaders(extra: Record<string, string> = {}): Promise<Headers> {
+    const supplied = options.headers
+    const base = typeof supplied === 'function' ? await supplied() : supplied
+    const headers = new Headers(base)
+    for (const [name, value] of Object.entries(extra)) headers.set(name, value)
+    return headers
+  }
+
   async function post(path: string, body: unknown): Promise<{ status: number; body: unknown }> {
     const res = await fetch(`${baseUrl}${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: await requestHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     return { status: res.status, body: await parseJsonBody(res) }
   }
 
   async function get(path: string): Promise<{ status: number; body: unknown }> {
-    const res = await fetch(`${baseUrl}${path}`)
+    const res = await fetch(`${baseUrl}${path}`, { headers: await requestHeaders() })
     return { status: res.status, body: await parseJsonBody(res) }
   }
 
   return {
     async sendMessage(params) {
       const { status, body } = await post(`/conversations/${options.conversationId}/messages`, {
-        tenantId: options.tenantId,
-        principal: params.principal,
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
       })
@@ -121,9 +136,7 @@ export function createTransport(options: TransportOptions): Transport {
 
     async answerToolCall(runId, params) {
       const { status, body } = await post(`/runs/${runId}/tool-result`, {
-        tenantId: options.tenantId,
         conversationId: options.conversationId,
-        principal: params.principal,
         toolCallId: params.toolCallId,
         result: params.result,
       })
@@ -142,7 +155,7 @@ export function createTransport(options: TransportOptions): Transport {
 
     async getRunState(runId) {
       const { status, body } = await get(
-        `/runs/${runId}?tenantId=${options.tenantId}&conversationId=${options.conversationId}`,
+        `/runs/${runId}?conversationId=${encodeURIComponent(options.conversationId)}`,
       )
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 200 body
       if (status === 200) return body as RunStateResponse
@@ -176,7 +189,7 @@ export function createTransport(options: TransportOptions): Transport {
         currentAbort = controller
         handlers.onConnecting()
 
-        const params = new URLSearchParams({ tenantId: options.tenantId })
+        const params = new URLSearchParams()
         const query = resume.query()
         if (query.runId !== undefined) params.set('runId', query.runId)
         if (query.sinceConversationSeq !== undefined) {
@@ -188,10 +201,23 @@ export function createTransport(options: TransportOptions): Transport {
         try {
           res = await fetch(
             `${baseUrl}/conversations/${options.conversationId}/stream?${params.toString()}`,
-            { signal: controller.signal },
+            { signal: controller.signal, headers: await requestHeaders() },
           )
         } catch (error) {
           if (!controller.signal.aborted) handlers.onError?.(error)
+          return
+        }
+        // A refused stream, such as a 401 for an expired token, answers with a
+        // JSON error and no events. It is reported and retried like a dropped
+        // connection, so a header function that refreshes the token gets its
+        // chance on the next attempt.
+        if (!res.ok) {
+          const failed = new WhorlHttpError(
+            res.status,
+            await parseJsonBody(res),
+            `stream failed with ${res.status}`,
+          )
+          if (!controller.signal.aborted) handlers.onError?.(failed)
           return
         }
         const body = res.body

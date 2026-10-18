@@ -37,6 +37,7 @@ import type {
   SamplingParams,
   SlotBlockPosition,
   StopReason,
+  ToolChoice,
 } from '@rharvey/whorl-run'
 
 /** One tool call the run made, stripped of its arguments and its result. */
@@ -85,6 +86,13 @@ export interface RecipeSummary {
    * only the temperature looks identically configured to a recipe check.
    */
   readonly sampling: SamplingParams
+  /**
+   * What the last step allowed the model to do with the tools. It changes the
+   * bytes sent, so two runs that disagree here did not make the same request.
+   * Absent when the step set none, and on a record written before the field
+   * existed.
+   */
+  readonly toolChoice?: ToolChoice
   /**
    * How often each restated field is stated in full on a step where it did not
    * change. Past the cadence this changes what is in the payload, so it is

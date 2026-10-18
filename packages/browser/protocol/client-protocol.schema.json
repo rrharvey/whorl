@@ -1241,7 +1241,7 @@
       "required": ["event", "data"]
     },
     "StreamQuery": {
-      "description": "The query parameters of GET /conversations/{id}/stream that belong to the protocol, decoded to numbers. A host may also ask for identity, in the query or elsewhere.",
+      "description": "The query parameters of GET /conversations/{id}/stream, decoded to numbers. Identity is not among them: a host reads it from the request in its own way, usually from headers.",
       "type": "object",
       "properties": {
         "runId": {
@@ -1414,7 +1414,7 @@
       "required": ["runId"]
     },
     "RunState": {
-      "description": "200 from GET /runs/{runId}.",
+      "description": "200 from GET /runs/{runId}?conversationId={id}.",
       "type": "object",
       "properties": {
         "runId": {
@@ -1467,7 +1467,7 @@
       "required": ["error"]
     },
     "Refusal": {
-      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result).",
+      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs.",
       "type": "object",
       "properties": {
         "error": {

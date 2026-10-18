@@ -5,15 +5,20 @@
  * sends, byte for byte, so the JSON Schema is checked against real output
  * and never against a hand-written guess of it.
  *
- * Every request body here carries `tenantId` and `principal`, because the
- * reference host reads identity from the request today. That is host
- * behavior, not protocol, and it lives in `post` and `streamUrl` only, so a
- * host that resolves identity some other way changes those two functions.
+ * Identity is host behavior, not protocol. This host reads it from two
+ * headers through its identity resolver, and refuses a request without them
+ * with a 401. Only `IDENTITY_HEADERS` and `headerIdentity` know that.
  */
 
 import { createServer, type Server } from 'node:http'
 import type { ToolCall } from '@rharvey/whorl-conversation'
-import { createHttpHost, type HttpHost, type HttpHostOptions } from '@rharvey/whorl-http'
+import {
+  createHttpHost,
+  IdentityRejectedError,
+  type HttpHost,
+  type HttpHostOptions,
+  type IdentityResolver,
+} from '@rharvey/whorl-http'
 import type { StorageDriver } from '@rharvey/whorl-log'
 import {
   inlineText,
@@ -28,6 +33,20 @@ import { SqliteDriver } from '@rharvey/whorl-sqlite'
 
 export const TENANT = 't1'
 export const PRINCIPAL = 'usr_1'
+
+/** The headers every request in these tests sends to prove who it is. */
+export const IDENTITY_HEADERS: Readonly<Record<string, string>> = {
+  'x-test-tenant': TENANT,
+  'x-test-principal': PRINCIPAL,
+}
+
+/** Reads the two test headers, and refuses a request that lacks either. */
+const headerIdentity: IdentityResolver = ({ headers }) => {
+  const tenantId = headers.get('x-test-tenant')
+  const principal = headers.get('x-test-principal')
+  if (tenantId === null || principal === null) throw new IdentityRejectedError(401)
+  return { tenantId, principal }
+}
 
 const SECRET_HASH_KEY = { id: 'k1', key: new Uint8Array(32).fill(7) }
 const NOW = 1_770_000_000_000
@@ -114,6 +133,7 @@ export async function startHost(over: Partial<HttpHostOptions> = {}): Promise<Ru
   const driver: StorageDriver = new SqliteDriver({ path: ':memory:' })
   const host: HttpHost = createHttpHost({
     driver,
+    identity: headerIdentity,
     secretHashKey: SECRET_HASH_KEY,
     renderer: jsonRenderer,
     adapter: scriptedAdapter([{ deltas: ['hi ', 'there'] }]),
@@ -144,7 +164,7 @@ export interface PostResult {
   readonly body: unknown
 }
 
-/** A POST with the reference host's identity fields added to the body. */
+/** A POST, with the identity headers. */
 export async function post(
   baseUrl: string,
   path: string,
@@ -152,26 +172,26 @@ export async function post(
 ): Promise<PostResult> {
   const res = await fetch(`${baseUrl}${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tenantId: TENANT, principal: PRINCIPAL, ...body }),
+    headers: { 'content-type': 'application/json', ...IDENTITY_HEADERS },
+    body: JSON.stringify(body),
   })
   const text = await res.text()
   return { status: res.status, body: text.length === 0 ? undefined : JSON.parse(text) }
 }
 
-/** A GET with the reference host's identity field added to the query. */
+/** A GET, with the identity headers. */
 export async function get(
   baseUrl: string,
   path: string,
   query: Record<string, string> = {},
 ): Promise<PostResult> {
-  const params = new URLSearchParams({ tenantId: TENANT, ...query })
-  const res = await fetch(`${baseUrl}${path}?${params.toString()}`)
+  const params = new URLSearchParams(query)
+  const res = await fetch(`${baseUrl}${path}?${params.toString()}`, { headers: IDENTITY_HEADERS })
   const text = await res.text()
   return { status: res.status, body: text.length === 0 ? undefined : JSON.parse(text) }
 }
 
-/** The protocol's own stream parameters. Identity is added by `streamUrl`. */
+/** The protocol's own stream parameters. */
 export interface StreamQuery {
   readonly runId?: string
   readonly sinceConversationSeq?: number
@@ -179,7 +199,7 @@ export interface StreamQuery {
 }
 
 function streamUrl(baseUrl: string, conversationId: string, query: StreamQuery): string {
-  const params = new URLSearchParams({ tenantId: TENANT })
+  const params = new URLSearchParams()
   if (query.runId !== undefined) params.set('runId', query.runId)
   if (query.sinceConversationSeq !== undefined) {
     params.set('sinceConversationSeq', String(query.sinceConversationSeq))
@@ -207,6 +227,7 @@ export async function openStream(
   const controller = new AbortController()
   const res = await fetch(streamUrl(baseUrl, conversationId, query), {
     signal: controller.signal,
+    headers: IDENTITY_HEADERS,
   })
   const body = res.body
   if (body === null) throw new Error('stream response had no body')

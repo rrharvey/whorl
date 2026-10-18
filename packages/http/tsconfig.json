@@ -3,7 +3,7 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": "dist",
-    // `host.ts`/`sse.ts` import `node:http`. Without this, that import does not resolve.
+    // `host.ts`/`node.ts` import `node:http`. Without this, that import does not resolve.
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],

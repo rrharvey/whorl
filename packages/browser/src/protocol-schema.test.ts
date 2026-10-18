@@ -360,6 +360,9 @@ function recordedTurns(): Promise<Recording[]> {
           expectedHeadNodeId: answerNode,
         })
         answer('messages', refused.status, refused.body, 'SendMessageAccepted')
+        // A request that proves no identity is refused before any route runs.
+        const anonymous = await fetch(`${host.baseUrl}/conversations/c1/stream`)
+        answer('stream', anonymous.status, await anonymous.json(), 'Refusal')
       },
     ),
   ])
@@ -450,7 +453,7 @@ describe('the schema against the reference host', () => {
     }
     expect(problems).toStrictEqual([])
 
-    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 409, 410])
+    expect([...statuses].toSorted((a, b) => a - b)).toStrictEqual([200, 202, 401, 409, 410])
     const unseen = strict.knownTypes.filter((type) => !seen.has(type)).toSorted()
     expect(unseen).toStrictEqual(NOT_RECORDED)
   }, 30_000)

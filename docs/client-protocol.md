@@ -51,10 +51,13 @@ A client opens `GET /conversations/{id}/stream`. The host answers with server-se
 (SSE), the web's standard for a one-way stream of text messages over a plain HTTP
 response, with content type `text/event-stream`.
 
-Identity belongs to the host. A client sends whatever the host asks for, usually headers
-the host defines, and the host answers 401 or 403 when it refuses. The schema leaves
-identity out of every request shape for that reason. The reference host's own identity
-rules live in [`hosting.md`](./hosting.md).
+Identity belongs to the host. A client sends whatever credential the host asks for,
+usually headers the host defines, on every request and every reconnect. The host refuses
+a request that proves no identity with 401, and one that may not use the route with 403,
+before the route runs. A refused stream answers with a JSON body and no events.
+whorl-browser reports it and retries like a dropped connection, so a header function
+that refreshes a token gets another chance. The schema leaves identity out of every
+request shape. The reference host's `identity` resolver is in [`hosting.md`](./hosting.md).
 
 The protocol's own query parameters are three:
 
@@ -225,7 +228,7 @@ host sends no echoes today.
 | `POST /conversations/{id}/deletion` | 200 `{seq}`                               | no         |
 | `POST /runs/{runId}/tool-result`    | 202 `{runId}`                             | no         |
 | `POST /runs/{runId}/cancel`         | 202 `{runId}`                             | no         |
-| `GET /runs/{runId}`                 | 200 `{runId, finished, pausedToolCallId}` | no         |
+| `GET /runs/{runId}?conversationId=` | 200 `{runId, finished, pausedToolCallId}` | no         |
 
 Every route that moves the head takes `expectedHeadNodeId`: the head the client believes
 is current, or `null` to claim the conversation is empty. The key is required either way.

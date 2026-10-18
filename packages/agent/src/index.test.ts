@@ -14,6 +14,8 @@ const RENDERER: Renderer = {
   },
 }
 
+const STEP_SETTINGS = (): { model: string } => ({ model: 'other-model' })
+
 const ADAPTER: ModelAdapter = {
   providerId: 'fake',
   send: () => {
@@ -50,6 +52,21 @@ describe('createAgent', () => {
       text: 'be terse',
       version: 'agent@1',
     })
+  })
+
+  it('passes a step-settings function through to the host, and leaves the key out without one', () => {
+    const config = createAgent({
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'be terse',
+      stepSettings: STEP_SETTINGS,
+    })
+    expect(config.hostOptions.stepSettings).toBe(STEP_SETTINGS)
+    expect(
+      createAgent({ renderer: RENDERER, adapter: ADAPTER, model: 'm', systemPrompt: 'p' })
+        .hostOptions,
+    ).not.toHaveProperty('stepSettings')
   })
 
   it('honors an explicit db, budget, sampling, and prompt version', () => {

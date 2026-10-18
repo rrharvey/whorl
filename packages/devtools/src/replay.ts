@@ -27,7 +27,15 @@ export type { ReplayResult, RunAddress, RunTaint }
 /** Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`. */
 export type ReplayInput = Omit<
   ReplayRequest,
-  'driver' | 'renderer' | 'adapter' | 'model' | 'sampling' | 'assembly' | 'tools' | 'secretHashKey'
+  | 'driver'
+  | 'renderer'
+  | 'adapter'
+  | 'model'
+  | 'sampling'
+  | 'stepSettings'
+  | 'assembly'
+  | 'tools'
+  | 'secretHashKey'
 >
 
 export async function runReplay(
@@ -41,6 +49,7 @@ export async function runReplay(
     adapter: host.adapter,
     model: host.model,
     sampling: host.sampling,
+    ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
     assembly: host.assembly,
     secretHashKey: host.secretHashKey,
     ...(host.tools === undefined ? {} : { tools: host.tools }),

@@ -55,6 +55,7 @@ import {
   type Renderer,
   type RunSourcedEval,
   type SamplingParams,
+  type StepSettingsFunction,
   type TransientSink,
   type TurnResult,
 } from '@rharvey/whorl-run'
@@ -117,6 +118,12 @@ export interface ReplayRequest {
   readonly adapter: ModelAdapter
   readonly model: string
   readonly sampling: SamplingParams
+  /**
+   * Picks the model, the sampling and the tool choice per step, the same way
+   * it does on a live turn. A replay of a fixed-shape turn passes the function
+   * the recording ran with, or a different one to test a different shape.
+   */
+  readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly policy?: AssemblyPolicy
   /**
@@ -221,6 +228,7 @@ export async function replayRun(request: ReplayRequest): Promise<ReplayResult> {
       adapter: request.adapter,
       model: request.model,
       sampling: request.sampling,
+      ...(request.stepSettings === undefined ? {} : { stepSettings: request.stepSettings }),
       assembly: {
         ...request.assembly,
         tools: request.assembly.tools ?? request.tools?.declarations ?? [],

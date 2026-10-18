@@ -33,6 +33,8 @@ export {
   type ToolCallStatus,
 } from './reconcile.js'
 
+export { type RequestHeaders } from './transport.js'
+
 export {
   ConversationDeletedError,
   NoSuchRunError,
