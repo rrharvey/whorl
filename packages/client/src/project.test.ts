@@ -30,12 +30,14 @@ import {
   RUN_STATUS_CHANGED,
   TOOL_ARGUMENTS_DELTA,
   TOOL_CALL_COMPLETED,
+  TOOL_CALL_FAILED,
   type ModelDeltaPayload,
   type ModelResponseCompletedPayload,
   type RunCancelledPayload,
   type RunStartedPayload,
   type RunStatusChangedPayload,
   type ToolCallCompletedPayload,
+  type ToolCallFailedPayload,
 } from '@rharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
 import { toClientEvent } from './project.js'
@@ -285,6 +287,38 @@ describe('toClientEvent — tool.call.completed', () => {
     const resultPayload = client?.payload as { result: { kind: string; data?: string } }
     expect(resultPayload.result.kind).toBe('inline')
     expect(resultPayload.result.data).toBe('{"results":["a","b"]}')
+  })
+})
+
+describe('toClientEvent — tool.call.failed', () => {
+  it('keeps the failure and drops the eval fixture block', () => {
+    const payload: ToolCallFailedPayload = {
+      code: 'timeout',
+      message: 'the tool took too long',
+      retriable: true,
+      name: 'search',
+      durationMs: 30_000,
+      fulfilledBy: toolCallCompletedPayload().fulfilledBy,
+    }
+    const client = toClientEvent(runEvent(TOOL_CALL_FAILED, payload))
+    expect(client?.payload).toStrictEqual({
+      code: 'timeout',
+      message: 'the tool took too long',
+      retriable: true,
+      name: 'search',
+      durationMs: 30_000,
+      fulfilledBy: { kind: 'tool' },
+    })
+  })
+
+  it('leaves fulfilledBy out when the raw event has none', () => {
+    const payload: ToolCallFailedPayload = {
+      code: 'boom',
+      message: 'it broke',
+      name: 'search',
+      durationMs: 3,
+    }
+    expect(toClientEvent(runEvent(TOOL_CALL_FAILED, payload))?.payload).toStrictEqual(payload)
   })
 })
 
