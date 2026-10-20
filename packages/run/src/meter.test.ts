@@ -166,11 +166,13 @@ const USAGE = {
   provider: { prompt_tokens: 300, completion_tokens: 20 },
 }
 
+const JUDGE_BODY = JSON.stringify({ system: 'Judge the draft.', prompt: 'draft: hello' })
+
 describe('a tool that records its own model calls', () => {
   it('writes each call as a step of a sub-run beneath the run', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
       const verdict = await context.meter.model(
-        { providerId: 'judge', model: 'judge-1', requestBytes: 120 },
+        { providerId: 'judge', model: 'judge-1', body: JUDGE_BODY },
         () => Promise.resolve({ value: 'good', usage: USAGE, firstTokenAt: 5, lastTokenAt: 9 }),
       )
       return { content: verdict }
@@ -196,7 +198,8 @@ describe('a tool that records its own model calls', () => {
     expect(child[2]?.payload).toStrictEqual({
       providerId: 'judge',
       model: 'judge-1',
-      renderedBytes: 120,
+      renderedBytes: new TextEncoder().encode(JUDGE_BODY).length,
+      request: inlineText(JUDGE_BODY, ['internal'], 'application/json'),
     })
     expect(child[3]?.payload).toStrictEqual({
       stopReason: 'end',
@@ -223,7 +226,7 @@ describe('a tool that records its own model calls', () => {
     const { store, result } = await turnWith(
       async (_args, context) => {
         const verdict = await context.meter.model(
-          { providerId: 'judge', model: 'judge-1', requestBytes: 8 },
+          { providerId: 'judge', model: 'judge-1', body: '{}' },
           () => Promise.resolve({ value: 'good', usage: USAGE }),
         )
         return { content: verdict }
@@ -255,16 +258,13 @@ describe('a tool that records its own model calls', () => {
     let most = 0
     const { store, result } = await turnWith(async (_args, context) => {
       const one = (value: string): Promise<string> =>
-        context.meter.model(
-          { providerId: 'embed', model: 'embed-1', requestBytes: 10 },
-          async () => {
-            inFlight += 1
-            most = Math.max(most, inFlight)
-            await new Promise((resolve) => setTimeout(resolve, 5))
-            inFlight -= 1
-            return { value, usage: USAGE }
-          },
-        )
+        context.meter.model({ providerId: 'embed', model: 'embed-1', body: '{}' }, async () => {
+          inFlight += 1
+          most = Math.max(most, inFlight)
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          inFlight -= 1
+          return { value, usage: USAGE }
+        })
       const values = await Promise.all([one('a'), one('b'), one('c')])
       return { content: values.join('') }
     })
@@ -293,7 +293,7 @@ describe('a tool that records its own model calls', () => {
     let caught: unknown
     const { store, result } = await turnWith(async (_args, context) => {
       try {
-        await context.meter.model({ providerId: 'judge', model: 'judge-1', requestBytes: 5 }, () =>
+        await context.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>
           Promise.reject(new ToolError('rate-limited', 'slow down', { retriable: true })),
         )
       } catch (error) {
@@ -323,9 +323,41 @@ describe('a tool that records its own model calls', () => {
     })
   })
 
+  it('has the request on disk before the call goes out, and counts it in UTF-8 bytes', async () => {
+    const body = JSON.stringify({ prompt: 'crème brûlée' })
+    let onDisk: unknown
+    const { result } = await turnWith(async (_args, context) => {
+      const verdict = await context.meter.model(
+        { providerId: 'judge', model: 'judge-1', body },
+        async () => {
+          // The one store the test opened, read while the call is in flight.
+          const store = opened.at(-1)
+          if (store === undefined) throw new Error('no store')
+          const requests = [...(await runStreams(store)).values()]
+            .flat()
+            .filter(
+              (event) => event.type === 'model.request.started' && event.parentRunId !== undefined,
+            )
+          onDisk = requests.at(0)?.payload
+          return { value: 'good', usage: USAGE }
+        },
+      )
+      return { content: verdict }
+    })
+    expect(result.ok).toBe(true)
+
+    expect(onDisk).toStrictEqual({
+      providerId: 'judge',
+      model: 'judge-1',
+      renderedBytes: new TextEncoder().encode(body).length,
+      request: inlineText(body, ['internal'], 'application/json'),
+    })
+    expect(new TextEncoder().encode(body).length).toBeGreaterThan(body.length)
+  })
+
   it('ends the sub-run failed when the tool fails', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
-      await context.meter.model({ providerId: 'judge', model: 'judge-1', requestBytes: 5 }, () =>
+      await context.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>
         Promise.resolve({ value: 'x', usage: USAGE }),
       )
       throw new ToolError('scorer-broke', 'the scorer gave up')
@@ -348,7 +380,7 @@ describe('a tool that records its own model calls', () => {
     })
     expect(result.ok).toBe(true)
     await expect(
-      kept?.meter.model({ providerId: 'judge', model: 'judge-1', requestBytes: 1 }, () =>
+      kept?.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>
         Promise.resolve({ value: 'late', usage: USAGE }),
       ),
     ).rejects.toMatchObject({ code: 'meter-closed' })

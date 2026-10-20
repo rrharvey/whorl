@@ -16,7 +16,7 @@ import { IconChevronRight, IconPlayerPlay } from '@tabler/icons-solidjs'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'
 import { Badge } from '../components/Badge.jsx'
-import { partPreview } from '../components/ContentParts.jsx'
+import { nodePreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
 import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
@@ -73,7 +73,7 @@ export function EventStream(props: {
   )
   const previewOf = (node: StreamNode): string => {
     const found = nodeById().get(node.nodeId)
-    return found === undefined ? '' : partPreview(found.parts)
+    return found === undefined ? '' : nodePreview(found)
   }
 
   // The line down the left, worked out once for the whole list: a fork chooser
@@ -136,7 +136,7 @@ export function EventStream(props: {
   const messageLine = (event: TimelineEvent): string => {
     const node = event.nodeId === undefined ? undefined : nodeById().get(event.nodeId)
     if (node === undefined) return describeEvent(event.type, event.payload)
-    return `${node.role} · ${partPreview(node.parts)}`
+    return `${node.role} · ${nodePreview(node)}`
   }
 
   return (

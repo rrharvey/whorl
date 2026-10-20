@@ -25,7 +25,7 @@ import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { isNotConfigured } from '../api.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
-import { ContentParts, partPreview } from '../components/ContentParts.jsx'
+import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { errorMessage } from '../components/Notice.jsx'
 import { clockTime, eventFacts, eventOwner, stopPhrase } from '../event-detail.js'
@@ -35,6 +35,7 @@ import {
   openUpTo,
   positionUpTo,
   spendUpTo,
+  toolCallContextUpTo,
   type ModelCall,
   type Totals,
 } from '../folds.js'
@@ -110,6 +111,7 @@ export function EventDetail(props: {
   })
 
   const context = createMemo(() => contextUpTo(props.events, props.index, props.tree.nodes))
+  const toolCall = createMemo(() => toolCallContextUpTo(props.events, props.index))
   const spend = createMemo(() => spendUpTo(props.events, props.index))
   const call = createMemo(() => callUpTo(props.events, props.index))
   const open = createMemo(() => openUpTo(props.events, props.index))
@@ -185,33 +187,81 @@ export function EventDetail(props: {
 
       <Switch>
         <Match when={view() === 'context'}>
-          <Show when={context().model}>
-            {(model) => (
-              <p class="rail-hint mono">
-                {model()} · {context().messages.length}{' '}
-                {context().messages.length === 1 ? 'message' : 'messages'}
-              </p>
-            )}
-          </Show>
-          <Show when={context().systemPrompt} keyed>
-            {(prompt) => (
-              <div class="ctx-msg">
-                <span class="ctx-role micro-label">system</span>
-                <p class="ctx-text">{prompt}</p>
-              </div>
-            )}
-          </Show>
-          <For
-            each={context().messages}
-            fallback={<p class="rail-hint">Nothing had been said yet.</p>}
+          <Show
+            when={toolCall()}
+            fallback={
+              <>
+                <Show when={context().model}>
+                  {(model) => (
+                    <p class="rail-hint mono">
+                      {model()} · {context().messages.length}{' '}
+                      {context().messages.length === 1 ? 'message' : 'messages'}
+                    </p>
+                  )}
+                </Show>
+                <Show when={context().systemPrompt} keyed>
+                  {(prompt) => (
+                    <div class="ctx-msg">
+                      <span class="ctx-role micro-label">system</span>
+                      <p class="ctx-text">{prompt}</p>
+                    </div>
+                  )}
+                </Show>
+                <For
+                  each={context().messages}
+                  fallback={<p class="rail-hint">Nothing had been said yet.</p>}
+                >
+                  {(message) => (
+                    <div
+                      class="ctx-msg"
+                      classList={{ head: message.nodeId === props.event.nodeId }}
+                    >
+                      <span class="ctx-role micro-label">{message.role}</span>
+                      <div class="ctx-body">
+                        <Show
+                          when={
+                            message.node.parts.length > 0 || message.node.toolCalls === undefined
+                          }
+                        >
+                          <p class="ctx-text">{partPreview(message.node.parts)}</p>
+                        </Show>
+                        <For each={message.node.toolCalls}>
+                          {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
+                        </For>
+                      </div>
+                    </div>
+                  )}
+                </For>
+              </>
+            }
+            keyed
           >
-            {(message) => (
-              <div class="ctx-msg" classList={{ head: message.nodeId === props.event.nodeId }}>
-                <span class="ctx-role micro-label">{message.role}</span>
-                <p class="ctx-text">{partPreview(message.node.parts)}</p>
-              </div>
+            {(sent) => (
+              <>
+                {/* A tool's call reads nothing from the conversation, so the
+                    messages above it are not what the model saw. */}
+                <p class="rail-hint mono">{sent.model ?? 'a model'} · a tool's own model call</p>
+                <p class="rail-hint">This call is not part of the conversation.</p>
+                <Show
+                  when={sent.body}
+                  fallback={<p class="rail-hint">No request was recorded up to this event.</p>}
+                  keyed
+                >
+                  {(body) => (
+                    <>
+                      <p class="rail-hint">
+                        The request body the tool handed the log before sending it:
+                      </p>
+                      <div class="ctx-msg">
+                        <span class="ctx-role micro-label">request</span>
+                        <p class="ctx-text ctx-pre mono">{body}</p>
+                      </div>
+                    </>
+                  )}
+                </Show>
+              </>
             )}
-          </For>
+          </Show>
         </Match>
 
         <Match when={view() === 'metrics'}>
@@ -702,7 +752,7 @@ function runCell(
 /** A message the payload names, read back as who said it and what they said. */
 function describe(nodes: Nodes, nodeId: string): string | undefined {
   const node = nodes.get(nodeId)
-  return node === undefined ? undefined : `${node.role} · ${partPreview(node.parts)}`
+  return node === undefined ? undefined : `${node.role} · ${nodePreview(node)}`
 }
 
 function describeNode(nodes: Nodes, nodeId: string): string {

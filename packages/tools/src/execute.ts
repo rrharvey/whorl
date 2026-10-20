@@ -118,16 +118,25 @@ export interface ToolModelUsage {
   readonly provider: unknown
 }
 
-/** Which model a tool is about to call. The metrics projection prices the call by these two names. */
+/**
+ * A model call a tool is about to make. The metrics projection prices the call
+ * by `providerId` and `model`, and the log keeps `body` as the record of what
+ * the model was asked.
+ */
 export interface ToolModelRequest {
   readonly providerId: string
   readonly model: string
   /**
-   * Byte length of the request body the tool sends. Recorded as
-   * `renderedBytes` on `model.request.started`, the same field the run's own
-   * requests carry.
+   * The request the tool built, as JSON text: the prompt, the data in it, and
+   * the settings that shape the answer. The meter writes it to the log before
+   * `send` runs, so a call cannot go out unrecorded. It also records the text's
+   * UTF-8 length as `renderedBytes`, the field the run's own requests carry.
+   *
+   * This is the body the tool hands over, not the bytes on the wire. A client
+   * library may reshape it on the way out, so send the library the same
+   * object this text came from.
    */
-  readonly requestBytes: number
+  readonly body: string
 }
 
 /** What a tool's model call came back with. `value` goes back to the tool untouched. */

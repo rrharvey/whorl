@@ -32,6 +32,7 @@ import {
   TOOL_CALL_COMPLETED,
   TOOL_CALL_FAILED,
   type ModelDeltaPayload,
+  type ModelRequestStartedPayload,
   type ModelResponseCompletedPayload,
   type RunCancelledPayload,
   type RunStartedPayload,
@@ -117,8 +118,14 @@ describe('toClientEvent — the type allowlist', () => {
     expect(toClientEvent(runEvent(CONTEXT_ASSEMBLED, {}))).toBeUndefined()
   })
 
-  it('drops model.request.started', () => {
-    expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, {}))).toBeUndefined()
+  it('drops model.request.started, including the request body a tool recorded on it', () => {
+    const payload = {
+      providerId: 'anthropic',
+      model: 'claude-haiku-5-5',
+      renderedBytes: 36,
+      request: inlineText('{"system":"Judge the draft."}', ['internal'], 'application/json'),
+    } satisfies ModelRequestStartedPayload
+    expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, payload))).toBeUndefined()
   })
 
   it('drops model.request.retried — an operator fact, read in devtools', () => {

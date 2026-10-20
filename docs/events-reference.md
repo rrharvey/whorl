@@ -198,6 +198,12 @@ Notes on the types that need them:
   summary standing in for one prefix. It also names the `runId` of the sub-run that wrote
   the summaries, because summarization is a model call and its spend gets metered like
   any other run's.
+- **`model.request.started` is written before the request goes out.** It carries the
+  provider, the model, and `renderedBytes`, the size of the payload sent. The loop's own
+  requests stop there, because `context.assembled` rebuilds their bytes. A tool's model
+  call carries one more field, `request`, the body the tool built, tagged `internal`. A
+  tool has no conversation to rebuild from, so the body is the record.
+  [`metrics.md`](./metrics.md#a-tools-own-spend) covers how the call is metered.
 - **`model.request.retried` records one attempt that hit a service-level error and was
   tried again.** A rate limit, an overload, a server error, a dropped connection. The
   payload carries the attempt number, the failure's `code` and `message`, the HTTP

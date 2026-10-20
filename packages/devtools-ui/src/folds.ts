@@ -364,6 +364,65 @@ export interface Context {
 }
 
 /**
+ * What a tool's own model call was sent, as the tool's meter wrote it down.
+ *
+ * That call runs in a run of its own and reads nothing from the conversation, so
+ * the conversation above it is not what the model saw. The request body is.
+ */
+export interface ToolCallContext {
+  readonly model?: string
+  readonly providerId?: string
+  /**
+   * The request body, indented when it is JSON. Absent when no request was
+   * recorded at or before the selected event: the run had not sent one yet, or
+   * it was written before the meter kept request bodies.
+   */
+  readonly body?: string
+}
+
+/**
+ * The request a tool's own model call sent, for an event in that call's run.
+ *
+ * Such a run has model requests and never a `context.assembled`, which every run
+ * that reads the conversation writes. Absent for any other run, and for an event
+ * outside every run.
+ */
+export function toolCallContextUpTo(
+  events: readonly FoldEvent[],
+  index: number,
+): ToolCallContext | undefined {
+  const runId = events[index]?.runId
+  if (runId === undefined) return undefined
+  const inRun = events.filter((event) => event.runId === runId)
+  const isToolCall =
+    inRun.some((event) => event.type === 'model.request.started') &&
+    !inRun.some((event) => event.type === 'context.assembled')
+  if (!isToolCall) return undefined
+
+  const upToHere = events.slice(0, index + 1).filter((event) => event.runId === runId)
+  const sent = upToHere.findLast((event) => event.type === 'model.request.started')
+  const fields = read(sent?.payload)
+  const body = indented(read(fields['request']))
+  return {
+    ...kept('model', text(fields['model'])),
+    ...kept('providerId', text(fields['providerId'])),
+    ...kept('body', body),
+  }
+}
+
+/** An inline part's text, with JSON laid out so a long prompt can be read. */
+function indented(part: Record<string, unknown>): string | undefined {
+  const data = part['kind'] === 'inline' ? text(part['data']) : undefined
+  if (data === undefined) return undefined
+  if (part['mediaType'] !== 'application/json') return data
+  try {
+    return JSON.stringify(JSON.parse(data), null, 2)
+  } catch {
+    return data
+  }
+}
+
+/**
  * The conversation as it stood: every message from the root down to the last
  * one appended at or before the selected event, in the order the model reads
  * them.

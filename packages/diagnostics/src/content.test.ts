@@ -96,6 +96,33 @@ describe('contentShapes', () => {
     ])
   })
 
+  it("keeps the shape of a tool's recorded request and none of its text", () => {
+    const request: ContentPart = {
+      kind: 'inline',
+      mediaType: 'application/json',
+      bytes: 41,
+      hash: 'sha256:req',
+      tags: ['internal'],
+      data: '{"system":"Judge the draft.","prompt":"hello"}',
+    }
+    const shapes = contentShapes({
+      providerId: 'anthropic',
+      model: 'haiku',
+      renderedBytes: 41,
+      request,
+    })
+    expect(shapes).toStrictEqual([
+      {
+        kind: 'inline',
+        mediaType: 'application/json',
+        bytes: 41,
+        hash: 'sha256:req',
+        tags: ['internal'],
+      },
+    ])
+    expect(JSON.stringify(shapes)).not.toContain('Judge the draft')
+  })
+
   it('leaks nothing from a payload it does not understand', () => {
     const payload = {
       somethingNew: { secretValue: 'do-not-forward', part: INLINE },

@@ -19,6 +19,7 @@ import type {
   ConversationScopedEvent,
   DurableEvent,
   EventId,
+  InlineContent,
   Initiator,
   NodeId,
   RunId,
@@ -607,6 +608,21 @@ export interface ModelRequestStartedPayload {
    * this says how many there were.
    */
   readonly renderedBytes: number
+  /**
+   * The request body a tool built for its own model call, as JSON text. Only a
+   * tool's sub-run carries it, and the tool meter writes it before the call
+   * goes out. The loop's own requests leave it out, because `context.assembled`
+   * is their record and can rebuild the bytes from the conversation.
+   *
+   * A tool has no conversation to rebuild from, so the body itself is the
+   * record. It is what the tool handed the meter, not the wire bytes: a client
+   * library may reshape it on the way out. `renderedBytes` counts this text.
+   *
+   * Tagged `internal`, since the body mixes the tool's prompt with data from
+   * the conversation, and a projection that shows one should not show the other
+   * by accident. The text is not scanned for secrets.
+   */
+  readonly request?: InlineContent
 }
 
 export type ModelRequestStarted = RunScopedEvent<

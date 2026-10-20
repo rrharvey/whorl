@@ -6,6 +6,7 @@ import {
   openUpTo,
   positionUpTo,
   spendUpTo,
+  toolCallContextUpTo,
   type FoldEvent,
 } from './folds.js'
 
@@ -210,6 +211,52 @@ describe('contextUpTo', () => {
 
   it('is empty before any message was appended', () => {
     expect(contextUpTo([event(1, 'run.started', { runId: 'r1' })], 0, nodes).messages).toEqual([])
+  })
+})
+
+const request = (data: string) => ({
+  providerId: 'anthropic',
+  model: 'claude-haiku-5-5',
+  renderedBytes: data.length,
+  request: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
+})
+
+describe('toolCallContextUpTo', () => {
+  const events = [
+    event(1, 'run.started', { runId: 'r1' }),
+    event(2, 'context.assembled', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
+    event(3, 'model.request.started', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
+    event(4, 'run.started', { runId: 'r2' }),
+    event(5, 'model.request.started', { runId: 'r2' }, request('{"system":"Judge","n":1}')),
+    event(6, 'model.response.completed', { runId: 'r2' }),
+  ]
+
+  it("shows what a tool's call sent, indented, once the request is written", () => {
+    expect(toolCallContextUpTo(events, 5)).toStrictEqual({
+      model: 'claude-haiku-5-5',
+      providerId: 'anthropic',
+      body: '{\n  "system": "Judge",\n  "n": 1\n}',
+    })
+  })
+
+  it("has no body before the request is written, and still says it is a tool's call", () => {
+    expect(toolCallContextUpTo(events, 3)).toStrictEqual({})
+  })
+
+  it('is absent for a run that reads the conversation', () => {
+    expect(toolCallContextUpTo(events, 2)).toBeUndefined()
+  })
+
+  it("has no body for a tool's call written before requests were kept", () => {
+    const old = [
+      event(1, 'run.started', { runId: 'r3' }),
+      event(2, 'model.request.started', { runId: 'r3' }, { model: 'm', renderedBytes: 9 }),
+    ]
+    expect(toolCallContextUpTo(old, 1)).toStrictEqual({ model: 'm' })
+  })
+
+  it('is absent for an event outside every run', () => {
+    expect(toolCallContextUpTo([event(1, 'message.appended', { nodeId: 'n1' })], 0)).toBeUndefined()
   })
 })
 

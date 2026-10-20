@@ -130,6 +130,16 @@ rules to read it. The sub-run appends nothing to the conversation tree. A compac
 summary is conversation content. A scorer's verdict is not, and it reaches the model only
 through the tool's own result.
 
+**The sub-run records what the tool asked the model.** A loop step writes
+`context.assembled`, which rebuilds the request from the conversation. A tool's call reads
+nothing from the conversation, so it has no recipe to rebuild from. The tool hands
+`meter.model` the request body as JSON text. The meter writes it as `request` on
+`model.request.started`, before the call goes out, and takes `renderedBytes` from its
+length. A tool cannot make a metered call without leaving this record, because `body` is a
+required field of the request. The record is the body the tool built, not the bytes on the
+wire, since a client library may reshape it on the way out. The meter tags it `internal`
+and does not scan it for secrets.
+
 **Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
 1)` adds a quantity under a name. The loop writes the totals as `spend` on
 `tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still

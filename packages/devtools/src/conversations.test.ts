@@ -1,7 +1,14 @@
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { conversationTree, listConversations } from './conversations.js'
-import { PRINCIPAL, recordTurn, scriptedModel, SCOPE, TENANT } from './fixtures.test-support.js'
+import {
+  clockTools,
+  PRINCIPAL,
+  recordTurn,
+  scriptedModel,
+  SCOPE,
+  TENANT,
+} from './fixtures.test-support.js'
 
 describe('listConversations / conversationTree', () => {
   let driver: SqliteDriver
@@ -46,5 +53,28 @@ describe('listConversations / conversationTree', () => {
     expect(tree.nodes[0]?.parts[0]).toMatchObject({ kind: 'inline', text: 'hello' })
     expect(tree.deleted).toBe(false)
     expect(tree.head).toBeDefined()
+  })
+
+  it('a reply that calls a tool carries the call, and the tool message names the call it answers', async () => {
+    await recordTurn(
+      driver,
+      scriptedModel([
+        { text: '', toolCalls: [{ id: 'toolu_1', name: 'clock', args: { tz: 'utc' } }] },
+      ]),
+      'what time is it',
+      { tools: clockTools().registry },
+    )
+
+    const tree = await conversationTree(driver, SCOPE)
+    expect(tree.nodes.map((node) => node.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
+    expect(tree.nodes[1]?.toolCalls).toEqual([
+      {
+        toolCallId: 'toolu_1',
+        name: 'clock',
+        arguments: expect.objectContaining({ kind: 'inline', text: '{"tz":"utc"}' }),
+      },
+    ])
+    expect(tree.nodes[2]?.toolCallId).toBe('toolu_1')
+    expect(tree.nodes[0]?.toolCalls).toBeUndefined()
   })
 })

@@ -14,6 +14,13 @@
  * already has, so the metrics projection meters it with no new rules, and a
  * run's total picks it up by following `parentRunId` the same way.
  *
+ * **The request body is on `model.request.started`.** A compaction's summary
+ * writes `context.assembled`, which can rebuild what was sent from the
+ * conversation. A tool's call has no conversation to rebuild from, so the meter
+ * records the body the tool handed it, and it does so before `send` runs. A
+ * tool cannot make a metered call without leaving that record, because the body
+ * is a required field of the request.
+ *
  * The sub-run appends nothing to the conversation. A compaction's sub-run
  * writes a summary into the tree because the summary is conversation content.
  * A scorer's verdict is the tool's business, and it reaches the conversation
@@ -40,6 +47,7 @@ import {
   type ToolModelReply,
   type ToolModelRequest,
 } from '@rrharvey/whorl-tools'
+import { inlineText } from './content.js'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -122,9 +130,17 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
     const stepIndex = stepCount
     stepCount += 1
     writer.stage(STEP_STARTED, { stepIndex }, refs)
+    // Tagged here and never by the tool, so every request body lands with the
+    // same tag whatever the tool remembered to do.
+    const sent = inlineText(request.body, ['internal'], 'application/json')
     const started = writer.stage(
       MODEL_REQUEST_STARTED,
-      { providerId: request.providerId, model: request.model, renderedBytes: request.requestBytes },
+      {
+        providerId: request.providerId,
+        model: request.model,
+        renderedBytes: sent.bytes,
+        request: sent,
+      },
       refs,
     )
     // On disk before the call goes out, as the loop does for its own requests.

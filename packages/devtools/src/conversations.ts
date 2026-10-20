@@ -74,6 +74,17 @@ export interface ConversationNodeView {
   readonly parentNodeId?: string
   readonly role: MessageNode['role']
   readonly parts: readonly ContentSummary[]
+  /**
+   * The calls an assistant message asked for. A reply that only calls a tool has
+   * no `parts`, so these are all a view has to show for it.
+   */
+  readonly toolCalls?: readonly {
+    readonly toolCallId: string
+    readonly name: string
+    readonly arguments: ContentSummary
+  }[]
+  /** Which call a `tool` message answers. */
+  readonly toolCallId?: string
   readonly interrupted: boolean
   readonly onPath: boolean
   /**
@@ -144,6 +155,16 @@ function toNodeView(
     ...(node.parentNodeId === undefined ? {} : { parentNodeId: node.parentNodeId }),
     role: node.role,
     parts: node.parts.map(summarizeContent),
+    ...(node.toolCalls === undefined
+      ? {}
+      : {
+          toolCalls: node.toolCalls.map((call) => ({
+            toolCallId: call.toolCallId,
+            name: call.name,
+            arguments: summarizeContent(call.arguments),
+          })),
+        }),
+    ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
     interrupted: node.interrupted ?? false,
     onPath: onPath.has(node.nodeId),
     ...(ts === undefined ? {} : { ts }),

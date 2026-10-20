@@ -142,7 +142,7 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
         async run(_args, context) {
           context.meter.spend('search/query', 2)
           const verdict = await context.meter.model(
-            { providerId: 'judge', model: 'judge-1', requestBytes: 64 },
+            { providerId: 'judge', model: 'judge-1', body: '{}' },
             () =>
               Promise.resolve({
                 value: 'relevant',
