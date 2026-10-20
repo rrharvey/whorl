@@ -252,6 +252,12 @@ printer:
 | Dataset             | The dataset store                              | Membership by version; what an erasure sweep removed            |
 | Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event  |
 
+The event stream draws a line down the left for each run, with a number where the run opens
+and a smaller number where each of its steps opens. A tool's own model call is a run inside
+the run that called the tool, and its events sit in the middle of its parent's. The stream
+draws that inner run one lane further in and keeps the parent's line going beside it. Each
+run opens once, on its first row, and closes once, on its last.
+
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
 with the hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing

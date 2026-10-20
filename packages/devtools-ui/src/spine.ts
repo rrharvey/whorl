@@ -40,6 +40,17 @@ export interface SpineOpen {
 export interface SpineMark {
   readonly shape: 'none' | 'open' | 'mid' | 'tick' | 'close' | 'solo'
   /**
+   * Which lane `shape` is drawn in. A run another run set going (a judge, a
+   * tool's own model call) is drawn one lane in from the run that started it,
+   * and so on down. Left out for the outermost lane.
+   */
+  readonly lane?: number
+  /**
+   * The outer lanes whose run is still going behind this row, so the line of a
+   * run carries on past the rows of a run inside it. Left out when there are none.
+   */
+  readonly through?: readonly number[]
+  /**
    * Set once where a run opens, and again wherever one of its steps opens —
    * and only when the run had several steps to tell apart.
    */
@@ -51,39 +62,79 @@ const NONE: SpineMark = { shape: 'none' }
 /**
  * One mark per row. A row that is not an event — a fork chooser — passes as
  * `undefined` and breaks the line, since nothing after it is the same run.
+ *
+ * Rows of different runs are interleaved in the stream, because a run inside
+ * another happens in the middle of it. So a run opens once, on its first row,
+ * and closes once, on its last, whatever is written between them.
  */
 export function markSpine(
   rows: readonly (SpineRow | undefined)[],
   runs: ReadonlyMap<string, RunNumber>,
 ): SpineMark[] {
-  const owners = rows.map((row) => (row === undefined ? undefined : row.runId))
-  const marks: SpineMark[] = []
-  // The step the run is on. Plenty of rows say nothing about steps — a message
-  // the run wrote, its own status changes — and those stay on the step in
-  // force rather than ending it.
-  let onStep: number | undefined
+  const marks: SpineMark[] = rows.map(() => NONE)
+  let from = 0
+  for (const [index, row] of [...rows, undefined].entries()) {
+    if (row !== undefined) continue
+    markStretch(rows, from, index, runs, marks)
+    from = index + 1
+  }
+  return marks
+}
 
-  for (const [index, row] of rows.entries()) {
-    const owner = owners[index]
-    if (row === undefined || owner === undefined) {
-      marks.push(NONE)
-      onStep = undefined
-      continue
+/** The rows from `from` up to `to`, with no break among them. */
+function markStretch(
+  rows: readonly (SpineRow | undefined)[],
+  from: number,
+  to: number,
+  runs: ReadonlyMap<string, RunNumber>,
+  marks: SpineMark[],
+): void {
+  const first = new Map<string, number>()
+  const last = new Map<string, number>()
+  for (let index = from; index < to; index += 1) {
+    const owner = rows[index]?.runId
+    if (owner === undefined) continue
+    if (!first.has(owner)) first.set(owner, index)
+    last.set(owner, index)
+  }
+
+  // The runs above this one that have rows here, outermost first. A parent
+  // the stretch never shows leaves its child as the outermost.
+  const above = (owner: string): string[] => {
+    const chain: string[] = []
+    let parent = runs.get(owner)?.parentRunId
+    while (parent !== undefined && first.has(parent) && !chain.includes(parent)) {
+      chain.unshift(parent)
+      parent = runs.get(parent)?.parentRunId
     }
+    return chain
+  }
 
-    const opens = owners[index - 1] !== owner
-    const closes = owners[index + 1] !== owner
-    if (opens) onStep = undefined
+  // The step each run is on. Many rows say nothing about steps, such as a message
+  // the run wrote or its own status changes. Those rows stay on the step in force
+  // and do not end it.
+  const onStep = new Map<string, number>()
 
+  for (let index = from; index < to; index += 1) {
+    const row = rows[index]
+    const owner = row?.runId
+    if (row === undefined || owner === undefined) continue
+
+    const opens = first.get(owner) === index
+    const closes = last.get(owner) === index
     const run = runs.get(owner)
     // A step is only worth marking when the run made more than one model call.
+    const stepped = row.stepIndex !== undefined && stepApplies(row.type)
     const starts =
-      run !== undefined &&
-      run.modelCalls > 1 &&
-      row.stepIndex !== undefined &&
-      stepApplies(row.type) &&
-      row.stepIndex !== onStep
-    if (row.stepIndex !== undefined && stepApplies(row.type)) onStep = row.stepIndex
+      run !== undefined && run.modelCalls > 1 && stepped && row.stepIndex !== onStep.get(owner)
+    if (stepped && row.stepIndex !== undefined) onStep.set(owner, row.stepIndex)
+
+    const outer = above(owner)
+    const through = outer.flatMap((id, lane) =>
+      (first.get(id) ?? index) < index && index < (last.get(id) ?? index) ? [lane] : [],
+    )
+    const parent = outer.at(-1)
+    const parentRun = parent === undefined ? undefined : runs.get(parent)
 
     // The run wins on the row it opens on: the step it begins with is not a
     // step the reader has to be told apart from anything yet.
@@ -92,16 +143,20 @@ export function markSpine(
       ? {
           kind: 'run',
           mark: run === undefined ? '' : String(run.sequence),
-          words: run === undefined ? owner : `run ${run.sequence}`,
+          words:
+            run === undefined
+              ? owner
+              : `run ${run.sequence}${parentRun === undefined ? '' : `, inside run ${parentRun.sequence}`}`,
         }
       : step === undefined
         ? undefined
         : { kind: 'step', mark: String(step), words: `step ${step}` }
 
-    marks.push({
+    marks[index] = {
       shape: opens && closes ? 'solo' : opens ? 'open' : closes ? 'close' : starts ? 'tick' : 'mid',
+      ...(outer.length === 0 ? {} : { lane: outer.length }),
+      ...(through.length === 0 ? {} : { through }),
       ...(began === undefined ? {} : { opens: began }),
-    })
+    }
   }
-  return marks
 }

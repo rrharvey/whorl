@@ -12,6 +12,27 @@ const row = (type: string, runId?: string, stepIndex?: number): SpineRow => ({
   ...(stepIndex === undefined ? {} : { stepIndex }),
 })
 
+// A tool's own model call is a run inside the run that called it.
+const nested = new Map([
+  ['r1', { sequence: 1, modelCalls: 2 }],
+  ['r2', { sequence: 2, modelCalls: 1, parentRunId: 'r1' }],
+])
+
+// One turn as the stream orders it: the inner run starts and ends between the
+// outer run's tool call starting and completing.
+const turn = [
+  row('run.started', 'r1'),
+  row('step.started', 'r1', 0),
+  row('tool.call.started', 'r1', 0),
+  row('run.started', 'r2'),
+  row('step.started', 'r2', 0),
+  row('run.completed', 'r2'),
+  row('message.appended', 'r1'),
+  row('tool.call.completed', 'r1', 0),
+  row('step.started', 'r1', 1),
+  row('run.completed', 'r1', 1),
+]
+
 describe('markSpine', () => {
   it('opens the line at a run, carries it, and closes it at the end', () => {
     const marks = markSpine(
@@ -89,5 +110,56 @@ describe('markSpine', () => {
     const marks = markSpine([row('run.started', 'r9')], new Map())
     // No number to draw, so the mark stands alone and the words say the id.
     expect(marks[0]?.opens).toEqual({ kind: 'run', mark: '', words: 'r9' })
+  })
+
+  it('opens a run once when a run inside it is written in the middle', () => {
+    const marks = markSpine(turn, nested)
+    expect(marks.map((mark) => mark.opens?.words)).toEqual([
+      'run 1',
+      'step 0',
+      undefined,
+      'run 2, inside run 1',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'step 1',
+      undefined,
+    ])
+  })
+
+  it('does not start the step again when the rows come back to the outer run', () => {
+    const marks = markSpine(turn, nested)
+    // tool.call.completed is still step 0, which the run was already on.
+    expect(marks[7]?.shape).toBe('mid')
+    expect(marks[7]?.opens).toBeUndefined()
+  })
+
+  it('draws the inner run one lane in and carries the outer line past it', () => {
+    const marks = markSpine(turn, nested)
+    expect(marks.map((mark) => [mark.shape, mark.lane ?? 0, mark.through ?? []])).toEqual([
+      ['open', 0, []],
+      ['tick', 0, []],
+      ['mid', 0, []],
+      ['open', 1, [0]],
+      ['mid', 1, [0]],
+      ['close', 1, [0]],
+      ['mid', 0, []],
+      ['mid', 0, []],
+      ['tick', 0, []],
+      ['close', 0, []],
+    ])
+  })
+
+  it('draws a run whose parent is not in the stretch as the outermost', () => {
+    const marks = markSpine(turn.slice(3, 6), nested)
+    expect(marks.map((mark) => mark.lane)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('still breaks the line at a non-event between a run and the one inside it', () => {
+    const marks = markSpine([...turn.slice(0, 4), undefined, ...turn.slice(4)], nested)
+    expect(marks[4]).toEqual({ shape: 'none' })
+    // The stretch after the break opens the runs it shows afresh.
+    expect(marks[5]?.opens?.words).toBe('run 2, inside run 1')
   })
 })

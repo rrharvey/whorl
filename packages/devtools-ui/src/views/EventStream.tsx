@@ -39,6 +39,13 @@ export function sameEvent(a: EventRef | undefined, b: EventRef | undefined): boo
   return a !== undefined && b !== undefined && a.seq === b.seq && a.runId === b.runId
 }
 
+/** What each lane of one row draws: its own piece, the runs around it carried through. */
+function lanes(one: SpineMark): SpineMark['shape'][] {
+  return Array.from({ length: (one.lane ?? 0) + 1 }, (_, lane) =>
+    lane === (one.lane ?? 0) ? one.shape : one.through?.includes(lane) ? 'mid' : 'none',
+  )
+}
+
 export function EventStream(props: {
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
@@ -88,6 +95,10 @@ export function EventStream(props: {
 
   const mark = (index: number): SpineMark => marks()[index] ?? { shape: 'none' }
 
+  // How many lanes the line needs: one, and one more for each level a run sits
+  // inside another. Every row gets the same width, so the columns stay in line.
+  const laneCount = createMemo(() => 1 + Math.max(0, ...marks().map((one) => one.lane ?? 0)))
+
   // How long the stream went quiet before a row, where that is worth saying.
   // A row that already reports how long it took is left alone: a model
   // response's gap from its request is its duration, and the last column is
@@ -129,7 +140,7 @@ export function EventStream(props: {
   }
 
   return (
-    <div class="stream" ref={setList}>
+    <div class="stream" ref={setList} style={{ '--ev-spine': `${laneCount() * 12}px` }}>
       {/* Stays at the top of the column while the rows scroll under it. */}
       <header class="stream-head ev-cols micro-label">
         {/* The marks below name themselves; a heading over them would only
@@ -197,7 +208,11 @@ export function EventStream(props: {
                           )}
                         </Show>
                       </span>
-                      <span class="ev-spine" data-shape={mark(index()).shape} />
+                      <span class="ev-spine">
+                        <For each={lanes(mark(index()))}>
+                          {(shape) => <span class="ev-lane" data-shape={shape} />}
+                        </For>
+                      </span>
                       <span class="ev-type mono">{event.type}</span>
                       <span class="ev-detail">
                         {event.type === 'message.appended'
