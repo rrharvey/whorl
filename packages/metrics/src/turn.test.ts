@@ -21,7 +21,7 @@ import {
 } from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
 import { staticPriceSheet } from './price.js'
-import { createMetricsProjection } from './projection.js'
+import { createMetricsProjection, DEFAULT_METRICS_READER } from './projection.js'
 import { MemoryMetricsStore } from './store.js'
 
 const SCOPE: ConversationScope = {
@@ -143,8 +143,10 @@ describe('a real turn', () => {
     // 200k output tokens over the 400ms the adapter said it streamed for.
     expect(call.outputTokensPerSecond).toBe(500_000)
 
-    // A checkpoint is a read position, so it reaches the end of the run.
-    expect(metrics.position(runStream)).toBeGreaterThan(0)
+    // A checkpoint is a read position, so it reaches the end of the run. The run
+    // ended, so the projection let go of its stream and only the driver holds it.
+    expect(await driver.loadCheckpoint(DEFAULT_METRICS_READER, runStream)).toBeGreaterThan(0)
+    expect(metrics.position(runStream)).toBe(0)
     await metrics.stop()
   })
 })

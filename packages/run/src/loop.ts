@@ -202,7 +202,8 @@ export interface TurnRequest {
   /**
    * Write a restated field's full statement to the conversation's blob store
    * when its recorded value is larger than this many bytes. Unset means never,
-   * which is what every run got before this existed.
+   * which is what every run got before this existed. A request body a tool's
+   * model call sends follows the same cutoff.
    *
    * What it buys is repetition across runs. A pointer amortizes a big value
    * within one run, and no further — its `seq` only means anything inside one
@@ -737,6 +738,9 @@ export async function runSteps(
             },
             parentRunId: run.runId,
             toolCallId,
+            ...(request.blobStatementsOver === undefined
+              ? {}
+              : { blobBodiesOver: request.blobStatementsOver }),
             now,
             ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
             ...(request.signal === undefined ? {} : { signal: request.signal }),

@@ -40,6 +40,15 @@ import type { StreamHub, StreamSubscription } from './hub.js'
 import { streamKey, type ConversationScope, type StreamId } from './stream.js'
 
 const DEFAULT_DISCOVERY_INTERVAL_MS = 1000
+/** Streams started at once on a discovery pass. A restart finds every stream a conversation has had. */
+const DISCOVERY_CONCURRENCY = 16
+/**
+ * How many of the newest streams a conversation's discovery remembers, which is
+ * also how far back each pass looks again. Two streams opened at once can commit
+ * in the other order, and only a few can be in flight at a time, so a stream that
+ * shows up late is always among the last few.
+ */
+const DISCOVERY_WINDOW = 17
 
 /** A record the fold refused, and the position it stopped at. */
 export class UnreadableRecordError extends Error {
@@ -142,6 +151,21 @@ export interface ProjectionConfig<TRecord> {
   /** How often a followed conversation asks for new run streams. Defaults to 1s. */
   readonly discoveryIntervalMs?: number
   /**
+   * Whether `event` is the last a stream will ever hold, such as a run ending.
+   * Left out, every stream is followed until the projection stops.
+   *
+   * A follower that has folded and checkpointed such an event is released: its
+   * hub subscription closes and the projection forgets it, and the checkpoint
+   * stays in the store. Without this, a conversation that takes a run stream per
+   * model call would hold a follower, and a poll loop, for every call it ever
+   * made.
+   *
+   * It must only say yes for an event nothing is ever appended after. A record
+   * written to a released stream is never read, and the checkpoint would stay
+   * behind the tail, which holds that conversation's deletion for good.
+   */
+  readonly endsStream?: (event: DurableEvent) => boolean
+  /**
    * Called when a stream stops advancing, and when a record below the
    * checkpoint could not be read. A failure also rejects whatever {@link
    * Projection.follow} or {@link Projection.waitFor} promise is outstanding, so
@@ -162,9 +186,28 @@ export interface Projection {
   /**
    * Follows a conversation's own stream and every run stream under it,
    * including runs that start later. Resolves once the streams that exist right
-   * now are caught up; keeps looking for new ones until {@link Projection.stop}.
+   * now are caught up; keeps looking for new ones until {@link
+   * Projection.unfollowConversation} or {@link Projection.stop}.
+   *
+   * Asking again for a conversation already followed starts nothing new. It
+   * looks for new streams once and resolves when they are caught up.
    */
   followConversation(scope: ConversationScope): Promise<void>
+  /**
+   * Stops looking for new streams in a conversation and releases every stream
+   * of it this projection follows. What was folded stays checkpointed, and a
+   * fold already running finishes first.
+   *
+   * A call waiting on one of those streams is refused with {@link
+   * ProjectionStoppedError}, because nothing will fold it now. A conversation
+   * not being followed is left alone, and following it again later starts from
+   * the checkpoints.
+   *
+   * A host that follows a conversation only while it matters calls this when it
+   * stops mattering. Each followed conversation otherwise keeps a discovery loop
+   * for as long as the projection runs.
+   */
+  unfollowConversation(scope: ConversationScope): Promise<void>
   /**
    * Resolves once this projection has folded and checkpointed `stream` through
    * `seq`. Starts following the stream if it is not already.
@@ -178,7 +221,10 @@ export interface Projection {
    * cases would say the reader holds an event it does not.
    */
   waitFor(stream: StreamId, seq: number): Promise<void>
-  /** The highest `seq` checkpointed on `stream` by this process, or 0. */
+  /**
+   * The highest `seq` checkpointed on `stream` by this process while it is
+   * followed, or 0. A stream released at its end reads 0.
+   */
   position(stream: StreamId): number
   stop(): Promise<void>
 }
@@ -202,12 +248,41 @@ interface Follower<TRecord> {
   draining: boolean
   /** The last position made durable, both in the store and as a checkpoint. */
   checkpointSeq: number
+  /**
+   * The `seq` of the last event folded, when that event ended the stream.
+   * Cleared by any record after it, so only a stream that really ended counts.
+   */
+  endedAtSeq: number | undefined
   hubCaughtUp: boolean
   readyFired: boolean
   ready: Promise<void>
   settleReady: (error?: unknown) => void
   waiters: Waiter[]
   failure: unknown
+}
+
+/** What joining a stream came to: a follower, or nothing to follow. */
+type Joined<TRecord> =
+  | { readonly follower: Follower<TRecord> }
+  /** The stream ended and this reader folded it to the end, through this `seq`. */
+  | { readonly finishedThrough: number }
+  /** The projection, or the conversation asking, stopped first. */
+  | { readonly stopped: true }
+
+/** One conversation whose streams are being looked for. */
+interface Followed {
+  readonly scope: ConversationScope
+  readonly abort: AbortController
+  /** Aborts when the conversation is unfollowed or the projection stops. */
+  readonly signal: AbortSignal
+  /** Where the next listing starts, strictly after. Absent until a window fills. */
+  cursor: StreamId | undefined
+  /** The newest streams seen, oldest first, so a late-committing one is not missed. */
+  window: StreamId[]
+  /** Whether the first pass has run, which also covers the conversation's own stream. */
+  started: boolean
+  passing: Promise<void>
+  loop: Promise<void>
 }
 
 function makeFollower<TRecord>(
@@ -223,6 +298,7 @@ function makeFollower<TRecord>(
     pending: [],
     draining: false,
     checkpointSeq,
+    endedAtSeq: undefined,
     hubCaughtUp: false,
     readyFired: false,
     ready: Promise.resolve(),
@@ -265,9 +341,10 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
   const reader = config.reader
   const discoveryIntervalMs = config.discoveryIntervalMs ?? DEFAULT_DISCOVERY_INTERVAL_MS
   const followers = new Map<string, Follower<TRecord>>()
-  const starting = new Map<string, Promise<void>>()
+  const starting = new Map<string, Promise<Joined<TRecord>>>()
   const drains = new Set<Promise<void>>()
   const discoveries = new Set<Promise<void>>()
+  const conversations = new Map<string, Followed>()
   const stopping = new AbortController()
 
   function report(error: unknown, stream?: StreamId): void {
@@ -342,6 +419,9 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
             unreadable = error
             break
           }
+          // Replayed records count too: a finished stream followed again from
+          // its start has to be able to see that it finished.
+          follower.endedAtSeq = config.endsStream?.(event) === true ? record.seq : undefined
           const produced = follower.fold.fold(event)
           // A replayed record was made durable before the checkpoint passed it.
           // It is folded for the state it carries and nothing else.
@@ -368,6 +448,26 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
       follower.draining = false
     }
     maybeReady(follower)
+    maybeRelease(follower)
+  }
+
+  /**
+   * Lets go of a stream that has ended and been read to its end: closes its hub
+   * subscription and forgets it. The checkpoint stays in the store, and that is
+   * all the deletion gate reads.
+   *
+   * Nothing is kept per released stream. A later `follow` finds out that it
+   * ended by reading its tail, which costs a read and holds no memory.
+   */
+  function maybeRelease(follower: Follower<TRecord>): void {
+    if (follower.endedAtSeq === undefined || follower.failure !== undefined) return
+    if (!follower.hubCaughtUp || follower.draining || follower.pending.length > 0) return
+    if (follower.checkpointSeq < follower.endedAtSeq || follower.waiters.length > 0) return
+    follower.settleReady()
+    follower.subscription?.close()
+    follower.subscription = undefined
+    const key = streamKey(follower.stream)
+    if (followers.get(key) === follower) followers.delete(key)
   }
 
   function kickDrain(follower: Follower<TRecord>): void {
@@ -376,19 +476,42 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
     void promise.finally(() => drains.delete(promise))
   }
 
-  async function startFollowing(stream: StreamId, key: string): Promise<void> {
+  /**
+   * Whether `stream` ended at its checkpoint: the last record this reader folded
+   * ended it, and nothing has been written since. Two reads and no state.
+   */
+  async function endedAtCheckpoint(stream: StreamId, checkpointSeq: number): Promise<boolean> {
+    if (config.endsStream === undefined || checkpointSeq <= 0) return false
+    const [last] = await config.driver.read(stream, checkpointSeq, 1)
+    if (last === undefined || last.seq !== checkpointSeq) return false
+    const decoded = decodeEvent(last.bytes)
+    if (!decoded.ok || decoded.value.durability !== 'durable') return false
+    if (!config.endsStream(decoded.value)) return false
+    return (await config.driver.read(stream, checkpointSeq + 1, 1)).length === 0
+  }
+
+  async function startFollowing(
+    stream: StreamId,
+    key: string,
+    signal: AbortSignal,
+  ): Promise<Joined<TRecord>> {
     const checkpointSeq = await config.driver.loadCheckpoint(reader, stream)
-    if (stopping.signal.aborted) return
+    if (signal.aborted) return { stopped: true }
+    // A stream that ended and was read to its end has nothing left to follow.
+    if (await endedAtCheckpoint(stream, checkpointSeq)) {
+      return { finishedThrough: checkpointSeq }
+    }
+    if (signal.aborted) return { stopped: true }
     const fold = await config.openStream({
       stream,
       checkpointSeq,
       driver: config.driver,
-      signal: stopping.signal,
+      signal,
     })
-    if (stopping.signal.aborted) return
+    if (signal.aborted) return { stopped: true }
     // Another caller may have finished starting this stream while we awaited.
     const existing = followers.get(key)
-    if (existing !== undefined) return existing.ready
+    if (existing !== undefined) return { follower: existing }
 
     const follower = makeFollower(stream, fold, checkpointSeq)
     followers.set(key, follower)
@@ -402,6 +525,7 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
       onCaughtUp: () => {
         follower.hubCaughtUp = true
         maybeReady(follower)
+        maybeRelease(follower)
       },
       onEnd: (reason) => {
         follower.subscription = undefined
@@ -411,22 +535,63 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
         else maybeReady(follower)
       },
     })
-    return follower.ready
+    return { follower }
   }
 
-  function follow(stream: StreamId): Promise<void> {
-    if (stopping.signal.aborted) return Promise.resolve()
+  /** Finds the follower for `stream`, starting one unless it already ended. */
+  async function join(
+    stream: StreamId,
+    signal: AbortSignal = stopping.signal,
+  ): Promise<Joined<TRecord>> {
+    if (signal.aborted || stopping.signal.aborted) return { stopped: true }
     const key = streamKey(stream)
     const existing = followers.get(key)
-    if (existing !== undefined) return existing.ready
+    if (existing !== undefined) return { follower: existing }
     const inFlight = starting.get(key)
-    if (inFlight !== undefined) return inFlight
-    const started = startFollowing(stream, key).finally(() => starting.delete(key))
+    if (inFlight !== undefined) return await inFlight
+    const started = startFollowing(stream, key, signal).finally(() => starting.delete(key))
     starting.set(key, started)
-    return started
+    return await started
   }
 
-  async function discoverOnce(scope: ConversationScope): Promise<void> {
+  async function follow(stream: StreamId): Promise<void> {
+    const joined = await join(stream)
+    if ('follower' in joined) await joined.follower.ready
+  }
+
+  /** Runs `start` over every item, a few at a time, so a long list cannot flood the driver. */
+  async function inBatches<T, R>(
+    items: readonly T[],
+    start: (item: T) => Promise<R>,
+  ): Promise<R[]> {
+    const results: R[] = []
+    for (let at = 0; at < items.length; at += DISCOVERY_CONCURRENCY) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the limit is the point
+      results.push(...(await Promise.all(items.slice(at, at + DISCOVERY_CONCURRENCY).map(start))))
+    }
+    return results
+  }
+
+  /**
+   * One look for new streams in a conversation.
+   *
+   * It asks the driver only for streams created after the cursor, which sits
+   * {@link DISCOVERY_OVERLAP} streams behind the newest one seen. Two streams
+   * opened at the same moment may commit in the other order, so a stream can
+   * appear in the log after a newer one already has. The overlap lists the last
+   * few again so a late one is still found, and the window skips the ones
+   * already started. What a pass reads and holds is bounded by that window and
+   * by what is new, however many streams the conversation has had.
+   */
+  async function discoverOnce(followed: Followed): Promise<void> {
+    const { scope, signal } = followed
+    const listed = await config.driver.listStreams(
+      scope,
+      followed.cursor === undefined ? {} : { after: followed.cursor },
+    )
+    if (signal.aborted) return
+    const seen = new Set(followed.window.map(streamKey))
+    const fresh = listed.filter((stream) => !seen.has(streamKey(stream)))
     // The conversation's own stream, whether or not the driver holds one yet —
     // a caller may be following ahead of the first write.
     const own: StreamId = {
@@ -434,49 +599,118 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
       tenantId: scope.tenantId,
       conversationId: scope.conversationId,
     }
-    const streams = await config.driver.listStreams(scope)
-    const all = streams.some((stream) => stream.scope === 'conversation')
-      ? streams
-      : [own, ...streams]
-    await Promise.all(all.map((stream) => follow(stream)))
+    const wanted =
+      followed.started || listed.some((stream) => stream.scope === 'conversation')
+        ? fresh
+        : [own, ...fresh]
+    followed.started = true
+
+    const joined = await inBatches(wanted, (stream) => join(stream, signal))
+    // Moved before waiting for the streams to catch up, so a stream that fails
+    // to fold is reported once and not on every pass.
+    followed.window = [...followed.window, ...fresh].slice(-DISCOVERY_WINDOW)
+    followed.cursor = followed.window.length >= DISCOVERY_WINDOW ? followed.window[0] : undefined
+    await Promise.all(joined.flatMap((one) => ('follower' in one ? [one.follower.ready] : [])))
+  }
+
+  /** Passes run one at a time, so a pass asked for by hand cannot overlap the timer's. */
+  function pass(followed: Followed): Promise<void> {
+    const run = followed.passing.then(
+      () => discoverOnce(followed),
+      () => discoverOnce(followed),
+    )
+    followed.passing = run.catch(() => {})
+    return run
   }
 
   function followConversation(scope: ConversationScope): Promise<void> {
-    const first = discoverOnce(scope)
-    const loop = (async () => {
+    const key = `${scope.tenantId}\u0000${scope.conversationId}`
+    const existing = conversations.get(key)
+    if (existing !== undefined) return pass(existing)
+
+    const abort = new AbortController()
+    const followed: Followed = {
+      scope,
+      abort,
+      signal: AbortSignal.any([stopping.signal, abort.signal]),
+      cursor: undefined,
+      window: [],
+      started: false,
+      passing: Promise.resolve(),
+      loop: Promise.resolve(),
+    }
+    conversations.set(key, followed)
+    const first = pass(followed)
+    followed.loop = (async () => {
       try {
         await first
       } catch (error) {
         report(error)
       }
-      while (!stopping.signal.aborted) {
+      while (!followed.signal.aborted) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- one pass at a time, on purpose
-        await sleep(discoveryIntervalMs, stopping.signal)
-        if (stopping.signal.aborted) return
+        await sleep(discoveryIntervalMs, followed.signal)
+        if (followed.signal.aborted) return
         try {
           // oxlint-disable-next-line eslint/no-await-in-loop
-          await discoverOnce(scope)
+          await pass(followed)
         } catch (error) {
           // A driver hiccup costs one discovery pass, not the loop.
           report(error)
         }
       }
     })()
-    discoveries.add(loop)
-    void loop.finally(() => discoveries.delete(loop))
+    discoveries.add(followed.loop)
+    void followed.loop.finally(() => discoveries.delete(followed.loop))
     return first
   }
 
+  async function unfollowConversation(scope: ConversationScope): Promise<void> {
+    const key = `${scope.tenantId}\u0000${scope.conversationId}`
+    const followed = conversations.get(key)
+    if (followed !== undefined) {
+      conversations.delete(key)
+      followed.abort.abort()
+      // A pass already in flight stops adding followers, because every await in
+      // it checks the signal. Waiting for it means none appears after this.
+      await Promise.allSettled([followed.loop, followed.passing])
+    }
+    // Every stream of the conversation, however it came to be followed.
+    for (const [followerKey, follower] of followers) {
+      if (
+        follower.stream.tenantId !== scope.tenantId ||
+        follower.stream.conversationId !== scope.conversationId
+      ) {
+        continue
+      }
+      followers.delete(followerKey)
+      follower.subscription?.close()
+      follower.subscription = undefined
+      follower.settleReady()
+      for (const waiter of follower.waiters) {
+        waiter.reject(new ProjectionStoppedError(reader, follower.stream, waiter.seq))
+      }
+      follower.waiters = []
+    }
+    // A fold already running finishes and writes its checkpoint.
+    await Promise.allSettled(drains)
+  }
+
   async function waitFor(stream: StreamId, seq: number): Promise<void> {
-    await follow(stream)
-    const follower = followers.get(streamKey(stream))
-    if (follower !== undefined && follower.failure !== undefined) throw follower.failure
-    if (follower !== undefined && follower.checkpointSeq >= seq) return
-    // Nothing is folding any more, so this position is never going to be
-    // reached. Saying otherwise is the one answer a caller must not get.
-    if (stopping.signal.aborted || follower === undefined) {
+    const joined = await join(stream)
+    // Ended and read through: it holds nothing past its checkpoint and never
+    // will, so a position beyond it is one this reader can never reach.
+    if ('finishedThrough' in joined) {
+      if (joined.finishedThrough >= seq) return
       throw new ProjectionStoppedError(reader, stream, seq)
     }
+    if ('stopped' in joined) throw new ProjectionStoppedError(reader, stream, seq)
+    const follower = joined.follower
+    if (follower.failure !== undefined) throw follower.failure
+    if (follower.checkpointSeq >= seq) return
+    // Nothing is folding any more, so this position is never going to be
+    // reached. Saying otherwise is the one answer a caller must not get.
+    if (stopping.signal.aborted) throw new ProjectionStoppedError(reader, stream, seq)
     return new Promise<void>((resolve, reject) => {
       follower.waiters.push({ seq, resolve, reject })
     })
@@ -504,6 +738,7 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
     reader,
     follow,
     followConversation,
+    unfollowConversation,
     waitFor,
     position: (stream) => followers.get(streamKey(stream))?.checkpointSeq ?? 0,
     stop,

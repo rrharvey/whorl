@@ -63,6 +63,10 @@ const runStream = (conversation: string, run: string, tenant = TENANT): StreamId
 const HASH_A: ContentHash = `sha256:${'a'.repeat(64)}`
 const HASH_B: ContentHash = `sha256:${'b'.repeat(64)}`
 
+/** What a listing of streams reads as: each run's id, and `conversation` for the conversation's own. */
+const names = (found: readonly StreamId[]) =>
+  found.map((s) => (s.scope === 'run' ? s.runId : s.scope))
+
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
@@ -273,6 +277,55 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
         await driver.open(runStream('conv_1', 'run_1'))
         await driver.open(runStream('conv_1', 'run_1'))
         expect(await driver.listStreams(scope)).toHaveLength(1)
+      })
+
+      it('lists streams in the order they were created, and a reopen does not move one', async () => {
+        await driver.open(runStream('conv_1', 'run_2'))
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(conversationStream('conv_1'))
+        await driver.open(runStream('conv_1', 'run_2'))
+
+        expect(names(await driver.listStreams(scope))).toStrictEqual([
+          'run_2',
+          'run_1',
+          'conversation',
+        ])
+      })
+
+      it('lists only the streams created after the cursor, never the cursor itself', async () => {
+        // A reader that keeps asking reads only what is new. It would otherwise
+        // read a list that grows with every run the conversation ever had.
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_1', 'run_2'))
+        await driver.open(runStream('conv_1', 'run_3'))
+
+        const after = (cursor: StreamId) => driver.listStreams(scope, { after: cursor })
+        expect(names(await after(runStream('conv_1', 'run_1')))).toStrictEqual(['run_2', 'run_3'])
+        expect(names(await after(runStream('conv_1', 'run_3')))).toStrictEqual([])
+
+        await driver.open(runStream('conv_1', 'run_4'))
+        expect(names(await after(runStream('conv_1', 'run_3')))).toStrictEqual(['run_4'])
+      })
+
+      it('gives the whole list for a cursor it does not hold', async () => {
+        // The reader cannot know what it missed, so it is told everything.
+        await driver.open(runStream('conv_1', 'run_1'))
+        await driver.open(runStream('conv_1', 'run_2'))
+
+        const unknown = await driver.listStreams(scope, { after: runStream('conv_1', 'run_never') })
+        expect(names(unknown)).toStrictEqual(['run_1', 'run_2'])
+      })
+
+      it('gives the whole list for a cursor that was destroyed', async () => {
+        await driver.open(runStream('conv_1', 'run_1'))
+        const gone = runStream('conv_2', 'run_x')
+        await driver.open(gone)
+        await driver.destroyConversation(
+          { tenantId: TENANT, conversationId: conversationId('conv_2') },
+          [{ stream: gone, tailSeq: 0 }],
+        )
+
+        expect(names(await driver.listStreams(scope, { after: gone }))).toStrictEqual(['run_1'])
       })
     })
 
@@ -907,6 +960,27 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
         await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
 
         await expect(driver.open(conversation)).rejects.toThrow(StreamDestroyedError)
+      })
+
+      it('refuses to open a new stream in a destroyed conversation', async () => {
+        // A stream that never existed has no tombstone, so the conversation's
+        // other streams have to answer for it. Without that, a run opened after
+        // an erasure would put records back into the erased conversation.
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        await expect(driver.open(runStream('conv_1', 'later'))).rejects.toThrow(
+          StreamDestroyedError,
+        )
+        expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
+      })
+
+      it('still opens a stream in a different conversation', async () => {
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        const other = await driver.open(runStream('conv_2', 'fresh'))
+        expect(other.tailSeq).toBe(0)
       })
 
       it('refuses an append from a handle opened before the deletion', async () => {

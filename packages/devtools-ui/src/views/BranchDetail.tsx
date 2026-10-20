@@ -9,7 +9,7 @@
 import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
 import { createMemo, For, Show } from 'solid-js'
 import { branchFacts } from '../branch.js'
-import { ContentParts, partPreview } from '../components/ContentParts.jsx'
+import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
 import type { BranchOption } from '../stream.js'
 
 export function BranchDetail(props: {
@@ -27,7 +27,7 @@ export function BranchDetail(props: {
   )
   const splitsAfter = createMemo(() => {
     const node = nodeById().get(props.atNodeId)
-    return node === undefined ? props.atNodeId : `${node.role} · ${partPreview(node.parts)}`
+    return node === undefined ? props.atNodeId : `${node.role} · ${nodePreview(node)}`
   })
   const shows = createMemo(() => nodeById().get(props.option.showsNodeId))
 

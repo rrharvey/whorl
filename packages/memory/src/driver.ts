@@ -37,6 +37,8 @@ interface StreamState {
   epoch: number
   principal: PrincipalId | undefined
   records: LogRecord[]
+  /** Set once, when the stream is first opened, so streams have a creation order. */
+  readonly created: number
   /** Bumped on open and on append, so "most recently active" has an order. */
   updated: number
   /**
@@ -76,10 +78,18 @@ export class MemoryDriver implements StorageDriver {
       epoch: 0,
       principal: undefined,
       records: [],
+      created: this.#nextTick(),
       updated: 0,
       destroyed: false,
     }
-    if (state.destroyed) return Promise.reject(new StreamDestroyedError(key))
+    // A stream that does not exist yet has no tombstone of its own, so the
+    // conversation's other streams answer for it.
+    if (
+      state.destroyed ||
+      this.#isDestroyed({ tenantId: stream.tenantId, conversationId: stream.conversationId })
+    ) {
+      return Promise.reject(new StreamDestroyedError(key))
+    }
     state.epoch += 1
     // Kept from the first open, so resuming never rewrites who started it.
     state.principal ??= options.principal
@@ -117,13 +127,22 @@ export class MemoryDriver implements StorageDriver {
     return Promise.resolve(records)
   }
 
-  listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
+  listStreams(
+    scope: ConversationScope,
+    options: { readonly after?: StreamId } = {},
+  ): Promise<readonly StreamId[]> {
+    // A cursor the driver does not hold live asks for the whole list.
+    const cursor =
+      options.after === undefined ? undefined : this.#streams.get(streamKey(options.after))
+    const after = cursor === undefined || cursor.destroyed ? -1 : cursor.created
     const matches = [...this.#streams.values()]
-      .filter((state) => !state.destroyed)
-      .map((state) => state.id)
-      .filter((id) => id.tenantId === scope.tenantId && id.conversationId === scope.conversationId)
-    // Sorted by key so the order is stable across calls.
-    return Promise.resolve(matches.toSorted((a, b) => streamKey(a).localeCompare(streamKey(b))))
+      .filter((state) => !state.destroyed && state.created > after)
+      .filter(
+        (state) =>
+          state.id.tenantId === scope.tenantId && state.id.conversationId === scope.conversationId,
+      )
+    // Oldest first, which is the order the streams were created in.
+    return Promise.resolve(matches.toSorted((a, b) => a.created - b.created).map((s) => s.id))
   }
 
   // `async` only so a caller's mistake comes back as a rejection, the same way

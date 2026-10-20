@@ -130,6 +130,16 @@ rules to read it. The sub-run appends nothing to the conversation tree. A compac
 summary is conversation content. A scorer's verdict is not, and it reaches the model only
 through the tool's own result.
 
+**The sub-run records what the tool asked the model.** A loop step writes
+`context.assembled`, which rebuilds the request from the conversation. A tool's call reads
+nothing from the conversation, so it has no recipe to rebuild from. The tool hands
+`meter.model` the request body as JSON text. The meter writes it as `request` on
+`model.request.started`, before the call goes out, and takes `renderedBytes` from its
+length. A tool cannot make a metered call without leaving this record, because `body` is a
+required field of the request. The record is the body the tool built, not the bytes on the
+wire, since a client library may reshape it on the way out. The meter tags it `internal`
+and does not scan it for secrets.
+
 **Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
 1)` adds a quantity under a name. The loop writes the totals as `spend` on
 `tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still
@@ -151,6 +161,54 @@ that starts two at once gets them in turn.
 runs, so a replayed tool makes no model calls and reports no spend. The recorded answer
 already holds what the tool's model said.
 [`eval-replay.md`](./eval-replay.md#where-every-impurity-goes) has the rule.
+
+## A model call outside any turn
+
+A host also calls models for work that is no turn and no tool call: reading a recipe off
+a web page, checking one for allergens. `recordModelCall` records one of those the way a
+tool's call is recorded. It writes a run of kind `call` with one step, and the request
+body is on `model.request.started`, written before the call goes out. The projection
+meters it as a model-call row with no `parentRunId`, and it counts toward the
+conversation it was recorded under.
+
+**The run goes in a conversation the host names, and no writer is opened on it.** The
+conversation is the unit of deletion, so a host that wants these calls erased with a
+household's data records them in a conversation under that household's tenant. A
+conversation writer takes over the conversation's writer slot, so calls from two
+requests at once would cut each other off. Pooling a writer per household would avoid
+that, and would hold one in memory for every household until a sweep closed it. A call
+needs neither. It writes only to its own run stream, and a run stream's writer slot is
+its own. Nothing is held between calls.
+
+What a writer would have enforced, the call checks. Before each call it reads the
+conversation's stream and refuses with `conversation-deleted` if it finds the deletion
+mark. A conversation never opened has no stream and counts as live. A destroyed
+conversation refuses a new stream and a new blob at the driver.
+
+**A large body is kept as a blob.** `blobBodiesOver` sets the size past which the body
+goes in the conversation's blob store and the event carries a `ref`. A call that sends
+images or a whole page sets it, so one event does not hold megabytes. The blob is
+written before the event. A destroyed conversation refuses the blob, and the call is
+refused with it, because falling back to inline text would write what the destroy meant
+to prevent. A tool's call follows the loop's `blobStatementsOver`.
+
+**Following the calls costs nothing per household when the host follows each run.**
+`recordModelCall` takes `onRunOpened`, which hands the host the run's id before the
+request goes out. The host passes it to the projection's `follow`, and the projection
+lets go of the stream as soon as it has folded the run's ending. The checkpoint stays in
+the store, and that is all the deletion gate reads. Nothing stays behind per household
+or per call, and no discovery loop runs for the conversation.
+
+A host that would rather follow the whole conversation calls `followConversation`.
+That keeps one discovery loop and one follower on the conversation's own stream until
+the host calls `unfollowConversation`. Each look for new streams asks the driver only for
+streams created after the newest it has seen, and each stream that ended is released
+once it is read through. The cost of following does not grow with the streams the
+conversation has had. A restart still reads every stream once, to find which ended.
+
+We gave these runs a kind of their own because a run with no parent used to mean a
+turn. Scoring and listing code that keeps runs without a `parentRunId` would otherwise
+treat each call as one.
 
 ## Cost is derived, never recorded
 

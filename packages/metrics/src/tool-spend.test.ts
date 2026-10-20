@@ -20,6 +20,7 @@ import { StreamHub, type ConversationScope, type StorageDriver } from '@rrharvey
 import { MemoryDriver } from '@rrharvey/whorl-memory'
 import {
   inlineText,
+  recordModelCall,
   runTurn,
   type ModelAdapter,
   type ModelResponse,
@@ -142,7 +143,7 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
         async run(_args, context) {
           context.meter.spend('search/query', 2)
           const verdict = await context.meter.model(
-            { providerId: 'judge', model: 'judge-1', requestBytes: 64 },
+            { providerId: 'judge', model: 'judge-1', body: '{}' },
             () =>
               Promise.resolve({
                 value: 'relevant',
@@ -220,6 +221,45 @@ describe('a tool’s own spend', () => {
     expect(tool).toMatchObject({
       cost: { state: 'unpriced', reason: 'missing-rate', field: 'search/query' },
     })
+    await metrics.stop()
+  })
+})
+
+describe('a model call made outside any turn', () => {
+  it('is metered as a row of its own, in the conversation it was recorded under', async () => {
+    const driver = new MemoryDriver()
+    open.push(driver)
+    const hub = new StreamHub(driver, { pollIntervalMs: 5, maxPollIntervalMs: 5 })
+    open.push({ close: () => hub.close() })
+    await recordModelCall(
+      { driver, scope: SCOPE, context: { ...CONTEXT, initiator: 'system' } },
+      { providerId: 'judge', model: 'judge-1', body: '{"prompt":"read this recipe"}' },
+      () =>
+        Promise.resolve({
+          value: 'a soup',
+          usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
+        }),
+    )
+
+    const store = new MemoryMetricsStore()
+    const metrics = createMetricsProjection({
+      driver,
+      hub,
+      store,
+      prices: staticPriceSheet(SHEET),
+    })
+    await metrics.followConversation(SCOPE)
+
+    // 100k tokens at 10 per million.
+    expect(store.totals({ conversationId: SCOPE.conversationId })).toMatchObject({
+      modelCalls: 1,
+      inputTokens: 100_000,
+      unpriced: 0,
+      cost: { amount: 1 },
+    })
+    const row = store.records().find((record) => record.kind === 'model-call')
+    expect(row).toMatchObject({ providerId: 'judge', model: 'judge-1', usageBasis: 'reported' })
+    expect(row?.parentRunId).toBeUndefined()
     await metrics.stop()
   })
 })

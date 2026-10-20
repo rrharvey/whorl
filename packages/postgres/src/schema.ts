@@ -107,6 +107,17 @@ CREATE INDEX IF NOT EXISTS streams_by_principal
 CREATE INDEX IF NOT EXISTS streams_by_conversation
   ON ${s}.streams (tenant, conversation);
 
+-- A conversation that takes a run stream per model call grows without end, and
+-- two queries ask about one conversation's streams constantly. Without these,
+-- both read every stream the conversation has ever had. Listing the streams
+-- created after a cursor walks the first, and an open takes a lock on the
+-- lowest-keyed stream through the second.
+CREATE INDEX IF NOT EXISTS streams_by_conversation_created
+  ON ${s}.streams (tenant, conversation, created);
+
+CREATE INDEX IF NOT EXISTS streams_by_conversation_key
+  ON ${s}.streams (tenant, conversation, stream_key);
+
 CREATE TABLE IF NOT EXISTS ${s}.records (
   stream_key text COLLATE "C" NOT NULL,
   seq        bigint NOT NULL,

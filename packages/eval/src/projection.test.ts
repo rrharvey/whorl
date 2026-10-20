@@ -35,7 +35,7 @@ import {
   type ToolCallCompletedPayload,
 } from '@rrharvey/whorl-run'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createScoringProjection } from './projection.js'
+import { createScoringProjection, DEFAULT_SCORING_READER } from './projection.js'
 import type { ScoreRecord } from './record.js'
 import { runCompleted, stepCount, toolFailures } from './scorers.js'
 import { MemoryEvalStore } from './store.js'
@@ -206,7 +206,10 @@ describe('the scoring projection', () => {
         .map((record) => record.scorerId)
         .toSorted(),
     ).toEqual(['whorl/run-completed', 'whorl/step-count', 'whorl/tool-failures'])
-    expect(projection.position(RUN_STREAM)).toBe(6)
+    // The run ended, so the projection let go of its stream. The checkpoint is
+    // what the deletion gate reads, and it stays in the driver.
+    expect(await driver.loadCheckpoint(DEFAULT_SCORING_READER, RUN_STREAM)).toBe(6)
+    expect(projection.position(RUN_STREAM)).toBe(0)
   })
 
   it('leaves one row when a crash makes it fold the ending twice', async () => {

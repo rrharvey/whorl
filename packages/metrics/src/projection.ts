@@ -32,7 +32,7 @@ import {
 } from '@rrharvey/whorl-log'
 import { createMetricsFold, type UsageEstimateInput } from './fold.js'
 import type { PriceSheet } from './price.js'
-import type { NormalizedUsage } from '@rrharvey/whorl-run'
+import { endsRun, type NormalizedUsage } from '@rrharvey/whorl-run'
 import type { MetricsRecord } from './record.js'
 import type { MetricsStore } from './store.js'
 
@@ -75,6 +75,7 @@ export function createMetricsProjection(config: MetricsProjectionConfig): Metric
     hub: config.hub,
     store: config.store,
     reader,
+    endsStream: endsRun,
     openStream: (start) =>
       createMetricsFold(start, {
         reader,

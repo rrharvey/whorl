@@ -45,7 +45,7 @@ function judgingSearch(): { readonly registry: ToolRegistry; readonly judged: st
         async run(_args, context): Promise<ToolResult> {
           context.meter.spend('search/query', 1)
           const ranked = await context.meter.model(
-            { providerId: 'judge', model: 'judge-1', requestBytes: 32 },
+            { providerId: 'judge', model: 'judge-1', body: '{}' },
             () => {
               judged.push(context.toolCallId)
               return Promise.resolve({

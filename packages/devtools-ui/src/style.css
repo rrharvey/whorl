@@ -638,6 +638,32 @@ code,
   overflow-wrap: anywhere;
 }
 
+/* One cell for a message's text and its calls, so they stack beside the role. */
+.ctx-body {
+  min-width: 0;
+}
+
+/* A request body keeps its line breaks and indentation. */
+.ctx-pre {
+  white-space: pre-wrap;
+}
+
+/* An image a request carried, drawn at the width of the rail. */
+.req-image {
+  margin: 8px 0 0;
+}
+
+.req-image img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+}
+
+.req-image figcaption {
+  margin-top: 4px;
+}
+
 /* Names the stretch the figures under it cover. */
 .block-head {
   margin: 16px 0 6px;

@@ -3,7 +3,7 @@
  * it enters the DOM as text nodes only, never through `innerHTML`.
  */
 
-import type { ContentSummary } from '@rrharvey/whorl-devtools'
+import type { ContentSummary, ConversationTreeView } from '@rrharvey/whorl-devtools'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatBytes } from '../format.js'
 import { Badge } from './Badge.jsx'
@@ -31,6 +31,23 @@ export function partPreview(parts: readonly ContentSummary[]): string {
   const first = parts[0]
   if (first === undefined) return ''
   return `[${first.kind} ${first.mediaType} · ${formatBytes(first.bytes)}]`
+}
+
+type CallSummary = NonNullable<ConversationTreeView['nodes'][number]['toolCalls']>[number]
+
+/** One call as a line: the tool's name and its arguments as they were recorded. */
+export function callPreview(call: CallSummary): string {
+  return `calls ${call.name}(${partPreview([call.arguments])})`
+}
+
+/**
+ * One line summarizing a message. A reply that only calls a tool has no parts, so its
+ * line is its calls.
+ */
+export function nodePreview(node: ConversationTreeView['nodes'][number]): string {
+  const text = partPreview(node.parts)
+  if (text !== '' || node.toolCalls === undefined) return text
+  return node.toolCalls.map(callPreview).join(', ')
 }
 
 function DroppedBody(props: { readonly part: DroppedPart }) {

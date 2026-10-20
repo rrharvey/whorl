@@ -116,6 +116,18 @@ export function fetchConversationTree(scope: Scope): Promise<ConversationTreeVie
   })
 }
 
+/** A blob a record points at, such as a request body too big to sit in an event, as text. */
+export async function fetchBlobText(scope: Scope, uri: string): Promise<string> {
+  const res = await fetch(
+    withQuery(`/conversations/${encodeURIComponent(scope.conversationId)}/blob`, {
+      tenant: scope.tenant,
+      uri,
+    }),
+  )
+  if (!res.ok) throw toApiError(res.status, await res.json().catch(() => undefined))
+  return await res.text()
+}
+
 export function fetchConversationTimeline(scope: Scope): Promise<ConversationTimeline> {
   return getJson(`/conversations/${encodeURIComponent(scope.conversationId)}/events`, {
     tenant: scope.tenant,

@@ -14,6 +14,13 @@
  * already has, so the metrics projection meters it with no new rules, and a
  * run's total picks it up by following `parentRunId` the same way.
  *
+ * **The request body is on `model.request.started`.** A compaction's summary
+ * writes `context.assembled`, which can rebuild what was sent from the
+ * conversation. A tool's call has no conversation to rebuild from, so the meter
+ * records the body the tool handed it, and it does so before `send` runs. A
+ * tool cannot make a metered call without leaving that record, because the body
+ * is a required field of the request.
+ *
  * The sub-run appends nothing to the conversation. A compaction's sub-run
  * writes a summary into the tree because the summary is conversation content.
  * A scorer's verdict is the tool's business, and it reaches the conversation
@@ -33,13 +40,19 @@
 
 import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
 import { stepId as toStepId, ulid, type RunId, type ToolCallId } from '@rrharvey/whorl-events'
-import type { LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
+import {
+  StreamDestroyedError,
+  type ConversationScope,
+  type LogNotifier,
+  type StorageDriver,
+} from '@rrharvey/whorl-log'
 import {
   ToolError,
   type ToolMeter,
   type ToolModelReply,
   type ToolModelRequest,
 } from '@rrharvey/whorl-tools'
+import { inlineText } from './content.js'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -52,9 +65,10 @@ import {
   STEP_STARTED,
   type Failure,
   type MeteredSpend,
+  type ModelRequestStartedPayload,
 } from './events.js'
 import type { ModelUsage } from './model.js'
-import { openRun, type RunWriter, type StageRefs } from './writer.js'
+import { openRun, type CallRun, type StageRefs } from './writer.js'
 
 export interface ToolMeterOptions {
   readonly driver: StorageDriver
@@ -66,6 +80,12 @@ export interface ToolMeterOptions {
   readonly parentRunId: RunId
   /** The call that is spending. Stamped on the sub-run's `run.started` envelope. */
   readonly toolCallId: ToolCallId
+  /**
+   * Keep a request body in the conversation's blob store when it is longer than
+   * this many bytes, and write a reference to it on the event. Unset means the
+   * body always rides in the event. It is the loop's `blobStatementsOver`.
+   */
+  readonly blobBodiesOver?: number
   readonly now?: () => number
   readonly notifier?: LogNotifier
   readonly signal?: AbortSignal
@@ -91,25 +111,110 @@ export interface ToolMeterSession {
 export const METER_CLOSED = 'meter-closed'
 
 /**
+ * Where a meter's model calls are written. The tool meter writes them to a
+ * sub-run of the run that called the tool, and a standalone call writes them to
+ * a run of its own. Everything after that, from the request body to the way
+ * failures end the run, is the same, and lives in {@link metered}.
+ */
+export interface MeterBackend {
+  readonly driver: StorageDriver
+  readonly scope: ConversationScope
+  /** Opens the run the first model call is written to, with its `run.started` staged. */
+  open(): Promise<CallRun>
+  /** Whether the conversation was marked deleted. It takes no more streams once it was. */
+  deleted(): boolean | Promise<boolean>
+  readonly blobBodiesOver?: number
+  readonly signal?: AbortSignal
+}
+
+/** What a failed call or a failed tool is recorded as. A {@link ToolError} keeps its code. */
+export function failureOf(error: unknown): Failure {
+  return {
+    code: error instanceof ToolError ? error.code : 'model-call-failed',
+    message: error instanceof Error ? error.message : String(error),
+    ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
+  }
+}
+
+const UTF8 = new TextEncoder()
+
+/**
+ * The request body as the part the event carries. Inline, or a reference once
+ * the host's cutoff says the text is too big to ride in an event.
+ *
+ * Tagged here and never by the caller, so every request body lands with the
+ * same tag whatever the caller remembered to do.
+ *
+ * The blob is written before the event that names it, so a crash leaves a blob
+ * nothing points at and never an event pointing at nothing. A conversation
+ * destroyed since the run opened refuses the blob, and the call is refused with
+ * it. Putting the text inline instead would write a record the destroy was
+ * meant to prevent.
+ */
+async function requestPart(
+  backend: MeterBackend,
+  body: string,
+): Promise<NonNullable<ModelRequestStartedPayload['request']>> {
+  const inline = inlineText(body, ['internal'], 'application/json')
+  if (backend.blobBodiesOver === undefined || inline.bytes <= backend.blobBodiesOver) return inline
+  try {
+    const uri = await backend.driver.putBlob(backend.scope, {
+      hash: inline.hash,
+      bytes: UTF8.encode(body),
+    })
+    return {
+      kind: 'ref',
+      uri,
+      mediaType: inline.mediaType,
+      bytes: inline.bytes,
+      hash: inline.hash,
+      tags: inline.tags,
+    }
+  } catch (error) {
+    if (error instanceof StreamDestroyedError) {
+      throw new ToolError(
+        'conversation-deleted',
+        'the conversation was destroyed, so the request body could not be kept',
+      )
+    }
+    throw error
+  }
+}
+
+/**
  * Builds the meter for one tool call. Nothing is written until the handler
  * makes its first model call, so a handler that makes none opens no stream.
  */
 export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
+  return metered({
+    driver: options.driver,
+    scope: options.conversation.scope,
+    async open() {
+      const run = await openRun(options.driver, options.conversation, options.context, {
+        parentRunId: options.parentRunId,
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
+      })
+      run.stage(RUN_STARTED, { runKind: 'conversation' }, { toolCallId: options.toolCallId })
+      return run
+    },
+    deleted: () => options.conversation.deleted,
+    ...(options.blobBodiesOver === undefined ? {} : { blobBodiesOver: options.blobBodiesOver }),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
+  })
+}
+
+/** The meter over any backend. Nothing is written until the first model call. */
+export function metered(backend: MeterBackend): ToolMeterSession {
   const spent = new Map<string, number>()
-  let run: RunWriter | undefined
+  let run: CallRun | undefined
   let stepCount = 0
   let closed = false
   // The tail of the calls queued so far. Each call waits on the one before it.
   let queue: Promise<unknown> = Promise.resolve()
 
-  async function subRun(): Promise<RunWriter> {
-    if (run !== undefined) return run
-    run = await openRun(options.driver, options.conversation, options.context, {
-      parentRunId: options.parentRunId,
-      ...(options.now === undefined ? {} : { now: options.now }),
-      ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
-    })
-    run.stage(RUN_STARTED, { runKind: 'conversation' }, { toolCallId: options.toolCallId })
+  async function subRun(): Promise<CallRun> {
+    run ??= await backend.open()
     return run
   }
 
@@ -118,13 +223,21 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
     send: (signal: AbortSignal | undefined) => Promise<ToolModelReply<T>>,
   ): Promise<T> {
     const writer = await subRun()
+    // Before the step opens, so a body that cannot be kept leaves no step half
+    // written.
+    const sent = await requestPart(backend, request.body)
     const refs: StageRefs = { stepId: toStepId(`step_${ulid()}`) }
     const stepIndex = stepCount
     stepCount += 1
     writer.stage(STEP_STARTED, { stepIndex }, refs)
     const started = writer.stage(
       MODEL_REQUEST_STARTED,
-      { providerId: request.providerId, model: request.model, renderedBytes: request.requestBytes },
+      {
+        providerId: request.providerId,
+        model: request.model,
+        renderedBytes: sent.bytes,
+        request: sent,
+      },
       refs,
     )
     // On disk before the call goes out, as the loop does for its own requests.
@@ -135,13 +248,9 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
 
     let reply: ToolModelReply<T>
     try {
-      reply = await send(options.signal)
+      reply = await send(backend.signal)
     } catch (error) {
-      const failure: Failure = {
-        code: error instanceof ToolError ? error.code : 'model-call-failed',
-        message: error instanceof Error ? error.message : String(error),
-        ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
-      }
+      const failure = failureOf(error)
       // No parts and no deltas: the tool's call streams nothing to the run's
       // sink, so nothing reached a screen that this record would have to repeat.
       writer.stage(MODEL_RESPONSE_FAILED, { ...failure, parts: [], deltaCount: 0 }, refs)
@@ -181,14 +290,17 @@ export function openToolMeter(options: ToolMeterOptions): ToolMeterSession {
           new ToolError(METER_CLOSED, 'the tool call this meter belongs to has already ended'),
         )
       }
-      // Checked before the request goes out. A deleted conversation takes no
-      // more streams, so a call made now would be spend nothing could record.
-      if (options.conversation.deleted) {
-        return Promise.reject(
-          new ToolError('conversation-deleted', 'the conversation was deleted while a tool ran'),
-        )
-      }
-      const result = queue.then(() => call(request, send))
+      const result = queue.then(async () => {
+        // Checked before the request goes out. A deleted conversation takes no
+        // more streams, so a call made now would be spend nothing could record.
+        if (await backend.deleted()) {
+          throw new ToolError(
+            'conversation-deleted',
+            'the conversation was deleted, so the call was not sent',
+          )
+        }
+        return await call(request, send)
+      })
       // The queue only orders calls. A failed call is the tool's to handle,
       // and must not fail every call queued behind it.
       queue = result.catch(() => undefined)

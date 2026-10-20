@@ -163,7 +163,9 @@ waiting. The provider may still have billed the whole request.
 Notes on the types that need them:
 
 - **`run.started` carries `runKind` and, on an eval run, a block saying what the run
-  re-ran.** A replayed run holds `sourceRunId` and `sourceConversationId`. A case-sourced
+  re-ran.** The kinds are `conversation`, `eval` and `call`. A `call` run is one model
+  call a host made outside any turn. It has no parent, no `context.assembled` and no
+  messages, so a reader that lists or scores turns can tell it apart by its kind. A replayed run holds `sourceRunId` and `sourceConversationId`. A case-sourced
   run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
@@ -198,6 +200,14 @@ Notes on the types that need them:
   summary standing in for one prefix. It also names the `runId` of the sub-run that wrote
   the summaries, because summarization is a model call and its spend gets metered like
   any other run's.
+- **`model.request.started` is written before the request goes out.** It carries the
+  provider, the model, and `renderedBytes`, the size of the payload sent. The loop's own
+  requests stop there, because `context.assembled` rebuilds their bytes. A tool's model
+  call or a `call` run carries one more field, `request`, the body the caller built,
+  tagged `internal`. It has no conversation to rebuild from, so the body is the record.
+  A body over the host's cutoff is a `ref` to a blob in the conversation's store, written
+  before the event.
+  [`metrics.md`](./metrics.md#a-tools-own-spend) covers how the call is metered.
 - **`model.request.retried` records one attempt that hit a service-level error and was
   tried again.** A rate limit, an overload, a server error, a dropped connection. The
   payload carries the attempt number, the failure's `code` and `message`, the HTTP

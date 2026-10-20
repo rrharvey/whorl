@@ -45,6 +45,7 @@ import type {
 } from '@rrharvey/whorl-conversation'
 import {
   openWriter,
+  type ConversationScope,
   type LogNotifier,
   type LogWriter,
   type StorageDriver,
@@ -180,12 +181,22 @@ export interface RunWriterOptions {
   readonly notifier?: LogNotifier
 }
 
+/**
+ * What a run borrows from its conversation: where it lives, the key that drops
+ * secrets, and the two ways a run writes to the conversation's own stream.
+ * `ConversationWriter` is the one that implements it for a turn.
+ */
+export type RunConversation = Pick<
+  ConversationWriter,
+  'scope' | 'appendMessage' | 'recordEvent' | 'dropIfSecret'
+>
+
 export class RunWriter {
   readonly runId: RunId
   readonly tenantId: TenantId
   readonly conversationId: ConversationId
   readonly #log: LogWriter
-  readonly #conversation: ConversationWriter
+  readonly #conversation: RunConversation
   readonly #context: CommandContext
   readonly #now: () => number
   readonly #sink: TransientSink | undefined
@@ -210,7 +221,7 @@ export class RunWriter {
   constructor(
     runId: RunId,
     log: LogWriter,
-    conversation: ConversationWriter,
+    conversation: RunConversation,
     context: CommandContext,
     options: RunWriterOptions,
   ) {
@@ -517,4 +528,59 @@ export async function openRun(
     ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
   })
   return new RunWriter(id, log, conversation, context, options)
+}
+
+/**
+ * What a call run offers its caller: the run's id, staging, and making events
+ * durable. It has no way to append a message or write to the conversation,
+ * because a call writes nothing there.
+ */
+export type CallRun = Pick<RunWriter, 'runId' | 'stage' | 'flushThrough' | 'close'>
+
+const NO_CONVERSATION =
+  'a call run is not part of a conversation, so it cannot write to the conversation stream'
+
+/** The collaborator a call run is built with. It is never reached through {@link CallRun}. */
+function callConversation(scope: ConversationScope): RunConversation {
+  return {
+    scope,
+    appendMessage: () => Promise.reject(new TypeError(NO_CONVERSATION)),
+    recordEvent: () => Promise.reject(new TypeError(NO_CONVERSATION)),
+    dropIfSecret: () => {
+      throw new TypeError(NO_CONVERSATION)
+    },
+  }
+}
+
+/**
+ * Opens a run's stream for one model call made outside any turn.
+ *
+ * Unlike {@link openRun} it takes a scope and no `ConversationWriter`. Opening a
+ * conversation writer takes over the conversation's writer slot, so a host that
+ * made calls from several requests at once would have each one cut off the
+ * others, or would have to pool a writer per conversation and sweep the idle
+ * ones. A call run needs neither. It writes only to its own stream, and a run
+ * stream's writer slot is its own.
+ *
+ * What the conversation writer gave a turn for free, the caller has to check:
+ * whether the conversation was marked deleted. `recordModelCall` does.
+ */
+export async function openCallRun(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  context: CommandContext,
+  options: Pick<RunWriterOptions, 'runId' | 'now' | 'notifier'> = {},
+): Promise<CallRun> {
+  const id = options.runId ?? toRunId(`run_${ulid()}`)
+  const stream: StreamId = {
+    scope: 'run',
+    tenantId: scope.tenantId,
+    conversationId: scope.conversationId,
+    runId: id,
+  }
+  const log = await openWriter(driver, stream, {
+    principal: context.principal,
+    ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
+  })
+  return new RunWriter(id, log, callConversation(scope), context, options)
 }
