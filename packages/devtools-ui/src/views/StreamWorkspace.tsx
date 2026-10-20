@@ -35,6 +35,7 @@ import {
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
+import { CopyButton } from '../components/CopyButton.jsx'
 import { HealthStrip } from '../components/HealthStrip.jsx'
 import { LensBar } from '../components/LensBar.jsx'
 import {
@@ -388,6 +389,7 @@ export function StreamWorkspace(props: {
       <header class="page-header">
         <div class="page-title">
           <h1 class="mono">{props.conversationId}</h1>
+          <CopyButton text={props.conversationId} label="Copy conversation id" />
           <Show when={props.tree.deleted}>
             <Badge kind="error">deleted</Badge>
           </Show>

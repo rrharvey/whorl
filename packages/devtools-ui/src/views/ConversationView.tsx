@@ -15,6 +15,7 @@ import type { ConversationTimeline, ConversationTreeView } from '@rrharvey/whorl
 import { createResource, onCleanup, Show } from 'solid-js'
 import type { Scope } from '../api.js'
 import { fetchConversationTimeline, fetchConversationTree, subscribeTimeline } from '../api.js'
+import { CopyButton } from '../components/CopyButton.jsx'
 import { errorMessage, Notice } from '../components/Notice.jsx'
 import { compositeKey } from '../keys.js'
 import { mergeTimeline } from '../merge.js'
@@ -80,6 +81,7 @@ export function ConversationView(props: {
     <header class="page-header">
       <div class="page-title">
         <h1 class="mono">{props.scope.conversationId}</h1>
+        <CopyButton text={props.scope.conversationId} label="Copy conversation id" />
       </div>
     </header>
   )
