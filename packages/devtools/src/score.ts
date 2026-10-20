@@ -9,7 +9,7 @@
  * registered with a deletion gate.
  */
 
-import { ulid, type RunId } from '@rrharvey/whorl-events'
+import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { StreamHub } from '@rrharvey/whorl-log'
 import {
@@ -19,6 +19,7 @@ import {
   type ScoreRecord,
   type Scorer,
 } from '@rrharvey/whorl-eval'
+import { withScratchCheckpoints } from './scratch.js'
 
 export interface ScoreOptions {
   readonly scorers?: readonly Scorer[]
@@ -31,17 +32,16 @@ export async function scoreRun(
   runId: RunId,
   options: ScoreOptions = {},
 ): Promise<readonly ScoreRecord[]> {
-  const hub = new StreamHub(driver)
+  // The projection saves its position through the driver it is given. This one
+  // keeps positions in memory, so the call leaves no checkpoint in the database.
+  const scratch = withScratchCheckpoints(driver)
+  const hub = new StreamHub(scratch)
   const store = new MemoryEvalStore()
   const projection = createScoringProjection({
-    driver,
+    driver: scratch,
     hub,
     store,
-    // A fresh name every call, for the same reason `cost.ts` mints one: this
-    // store is thrown away when the call returns, and a checkpoint under a
-    // reused name would leave the next call reading from a position its own
-    // empty store never earned.
-    reader: `devtools-score-${runId}-${ulid()}`,
+    reader: 'devtools-score',
     scorers: options.scorers ?? DEFAULT_SCORERS,
   })
   try {

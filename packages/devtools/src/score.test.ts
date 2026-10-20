@@ -23,4 +23,15 @@ describe('scoreRun', () => {
     const completed = scores.find((row) => row.scorerId === 'whorl/run-completed')
     expect(completed?.outcome.state).toBe('scored')
   })
+
+  it('leaves no checkpoint on the driver', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    await scoreRun(driver, SCOPE, runId)
+    await scoreRun(driver, SCOPE, runId)
+
+    const streams = await driver.listStreams(SCOPE)
+    const checkpoints = await Promise.all(streams.map((stream) => driver.listCheckpoints(stream)))
+    expect(checkpoints.flat()).toEqual([])
+  })
 })

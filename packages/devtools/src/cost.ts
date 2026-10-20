@@ -7,7 +7,7 @@
  * every figure reads `unpriced` and tokens still show.
  */
 
-import { ulid, type RunId } from '@rrharvey/whorl-events'
+import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { StreamHub } from '@rrharvey/whorl-log'
 import {
@@ -16,6 +16,7 @@ import {
   type MetricsTotals,
   type PriceSheet,
 } from '@rrharvey/whorl-metrics'
+import { withScratchCheckpoints } from './scratch.js'
 
 export interface CostOptions {
   readonly prices?: PriceSheet
@@ -56,17 +57,16 @@ async function withMetrics<T>(
   options: CostOptions,
   read: (store: MemoryMetricsStore) => T,
 ): Promise<T> {
-  const hub = new StreamHub(driver)
+  // The projection saves its position through the driver it is given. This one
+  // keeps positions in memory, so the call leaves no checkpoint in the database.
+  const scratch = withScratchCheckpoints(driver)
+  const hub = new StreamHub(scratch)
   const store = new MemoryMetricsStore()
   const projection = createMetricsProjection({
-    driver,
+    driver: scratch,
     hub,
     store,
-    // A fresh name every call. This store is thrown away when the call
-    // returns, but a checkpoint on the driver outlives it — reusing a name
-    // would make the next ad hoc call inherit a position pointing past
-    // everything its own, empty, store has ever seen.
-    reader: `devtools-cost-${ulid()}`,
+    reader: 'devtools-cost',
     ...(options.prices === undefined ? {} : { prices: options.prices }),
   })
   try {

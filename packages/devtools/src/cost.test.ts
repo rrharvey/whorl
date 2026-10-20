@@ -37,4 +37,17 @@ describe('conversationCost / runCost', () => {
     expect(run.totals.unpriced).toBe(0)
     expect(run.totals.cost).toEqual(conversation.totals.cost)
   })
+
+  it('leaves no checkpoint on the driver, and gives the same totals on a second call', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const first = await runCost(driver, SCOPE, runId)
+    const second = await runCost(driver, SCOPE, runId)
+    await conversationCost(driver, SCOPE)
+
+    expect(second.totals).toEqual(first.totals)
+    const streams = await driver.listStreams(SCOPE)
+    const checkpoints = await Promise.all(streams.map((stream) => driver.listCheckpoints(stream)))
+    expect(checkpoints.flat()).toEqual([])
+  })
 })
