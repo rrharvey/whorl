@@ -79,7 +79,14 @@ export class MemoryDriver implements StorageDriver {
       updated: 0,
       destroyed: false,
     }
-    if (state.destroyed) return Promise.reject(new StreamDestroyedError(key))
+    // A stream that does not exist yet has no tombstone of its own, so the
+    // conversation's other streams answer for it.
+    if (
+      state.destroyed ||
+      this.#isDestroyed({ tenantId: stream.tenantId, conversationId: stream.conversationId })
+    ) {
+      return Promise.reject(new StreamDestroyedError(key))
+    }
     state.epoch += 1
     // Kept from the first open, so resuming never rewrites who started it.
     state.principal ??= options.principal

@@ -46,10 +46,13 @@ so the cursor and the open panel survive a run writing underneath them. The upda
 over the held-open connection says only "something changed," and the screen re-asks for
 the timeline, so the live view and the reloaded view are one fold that cannot drift.
 
-A tool's own model call runs in a run of its own and reads nothing from the conversation.
-For an event in that run, the Context tab shows the request body the tool recorded in
-place of the conversation. A message that only calls a tool shows its calls in that tab,
-since it has no text.
+A tool's own model call, and a call a host made outside any turn, run in a run of their
+own and read nothing from the conversation. For an event in such a run, the Context tab
+shows the request body that was recorded in place of the conversation. The tab fetches a
+body kept as a blob from `GET /conversations/{id}/blob`, which serves the bytes of one
+blob by the uri a record carries and nothing else. Images in the body are drawn below
+the text, so a reader can check what a model was given. A message that only calls a tool
+shows its calls in that tab, since it has no text.
 
 Health has no screen of its own, and is not going to get one in this shape:
 `healthReport` answers for one conversation, so "is anything anywhere stuck" is not a

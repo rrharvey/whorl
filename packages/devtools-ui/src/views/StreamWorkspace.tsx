@@ -456,6 +456,7 @@ export function StreamWorkspace(props: {
             <Match when={selectedEvent()} keyed>
               {(event) => (
                 <EventDetail
+                  scope={props.scope}
                   event={event}
                   pinned={pinned()}
                   showing={showing()}

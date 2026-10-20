@@ -363,25 +363,39 @@ export interface Context {
   readonly messages: readonly ContextMessage[]
 }
 
+/** The request body a model call sent, as the log holds it. */
+export type SentBody =
+  | { readonly kind: 'text'; readonly mediaType: string; readonly text: string }
+  /** Too big to sit in an event, so it is read from the conversation's blob store. */
+  | {
+      readonly kind: 'blob'
+      readonly mediaType: string
+      readonly uri: string
+      readonly bytes: number
+    }
+
 /**
- * What a tool's own model call was sent, as the tool's meter wrote it down.
+ * What a model call made outside the conversation's own turns was sent, as the
+ * meter wrote it down.
  *
  * That call runs in a run of its own and reads nothing from the conversation, so
  * the conversation above it is not what the model saw. The request body is.
  */
 export interface ToolCallContext {
+  /** A tool's call, or a standalone call a host made outside any turn. */
+  readonly origin: 'tool' | 'call'
   readonly model?: string
   readonly providerId?: string
   /**
-   * The request body, indented when it is JSON. Absent when no request was
-   * recorded at or before the selected event: the run had not sent one yet, or
-   * it was written before the meter kept request bodies.
+   * Absent when no request was recorded at or before the selected event: the run
+   * had not sent one yet, or it was written before the meter kept request bodies.
    */
-  readonly body?: string
+  readonly request?: SentBody
 }
 
 /**
- * The request a tool's own model call sent, for an event in that call's run.
+ * The request a model call outside the loop sent, for an event in that call's
+ * run.
  *
  * Such a run has model requests and never a `context.assembled`, which every run
  * that reads the conversation writes. Absent for any other run, and for an event
@@ -394,32 +408,37 @@ export function toolCallContextUpTo(
   const runId = events[index]?.runId
   if (runId === undefined) return undefined
   const inRun = events.filter((event) => event.runId === runId)
-  const isToolCall =
+  const isOutsideTheLoop =
     inRun.some((event) => event.type === 'model.request.started') &&
     !inRun.some((event) => event.type === 'context.assembled')
-  if (!isToolCall) return undefined
+  if (!isOutsideTheLoop) return undefined
 
+  const started = inRun.find((event) => event.type === 'run.started')
+  const origin = text(read(started?.payload)['runKind']) === 'call' ? 'call' : 'tool'
   const upToHere = events.slice(0, index + 1).filter((event) => event.runId === runId)
   const sent = upToHere.findLast((event) => event.type === 'model.request.started')
   const fields = read(sent?.payload)
-  const body = indented(read(fields['request']))
   return {
+    origin,
     ...kept('model', text(fields['model'])),
     ...kept('providerId', text(fields['providerId'])),
-    ...kept('body', body),
+    ...kept('request', sentBody(read(fields['request']))),
   }
 }
 
-/** An inline part's text, with JSON laid out so a long prompt can be read. */
-function indented(part: Record<string, unknown>): string | undefined {
-  const data = part['kind'] === 'inline' ? text(part['data']) : undefined
-  if (data === undefined) return undefined
-  if (part['mediaType'] !== 'application/json') return data
-  try {
-    return JSON.stringify(JSON.parse(data), null, 2)
-  } catch {
-    return data
+/** The recorded part, as something a view can show or fetch. */
+function sentBody(part: Record<string, unknown>): SentBody | undefined {
+  const mediaType = text(part['mediaType']) ?? 'text/plain'
+  if (part['kind'] === 'inline') {
+    const data = text(part['data'])
+    return data === undefined ? undefined : { kind: 'text', mediaType, text: data }
   }
+  const uri = text(part['uri'])
+  const bytes = count(part['bytes'])
+  if (part['kind'] === 'ref' && uri !== undefined && bytes !== undefined) {
+    return { kind: 'blob', mediaType, uri, bytes }
+  }
+  return undefined
 }
 
 /**

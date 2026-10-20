@@ -11,6 +11,7 @@ import { conversationId, runId, tenantId } from '@rrharvey/whorl-events'
 import {
   openWriter,
   StaleEpochError,
+  DestroyRacedError,
   StreamDestroyedError,
   type StreamId,
 } from '@rrharvey/whorl-log'
@@ -144,6 +145,41 @@ describe.skipIf(POSTGRES_URL === undefined)('postgres, two drivers on one databa
       expect(blob.status === 'fulfilled' || blob.reason instanceof StreamDestroyedError).toBe(true)
       // oxlint-disable-next-line eslint/no-await-in-loop
       expect(await first.readBlob(roundScope, `blob:${hash}`)).toBeUndefined()
+    }
+  })
+
+  it('never leaves a new stream live in a conversation destroyed while it was opening', async () => {
+    // Each round races opening a run's stream against the destruction. The open
+    // may land first, which makes the destruction find a stream its caller never
+    // verified and run again, or arrive second and be refused. What must never
+    // happen is a destruction that finishes with a live stream left behind.
+    const [first, second] = await pair()
+
+    for (let round = 0; round < 5; round += 1) {
+      const roundScope = { tenantId: TENANT, conversationId: conversationId(`open_${round}`) }
+      const stream: StreamId = { scope: 'conversation', ...roundScope }
+      // Sequential rounds: each races two calls, and the rounds must not mix.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const writer = await openWriter(first, stream)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await writer.appendDurable(encode('a'))
+
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const [late, destroyed] = await Promise.allSettled([
+        second.open({ scope: 'run', ...roundScope, runId: runId(`run_late_${round}`) }),
+        first.destroyConversation(roundScope, [{ stream, tailSeq: 1 }]),
+      ])
+      // Each side either won or was told to stand aside. Nothing else is a
+      // correct outcome.
+      const openLost = late.status === 'rejected' && late.reason instanceof StreamDestroyedError
+      const destroyLost =
+        destroyed.status === 'rejected' && destroyed.reason instanceof DestroyRacedError
+      expect(late.status === 'fulfilled' || openLost).toBe(true)
+      expect(destroyed.status === 'fulfilled' || destroyLost).toBe(true)
+      // A destruction that finished leaves nothing live behind.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const left = await first.listStreams(roundScope)
+      expect(destroyed.status === 'fulfilled' ? left : []).toStrictEqual([])
     }
   })
 

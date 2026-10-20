@@ -110,12 +110,20 @@ interleavings that would matter.
   no `open` can bump the epoch between the check and the insert.
 - **`open`** inserts or updates the same row, which takes the same lock, then reads the
   tail inside that transaction. An append in flight finishes first, and its records are
-  in the tail `open` reports.
+  in the tail `open` reports. It first takes the same shared lock `putBlob` does, on the
+  conversation's lowest-keyed stream row, and refuses to create a stream in a
+  conversation that row shows destroyed. A stream that never existed has no tombstone of
+  its own, so a sibling answers for it. One row is enough, because a destruction
+  tombstones every row in one transaction and locks them in key order. One row also
+  keeps the cost flat for a conversation that gains a stream per model call.
 - **`destroyConversation`** locks every live row in the conversation before it measures
   any tail. An append already holding a row finishes, and its records count against the
   caller's verified tails. An append that arrives later waits, then finds the tombstone.
   Rows are locked in key order, so two callers locking overlapping rows always take them
-  in the same order and never wait on each other in a circle.
+  in the same order and never wait on each other in a circle. Once every row is held, it
+  reads the conversation's live streams again. A stream opened while it waited committed
+  after its first read took its snapshot, so only the second read sees it. The caller
+  never verified that stream, so the compare-and-set fails and the caller runs again.
 - **`putBlob`** takes a lighter shared lock on the conversation's rows. Appends do not
   wait for it, and it does wait for a destruction already under way. The blob then either
   lands before the destruction sweeps the namespace, or sees the tombstone and is

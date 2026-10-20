@@ -20,7 +20,7 @@ import type {
   TimelineEvent,
   TimelineRun,
 } from '@rrharvey/whorl-devtools'
-import type { ScoreRecord } from '../api.js'
+import type { ScoreRecord, Scope } from '../api.js'
 import { IconPin, IconPinFilled } from '@tabler/icons-solidjs'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { isNotConfigured } from '../api.js'
@@ -28,6 +28,7 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { errorMessage } from '../components/Notice.jsx'
+import { SentRequest } from '../components/SentRequest.jsx'
 import { clockTime, eventFacts, eventOwner, stopPhrase } from '../event-detail.js'
 import {
   callUpTo,
@@ -44,6 +45,7 @@ import { defaultView, RAIL_VIEWS, VIEW_SCOPE, type RailView } from '../rail-view
 import type { StreamItem } from '../stream.js'
 
 export function EventDetail(props: {
+  readonly scope: Scope
   readonly event: TimelineEvent
   /** Where the event sits among the path's events — every fold ends here. */
   readonly index: number
@@ -238,24 +240,26 @@ export function EventDetail(props: {
           >
             {(sent) => (
               <>
-                {/* A tool's call reads nothing from the conversation, so the
-                    messages above it are not what the model saw. */}
-                <p class="rail-hint mono">{sent.model ?? 'a model'} · a tool's own model call</p>
+                {/* A call outside the loop reads nothing from the conversation, so
+                    the messages above it are not what the model saw. */}
+                <p class="rail-hint mono">
+                  {sent.model ?? 'a model'} ·{' '}
+                  {sent.origin === 'call'
+                    ? 'a call made outside any turn'
+                    : "a tool's own model call"}
+                </p>
                 <p class="rail-hint">This call is not part of the conversation.</p>
                 <Show
-                  when={sent.body}
+                  when={sent.request}
                   fallback={<p class="rail-hint">No request was recorded up to this event.</p>}
                   keyed
                 >
                   {(body) => (
                     <>
                       <p class="rail-hint">
-                        The request body the tool handed the log before sending it:
+                        The request body handed to the log before the call was made:
                       </p>
-                      <div class="ctx-msg">
-                        <span class="ctx-role micro-label">request</span>
-                        <p class="ctx-text ctx-pre mono">{body}</p>
-                      </div>
+                      <SentRequest scope={props.scope} body={body} />
                     </>
                   )}
                 </Show>

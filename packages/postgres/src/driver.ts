@@ -181,6 +181,30 @@ export class PostgresDriver implements StorageDriver {
     // that lock to commit, so no append can land between the bump and the
     // tail read.
     const { epoch, tailSeq } = await this.#transaction(async (client) => {
+      // A stream that does not exist yet has no tombstone of its own, so the
+      // conversation's other streams answer for it. Without this, a run opened
+      // after an erasure would put records back into the erased conversation.
+      //
+      // A key-share lock, as `putBlob` takes, on the conversation's lowest-keyed
+      // stream row. A destruction tombstones every row of the conversation in one
+      // transaction and locks them in key order, so this one row speaks for all of
+      // them: it is destroyed exactly when they are, and a destruction cannot get
+      // past it while this transaction is open. The lock does not block an append
+      // or another open, which take weaker locks. This open either lands first,
+      // and the destruction then finds a stream its caller never verified and
+      // runs again, or sees the tombstone and is refused.
+      //
+      // One row and not all of them, because a conversation that takes a run
+      // stream per model call grows without end, and an open runs on every turn.
+      const sibling = await client.query<{ destroyed: boolean }>(
+        `SELECT destroyed FROM ${s}.streams
+         WHERE tenant = $1 AND conversation = $2
+         ORDER BY stream_key
+         LIMIT 1
+         FOR KEY SHARE`,
+        [stream.tenantId, stream.conversationId],
+      )
+      if (sibling.rows[0]?.destroyed === true) throw new StreamDestroyedError(key)
       const bumped = await client.query<{ epoch: string; destroyed: boolean }>(
         // COALESCE keeps the principal from the first open. Resuming a
         // conversation must not rewrite who started it.
@@ -380,14 +404,26 @@ export class PostgresDriver implements StorageDriver {
       // finds the tombstone. Rows are locked in key order so two callers that
       // lock overlapping rows always take them in the same order and never
       // wait on each other in a circle.
-      const locked = await client.query<{ stream_key: string }>(
+      await client.query(
         `SELECT stream_key FROM ${s}.streams
          WHERE tenant = $1 AND conversation = $2 AND NOT destroyed
          ORDER BY stream_key
          FOR UPDATE`,
         [scope.tenantId, scope.conversationId],
       )
-      const live = locked.rows.map((row) => row.stream_key)
+      // Read again now that every row is held. A stream opened while the lock
+      // was being waited for committed after the statement above took its
+      // snapshot, so that statement cannot see it. This one can, and a stream
+      // the caller never verified fails the compare-and-set below, which makes
+      // the caller run again. Without this read, the stream would survive the
+      // erasure.
+      const current = await client.query<{ stream_key: string }>(
+        `SELECT stream_key FROM ${s}.streams
+         WHERE tenant = $1 AND conversation = $2 AND NOT destroyed
+         ORDER BY stream_key`,
+        [scope.tenantId, scope.conversationId],
+      )
+      const live = current.rows.map((row) => row.stream_key)
 
       const tails = await client.query<{ stream_key: string; tail: string }>(
         `SELECT stream_key, MAX(seq) AS tail FROM ${s}.records

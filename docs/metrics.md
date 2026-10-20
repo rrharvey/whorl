@@ -162,6 +162,40 @@ runs, so a replayed tool makes no model calls and reports no spend. The recorded
 already holds what the tool's model said.
 [`eval-replay.md`](./eval-replay.md#where-every-impurity-goes) has the rule.
 
+## A model call outside any turn
+
+A host also calls models for work that is no turn and no tool call: reading a recipe off
+a web page, checking one for allergens. `recordModelCall` records one of those the way a
+tool's call is recorded. It writes a run of kind `call` with one step, and the request
+body is on `model.request.started`, written before the call goes out. The projection
+meters it as a model-call row with no `parentRunId`, and it counts toward the
+conversation it was recorded under.
+
+**The run goes in a conversation the host names, and no writer is opened on it.** The
+conversation is the unit of deletion, so a host that wants these calls erased with a
+household's data records them in a conversation under that household's tenant. A
+conversation writer takes over the conversation's writer slot, so calls from two
+requests at once would cut each other off. Pooling a writer per household would avoid
+that, and would hold one in memory for every household until a sweep closed it. A call
+needs neither. It writes only to its own run stream, and a run stream's writer slot is
+its own. Nothing is held between calls.
+
+What a writer would have enforced, the call checks. Before each call it reads the
+conversation's stream and refuses with `conversation-deleted` if it finds the deletion
+mark. A conversation never opened has no stream and counts as live. A destroyed
+conversation refuses a new stream and a new blob at the driver.
+
+**A large body is kept as a blob.** `blobBodiesOver` sets the size past which the body
+goes in the conversation's blob store and the event carries a `ref`. A call that sends
+images or a whole page sets it, so one event does not hold megabytes. The blob is
+written before the event. A destroyed conversation refuses the blob, and the call is
+refused with it, because falling back to inline text would write what the destroy meant
+to prevent. A tool's call follows the loop's `blobStatementsOver`.
+
+We gave these runs a kind of their own because a run with no parent used to mean a
+turn. Scoring and listing code that keeps runs without a `parentRunId` would otherwise
+treat each call as one.
+
 ## Cost is derived, never recorded
 
 This is a deliberate non-recording, written down so nobody helpfully adds a `costUsd`

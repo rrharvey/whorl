@@ -22,6 +22,7 @@ import type {
   InlineContent,
   Initiator,
   NodeId,
+  RefContent,
   RunId,
   RunScopedEvent,
   ToolCallId,
@@ -80,8 +81,13 @@ export interface Failure {
  *
  * Sub-agents get no kind of their own — a sub-agent run is just a
  * `run.started` event with `parentRunId` set, not a different `runKind`.
+ *
+ * `call` is one model call made outside any turn, such as a recipe import or a
+ * background check. It has no parent, no context recipe and no messages. A
+ * reader that scores or lists conversation turns skips it on this kind, because
+ * a missing `parentRunId` no longer means "a turn".
  */
-export type RunKind = 'conversation' | 'eval'
+export type RunKind = 'conversation' | 'eval' | 'call'
 
 /** The setup an eval run came from, minus what it was run against. */
 interface EvalProvenanceBase {
@@ -609,20 +615,26 @@ export interface ModelRequestStartedPayload {
    */
   readonly renderedBytes: number
   /**
-   * The request body a tool built for its own model call, as JSON text. Only a
-   * tool's sub-run carries it, and the tool meter writes it before the call
-   * goes out. The loop's own requests leave it out, because `context.assembled`
-   * is their record and can rebuild the bytes from the conversation.
+   * The request body a model call outside the loop sent, as JSON text. A tool's
+   * sub-run and a standalone `call` run carry it, and the meter writes it
+   * before the call goes out. The loop's own requests leave it out, because
+   * `context.assembled` is their record and can rebuild the bytes from the
+   * conversation.
    *
-   * A tool has no conversation to rebuild from, so the body itself is the
-   * record. It is what the tool handed the meter, not the wire bytes: a client
-   * library may reshape it on the way out. `renderedBytes` counts this text.
+   * These calls have no conversation to rebuild from, so the body itself is the
+   * record. It is what the caller handed the meter, not the wire bytes: a
+   * client library may reshape it on the way out. `renderedBytes` counts this
+   * text.
    *
-   * Tagged `internal`, since the body mixes the tool's prompt with data from
-   * the conversation, and a projection that shows one should not show the other
-   * by accident. The text is not scanned for secrets.
+   * A body over the host's cutoff is a `ref` to a blob in the conversation's
+   * store instead of inline text. The blob is written before this event, so the
+   * event never names content that does not exist.
+   *
+   * Tagged `internal`, since the body mixes the caller's prompt with data from
+   * elsewhere, and a projection that shows one should not show the other by
+   * accident. The text is not scanned for secrets.
    */
-  readonly request?: InlineContent
+  readonly request?: InlineContent | RefContent
 }
 
 export type ModelRequestStarted = RunScopedEvent<

@@ -355,6 +355,33 @@ describe('a tool that records its own model calls', () => {
     expect(new TextEncoder().encode(body).length).toBeGreaterThan(body.length)
   })
 
+  it("keeps a request body over the loop's blob cutoff in the conversation, with a reference on the event", async () => {
+    const body = JSON.stringify({ prompt: 'x'.repeat(2000) })
+    const { store, result } = await turnWith(
+      async (_args, context) => {
+        const verdict = await context.meter.model(
+          { providerId: 'judge', model: 'judge-1', body },
+          () => Promise.resolve({ value: 'good', usage: USAGE }),
+        )
+        return { content: verdict }
+      },
+      { blobStatementsOver: 500 },
+    )
+    expect(result.ok).toBe(true)
+
+    const { child } = await parentAndChild(store, result.runId)
+    const payload = child[2]?.payload
+    const request = isRecord(payload) ? payload['request'] : undefined
+    expect(request).toMatchObject({
+      kind: 'ref',
+      bytes: new TextEncoder().encode(body).length,
+    })
+    const uri = isRecord(request) ? request['uri'] : undefined
+    if (typeof uri !== 'string') throw new Error('no uri on the request')
+    const blob = await store.readBlob(SCOPE, uri)
+    expect(new TextDecoder().decode(blob)).toBe(body)
+  })
+
   it('ends the sub-run failed when the tool fails', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
       await context.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>

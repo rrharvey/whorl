@@ -909,6 +909,27 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
         await expect(driver.open(conversation)).rejects.toThrow(StreamDestroyedError)
       })
 
+      it('refuses to open a new stream in a destroyed conversation', async () => {
+        // A stream that never existed has no tombstone, so the conversation's
+        // other streams have to answer for it. Without that, a run opened after
+        // an erasure would put records back into the erased conversation.
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        await expect(driver.open(runStream('conv_1', 'later'))).rejects.toThrow(
+          StreamDestroyedError,
+        )
+        expect(await driver.listStreams(scope('conv_1'))).toStrictEqual([])
+      })
+
+      it('still opens a stream in a different conversation', async () => {
+        await appendEach(await openWriter(driver, conversationStream('conv_1')), ['a'])
+        await driver.destroyConversation(scope('conv_1'), await verifyAll('conv_1'))
+
+        const other = await driver.open(runStream('conv_2', 'fresh'))
+        expect(other.tailSeq).toBe(0)
+      })
+
       it('refuses an append from a handle opened before the deletion', async () => {
         const conversation = conversationStream('conv_1')
         const opened = await driver.open(conversation)

@@ -182,6 +182,12 @@ export class SqliteDriver implements StorageDriver {
     // with each other. Bumping and reading separately leaves a race.
     const epoch = this.#transaction(() => {
       this.#assertNotDestroyed(key)
+      // A stream that does not exist yet has no tombstone of its own, so the
+      // conversation's other streams answer for it. Without this, a run opened
+      // after an erasure would put records back into the erased conversation.
+      if (this.#isDestroyed({ tenantId: stream.tenantId, conversationId: stream.conversationId })) {
+        throw new StreamDestroyedError(key)
+      }
       const tick = this.#tick()
       const bumped = this.database
         .prepare(

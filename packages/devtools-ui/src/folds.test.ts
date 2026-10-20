@@ -223,36 +223,73 @@ const request = (data: string) => ({
 
 describe('toolCallContextUpTo', () => {
   const events = [
-    event(1, 'run.started', { runId: 'r1' }),
+    event(1, 'run.started', { runId: 'r1' }, { runKind: 'conversation' }),
     event(2, 'context.assembled', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
     event(3, 'model.request.started', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
-    event(4, 'run.started', { runId: 'r2' }),
+    event(4, 'run.started', { runId: 'r2' }, { runKind: 'conversation' }),
     event(5, 'model.request.started', { runId: 'r2' }, request('{"system":"Judge","n":1}')),
     event(6, 'model.response.completed', { runId: 'r2' }),
   ]
 
-  it("shows what a tool's call sent, indented, once the request is written", () => {
+  it("gives what a tool's call sent once the request is written", () => {
     expect(toolCallContextUpTo(events, 5)).toStrictEqual({
+      origin: 'tool',
       model: 'claude-haiku-5-5',
       providerId: 'anthropic',
-      body: '{\n  "system": "Judge",\n  "n": 1\n}',
+      request: { kind: 'text', mediaType: 'application/json', text: '{"system":"Judge","n":1}' },
     })
   })
 
-  it("has no body before the request is written, and still says it is a tool's call", () => {
-    expect(toolCallContextUpTo(events, 3)).toStrictEqual({})
+  it('has no request before it is written, and still says whose call it is', () => {
+    expect(toolCallContextUpTo(events, 3)).toStrictEqual({ origin: 'tool' })
   })
 
   it('is absent for a run that reads the conversation', () => {
     expect(toolCallContextUpTo(events, 2)).toBeUndefined()
   })
 
-  it("has no body for a tool's call written before requests were kept", () => {
+  it('says a call made outside any turn is one, by the kind its run started with', () => {
+    const standalone = [
+      event(1, 'run.started', { runId: 'r4' }, { runKind: 'call' }),
+      event(2, 'model.request.started', { runId: 'r4' }, request('{"n":1}')),
+    ]
+    expect(toolCallContextUpTo(standalone, 1)).toMatchObject({ origin: 'call' })
+  })
+
+  it('points at the blob when the request was too big to sit in the event', () => {
+    const big = [
+      event(1, 'run.started', { runId: 'r5' }, { runKind: 'call' }),
+      event(
+        2,
+        'model.request.started',
+        { runId: 'r5' },
+        {
+          model: 'm',
+          request: {
+            kind: 'ref',
+            mediaType: 'application/json',
+            bytes: 900_000,
+            uri: 'blob:sha256:abc',
+            hash: 'sha256:abc',
+            tags: ['internal'],
+          },
+        },
+      ),
+    ]
+    expect(toolCallContextUpTo(big, 1)?.request).toStrictEqual({
+      kind: 'blob',
+      mediaType: 'application/json',
+      uri: 'blob:sha256:abc',
+      bytes: 900_000,
+    })
+  })
+
+  it('has no request for a call written before requests were kept', () => {
     const old = [
-      event(1, 'run.started', { runId: 'r3' }),
+      event(1, 'run.started', { runId: 'r3' }, { runKind: 'conversation' }),
       event(2, 'model.request.started', { runId: 'r3' }, { model: 'm', renderedBytes: 9 }),
     ]
-    expect(toolCallContextUpTo(old, 1)).toStrictEqual({ model: 'm' })
+    expect(toolCallContextUpTo(old, 1)).toStrictEqual({ origin: 'tool', model: 'm' })
   })
 
   it('is absent for an event outside every run', () => {

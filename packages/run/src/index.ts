@@ -178,6 +178,9 @@ export {
   type ProposalHookRegistry,
 } from './hook.js'
 
+// One model call made outside any turn, recorded as a run of kind `call`.
+export { recordModelCall, type ModelCallOptions } from './call.js'
+
 // The meter a tool handler records its own spend through: model calls on a
 // sub-run of their own, and any other spend on the tool call's outcome event.
 export {
