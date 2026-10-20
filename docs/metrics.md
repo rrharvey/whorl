@@ -192,6 +192,20 @@ written before the event. A destroyed conversation refuses the blob, and the cal
 refused with it, because falling back to inline text would write what the destroy meant
 to prevent. A tool's call follows the loop's `blobStatementsOver`.
 
+**Following the calls costs nothing per household when the host follows each run.**
+`recordModelCall` takes `onRunOpened`, which hands the host the run's id before the
+request goes out. The host passes it to the projection's `follow`, and the projection
+lets go of the stream as soon as it has folded the run's ending. The checkpoint stays in
+the store, and that is all the deletion gate reads. Nothing stays behind per household
+or per call, and no discovery loop runs for the conversation.
+
+A host that would rather follow the whole conversation calls `followConversation`.
+That keeps one discovery loop and one follower on the conversation's own stream until
+the host calls `unfollowConversation`. Each look for new streams asks the driver only for
+streams created after the newest it has seen, and each stream that ended is released
+once it is read through. The cost of following does not grow with the streams the
+conversation has had. A restart still reads every stream once, to find which ended.
+
 We gave these runs a kind of their own because a run with no parent used to mean a
 turn. Scoring and listing code that keeps runs without a `parentRunId` would otherwise
 treat each call as one.

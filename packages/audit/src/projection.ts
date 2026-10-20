@@ -19,6 +19,7 @@ import {
   type StreamHub,
   type StreamId,
 } from '@rrharvey/whorl-log'
+import { endsRun } from '@rrharvey/whorl-run'
 import { DEFAULT_AUDIT_FILTER, type AuditFilter } from './filter.js'
 import { DEFAULT_AUDIT_READER, toAuditRecord } from './project.js'
 import type { AuditRecord } from './record.js'
@@ -59,6 +60,7 @@ export function createAuditProjection(config: AuditProjectionConfig): AuditProje
     hub: config.hub,
     store: config.store,
     reader,
+    endsStream: endsRun,
     // No `fromSeq`, because there is no state to rebuild: every record audit
     // writes is decided by the one event in front of it.
     openStream: () => ({

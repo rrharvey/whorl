@@ -78,7 +78,10 @@ export interface BlobRecord {
 export interface StorageDriver {
   open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
   read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
-  listStreams(scope: ConversationScope): Promise<readonly StreamId[]>
+  listStreams(
+    scope: ConversationScope,
+    options?: { after?: StreamId },
+  ): Promise<readonly StreamId[]>
   listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
   listTenants(): Promise<readonly TenantId[]>
   loadCheckpoint(reader: string, stream: StreamId): Promise<number>
@@ -156,6 +159,22 @@ the run that crashed before its first append. No event announces those. (A
 conversation-scoped `run.started` was considered for that job and rejected, because
 `run.*` is run-scoped only, and a parallel event type for the same fact is vocabulary
 duplication.)
+
+**`listStreams` lists streams oldest first, and `after` asks only for the newer ones.** A
+reader that keeps asking for new runs would otherwise read a list that grows with every
+run the conversation ever had, and a conversation that takes a run stream per model call
+never stops growing. The cursor is a stream, and the driver returns the streams created
+after it. A cursor the driver does not hold live, because it never existed or was
+destroyed, gets the whole list, since the reader cannot know what it missed. A driver
+that ignored `after` would still return correct streams, and would make every reader
+start everything again on every pass. Each driver indexes a conversation's streams by creation, so the cursor is a range
+walk and not a read of every stream. The conformance kit checks the order and the cursor
+for each driver.
+
+Two streams opened at the same moment can commit in the other order, so a stream can
+appear after a newer one has. A reader that moves its cursor to the newest stream it saw
+would miss that one for good. So a projection keeps its cursor sixteen streams behind
+the newest, lists those again each pass, and skips the ones it already started.
 
 **`listConversations` finds a person's conversations.** It takes a tenant and an optional
 principal (the stand-in id for a user, from

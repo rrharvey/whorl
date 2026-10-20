@@ -89,6 +89,16 @@ export interface Failure {
  */
 export type RunKind = 'conversation' | 'eval' | 'call'
 
+/**
+ * Whether this event ends the run whose stream it is on. A run stream gets
+ * nothing after one: recovery only closes runs that have not ended, and resuming
+ * refuses a run that has. A reader that follows run streams can let go of one
+ * once it has folded an event this says yes to.
+ */
+export function endsRun(event: { readonly type: string }): boolean {
+  return event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED
+}
+
 /** The setup an eval run came from, minus what it was run against. */
 interface EvalProvenanceBase {
   readonly experimentRef?: string

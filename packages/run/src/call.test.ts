@@ -21,6 +21,7 @@ import { ToolError } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { recordModelCall } from './call.js'
 import { inlineText } from './content.js'
+import { endsRun } from './events.js'
 import { readStream } from './read.js'
 
 const SCOPE: ConversationScope = {
@@ -59,6 +60,16 @@ async function runs(driver: StorageDriver): Promise<(readonly DurableEvent[])[]>
   return await Promise.all(found.map((stream) => readStream(driver, stream)))
 }
 
+/**
+ * A projection lets go of a run's stream when it folds the event that ends the
+ * run, so nothing may be written after it, and nothing before it may look like
+ * the end.
+ */
+const endsOnlyAtTheEnd = (events: readonly DurableEvent[]): boolean =>
+  events.length > 0 &&
+  endsRun(events.at(-1) ?? { type: '' }) &&
+  events.slice(0, -1).every((one) => !endsRun(one))
+
 const types = (events: readonly DurableEvent[]): string[] => events.map((event) => event.type)
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -93,6 +104,7 @@ describe('recordModelCall', () => {
       'step.completed',
       'run.completed',
     ])
+    expect(endsOnlyAtTheEnd(events ?? [])).toBe(true)
     expect(events?.[0]?.payload).toStrictEqual({ runKind: 'call' })
     expect(events?.every((event) => event.parentRunId === undefined)).toBe(true)
     expect(events?.[2]?.payload).toStrictEqual({
@@ -121,6 +133,33 @@ describe('recordModelCall', () => {
     expect(types(onDisk)).not.toContain('model.response.completed')
   })
 
+  it('tells the caller the run id before the call goes out, and survives a listener that throws', async () => {
+    const driver = store()
+    const told: string[] = []
+    let toldBeforeSend: string[] = []
+    const value = await recordModelCall(
+      {
+        driver,
+        scope: SCOPE,
+        context: CONTEXT,
+        onRunOpened: (id) => {
+          told.push(id)
+          throw new Error('a listener that breaks')
+        },
+      },
+      { providerId: 'anthropic', model: 'claude-opus-5-5', body: BODY },
+      () => {
+        toldBeforeSend = [...told]
+        return Promise.resolve({ value: 'ok', usage: USAGE })
+      },
+    )
+    expect(value).toBe('ok')
+
+    const [events] = await runs(driver)
+    expect(told).toStrictEqual([events?.[0]?.runId])
+    expect(toldBeforeSend).toStrictEqual(told)
+  })
+
   it('records a failed call as failed and gives the caller its error back', async () => {
     const driver = store()
     const failure = new ToolError('rate-limited', 'slow down', { retriable: true })
@@ -142,6 +181,7 @@ describe('recordModelCall', () => {
       'run.failed',
     ])
     expect(events?.at(-1)?.payload).toMatchObject({ code: 'rate-limited', retriable: true })
+    expect(endsOnlyAtTheEnd(events ?? [])).toBe(true)
   })
 
   it('lets two calls in one conversation run at once, each in a run of its own', async () => {

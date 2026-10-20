@@ -183,6 +183,27 @@ describe.skipIf(POSTGRES_URL === undefined)('postgres, two drivers on one databa
     }
   })
 
+  it('indexes a conversation by creation and by key, so listing and opening do not read every stream', async () => {
+    // A conversation that takes a run stream per model call never stops growing.
+    // Listing the streams after a cursor walks the first index, and an open locks
+    // the lowest-keyed stream through the second. Without them, both read every
+    // stream the conversation has had.
+    const [driver] = await pair()
+    const admin = new Client({ connectionString: postgresUrl() })
+    await admin.connect()
+    try {
+      const found = await admin.query<{ indexname: string }>(
+        `SELECT indexname FROM pg_indexes WHERE schemaname = $1 AND tablename = 'streams'`,
+        [driver.schema],
+      )
+      expect(found.rows.map((row) => row.indexname)).toEqual(
+        expect.arrayContaining(['streams_by_conversation_created', 'streams_by_conversation_key']),
+      )
+    } finally {
+      await admin.end()
+    }
+  })
+
   it('keeps watching after its listening connection is cut', async () => {
     // A server restart or a network blip ends the listener. The driver opens a
     // new one, and wakes every watcher with its stream's tail, since anything

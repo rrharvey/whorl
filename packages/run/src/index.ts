@@ -178,6 +178,8 @@ export {
   type ProposalHookRegistry,
 } from './hook.js'
 
+export { endsRun } from './events.js'
+
 // One model call made outside any turn, recorded as a run of kind `call`.
 export { recordModelCall, type ModelCallOptions } from './call.js'
 

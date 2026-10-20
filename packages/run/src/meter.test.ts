@@ -30,6 +30,7 @@ import {
 } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
+import { endsRun } from './events.js'
 import { fakeModel } from './fake-model.js'
 import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
@@ -188,6 +189,12 @@ describe('a tool that records its own model calls', () => {
       'step.completed',
       'run.completed',
     ])
+    // A projection lets go of a run's stream when it folds the run's ending, so
+    // neither stream may have anything after it, or an ending before its end.
+    for (const events of [parent, child]) {
+      expect(endsRun(events.at(-1) ?? { type: '' })).toBe(true)
+      expect(events.slice(0, -1).some((one) => endsRun(one))).toBe(false)
+    }
 
     // Linked to the call by envelope, and caused by its intent record.
     const started = parent.find((event) => event.type === 'tool.call.started')

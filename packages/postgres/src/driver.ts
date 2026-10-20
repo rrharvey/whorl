@@ -248,11 +248,16 @@ export class PostgresDriver implements StorageDriver {
     return result.rows.map((row) => ({ seq: asInteger(row.seq), bytes: asBytes(row.bytes) }))
   }
 
-  async listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
+  async listStreams(
+    scope: ConversationScope,
+    options: { readonly after?: StreamId } = {},
+  ): Promise<readonly StreamId[]> {
     this.#assertOpen()
     // From `streams`, not `records`, so a run that opened and then died before
     // its first append is still here. Those are the ones recovery cares about.
-    // The key breaks ties, though ticks never repeat, so the order is stable.
+    // The cursor's creation tick comes from the same statement, and a cursor the
+    // driver does not hold live matches nothing, which asks for the whole list.
+    // Ticks never repeat, so the order is stable.
     const result = await this.pool.query<{
       tenant: string
       conversation: string
@@ -260,8 +265,15 @@ export class PostgresDriver implements StorageDriver {
     }>(
       `SELECT tenant, conversation, run FROM ${this.#s}.streams
        WHERE tenant = $1 AND conversation = $2 AND NOT destroyed
+         AND created > COALESCE(
+           (SELECT created FROM ${this.#s}.streams WHERE stream_key = $3 AND NOT destroyed),
+           -1)
        ORDER BY created, stream_key`,
-      [scope.tenantId, scope.conversationId],
+      [
+        scope.tenantId,
+        scope.conversationId,
+        options.after === undefined ? '' : streamKey(options.after),
+      ],
     )
     return result.rows.map((row) => {
       const tenant = tenantId(row.tenant)

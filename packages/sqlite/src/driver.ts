@@ -101,6 +101,16 @@ CREATE INDEX IF NOT EXISTS streams_by_principal
 CREATE INDEX IF NOT EXISTS streams_by_conversation
   ON streams (tenant, conversation);
 
+-- Listing the streams created after a cursor walks this one, so a conversation
+-- that takes a run stream per model call is not read whole on every look.
+CREATE INDEX IF NOT EXISTS streams_by_conversation_created
+  ON streams (tenant, conversation, created);
+
+-- Opening a stream asks whether any stream of its conversation was destroyed.
+-- Almost none ever is, so this holds only those rows and the answer is a lookup.
+CREATE INDEX IF NOT EXISTS streams_destroyed
+  ON streams (tenant, conversation) WHERE destroyed = 1;
+
 CREATE TABLE IF NOT EXISTS records (
   stream_key TEXT    NOT NULL,
   seq        INTEGER NOT NULL,
@@ -230,17 +240,32 @@ export class SqliteDriver implements StorageDriver {
     return rows.map((row) => ({ seq: asInteger(row['seq']), bytes: asBytes(row['bytes']) }))
   }
 
-  async listStreams(scope: ConversationScope): Promise<readonly StreamId[]> {
+  async listStreams(
+    scope: ConversationScope,
+    options: { readonly after?: StreamId } = {},
+  ): Promise<readonly StreamId[]> {
     this.#assertOpen()
+    // The cursor's creation tick, or nothing when the driver does not hold it
+    // live, which asks for the whole list.
+    const cursor =
+      options.after === undefined
+        ? undefined
+        : this.database
+            .prepare('SELECT created FROM streams WHERE stream_key = ? AND destroyed = 0')
+            .get(streamKey(options.after))
     // From `streams`, not `records`, so a run that opened and then died before
     // its first append is still here. Those are the ones recovery cares about.
     const rows = this.database
       .prepare(
         `SELECT tenant, conversation, run FROM streams
-         WHERE tenant = ? AND conversation = ? AND destroyed = 0
+         WHERE tenant = ? AND conversation = ? AND destroyed = 0 AND created > ?
          ORDER BY created`,
       )
-      .all(scope.tenantId, scope.conversationId)
+      .all(
+        scope.tenantId,
+        scope.conversationId,
+        cursor === undefined ? -1 : asInteger(cursor['created']),
+      )
 
     return rows.map((row) => {
       const tenant = tenantId(asText(row['tenant']))

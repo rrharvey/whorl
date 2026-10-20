@@ -31,6 +31,7 @@ import {
   type StreamHub,
   type StreamId,
 } from '@rrharvey/whorl-log'
+import { endsRun } from '@rrharvey/whorl-run'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'
 import type { Scorer } from './scorer.js'
@@ -74,6 +75,7 @@ export function createScoringProjection(config: ScoringProjectionConfig): Scorin
     hub: config.hub,
     store: config.store,
     reader,
+    endsStream: endsRun,
     openStream: (start) => createScoringFold(start, { reader, scorers }),
     ...(config.discoveryIntervalMs === undefined
       ? {}

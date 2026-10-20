@@ -22,6 +22,7 @@
  */
 
 import { foldStream, type CommandContext } from '@rrharvey/whorl-conversation'
+import type { RunId } from '@rrharvey/whorl-events'
 import {
   StreamDestroyedError,
   type ConversationScope,
@@ -51,6 +52,14 @@ export interface ModelCallOptions {
    * page wants this set.
    */
   readonly blobBodiesOver?: number
+  /**
+   * Called with the run's id as soon as the run is opened, before the request
+   * is made. A host that follows the run's stream, such as a metrics projection,
+   * can follow exactly that one. The follower is released when the run ends, so
+   * nothing stays behind per household. An error it throws is swallowed, because
+   * a call must not fail for a listener.
+   */
+  readonly onRunOpened?: (runId: RunId) => void
   readonly now?: () => number
   readonly notifier?: LogNotifier
   readonly signal?: AbortSignal
@@ -93,6 +102,11 @@ export async function recordModelCall<T>(
         ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
       })
       run.stage(RUN_STARTED, { runKind: 'call' })
+      try {
+        options.onRunOpened?.(run.runId)
+      } catch {
+        // A listener's failure is its own.
+      }
       return run
     },
     deleted: () => conversationDeleted(driver, scope),

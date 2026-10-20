@@ -229,9 +229,22 @@ export interface StorageDriver {
    * Includes a stream that was opened and never written, which is exactly the
    * run that crashed before its first append. Recovery has to see those.
    *
-   * Order is stable across calls, so a projection can checkpoint against it.
+   * Order is stable across calls, so a projection can checkpoint against it. It
+   * is the order the streams were created in, oldest first.
+   *
+   * `after` asks only for the streams created after that one, and is how a
+   * reader that keeps asking avoids reading the whole list each time. A
+   * conversation that takes a run stream per model call grows without end, and
+   * a full list every second would grow with it. The stream is a cursor and
+   * need not still be live. A cursor the driver does not hold, or one that was
+   * destroyed, gets the full list, because the reader cannot know what it
+   * missed. A driver that ignores `after` is not correct, only slow: the reader
+   * would follow everything again on every pass.
    */
-  listStreams(scope: ConversationScope): Promise<readonly StreamId[]>
+  listStreams(
+    scope: ConversationScope,
+    options?: { readonly after?: StreamId },
+  ): Promise<readonly StreamId[]>
 
   /**
    * The conversations in a tenant, most recently active first, optionally
