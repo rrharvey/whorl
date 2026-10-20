@@ -119,6 +119,8 @@ export function stepApplies(type: string): boolean {
 export interface RunNumber {
   readonly sequence: number
   readonly modelCalls: number
+  /** The run that set this one going, when another did. */
+  readonly parentRunId?: string | undefined
 }
 
 /**
