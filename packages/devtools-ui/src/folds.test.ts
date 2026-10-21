@@ -222,6 +222,10 @@ const request = (data: string) => ({
   request: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
 })
 
+const reply = (data: string) => ({
+  response: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
+})
+
 describe('toolCallContextUpTo', () => {
   const events = [
     event(1, 'run.started', { runId: 'r1' }, { runKind: 'conversation' }),
@@ -298,9 +302,6 @@ describe('toolCallContextUpTo', () => {
   })
 
   it("gives the purpose a call named, and the response in its request's step", () => {
-    const reply = (data: string) => ({
-      response: { kind: 'inline', mediaType: 'application/json', bytes: 2, data, tags: [] },
-    })
     const ask = (n: number) => ({ ...request(`{"n":${n}}`), purpose: 'fit-score' })
     const calls = [
       event(1, 'run.started', { runId: 'r6' }, { runKind: 'conversation' }),

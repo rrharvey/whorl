@@ -1,6 +1,16 @@
-import type { ContentPart, RefContent } from '@rrharvey/whorl-events'
+import type { ContentHash, ContentPart, RefContent } from '@rrharvey/whorl-events'
 import { describe, expect, it } from 'vitest'
 import { contentShape, contentShapes } from './content.js'
+
+/** An internal JSON part, the shape a recorded body or a tool's detail takes. */
+const internalJson = (data: string, hash: ContentHash): ContentPart => ({
+  kind: 'inline',
+  mediaType: 'application/json',
+  bytes: data.length,
+  hash,
+  tags: ['internal'],
+  data,
+})
 
 const INLINE: ContentPart = {
   kind: 'inline',
@@ -121,6 +131,22 @@ describe('contentShapes', () => {
       },
     ])
     expect(JSON.stringify(shapes)).not.toContain('Judge the draft')
+  })
+
+  it("keeps the shape of a call's recorded response and a tool's detail, and none of their text", () => {
+    const response = contentShapes({
+      stopReason: 'end',
+      deltaCount: 0,
+      response: internalJson('{"levels":["close"]}', 'sha256:res'),
+    })
+    const detail = contentShapes({
+      name: 'suggest',
+      result: internalJson('two soups', 'sha256:out'),
+      detail: internalJson('{"candidates":["r1"]}', 'sha256:det'),
+    })
+    expect(response.map((shape) => shape.hash)).toStrictEqual(['sha256:res'])
+    expect(detail.map((shape) => shape.hash)).toStrictEqual(['sha256:out', 'sha256:det'])
+    expect(JSON.stringify([...response, ...detail])).not.toMatch(/levels|candidates|two soups/)
   })
 
   it('leaks nothing from a payload it does not understand', () => {

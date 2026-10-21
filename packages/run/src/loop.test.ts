@@ -973,6 +973,13 @@ describe('a turn with tools', () => {
 })
 
 /** The same echo tool, but one a client somewhere else is supposed to run. */
+/** The payload of the run's one `tool.call.completed`. */
+function completedPayload(events: readonly DurableEvent[]): Record<string, unknown> {
+  const payload = events.find((event) => event.type === 'tool.call.completed')?.payload
+  if (typeof payload !== 'object' || payload === null) throw new Error('no tool.call.completed')
+  return { ...payload }
+}
+
 describe("a tool result's detail", () => {
   /** Renders every block whole, tool results included, so a test can search the bytes sent. */
   const wholeRenderer: Renderer = {
@@ -1010,12 +1017,6 @@ describe("a tool result's detail", () => {
     })
     expect(result.ok).toBe(true)
     return { store, result, adapter }
-  }
-
-  function completedPayload(events: readonly DurableEvent[]): Record<string, unknown> {
-    const payload = events.find((event) => event.type === 'tool.call.completed')?.payload
-    if (typeof payload !== 'object' || payload === null) throw new Error('no tool.call.completed')
-    return { ...payload }
   }
 
   it('is recorded on tool.call.completed, inline and tagged internal', async () => {

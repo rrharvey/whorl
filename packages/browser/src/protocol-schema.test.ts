@@ -171,6 +171,42 @@ describe('the schema against the client projection', () => {
   })
 })
 
+/**
+ * The event with the field the log keeps for itself added: the response a call
+ * outside the loop got back, or the detail a tool recorded beside its result.
+ * The strict schema lists neither, so a projection that let one through would
+ * fail as an unknown field.
+ */
+function withLogOnly(event: WhorlEvent): WhorlEvent {
+  const internal = inlineText('{"kept":"for the log"}', ['internal'], 'application/json')
+  if (event.type === 'model.response.completed') {
+    return { ...event, payload: Object.assign({}, event.payload, { response: internal }) }
+  }
+  if (event.type === 'tool.call.completed') {
+    return { ...event, payload: Object.assign({}, event.payload, { detail: internal }) }
+  }
+  return event
+}
+
+describe('the schema against what the log keeps for itself', () => {
+  it.each(
+    everyForwardedType()
+      .filter((event) => ['model.response.completed', 'tool.call.completed'].includes(event.type))
+      .map((event) => [event.type, withLogOnly(event)] as const),
+  )('a projected %s is valid when strict and carries none of it', (_type, event) => {
+    const projected = frame(event)
+    expect(strict.check('SseFrame', projected)).toStrictEqual([])
+    expect(JSON.stringify(projected)).not.toContain('for the log')
+  })
+
+  it('accepts a run of kind call, which is one model call made outside any turn', () => {
+    const started = everyForwardedType().find((event) => event.type === 'run.started')
+    if (started === undefined) throw new Error('no run.started in the catalog')
+    const call: WhorlEvent = { ...started, payload: { runKind: 'call' } }
+    expect(strict.check('SseFrame', frame(call))).toStrictEqual([])
+  })
+})
+
 // ── The reference host ──
 
 const ECHO: ReadOnlyTool = {
