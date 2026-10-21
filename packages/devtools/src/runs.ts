@@ -39,6 +39,17 @@ import { summarizeContent, type ContentSummary } from './shape.js'
 export interface RunListing extends RecordedRun {
   readonly startedAt?: number
   readonly endedAt?: number
+  /**
+   * Off the run's `run.started`. `call` is one model call made outside any
+   * turn, which a reader listing turns leaves out.
+   */
+  readonly runKind?: string
+  /**
+   * What the run's model call was for, when its caller named it: `extract`,
+   * `fit-score`. Read off the first `model.request.started` that carries one,
+   * so a list of background calls says which is which without opening any.
+   */
+  readonly purpose?: string
 }
 
 /** Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in. */
@@ -55,13 +66,34 @@ export async function listRuns(
     const events = await readStream(driver, { scope: 'run', ...scope, runId: run.runId })
     const startedAt = events[0]?.ts
     const endedAt = events.at(-1)?.ts
+    const runKind = stringField(
+      events.find((event) => event.type === RUN_STARTED),
+      'runKind',
+    )
+    const purpose = events
+      .filter((event) => event.type === MODEL_REQUEST_STARTED)
+      .map((event) => stringField(event, 'purpose'))
+      .find((named) => named !== undefined)
     listings.push({
       ...run,
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(endedAt === undefined ? {} : { endedAt }),
+      ...(runKind === undefined ? {} : { runKind }),
+      ...(purpose === undefined ? {} : { purpose }),
     })
   }
   return listings
+}
+
+/** A string field off an event's payload, or undefined when it has none. */
+function stringField(
+  event: { readonly payload: unknown } | undefined,
+  name: string,
+): string | undefined {
+  const payload = event?.payload
+  if (typeof payload !== 'object' || payload === null) return undefined
+  const value: unknown = Reflect.get(payload, name)
+  return typeof value === 'string' ? value : undefined
 }
 
 /** One entry in a run's trace, in the order it was written. */

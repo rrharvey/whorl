@@ -234,12 +234,17 @@ describe('a model call made outside any turn', () => {
     open.push({ close: () => hub.close() })
     await recordModelCall(
       { driver, scope: SCOPE, context: { ...CONTEXT, initiator: 'system' } },
-      { providerId: 'judge', model: 'judge-1', body: '{"prompt":"read this recipe"}' },
+      {
+        providerId: 'judge',
+        model: 'judge-1',
+        body: '{"prompt":"read this recipe"}',
+        purpose: 'extract',
+      },
       () =>
         Promise.resolve({
           value: 'a soup',
           usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
-          body: '{}',
+          body: '{"answer":"leek and potato"}',
         }),
     )
 
@@ -260,8 +265,18 @@ describe('a model call made outside any turn', () => {
       cost: { amount: 1 },
     })
     const row = store.records().find((record) => record.kind === 'model-call')
-    expect(row).toMatchObject({ providerId: 'judge', model: 'judge-1', usageBasis: 'reported' })
+    expect(row).toMatchObject({
+      providerId: 'judge',
+      model: 'judge-1',
+      purpose: 'extract',
+      runKind: 'call',
+      usageBasis: 'reported',
+    })
     expect(row?.parentRunId).toBeUndefined()
+    // The purpose is a name. The request and the response it sits beside are
+    // content, and neither reaches the row.
+    expect(JSON.stringify(store.records())).not.toContain('read this recipe')
+    expect(JSON.stringify(store.records())).not.toContain('leek and potato')
     await metrics.stop()
   })
 })

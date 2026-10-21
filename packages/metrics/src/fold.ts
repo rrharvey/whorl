@@ -134,6 +134,8 @@ interface StreamSpans {
         readonly model: string
         readonly providerId: string
         readonly renderedBytes: number
+        /** What a call outside the loop said it was for. */
+        readonly purpose?: string
         /** Attempts retried so far, and the waiting they cost, off `model.request.retried`. */
         retries: number
         retryWaitMs: number
@@ -202,6 +204,9 @@ function foldEvent(
         model: payload.model,
         providerId: payload.providerId,
         renderedBytes: payload.renderedBytes,
+        // Read by name, like every field here. The request body beside it is
+        // content, and a metrics row never holds content.
+        ...(typeof payload.purpose === 'string' ? { purpose: payload.purpose } : {}),
         retries: 0,
         retryWaitMs: 0,
       }
@@ -351,6 +356,7 @@ function modelCall(
     ...(request === undefined
       ? {}
       : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
+    ...(request?.purpose === undefined ? {} : { purpose: request.purpose }),
     ...(request === undefined ? {} : { latencyMs: event.ts - request.at }),
     ...(request === undefined || request.retries === 0
       ? {}
@@ -396,6 +402,7 @@ function abandonedCall(
     ...(request === undefined
       ? {}
       : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
+    ...(request?.purpose === undefined ? {} : { purpose: request.purpose }),
     failureCode: payload.code,
     ...(usage === undefined ? {} : { usage }),
     usageBasis,
