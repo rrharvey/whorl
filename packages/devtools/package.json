@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-devtools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
   "repository": {
     "type": "git",

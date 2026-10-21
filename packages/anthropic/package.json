@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-anthropic",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "The Anthropic renderer and model adapter",
   "repository": {
     "type": "git",
