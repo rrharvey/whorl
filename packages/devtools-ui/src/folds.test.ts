@@ -302,7 +302,7 @@ describe('toolCallContextUpTo', () => {
   })
 
   it("gives the purpose a call named, and the response in its request's step", () => {
-    const ask = (n: number) => ({ ...request(`{"n":${n}}`), purpose: 'fit-score' })
+    const ask = (n: number) => ({ ...request(`{"n":${n}}`), purpose: 'rerank' })
     const calls = [
       event(1, 'run.started', { runId: 'r6' }, { runKind: 'conversation' }),
       event(2, 'model.request.started', { runId: 'r6', stepIndex: 0 }, ask(1)),
@@ -311,7 +311,7 @@ describe('toolCallContextUpTo', () => {
       event(5, 'model.response.completed', { runId: 'r6', stepIndex: 1 }, reply('{"a":2}')),
     ]
     expect(toolCallContextUpTo(calls, 2)).toMatchObject({
-      purpose: 'fit-score',
+      purpose: 'rerank',
       request: { kind: 'text', text: '{"n":1}' },
       response: { kind: 'text', mediaType: 'application/json', text: '{"a":1}' },
     })

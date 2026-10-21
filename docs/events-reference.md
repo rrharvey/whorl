@@ -206,7 +206,7 @@ Notes on the types that need them:
   call or a `call` run carries one more field, `request`, the body the caller built,
   tagged `internal`. It has no conversation to rebuild from, so the body is the record.
   A body over the host's cutoff is a `ref` to a blob in the conversation's store, written
-  before the event. Such a call may also carry `purpose`, a short name like `extract`
+  before the event. Such a call may also carry `purpose`, a short name like `summarize`
   that says what the call was for.
   [`metrics.md`](./metrics.md#a-tools-own-spend) covers how the call is metered.
 - **`model.request.retried` records one attempt that hit a service-level error and was

@@ -148,8 +148,8 @@ keeps the whole response, including one it then rejects as malformed. That answe
 one a reader most wants to see, and its tokens are still spend. A call whose `send` threw
 has no response and records none.
 
-**A request may name its purpose.** `purpose` is a short name such as `fit-score` or
-`extract`, at most 64 characters. The meter records it on `model.request.started`, and
+**A request may name its purpose.** `purpose` is a short name such as `rerank` or
+`summarize`, at most 64 characters. The meter records it on `model.request.started`, and
 the projection copies it onto the model-call row, so spend can be summed per purpose
 without reading a body. It is a name the caller chose, never content, so the row may hold
 it. The meter refuses an empty or longer one with a `TypeError` before the call opens a

@@ -124,7 +124,7 @@ describe('toClientEvent — the type allowlist', () => {
       model: 'claude-haiku-5-5',
       renderedBytes: 36,
       request: inlineText('{"system":"Judge the draft."}', ['internal'], 'application/json'),
-      purpose: 'fit-score',
+      purpose: 'rerank',
     } satisfies ModelRequestStartedPayload
     expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, payload))).toBeUndefined()
   })

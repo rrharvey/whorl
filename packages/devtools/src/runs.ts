@@ -45,8 +45,8 @@ export interface RunListing extends RecordedRun {
    */
   readonly runKind?: string
   /**
-   * What the run's model call was for, when its caller named it: `extract`,
-   * `fit-score`. Read off the first `model.request.started` that carries one,
+   * What the run's model call was for, when its caller named it: `summarize`,
+   * `rerank`. Read off the first `model.request.started` that carries one,
    * so a list of background calls says which is which without opening any.
    */
   readonly purpose?: string

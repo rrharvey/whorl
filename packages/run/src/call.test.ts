@@ -418,11 +418,11 @@ describe('the purpose', () => {
     const driver = store()
     await recordModelCall(
       { driver, scope: SCOPE, context: CONTEXT },
-      { providerId: 'anthropic', model: 'claude-opus-5-5', body: BODY, purpose: 'extract' },
+      { providerId: 'anthropic', model: 'claude-opus-5-5', body: BODY, purpose: 'summarize' },
       () => Promise.resolve({ value: 'ok', usage: USAGE, body: REPLY }),
     )
     const [events] = await runs(driver)
-    expect(events?.[2]?.payload).toMatchObject({ purpose: 'extract' })
+    expect(events?.[2]?.payload).toMatchObject({ purpose: 'summarize' })
   })
 
   it('is left off a request that names none', async () => {

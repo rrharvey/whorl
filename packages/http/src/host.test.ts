@@ -1942,7 +1942,7 @@ describeBothHandlers('what a tool handler is told', () => {
               body: '{"answer":"reply-for-the-log"}',
             }),
         )
-        return { content: `one recipe, ${value}`, detail: '{"dropped":"detail-for-the-log"}' }
+        return { content: `one result, ${value}`, detail: '{"dropped":"detail-for-the-log"}' }
       },
     }
     const { baseUrl, driver } = await setup({

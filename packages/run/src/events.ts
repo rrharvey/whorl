@@ -646,7 +646,7 @@ export interface ModelRequestStartedPayload {
    */
   readonly request?: InlineContent | RefContent
   /**
-   * What the call is for, as the caller named it: `fit-score`, `extract`. Only
+   * What the call is for, as the caller named it: `rerank`, `summarize`. Only
    * a call outside the loop carries it, and only when its caller said. It tells
    * one kind of background call from another without reading the body.
    *

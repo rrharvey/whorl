@@ -400,7 +400,7 @@ export interface ToolCallContext {
    * written before the meter kept response bodies.
    */
   readonly response?: LoggedBody
-  /** What the caller said the call was for, such as `extract`, when it said. */
+  /** What the caller said the call was for, such as `summarize`, when it said. */
   readonly purpose?: string
 }
 

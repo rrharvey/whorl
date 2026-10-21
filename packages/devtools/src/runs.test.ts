@@ -32,7 +32,7 @@ describe('listRuns / runTrace', () => {
   it('lists a call made outside any turn with its kind and the purpose it named', async () => {
     await recordModelCall(
       { driver, scope: SCOPE, context: context() },
-      { providerId: 'anthropic', model: 'claude-haiku-5-5', body: '{}', purpose: 'extract' },
+      { providerId: 'anthropic', model: 'claude-haiku-5-5', body: '{}', purpose: 'summarize' },
       () =>
         Promise.resolve({
           value: 'a soup',
@@ -42,7 +42,7 @@ describe('listRuns / runTrace', () => {
     )
     const runs = await listRuns(driver, SCOPE)
     expect(runs).toHaveLength(1)
-    expect(runs[0]).toMatchObject({ outcome: 'completed', runKind: 'call', purpose: 'extract' })
+    expect(runs[0]).toMatchObject({ outcome: 'completed', runKind: 'call', purpose: 'summarize' })
   })
 
   it('a trace names the tool, counts the call, and carries its recorded duration', async () => {

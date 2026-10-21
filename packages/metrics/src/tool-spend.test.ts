@@ -237,14 +237,14 @@ describe('a model call made outside any turn', () => {
       {
         providerId: 'judge',
         model: 'judge-1',
-        body: '{"prompt":"read this recipe"}',
-        purpose: 'extract',
+        body: '{"prompt":"read this page"}',
+        purpose: 'summarize',
       },
       () =>
         Promise.resolve({
           value: 'a soup',
           usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
-          body: '{"answer":"leek and potato"}',
+          body: '{"answer":"a short summary"}',
         }),
     )
 
@@ -268,14 +268,14 @@ describe('a model call made outside any turn', () => {
     expect(row).toMatchObject({
       providerId: 'judge',
       model: 'judge-1',
-      purpose: 'extract',
+      purpose: 'summarize',
       runKind: 'call',
       usageBasis: 'reported',
     })
     expect(row?.parentRunId).toBeUndefined()
     // The purpose is a name. The request and the response it sits beside are
     // content, and neither reaches the row.
-    expect(JSON.stringify(store.records())).not.toContain('read this recipe')
+    expect(JSON.stringify(store.records())).not.toContain('read this page')
     expect(JSON.stringify(store.records())).not.toContain('leek and potato')
     await metrics.stop()
   })

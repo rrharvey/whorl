@@ -138,7 +138,7 @@ export interface ToolModelRequest {
    */
   readonly body: string
   /**
-   * What the call is for, such as `fit-score` or `extract`, so a reader can tell
+   * What the call is for, such as `rerank` or `summarize`, so a reader can tell
    * one kind of call from another without parsing its body. The meter records
    * it on `model.request.started`, and the metrics row for the call carries it.
    * At most 64 characters, and never empty. The meter refuses anything else

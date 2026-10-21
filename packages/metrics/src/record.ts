@@ -157,7 +157,7 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly model?: string
   /**
    * What the call was for, off `model.request.started`, when its caller named
-   * it: `fit-score`, `extract`. Only a call outside the loop has one. It is a
+   * it: `rerank`, `summarize`. Only a call outside the loop has one. It is a
    * name the host chose and never content, so it is safe on a row.
    */
   readonly purpose?: string

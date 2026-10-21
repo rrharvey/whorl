@@ -463,14 +463,14 @@ describe('a tool that records its own model calls', () => {
   it('records the purpose a call names on its request', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
       const verdict = await context.meter.model(
-        { providerId: 'judge', model: 'judge-1', body: '{}', purpose: 'fit-score' },
+        { providerId: 'judge', model: 'judge-1', body: '{}', purpose: 'rerank' },
         () => Promise.resolve({ value: 'good', usage: USAGE, body: REPLY }),
       )
       return { content: verdict }
     })
     expect(result.ok).toBe(true)
     const { child } = await parentAndChild(store, result.runId)
-    expect(child[2]?.payload).toMatchObject({ purpose: 'fit-score' })
+    expect(child[2]?.payload).toMatchObject({ purpose: 'rerank' })
   })
 
   it('refuses a purpose that is empty, and opens no sub-run for it', async () => {
