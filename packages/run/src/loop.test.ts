@@ -973,6 +973,121 @@ describe('a turn with tools', () => {
 })
 
 /** The same echo tool, but one a client somewhere else is supposed to run. */
+describe("a tool result's detail", () => {
+  /** Renders every block whole, tool results included, so a test can search the bytes sent. */
+  const wholeRenderer: Renderer = {
+    ...jsonRenderer,
+    render(input: RenderInput): ProviderRequest {
+      return {
+        providerId: 'fake',
+        model: input.model,
+        rendererVersion: this.version,
+        body: new TextEncoder().encode(JSON.stringify(input.blocks)),
+        sampling: input.sampling,
+      }
+    },
+  }
+
+  const DETAIL = JSON.stringify({ candidates: [{ id: 'r1', fit: 'close' }], dropped: ['r2'] })
+
+  /** A turn whose one tool answers with `detail` beside its content. */
+  async function detailTurn(
+    detail: string,
+    over: TurnOverrides = {},
+  ): Promise<{ store: StorageDriver; result: TurnResult; adapter: FakeModel }> {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const handler: ToolHandler = {
+      declaration: { ...ECHO_SHAPE, effectful: false },
+      run: () => ({ content: 'two soups', detail }),
+    }
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+    const result = await take(store, conversation, causedBy, {
+      ...over,
+      adapter,
+      renderer: wholeRenderer,
+      tools: toolRegistry([handler]),
+    })
+    expect(result.ok).toBe(true)
+    return { store, result, adapter }
+  }
+
+  function completedPayload(events: readonly DurableEvent[]): Record<string, unknown> {
+    const payload = events.find((event) => event.type === 'tool.call.completed')?.payload
+    if (typeof payload !== 'object' || payload === null) throw new Error('no tool.call.completed')
+    return { ...payload }
+  }
+
+  it('is recorded on tool.call.completed, inline and tagged internal', async () => {
+    const { store, result } = await detailTurn(DETAIL)
+    const payload = completedPayload(await runEvents(store, result))
+    expect(payload['detail']).toStrictEqual(inlineText(DETAIL, ['internal'], 'application/json'))
+    expect(payload['result']).toStrictEqual(inlineText('two soups', ['tool-io']))
+  })
+
+  it('stays out of the tool message and out of the next request', async () => {
+    const { store, result, adapter } = await detailTurn(DETAIL)
+    const tree = await foldStream(store, { scope: 'conversation', ...SCOPE })
+    const toolNode = [...tree.nodes.values()].find((node) => node.role === 'tool')
+    expect(toolNode?.parts).toStrictEqual([inlineText('two soups', ['tool-io'])])
+    expect(JSON.stringify([...tree.nodes.values()])).not.toContain('candidates')
+
+    // The second step's request is built from the tree, so it never saw it.
+    const second = adapter.sent[1]
+    if (second === undefined) throw new Error('no second request')
+    const sentText = new TextDecoder().decode(second.body)
+    expect(sentText).toContain('two soups')
+    expect(sentText).not.toContain('candidates')
+    expect(result.ok).toBe(true)
+  })
+
+  it('is kept in the conversation over the cutoff, with a reference on the event', async () => {
+    const big = JSON.stringify({ candidates: 'c'.repeat(3000) })
+    const { store, result } = await detailTurn(big, { blobStatementsOver: 1000 })
+    const detail = completedPayload(await runEvents(store, result))['detail']
+    expect(detail).toMatchObject({
+      kind: 'ref',
+      mediaType: 'application/json',
+      bytes: new TextEncoder().encode(big).length,
+      hash: inlineText(big).hash,
+      tags: ['internal'],
+    })
+    const uri = typeof detail === 'object' && detail !== null ? Reflect.get(detail, 'uri') : ''
+    if (typeof uri !== 'string') throw new Error('no uri on the detail')
+    expect(new TextDecoder().decode(await store.readBlob(SCOPE, uri))).toBe(big)
+  })
+
+  it('rides inline when its blob cannot be written', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    store.putBlob = () => Promise.reject(new Error('the disk is full'))
+    const big = JSON.stringify({ candidates: 'c'.repeat(3000) })
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([
+        {
+          declaration: { ...ECHO_SHAPE, effectful: false },
+          run: () => ({ content: 'ok', detail: big }),
+        },
+      ]),
+      blobStatementsOver: 1000,
+    })
+    expect(result.ok).toBe(true)
+    const payload = completedPayload(await runEvents(store, result))
+    expect(payload['detail']).toStrictEqual(inlineText(big, ['internal'], 'application/json'))
+  })
+
+  it('is left off a result that gives none', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, {
+      adapter: fakeModel([{ toolCalls: [CALL_ONE] }, {}]),
+      tools: toolRegistry([echoTool().handler]),
+    })
+    expect(completedPayload(await runEvents(store, result))).not.toHaveProperty('detail')
+  })
+})
+
 const CLIENT_ECHO: ToolDeclaration = {
   ...ECHO_SHAPE,
   effectful: false,

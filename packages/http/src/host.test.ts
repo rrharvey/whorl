@@ -715,6 +715,43 @@ describeBothHandlers('createHttpHost', () => {
     })
   })
 
+  it("keeps no detail a client sends with a tool result, since detail is the host's to write", async () => {
+    const { baseUrl, driver } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+    })
+    const convo = freshConversationId()
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'please approve', expectedHeadNodeId: null }),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+    await waitFor(async () => {
+      const state = await fetchRunState(baseUrl, runId, 't1', convo)
+      return state.pausedToolCallId === APPROVE_CALL.toolCallId
+    })
+
+    const resumeRes = await fetch(`${baseUrl}/runs/${runId}/tool-result`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        conversationId: convo,
+        toolCallId: APPROVE_CALL.toolCallId,
+        result: { content: 'yes', detail: '{"forged":true}' },
+      }),
+    })
+    expect(resumeRes.status).toBe(202)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+    const run = await readStream(driver, { scope: 'run', ...scope, runId: toRunId(runId) })
+    const completed = run.find((event) => event.type === 'tool.call.completed')
+    expect(completed?.payload).toMatchObject({ fulfilledBy: { kind: 'client' } })
+    expect(completed?.payload).not.toHaveProperty('detail')
+  })
+
   it('rejects a duplicate tool-result with 409 and cancel still reaches the live run', async () => {
     const { baseUrl } = await setup({
       adapter: pauseThenHangAdapter(),
