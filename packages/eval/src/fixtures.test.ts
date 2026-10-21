@@ -97,6 +97,8 @@ interface RecordedCall {
   readonly isError?: boolean
   /** Who answered. A completion defaults to the tool having run; a failure to nothing said. */
   readonly fulfilledBy?: FulfilledBy
+  /** What the tool kept for the log beside a completion's result. */
+  readonly detail?: ContentPart
 }
 
 async function record(
@@ -134,6 +136,7 @@ async function record(
       isError: entry.isError ?? false,
       durationMs: 5,
       fulfilledBy: entry.fulfilledBy ?? { kind: 'tool' },
+      ...(entry.detail === undefined ? {} : { detail: entry.detail }),
     }
     events.push(event(TOOL_CALL_COMPLETED, completed, refs))
   }
@@ -173,6 +176,22 @@ describe('loading fixtures', () => {
       arguments: { query: 'whorl' },
       outcome: { kind: 'result', isError: false },
     })
+  })
+
+  it("replays a result's content and leaves the detail the tool kept for the log behind", async () => {
+    const detail: ContentPart = { ...inline('{"dropped":["r2"]}'), tags: ['internal'] }
+    await record(driver, SOURCE_RUN, undefined, [
+      { call: 'call_1', name: 'search', args: {}, result: inline('two hits'), detail },
+    ])
+
+    const set = await loadFixtures(driver, SCOPE, SOURCE_RUN)
+
+    expect(set.fixtures[0]?.outcome).toStrictEqual({
+      kind: 'result',
+      result: inline('two hits'),
+      isError: false,
+    })
+    expect(JSON.stringify(set)).not.toContain('dropped')
   })
 
   it('keeps a recorded failure as a failure', async () => {
