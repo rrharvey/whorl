@@ -210,7 +210,7 @@ call is refused with it, because falling back to inline text would write what th
 meant to prevent. The response is the other way round. The call has been paid for by the
 time it comes back, so a response whose blob cannot be written rides inline, and the
 usage beside it still reaches the log. A conversation destroyed during the call refuses
-that event too, and the caller gets `conversation-deleted`. A tool's call follows the
+that event too, and `recordModelCall` refuses with `conversation-deleted`. A tool's call follows the
 loop's `blobStatementsOver`.
 
 **Following the calls costs nothing per household when the host follows each run.**

@@ -98,7 +98,7 @@ interface RecordedCall {
   /** Who answered. A completion defaults to the tool having run; a failure to nothing said. */
   readonly fulfilledBy?: FulfilledBy
   /** What the tool kept for the log beside a completion's result. */
-  readonly detail?: ContentPart
+  readonly detail?: NonNullable<ToolCallCompletedPayload['detail']>
 }
 
 async function record(
@@ -179,7 +179,14 @@ describe('loading fixtures', () => {
   })
 
   it("replays a result's content and leaves the detail the tool kept for the log behind", async () => {
-    const detail: ContentPart = { ...inline('{"dropped":["r2"]}'), tags: ['internal'] }
+    const detail = {
+      kind: 'inline',
+      mediaType: 'application/json',
+      bytes: 18,
+      hash: 'sha256:detail',
+      tags: ['internal'],
+      data: '{"dropped":["r2"]}',
+    } as const
     await record(driver, SOURCE_RUN, undefined, [
       { call: 'call_1', name: 'search', args: {}, result: inline('two hits'), detail },
     ])

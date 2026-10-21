@@ -1938,7 +1938,7 @@ describeBothHandlers('what a tool handler is told', () => {
           () =>
             Promise.resolve({
               value: 'close',
-              usage: { inputTokens: 3, outputTokens: 1 },
+              usage: { normalized: { inputTokens: 3, outputTokens: 1 }, provider: {} },
               body: '{"answer":"reply-for-the-log"}',
             }),
         )
