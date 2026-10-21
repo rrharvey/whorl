@@ -6,7 +6,9 @@
  * and each had a prompt, and without this the log knew about neither. This is the
  * same record a tool's own model call leaves, for a caller that has no turn and
  * no tool call: a run of kind `call` holding one step, with the request body on
- * `model.request.started`, written before the call goes out.
+ * `model.request.started`, written before the call goes out, and the response
+ * body on `model.response.completed`. A `purpose` on the request names what
+ * the call was for, so a reader can tell an import from a check by that alone.
  *
  * The run lives in a conversation the host names. The conversation is the unit of
  * deletion, so a host that wants its background calls to go when a household's
@@ -46,10 +48,10 @@ export interface ModelCallOptions {
    */
   readonly context: CommandContext
   /**
-   * Keep the request body in the conversation's blob store when it is longer
-   * than this many bytes, and write a reference to it on the event. Unset means
-   * the body always rides in the event. A call that sends images or a whole web
-   * page wants this set.
+   * Keep the request and response bodies in the conversation's blob store when
+   * either is longer than this many bytes, and write a reference to it on the
+   * event. Unset means the bodies always ride in the events. A call that sends
+   * images or a whole web page wants this set.
    */
   readonly blobBodiesOver?: number
   /**
@@ -81,8 +83,12 @@ async function conversationDeleted(
  * Records one model call, then makes it, and records how it ended.
  *
  * `request.body` is written to the log before `send` runs. If it cannot be made
- * durable, `send` never runs, and the error comes back to the caller. A call
- * that fails is recorded as failed and the error is rethrown unchanged.
+ * durable, `send` never runs, and the error comes back to the caller. The reply's
+ * `body` is written with the usage once `send` returns. A call that fails is
+ * recorded as failed and the error is rethrown unchanged.
+ *
+ * A `purpose` that is empty or longer than 64 characters is refused with a
+ * `TypeError` before anything is written.
  *
  * The call is refused with the code `conversation-deleted` when the conversation
  * was marked deleted or has been destroyed.

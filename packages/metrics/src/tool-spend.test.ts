@@ -148,6 +148,7 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
               Promise.resolve({
                 value: 'relevant',
                 usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
+                body: '{}',
               }),
           )
           return { content: verdict }
@@ -238,6 +239,7 @@ describe('a model call made outside any turn', () => {
         Promise.resolve({
           value: 'a soup',
           usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
+          body: '{}',
         }),
     )
 

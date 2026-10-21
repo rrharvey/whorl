@@ -51,6 +51,7 @@ function judgingSearch(): { readonly registry: ToolRegistry; readonly judged: st
               return Promise.resolve({
                 value: 'two hits, best first',
                 usage: { normalized: { inputTokens: 50, outputTokens: 5 }, provider: {} },
+                body: '{}',
               })
             },
           )

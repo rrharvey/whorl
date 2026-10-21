@@ -645,6 +645,15 @@ export interface ModelRequestStartedPayload {
    * accident. The text is not scanned for secrets.
    */
   readonly request?: InlineContent | RefContent
+  /**
+   * What the call is for, as the caller named it: `fit-score`, `extract`. Only
+   * a call outside the loop carries it, and only when its caller said. It tells
+   * one kind of background call from another without reading the body.
+   *
+   * Optional, and the version stays at 1. A record written before this field
+   * existed reads back as a call nobody named.
+   */
+  readonly purpose?: string
 }
 
 export type ModelRequestStarted = RunScopedEvent<
@@ -684,8 +693,10 @@ export type ModelRequestRetried = RunScopedEvent<
 /**
  * Timing and usage for one response, never cumulative.
  *
- * The output itself is not here. It rides `message.appended`, and writing it
- * twice would double the cost of every turn to say the same thing.
+ * For a loop step, the output itself is not here. It rides `message.appended`,
+ * and writing it twice would double the cost of every turn to say the same
+ * thing. A call outside the loop appends no message, so its output is here, as
+ * `response`.
  *
  * `firstTokenAt` is measured by the adapter and recorded here because the only
  * other witness to it is the transient channel, which is allowed to drop
@@ -699,6 +710,23 @@ export interface ModelResponseCompletedPayload {
   readonly deltaCount: number
   /** Attempts that failed and were retried before this response. Absent means none. */
   readonly retries?: number
+  /**
+   * The response body a model call outside the loop got back, as JSON text. A
+   * tool's sub-run and a standalone `call` run carry it, beside the request on
+   * `model.request.started`. The loop's own responses leave it out, because
+   * their output is the message they append.
+   *
+   * It is what the caller handed the meter, which is the provider's answer
+   * whole, including one the caller then refused as malformed. A body over the
+   * host's cutoff is a `ref` to a blob in the conversation's store. If that
+   * blob cannot be written, the body rides inline instead, because the call has
+   * already been paid for and its record must not be lost.
+   *
+   * Tagged `internal`, for the request's reason. Optional, and the version
+   * stays at 1: a record written before this field existed reads back as a
+   * response nobody kept.
+   */
+  readonly response?: InlineContent | RefContent
 }
 
 export type ModelResponseCompleted = RunScopedEvent<
@@ -955,6 +983,18 @@ export interface ToolCallCompletedPayload {
    * existed reads back as a call that reported no spend, which is what it was.
    */
   readonly spend?: readonly MeteredSpend[]
+  /**
+   * What the handler recorded about how it reached its answer, as JSON text,
+   * from `ToolResult.detail`. `result` is what the model read. This is for
+   * whoever reads the log later, and nothing renders it into a request or
+   * forwards it to a client.
+   *
+   * Tagged `internal`. A detail over the host's cutoff is a `ref` to a blob in
+   * the conversation's store, and one whose blob cannot be written rides
+   * inline. Absent when the handler gave none, which is also what a result
+   * sent by a client or replayed from a fixture reads as.
+   */
+  readonly detail?: InlineContent | RefContent
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>
