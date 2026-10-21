@@ -129,6 +129,13 @@ partial tool arguments. Tool arguments are tagged `tool-io` and redacted by defa
 delta carries no tags to redact by, so `toClientEvent` keeps argument deltas off the
 stream entirely.
 
+Some fields never go out either, on events that do. `toClientEvent` builds each payload
+from a list of named fields, and the log-only ones are not on it. The response body a
+tool's model call got back stays off `model.response.completed`, and a tool's `detail`
+stays off `tool.call.completed`. Both are dropped whatever tags a host reveals, because
+revealing `tool-io` is meant to show a tool's result and nothing the tool kept for
+itself.
+
 The dropped events still took their numbers, so a run's `seq` jumps on the client side.
 `step.started` at 2 and `model.response.completed` at 5 is normal. A client never treats a
 gap in `seq` as loss.

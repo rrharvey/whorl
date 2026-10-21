@@ -1929,6 +1929,57 @@ describeBothHandlers('what a tool handler is told', () => {
     expect(question(seen[0])).toBe('any soups?')
   })
 
+  it("streams none of a tool's detail, nor its model call's response or purpose", async () => {
+    const lookup: ToolHandler = {
+      declaration: LOOKUP,
+      run: async (_args, context) => {
+        const value = await context.meter.model(
+          { providerId: 'judge', model: 'judge-1', body: '{}', purpose: 'purpose-for-the-log' },
+          () =>
+            Promise.resolve({
+              value: 'close',
+              usage: { inputTokens: 3, outputTokens: 1 },
+              body: '{"answer":"reply-for-the-log"}',
+            }),
+        )
+        return { content: `one recipe, ${value}`, detail: '{"dropped":"detail-for-the-log"}' }
+      },
+    }
+    const { baseUrl, driver } = await setup({
+      adapter: lookupAdapter(),
+      tools: toolRegistry([lookup]),
+    })
+    const convo = freshConversationId()
+    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'any soups?')
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+
+    // Everything was recorded, so the stream below had something to leak.
+    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
+    const streams = await driver.listStreams(scope)
+    const runIds = streams.flatMap((stream) => (stream.scope === 'run' ? [stream.runId] : []))
+    expect(runIds).toHaveLength(2)
+    const recorded = await Promise.all(
+      runIds.map((id) => readStream(driver, { scope: 'run', ...scope, runId: id })),
+    )
+    const logged = JSON.stringify(recorded)
+    for (const kept of ['detail-for-the-log', 'reply-for-the-log', 'purpose-for-the-log']) {
+      expect(logged).toContain(kept)
+    }
+
+    // The turn's run, then the tool's sub-run, each read from the start.
+    for (const watched of runIds) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two streams, read one at a time
+      const stream = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${watched}`, {
+        headers: asTenant('t1'),
+      })
+      expect(stream.status).toBe(200)
+      // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+      const events = await collectSseUntil(stream, (seen) => hasEvent(seen, 'run.completed'))
+      expect(hasEvent(events, 'run.completed')).toBe(true)
+      expect(JSON.stringify(events)).not.toMatch(/for-the-log/)
+    }
+  })
+
   it('gives two turns running at once for two tenants each their own', async () => {
     // Each handler waits until both are inside it, so the two calls overlap
     // for certain. The wait gives up after a while, so a host that ran the
