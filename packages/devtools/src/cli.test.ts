@@ -95,6 +95,34 @@ describe('runCli', () => {
     expect(JSON.parse(result.stdout).error).toContain(missing)
   })
 
+  it('reads a driver a host opens asynchronously, and closes it after', async () => {
+    await seed()
+    const driver = new SqliteDriver({ path: dbPath })
+    let closed = false
+    const close = driver.close.bind(driver)
+    driver.close = async () => {
+      closed = true
+      await close()
+    }
+    const result = await runCli(['tenants'], {
+      openDriver: async () => {
+        await Promise.resolve()
+        return driver
+      },
+    })
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({ tenants: [TENANT] })
+    expect(closed).toBe(true)
+  })
+
+  it('exits 2 with the reason when a host cannot open its driver', async () => {
+    const result = await runCli(['tenants'], {
+      openDriver: () => Promise.reject(new Error('the database refused the connection')),
+    })
+    expect(result.exitCode).toBe(2)
+    expect(JSON.parse(result.stdout)).toEqual({ error: 'the database refused the connection' })
+  })
+
   it('tenants lists what the database actually holds', async () => {
     await seed()
     const result = await runCli(['tenants', '--db', dbPath])

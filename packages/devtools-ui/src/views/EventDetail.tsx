@@ -28,7 +28,7 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { errorMessage } from '../components/Notice.jsx'
-import { SentRequest } from '../components/SentRequest.jsx'
+import { RecordedBody } from '../components/RecordedBody.jsx'
 import { clockTime, eventFacts, eventOwner, stopPhrase } from '../event-detail.js'
 import {
   callUpTo,
@@ -37,6 +37,7 @@ import {
   positionUpTo,
   spendUpTo,
   toolCallContextUpTo,
+  toolDetail,
   type ModelCall,
   type Totals,
 } from '../folds.js'
@@ -247,6 +248,9 @@ export function EventDetail(props: {
                   {sent.origin === 'call'
                     ? 'a call made outside any turn'
                     : "a tool's own model call"}
+                  <Show when={sent.purpose} keyed>
+                    {(purpose) => <> · for {purpose}</>}
+                  </Show>
                 </p>
                 <p class="rail-hint">This call is not part of the conversation.</p>
                 <Show
@@ -259,7 +263,15 @@ export function EventDetail(props: {
                       <p class="rail-hint">
                         The request body handed to the log before the call was made:
                       </p>
-                      <SentRequest scope={props.scope} body={body} />
+                      <RecordedBody scope={props.scope} body={body} label="request" />
+                    </>
+                  )}
+                </Show>
+                <Show when={sent.response} keyed>
+                  {(body) => (
+                    <>
+                      <p class="rail-hint">What the model answered, as the call handed it back:</p>
+                      <RecordedBody scope={props.scope} body={body} label="response" />
                     </>
                   )}
                 </Show>
@@ -381,6 +393,18 @@ export function EventDetail(props: {
           </For>
           <Show when={messageNode(props.event, nodeById())} keyed>
             {(node) => <ContentParts parts={node.parts} />}
+          </Show>
+          {/* The model read the result. The detail is what the tool kept for the
+              log about how it got there, and it never reached the model. */}
+          <Show when={toolDetail(props.event)} keyed>
+            {(body) => (
+              <>
+                <p class="rail-hint">
+                  The detail the tool kept beside its result. The model never read it:
+                </p>
+                <RecordedBody scope={props.scope} body={body} label="detail" />
+              </>
+            )}
           </Show>
           <JsonView value={props.event.payload} />
         </Match>

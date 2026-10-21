@@ -108,7 +108,7 @@ const record = (driver: CountingDriver, label: string, onRunOpened?: (id: RunId)
   recordModelCall(
     { driver, scope: SCOPE, context: CONTEXT, ...(onRunOpened ? { onRunOpened } : {}) },
     { providerId: 'anthropic', model: 'claude-haiku-5-5', body: JSON.stringify({ label }) },
-    () => Promise.resolve({ value: label, usage: USAGE }),
+    () => Promise.resolve({ value: label, usage: USAGE, body: '{}' }),
   )
 
 describe('following a conversation that takes a run stream per model call', () => {

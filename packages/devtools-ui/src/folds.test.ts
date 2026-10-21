@@ -7,6 +7,7 @@ import {
   positionUpTo,
   spendUpTo,
   toolCallContextUpTo,
+  toolDetail,
   type FoldEvent,
 } from './folds.js'
 
@@ -221,6 +222,10 @@ const request = (data: string) => ({
   request: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
 })
 
+const reply = (data: string) => ({
+  response: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
+})
+
 describe('toolCallContextUpTo', () => {
   const events = [
     event(1, 'run.started', { runId: 'r1' }, { runKind: 'conversation' }),
@@ -294,6 +299,82 @@ describe('toolCallContextUpTo', () => {
 
   it('is absent for an event outside every run', () => {
     expect(toolCallContextUpTo([event(1, 'message.appended', { nodeId: 'n1' })], 0)).toBeUndefined()
+  })
+
+  it("gives the purpose a call named, and the response in its request's step", () => {
+    const ask = (n: number) => ({ ...request(`{"n":${n}}`), purpose: 'rerank' })
+    const calls = [
+      event(1, 'run.started', { runId: 'r6' }, { runKind: 'conversation' }),
+      event(2, 'model.request.started', { runId: 'r6', stepIndex: 0 }, ask(1)),
+      event(3, 'model.response.completed', { runId: 'r6', stepIndex: 0 }, reply('{"a":1}')),
+      event(4, 'model.request.started', { runId: 'r6', stepIndex: 1 }, ask(2)),
+      event(5, 'model.response.completed', { runId: 'r6', stepIndex: 1 }, reply('{"a":2}')),
+    ]
+    expect(toolCallContextUpTo(calls, 2)).toMatchObject({
+      purpose: 'rerank',
+      request: { kind: 'text', text: '{"n":1}' },
+      response: { kind: 'text', mediaType: 'application/json', text: '{"a":1}' },
+    })
+    // The second request is selected and has no answer yet. The first step's
+    // answer is not shown under it.
+    const asked = toolCallContextUpTo(calls, 3)
+    expect(asked?.request).toMatchObject({ text: '{"n":2}' })
+    expect(asked).not.toHaveProperty('response')
+    expect(toolCallContextUpTo(calls, 4)?.response).toMatchObject({ text: '{"a":2}' })
+  })
+})
+
+describe('toolDetail', () => {
+  it('gives the detail a tool kept on its completion', () => {
+    const completed = event(
+      1,
+      'tool.call.completed',
+      { runId: 'r1' },
+      {
+        name: 'suggest',
+        detail: {
+          kind: 'inline',
+          mediaType: 'application/json',
+          bytes: 7,
+          data: '{"v":1}',
+          tags: ['internal'],
+        },
+      },
+    )
+    expect(toolDetail(completed)).toStrictEqual({
+      kind: 'text',
+      mediaType: 'application/json',
+      text: '{"v":1}',
+    })
+  })
+
+  it('points at the blob when the detail was too big to sit in the event', () => {
+    const completed = event(
+      1,
+      'tool.call.completed',
+      { runId: 'r1' },
+      {
+        detail: {
+          kind: 'ref',
+          mediaType: 'application/json',
+          bytes: 90_000,
+          uri: 'blob:sha256:def',
+          hash: 'sha256:def',
+          tags: ['internal'],
+        },
+      },
+    )
+    expect(toolDetail(completed)).toStrictEqual({
+      kind: 'blob',
+      mediaType: 'application/json',
+      uri: 'blob:sha256:def',
+      bytes: 90_000,
+    })
+  })
+
+  it('is absent from a completion with none, and from any other event', () => {
+    expect(toolDetail(event(1, 'tool.call.completed', {}, { name: 'clock' }))).toBeUndefined()
+    expect(toolDetail(event(1, 'tool.call.started', {}, { detail: {} }))).toBeUndefined()
   })
 })
 

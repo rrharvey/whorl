@@ -155,6 +155,12 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   /** From `model.request.started`, the only event that states them. */
   readonly providerId?: string
   readonly model?: string
+  /**
+   * What the call was for, off `model.request.started`, when its caller named
+   * it: `rerank`, `summarize`. Only a call outside the loop has one. It is a
+   * name the host chose and never content, so it is safe on a row.
+   */
+  readonly purpose?: string
   readonly requestedAt?: number
   /** Response minus request. Absent when the opening event was out of reach. */
   readonly latencyMs?: number

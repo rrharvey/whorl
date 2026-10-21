@@ -21,6 +21,11 @@
  * tool cannot make a metered call without leaving that record, because the body
  * is a required field of the request.
  *
+ * **The response body is on `model.response.completed`.** A loop step's answer
+ * is the message it appends, but a tool's call appends nothing, so the meter
+ * records the body `send` returned beside the usage. A call that failed in
+ * `send` has no body to keep, and records none.
+ *
  * The sub-run appends nothing to the conversation. A compaction's sub-run
  * writes a summary into the tree because the summary is conversation content.
  * A scorer's verdict is the tool's business, and it reaches the conversation
@@ -39,7 +44,14 @@
  */
 
 import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
-import { stepId as toStepId, ulid, type RunId, type ToolCallId } from '@rrharvey/whorl-events'
+import {
+  stepId as toStepId,
+  ulid,
+  type InlineContent,
+  type RefContent,
+  type RunId,
+  type ToolCallId,
+} from '@rrharvey/whorl-events'
 import {
   StreamDestroyedError,
   type ConversationScope,
@@ -65,7 +77,6 @@ import {
   STEP_STARTED,
   type Failure,
   type MeteredSpend,
-  type ModelRequestStartedPayload,
 } from './events.js'
 import type { ModelUsage } from './model.js'
 import { openRun, type CallRun, type StageRefs } from './writer.js'
@@ -81,9 +92,10 @@ export interface ToolMeterOptions {
   /** The call that is spending. Stamped on the sub-run's `run.started` envelope. */
   readonly toolCallId: ToolCallId
   /**
-   * Keep a request body in the conversation's blob store when it is longer than
-   * this many bytes, and write a reference to it on the event. Unset means the
-   * body always rides in the event. It is the loop's `blobStatementsOver`.
+   * Keep a request or response body in the conversation's blob store when it is
+   * longer than this many bytes, and write a reference to it on the event. Unset
+   * means the body always rides in the event. It is the loop's
+   * `blobStatementsOver`.
    */
   readonly blobBodiesOver?: number
   readonly now?: () => number
@@ -138,29 +150,47 @@ export function failureOf(error: unknown): Failure {
 
 const UTF8 = new TextEncoder()
 
+/** Where a body is kept: the conversation it belongs to, and the host's cutoff. */
+export type BodyStore = Pick<MeterBackend, 'driver' | 'scope' | 'blobBodiesOver'>
+
 /**
- * The request body as the part the event carries. Inline, or a reference once
- * the host's cutoff says the text is too big to ride in an event.
+ * What {@link bodyPart} does when the blob it needs cannot be written.
  *
- * Tagged here and never by the caller, so every request body lands with the
- * same tag whatever the caller remembered to do.
+ * `throw` is for a body written before the money is spent, which is a request.
+ * A destroyed conversation then refuses the call with `conversation-deleted`,
+ * and any other failure comes back as it was. Putting the text inline instead
+ * would write a record the destroy was meant to prevent, for a call that has
+ * not happened yet.
+ *
+ * `inline` is for a body written after, which is a response or a tool's detail.
+ * The call has been paid for by then, and losing its record over a blob would
+ * lose the spend with it. So the text rides in the event instead. A
+ * conversation destroyed in the meantime still refuses that event, and the
+ * caller learns of the destroy there.
+ */
+export type BlobFailure = 'throw' | 'inline'
+
+/**
+ * A JSON body as the part an event carries. Inline, or a reference once the
+ * host's cutoff says the text is too big to ride in an event.
+ *
+ * Tagged here and never by the caller, so every body lands with the same tag
+ * whatever the caller remembered to do.
  *
  * The blob is written before the event that names it, so a crash leaves a blob
- * nothing points at and never an event pointing at nothing. A conversation
- * destroyed since the run opened refuses the blob, and the call is refused with
- * it. Putting the text inline instead would write a record the destroy was
- * meant to prevent.
+ * nothing points at and never an event pointing at nothing.
  */
-async function requestPart(
-  backend: MeterBackend,
-  body: string,
-): Promise<NonNullable<ModelRequestStartedPayload['request']>> {
-  const inline = inlineText(body, ['internal'], 'application/json')
-  if (backend.blobBodiesOver === undefined || inline.bytes <= backend.blobBodiesOver) return inline
+export async function bodyPart(
+  store: BodyStore,
+  text: string,
+  options: { readonly onBlobFailure: BlobFailure },
+): Promise<InlineContent | RefContent> {
+  const inline = inlineText(text, ['internal'], 'application/json')
+  if (store.blobBodiesOver === undefined || inline.bytes <= store.blobBodiesOver) return inline
   try {
-    const uri = await backend.driver.putBlob(backend.scope, {
+    const uri = await store.driver.putBlob(store.scope, {
       hash: inline.hash,
-      bytes: UTF8.encode(body),
+      bytes: UTF8.encode(text),
     })
     return {
       kind: 'ref',
@@ -171,6 +201,7 @@ async function requestPart(
       tags: inline.tags,
     }
   } catch (error) {
+    if (options.onBlobFailure === 'inline') return inline
     if (error instanceof StreamDestroyedError) {
       throw new ToolError(
         'conversation-deleted',
@@ -179,6 +210,19 @@ async function requestPart(
     }
     throw error
   }
+}
+
+/** The longest purpose a call may name. Long enough for a name, too short for a sentence. */
+const MAX_PURPOSE_LENGTH = 64
+
+/** Why `purpose` is refused, or undefined when it is fine or absent. */
+function purposeProblem(purpose: string | undefined): string | undefined {
+  if (purpose === undefined) return undefined
+  if (purpose === '') return 'a call purpose must not be empty'
+  if (purpose.length > MAX_PURPOSE_LENGTH) {
+    return `a call purpose must be at most ${MAX_PURPOSE_LENGTH} characters`
+  }
+  return undefined
 }
 
 /**
@@ -225,7 +269,7 @@ export function metered(backend: MeterBackend): ToolMeterSession {
     const writer = await subRun()
     // Before the step opens, so a body that cannot be kept leaves no step half
     // written.
-    const sent = await requestPart(backend, request.body)
+    const sent = await bodyPart(backend, request.body, { onBlobFailure: 'throw' })
     const refs: StageRefs = { stepId: toStepId(`step_${ulid()}`) }
     const stepIndex = stepCount
     stepCount += 1
@@ -237,6 +281,7 @@ export function metered(backend: MeterBackend): ToolMeterSession {
         model: request.model,
         renderedBytes: sent.bytes,
         request: sent,
+        ...(request.purpose === undefined ? {} : { purpose: request.purpose }),
       },
       refs,
     )
@@ -262,6 +307,9 @@ export function metered(backend: MeterBackend): ToolMeterSession {
     // Assigned to the run's own type, so the copy in the tools package cannot
     // drift from it without this line failing to compile.
     const usage: ModelUsage = reply.usage
+    // The call is paid for now, so a blob that cannot be written puts the body
+    // inline. The usage beside it must reach the log whatever the blob store did.
+    const response = await bodyPart(backend, reply.body, { onBlobFailure: 'inline' })
     writer.stage(
       MODEL_RESPONSE_COMPLETED,
       {
@@ -270,6 +318,7 @@ export function metered(backend: MeterBackend): ToolMeterSession {
         deltaCount: 0,
         ...(reply.firstTokenAt === undefined ? {} : { firstTokenAt: reply.firstTokenAt }),
         ...(reply.lastTokenAt === undefined ? {} : { lastTokenAt: reply.lastTokenAt }),
+        response,
       },
       refs,
     )
@@ -290,6 +339,9 @@ export function metered(backend: MeterBackend): ToolMeterSession {
           new ToolError(METER_CLOSED, 'the tool call this meter belongs to has already ended'),
         )
       }
+      // Refused before the queue, so a bad name opens no run and sends nothing.
+      const problem = purposeProblem(request.purpose)
+      if (problem !== undefined) return Promise.reject(new TypeError(problem))
       const result = queue.then(async () => {
         // Checked before the request goes out. A deleted conversation takes no
         // more streams, so a call made now would be spend nothing could record.

@@ -28,7 +28,7 @@ import {
   type ToolContext,
   type ToolResult,
 } from '@rrharvey/whorl-tools'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inlineText } from './content.js'
 import { endsRun } from './events.js'
 import { fakeModel } from './fake-model.js'
@@ -169,12 +169,22 @@ const USAGE = {
 
 const JUDGE_BODY = JSON.stringify({ system: 'Judge the draft.', prompt: 'draft: hello' })
 
+/** The provider's answer, as the fake hands it to the meter. */
+const REPLY = JSON.stringify({ content: [{ type: 'text', text: 'ok' }] })
+
 describe('a tool that records its own model calls', () => {
   it('writes each call as a step of a sub-run beneath the run', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
       const verdict = await context.meter.model(
         { providerId: 'judge', model: 'judge-1', body: JUDGE_BODY },
-        () => Promise.resolve({ value: 'good', usage: USAGE, firstTokenAt: 5, lastTokenAt: 9 }),
+        () =>
+          Promise.resolve({
+            value: 'good',
+            usage: USAGE,
+            body: REPLY,
+            firstTokenAt: 5,
+            lastTokenAt: 9,
+          }),
       )
       return { content: verdict }
     })
@@ -214,6 +224,7 @@ describe('a tool that records its own model calls', () => {
       deltaCount: 0,
       firstTokenAt: 5,
       lastTokenAt: 9,
+      response: inlineText(REPLY, ['internal'], 'application/json'),
     })
     expect(child[5]?.payload).toStrictEqual({ stepCount: 1 })
 
@@ -234,7 +245,7 @@ describe('a tool that records its own model calls', () => {
       async (_args, context) => {
         const verdict = await context.meter.model(
           { providerId: 'judge', model: 'judge-1', body: '{}' },
-          () => Promise.resolve({ value: 'good', usage: USAGE }),
+          () => Promise.resolve({ value: 'good', usage: USAGE, body: REPLY }),
         )
         return { content: verdict }
       },
@@ -270,7 +281,7 @@ describe('a tool that records its own model calls', () => {
           most = Math.max(most, inFlight)
           await new Promise((resolve) => setTimeout(resolve, 5))
           inFlight -= 1
-          return { value, usage: USAGE }
+          return { value, usage: USAGE, body: REPLY }
         })
       const values = await Promise.all([one('a'), one('b'), one('c')])
       return { content: values.join('') }
@@ -346,7 +357,7 @@ describe('a tool that records its own model calls', () => {
               (event) => event.type === 'model.request.started' && event.parentRunId !== undefined,
             )
           onDisk = requests.at(0)?.payload
-          return { value: 'good', usage: USAGE }
+          return { value: 'good', usage: USAGE, body: REPLY }
         },
       )
       return { content: verdict }
@@ -368,7 +379,7 @@ describe('a tool that records its own model calls', () => {
       async (_args, context) => {
         const verdict = await context.meter.model(
           { providerId: 'judge', model: 'judge-1', body },
-          () => Promise.resolve({ value: 'good', usage: USAGE }),
+          () => Promise.resolve({ value: 'good', usage: USAGE, body: REPLY }),
         )
         return { content: verdict }
       },
@@ -389,10 +400,106 @@ describe('a tool that records its own model calls', () => {
     expect(new TextDecoder().decode(blob)).toBe(body)
   })
 
+  it('keeps a response body over the cutoff in the conversation, with a reference on the event', async () => {
+    const reply = JSON.stringify({ content: [{ type: 'text', text: 'y'.repeat(2000) }] })
+    const { store, result } = await turnWith(
+      async (_args, context) => {
+        const verdict = await context.meter.model(
+          { providerId: 'judge', model: 'judge-1', body: '{}' },
+          () => Promise.resolve({ value: 'good', usage: USAGE, body: reply }),
+        )
+        return { content: verdict }
+      },
+      { blobStatementsOver: 500 },
+    )
+    expect(result.ok).toBe(true)
+
+    const { child } = await parentAndChild(store, result.runId)
+    const payload = child[3]?.payload
+    const response = isRecord(payload) ? payload['response'] : undefined
+    expect(response).toMatchObject({
+      kind: 'ref',
+      mediaType: 'application/json',
+      bytes: new TextEncoder().encode(reply).length,
+      tags: ['internal'],
+    })
+    const uri = isRecord(response) ? response['uri'] : undefined
+    if (typeof uri !== 'string') throw new Error('no uri on the response')
+    expect(new TextDecoder().decode(await store.readBlob(SCOPE, uri))).toBe(reply)
+  })
+
+  it('puts a response body inline when its blob cannot be written, and keeps the usage', async () => {
+    const reply = JSON.stringify({ content: [{ type: 'text', text: 'y'.repeat(2000) }] })
+    // Only the response is over the cutoff, so this refuses its blob and nothing else.
+    const refused = vi
+      .spyOn(SqliteDriver.prototype, 'putBlob')
+      .mockRejectedValue(new Error('the disk is full'))
+    try {
+      const { store, result } = await turnWith(
+        async (_args, context) => {
+          const verdict = await context.meter.model(
+            { providerId: 'judge', model: 'judge-1', body: '{}' },
+            () => Promise.resolve({ value: 'good', usage: USAGE, body: reply }),
+          )
+          return { content: verdict }
+        },
+        { blobStatementsOver: 500 },
+      )
+      expect(result.ok).toBe(true)
+      expect(refused).toHaveBeenCalled()
+
+      const { child } = await parentAndChild(store, result.runId)
+      expect(child[3]?.type).toBe('model.response.completed')
+      expect(child[3]?.payload).toMatchObject({
+        usage: USAGE,
+        response: inlineText(reply, ['internal'], 'application/json'),
+      })
+      expect(child.at(-1)?.type).toBe('run.completed')
+    } finally {
+      refused.mockRestore()
+    }
+  })
+
+  it('records the purpose a call names on its request', async () => {
+    const { store, result } = await turnWith(async (_args, context) => {
+      const verdict = await context.meter.model(
+        { providerId: 'judge', model: 'judge-1', body: '{}', purpose: 'rerank' },
+        () => Promise.resolve({ value: 'good', usage: USAGE, body: REPLY }),
+      )
+      return { content: verdict }
+    })
+    expect(result.ok).toBe(true)
+    const { child } = await parentAndChild(store, result.runId)
+    expect(child[2]?.payload).toMatchObject({ purpose: 'rerank' })
+  })
+
+  it('refuses a purpose that is empty, and opens no sub-run for it', async () => {
+    let caught: unknown
+    let sent = false
+    const { store, result } = await turnWith(async (_args, context) => {
+      try {
+        await context.meter.model(
+          { providerId: 'judge', model: 'judge-1', body: '{}', purpose: '' },
+          () => {
+            sent = true
+            return Promise.resolve({ value: 'good', usage: USAGE, body: REPLY })
+          },
+        )
+      } catch (error) {
+        caught = error
+      }
+      return { content: 'scored without the judge' }
+    })
+    expect(result.ok).toBe(true)
+    expect(caught).toBeInstanceOf(TypeError)
+    expect(sent).toBe(false)
+    expect((await runStreams(store)).size).toBe(1)
+  })
+
   it('ends the sub-run failed when the tool fails', async () => {
     const { store, result } = await turnWith(async (_args, context) => {
       await context.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>
-        Promise.resolve({ value: 'x', usage: USAGE }),
+        Promise.resolve({ value: 'x', usage: USAGE, body: REPLY }),
       )
       throw new ToolError('scorer-broke', 'the scorer gave up')
     })
@@ -415,7 +522,7 @@ describe('a tool that records its own model calls', () => {
     expect(result.ok).toBe(true)
     await expect(
       kept?.meter.model({ providerId: 'judge', model: 'judge-1', body: '{}' }, () =>
-        Promise.resolve({ value: 'late', usage: USAGE }),
+        Promise.resolve({ value: 'late', usage: USAGE, body: REPLY }),
       ),
     ).rejects.toMatchObject({ code: 'meter-closed' })
   })

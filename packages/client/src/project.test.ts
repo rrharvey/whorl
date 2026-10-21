@@ -124,8 +124,14 @@ describe('toClientEvent — the type allowlist', () => {
       model: 'claude-haiku-5-5',
       renderedBytes: 36,
       request: inlineText('{"system":"Judge the draft."}', ['internal'], 'application/json'),
+      purpose: 'rerank',
     } satisfies ModelRequestStartedPayload
     expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, payload))).toBeUndefined()
+  })
+
+  it('passes a call run through as one, with nothing but its kind', () => {
+    const client = toClientEvent(runEvent(RUN_STARTED, { runKind: 'call' }))
+    expect(client?.payload).toStrictEqual({ runKind: 'call' })
   })
 
   it('drops model.request.retried — an operator fact, read in devtools', () => {
@@ -220,6 +226,29 @@ describe('toClientEvent — model.response.completed', () => {
   })
 })
 
+describe("toClientEvent — a call's recorded response", () => {
+  it('drops the response body a call outside the loop recorded, even with internal revealed', () => {
+    const payload: ModelResponseCompletedPayload = {
+      stopReason: 'end',
+      usage: { normalized: { inputTokens: 10, outputTokens: 2 }, provider: {} },
+      deltaCount: 0,
+      response: inlineText('{"levels":["close","far"]}', ['internal'], 'application/json'),
+    }
+    for (const revealTags of [undefined, new Set<ContentTag>(['internal', 'tool-io'])]) {
+      const client = toClientEvent(
+        runEvent(MODEL_RESPONSE_COMPLETED, payload),
+        revealTags === undefined ? {} : { revealTags },
+      )
+      expect(client?.payload).toStrictEqual({
+        stopReason: 'end',
+        usage: { inputTokens: 10, outputTokens: 2 },
+        deltaCount: 0,
+      })
+      expect(JSON.stringify(client)).not.toContain('levels')
+    }
+  })
+})
+
 describe('toClientEvent — run.cancelled', () => {
   it('carries what the cancelled turn cost, with the raw provider object dropped', () => {
     const payload: RunCancelledPayload = {
@@ -284,6 +313,18 @@ describe('toClientEvent — tool.call.completed', () => {
       durationMs: 42,
       fulfilledBy: { kind: 'tool' },
     })
+  })
+
+  it("drops a tool's detail, even when tool-io and internal are revealed", () => {
+    const payload: ToolCallCompletedPayload = {
+      ...toolCallCompletedPayload(),
+      detail: inlineText('{"candidates":["r1","r2"]}', ['internal'], 'application/json'),
+    }
+    const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, payload), {
+      revealTags: new Set<ContentTag>(['tool-io', 'internal']),
+    })
+    expect(client?.payload).not.toHaveProperty('detail')
+    expect(JSON.stringify(client)).not.toContain('candidates')
   })
 
   it('reveals the result when revealTags includes tool-io', () => {

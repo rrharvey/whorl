@@ -206,7 +206,8 @@ Notes on the types that need them:
   call or a `call` run carries one more field, `request`, the body the caller built,
   tagged `internal`. It has no conversation to rebuild from, so the body is the record.
   A body over the host's cutoff is a `ref` to a blob in the conversation's store, written
-  before the event.
+  before the event. Such a call may also carry `purpose`, a short name like `summarize`
+  that says what the call was for.
   [`metrics.md`](./metrics.md#a-tools-own-spend) covers how the call is metered.
 - **`model.request.retried` records one attempt that hit a service-level error and was
   tried again.** A rate limit, an overload, a server error, a dropped connection. The
@@ -227,7 +228,11 @@ Notes on the types that need them:
   `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
   because providers disagree about what they report. `firstTokenAt` and `lastTokenAt`
   sit beside them, measured by the model adapter, because the streaming channel that
-  first witnessed those times is allowed to drop.
+  first witnessed those times is allowed to drop. A loop step's output is not here,
+  because it rides `message.appended`. A tool's model call or a `call` run appends no
+  message, so it carries `response`, the provider's answer as JSON text, tagged
+  `internal`. A response over the cutoff is a `ref` to a blob. One whose blob could not
+  be written is inline, because the call was already paid for.
 - **`model.response.failed` and `run.cancelled` carry the partial output** the user
   already saw, the count of streamed deltas, and whatever partial usage the provider
   reported. A number the provider never sent stays absent, and the metrics projection
@@ -247,6 +252,12 @@ Notes on the types that need them:
 - **`tool.call.completed` and `tool.call.failed` may carry `spend`**: one
   `{meter, quantity}` per name the handler reported through its meter, such as paid
   search queries. Quantities, never prices.
+- **`tool.call.completed` may carry `detail`**, the JSON text a handler returned as
+  `ToolResult.detail`, tagged `internal`. It says how the tool reached its answer, such
+  as the candidates it weighed. `result` is what the model read, and the `tool` node is
+  built from it alone, so detail never reaches a request or a client. A detail over the
+  cutoff is a `ref` to a blob, and one whose blob could not be written is inline. A
+  result a client sent back or an eval fixture replayed carries none.
 - **`tool.call.requested` carries the candidate set** where the model constructed one, so
   a client-fulfilled result can be checked against what was actually offered.
 - **A tool outcome's payload may carry a `fixture` block**,

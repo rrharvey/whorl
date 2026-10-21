@@ -137,12 +137,31 @@ export interface ToolModelRequest {
    * object this text came from.
    */
   readonly body: string
+  /**
+   * What the call is for, such as `rerank` or `summarize`, so a reader can tell
+   * one kind of call from another without parsing its body. The meter records
+   * it on `model.request.started`, and the metrics row for the call carries it.
+   * At most 64 characters, and never empty. The meter refuses anything else
+   * with a `TypeError` before the call goes out.
+   */
+  readonly purpose?: string
 }
 
 /** What a tool's model call came back with. `value` goes back to the tool untouched. */
 export interface ToolModelReply<T> {
   readonly value: T
   readonly usage: ToolModelUsage
+  /**
+   * The provider's response, as JSON text. The meter writes it on
+   * `model.response.completed`, so the log holds what the model answered as well
+   * as what it was asked. It is required for the reason the request body is: a
+   * call cannot come back unrecorded.
+   *
+   * Keep it whole, including an answer the tool goes on to reject. An answer
+   * that fails the tool's own checks is the one a reader most wants to see, and
+   * its usage is still spend.
+   */
+  readonly body: string
   /** Why the model stopped. Defaults to `end`, which is what a call that does not generate text does. */
   readonly stopReason?: 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
   /** When the first and last tokens arrived, if the tool streamed and measured them. */
@@ -165,8 +184,8 @@ export interface ToolMeter {
    * Runs one model call and records it.
    *
    * `send` makes the call and returns its value with the usage the provider
-   * reported. The request is recorded before `send` runs and the response
-   * after it returns. When `send` throws, the failure is recorded and the
+   * reported and the response body. The request is recorded before `send`
+   * runs and the response after it returns. When `send` throws, the failure is recorded and the
    * error is rethrown to the tool unchanged. A {@link ToolError} keeps its
    * code on the record.
    *

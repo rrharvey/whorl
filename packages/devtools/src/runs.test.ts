@@ -1,6 +1,7 @@
+import { recordModelCall } from '@rrharvey/whorl-run'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { clockTools, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
+import { clockTools, context, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { listRuns, runTrace } from './runs.js'
 
 describe('listRuns / runTrace', () => {
@@ -24,6 +25,24 @@ describe('listRuns / runTrace', () => {
     expect(runs[0]?.startedAt).toBeDefined()
     expect(runs[0]?.endedAt).toBeDefined()
     expect(runs[0]?.endedAt).toBeGreaterThanOrEqual(runs[0]?.startedAt ?? 0)
+    expect(runs[0]?.runKind).toBe('conversation')
+    expect(runs[0]).not.toHaveProperty('purpose')
+  })
+
+  it('lists a call made outside any turn with its kind and the purpose it named', async () => {
+    await recordModelCall(
+      { driver, scope: SCOPE, context: context() },
+      { providerId: 'anthropic', model: 'claude-haiku-5-5', body: '{}', purpose: 'summarize' },
+      () =>
+        Promise.resolve({
+          value: 'a soup',
+          usage: { normalized: { inputTokens: 10, outputTokens: 2 }, provider: {} },
+          body: '{}',
+        }),
+    )
+    const runs = await listRuns(driver, SCOPE)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toMatchObject({ outcome: 'completed', runKind: 'call', purpose: 'summarize' })
   })
 
   it('a trace names the tool, counts the call, and carries its recorded duration', async () => {
