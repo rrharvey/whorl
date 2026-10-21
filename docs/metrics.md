@@ -140,6 +140,21 @@ required field of the request. The record is the body the tool built, not the by
 wire, since a client library may reshape it on the way out. The meter tags it `internal`
 and does not scan it for secrets.
 
+**It also records what the model answered.** A loop step's answer is the message it
+appends. A tool's call appends nothing, so the reply a tool hands back from `send` carries
+a required `body`, the provider's response as JSON text. The meter writes it as
+`response` on `model.response.completed`, tagged `internal`, beside the usage. A tool
+keeps the whole response, including one it then rejects as malformed. That answer is the
+one a reader most wants to see, and its tokens are still spend. A call whose `send` threw
+has no response and records none.
+
+**A request may name its purpose.** `purpose` is a short name such as `fit-score` or
+`extract`, at most 64 characters. The meter records it on `model.request.started`, and
+the projection copies it onto the model-call row, so spend can be summed per purpose
+without reading a body. It is a name the caller chose, never content, so the row may hold
+it. The meter refuses an empty or longer one with a `TypeError` before the call opens a
+run.
+
 **Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
 1)` adds a quantity under a name. The loop writes the totals as `spend` on
 `tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still
@@ -166,8 +181,10 @@ already holds what the tool's model said.
 
 A host also calls models for work that is no turn and no tool call: reading a recipe off
 a web page, checking one for allergens. `recordModelCall` records one of those the way a
-tool's call is recorded. It writes a run of kind `call` with one step, and the request
-body is on `model.request.started`, written before the call goes out. The projection
+tool's call is recorded. It writes a run of kind `call` with one step. The request body
+is on `model.request.started`, written before the call goes out, and the response body is
+on `model.response.completed`. A `purpose` on the request says which kind of background
+work the call was, so an import and an allergen check part ways on the row. The projection
 meters it as a model-call row with no `parentRunId`, and it counts toward the
 conversation it was recorded under.
 
@@ -188,9 +205,13 @@ conversation refuses a new stream and a new blob at the driver.
 **A large body is kept as a blob.** `blobBodiesOver` sets the size past which the body
 goes in the conversation's blob store and the event carries a `ref`. A call that sends
 images or a whole page sets it, so one event does not hold megabytes. The blob is
-written before the event. A destroyed conversation refuses the blob, and the call is
-refused with it, because falling back to inline text would write what the destroy meant
-to prevent. A tool's call follows the loop's `blobStatementsOver`.
+written before the event. A destroyed conversation refuses the request's blob, and the
+call is refused with it, because falling back to inline text would write what the destroy
+meant to prevent. The response is the other way round. The call has been paid for by the
+time it comes back, so a response whose blob cannot be written rides inline, and the
+usage beside it still reaches the log. A conversation destroyed during the call refuses
+that event too, and the caller gets `conversation-deleted`. A tool's call follows the
+loop's `blobStatementsOver`.
 
 **Following the calls costs nothing per household when the host follows each run.**
 `recordModelCall` takes `onRunOpened`, which hands the host the run's id before the

@@ -48,11 +48,14 @@ the timeline, so the live view and the reloaded view are one fold that cannot dr
 
 A tool's own model call, and a call a host made outside any turn, run in a run of their
 own and read nothing from the conversation. For an event in such a run, the Context tab
-shows the request body that was recorded in place of the conversation. The tab fetches a
-body kept as a blob from `GET /conversations/{id}/blob`, which serves the bytes of one
-blob by the uri a record carries and nothing else. Images in the body are drawn below
-the text, so a reader can check what a model was given. A message that only calls a tool
-shows its calls in that tab, since it has no text.
+shows the request body that was recorded in place of the conversation. Once the
+response in the same step is written, the tab shows the response body under it, and the
+line naming the call adds its purpose when the caller gave one. The tab fetches a body
+kept as a blob from `GET /conversations/{id}/blob`, which serves the bytes of one blob by
+the uri a record carries and nothing else. Images in the body are drawn below the text,
+so a reader can check what a model was given. A message that only calls a tool shows its
+calls in that tab, since it has no text. The Details tab of a `tool.call.completed` shows
+the tool's `detail` the same way, marked as something the model never read.
 
 Health has no screen of its own, and is not going to get one in this shape:
 `healthReport` answers for one conversation, so "is anything anywhere stuck" is not a
@@ -100,6 +103,7 @@ a directory and knows nothing else about it.
 | What happened in this run?              | A fold over the run stream: steps, model calls, tool calls, outcomes     |
 | What did the model actually see?        | `context.assembled`, rebuilt through `replay`, checked by `renderedHash` |
 | What did a tool's model call see?       | `request` on the sub-run's `model.request.started`                       |
+| What did it answer?                     | `response` on the same step's `model.response.completed`                 |
 | What did it cost?                       | The metrics store ([`metrics.md`](./metrics.md))                         |
 | How did this run score?                 | The eval store's score rows                                              |
 | How did the replay differ?              | The divergence comparison over the two logs                              |
@@ -235,11 +239,19 @@ Three decisions make a CLI a coding agent can drive:
   printed are the same objects the server returns, field for field.
 - **Every output carries the ids the next command takes.** A listing of failed runs
   carries run ids a replay accepts. A replay result carries the eval run id a compare
-  accepts. A compare names the step where the logs diverged. The review loop is a
-  pipeline, never a scavenger hunt.
+  accepts. A compare names the step where the logs diverged. A runs listing names each
+  run's kind and the purpose its model call named, so background calls can be picked
+  out without opening one. The review loop is a pipeline, never a scavenger hunt.
 - **Exit codes carry the answer, in `grep`'s convention.** Zero: ran, and the answer is
   clean. One: ran, and it is not (the replay diverged, a run is suspended). Two: could
   not run. A CI step gates on a check without parsing prose.
+
+**A host can point the CLI at its own log.** The `whorl` bin opens a SQLite file. A host
+whose log is in Postgres writes a few-line bin that calls `runCli` with `openDriver`,
+which may return a promise, and opens its `PostgresDriver` there. The devtools package
+then needs no Postgres client of its own. A driver that fails to open exits 2 with the
+reason, like any command that could not run. The same bin is where a host passes its
+price sheet and scorers.
 
 No review skill ships beside the bin
 ([#73](https://github.com/rrharvey/whorl/issues/73)).
