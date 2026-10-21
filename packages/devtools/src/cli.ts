@@ -15,7 +15,8 @@
  * `verify` and `replay` need a `host` a caller injects. An application that
  * wants those wired up writes its own few-line bin importing `runCli` and
  * passing its own `HostOptions`, the same way it would give `createHttpHost`
- * a renderer.
+ * a renderer. A host whose log is not a SQLite file passes `openDriver` in the
+ * same bin, and every command then reads that log instead.
  */
 
 import { existsSync } from 'node:fs'
@@ -41,8 +42,14 @@ import { scoreRun } from './score.js'
 import { resolveTenant } from './tenant.js'
 
 export interface CliDeps {
-  /** Test seam: skip opening the real SQLite file. */
-  readonly openDriver?: (path: string) => StorageDriver
+  /**
+   * Opens the log the commands read, in place of the SQLite file at `path`.
+   * A test passes an in-memory store. A host whose log lives elsewhere, such as
+   * Postgres, opens its own driver here and may ignore `path`. It may answer
+   * with a promise, because opening a database over the network is
+   * asynchronous, and devtools takes no dependency on any database's client.
+   */
+  readonly openDriver?: (path: string) => StorageDriver | Promise<StorageDriver>
   /** Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation. */
   readonly host?: HostOptions
   readonly prices?: PriceSheet
@@ -127,7 +134,14 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   if (deps.openDriver === undefined && dbPath !== ':memory:' && !existsSync(dbPath)) {
     return fail(new Error(`no such database: ${dbPath}`))
   }
-  const driver = deps.openDriver ? deps.openDriver(dbPath) : openDriver({ path: dbPath })
+  let driver: StorageDriver
+  try {
+    driver = deps.openDriver ? await deps.openDriver(dbPath) : openDriver({ path: dbPath })
+  } catch (error) {
+    // A database that cannot be reached is a command that could not run, and
+    // says so on stdout like every other one.
+    return fail(error)
+  }
 
   try {
     return await dispatch(driver, args, deps)
