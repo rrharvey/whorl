@@ -71,6 +71,20 @@ const jsonRenderer: Renderer = {
   },
 }
 
+/** Renders every block whole, tool results included, so a test can search the bytes sent. */
+const wholeRenderer: Renderer = {
+  ...jsonRenderer,
+  render(input: RenderInput): ProviderRequest {
+    return {
+      providerId: 'fake',
+      model: input.model,
+      rendererVersion: this.version,
+      body: new TextEncoder().encode(JSON.stringify(input.blocks)),
+      sampling: input.sampling,
+    }
+  },
+}
+
 const APPROVE_CALL = {
   toolCallId: toolCallId('call_approve'),
   name: 'approve',
@@ -289,16 +303,23 @@ describe('resuming a suspended run', () => {
     const { result: suspended, adapter } = await suspend(store, conversation, {
       deltas: [{ kind: 'output', text: 'done' }],
     })
-    const detail = JSON.stringify({ approvedBy: 'a reviewer' })
+    const detail = JSON.stringify({ approvedBy: 'detail-for-the-log' })
 
     const resumed = await resumeTurn({
-      ...baseRequest(store, conversation, { adapter }),
+      ...baseRequest(store, conversation, { adapter, renderer: wholeRenderer }),
       runId: suspended.runId,
       toolCallId: suspended.toolCallId,
       result: { content: 'approved', detail },
       now: () => NOW + 1_000,
     })
     expect(resumed.ok).toBe(true)
+
+    // The step after the resume is built from the tree, so it never saw it.
+    const next = adapter.sent.at(-1)
+    if (next === undefined) throw new Error('no request after the resume')
+    const sentText = new TextDecoder().decode(next.body)
+    expect(sentText).toContain('approved')
+    expect(sentText).not.toContain('detail-for-the-log')
 
     const events = await runEvents(store, suspended.runId)
     const completed = events.find((event) => event.type === 'tool.call.completed')

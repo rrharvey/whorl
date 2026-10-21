@@ -377,6 +377,25 @@ describe('the response', () => {
     expect(await runs(driver)).toHaveLength(0)
   })
 
+  it('is refused as conversation-deleted when the destroy also refuses its blob', async () => {
+    // The blob write fails on the destroyed stream and the body falls back to
+    // inline, and then the event itself is refused. Neither is written back.
+    const driver = store()
+    await expect(
+      recordModelCall(
+        { driver, scope: SCOPE, context: CONTEXT, blobBodiesOver: 1000 },
+        { providerId: 'anthropic', model: 'claude-opus-5-5', body: BODY },
+        async () => {
+          await markDeleted(driver)
+          const outcome = await destroyMarkedConversation({ driver, register: [], scope: SCOPE })
+          expect(outcome.destroyed).toBe(true)
+          return { value: 'late', usage: USAGE, body: BIG_REPLY }
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'conversation-deleted' })
+    expect(await runs(driver)).toHaveLength(0)
+  })
+
   it('is absent from a call whose send failed', async () => {
     const driver = store()
     await expect(

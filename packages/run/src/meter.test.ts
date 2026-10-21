@@ -28,7 +28,7 @@ import {
   type ToolContext,
   type ToolResult,
 } from '@rrharvey/whorl-tools'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inlineText } from './content.js'
 import { endsRun } from './events.js'
 import { fakeModel } from './fake-model.js'
@@ -426,6 +426,38 @@ describe('a tool that records its own model calls', () => {
     const uri = isRecord(response) ? response['uri'] : undefined
     if (typeof uri !== 'string') throw new Error('no uri on the response')
     expect(new TextDecoder().decode(await store.readBlob(SCOPE, uri))).toBe(reply)
+  })
+
+  it('puts a response body inline when its blob cannot be written, and keeps the usage', async () => {
+    const reply = JSON.stringify({ content: [{ type: 'text', text: 'y'.repeat(2000) }] })
+    // Only the response is over the cutoff, so this refuses its blob and nothing else.
+    const refused = vi
+      .spyOn(SqliteDriver.prototype, 'putBlob')
+      .mockRejectedValue(new Error('the disk is full'))
+    try {
+      const { store, result } = await turnWith(
+        async (_args, context) => {
+          const verdict = await context.meter.model(
+            { providerId: 'judge', model: 'judge-1', body: '{}' },
+            () => Promise.resolve({ value: 'good', usage: USAGE, body: reply }),
+          )
+          return { content: verdict }
+        },
+        { blobStatementsOver: 500 },
+      )
+      expect(result.ok).toBe(true)
+      expect(refused).toHaveBeenCalled()
+
+      const { child } = await parentAndChild(store, result.runId)
+      expect(child[3]?.type).toBe('model.response.completed')
+      expect(child[3]?.payload).toMatchObject({
+        usage: USAGE,
+        response: inlineText(reply, ['internal'], 'application/json'),
+      })
+      expect(child.at(-1)?.type).toBe('run.completed')
+    } finally {
+      refused.mockRestore()
+    }
   })
 
   it('records the purpose a call names on its request', async () => {

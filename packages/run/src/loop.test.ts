@@ -972,7 +972,6 @@ describe('a turn with tools', () => {
   })
 })
 
-/** The same echo tool, but one a client somewhere else is supposed to run. */
 /** The payload of the run's one `tool.call.completed`. */
 function completedPayload(events: readonly DurableEvent[]): Record<string, unknown> {
   const payload = events.find((event) => event.type === 'tool.call.completed')?.payload
@@ -1089,6 +1088,7 @@ describe("a tool result's detail", () => {
   })
 })
 
+/** The same echo tool, but one a client somewhere else is supposed to run. */
 const CLIENT_ECHO: ToolDeclaration = {
   ...ECHO_SHAPE,
   effectful: false,
