@@ -363,8 +363,11 @@ export interface Context {
   readonly messages: readonly ContextMessage[]
 }
 
-/** The request body a model call sent, as the log holds it. */
-export type SentBody =
+/**
+ * A JSON body the log keeps as one part: what a model call sent, what it got
+ * back, or a tool's detail.
+ */
+export type LoggedBody =
   | { readonly kind: 'text'; readonly mediaType: string; readonly text: string }
   /** Too big to sit in an event, so it is read from the conversation's blob store. */
   | {
@@ -390,7 +393,15 @@ export interface ToolCallContext {
    * Absent when no request was recorded at or before the selected event: the run
    * had not sent one yet, or it was written before the meter kept request bodies.
    */
-  readonly request?: SentBody
+  readonly request?: LoggedBody
+  /**
+   * What the call got back, once its response is written at or before the
+   * selected event. Absent before that, for a call that failed, and for one
+   * written before the meter kept response bodies.
+   */
+  readonly response?: LoggedBody
+  /** What the caller said the call was for, such as `extract`, when it said. */
+  readonly purpose?: string
 }
 
 /**
@@ -416,18 +427,39 @@ export function toolCallContextUpTo(
   const started = inRun.find((event) => event.type === 'run.started')
   const origin = text(read(started?.payload)['runKind']) === 'call' ? 'call' : 'tool'
   const upToHere = events.slice(0, index + 1).filter((event) => event.runId === runId)
-  const sent = upToHere.findLast((event) => event.type === 'model.request.started')
+  const at = upToHere.findLastIndex((event) => event.type === 'model.request.started')
+  const sent = upToHere[at]
   const fields = read(sent?.payload)
+  // The response in the same step as that request. A run with three calls has
+  // three of each, and only this pairing shows the answer to the question shown.
+  const answered =
+    sent === undefined
+      ? undefined
+      : upToHere
+          .slice(at + 1)
+          .find((event) => event.type === 'model.response.completed' && sameStep(event, sent))
   return {
     origin,
     ...kept('model', text(fields['model'])),
     ...kept('providerId', text(fields['providerId'])),
-    ...kept('request', sentBody(read(fields['request']))),
+    ...kept('purpose', text(fields['purpose'])),
+    ...kept('request', loggedBody(read(fields['request']))),
+    ...kept('response', loggedBody(read(read(answered?.payload)['response']))),
   }
 }
 
+/**
+ * The detail a tool recorded beside its result, when the selected event is a
+ * `tool.call.completed` that carries one. The model never read it. It is what
+ * the tool kept about how it got to its answer.
+ */
+export function toolDetail(event: FoldEvent): LoggedBody | undefined {
+  if (event.type !== 'tool.call.completed') return undefined
+  return loggedBody(read(read(event.payload)['detail']))
+}
+
 /** The recorded part, as something a view can show or fetch. */
-function sentBody(part: Record<string, unknown>): SentBody | undefined {
+function loggedBody(part: Record<string, unknown>): LoggedBody | undefined {
   const mediaType = text(part['mediaType']) ?? 'text/plain'
   if (part['kind'] === 'inline') {
     const data = text(part['data'])
