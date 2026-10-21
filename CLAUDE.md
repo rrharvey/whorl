@@ -31,6 +31,23 @@ CI (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm test:postgres` on ev
 and every push to `main`. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
+## Scope
+
+Whorl is a standalone agent harness. Any host can build an agent on it, and
+another-host is one host among them. Every change here has to make sense to a
+host that has never heard of another-host.
+
+- A change is named in whorl's own terms. A field is called `purpose` or
+  `detail`, never after one host's feature. Types, docs, comments, tests and
+  commit messages carry no host's names, data or product rules.
+- When a host needs something whorl lacks, whorl gains the general mechanism
+  and the host supplies the specifics. Whorl records a tool call's detail. The
+  host decides what goes in it.
+- A need that fits only one host stays in that host's code, and whorl stays as
+  it is.
+- Examples and tests use made-up hosts and tools, such as a weather tool or a
+  notes app.
+
 ## Repo conventions
 
 - **TypeScript**: strict, ESM-only, NodeNext, `verbatimModuleSyntax` + `erasableSyntaxOnly` +
