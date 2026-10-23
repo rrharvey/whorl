@@ -782,7 +782,7 @@ describe('a turn with tools', () => {
 
   it('tells the handler whose turn it serves, and the path it was asked from', async () => {
     const store = driver()
-    const { conversation, causedBy } = await asked(store, 'find me a soup')
+    const { conversation, causedBy } = await asked(store, 'find my notes')
     const seen: ToolContext[] = []
     const handler: ToolHandler = {
       declaration: ECHO,
@@ -814,7 +814,7 @@ describe('a turn with tools', () => {
     expect(first?.path.map((message) => message.role)).toStrictEqual(['user', 'assistant'])
     expect(second?.path.map((message) => message.role)).toStrictEqual(['user', 'assistant', 'tool'])
     const question = first?.path.findLast((message) => message.role === 'user')
-    expect(question?.parts[0]).toMatchObject({ kind: 'inline', data: 'find me a soup' })
+    expect(question?.parts[0]).toMatchObject({ kind: 'inline', data: 'find my notes' })
     // Copies of the tree's nodes, with only the three fields the type names.
     expect(Object.keys(first?.path[0] ?? {}).toSorted()).toStrictEqual(['nodeId', 'parts', 'role'])
     expect(first?.path[1]?.nodeId).toBe(

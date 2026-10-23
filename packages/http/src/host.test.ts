@@ -1882,14 +1882,14 @@ describeBothHandlers('what a tool handler is told', () => {
     })
     const convo = freshConversationId()
 
-    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'any soups?')
+    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'any rain today?')
     await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
 
     expect(seen).toHaveLength(1)
     expect(seen[0]?.scope).toStrictEqual({ tenantId: 't1', conversationId: convo })
     expect(seen[0]?.principal).toBe('usr_a')
     expect(seen[0]?.runId).toBe(runId)
-    expect(question(seen[0])).toBe('any soups?')
+    expect(question(seen[0])).toBe('any rain today?')
   })
 
   it('gives two turns running at once for two tenants each their own', async () => {
@@ -1921,8 +1921,8 @@ describeBothHandlers('what a tool handler is told', () => {
     const convo = freshConversationId()
 
     const [runA, runB] = await Promise.all([
-      sendAs(baseUrl, convo, 't1', 'usr_a', 'soups for t1'),
-      sendAs(baseUrl, convo, 't2', 'usr_b', 'soups for t2'),
+      sendAs(baseUrl, convo, 't1', 'usr_a', 'rain for t1'),
+      sendAs(baseUrl, convo, 't2', 'usr_b', 'rain for t2'),
     ])
     await waitFor(async () => (await fetchRunState(baseUrl, runA, 't1', convo)).finished)
     await waitFor(async () => (await fetchRunState(baseUrl, runB, 't2', convo)).finished)
@@ -1939,8 +1939,8 @@ describeBothHandlers('what a tool handler is told', () => {
       principal: 'usr_b',
       runId: runB,
     })
-    expect(question(byTenant.get('t1'))).toBe('soups for t1')
-    expect(question(byTenant.get('t2'))).toBe('soups for t2')
+    expect(question(byTenant.get('t1'))).toBe('rain for t1')
+    expect(question(byTenant.get('t2'))).toBe('rain for t2')
   })
 })
 
