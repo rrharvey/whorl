@@ -6,7 +6,6 @@ import {
   openUpTo,
   positionUpTo,
   spendUpTo,
-  toolCallContextUpTo,
   toolDetail,
   type FoldEvent,
 } from './folds.js'
@@ -212,115 +211,6 @@ describe('contextUpTo', () => {
 
   it('is empty before any message was appended', () => {
     expect(contextUpTo([event(1, 'run.started', { runId: 'r1' })], 0, nodes).messages).toEqual([])
-  })
-})
-
-const request = (data: string) => ({
-  providerId: 'anthropic',
-  model: 'claude-haiku-5-5',
-  renderedBytes: data.length,
-  request: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
-})
-
-const reply = (data: string) => ({
-  response: { kind: 'inline', mediaType: 'application/json', bytes: data.length, data, tags: [] },
-})
-
-describe('toolCallContextUpTo', () => {
-  const events = [
-    event(1, 'run.started', { runId: 'r1' }, { runKind: 'conversation' }),
-    event(2, 'context.assembled', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
-    event(3, 'model.request.started', { runId: 'r1' }, { model: 'claude-haiku-5-5' }),
-    event(4, 'run.started', { runId: 'r2' }, { runKind: 'conversation' }),
-    event(5, 'model.request.started', { runId: 'r2' }, request('{"system":"Judge","n":1}')),
-    event(6, 'model.response.completed', { runId: 'r2' }),
-  ]
-
-  it("gives what a tool's call sent once the request is written", () => {
-    expect(toolCallContextUpTo(events, 5)).toStrictEqual({
-      origin: 'tool',
-      model: 'claude-haiku-5-5',
-      providerId: 'anthropic',
-      request: { kind: 'text', mediaType: 'application/json', text: '{"system":"Judge","n":1}' },
-    })
-  })
-
-  it('has no request before it is written, and still says whose call it is', () => {
-    expect(toolCallContextUpTo(events, 3)).toStrictEqual({ origin: 'tool' })
-  })
-
-  it('is absent for a run that reads the conversation', () => {
-    expect(toolCallContextUpTo(events, 2)).toBeUndefined()
-  })
-
-  it('says a call made outside any turn is one, by the kind its run started with', () => {
-    const standalone = [
-      event(1, 'run.started', { runId: 'r4' }, { runKind: 'call' }),
-      event(2, 'model.request.started', { runId: 'r4' }, request('{"n":1}')),
-    ]
-    expect(toolCallContextUpTo(standalone, 1)).toMatchObject({ origin: 'call' })
-  })
-
-  it('points at the blob when the request was too big to sit in the event', () => {
-    const big = [
-      event(1, 'run.started', { runId: 'r5' }, { runKind: 'call' }),
-      event(
-        2,
-        'model.request.started',
-        { runId: 'r5' },
-        {
-          model: 'm',
-          request: {
-            kind: 'ref',
-            mediaType: 'application/json',
-            bytes: 900_000,
-            uri: 'blob:sha256:abc',
-            hash: 'sha256:abc',
-            tags: ['internal'],
-          },
-        },
-      ),
-    ]
-    expect(toolCallContextUpTo(big, 1)?.request).toStrictEqual({
-      kind: 'blob',
-      mediaType: 'application/json',
-      uri: 'blob:sha256:abc',
-      bytes: 900_000,
-    })
-  })
-
-  it('has no request for a call written before requests were kept', () => {
-    const old = [
-      event(1, 'run.started', { runId: 'r3' }, { runKind: 'conversation' }),
-      event(2, 'model.request.started', { runId: 'r3' }, { model: 'm', renderedBytes: 9 }),
-    ]
-    expect(toolCallContextUpTo(old, 1)).toStrictEqual({ origin: 'tool', model: 'm' })
-  })
-
-  it('is absent for an event outside every run', () => {
-    expect(toolCallContextUpTo([event(1, 'message.appended', { nodeId: 'n1' })], 0)).toBeUndefined()
-  })
-
-  it("gives the purpose a call named, and the response in its request's step", () => {
-    const ask = (n: number) => ({ ...request(`{"n":${n}}`), purpose: 'rerank' })
-    const calls = [
-      event(1, 'run.started', { runId: 'r6' }, { runKind: 'conversation' }),
-      event(2, 'model.request.started', { runId: 'r6', stepIndex: 0 }, ask(1)),
-      event(3, 'model.response.completed', { runId: 'r6', stepIndex: 0 }, reply('{"a":1}')),
-      event(4, 'model.request.started', { runId: 'r6', stepIndex: 1 }, ask(2)),
-      event(5, 'model.response.completed', { runId: 'r6', stepIndex: 1 }, reply('{"a":2}')),
-    ]
-    expect(toolCallContextUpTo(calls, 2)).toMatchObject({
-      purpose: 'rerank',
-      request: { kind: 'text', text: '{"n":1}' },
-      response: { kind: 'text', mediaType: 'application/json', text: '{"a":1}' },
-    })
-    // The second request is selected and has no answer yet. The first step's
-    // answer is not shown under it.
-    const asked = toolCallContextUpTo(calls, 3)
-    expect(asked?.request).toMatchObject({ text: '{"n":2}' })
-    expect(asked).not.toHaveProperty('response')
-    expect(toolCallContextUpTo(calls, 4)?.response).toMatchObject({ text: '{"a":2}' })
   })
 })
 

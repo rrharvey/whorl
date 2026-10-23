@@ -3,16 +3,9 @@ import type { ToolContext } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { tool } from './tool.js'
 
-/** None of these tools spends anything, so a meter that refuses everything is enough. */
 const CONTEXT: ToolContext = {
   toolCallId: 'call_1',
   idempotencyKey: 'idem_1',
-  meter: {
-    model: () => Promise.reject(new Error('no model calls in this test')),
-    spend: () => {
-      throw new Error('no spend in this test')
-    },
-  },
   scope: { tenantId: tenantId('acme'), conversationId: conversationId('conv_1') },
   runId: runId('run_1'),
   principal: principalId('usr_1'),

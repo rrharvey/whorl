@@ -31,13 +31,7 @@ import type {
   ToolCallId,
   TraceId,
 } from '@rrharvey/whorl-events'
-import type {
-  EvalProvenance,
-  MeteredSpend,
-  NormalizedUsage,
-  RunKind,
-  StopReason,
-} from '@rrharvey/whorl-run'
+import type { EvalProvenance, NormalizedUsage, RunKind, StopReason } from '@rrharvey/whorl-run'
 
 /**
  * The version of the derivation rules this build ships.
@@ -49,8 +43,11 @@ import type {
  * second is computed, which usage fields are priced. So this versions the
  * rules, and it moves whenever the same events would come out as different
  * numbers.
+ *
+ * Version 2 stopped pricing the `spend` a tool call's outcome event carried in
+ * logs from whorl 0.1 to 0.4. A tool-call row now carries no cost.
  */
-export const METRICS_VERSION = 1
+export const METRICS_VERSION = 2
 
 /** Where a row's token counts came from. */
 export type UsageBasis =
@@ -66,7 +63,7 @@ export interface CostBreakdown {
   readonly output: number
   readonly cacheRead?: number
   readonly cacheWrite?: number
-  /** A tool's metered spend, priced per meter name. Only on a tool-call row. */
+  /** Quantities that are not tokens, priced per meter name. Only on a figure from `priceSpend`. */
   readonly meters?: Readonly<Record<string, number>>
 }
 
@@ -92,7 +89,7 @@ export type CostFigure =
       readonly reason: UnpricedReason
       /** Set whenever a sheet was in force, so "which sheet had no entry" is answerable. */
       readonly priceSheetVersion?: string
-      /** Which usage field, or which tool meter, had no rate, on `missing-rate`. */
+      /** Which usage field, or which meter, had no rate, on `missing-rate`. */
       readonly field?: string
     }
 
@@ -155,12 +152,6 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   /** From `model.request.started`, the only event that states them. */
   readonly providerId?: string
   readonly model?: string
-  /**
-   * What the call was for, off `model.request.started`, when its caller named
-   * it: `rerank`, `summarize`. Only a call outside the loop has one. It is a
-   * name the host chose and never content, so it is safe on a row.
-   */
-  readonly purpose?: string
   readonly requestedAt?: number
   /** Response minus request. Absent when the opening event was out of reach. */
   readonly latencyMs?: number
@@ -194,13 +185,6 @@ export interface ToolCallMetrics extends MetricsRecordCommon {
   /** On an expiry: how long the call waited, and what it was allowed. */
   readonly waitedMs?: number
   readonly timeoutMs?: number
-  /**
-   * Spend the tool reported that is not a model call, off the outcome event.
-   * The tool's own model calls are `model-call` rows on its sub-run.
-   */
-  readonly spend?: readonly MeteredSpend[]
-  /** What {@link ToolCallMetrics.spend} cost. Present exactly when `spend` is. */
-  readonly cost?: CostFigure
 }
 
 export interface StepMetrics extends MetricsRecordCommon {

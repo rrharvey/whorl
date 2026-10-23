@@ -51,7 +51,6 @@ import {
   TOOL_CALL_FAILED,
   type EvalProvenance,
   type Failure,
-  type MeteredSpend,
   type ModelRequestAbandonedPayload,
   type ModelRequestRetriedPayload,
   type ModelRequestStartedPayload,
@@ -68,7 +67,7 @@ import {
   type ToolCallExpiredPayload,
   type ToolCallFailedPayload,
 } from '@rrharvey/whorl-run'
-import { priceSpend, priceUsage, type PriceSheet } from './price.js'
+import { priceUsage, type PriceSheet } from './price.js'
 import {
   METRICS_VERSION,
   type MetricsRecord,
@@ -134,8 +133,6 @@ interface StreamSpans {
         readonly model: string
         readonly providerId: string
         readonly renderedBytes: number
-        /** What a call outside the loop said it was for. */
-        readonly purpose?: string
         /** Attempts retried so far, and the waiting they cost, off `model.request.retried`. */
         retries: number
         retryWaitMs: number
@@ -204,9 +201,6 @@ function foldEvent(
         model: payload.model,
         providerId: payload.providerId,
         renderedBytes: payload.renderedBytes,
-        // Read by name, like every field here. The request body beside it is
-        // content, and a metrics row never holds content.
-        ...(typeof payload.purpose === 'string' ? { purpose: payload.purpose } : {}),
         retries: 0,
         retryWaitMs: 0,
       }
@@ -246,7 +240,6 @@ function foldEvent(
           durationMs: payload.durationMs,
           isError: payload.isError,
           fulfilledBy: payload.fulfilledBy.kind,
-          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -263,7 +256,6 @@ function foldEvent(
           toolCallId: requireToolCallId(event),
           durationMs: payload.durationMs,
           failureCode: payload.code,
-          ...spendOf(payload.spend, options),
         },
       ]
     }
@@ -356,7 +348,6 @@ function modelCall(
     ...(request === undefined
       ? {}
       : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
-    ...(request?.purpose === undefined ? {} : { purpose: request.purpose }),
     ...(request === undefined ? {} : { latencyMs: event.ts - request.at }),
     ...(request === undefined || request.retries === 0
       ? {}
@@ -402,7 +393,6 @@ function abandonedCall(
     ...(request === undefined
       ? {}
       : { providerId: request.providerId, model: request.model, requestedAt: request.at }),
-    ...(request?.purpose === undefined ? {} : { purpose: request.purpose }),
     failureCode: payload.code,
     ...(usage === undefined ? {} : { usage }),
     usageBasis,
@@ -542,20 +532,6 @@ function tokensPerSecond(
   const seconds = (lastTokenAt - firstTokenAt) / 1000
   if (seconds <= 0) return {}
   return { outputTokensPerSecond: usage.outputTokens / seconds }
-}
-
-/**
- * A tool call's own metered spend and its price, read by name off the payload.
- * Nothing at all when the tool reported none, so a call that spent nothing has
- * no cost figure to be counted as unpriced.
- */
-function spendOf(
-  spend: readonly MeteredSpend[] | undefined,
-  options: MetricsFoldOptions,
-): Pick<ToolCallMetrics, 'spend' | 'cost'> {
-  if (spend === undefined || spend.length === 0) return {}
-  const copied = spend.map((entry) => ({ meter: entry.meter, quantity: entry.quantity }))
-  return { spend: copied, cost: priceSpend(copied, options.prices) }
 }
 
 function requireToolCallId(event: DurableEvent): ToolCallMetrics['toolCallId'] {

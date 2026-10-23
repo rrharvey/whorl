@@ -9,6 +9,7 @@ import {
   principalId,
   runId,
   tenantId,
+  toolCallId,
   traceId,
   type DurableEvent,
 } from '@rrharvey/whorl-events'
@@ -23,6 +24,8 @@ import {
   RUN_STARTED,
   STEP_FAILED,
   STEP_STARTED,
+  TOOL_CALL_COMPLETED,
+  TOOL_CALL_FAILED,
   type ModelRequestStartedPayload,
 } from '@rrharvey/whorl-run'
 import { describe, expect, it } from 'vitest'
@@ -323,5 +326,71 @@ describe('an estimator', () => {
       outcome: 'failed',
       failureCode: 'suspension-expired',
     })
+  })
+})
+
+describe('fields an older log carries', () => {
+  // Logs written by whorl 0.1 to 0.4 can hold the quantities a tool reported
+  // through a meter whorl no longer offers, and a name for a tool's own model
+  // call. Neither reaches a row.
+  const SPENT = [{ meter: 'search/query', quantity: 2 }]
+  const SHEET = staticPriceSheet({
+    version: 'v1',
+    prices: { 'anthropic/claude-sonnet-5': { inputPerMillion: 3, outputPerMillion: 15 } },
+    meters: { 'search/query': { perUnit: 0.5 } },
+  })
+  const onCall = (type: string, seq: number, payload: unknown): DurableEvent => ({
+    ...event(type, seq, 1_000, payload),
+    toolCallId: toolCallId('call_1'),
+  })
+
+  it('prices no spend on a completed tool call', async () => {
+    const records = await foldAll(
+      [
+        onCall(TOOL_CALL_COMPLETED, 1, {
+          name: 'forecast',
+          result: { kind: 'inline', data: 'rain' },
+          isError: false,
+          durationMs: 40,
+          fulfilledBy: { kind: 'tool' },
+          spend: SPENT,
+        }),
+      ],
+      { prices: SHEET },
+    )
+    const tool = one(records, 'tool-call')
+    expect(tool).toMatchObject({ outcome: 'completed', durationMs: 40 })
+    expect(tool).not.toHaveProperty('spend')
+    expect(tool).not.toHaveProperty('cost')
+  })
+
+  it('prices no spend on a failed tool call', async () => {
+    const records = await foldAll(
+      [
+        onCall(TOOL_CALL_FAILED, 1, {
+          name: 'forecast',
+          code: 'tool-failed',
+          message: 'the service was down',
+          durationMs: 40,
+          spend: SPENT,
+        }),
+      ],
+      { prices: SHEET },
+    )
+    const tool = one(records, 'tool-call')
+    expect(tool).toMatchObject({ outcome: 'failed', failureCode: 'tool-failed' })
+    expect(tool).not.toHaveProperty('cost')
+  })
+
+  it('carries no purpose onto a model call', async () => {
+    const records = await foldAll([
+      event(MODEL_REQUEST_STARTED, 1, 1_000, { ...REQUEST, purpose: 'rerank' }),
+      event(MODEL_RESPONSE_COMPLETED, 2, 2_000, {
+        stopReason: 'end',
+        usage: { normalized: { inputTokens: 10, outputTokens: 1 }, provider: {} },
+        deltaCount: 0,
+      }),
+    ])
+    expect(one(records, 'model-call')).not.toHaveProperty('purpose')
   })
 })

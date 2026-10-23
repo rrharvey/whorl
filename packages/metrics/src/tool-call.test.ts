@@ -1,10 +1,11 @@
 /**
- * A tool's own spend, metered from a real turn.
+ * A tool call, metered from a real turn.
  *
- * The tool calls a model through its meter and pays for two search queries.
- * Nothing hands the projection a number: it reads the run, the sub-run the
- * tool's model call landed on, and the tool call's outcome event, and the run's
- * total has to come out with all three in it.
+ * Whorl sees a tool call's arguments, its result and how long it took. It does
+ * not see what the handler does inside, such as calling a paid search API, so
+ * the metrics projection gives a tool call a row with its timing and no cost.
+ * The run's total is the run's own model calls and nothing else. A host that
+ * records its tools' outside calls adds those to this total itself.
  */
 
 import { openConversation, type SecretHashKey } from '@rrharvey/whorl-conversation'
@@ -46,10 +47,7 @@ const CONTEXT = {
 
 const SHEET: PriceSheetSpec = {
   version: 'v1',
-  prices: {
-    'fake/fake-1': { inputPerMillion: 1, outputPerMillion: 1 },
-    'judge/judge-1': { inputPerMillion: 10, outputPerMillion: 10 },
-  },
+  prices: { 'fake/fake-1': { inputPerMillion: 1, outputPerMillion: 1 } },
   meters: { 'search/query': { perUnit: 0.5 } },
 }
 
@@ -81,7 +79,7 @@ function adapter(): ModelAdapter {
               toolCalls: [
                 {
                   toolCallId: toolCallId('call_1'),
-                  name: 'research',
+                  name: 'forecast',
                   arguments: inlineText('{}', ['tool-io'], 'application/json'),
                 },
               ],
@@ -105,8 +103,8 @@ afterEach(async () => {
   open.length = 0
 })
 
-/** Runs the turn, with the tool spending what the description above says. */
-async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hub: StreamHub }> {
+/** Runs the turn. The tool pretends to call a paid weather service. */
+async function toolTurn(): Promise<{ driver: StorageDriver; runId: RunId; hub: StreamHub }> {
   const driver = new MemoryDriver()
   open.push(driver)
   const hub = new StreamHub(driver, { pollIntervalMs: 5, maxPollIntervalMs: 5 })
@@ -117,7 +115,7 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
     ...CONTEXT,
     expectedHeadNodeId: undefined,
     role: 'user',
-    parts: [inlineText('research this')],
+    parts: [inlineText('will it rain in Lisbon')],
   })
   if (!asked.ok) throw new Error('the message did not land')
 
@@ -133,24 +131,16 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
     tools: toolRegistry([
       {
         declaration: {
-          name: 'research',
-          description: 'Searches, then asks a judge',
+          name: 'forecast',
+          description: 'Asks a paid weather service for a forecast',
           inputSchema: { type: 'object' },
           schemaVersion: '1',
           effectful: false,
         },
-        async run(_args, context) {
-          context.meter.spend('search/query', 2)
-          const verdict = await context.meter.model(
-            { providerId: 'judge', model: 'judge-1', body: '{}' },
-            () =>
-              Promise.resolve({
-                value: 'relevant',
-                usage: { normalized: { inputTokens: 100_000, outputTokens: 0 }, provider: {} },
-                body: '{}',
-              }),
-          )
-          return { content: verdict }
+        run() {
+          // A real handler would call the weather service here, and the host
+          // would record that call in its own store.
+          return { content: 'light rain after noon' }
         },
       },
     ]),
@@ -159,9 +149,9 @@ async function spendingTurn(): Promise<{ driver: StorageDriver; runId: RunId; hu
   return { driver, runId: result.runId, hub }
 }
 
-describe('a tool’s own spend', () => {
-  it('counts toward the run that called the tool and the conversation it ran in', async () => {
-    const { driver, runId, hub } = await spendingTurn()
+describe('a tool call', () => {
+  it('adds a row with its timing and no cost, and the run costs its own model calls', async () => {
+    const { driver, runId, hub } = await toolTurn()
     const store = new MemoryMetricsStore()
     const metrics = createMetricsProjection({
       driver,
@@ -171,56 +161,19 @@ describe('a tool’s own spend', () => {
     })
     await metrics.followConversation(SCOPE)
 
-    // Two of the run's own model calls at 1 each, the judge's 100k tokens at
-    // 10 per million, and two queries at 0.5.
-    const whole = { modelCalls: 3, toolCalls: 1, inputTokens: 2_100_000, unpriced: 0 }
-    expect(store.totals({ runId })).toMatchObject({ ...whole, cost: { amount: 4 } })
+    // Two of the run's own model calls at 1 each. The sheet prices a search
+    // query, but nothing in the log reports one, so nothing adds it.
+    const whole = { modelCalls: 2, toolCalls: 1, inputTokens: 2_000_000, unpriced: 0 }
+    expect(store.totals({ runId })).toMatchObject({ ...whole, cost: { amount: 2 } })
     expect(store.totals({ conversationId: SCOPE.conversationId })).toMatchObject({
       ...whole,
-      cost: { amount: 4 },
+      cost: { amount: 2 },
     })
-
-    // Without the sub-run, the judge's call drops out and the queries stay,
-    // because they ride the run's own tool-call row.
-    expect(store.totals({ runId, includeSubRuns: false })).toMatchObject({
-      modelCalls: 2,
-      inputTokens: 2_000_000,
-      cost: { amount: 3 },
-    })
-
-    const judged = store
-      .records()
-      .find((row) => row.kind === 'model-call' && row.providerId === 'judge')
-    expect(judged).toMatchObject({ parentRunId: runId, usageBasis: 'reported' })
 
     const tool = store.records().find((row) => row.kind === 'tool-call')
-    expect(tool).toMatchObject({
-      spend: [{ meter: 'search/query', quantity: 2 }],
-      cost: {
-        state: 'priced',
-        amount: 1,
-        breakdown: { input: 0, output: 0, meters: { 'search/query': 1 } },
-      },
-    })
-    await metrics.stop()
-  })
-
-  it('counts a meter the sheet has no rate for as unpriced, never as free', async () => {
-    const { driver, runId, hub } = await spendingTurn()
-    const store = new MemoryMetricsStore()
-    const metrics = createMetricsProjection({
-      driver,
-      hub,
-      store,
-      prices: staticPriceSheet({ ...SHEET, meters: {} }),
-    })
-    await metrics.followConversation(SCOPE)
-
-    expect(store.totals({ runId })).toMatchObject({ unpriced: 1, cost: { amount: 3 } })
-    const tool = store.records().find((row) => row.kind === 'tool-call')
-    expect(tool).toMatchObject({
-      cost: { state: 'unpriced', reason: 'missing-rate', field: 'search/query' },
-    })
+    expect(tool).toMatchObject({ name: 'forecast', outcome: 'completed', fulfilledBy: 'tool' })
+    expect(tool).not.toHaveProperty('cost')
+    expect(tool).not.toHaveProperty('spend')
     await metrics.stop()
   })
 })

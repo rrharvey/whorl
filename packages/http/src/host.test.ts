@@ -1929,21 +1929,10 @@ describeBothHandlers('what a tool handler is told', () => {
     expect(question(seen[0])).toBe('any soups?')
   })
 
-  it("streams none of a tool's detail, nor its model call's response or purpose", async () => {
+  it("streams none of a tool's detail", async () => {
     const lookup: ToolHandler = {
       declaration: LOOKUP,
-      run: async (_args, context) => {
-        const value = await context.meter.model(
-          { providerId: 'judge', model: 'judge-1', body: '{}', purpose: 'purpose-for-the-log' },
-          () =>
-            Promise.resolve({
-              value: 'close',
-              usage: { normalized: { inputTokens: 3, outputTokens: 1 }, provider: {} },
-              body: '{"answer":"reply-for-the-log"}',
-            }),
-        )
-        return { content: `one result, ${value}`, detail: '{"dropped":"detail-for-the-log"}' }
-      },
+      run: () => ({ content: 'one result', detail: '{"dropped":"detail-for-the-log"}' }),
     }
     const { baseUrl, driver } = await setup({
       adapter: lookupAdapter(),
@@ -1957,16 +1946,14 @@ describeBothHandlers('what a tool handler is told', () => {
     const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
     const streams = await driver.listStreams(scope)
     const runIds = streams.flatMap((stream) => (stream.scope === 'run' ? [stream.runId] : []))
-    expect(runIds).toHaveLength(2)
+    expect(runIds).toHaveLength(1)
     const recorded = await Promise.all(
       runIds.map((id) => readStream(driver, { scope: 'run', ...scope, runId: id })),
     )
     const logged = JSON.stringify(recorded)
-    for (const kept of ['detail-for-the-log', 'reply-for-the-log', 'purpose-for-the-log']) {
-      expect(logged).toContain(kept)
-    }
+    expect(logged).toContain('detail-for-the-log')
 
-    // The turn's run, then the tool's sub-run, each read from the start.
+    // The turn's run, read from the start.
     for (const watched of runIds) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- two streams, read one at a time
       const stream = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${watched}`, {

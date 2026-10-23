@@ -36,7 +36,6 @@ import {
   openUpTo,
   positionUpTo,
   spendUpTo,
-  toolCallContextUpTo,
   toolDetail,
   type ModelCall,
   type Totals,
@@ -114,7 +113,6 @@ export function EventDetail(props: {
   })
 
   const context = createMemo(() => contextUpTo(props.events, props.index, props.tree.nodes))
-  const toolCall = createMemo(() => toolCallContextUpTo(props.events, props.index))
   const spend = createMemo(() => spendUpTo(props.events, props.index))
   const call = createMemo(() => callUpTo(props.events, props.index))
   const open = createMemo(() => openUpTo(props.events, props.index))
@@ -190,94 +188,42 @@ export function EventDetail(props: {
 
       <Switch>
         <Match when={view() === 'context'}>
-          <Show
-            when={toolCall()}
-            fallback={
-              <>
-                <Show when={context().model}>
-                  {(model) => (
-                    <p class="rail-hint mono">
-                      {model()} · {context().messages.length}{' '}
-                      {context().messages.length === 1 ? 'message' : 'messages'}
-                    </p>
-                  )}
-                </Show>
-                <Show when={context().systemPrompt} keyed>
-                  {(prompt) => (
-                    <div class="ctx-msg">
-                      <span class="ctx-role micro-label">system</span>
-                      <p class="ctx-text">{prompt}</p>
-                    </div>
-                  )}
-                </Show>
-                <For
-                  each={context().messages}
-                  fallback={<p class="rail-hint">Nothing had been said yet.</p>}
-                >
-                  {(message) => (
-                    <div
-                      class="ctx-msg"
-                      classList={{ head: message.nodeId === props.event.nodeId }}
-                    >
-                      <span class="ctx-role micro-label">{message.role}</span>
-                      <div class="ctx-body">
-                        <Show
-                          when={
-                            message.node.parts.length > 0 || message.node.toolCalls === undefined
-                          }
-                        >
-                          <p class="ctx-text">{partPreview(message.node.parts)}</p>
-                        </Show>
-                        <For each={message.node.toolCalls}>
-                          {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
-                        </For>
-                      </div>
-                    </div>
-                  )}
-                </For>
-              </>
-            }
-            keyed
-          >
-            {(sent) => (
-              <>
-                {/* A call outside the loop reads nothing from the conversation, so
-                    the messages above it are not what the model saw. */}
-                <p class="rail-hint mono">
-                  {sent.model ?? 'a model'} ·{' '}
-                  {sent.origin === 'call'
-                    ? 'a call made outside any turn'
-                    : "a tool's own model call"}
-                  <Show when={sent.purpose} keyed>
-                    {(purpose) => <> · for {purpose}</>}
-                  </Show>
-                </p>
-                <p class="rail-hint">This call is not part of the conversation.</p>
-                <Show
-                  when={sent.request}
-                  fallback={<p class="rail-hint">No request was recorded up to this event.</p>}
-                  keyed
-                >
-                  {(body) => (
-                    <>
-                      <p class="rail-hint">
-                        The request body handed to the log before the call was made:
-                      </p>
-                      <RecordedBody scope={props.scope} body={body} label="request" />
-                    </>
-                  )}
-                </Show>
-                <Show when={sent.response} keyed>
-                  {(body) => (
-                    <>
-                      <p class="rail-hint">What the model answered, as the call handed it back:</p>
-                      <RecordedBody scope={props.scope} body={body} label="response" />
-                    </>
-                  )}
-                </Show>
-              </>
+          <Show when={context().model}>
+            {(model) => (
+              <p class="rail-hint mono">
+                {model()} · {context().messages.length}{' '}
+                {context().messages.length === 1 ? 'message' : 'messages'}
+              </p>
             )}
           </Show>
+          <Show when={context().systemPrompt} keyed>
+            {(prompt) => (
+              <div class="ctx-msg">
+                <span class="ctx-role micro-label">system</span>
+                <p class="ctx-text">{prompt}</p>
+              </div>
+            )}
+          </Show>
+          <For
+            each={context().messages}
+            fallback={<p class="rail-hint">Nothing had been said yet.</p>}
+          >
+            {(message) => (
+              <div class="ctx-msg" classList={{ head: message.nodeId === props.event.nodeId }}>
+                <span class="ctx-role micro-label">{message.role}</span>
+                <div class="ctx-body">
+                  <Show
+                    when={message.node.parts.length > 0 || message.node.toolCalls === undefined}
+                  >
+                    <p class="ctx-text">{partPreview(message.node.parts)}</p>
+                  </Show>
+                  <For each={message.node.toolCalls}>
+                    {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
+                  </For>
+                </div>
+              </div>
+            )}
+          </For>
         </Match>
 
         <Match when={view() === 'metrics'}>

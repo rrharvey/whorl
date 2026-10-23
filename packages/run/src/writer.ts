@@ -528,10 +528,3 @@ export async function openRun(
   })
   return new RunWriter(id, log, conversation, context, options)
 }
-
-/**
- * What a call run offers its caller: the run's id, staging, and making events
- * durable. It has no way to append a message or write to the conversation,
- * because a call writes nothing there.
- */
-export type CallRun = Pick<RunWriter, 'runId' | 'stage' | 'flushThrough' | 'close'>

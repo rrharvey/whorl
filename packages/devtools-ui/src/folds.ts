@@ -363,10 +363,7 @@ export interface Context {
   readonly messages: readonly ContextMessage[]
 }
 
-/**
- * A JSON body the log keeps as one part: what a model call sent, what it got
- * back, or a tool's detail.
- */
+/** A JSON body the log keeps as one part, such as a tool's detail. */
 export type LoggedBody =
   | { readonly kind: 'text'; readonly mediaType: string; readonly text: string }
   /** Too big to sit in an event, so it is read from the conversation's blob store. */
@@ -376,77 +373,6 @@ export type LoggedBody =
       readonly uri: string
       readonly bytes: number
     }
-
-/**
- * What a model call made outside the conversation's own turns was sent, as the
- * meter wrote it down.
- *
- * That call runs in a run of its own and reads nothing from the conversation, so
- * the conversation above it is not what the model saw. The request body is.
- */
-export interface ToolCallContext {
-  /** A tool's call, or a standalone call a host made outside any turn. */
-  readonly origin: 'tool' | 'call'
-  readonly model?: string
-  readonly providerId?: string
-  /**
-   * Absent when no request was recorded at or before the selected event: the run
-   * had not sent one yet, or it was written before the meter kept request bodies.
-   */
-  readonly request?: LoggedBody
-  /**
-   * What the call got back, once its response is written at or before the
-   * selected event. Absent before that, for a call that failed, and for one
-   * written before the meter kept response bodies.
-   */
-  readonly response?: LoggedBody
-  /** What the caller said the call was for, such as `summarize`, when it said. */
-  readonly purpose?: string
-}
-
-/**
- * The request a model call outside the loop sent, for an event in that call's
- * run.
- *
- * Such a run has model requests and never a `context.assembled`, which every run
- * that reads the conversation writes. Absent for any other run, and for an event
- * outside every run.
- */
-export function toolCallContextUpTo(
-  events: readonly FoldEvent[],
-  index: number,
-): ToolCallContext | undefined {
-  const runId = events[index]?.runId
-  if (runId === undefined) return undefined
-  const inRun = events.filter((event) => event.runId === runId)
-  const isOutsideTheLoop =
-    inRun.some((event) => event.type === 'model.request.started') &&
-    !inRun.some((event) => event.type === 'context.assembled')
-  if (!isOutsideTheLoop) return undefined
-
-  const started = inRun.find((event) => event.type === 'run.started')
-  const origin = text(read(started?.payload)['runKind']) === 'call' ? 'call' : 'tool'
-  const upToHere = events.slice(0, index + 1).filter((event) => event.runId === runId)
-  const at = upToHere.findLastIndex((event) => event.type === 'model.request.started')
-  const sent = upToHere[at]
-  const fields = read(sent?.payload)
-  // The response in the same step as that request. A run with three calls has
-  // three of each, and only this pairing shows the answer to the question shown.
-  const answered =
-    sent === undefined
-      ? undefined
-      : upToHere
-          .slice(at + 1)
-          .find((event) => event.type === 'model.response.completed' && sameStep(event, sent))
-  return {
-    origin,
-    ...kept('model', text(fields['model'])),
-    ...kept('providerId', text(fields['providerId'])),
-    ...kept('purpose', text(fields['purpose'])),
-    ...kept('request', loggedBody(read(fields['request']))),
-    ...kept('response', loggedBody(read(read(answered?.payload)['response']))),
-  }
-}
 
 /**
  * The detail a tool recorded beside its result, when the selected event is a

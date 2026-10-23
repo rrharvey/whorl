@@ -614,6 +614,10 @@ export type ContextAssembled = RunScopedEvent<typeof CONTEXT_ASSEMBLED, ContextA
 /**
  * The request left. This event's `id` is the `anchorId` every delta of the
  * response carries.
+ *
+ * Logs written by whorl 0.3 and 0.4 can also hold `request` and `purpose` here,
+ * on the sub-run a tool's own model call wrote. Nothing writes them now, and a
+ * reader ignores them as it ignores any field it does not know.
  */
 export interface ModelRequestStartedPayload {
   readonly providerId: string
@@ -624,36 +628,6 @@ export interface ModelRequestStartedPayload {
    * this says how many there were.
    */
   readonly renderedBytes: number
-  /**
-   * The request body a model call outside the loop sent, as JSON text. A tool's
-   * sub-run and a standalone `call` run carry it, and the meter writes it
-   * before the call goes out. The loop's own requests leave it out, because
-   * `context.assembled` is their record and can rebuild the bytes from the
-   * conversation.
-   *
-   * These calls have no conversation to rebuild from, so the body itself is the
-   * record. It is what the caller handed the meter, not the wire bytes: a
-   * client library may reshape it on the way out. `renderedBytes` counts this
-   * text.
-   *
-   * A body over the host's cutoff is a `ref` to a blob in the conversation's
-   * store instead of inline text. The blob is written before this event, so the
-   * event never names content that does not exist.
-   *
-   * Tagged `internal`, since the body mixes the caller's prompt with data from
-   * elsewhere, and a projection that shows one should not show the other by
-   * accident. The text is not scanned for secrets.
-   */
-  readonly request?: InlineContent | RefContent
-  /**
-   * What the call is for, as the caller named it: `rerank`, `summarize`. Only
-   * a call outside the loop carries it, and only when its caller said. It tells
-   * one kind of background call from another without reading the body.
-   *
-   * Optional, and the version stays at 1. A record written before this field
-   * existed reads back as a call nobody named.
-   */
-  readonly purpose?: string
 }
 
 export type ModelRequestStarted = RunScopedEvent<
@@ -693,10 +667,10 @@ export type ModelRequestRetried = RunScopedEvent<
 /**
  * Timing and usage for one response, never cumulative.
  *
- * For a loop step, the output itself is not here. It rides `message.appended`,
- * and writing it twice would double the cost of every turn to say the same
- * thing. A call outside the loop appends no message, so its output is here, as
- * `response`.
+ * The output itself is not here. It rides `message.appended`, and writing it
+ * twice would double the cost of every turn to say the same thing. Logs written
+ * by whorl 0.3 and 0.4 can hold a `response` body here on a tool's sub-run, which
+ * a reader ignores.
  *
  * `firstTokenAt` is measured by the adapter and recorded here because the only
  * other witness to it is the transient channel, which is allowed to drop
@@ -710,23 +684,6 @@ export interface ModelResponseCompletedPayload {
   readonly deltaCount: number
   /** Attempts that failed and were retried before this response. Absent means none. */
   readonly retries?: number
-  /**
-   * The response body a model call outside the loop got back, as JSON text. A
-   * tool's sub-run and a standalone `call` run carry it, beside the request on
-   * `model.request.started`. The loop's own responses leave it out, because
-   * their output is the message they append.
-   *
-   * It is what the caller handed the meter, which is the provider's answer
-   * whole, including one the caller then refused as malformed. A body over the
-   * host's cutoff is a `ref` to a blob in the conversation's store. If that
-   * blob cannot be written, the body rides inline instead, because the call has
-   * already been paid for and its record must not be lost.
-   *
-   * Tagged `internal`, for the request's reason. Optional, and the version
-   * stays at 1: a record written before this field existed reads back as a
-   * response nobody kept.
-   */
-  readonly response?: InlineContent | RefContent
 }
 
 export type ModelResponseCompleted = RunScopedEvent<
@@ -951,21 +908,11 @@ export interface FulfilledBy {
  * A refusal is a completion, not a failure. The tool ran, the world replied,
  * and the model needs to see the reply. {@link ToolCallFailed} is the other
  * thing: the tool never got to answer.
- */
-/**
- * A quantity of something a tool paid for that is not a model call, such as
- * one search query against a paid API.
  *
- * A quantity and never a price, for the reason no event carries money: prices
- * change, and a permanent event cannot be corrected. The metrics projection
- * prices `meter` through the host's price sheet.
+ * Logs written by whorl 0.1 to 0.4 can also hold `spend` here and on
+ * `tool.call.failed`: quantities a handler reported through a meter whorl no
+ * longer offers. A reader ignores the field.
  */
-export interface MeteredSpend {
-  /** What was used, named by the tool. The price sheet looks it up by this name. */
-  readonly meter: string
-  readonly quantity: number
-}
-
 export interface ToolCallCompletedPayload {
   readonly name: string
   readonly result: ContentPart
@@ -973,16 +920,6 @@ export interface ToolCallCompletedPayload {
   /** `tool.call.started.ts` to now. Stated so metrics needs no join. */
   readonly durationMs: number
   readonly fulfilledBy: FulfilledBy
-  /**
-   * What the handler reported through its meter's `spend`, one entry per
-   * meter name. Absent when it reported nothing. The handler's own model calls
-   * are not here. Each one is a step of a sub-run whose `run.started` names
-   * this call.
-   *
-   * Optional, and the version stays at 1: a record written before this field
-   * existed reads back as a call that reported no spend, which is what it was.
-   */
-  readonly spend?: readonly MeteredSpend[]
   /**
    * What the handler recorded about how it reached its answer, as JSON text,
    * from `ToolResult.detail`. `result` is what the model read. This is for
@@ -1003,8 +940,6 @@ export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolC
 export interface ToolCallFailedPayload extends Failure {
   readonly name: string
   readonly durationMs: number
-  /** What the handler reported spending before it failed. The same field the completion carries. */
-  readonly spend?: readonly MeteredSpend[]
   /**
    * Set when the failure was replayed from a recorded one rather than produced
    * here, and then it names the recorded call it came from.

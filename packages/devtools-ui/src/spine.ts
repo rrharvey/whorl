@@ -40,8 +40,8 @@ export interface SpineOpen {
 export interface SpineMark {
   readonly shape: 'none' | 'open' | 'mid' | 'tick' | 'close' | 'solo'
   /**
-   * Which lane `shape` is drawn in. A run another run set going (a judge, a
-   * tool's own model call) is drawn one lane in from the run that started it,
+   * Which lane `shape` is drawn in. A run another run set going (a compaction,
+   * a sub-agent) is drawn one lane in from the run that started it,
    * and so on down. Left out for the outermost lane.
    */
   readonly lane?: number

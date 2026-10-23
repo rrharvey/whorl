@@ -291,7 +291,6 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
     case 'model.request.started': {
       add('model', text(fields['model']))
       add('provider', text(fields['providerId']))
-      add('what the call is for', text(fields['purpose']))
       const bytes = count(fields['renderedBytes'])
       add('size of what was sent', bytes === undefined ? undefined : formatBytes(bytes))
       break
