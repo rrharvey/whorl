@@ -44,27 +44,15 @@
  */
 
 import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
-import {
-  stepId as toStepId,
-  ulid,
-  type InlineContent,
-  type RefContent,
-  type RunId,
-  type ToolCallId,
-} from '@rrharvey/whorl-events'
-import {
-  StreamDestroyedError,
-  type ConversationScope,
-  type LogNotifier,
-  type StorageDriver,
-} from '@rrharvey/whorl-log'
+import { stepId as toStepId, ulid, type RunId, type ToolCallId } from '@rrharvey/whorl-events'
+import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
 import {
   ToolError,
   type ToolMeter,
   type ToolModelReply,
   type ToolModelRequest,
 } from '@rrharvey/whorl-tools'
-import { inlineText } from './content.js'
+import { bodyPart } from './body.js'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -145,70 +133,6 @@ export function failureOf(error: unknown): Failure {
     code: error instanceof ToolError ? error.code : 'model-call-failed',
     message: error instanceof Error ? error.message : String(error),
     ...(error instanceof ToolError ? { retriable: error.retriable } : {}),
-  }
-}
-
-const UTF8 = new TextEncoder()
-
-/** Where a body is kept: the conversation it belongs to, and the host's cutoff. */
-export type BodyStore = Pick<MeterBackend, 'driver' | 'scope' | 'blobBodiesOver'>
-
-/**
- * What {@link bodyPart} does when the blob it needs cannot be written.
- *
- * `throw` is for a body written before the money is spent, which is a request.
- * A destroyed conversation then refuses the call with `conversation-deleted`,
- * and any other failure comes back as it was. Putting the text inline instead
- * would write a record the destroy was meant to prevent, for a call that has
- * not happened yet.
- *
- * `inline` is for a body written after, which is a response or a tool's detail.
- * The call has been paid for by then, and losing its record over a blob would
- * lose the spend with it. So the text rides in the event instead. A
- * conversation destroyed in the meantime still refuses that event, and the
- * caller learns of the destroy there.
- */
-export type BlobFailure = 'throw' | 'inline'
-
-/**
- * A JSON body as the part an event carries. Inline, or a reference once the
- * host's cutoff says the text is too big to ride in an event.
- *
- * Tagged here and never by the caller, so every body lands with the same tag
- * whatever the caller remembered to do.
- *
- * The blob is written before the event that names it, so a crash leaves a blob
- * nothing points at and never an event pointing at nothing.
- */
-export async function bodyPart(
-  store: BodyStore,
-  text: string,
-  options: { readonly onBlobFailure: BlobFailure },
-): Promise<InlineContent | RefContent> {
-  const inline = inlineText(text, ['internal'], 'application/json')
-  if (store.blobBodiesOver === undefined || inline.bytes <= store.blobBodiesOver) return inline
-  try {
-    const uri = await store.driver.putBlob(store.scope, {
-      hash: inline.hash,
-      bytes: UTF8.encode(text),
-    })
-    return {
-      kind: 'ref',
-      uri,
-      mediaType: inline.mediaType,
-      bytes: inline.bytes,
-      hash: inline.hash,
-      tags: inline.tags,
-    }
-  } catch (error) {
-    if (options.onBlobFailure === 'inline') return inline
-    if (error instanceof StreamDestroyedError) {
-      throw new ToolError(
-        'conversation-deleted',
-        'the conversation was destroyed, so the request body could not be kept',
-      )
-    }
-    throw error
   }
 }
 

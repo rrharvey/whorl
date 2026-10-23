@@ -116,7 +116,8 @@ import {
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
-import { bodyPart, openToolMeter, type BodyStore, type ToolMeterSession } from './meter.js'
+import { bodyPart, type BodyStore } from './body.js'
+import { openToolMeter, type ToolMeterSession } from './meter.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
   AssemblyError,

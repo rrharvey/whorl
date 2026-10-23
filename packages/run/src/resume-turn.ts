@@ -38,7 +38,7 @@ import {
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
-import { bodyPart } from './meter.js'
+import { bodyPart } from './body.js'
 import { reconcile } from './resume.js'
 import { openRun, type StageRefs } from './writer.js'
 
