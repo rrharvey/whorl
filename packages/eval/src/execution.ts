@@ -125,6 +125,9 @@ export interface VariantOutcome {
  * Read from the metrics projection through the existing `experimentRef` query.
  * There is no second cost accounting here and there must not be one: every eval
  * model call is already a run's own metered event.
+ *
+ * It is harness spend only. What host code spent on outside services during
+ * the experiment never reaches the log, so it is not in these figures.
  */
 export interface ExecutionSpend {
   readonly inputTokens: number

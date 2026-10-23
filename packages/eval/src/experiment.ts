@@ -65,6 +65,12 @@ export type ExperimentId = string
  * overshoot is at most one run per worker: a run already in flight finishes,
  * because aborting it would leave a truncated run whose spend is real and whose
  * score is noise.
+ *
+ * It counts harness spend only: the model calls whorl made for the experiment's
+ * runs, as the metrics projection reports them. Host code that runs during an
+ * experiment, such as a slot resolver or a scorer that calls a paid service,
+ * spends where whorl cannot see, and none of that reaches the reading. A
+ * compaction inside a trial is a sub-run the reading misses as well.
  */
 export type SpendCeiling =
   | {
