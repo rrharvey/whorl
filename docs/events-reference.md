@@ -163,17 +163,14 @@ waiting. The provider may still have billed the whole request.
 Notes on the types that need them:
 
 - **`run.started` carries `runKind` and, on an eval run, a block saying what the run
-  re-ran.** The kinds are `conversation`, `eval` and `call`. A `call` run is one model
-  call a host made outside any turn. It has no parent, no `context.assembled` and no
-  messages, so a reader that lists or scores turns can tell it apart by its kind. A replayed run holds `sourceRunId` and `sourceConversationId`. A case-sourced
+  re-ran.** The kinds are `conversation` and `eval`. A replayed run holds
+  `sourceRunId` and `sourceConversationId`. A case-sourced
   run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
   Each sub-agent run has its own stream and its own `seq` space, and readers find
-  children by index on `parentRunId`. A tool's own model calls take the same shape: the
-  sub-run its meter opens also names the calling `toolCallId` on its `run.started`
-  envelope.
+  children by index on `parentRunId`.
 - **There is no generic `error` event.** Errors are a payload shape on the `*.failed`
   types, which keeps each failure attached to the thing that failed. A standalone error
   type becomes the dumping ground for everything nobody modeled.
@@ -201,14 +198,8 @@ Notes on the types that need them:
   the summaries, because summarization is a model call and its spend gets metered like
   any other run's.
 - **`model.request.started` is written before the request goes out.** It carries the
-  provider, the model, and `renderedBytes`, the size of the payload sent. The loop's own
-  requests stop there, because `context.assembled` rebuilds their bytes. A tool's model
-  call or a `call` run carries one more field, `request`, the body the caller built,
-  tagged `internal`. It has no conversation to rebuild from, so the body is the record.
-  A body over the host's cutoff is a `ref` to a blob in the conversation's store, written
-  before the event. Such a call may also carry `purpose`, a short name like `summarize`
-  that says what the call was for.
-  [`metrics.md`](./metrics.md#a-tools-own-spend) covers how the call is metered.
+  provider, the model, and `renderedBytes`, the size of the payload sent. It carries no
+  body, because `context.assembled` rebuilds the bytes from the conversation.
 - **`model.request.retried` records one attempt that hit a service-level error and was
   tried again.** A rate limit, an overload, a server error, a dropped connection. The
   payload carries the attempt number, the failure's `code` and `message`, the HTTP
@@ -228,11 +219,8 @@ Notes on the types that need them:
   `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
   because providers disagree about what they report. `firstTokenAt` and `lastTokenAt`
   sit beside them, measured by the model adapter, because the streaming channel that
-  first witnessed those times is allowed to drop. A loop step's output is not here,
-  because it rides `message.appended`. A tool's model call or a `call` run appends no
-  message, so it carries `response`, the provider's answer as JSON text, tagged
-  `internal`. A response over the cutoff is a `ref` to a blob. One whose blob could not
-  be written is inline, because the call was already paid for.
+  first witnessed those times is allowed to drop. The output is not here, because it
+  rides `message.appended`.
 - **`model.response.failed` and `run.cancelled` carry the partial output** the user
   already saw, the count of streamed deltas, and whatever partial usage the provider
   reported. A number the provider never sent stays absent, and the metrics projection
@@ -249,15 +237,18 @@ Notes on the types that need them:
   must not blindly retry, so the outcome is recorded as unknown and surfaced to a
   status-check hook or a human. That is the limit: effectful tools that ignore the key
   get at-least-once with unknown-outcome detection, never exactly-once.
-- **`tool.call.completed` and `tool.call.failed` may carry `spend`**: one
-  `{meter, quantity}` per name the handler reported through its meter, such as paid
-  search queries. Quantities, never prices.
-- **`tool.call.completed` may carry `detail`**, the JSON text a handler returned as
-  `ToolResult.detail`, tagged `internal`. It says how the tool reached its answer, such
-  as the candidates it weighed. `result` is what the model read, and the `tool` node is
-  built from it alone, so detail never reaches a request or a client. A detail over the
-  cutoff is a `ref` to a blob, and one whose blob could not be written is inline. A
-  result a client sent back or an eval fixture replayed carries none.
+- **`tool.call.completed` carries what the harness saw of the call**: the tool's name,
+  the `result` the model read, `isError`, `durationMs`, and `fulfilledBy`. Nothing the
+  handler did inside the call is on it. A host keeps its own record of that, keyed by
+  `runId` and `toolCallId`
+  ([`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you)).
+- **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
+  `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
+  of kind `call`, and `request` and `purpose` on a tool's own `model.request.started`.
+  Whorl 0.4 wrote `response` on `model.response.completed` and `detail` on
+  `tool.call.completed`. These were optional, so removing them bumped no version. A
+  reader ignores the fields and keeps a `call` run as it keeps any kind it does not know.
+  The name `call` is retired and no later kind may take it.
 - **`tool.call.requested` carries the candidate set** where the model constructed one, so
   a client-fulfilled result can be checked against what was actually offered.
 - **A tool outcome's payload may carry a `fixture` block**,

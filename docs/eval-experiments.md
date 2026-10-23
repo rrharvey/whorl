@@ -12,16 +12,17 @@ Money is the constraint the design takes most seriously. An experiment declares 
 ceiling or it does not start. There is no default, because a dataset times variants times
 trials is a multiplication that is easy to write and hard to feel, and the person who
 wrote it should be the person who says what it may cost. The ceiling is enforced by
-reading the metrics projection between runs, and it follows the never-guess rule: an
-experiment whose spend contains rows the meter could not price stops as
-`ceiling-unenforceable`, because a total with unpriced rows in it is not a bill.
+reading the metrics projection between runs, so it counts harness spend only: the model
+calls whorl made for the trials. An experiment whose spend contains rows the meter could
+not price stops as `ceiling-unenforceable`, because a total with unpriced rows in it is
+not a bill.
 
 A variant whose first trials all fail is abandoned instead of run to completion, and an
 abandoned variant is recorded as abandoned, because a variant that was stopped and a
 variant that lost must never read alike.
 
-Cases come from [`eval-datasets.md`](./eval-datasets.md). The replay each trial performs
-is [`eval-replay.md`](./eval-replay.md). The rows the distributions are built from are
+Cases come from [`eval-datasets.md`](./eval-datasets.md), each trial's replay is
+[`eval-replay.md`](./eval-replay.md), and the score rows are
 [`eval-scoring.md`](./eval-scoring.md).
 
 ## Variants
@@ -149,11 +150,18 @@ it just produced before asking what has been spent. A wait that rejects means th
 stopped, and a ceiling that cannot be read cannot be enforced, which is the same
 condition as never having declared one.
 
-**One kind of spend the query does not see, and it is real money.** A summarization
-inside an eval run is an ordinary sub-run carrying no eval block, and the
-`experimentRef` total does not walk `parentRunId`, so its model call is spend the
-ceiling never counts. Known bug:
-[#55](https://github.com/rrharvey/whorl/issues/55).
+**It counts harness spend only.** The metrics projection holds the model calls whorl
+made, and nothing else. Host code that runs during an experiment, such as a slot
+resolver or a scorer that calls a paid service, spends where whorl cannot see. That
+money is real, and the ceiling never counts it. A host that wants it counted keeps its
+own record of those calls
+([`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you)) and watches
+that total itself.
+
+**One kind of harness spend the query does not see either.** A summarization inside an
+eval run is an ordinary sub-run carrying no eval block, and the `experimentRef` total
+does not walk `parentRunId`, so its model call is spend the ceiling never counts. Known
+bug: [#55](https://github.com/rrharvey/whorl/issues/55).
 
 **Spend nobody could measure stops the experiment.** A request whose process died is
 closed by recovery on the next start, and the meter counts it as `unmetered`

@@ -46,16 +46,11 @@ so the cursor and the open panel survive a run writing underneath them. The upda
 over the held-open connection says only "something changed," and the screen re-asks for
 the timeline, so the live view and the reloaded view are one fold that cannot drift.
 
-A tool's own model call, and a call a host made outside any turn, run in a run of their
-own and read nothing from the conversation. For an event in such a run, the Context tab
-shows the request body that was recorded in place of the conversation. Once the
-response in the same step is written, the tab shows the response body under it, and the
-line naming the call adds its purpose when the caller gave one. The tab fetches a body
-kept as a blob from `GET /conversations/{id}/blob`, which serves the bytes of one blob by
-the uri a record carries and nothing else. Images in the body are drawn below the text,
-so a reader can check what a model was given. A message that only calls a tool shows its
-calls in that tab, since it has no text. The Details tab of a `tool.call.completed` shows
-the tool's `detail` the same way, marked as something the model never read.
+A tool call shows as what the harness saw of it: its arguments, the result the model
+read, and how long it took. What the handler did inside, such as calling a paid service,
+is not in the log, so the devtools cannot show it. A host that keeps those records shows
+them from its own store. A message that only calls a tool shows its calls in the Context
+tab, since it has no text.
 
 Health has no screen of its own, and is not going to get one in this shape:
 `healthReport` answers for one conversation, so "is anything anywhere stuck" is not a
@@ -102,8 +97,6 @@ a directory and knows nothing else about it.
 | What does this conversation look like?  | The tree fold `packages/conversation` already uses                       |
 | What happened in this run?              | A fold over the run stream: steps, model calls, tool calls, outcomes     |
 | What did the model actually see?        | `context.assembled`, rebuilt through `replay`, checked by `renderedHash` |
-| What did a tool's model call see?       | `request` on the sub-run's `model.request.started`                       |
-| What did it answer?                     | `response` on the same step's `model.response.completed`                 |
 | What did it cost?                       | The metrics store ([`metrics.md`](./metrics.md))                         |
 | How did this run score?                 | The eval store's score rows                                              |
 | How did the replay differ?              | The divergence comparison over the two logs                              |
@@ -240,8 +233,7 @@ Three decisions make a CLI a coding agent can drive:
 - **Every output carries the ids the next command takes.** A listing of failed runs
   carries run ids a replay accepts. A replay result carries the eval run id a compare
   accepts. A compare names the step where the logs diverged. A runs listing names each
-  run's kind and the purpose its model call named, so background calls can be picked
-  out without opening one. The review loop is a pipeline, never a scavenger hunt.
+  run's kind. The review loop is a pipeline, never a scavenger hunt.
 - **Exit codes carry the answer, in `grep`'s convention.** Zero: ran, and the answer is
   clean. One: ran, and it is not (the replay diverged, a run is suspended). Two: could
   not run. A CI step gates on a check without parsing prose.
@@ -274,9 +266,10 @@ printer:
 | Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event  |
 
 The event stream draws a line down the left for each run, with a number where the run opens
-and a smaller number where each of its steps opens. A tool's own model call is a run inside
-the run that called the tool, and its events sit in the middle of its parent's. The stream
-draws that inner run one lane further in and keeps the parent's line going beside it. Each
+and a smaller number where each of its steps opens. A compaction or a sub-agent is a run
+inside the run that set it going, and its events sit in the middle of its parent's. The
+stream draws that inner run one lane further in and keeps the parent's line going beside
+it. Each
 run opens once, on its first row, and closes once, on its last.
 
 The context inspector is the view worth building first, because no provider dashboard can

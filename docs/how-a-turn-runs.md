@@ -198,12 +198,10 @@ So the run stream grows `tool.call.requested`, `tool.call.started`,
 node on the conversation stream like any message, and the second step assembles context
 again with the call and its result in the transcript.
 
-A handler's `ToolResult` has two parts for two readers. `content` is what the model
-reads, and the tool node is built from it alone. `detail` is optional JSON for the log,
-such as the candidates a search weighed and why it dropped some. The loop writes it on
-`tool.call.completed` and nowhere else, so a tool can keep far more than it would want a
-model to read without paying for those tokens on the next step. A client that answers a
-suspended call cannot send one, and a replayed fixture carries none.
+A handler's `ToolResult` is `content`, which the model reads, and an optional `isError`.
+The tool node is built from `content` alone, and `tool.call.completed` records it as
+`result`. Anything else the handler wants kept, such as the options it weighed, goes in
+the host's own store under the call's `runId` and `toolCallId`.
 
 One flush in that list matters more than all the others. Before an **effectful** tool
 runs (one that changes the world: writes a record, spends money), the loop writes its
@@ -331,11 +329,10 @@ surface small on purpose, so these stay out of the diagrams:
   [`conversation.md`](./conversation.md) covers them.
 - **Compaction.** A summary is a sub-run with its own `run.started` and its own recorded
   spend. The chat never runs long enough to need one.
-- **A tool's own spend.** A tool that calls a model or a paid service records it through
-  `context.meter`. Its model calls land on a sub-run beneath the run. Each call's
-  request body is recorded before the call goes out, and its response body after.
-  Other spend rides on the tool call's outcome event. `current_time` spends nothing.
-  [`metrics.md`](./metrics.md#a-tools-own-spend) covers it.
+- **A tool's own spend.** A tool that calls a model or a paid service does so where whorl
+  cannot see, so the host records that call in its own store. `current_time` spends
+  nothing.
+  [`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you) covers it.
 - **Whose turn a tool serves.** Beside the arguments, every handler gets the run's
   tenant and conversation (`context.scope`), its `runId`, the `principal` it acts for,
   and the `path` from the first message to the head. One registry serves every turn, so

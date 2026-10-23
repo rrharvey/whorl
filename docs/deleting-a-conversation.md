@@ -64,9 +64,7 @@ read it yet," never as "does not care."
 - **A destroyed conversation takes no new streams.** The driver refuses to open one, and
   refuses a blob, because the tombstones on the conversation's other streams answer for
   a stream that never existed. A run that starts after the destroy cannot put records
-  back. A model call made outside any turn writes only to a run stream, so it relies on
-  this and on the mark. It reads the conversation's stream before each call and refuses
-  when it finds the mark.
+  back.
 - **Blob cleanup is the destroy step itself.** Every blob address starts with the
   conversation it belongs to, so destroying the conversation removes its blobs in the
   same stroke.

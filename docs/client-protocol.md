@@ -130,11 +130,10 @@ delta carries no tags to redact by, so `toClientEvent` keeps argument deltas off
 stream entirely.
 
 Some fields never go out either, on events that do. `toClientEvent` builds each payload
-from a list of named fields, and the log-only ones are not on it. The response body a
-tool's model call got back stays off `model.response.completed`, and a tool's `detail`
-stays off `tool.call.completed`. Both are dropped whatever tags a host reveals, because
-revealing `tool-io` is meant to show a tool's result and nothing the tool kept for
-itself.
+from a list of named fields, and a field not on that list is dropped whatever tags a host
+reveals. That covers the fields an older log can hold and nothing writes now, such as a
+`response` body on `model.response.completed` or a `detail` on `tool.call.completed`.
+Revealing `tool-io` shows a tool's result and nothing else.
 
 The dropped events still took their numbers, so a run's `seq` jumps on the client side.
 `step.started` at 2 and `model.response.completed` at 5 is normal. A client never treats a

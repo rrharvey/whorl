@@ -115,7 +115,7 @@ interleavings that would matter.
   conversation that row shows destroyed. A stream that never existed has no tombstone of
   its own, so a sibling answers for it. One row is enough, because a destruction
   tombstones every row in one transaction and locks them in key order. One row also
-  keeps the cost flat for a conversation that gains a stream per model call, because an
+  keeps the cost flat for a conversation that gains a stream every turn, because an
   index on the conversation and the stream key makes finding it a lookup. The schema
   creates that index, and one on the conversation and the creation tick for the
   `listStreams` cursor, on every connect, so an existing database gets them.

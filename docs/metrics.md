@@ -4,22 +4,22 @@ The metrics projection (`whorl-metrics`) reads the durable log and derives every
 host wants to watch: latency per model call and per tool call, steps per run, token
 counts, cache hits, failure rates, and time to first token. There is no second
 measurement path threaded through the loop, because metrics code sprinkled through a loop
-is the most common way frameworks end up with a latency number that disagrees with the
-trace. If the log wrote it, metrics can compute it, and the two can never disagree.
+is how frameworks end up with a latency number that disagrees with the trace. If the log
+wrote it, metrics can compute it, and the two can never disagree.
 
 Cost follows one rule: events record tokens, never dollars. The projection multiplies
 recorded token counts through a price sheet the host supplies, and stamps every cost row
 with the sheet's version, so any figure can be re-derived and any pricing correction is a
-re-run instead of an argument. The framework ships the meter and no prices: a host that
-supplies no sheet gets full token counts and latency, and every cost figure reads
-`unpriced` with a named reason. The projection never guesses. A model the sheet does not
-know, a usage field with no rate behind it, or a response with no usage at all each
-produce a named reason and no number, because a figure that looks whole and is not would
-be believed.
+re-run instead of an argument. A host that supplies no sheet gets full token counts and
+latency, and every cost figure reads `unpriced` with a named reason. The projection never
+guesses. A model the sheet does not know, or a response with no usage at all, produces a
+named reason and no number, because a figure that looks whole and is not would be
+believed.
 
-What this page does not cover: dashboards, alerting, and host-side transport like
-Prometheus or OTLP. The framework computes rows. Where they go and how long they live is
-the host's business.
+The projection counts what whorl observes, which is its own model calls and the timing of
+each tool call. What a tool spends inside its handler never reaches the log, so a host
+records it and adds it. Dashboards, alerting, and transport like Prometheus or OTLP are
+the host's business too. The framework computes rows.
 
 ## Metrics is the fifth projection
 
@@ -39,9 +39,7 @@ projection computes it instead of recording it again:
 | Step latency, steps per run        | `step.*` pairs; log structure                                |
 | Retries, failure rates             | `model.request.retried` and `*.failed` counts over attempts  |
 | Suspension wait time               | `tool.call.completed.durationMs` — see the corrections below |
-| Summarization and judge spend      | Sub-runs via `parentRunId`, already metered as runs          |
-| A tool's own model calls           | A sub-run the tool's meter opens, metered the same way       |
-| A tool's other paid spend          | `spend` on `tool.call.completed` and `tool.call.failed`      |
+| Compaction and sub-agent spend     | Sub-runs via `parentRunId`, already metered as runs          |
 | Token counts, cache hits           | The `usage` block on `model.response.completed`              |
 | Time to first token, tokens/sec    | Stream timing on the same event                              |
 
@@ -109,127 +107,39 @@ These fields cost no new disk waits. `model.response.completed` rides the
 response-completion flush the durability rules already pay for, and the fields add a few
 dozen bytes to two events.
 
-## A tool's own spend
+## What a tool spends is the host's to count
 
-A tool can spend money the run never sees. A scorer calls a model, a lookup calls an
-embedding API, and a search tool pays per query. The handler records that spend through
-`context.meter`, and the projection meters it with rules it already had. Spend a handler
-makes without the meter reaches no record, so no row and no spend cap can see it.
+A tool call gets a row with its name, outcome, `durationMs` and who answered it. The row
+carries no tokens and no cost. A handler that calls a paid search API or a model of its
+own does that inside the handler, where whorl cannot see it. So the run's total holds the
+run's own model calls and its sub-runs, and nothing the handler paid for.
 
-**A tool's model call is one step of a sub-run.** `meter.model` opens a run beneath the
-run that called the tool, the way a compaction does. That run's `run.started` carries
-`parentRunId`, and its envelope names the `toolCallId` of the call that opened it. Each
-model call is one step on it, with the same `model.request.started` and
-`model.response.completed` a loop step writes. The projection turns each one into an
-ordinary model-call row. A run's total picks those rows up by walking `parentRunId`, and
-a conversation's total picks them up because the sub-run lives in the same conversation.
+We removed the meter that once let a handler hand that spend to whorl. It asked the
+harness to store facts it never observed, and a host already has a better place for them.
+[`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you) describes the
+split and how a host joins its own records to the log by `runId` and `toolCallId`.
 
-We chose a sub-run over usage reported on the tool result. A sub-run gives each call its
-own latency, time to first token, and failure record, and the projection needed no new
-rules to read it. The sub-run appends nothing to the conversation tree. A compaction's
-summary is conversation content. A scorer's verdict is not, and it reaches the model only
-through the tool's own result.
+**A host prices its own calls with the same sheet.** `priceUsage` prices a model call's
+token counts, and `priceSpend` prices quantities such as search queries through the
+sheet's `meters`. Both are exported from `whorl-metrics`. A host that records its tools'
+outside calls prices them with these, then adds the figures to the totals this projection
+reports. A spend cap that adds both is the host's own policy.
 
-**The sub-run records what the tool asked the model.** A loop step writes
-`context.assembled`, which rebuilds the request from the conversation. A tool's call reads
-nothing from the conversation, so it has no recipe to rebuild from. The tool hands
-`meter.model` the request body as JSON text. The meter writes it as `request` on
-`model.request.started`, before the call goes out, and takes `renderedBytes` from its
-length. A tool cannot make a metered call without leaving this record, because `body` is a
-required field of the request. The record is the body the tool built, not the bytes on the
-wire, since a client library may reshape it on the way out. The meter tags it `internal`
-and does not scan it for secrets.
+**Older logs carry fields the fold now skips.** Logs from whorl 0.1 to 0.4 can hold
+`spend` on a tool call's outcome event, and `purpose` on a tool's own model request. The
+fold reads neither, so a tool-call row has no cost and a model-call row has no purpose.
+`METRICS_VERSION` moved to 2 for this, because the same events now come out as different
+numbers.
 
-**It also records what the model answered.** A loop step's answer is the message it
-appends. A tool's call appends nothing, so the reply a tool hands back from `send` carries
-a required `body`, the provider's response as JSON text. The meter writes it as
-`response` on `model.response.completed`, tagged `internal`, beside the usage. A tool
-keeps the whole response, including one it then rejects as malformed. That answer is the
-one a reader most wants to see, and its tokens are still spend. A call whose `send` threw
-has no response and records none.
-
-**A request may name its purpose.** `purpose` is a short name such as `rerank` or
-`summarize`, at most 64 characters. The meter records it on `model.request.started`, and
-the projection copies it onto the model-call row, so spend can be summed per purpose
-without reading a body. It is a name the caller chose, never content, so the row may hold
-it. The meter refuses an empty or longer one with a `TypeError` before the call opens a
-run.
-
-**Any other spend rides on the tool call's outcome event.** `meter.spend('search/query',
-1)` adds a quantity under a name. The loop writes the totals as `spend` on
-`tool.call.completed` or `tool.call.failed`, so a tool that paid and then threw still
-reports what it paid. The tool-call row carries the quantities, and the price sheet's
-`priceForMeter` prices them per unit. A name the sheet has no rate for makes the row
-`unpriced`, with the name in `field`. We added no event for this. The outcome event
-already closes the span the spend happened in, and it holds one entry per name, so it
-does not grow with how much the tool did.
-
-A token ceiling does not see this second kind, because it is not tokens. A cost ceiling
-sees it once the sheet prices the meter.
-
-**The meter runs a tool's model calls one at a time.** The projection pairs a request
-with its response by holding one open request per stream, because the loop makes one
-model call per step. Two calls in flight on one sub-run would be paired wrongly, so a tool
-that starts two at once gets them in turn.
-
-**A replay spends none of it.** The eval shim answers a tool call before any handler
-runs, so a replayed tool makes no model calls and reports no spend. The recorded answer
-already holds what the tool's model said.
-[`eval-replay.md`](./eval-replay.md#where-every-impurity-goes) has the rule.
-
-## A model call outside any turn
-
-A host also calls models for work that is no turn and no tool call: reading a recipe off
-a web page, checking one for allergens. `recordModelCall` records one of those the way a
-tool's call is recorded. It writes a run of kind `call` with one step. The request body
-is on `model.request.started`, written before the call goes out, and the response body is
-on `model.response.completed`. A `purpose` on the request says which kind of background
-work the call was, so an import and an allergen check part ways on the row. The projection
-meters it as a model-call row with no `parentRunId`, and it counts toward the
-conversation it was recorded under.
-
-**The run goes in a conversation the host names, and no writer is opened on it.** The
-conversation is the unit of deletion, so a host that wants these calls erased with a
-household's data records them in a conversation under that household's tenant. A
-conversation writer takes over the conversation's writer slot, so calls from two
-requests at once would cut each other off. Pooling a writer per household would avoid
-that, and would hold one in memory for every household until a sweep closed it. A call
-needs neither. It writes only to its own run stream, and a run stream's writer slot is
-its own. Nothing is held between calls.
-
-What a writer would have enforced, the call checks. Before each call it reads the
-conversation's stream and refuses with `conversation-deleted` if it finds the deletion
-mark. A conversation never opened has no stream and counts as live. A destroyed
-conversation refuses a new stream and a new blob at the driver.
-
-**A large body is kept as a blob.** `blobBodiesOver` sets the size past which the body
-goes in the conversation's blob store and the event carries a `ref`. A call that sends
-images or a whole page sets it, so one event does not hold megabytes. The blob is
-written before the event. A destroyed conversation refuses the request's blob, and the
-call is refused with it, because falling back to inline text would write what the destroy
-meant to prevent. The response is the other way round. The call has been paid for by the
-time it comes back, so a response whose blob cannot be written rides inline, and the
-usage beside it still reaches the log. A conversation destroyed during the call refuses
-that event too, and `recordModelCall` refuses with `conversation-deleted`. A tool's call follows the
-loop's `blobStatementsOver`.
-
-**Following the calls costs nothing per household when the host follows each run.**
-`recordModelCall` takes `onRunOpened`, which hands the host the run's id before the
-request goes out. The host passes it to the projection's `follow`, and the projection
-lets go of the stream as soon as it has folded the run's ending. The checkpoint stays in
-the store, and that is all the deletion gate reads. Nothing stays behind per household
-or per call, and no discovery loop runs for the conversation.
-
-A host that would rather follow the whole conversation calls `followConversation`.
-That keeps one discovery loop and one follower on the conversation's own stream until
-the host calls `unfollowConversation`. Each look for new streams asks the driver only for
-streams created after the newest it has seen, and each stream that ended is released
-once it is read through. The cost of following does not grow with the streams the
-conversation has had. A restart still reads every stream once, to find which ended.
-
-We gave these runs a kind of their own because a run with no parent used to mean a
-turn. Scoring and listing code that keeps runs without a `parentRunId` would otherwise
-treat each call as one.
+**Following a conversation stays cheap as its streams pile up.** A long conversation that
+compacts again and again gains a run stream for each compaction. `followConversation`
+keeps one discovery loop and one follower on the conversation's own stream until the host
+calls `unfollowConversation`. Each look for new streams asks the driver only for streams
+created after the newest it has seen, and each stream that ended is released once it is
+read through. The cost of following does not grow with the streams the conversation has
+had. A restart still reads every stream once, to find which ended. A host that knows a
+run's id can pass it to `follow` instead, and the projection lets go of that stream once
+it has folded the run's ending.
 
 ## Cost is derived, never recorded
 
@@ -340,5 +250,4 @@ double-counting.
 
 - Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))
 - Runs that died between requests ([#49](https://github.com/rrharvey/whorl/issues/49))
-- Overlapping tool model calls ([#50](https://github.com/rrharvey/whorl/issues/50))
 - Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
