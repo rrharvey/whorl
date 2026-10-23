@@ -211,3 +211,4 @@ before the walk, and recorded on the execution, so every variant runs the identi
 - Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Pinning the assembly date ([#75](https://github.com/rrharvey/whorl/issues/75))
 - Hand-authored eval cases ([#76](https://github.com/rrharvey/whorl/issues/76))
+- Spend the harness can't see, from a host hook ([#94](https://github.com/rrharvey/whorl/issues/94))
