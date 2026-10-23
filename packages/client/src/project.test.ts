@@ -118,18 +118,23 @@ describe('toClientEvent — the type allowlist', () => {
     expect(toClientEvent(runEvent(CONTEXT_ASSEMBLED, {}))).toBeUndefined()
   })
 
-  it('drops model.request.started, including the request body a tool recorded on it', () => {
-    const payload = {
+  it('drops model.request.started, including a request body an older log recorded on it', () => {
+    const payload: ModelRequestStartedPayload = {
       providerId: 'anthropic',
       model: 'claude-haiku-5-5',
       renderedBytes: 36,
-      request: inlineText('{"system":"Judge the draft."}', ['internal'], 'application/json'),
+    }
+    // Logs from whorl 0.3 and 0.4 can carry a request body on a tool's own model
+    // call, and logs from 0.4 a purpose.
+    const older = Object.assign({}, payload, {
+      request: inlineText('{"system":"Rank the forecasts."}', ['internal'], 'application/json'),
       purpose: 'rerank',
-    } satisfies ModelRequestStartedPayload
-    expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, payload))).toBeUndefined()
+    })
+    expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, older))).toBeUndefined()
   })
 
-  it('passes a call run through as one, with nothing but its kind', () => {
+  it('passes a call run from an older log through as one, with nothing but its kind', () => {
+    // Logs from whorl 0.3 and 0.4 can hold a run of kind call.
     const client = toClientEvent(runEvent(RUN_STARTED, { runKind: 'call' }))
     expect(client?.payload).toStrictEqual({ runKind: 'call' })
   })
@@ -226,14 +231,17 @@ describe('toClientEvent — model.response.completed', () => {
   })
 })
 
-describe("toClientEvent — a call's recorded response", () => {
-  it('drops the response body a call outside the loop recorded, even with internal revealed', () => {
-    const payload: ModelResponseCompletedPayload = {
+describe('toClientEvent — a response body an older log recorded', () => {
+  it('drops it, even with internal revealed', () => {
+    const current: ModelResponseCompletedPayload = {
       stopReason: 'end',
       usage: { normalized: { inputTokens: 10, outputTokens: 2 }, provider: {} },
       deltaCount: 0,
-      response: inlineText('{"levels":["close","far"]}', ['internal'], 'application/json'),
     }
+    // Logs from whorl 0.4 can carry one on a tool's own model call.
+    const payload = Object.assign({}, current, {
+      response: inlineText('{"levels":["close","far"]}', ['internal'], 'application/json'),
+    })
     for (const revealTags of [undefined, new Set<ContentTag>(['internal', 'tool-io'])]) {
       const client = toClientEvent(
         runEvent(MODEL_RESPONSE_COMPLETED, payload),
@@ -315,11 +323,11 @@ describe('toClientEvent — tool.call.completed', () => {
     })
   })
 
-  it("drops a tool's detail, even when tool-io and internal are revealed", () => {
-    const payload: ToolCallCompletedPayload = {
-      ...toolCallCompletedPayload(),
+  it('drops a detail an older log recorded, even when tool-io and internal are revealed', () => {
+    // Logs from whorl 0.4 can carry one on a tool call's completion.
+    const payload = Object.assign({}, toolCallCompletedPayload(), {
       detail: inlineText('{"candidates":["r1","r2"]}', ['internal'], 'application/json'),
-    }
+    })
     const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, payload), {
       revealTags: new Set<ContentTag>(['tool-io', 'internal']),
     })

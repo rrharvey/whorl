@@ -69,18 +69,17 @@ export interface ToolPathMessage {
  * registry serves every turn a host runs, for every tenant, so these fields
  * are the only way a handler learns which tenant's data to read. They are
  * always present for the same reason the key is.
+ *
+ * Whorl records the call's arguments, its result and how long it took, and
+ * nothing the handler does inside it. A handler that calls a model or a paid
+ * service of its own keeps that record in the host's own store. `runId` and
+ * `toolCallId` are the keys that join such a record back to the log.
  */
 export interface ToolContext {
   readonly toolCallId: string
   readonly idempotencyKey: string
   /** Aborted when the run is cancelled. A handler that ignores it delays cancellation. */
   readonly signal?: AbortSignal
-  /**
-   * Where a handler records what it spends: model calls of its own, and paid
-   * services that are not models. Spend a handler makes without it reaches no
-   * record, so no metrics row and no spend cap can see it.
-   */
-  readonly meter: ToolMeter
   /** The tenant and conversation the run belongs to. */
   readonly scope: ToolScope
   /** The run that asked for this call. A resumed run keeps the id it started with. */
@@ -98,112 +97,6 @@ export interface ToolContext {
    * step. The user message the turn answers is the last `user` entry.
    */
   readonly path: readonly ToolPathMessage[]
-}
-
-/**
- * Token counts for one model call a tool made.
- *
- * The same shape the run records for its own model calls, so the metrics
- * projection meters a tool's call exactly as it meters the run's. It is written
- * out here because this package sits below the one that defines the run's copy.
- */
-export interface ToolModelUsage {
-  readonly normalized: {
-    readonly inputTokens: number
-    readonly outputTokens: number
-    readonly cacheReadTokens?: number
-    readonly cacheWriteTokens?: number
-  }
-  /** The provider's own usage object, verbatim. Nothing in the framework reads it. */
-  readonly provider: unknown
-}
-
-/**
- * A model call a tool is about to make. The metrics projection prices the call
- * by `providerId` and `model`, and the log keeps `body` as the record of what
- * the model was asked.
- */
-export interface ToolModelRequest {
-  readonly providerId: string
-  readonly model: string
-  /**
-   * The request the tool built, as JSON text: the prompt, the data in it, and
-   * the settings that shape the answer. The meter writes it to the log before
-   * `send` runs, so a call cannot go out unrecorded. It also records the text's
-   * UTF-8 length as `renderedBytes`, the field the run's own requests carry.
-   *
-   * This is the body the tool hands over, not the bytes on the wire. A client
-   * library may reshape it on the way out, so send the library the same
-   * object this text came from.
-   */
-  readonly body: string
-  /**
-   * What the call is for, such as `rerank` or `summarize`, so a reader can tell
-   * one kind of call from another without parsing its body. The meter records
-   * it on `model.request.started`, and the metrics row for the call carries it.
-   * At most 64 characters, and never empty. The meter refuses anything else
-   * with a `TypeError` before the call goes out.
-   */
-  readonly purpose?: string
-}
-
-/** What a tool's model call came back with. `value` goes back to the tool untouched. */
-export interface ToolModelReply<T> {
-  readonly value: T
-  readonly usage: ToolModelUsage
-  /**
-   * The provider's response, as JSON text. The meter writes it on
-   * `model.response.completed`, so the log holds what the model answered as well
-   * as what it was asked. It is required for the reason the request body is: a
-   * call cannot come back unrecorded.
-   *
-   * Keep it whole, including an answer the tool goes on to reject. An answer
-   * that fails the tool's own checks is the one a reader most wants to see, and
-   * its usage is still spend.
-   */
-  readonly body: string
-  /** Why the model stopped. Defaults to `end`, which is what a call that does not generate text does. */
-  readonly stopReason?: 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
-  /** When the first and last tokens arrived, if the tool streamed and measured them. */
-  readonly firstTokenAt?: number
-  readonly lastTokenAt?: number
-}
-
-/**
- * Records the spend one tool call makes.
- *
- * A model call goes through {@link ToolMeter.model}, which writes it to a run
- * of its own beneath the run that called the tool, the way a compaction's
- * summary is written. Anything else that costs money goes through
- * {@link ToolMeter.spend}, which rides on the tool call's own outcome event.
- * Both record quantities. Neither records money, because prices change and a
- * dollar figure in a permanent event would be wrong the first time one did.
- */
-export interface ToolMeter {
-  /**
-   * Runs one model call and records it.
-   *
-   * `send` makes the call and returns its value with the usage the provider
-   * reported and the response body. The request is recorded before `send`
-   * runs and the response after it returns. When `send` throws, the failure is recorded and the
-   * error is rethrown to the tool unchanged. A {@link ToolError} keeps its
-   * code on the record.
-   *
-   * Calls made at the same time run one after another. A run's steps are
-   * sequential, and each model call is one step of the run that records them.
-   */
-  model<T>(
-    request: ToolModelRequest,
-    send: (signal: AbortSignal | undefined) => Promise<ToolModelReply<T>>,
-  ): Promise<T>
-  /**
-   * Records spend that is not a model call, such as one paid search query.
-   *
-   * `meter` names what was used, like `search/query`. A host's price sheet
-   * prices it by that name. Calls with the same name add up, so the tool call's
-   * outcome event carries one quantity per name.
-   */
-  spend(meter: string, quantity: number): void
 }
 
 interface ToolHandlerBase {

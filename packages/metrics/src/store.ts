@@ -40,7 +40,7 @@ export interface TotalsQuery {
   readonly reader?: string
   readonly conversationId?: ConversationId
   readonly runId?: RunId
-  /** Follow `parentRunId` down into compactions and judges. Defaults to true. */
+  /** Follow `parentRunId` down into compactions and sub-agent runs. Defaults to true. */
   readonly includeSubRuns?: boolean
   /** An experiment's spend, from the `eval` block on `run.started`. */
   readonly experimentRef?: string
@@ -54,7 +54,11 @@ export interface MetricsTotals {
   readonly outputTokens: number
   readonly cacheReadTokens: number
   readonly cacheWriteTokens: number
-  /** Summed over priced rows only. Absent when nothing could be priced. */
+  /**
+   * Summed over priced rows only. Absent when nothing could be priced. It
+   * covers the model calls whorl made itself. Anything a tool spent inside its
+   * handler is the host's to record and add.
+   */
   readonly cost?: {
     readonly currency: string
     readonly amount: number
@@ -145,7 +149,6 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
     if (record.kind === 'tool-call') toolCalls += 1
     if (record.kind === 'run') runs += 1
 
-    if (record.kind === 'step') continue
     if (
       record.kind === 'model-call' &&
       record.outcome === 'abandoned' &&
@@ -153,22 +156,21 @@ export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = 
     ) {
       unmetered += 1
     }
-    if (record.kind !== 'tool-call' && record.usage !== undefined) {
+    // Tool-call and step rows carry no tokens and no cost. Whorl cannot see what
+    // a tool spends inside itself, so a host adds that from its own records.
+    if (record.kind !== 'model-call' && record.kind !== 'run') continue
+    if (record.usage !== undefined) {
       inputTokens += record.usage.inputTokens
       outputTokens += record.usage.outputTokens
       cacheReadTokens += record.usage.cacheReadTokens ?? 0
       cacheWriteTokens += record.usage.cacheWriteTokens ?? 0
     }
-    // A tool call's cost is its metered spend, so it counts beside the model
-    // calls. Its tokens are zero: the tool's model calls are rows of their own.
-    const spent =
-      record.kind === 'tool-call' ? record.spend !== undefined : record.usage !== undefined
     const cost = record.cost
     if (cost?.state === 'priced') {
       amount += cost.amount
       currency ??= cost.currency
       sheets.add(cost.priceSheetVersion)
-    } else if (cost !== undefined && spent) {
+    } else if (cost !== undefined && record.usage !== undefined) {
       // Spend that exists and could not be priced. A row with no usage at all
       // had nothing to price, so it is not a gap in the bill.
       unpriced += 1

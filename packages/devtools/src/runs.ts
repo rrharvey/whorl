@@ -39,17 +39,8 @@ import { summarizeContent, type ContentSummary } from './shape.js'
 export interface RunListing extends RecordedRun {
   readonly startedAt?: number
   readonly endedAt?: number
-  /**
-   * Off the run's `run.started`. `call` is one model call made outside any
-   * turn, which a reader listing turns leaves out.
-   */
+  /** Off the run's `run.started`: `conversation` or `eval`. */
   readonly runKind?: string
-  /**
-   * What the run's model call was for, when its caller named it: `summarize`,
-   * `rerank`. Read off the first `model.request.started` that carries one,
-   * so a list of background calls says which is which without opening any.
-   */
-  readonly purpose?: string
 }
 
 /** Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in. */
@@ -70,16 +61,11 @@ export async function listRuns(
       events.find((event) => event.type === RUN_STARTED),
       'runKind',
     )
-    const purpose = events
-      .filter((event) => event.type === MODEL_REQUEST_STARTED)
-      .map((event) => stringField(event, 'purpose'))
-      .find((named) => named !== undefined)
     listings.push({
       ...run,
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(endedAt === undefined ? {} : { endedAt }),
       ...(runKind === undefined ? {} : { runKind }),
-      ...(purpose === undefined ? {} : { purpose }),
     })
   }
   return listings

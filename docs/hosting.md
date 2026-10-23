@@ -158,6 +158,14 @@ A principal can change partway through a run. A client-side tool's answer resume
 run under the principal of the request that sent the answer. Calls after the resume
 see that principal.
 
+## What whorl records and what it leaves to you
+
+Whorl stores what the harness observes, and nothing a tool or host has to hand it. What a
+tool does inside its handler, such as a call to a paid outside service, goes in the host's
+own store, keyed by the `runId` and `toolCallId` the handler receives. A spend cap is the
+host's policy. [`what-whorl-records.md`](./what-whorl-records.md) covers the split, the
+join keys, and how a host adds its own spend to whorl's.
+
 ## What goes down the stream
 
 The stream route serves two kinds of event and a client subscribes to what it needs.

@@ -23,7 +23,8 @@ are the ones to start with:
 
 The rest of `docs/` covers the events reference, storage, the Postgres driver, the
 conversation tree, context assembly, metrics, diagnostics, the eval harness, hosting,
-the client protocol, scaling, and the dev tools; the index lists all twenty-four pages.
+what whorl records, the client protocol, scaling, and the dev tools. The index lists all
+twenty-six pages.
 
 ## Packages
 

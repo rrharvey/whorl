@@ -162,8 +162,8 @@ duplication.)
 
 **`listStreams` lists streams oldest first, and `after` asks only for the newer ones.** A
 reader that keeps asking for new runs would otherwise read a list that grows with every
-run the conversation ever had, and a conversation that takes a run stream per model call
-never stops growing. The cursor is a stream, and the driver returns the streams created
+run the conversation ever had, and a long conversation gains a run stream every turn and
+every compaction. The cursor is a stream, and the driver returns the streams created
 after it. A cursor the driver does not hold live, because it never existed or was
 destroyed, gets the whole list, since the reader cannot know what it missed. A driver
 that ignored `after` would still return correct streams, and would make every reader

@@ -44,10 +44,12 @@
  * unmetered spend makes the ceiling unenforceable, because the provider may
  * have billed it in full and no number says how much.
  *
- * **One hole the ceiling cannot see, stated so it is not discovered.** A
+ * **Two holes the ceiling cannot see, stated so they are not discovered.** A
  * compaction inside an eval run is a sub-run whose `run.started` carries no
- * eval block, so the `experimentRef` query does not reach it. That is real
- * spend this ceiling does not count.
+ * eval block, so the `experimentRef` query does not reach it. And host code
+ * that runs during a trial, such as a slot resolver or a scorer, can call a
+ * paid service whorl never sees. The ceiling counts the model calls whorl made
+ * for the trials and nothing else. Both are real spend it does not count.
  */
 
 import type { CommandContext, SecretHashKey } from '@rrharvey/whorl-conversation'

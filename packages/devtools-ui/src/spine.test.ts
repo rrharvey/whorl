@@ -12,7 +12,7 @@ const row = (type: string, runId?: string, stepIndex?: number): SpineRow => ({
   ...(stepIndex === undefined ? {} : { stepIndex }),
 })
 
-// A tool's own model call is a run inside the run that called it.
+// A sub-agent run a tool set going is a run inside the run that called the tool.
 const nested = new Map([
   ['r1', { sequence: 1, modelCalls: 2 }],
   ['r2', { sequence: 2, modelCalls: 1, parentRunId: 'r1' }],

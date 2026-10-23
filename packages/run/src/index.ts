@@ -91,7 +91,6 @@ export {
   type EvictedDeviation,
   type Failure,
   type FixtureProvenance,
-  type MeteredSpend,
   type ModelDeltaPayload,
   type ModelOutputDelta,
   type ModelReasoningDelta,
@@ -179,18 +178,6 @@ export {
 } from './hook.js'
 
 export { endsRun } from './events.js'
-
-// One model call made outside any turn, recorded as a run of kind `call`.
-export { recordModelCall, type ModelCallOptions } from './call.js'
-
-// The meter a tool handler records its own spend through: model calls on a
-// sub-run of their own, and any other spend on the tool call's outcome event.
-export {
-  METER_CLOSED,
-  openToolMeter,
-  type ToolMeterOptions,
-  type ToolMeterSession,
-} from './meter.js'
 
 export {
   ModelStreamError,

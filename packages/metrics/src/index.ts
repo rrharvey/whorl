@@ -19,6 +19,7 @@ export {
   priceSpend,
   priceUsage,
   staticPriceSheet,
+  type MeteredSpend,
   type MeterPrice,
   type ModelPrice,
   type PriceSheet,

@@ -17,7 +17,7 @@
  * unavailable, each with its own name, and none of them produces a number.
  */
 
-import type { MeteredSpend, NormalizedUsage } from '@rrharvey/whorl-run'
+import type { NormalizedUsage } from '@rrharvey/whorl-run'
 import type { CostBreakdown, CostFigure } from './record.js'
 
 /**
@@ -44,17 +44,32 @@ export interface PriceSheet {
   /** `undefined` when this sheet has no entry. Never a guess, never a zero. */
   priceFor(providerId: string, model: string): ModelPrice | undefined
   /**
-   * The price of one unit of spend a tool reported that is not a model call,
-   * such as one paid search query. `undefined` when this sheet has no entry.
-   * Optional, so a sheet written before tools could report spend still
-   * compiles, and every such spend reads `unpriced` under it.
+   * The price of one unit of something that is not a model call, such as one
+   * paid search query. `undefined` when this sheet has no entry. Optional, so
+   * a sheet with only model prices still compiles, and every such quantity
+   * reads `unpriced` under it.
    */
   priceForMeter?(meter: string): MeterPrice | undefined
 }
 
-/** One unit of a tool's metered spend, in the sheet's currency. */
+/** One unit of a named meter, in the sheet's currency. */
 export interface MeterPrice {
   readonly perUnit: number
+}
+
+/**
+ * A quantity of something paid for that is not a model call, such as one
+ * search query against a paid API, named the way the price sheet names it.
+ *
+ * Whorl records no such spend itself. A tool's calls to outside services
+ * happen where whorl cannot see them, so the host records them in its own
+ * store and prices them with {@link priceSpend} against the same sheet the
+ * metrics projection uses.
+ */
+export interface MeteredSpend {
+  /** What was used. The price sheet looks it up by this name. */
+  readonly meter: string
+  readonly quantity: number
 }
 
 export interface PriceSheetSpec {
@@ -63,7 +78,7 @@ export interface PriceSheetSpec {
   readonly currency?: string
   /** Keyed `providerId/model`, matched exactly. */
   readonly prices: Readonly<Record<string, ModelPrice>>
-  /** Keyed by the meter name a tool reports, matched exactly. */
+  /** Keyed by meter name, matched exactly. */
   readonly meters?: Readonly<Record<string, MeterPrice>>
 }
 
@@ -165,13 +180,15 @@ function perMillion(tokens: number, rate: number): number {
 }
 
 /**
- * Prices the spend one tool call reported, or says why it could not.
+ * Prices quantities that are not model calls, or says why it could not.
+ *
+ * A host calls this for spend whorl never sees, such as the paid searches a
+ * tool made, and adds the figure to what the metrics projection reports.
  *
  * The same rule as {@link priceUsage}: one meter with no rate refuses the whole
  * figure, because a total that silently left out the search queries it could
  * not price would look like a bill and not be one. Tokens are zero on this
- * figure because the tool call's own row carries none. The tool's model calls
- * are rows of their own, on the sub-run that recorded them.
+ * figure because a meter counts no tokens.
  */
 export function priceSpend(
   spend: readonly MeteredSpend[],

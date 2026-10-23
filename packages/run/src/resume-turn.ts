@@ -38,7 +38,6 @@ import {
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
-import { bodyPart } from './meter.js'
 import { reconcile } from './resume.js'
 import { openRun, type StageRefs } from './writer.js'
 
@@ -59,8 +58,6 @@ export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'eval'> {
   readonly toolCallId: ToolCallId
   /**
    * What the client got back. `isError` covers a refusal — that is a completion, not a failure.
-   * A `detail` the host sets is kept on `tool.call.completed`. The HTTP host
-   * copies only `content` and `isError` from a request, so a client cannot write one.
    */
   readonly result: ToolResult
 }
@@ -203,25 +200,6 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       toolCallId: request.toolCallId,
     }
     const isError = request.result.isError ?? false
-    // A host that resumes with a result of its own may give it a detail. It goes
-    // on the completion and never into the `tool` node below, which is built
-    // from `content` alone. Written after the client already answered, so a
-    // blob that fails puts it inline.
-    const { detail } = request.result
-    const detailPart =
-      detail === undefined
-        ? undefined
-        : await bodyPart(
-            {
-              driver: request.driver,
-              scope: request.conversation.scope,
-              ...(request.blobStatementsOver === undefined
-                ? {}
-                : { blobBodiesOver: request.blobStatementsOver }),
-            },
-            detail,
-            { onBlobFailure: 'inline' },
-          )
     run.stage(
       TOOL_CALL_COMPLETED,
       {
@@ -230,7 +208,6 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
         isError,
         durationMs: waitedMs,
         fulfilledBy: { kind: 'client' },
-        ...(detailPart === undefined ? {} : { detail: detailPart }),
       },
       refs,
     )

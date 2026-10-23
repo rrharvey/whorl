@@ -6,12 +6,12 @@ type Node = ConversationTreeView['nodes'][number]
 
 const call = {
   toolCallId: 'toolu_1',
-  name: 'suggest_recipes',
+  name: 'search_notes',
   arguments: {
     kind: 'inline',
     mediaType: 'application/json',
     bytes: 35,
-    text: '{"queries":["fall vegetable stew"]}',
+    text: '{"queries":["quarterly planning"]}',
   },
 } as const
 
@@ -32,7 +32,7 @@ describe('nodePreview', () => {
 
   it('is the calls of a reply that only calls a tool', () => {
     expect(nodePreview(node({ toolCalls: [call] }))).toBe(
-      'calls suggest_recipes({"queries":["fall vegetable stew"]})',
+      'calls search_notes({"queries":["quarterly planning"]})',
     )
   })
 

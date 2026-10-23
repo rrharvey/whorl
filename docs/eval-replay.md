@@ -244,10 +244,10 @@ does.
 Human approvals and guardrails don't exist yet
 ([#71](https://github.com/rrharvey/whorl/issues/71)). A summarization inside a replay
 is an ordinary sub-run: built without the fulfiller and without the eval block, it
-offers no tools, needs no fixtures, and its own model call is live. A tool's own model
-calls are the opposite case. They run inside the handler, and the shim answers before any
-handler is reached, so a replayed tool makes none of them. The recorded answer stands in
-for whatever they returned.
+offers no tools, needs no fixtures, and its own model call is live. A tool that calls a
+model or a paid service of its own does so inside its handler. The shim answers before
+any handler is reached, so a replayed tool makes none of those calls. The recorded answer
+stands in for whatever they returned.
 
 ## Comparing two runs
 
