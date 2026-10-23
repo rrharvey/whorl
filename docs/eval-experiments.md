@@ -155,7 +155,7 @@ made, and nothing else. Host code that runs during an experiment, such as a slot
 resolver or a scorer that calls a paid service, spends where whorl cannot see. That
 money is real, and the ceiling never counts it. A host that wants it counted keeps its
 own record of those calls
-([`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you)) and watches
+([`what-whorl-records.md`](./what-whorl-records.md)) and watches
 that total itself.
 
 **One kind of harness spend the query does not see either.** A summarization inside an

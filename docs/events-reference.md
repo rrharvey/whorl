@@ -242,7 +242,7 @@ Notes on the types that need them:
   the `result` the model read, `isError`, `durationMs`, and `fulfilledBy`. Nothing the
   handler did inside the call is on it. A host keeps its own record of that, keyed by
   `runId` and `toolCallId`
-  ([`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you)).
+  ([`what-whorl-records.md`](./what-whorl-records.md)).
 - **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
   `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
   of kind `call`, and `request` on a tool's own `model.request.started`. Whorl 0.4 wrote

@@ -332,7 +332,7 @@ surface small on purpose, so these stay out of the diagrams:
 - **A tool's own spend.** A tool that calls a model or a paid service does so where whorl
   cannot see, so the host records that call in its own store. `current_time` spends
   nothing.
-  [`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you) covers it.
+  [`what-whorl-records.md`](./what-whorl-records.md) covers it.
 - **Whose turn a tool serves.** Beside the arguments, every handler gets the run's
   tenant and conversation (`context.scope`), its `runId`, the `principal` it acts for,
   and the `path` from the first message to the head. One registry serves every turn, so

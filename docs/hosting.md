@@ -4,24 +4,23 @@ Three packages put whorl in front of real users. `whorl-http` is the runtime ser
 turns the conversation commands and the turn loop into eight HTTP routes, streams events
 to connected clients, and redacts everything on the way out through `whorl-client`, so
 the browser only ever sees what the least-trusted consumer may see. `whorl-browser` is
-the matching client library: it rebuilds the conversation tree from the event stream,
-tracks in-flight work like streaming tokens and pending tool calls, and resumes after a
-disconnect. `whorl-agent` turns a prompt, a model,
-and some tools into a running agent with one `createAgent()` call, and
+the matching client library: it connects to that server, rebuilds the conversation tree
+from the event stream, tracks in-flight work like streaming tokens and pending tool
+calls, and survives disconnects by resuming from its last position. `whorl-agent` is the
+shortest path to a running agent: one `createAgent()` call turns a prompt, a model, and
+some tools into the configuration a host needs, and
 [`start-here.md`](./start-here.md) walks through it.
 
-The server holds no conversation state of its own. Every route is a thin skin over a
-command or a run, and a client that reconnects rebuilds from events instead of asking for
-a snapshot. The routes that start model work answer as soon as their one write is
-durable and let the stream carry the rest.
+The design stance behind all three: the server holds no conversation state of its own.
+Every route is a thin skin over a command or a run, every answer the client renders comes
+from reading the same log everything else reads, and a client that reconnects rebuilds
+from events instead of asking for a snapshot. The routes that start model work answer as
+soon as their one write is durable and let the stream carry the rest, because a turn can
+take a while and holding an HTTP request open for it buys nothing.
 
 `whorl-http` never reads a tenant or a principal from a request body. A resolver the host
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
-
-Whorl records what the harness observes. What a tool does inside its handler goes in the
-host's own store, joined to the log by the run and tool call ids, and a spend cap is the
-host's policy.
 
 ## The eight routes
 
@@ -161,73 +160,11 @@ see that principal.
 
 ## What whorl records and what it leaves to you
 
-Whorl stores what the harness observes, and nothing a tool or host has to hand it. A fact
-the turn loop saw happen goes in the log. A fact only a tool or the host could see goes
-in the host's own store.
-
-The turn loop observes these, and the log holds them:
-
-- The messages and branches of each conversation.
-- The context it assembled for each step.
-- Its own model calls, with the request record, usage, latency, retries and failures. A
-  compaction is one of these, because it is whorl's own model call on the conversation.
-- Each tool call's arguments, the result handed back to the model, its outcome, and how
-  long it took.
-- The ids that tie these together: tenant, conversation, run, step, tool call, trace and
-  principal.
-
-Only a tool or the host observes these, so the host stores them:
-
-- Every call a tool makes to an outside service, such as a model, a search engine or an
-  embedding API, with its bodies, usage, cost and timing.
-- Why a tool answered as it did, such as the options it weighed and the ones it dropped.
-- Timings inside a tool, beyond the end-to-end time whorl already records.
-- Every model call the host makes outside a turn, such as a background job.
-
-We removed the parts of whorl that asked a host to hand these over: a spend meter on the
-tool context, a `detail` on a tool's result, and a record of model calls made outside any
-turn. Each stored a fact the harness never saw, and the host's store already kept such
-facts under its own retention and erasure rules.
-
-### The ids are the join keys
-
-A handler receives these with every call, in its `ToolContext`:
-
-| Field            | What it joins to                                                      |
-| ---------------- | --------------------------------------------------------------------- |
-| `runId`          | The run, and every step and model call in it                          |
-| `toolCallId`     | The call's `tool.call.*` events, including the result the model read  |
-| `scope`          | The tenant and conversation, which is also the unit of deletion       |
-| `principal`      | The host's stand-in id for whoever the run acts for                   |
-| `idempotencyKey` | The call's intent record, which stays the same if the call is retried |
-
-A host keeps its own table keyed by these. Take a weather tool that calls a paid forecast
-service. Before the call, the handler writes a row to the host's `outside_calls` table
-with `run_id`, `tool_call_id`, `tenant_id`, `conversation_id`, the provider and the
-request. When the call returns, it fills in the response, the usage and the cost. A report
-on one turn reads the run's events from whorl and the rows with the same `run_id` from
-the host's table. A call made outside any turn goes in the same table with the run and
-tool call columns empty.
-
-**Erasure reaches only what whorl holds.** Destroying a conversation removes its streams
-and blobs ([`deleting-a-conversation.md`](./deleting-a-conversation.md)), and it cannot
-reach a host's table. A host that deletes a conversation deletes its own rows for that
-conversation too.
-
-### A spend cap is host policy
-
-Who pays, how much, over what window, and what an unpriced call counts as are product
-decisions, so the host enforces a cap. The metrics projection reports what whorl's own
-steps cost ([`metrics.md`](./metrics.md)). The host adds what its own records say the
-tools spent, and decides. `priceUsage` and `priceSpend` from `whorl-metrics` price the
-host's calls against the same price sheet, so both halves share one currency.
-
-A host checks its cap before a turn starts, in its own code in front of the message
-route. Whorl does not stop a turn between steps. A turn's own spend is bounded by its step
-limit, and a tool bounds its own outside calls.
-
-An experiment's ceiling in `whorl-eval` follows the same split. It counts harness spend
-only ([`eval-experiments.md`](./eval-experiments.md#the-ceiling)).
+Whorl stores what the harness observes, and nothing a tool or host has to hand it. What a
+tool does inside its handler, such as a call to a paid outside service, goes in the host's
+own store, keyed by the `runId` and `toolCallId` the handler receives. A spend cap is the
+host's policy. [`what-whorl-records.md`](./what-whorl-records.md) covers the split, the
+join keys, and how a host adds its own spend to whorl's.
 
 ## What goes down the stream
 

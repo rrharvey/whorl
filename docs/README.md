@@ -25,11 +25,12 @@ and the body explains the rest in plain language.
 | 18  | [`eval-scoring.md`](./eval-scoring.md)                         | Scorers, score rows, and reading results                                       |
 | 19  | [`eval-datasets.md`](./eval-datasets.md)                       | Capturing cases, and how deletion reaches the copies                           |
 | 20  | [`eval-experiments.md`](./eval-experiments.md)                 | Variants, trials, the spend ceiling, and fail-fast                             |
-| 21  | [`hosting.md`](./hosting.md)                                   | The HTTP host, the browser client, the agent package, and what whorl records   |
-| 22  | [`client-protocol.md`](./client-protocol.md)                   | The wire contract for a client in any language, with its schema and fixtures   |
-| 23  | [`protocol-version.md`](./protocol-version.md)                 | The version header, the 406 refusal, and when the version goes up              |
-| 24  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 25  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
+| 21  | [`hosting.md`](./hosting.md)                                   | The HTTP host, the browser client, and the agent package                       |
+| 22  | [`what-whorl-records.md`](./what-whorl-records.md)             | What the log holds, what the host keeps, and who enforces a spend cap          |
+| 23  | [`client-protocol.md`](./client-protocol.md)                   | The wire contract for a client in any language, with its schema and fixtures   |
+| 24  | [`protocol-version.md`](./protocol-version.md)                 | The version header, the 406 refusal, and when the version goes up              |
+| 25  | [`scaling.md`](./scaling.md)                                   | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 26  | [`devtools.md`](./devtools.md)                                 | The dev tools: a function library, an HTTP server, a CLI, and the web UI       |
 
 ## Removed documents
 

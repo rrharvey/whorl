@@ -116,7 +116,7 @@ run's own model calls and its sub-runs, and nothing the handler paid for.
 
 We removed the meter that once let a handler hand that spend to whorl. It asked the
 harness to store facts it never observed, and a host already has a better place for them.
-[`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you) describes the
+[`what-whorl-records.md`](./what-whorl-records.md) describes the
 split and how a host joins its own records to the log by `runId` and `toolCallId`.
 
 **A host prices its own calls with the same sheet.** `priceUsage` prices a model call's
