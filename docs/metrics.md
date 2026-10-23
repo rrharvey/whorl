@@ -126,7 +126,8 @@ outside calls prices them with these, then adds the figures to the totals this p
 reports. A spend cap that adds both is the host's own policy.
 
 **Older logs carry fields the fold now skips.** Logs from whorl 0.1 to 0.4 can hold
-`spend` on a tool call's outcome event, and `purpose` on a tool's own model request. The
+`spend` on a tool call's outcome event, and logs from 0.4 can hold `purpose` on a tool's
+own model request. The
 fold reads neither, so a tool-call row has no cost and a model-call row has no purpose.
 `METRICS_VERSION` moved to 2 for this, because the same events now come out as different
 numbers.

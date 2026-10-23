@@ -124,7 +124,8 @@ describe('toClientEvent — the type allowlist', () => {
       model: 'claude-haiku-5-5',
       renderedBytes: 36,
     }
-    // Logs from whorl 0.3 and 0.4 can carry these on a tool's own model call.
+    // Logs from whorl 0.3 and 0.4 can carry a request body on a tool's own model
+    // call, and logs from 0.4 a purpose.
     const older = Object.assign({}, payload, {
       request: inlineText('{"system":"Rank the forecasts."}', ['internal'], 'application/json'),
       purpose: 'rerank',

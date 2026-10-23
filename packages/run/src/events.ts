@@ -613,9 +613,10 @@ export type ContextAssembled = RunScopedEvent<typeof CONTEXT_ASSEMBLED, ContextA
  * The request left. This event's `id` is the `anchorId` every delta of the
  * response carries.
  *
- * Logs written by whorl 0.3 and 0.4 can also hold `request` and `purpose` here,
- * on the sub-run a tool's own model call wrote. Nothing writes them now, and a
- * reader ignores them as it ignores any field it does not know.
+ * Logs written by whorl 0.3 and 0.4 can also hold `request` here, and logs from
+ * 0.4 can hold `purpose`, on the sub-run a tool's own model call wrote. Nothing
+ * writes them now, and a reader ignores them as it ignores any field it does
+ * not know.
  */
 export interface ModelRequestStartedPayload {
   readonly providerId: string
@@ -667,8 +668,8 @@ export type ModelRequestRetried = RunScopedEvent<
  *
  * The output itself is not here. It rides `message.appended`, and writing it
  * twice would double the cost of every turn to say the same thing. Logs written
- * by whorl 0.3 and 0.4 can hold a `response` body here on a tool's sub-run, which
- * a reader ignores.
+ * by whorl 0.4 can hold a `response` body here on a tool's sub-run, which a
+ * reader ignores.
  *
  * `firstTokenAt` is measured by the adapter and recorded here because the only
  * other witness to it is the transient channel, which is allowed to drop

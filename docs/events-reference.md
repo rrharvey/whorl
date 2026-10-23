@@ -244,8 +244,8 @@ Notes on the types that need them:
   ([`hosting.md`](./hosting.md#what-whorl-records-and-what-it-leaves-to-you)).
 - **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
   `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
-  of kind `call`, and `request` and `purpose` on a tool's own `model.request.started`.
-  Whorl 0.4 wrote `response` on `model.response.completed` and `detail` on
+  of kind `call`, and `request` on a tool's own `model.request.started`. Whorl 0.4 wrote
+  `purpose` there too, `response` on `model.response.completed`, and `detail` on
   `tool.call.completed`. These were optional, so removing them bumped no version. A
   reader ignores the fields and keeps a `call` run as it keeps any kind it does not know.
   The name `call` is retired and no later kind may take it.
