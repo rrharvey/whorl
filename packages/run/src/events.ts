@@ -19,10 +19,8 @@ import type {
   ConversationScopedEvent,
   DurableEvent,
   EventId,
-  InlineContent,
   Initiator,
   NodeId,
-  RefContent,
   RunId,
   RunScopedEvent,
   ToolCallId,
@@ -911,7 +909,8 @@ export interface FulfilledBy {
  *
  * Logs written by whorl 0.1 to 0.4 can also hold `spend` here and on
  * `tool.call.failed`: quantities a handler reported through a meter whorl no
- * longer offers. A reader ignores the field.
+ * longer offers. Logs from 0.4 can hold `detail` here, a record a handler made
+ * of how it reached its answer. A reader ignores both fields.
  */
 export interface ToolCallCompletedPayload {
   readonly name: string
@@ -920,18 +919,6 @@ export interface ToolCallCompletedPayload {
   /** `tool.call.started.ts` to now. Stated so metrics needs no join. */
   readonly durationMs: number
   readonly fulfilledBy: FulfilledBy
-  /**
-   * What the handler recorded about how it reached its answer, as JSON text,
-   * from `ToolResult.detail`. `result` is what the model read. This is for
-   * whoever reads the log later, and nothing renders it into a request or
-   * forwards it to a client.
-   *
-   * Tagged `internal`. A detail over the host's cutoff is a `ref` to a blob in
-   * the conversation's store, and one whose blob cannot be written rides
-   * inline. Absent when the handler gave none, which is also what a result
-   * sent by a client or replayed from a fixture reads as.
-   */
-  readonly detail?: InlineContent | RefContent
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>

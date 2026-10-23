@@ -311,12 +311,7 @@ async function resolveCaller(
   }
 }
 
-/**
- * The result a client sent, as `content` and `isError` only. A `detail` in the
- * request is ignored. Detail is what a host records about its own work, and a
- * client that could write one could put anything in the log under the host's
- * name.
- */
+/** The result a client sent, as `content` and `isError` only. Any other field is ignored. */
 function readToolResult(fields: Record<string, unknown>): ToolResult {
   const value = fields['result']
   if (!isRecord(value)) throw new HttpError(400, 'missing "result"')

@@ -117,15 +117,4 @@ export interface ToolResult {
   /** What the model reads. It becomes the `tool` node the next step sends. */
   readonly content: string
   readonly isError?: boolean
-  /**
-   * What the tool wants kept about how it reached `content`, as JSON text: the
-   * candidates it weighed, the ones it dropped and why. The loop writes it on
-   * `tool.call.completed` and nowhere else. It never reaches the model, the
-   * conversation tree or a client, so a tool can record far more here than it
-   * would want a model to read.
-   *
-   * Tagged `internal` on the event. A result sent back by a client, and one an
-   * eval fixture replays, carries no detail.
-   */
-  readonly detail?: string
 }

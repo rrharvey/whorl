@@ -715,43 +715,6 @@ describeBothHandlers('createHttpHost', () => {
     })
   })
 
-  it("keeps no detail a client sends with a tool result, since detail is the host's to write", async () => {
-    const { baseUrl, driver } = await setup({
-      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
-      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
-    })
-    const convo = freshConversationId()
-    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text: 'please approve', expectedHeadNodeId: null }),
-    })
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const { runId } = (await sendRes.json()) as { runId: string }
-    await waitFor(async () => {
-      const state = await fetchRunState(baseUrl, runId, 't1', convo)
-      return state.pausedToolCallId === APPROVE_CALL.toolCallId
-    })
-
-    const resumeRes = await fetch(`${baseUrl}/runs/${runId}/tool-result`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        conversationId: convo,
-        toolCallId: APPROVE_CALL.toolCallId,
-        result: { content: 'yes', detail: '{"forged":true}' },
-      }),
-    })
-    expect(resumeRes.status).toBe(202)
-    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
-
-    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
-    const run = await readStream(driver, { scope: 'run', ...scope, runId: toRunId(runId) })
-    const completed = run.find((event) => event.type === 'tool.call.completed')
-    expect(completed?.payload).toMatchObject({ fulfilledBy: { kind: 'client' } })
-    expect(completed?.payload).not.toHaveProperty('detail')
-  })
-
   it('rejects a duplicate tool-result with 409 and cancel still reaches the live run', async () => {
     const { baseUrl } = await setup({
       adapter: pauseThenHangAdapter(),
@@ -1927,44 +1890,6 @@ describeBothHandlers('what a tool handler is told', () => {
     expect(seen[0]?.principal).toBe('usr_a')
     expect(seen[0]?.runId).toBe(runId)
     expect(question(seen[0])).toBe('any soups?')
-  })
-
-  it("streams none of a tool's detail", async () => {
-    const lookup: ToolHandler = {
-      declaration: LOOKUP,
-      run: () => ({ content: 'one result', detail: '{"dropped":"detail-for-the-log"}' }),
-    }
-    const { baseUrl, driver } = await setup({
-      adapter: lookupAdapter(),
-      tools: toolRegistry([lookup]),
-    })
-    const convo = freshConversationId()
-    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'any soups?')
-    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
-
-    // Everything was recorded, so the stream below had something to leak.
-    const scope = { tenantId: toTenantId('t1'), conversationId: toConversationId(convo) }
-    const streams = await driver.listStreams(scope)
-    const runIds = streams.flatMap((stream) => (stream.scope === 'run' ? [stream.runId] : []))
-    expect(runIds).toHaveLength(1)
-    const recorded = await Promise.all(
-      runIds.map((id) => readStream(driver, { scope: 'run', ...scope, runId: id })),
-    )
-    const logged = JSON.stringify(recorded)
-    expect(logged).toContain('detail-for-the-log')
-
-    // The turn's run, read from the start.
-    for (const watched of runIds) {
-      // oxlint-disable-next-line eslint/no-await-in-loop -- two streams, read one at a time
-      const stream = await fetch(`${baseUrl}/conversations/${convo}/stream?runId=${watched}`, {
-        headers: asTenant('t1'),
-      })
-      expect(stream.status).toBe(200)
-      // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-      const events = await collectSseUntil(stream, (seen) => hasEvent(seen, 'run.completed'))
-      expect(hasEvent(events, 'run.completed')).toBe(true)
-      expect(JSON.stringify(events)).not.toMatch(/for-the-log/)
-    }
   })
 
   it('gives two turns running at once for two tenants each their own', async () => {

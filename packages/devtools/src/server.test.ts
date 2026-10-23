@@ -154,31 +154,6 @@ describe('createDevtoolsServer', () => {
     expect((body as { nodes: unknown[] }).nodes).toHaveLength(2)
   })
 
-  it('serves a blob as opaque bytes, inside the conversation it was written to', async () => {
-    const hash = `sha256:${'a'.repeat(64)}` as const
-    const uri = await driver.putBlob(SCOPE, {
-      hash,
-      bytes: new TextEncoder().encode('a big prompt'),
-    })
-    const at = (conversation: string, uriValue = uri) =>
-      fetch(
-        `http://127.0.0.1:${port}/conversations/${conversation}/blob?tenant=${TENANT}&uri=${encodeURIComponent(uriValue)}`,
-      )
-
-    const found = await at(SCOPE.conversationId)
-    expect(found.status).toBe(200)
-    expect(found.headers.get('content-type')).toBe('application/octet-stream')
-    expect(found.headers.get('x-content-type-options')).toBe('nosniff')
-    expect(await found.text()).toBe('a big prompt')
-
-    // Another conversation's namespace does not hold it.
-    expect((await at('some_other_conversation')).status).toBe(404)
-    const bare = await fetch(
-      `http://127.0.0.1:${port}/conversations/${SCOPE.conversationId}/blob?tenant=${TENANT}`,
-    )
-    expect(bare.status).toBe(400)
-  })
-
   // The conversation screen asks this on the way in, and answers it by drawing
   // nothing when all three lists are empty. So an empty answer and a broken
   // route look the same on screen, and only a check here can tell them apart.

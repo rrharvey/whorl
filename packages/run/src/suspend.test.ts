@@ -8,7 +8,6 @@
  */
 
 import {
-  foldStream,
   openConversation,
   type CommandContext,
   type ConversationWriter,
@@ -66,20 +65,6 @@ const jsonRenderer: Renderer = {
       model: input.model,
       rendererVersion: this.version,
       body,
-      sampling: input.sampling,
-    }
-  },
-}
-
-/** Renders every block whole, tool results included, so a test can search the bytes sent. */
-const wholeRenderer: Renderer = {
-  ...jsonRenderer,
-  render(input: RenderInput): ProviderRequest {
-    return {
-      providerId: 'fake',
-      model: input.model,
-      rendererVersion: this.version,
-      body: new TextEncoder().encode(JSON.stringify(input.blocks)),
       sampling: input.sampling,
     }
   },
@@ -295,40 +280,6 @@ describe('resuming a suspended run', () => {
     // Refused before anything opened, so the run stream is untouched — no new
     // epoch, and not one more event on it.
     expect(await runEvents(store, suspended.runId)).toHaveLength(before)
-  })
-
-  it("records a host's detail on the completion and keeps it out of the tool message", async () => {
-    const store = driver()
-    const { conversation } = await asked(store)
-    const { result: suspended, adapter } = await suspend(store, conversation, {
-      deltas: [{ kind: 'output', text: 'done' }],
-    })
-    const detail = JSON.stringify({ approvedBy: 'detail-for-the-log' })
-
-    const resumed = await resumeTurn({
-      ...baseRequest(store, conversation, { adapter, renderer: wholeRenderer }),
-      runId: suspended.runId,
-      toolCallId: suspended.toolCallId,
-      result: { content: 'approved', detail },
-      now: () => NOW + 1_000,
-    })
-    expect(resumed.ok).toBe(true)
-
-    // The step after the resume is built from the tree, so it never saw it.
-    const next = adapter.sent.at(-1)
-    if (next === undefined) throw new Error('no request after the resume')
-    const sentText = new TextDecoder().decode(next.body)
-    expect(sentText).toContain('approved')
-    expect(sentText).not.toContain('detail-for-the-log')
-
-    const events = await runEvents(store, suspended.runId)
-    const completed = events.find((event) => event.type === 'tool.call.completed')
-    expect(completed?.payload).toMatchObject({
-      detail: inlineText(detail, ['internal'], 'application/json'),
-    })
-    const tree = await foldStream(store, conversation.stream)
-    const toolNode = [...tree.nodes.values()].find((node) => node.role === 'tool')
-    expect(toolNode?.parts).toStrictEqual([inlineText('approved', ['tool-io'])])
   })
 
   it('completes the step and continues to the next one', async () => {

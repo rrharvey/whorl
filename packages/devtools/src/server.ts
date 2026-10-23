@@ -97,7 +97,6 @@ function errorMessage(error: unknown): string {
 
 const CONVERSATION_ROUTE = /^\/conversations\/([^/]+)$/
 const CONVERSATION_RUNS_ROUTE = /^\/conversations\/([^/]+)\/runs$/
-const CONVERSATION_BLOB_ROUTE = /^\/conversations\/([^/]+)\/blob$/
 const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
 const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
@@ -194,31 +193,6 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         conversationId: conversationId(conversationRunsMatch[1]),
       }
       writeJson(res, 200, { runs: await listRuns(driver, scope) })
-      return true
-    }
-
-    // A blob is content a record points at, such as a request body too big to
-    // sit in an event. It is read by the uri the record carries, inside the
-    // conversation's own namespace, so a uri from another conversation misses.
-    const conversationBlobMatch =
-      req.method === 'GET' ? CONVERSATION_BLOB_ROUTE.exec(pathname) : null
-    if (conversationBlobMatch?.[1] !== undefined) {
-      const uri = query.get('uri')
-      if (uri === null) throw new HttpError(400, 'missing "uri" query parameter')
-      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
-      const scope: ConversationScope = {
-        tenantId: tenant,
-        conversationId: conversationId(conversationBlobMatch[1]),
-      }
-      const bytes = await driver.readBlob(scope, uri)
-      if (bytes === undefined) throw new HttpError(404, 'no-such-blob')
-      // Served as opaque bytes. The page decides what the text is, and a browser
-      // that was handed a type could be talked into running what it holds.
-      res.writeHead(200, {
-        'Content-Type': 'application/octet-stream',
-        'X-Content-Type-Options': 'nosniff',
-      })
-      res.end(bytes)
       return true
     }
 

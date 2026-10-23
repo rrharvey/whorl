@@ -115,7 +115,6 @@ import {
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
-import { bodyPart, type BodyStore } from './body.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
   AssemblyError,
@@ -297,8 +296,7 @@ function interruptedDraft(response: {
 /**
  * What a tool call resolved to, once it has been written down.
  *
- * Only what the model may read. A result's `detail` stays on the completion
- * event, and leaving it off this type is what keeps it out of the `tool` node.
+ * Only what the model may read, which is all the `tool` node is built from.
  */
 interface CallOutcome {
   readonly content: string
@@ -730,13 +728,6 @@ export async function runSteps(
         head,
         conversation: request.conversation,
         principal: request.context.principal,
-        bodies: {
-          driver: request.driver,
-          scope: request.conversation.scope,
-          ...(request.blobStatementsOver === undefined
-            ? {}
-            : { blobBodiesOver: request.blobStatementsOver }),
-        },
         ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
       })
@@ -876,8 +867,6 @@ interface CallOptions {
   readonly principal: PrincipalId
   /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
   readonly fulfiller?: ToolFulfiller
-  /** Where a result's `detail` goes when it is over the host's blob cutoff. */
-  readonly bodies: BodyStore
   readonly signal?: AbortSignal
 }
 
@@ -964,15 +953,7 @@ async function runCall(
     // `durationMs` here is how long the fulfiller took, not how long the
     // recorded tool took. Nothing on a replayed run measures a real tool.
     return fulfilment.kind === 'result'
-      ? await complete(
-          run,
-          options.bodies,
-          refs,
-          call.name,
-          fulfilment.result,
-          options.now() - at,
-          fulfilledBy,
-        )
+      ? complete(run, refs, call.name, fulfilment.result, options.now() - at, fulfilledBy)
       : failCall(run, refs, call.name, fulfilment.failure, options.now() - at, fulfilledBy)
   }
 
@@ -1020,9 +1001,7 @@ async function runCall(
   const durationMs = options.now() - at
   return 'failure' in outcome
     ? failCall(run, refs, call.name, outcome.failure, durationMs)
-    : await complete(run, options.bodies, refs, call.name, outcome.result, durationMs, {
-        kind: 'tool',
-      })
+    : complete(run, refs, call.name, outcome.result, durationMs, { kind: 'tool' })
 }
 
 /**
@@ -1148,32 +1127,16 @@ function deny(run: RunWriter, refs: StageRefs, code: string, message: string): C
   return { content: `${code}: ${message}`, isError: true }
 }
 
-/**
- * The tool answered, and the answer is written down.
- *
- * The outcome carries `content` and `isError` and nothing else, so the `tool`
- * node the caller appends is built from what the model is meant to read. A
- * result's `detail` goes on the completion event only. It cannot reach the
- * next request, because nothing that builds one is ever handed it.
- *
- * The tool has already run when this writes, so a detail whose blob cannot be
- * written rides inline. Failing the turn over where a log record is kept would
- * throw away an answer the tool already paid for.
- */
-async function complete(
+/** The tool answered, and the answer is written down. */
+function complete(
   run: RunWriter,
-  bodies: BodyStore,
   refs: StageRefs,
   name: string,
   result: ToolResult,
   durationMs: number,
   fulfilledBy: FulfilledBy,
-): Promise<CallOutcome> {
+): CallOutcome {
   const isError = result.isError ?? false
-  const detail =
-    result.detail === undefined
-      ? undefined
-      : await bodyPart(bodies, result.detail, { onBlobFailure: 'inline' })
   run.stage(
     TOOL_CALL_COMPLETED,
     {
@@ -1182,7 +1145,6 @@ async function complete(
       isError,
       durationMs,
       fulfilledBy,
-      ...(detail === undefined ? {} : { detail }),
     },
     refs,
   )

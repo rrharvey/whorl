@@ -97,8 +97,8 @@ interface RecordedCall {
   readonly isError?: boolean
   /** Who answered. A completion defaults to the tool having run; a failure to nothing said. */
   readonly fulfilledBy?: FulfilledBy
-  /** What the tool kept for the log beside a completion's result. */
-  readonly detail?: NonNullable<ToolCallCompletedPayload['detail']>
+  /** A detail beside a completion's result, as a log from whorl 0.4 can hold. */
+  readonly detail?: ContentPart
 }
 
 async function record(
@@ -136,9 +136,16 @@ async function record(
       isError: entry.isError ?? false,
       durationMs: 5,
       fulfilledBy: entry.fulfilledBy ?? { kind: 'tool' },
-      ...(entry.detail === undefined ? {} : { detail: entry.detail }),
     }
-    events.push(event(TOOL_CALL_COMPLETED, completed, refs))
+    events.push(
+      event(
+        TOOL_CALL_COMPLETED,
+        entry.detail === undefined
+          ? completed
+          : Object.assign({}, completed, { detail: entry.detail }),
+        refs,
+      ),
+    )
   }
 
   const opened = await driver.open(stream(run))
@@ -178,7 +185,7 @@ describe('loading fixtures', () => {
     })
   })
 
-  it("replays a result's content and leaves the detail the tool kept for the log behind", async () => {
+  it("replays a result's content and leaves behind a detail an older log kept", async () => {
     const detail = {
       kind: 'inline',
       mediaType: 'application/json',

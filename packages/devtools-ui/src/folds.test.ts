@@ -6,7 +6,6 @@ import {
   openUpTo,
   positionUpTo,
   spendUpTo,
-  toolDetail,
   type FoldEvent,
 } from './folds.js'
 
@@ -211,60 +210,6 @@ describe('contextUpTo', () => {
 
   it('is empty before any message was appended', () => {
     expect(contextUpTo([event(1, 'run.started', { runId: 'r1' })], 0, nodes).messages).toEqual([])
-  })
-})
-
-describe('toolDetail', () => {
-  it('gives the detail a tool kept on its completion', () => {
-    const completed = event(
-      1,
-      'tool.call.completed',
-      { runId: 'r1' },
-      {
-        name: 'suggest',
-        detail: {
-          kind: 'inline',
-          mediaType: 'application/json',
-          bytes: 7,
-          data: '{"v":1}',
-          tags: ['internal'],
-        },
-      },
-    )
-    expect(toolDetail(completed)).toStrictEqual({
-      kind: 'text',
-      mediaType: 'application/json',
-      text: '{"v":1}',
-    })
-  })
-
-  it('points at the blob when the detail was too big to sit in the event', () => {
-    const completed = event(
-      1,
-      'tool.call.completed',
-      { runId: 'r1' },
-      {
-        detail: {
-          kind: 'ref',
-          mediaType: 'application/json',
-          bytes: 90_000,
-          uri: 'blob:sha256:def',
-          hash: 'sha256:def',
-          tags: ['internal'],
-        },
-      },
-    )
-    expect(toolDetail(completed)).toStrictEqual({
-      kind: 'blob',
-      mediaType: 'application/json',
-      uri: 'blob:sha256:def',
-      bytes: 90_000,
-    })
-  })
-
-  it('is absent from a completion with none, and from any other event', () => {
-    expect(toolDetail(event(1, 'tool.call.completed', {}, { name: 'clock' }))).toBeUndefined()
-    expect(toolDetail(event(1, 'tool.call.started', {}, { detail: {} }))).toBeUndefined()
   })
 })
 

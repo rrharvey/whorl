@@ -172,10 +172,10 @@ describe('the schema against the client projection', () => {
 })
 
 /**
- * The event with the field the log keeps for itself added: the response a call
- * outside the loop got back, or the detail a tool recorded beside its result.
- * The strict schema lists neither, so a projection that let one through would
- * fail as an unknown field.
+ * The event with a field an older log can hold added: the response body a
+ * tool's own model call got back, or the detail a tool recorded beside its
+ * result, both written by whorl 0.4. The strict schema lists neither, so a
+ * projection that let one through would fail as an unknown field.
  */
 function withLogOnly(event: WhorlEvent): WhorlEvent {
   const internal = inlineText('{"kept":"for the log"}', ['internal'], 'application/json')
@@ -188,7 +188,7 @@ function withLogOnly(event: WhorlEvent): WhorlEvent {
   return event
 }
 
-describe('the schema against what the log keeps for itself', () => {
+describe('the schema against fields an older log holds', () => {
   it.each(
     everyForwardedType()
       .filter((event) => ['model.response.completed', 'tool.call.completed'].includes(event.type))

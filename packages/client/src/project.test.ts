@@ -316,11 +316,11 @@ describe('toClientEvent — tool.call.completed', () => {
     })
   })
 
-  it("drops a tool's detail, even when tool-io and internal are revealed", () => {
-    const payload: ToolCallCompletedPayload = {
-      ...toolCallCompletedPayload(),
+  it('drops a detail an older log recorded, even when tool-io and internal are revealed', () => {
+    // Logs from whorl 0.4 can carry one on a tool call's completion.
+    const payload = Object.assign({}, toolCallCompletedPayload(), {
       detail: inlineText('{"candidates":["r1","r2"]}', ['internal'], 'application/json'),
-    }
+    })
     const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, payload), {
       revealTags: new Set<ContentTag>(['tool-io', 'internal']),
     })

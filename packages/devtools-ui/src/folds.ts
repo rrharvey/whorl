@@ -363,42 +363,6 @@ export interface Context {
   readonly messages: readonly ContextMessage[]
 }
 
-/** A JSON body the log keeps as one part, such as a tool's detail. */
-export type LoggedBody =
-  | { readonly kind: 'text'; readonly mediaType: string; readonly text: string }
-  /** Too big to sit in an event, so it is read from the conversation's blob store. */
-  | {
-      readonly kind: 'blob'
-      readonly mediaType: string
-      readonly uri: string
-      readonly bytes: number
-    }
-
-/**
- * The detail a tool recorded beside its result, when the selected event is a
- * `tool.call.completed` that carries one. The model never read it. It is what
- * the tool kept about how it got to its answer.
- */
-export function toolDetail(event: FoldEvent): LoggedBody | undefined {
-  if (event.type !== 'tool.call.completed') return undefined
-  return loggedBody(read(read(event.payload)['detail']))
-}
-
-/** The recorded part, as something a view can show or fetch. */
-function loggedBody(part: Record<string, unknown>): LoggedBody | undefined {
-  const mediaType = text(part['mediaType']) ?? 'text/plain'
-  if (part['kind'] === 'inline') {
-    const data = text(part['data'])
-    return data === undefined ? undefined : { kind: 'text', mediaType, text: data }
-  }
-  const uri = text(part['uri'])
-  const bytes = count(part['bytes'])
-  if (part['kind'] === 'ref' && uri !== undefined && bytes !== undefined) {
-    return { kind: 'blob', mediaType, uri, bytes }
-  }
-  return undefined
-}
-
 /**
  * The conversation as it stood: every message from the root down to the last
  * one appended at or before the selected event, in the order the model reads
