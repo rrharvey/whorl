@@ -82,12 +82,12 @@ export interface Failure {
  * Sub-agents get no kind of their own — a sub-agent run is just a
  * `run.started` event with `parentRunId` set, not a different `runKind`.
  *
- * `call` is one model call made outside any turn, such as a recipe import or a
- * background check. It has no parent, no context recipe and no messages. A
- * reader that scores or lists conversation turns skips it on this kind, because
- * a missing `parentRunId` no longer means "a turn".
+ * Logs written by whorl 0.3 and 0.4 can hold runs of kind `call`, one model call
+ * a host made outside any turn. Nothing writes that kind any more, and a reader
+ * keeps such a run as it keeps any kind it does not know. The name is retired,
+ * so no later kind may take it.
  */
-export type RunKind = 'conversation' | 'eval' | 'call'
+export type RunKind = 'conversation' | 'eval'
 
 /**
  * Whether this event ends the run whose stream it is on. A run stream gets

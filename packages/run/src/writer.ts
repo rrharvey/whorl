@@ -45,7 +45,6 @@ import type {
 } from '@rrharvey/whorl-conversation'
 import {
   openWriter,
-  type ConversationScope,
   type LogNotifier,
   type LogWriter,
   type StorageDriver,
@@ -536,51 +535,3 @@ export async function openRun(
  * because a call writes nothing there.
  */
 export type CallRun = Pick<RunWriter, 'runId' | 'stage' | 'flushThrough' | 'close'>
-
-const NO_CONVERSATION =
-  'a call run is not part of a conversation, so it cannot write to the conversation stream'
-
-/** The collaborator a call run is built with. It is never reached through {@link CallRun}. */
-function callConversation(scope: ConversationScope): RunConversation {
-  return {
-    scope,
-    appendMessage: () => Promise.reject(new TypeError(NO_CONVERSATION)),
-    recordEvent: () => Promise.reject(new TypeError(NO_CONVERSATION)),
-    dropIfSecret: () => {
-      throw new TypeError(NO_CONVERSATION)
-    },
-  }
-}
-
-/**
- * Opens a run's stream for one model call made outside any turn.
- *
- * Unlike {@link openRun} it takes a scope and no `ConversationWriter`. Opening a
- * conversation writer takes over the conversation's writer slot, so a host that
- * made calls from several requests at once would have each one cut off the
- * others, or would have to pool a writer per conversation and sweep the idle
- * ones. A call run needs neither. It writes only to its own stream, and a run
- * stream's writer slot is its own.
- *
- * What the conversation writer gave a turn for free, the caller has to check:
- * whether the conversation was marked deleted. `recordModelCall` does.
- */
-export async function openCallRun(
-  driver: StorageDriver,
-  scope: ConversationScope,
-  context: CommandContext,
-  options: Pick<RunWriterOptions, 'runId' | 'now' | 'notifier'> = {},
-): Promise<CallRun> {
-  const id = options.runId ?? toRunId(`run_${ulid()}`)
-  const stream: StreamId = {
-    scope: 'run',
-    tenantId: scope.tenantId,
-    conversationId: scope.conversationId,
-    runId: id,
-  }
-  const log = await openWriter(driver, stream, {
-    principal: context.principal,
-    ...(options.notifier === undefined ? {} : { notifier: options.notifier }),
-  })
-  return new RunWriter(id, log, callConversation(scope), context, options)
-}

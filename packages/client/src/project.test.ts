@@ -129,11 +129,6 @@ describe('toClientEvent — the type allowlist', () => {
     expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, payload))).toBeUndefined()
   })
 
-  it('passes a call run through as one, with nothing but its kind', () => {
-    const client = toClientEvent(runEvent(RUN_STARTED, { runKind: 'call' }))
-    expect(client?.payload).toStrictEqual({ runKind: 'call' })
-  })
-
   it('drops model.request.retried — an operator fact, read in devtools', () => {
     expect(toClientEvent(runEvent('model.request.retried', { attempt: 1 }))).toBeUndefined()
   })

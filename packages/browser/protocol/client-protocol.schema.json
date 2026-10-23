@@ -934,7 +934,7 @@
       "type": "object",
       "properties": {
         "runKind": {
-          "enum": ["conversation", "eval", "call"]
+          "enum": ["conversation", "eval"]
         }
       },
       "required": ["runKind"]
