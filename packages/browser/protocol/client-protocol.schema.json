@@ -934,7 +934,7 @@
       "type": "object",
       "properties": {
         "runKind": {
-          "description": "What kind of work the run is. call is retired: whorl 0.3 and 0.4 wrote it for one model call a host made outside any turn, and an older log can still hold it. Nothing writes it now, and no later kind will take the name.",
+          "description": "What kind of work the run is. The kind call is retired. Whorl 0.3 and 0.4 wrote it for one model call a host made outside any turn, and an older log can still hold it. Nothing writes it now, and no later kind will take the name.",
           "enum": ["conversation", "eval", "call"]
         }
       },

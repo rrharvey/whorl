@@ -163,8 +163,7 @@ waiting. The provider may still have billed the whole request.
 Notes on the types that need them:
 
 - **`run.started` carries `runKind` and, on an eval run, a block saying what the run
-  re-ran.** The kinds are `conversation` and `eval`. An older log can also hold the
-  retired `call`, which no new kind may take. A replayed run holds
+  re-ran.** The kinds are `conversation` and `eval`. A replayed run holds
   `sourceRunId` and `sourceConversationId`. A case-sourced
   run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
