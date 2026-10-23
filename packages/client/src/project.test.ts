@@ -133,6 +133,12 @@ describe('toClientEvent — the type allowlist', () => {
     expect(toClientEvent(runEvent(MODEL_REQUEST_STARTED, older))).toBeUndefined()
   })
 
+  it('passes a call run from an older log through as one, with nothing but its kind', () => {
+    // Logs from whorl 0.3 and 0.4 can hold a run of kind call.
+    const client = toClientEvent(runEvent(RUN_STARTED, { runKind: 'call' }))
+    expect(client?.payload).toStrictEqual({ runKind: 'call' })
+  })
+
   it('drops model.request.retried — an operator fact, read in devtools', () => {
     expect(toClientEvent(runEvent('model.request.retried', { attempt: 1 }))).toBeUndefined()
   })

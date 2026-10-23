@@ -198,6 +198,13 @@ describe('the schema against fields an older log holds', () => {
     expect(strict.check('SseFrame', projected)).toStrictEqual([])
     expect(JSON.stringify(projected)).not.toContain('for the log')
   })
+
+  it('accepts a run of kind call, which whorl 0.3 and 0.4 wrote for a model call outside any turn', () => {
+    const started = everyForwardedType().find((event) => event.type === 'run.started')
+    if (started === undefined) throw new Error('no run.started in the catalog')
+    const call: WhorlEvent = { ...started, payload: { runKind: 'call' } }
+    expect(strict.check('SseFrame', frame(call))).toStrictEqual([])
+  })
 })
 
 // ── The reference host ──
