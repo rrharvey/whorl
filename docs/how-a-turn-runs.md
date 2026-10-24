@@ -34,7 +34,7 @@ deliberately leaves out.
 | `conv`          | `ConversationWriter`: the only thing that moves the head (the node the conversation currently ends on) |
 | `run`           | `RunWriter`: the run's own stream, plus the borrowed `conv`                                            |
 | `policy`        | `whorl/default@3`: the default assembly policy                                                         |
-| `renderer`      | `anthropic/messages@3`: blocks in, Messages API bytes out                                              |
+| `renderer`      | `anthropic/messages@4`: blocks in, Messages API bytes out                                              |
 | `adapter`       | `anthropicAdapter`: the SDK call and the stream                                                        |
 | `tools`         | A `toolRegistry` holding one read-only tool, `current_time`                                            |
 | `store`         | `SqliteDriver`: one database file holding every stream                                                 |
@@ -245,6 +245,13 @@ call goes out with thinking turned off, and every other step keeps the setting w
 the model decides how much to think. Newer models refuse forced calls outright. On
 those, a forcing step fails at the provider, and the host should use `auto` with an
 instruction instead.
+
+A step can also turn thinking off by putting `thinking: 'off'` in its sampling. A short
+answer step needs this. With a small output ceiling, the model can spend every token
+thinking and stop before it writes any text. A larger ceiling makes that rarer and costs
+more. `effort` still goes out with thinking off, because it also shapes how long the
+answer runs. The ask is part of the step's sampling, so `context.assembled` records it
+and a rebuild sends the same bytes.
 
 ## When the stream breaks
 

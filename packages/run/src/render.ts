@@ -35,6 +35,17 @@ export interface SamplingParams {
   readonly topP?: number
   readonly stopSequences?: readonly string[]
   readonly effort?: Effort
+  /**
+   * `off` asks the model not to think before it answers. Left out, each
+   * renderer applies its own default. The Anthropic renderer asks for adaptive
+   * thinking, where the model decides how much to think.
+   *
+   * A short step is where this matters. A step with a small output ceiling can
+   * spend that ceiling thinking and stop before it writes any text, and a
+   * larger ceiling only makes that rarer and dearer. `effort` still applies
+   * with thinking off, because it also shapes how long the answer runs.
+   */
+  readonly thinking?: 'off'
 }
 
 /**

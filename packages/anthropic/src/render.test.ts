@@ -125,6 +125,16 @@ describe('the request body', () => {
     expect(withEffort['output_config']).toStrictEqual({ effort: 'xhigh' })
   })
 
+  it('turns thinking off when the sampling says so, and keeps effort', () => {
+    const body = decode(
+      input([text('user', 'n1', 'hi')], {
+        sampling: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
+      }),
+    )
+    expect(body['thinking']).toStrictEqual({ type: 'disabled' })
+    expect(body['output_config']).toStrictEqual({ effort: 'low' })
+  })
+
   it('sends no sampling knobs unless the caller set one', () => {
     // The current models reject `temperature` and `top_p` outright, so a
     // default here would break every request to say nothing.

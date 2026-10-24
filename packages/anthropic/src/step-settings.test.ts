@@ -148,6 +148,75 @@ async function stated<T>(
   return readStatement(store, SCOPE, full)
 }
 
+/**
+ * Rebuilds every step's request from its recipe alone and checks it matches the
+ * bytes that went out, hash and all.
+ */
+async function expectRebuilds(
+  store: StorageDriver,
+  conversation: ConversationWriter,
+  events: readonly DurableEvent[],
+  recipes: readonly ContextAssembledPayload[],
+  sent: readonly ProviderRequest[],
+): Promise<void> {
+  for (const [stepIndex, recipe] of recipes.entries()) {
+    // Sequential: a later step's pointer names an earlier step's event.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const prompt = await stated(store, events, recipe.systemPrompt, (r) => r.systemPrompt)
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const tools = await stated(store, events, recipe.tools, (r) => r.tools)
+    const blocks = DEFAULT_POLICY.replay(
+      {
+        path: pathTo(conversation.tree, recipe.headNodeId),
+        model: recipe.model,
+        providerId: recipe.providerId,
+        sampling: recipe.sampling,
+        assembledAt: recipe.assembledAt,
+        stepIndex,
+        slots: [],
+        substitutions: recipe.substitutions,
+      },
+      resolveConfig({
+        budgetLimit: 100_000,
+        ...(prompt === undefined ? {} : { systemPrompt: { text: prompt, version: '1' } }),
+        includeDate: recipe.includeDate,
+        includeInterrupted: recipe.includeInterrupted,
+        restatementSteps: recipe.restatementSteps,
+        placementPolicy: recipe.placementPolicy,
+      }),
+      recipe.deviations,
+    )
+    const rebuilt = anthropicRenderer.render({
+      model: recipe.model,
+      blocks,
+      sampling: recipe.sampling,
+      tools: tools ?? [],
+      ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
+    })
+    expect(renderedHash(rebuilt.body)).toBe(recipe.renderedHash)
+    expect(rebuilt.body).toStrictEqual(sent[stepIndex]?.body)
+  }
+}
+
+/** The bodies a scripted adapter was sent, decoded. */
+function sentBodies(sent: readonly ProviderRequest[]): Record<string, unknown>[] {
+  return sent.map(
+    (request) =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      JSON.parse(new TextDecoder().decode(request.body)) as Record<string, unknown>,
+  )
+}
+
+/** Every `context.assembled` on the run's stream, in order. */
+function assembled(events: readonly DurableEvent[]): ContextAssembledPayload[] {
+  return (
+    events
+      .filter((event) => event.type === CONTEXT_ASSEMBLED)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      .map((event) => event.payload as ContextAssembledPayload)
+  )
+}
+
 describe('a turn whose steps choose their own model and tool choice', () => {
   it('sends each step with its own model and tool_choice, and every step rebuilds', async () => {
     const store = new SqliteDriver({ path: ':memory:' })
@@ -176,11 +245,7 @@ describe('a turn whose steps choose their own model and tool choice', () => {
     expect(result.ok).toBe(true)
 
     // What went to the provider.
-    const bodies = adapter.sent.map(
-      (request) =>
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        JSON.parse(new TextDecoder().decode(request.body)) as Record<string, unknown>,
-    )
+    const bodies = sentBodies(adapter.sent)
     expect(bodies.map((body) => body['model'])).toStrictEqual([
       'claude-haiku-5-5',
       'claude-opus-5-5',
@@ -198,51 +263,53 @@ describe('a turn whose steps choose their own model and tool choice', () => {
 
     // What the record says, and that it is enough to rebuild the same bytes.
     const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
-    const recipes = events
-      .filter((event) => event.type === CONTEXT_ASSEMBLED)
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      .map((event) => event.payload as ContextAssembledPayload)
+    const recipes = assembled(events)
     expect(recipes.map((recipe) => [recipe.model, recipe.toolChoice])).toStrictEqual([
       ['claude-haiku-5-5', { kind: 'tool', name: 'route', disableParallelToolUse: true }],
       ['claude-opus-5-5', { kind: 'none' }],
     ])
 
-    for (const [stepIndex, recipe] of recipes.entries()) {
-      // Sequential: a later step's pointer names an earlier step's event.
-      // oxlint-disable-next-line eslint/no-await-in-loop
-      const prompt = await stated(store, events, recipe.systemPrompt, (r) => r.systemPrompt)
-      // oxlint-disable-next-line eslint/no-await-in-loop
-      const tools = await stated(store, events, recipe.tools, (r) => r.tools)
-      const blocks = DEFAULT_POLICY.replay(
-        {
-          path: pathTo(conversation.tree, recipe.headNodeId),
-          model: recipe.model,
-          providerId: recipe.providerId,
-          sampling: recipe.sampling,
-          assembledAt: recipe.assembledAt,
-          stepIndex,
-          slots: [],
-          substitutions: recipe.substitutions,
-        },
-        resolveConfig({
-          budgetLimit: 100_000,
-          ...(prompt === undefined ? {} : { systemPrompt: { text: prompt, version: '1' } }),
-          includeDate: recipe.includeDate,
-          includeInterrupted: recipe.includeInterrupted,
-          restatementSteps: recipe.restatementSteps,
-          placementPolicy: recipe.placementPolicy,
-        }),
-        recipe.deviations,
-      )
-      const rebuilt = anthropicRenderer.render({
-        model: recipe.model,
-        blocks,
-        sampling: recipe.sampling,
-        tools: tools ?? [],
-        ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
-      })
-      expect(renderedHash(rebuilt.body)).toBe(recipe.renderedHash)
-      expect(rebuilt.body).toStrictEqual(adapter.sent[stepIndex]?.body)
-    }
+    await expectRebuilds(store, conversation, events, recipes, adapter.sent)
+  })
+  it('sends a step that asks for thinking off without it, and records the ask', async () => {
+    const store = new SqliteDriver({ path: ':memory:' })
+    opened.push(store)
+    const { conversation, causedBy } = await asked(store)
+    const adapter = scripted()
+    const brief = { maxOutputTokens: 300, effort: 'low', thinking: 'off' } as const
+
+    const result = await runTurn({
+      driver: store,
+      conversation,
+      context: { ...CONTEXT, initiator: 'system', causedBy },
+      renderer: anthropicRenderer,
+      adapter,
+      model: 'claude-haiku-5-5',
+      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      stepSettings: (step) =>
+        step.toolCalls.length === 0
+          ? { toolChoice: { kind: 'tool', name: 'route' } }
+          : { sampling: brief, toolChoice: { kind: 'none' } },
+      assembly: {
+        budgetLimit: 100_000,
+        systemPrompt: { text: 'Route, then answer.', version: '1' },
+      },
+      tools: toolRegistry([
+        { declaration: ROUTE, run: () => Promise.resolve({ content: 'billing' }) },
+      ]),
+      now: () => NOW,
+    })
+    expect(result.ok).toBe(true)
+
+    // Without the ask, a step with tool_choice none would think.
+    const bodies = sentBodies(adapter.sent)
+    expect(bodies[1]?.['tool_choice']).toStrictEqual({ type: 'none' })
+    expect(bodies[1]?.['thinking']).toStrictEqual({ type: 'disabled' })
+    expect(bodies[1]?.['max_tokens']).toBe(300)
+
+    const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
+    const recipes = assembled(events)
+    expect(recipes[1]?.sampling).toStrictEqual(brief)
+    await expectRebuilds(store, conversation, events, recipes, adapter.sent)
   })
 })
