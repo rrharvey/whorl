@@ -17,7 +17,8 @@
  *   marks the last block whose bytes the next step will repeat; this attaches
  *   the flag to the last content block that marked block produced.
  * - **A step that forces a tool call goes out with thinking off.** The API
- *   refuses `tool_choice` `any` or `tool` while thinking is on.
+ *   refuses `tool_choice` `any` or `tool` while thinking is on. A step whose
+ *   sampling says `thinking: 'off'` goes out the same way.
  */
 
 import {
@@ -40,7 +41,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@3'
+export const RENDERER_VERSION = 'anthropic/messages@4'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -304,11 +305,14 @@ function body(input: RenderInput): Record<string, unknown> {
   if (input.toolChoice !== undefined) built['tool_choice'] = toolChoiceParam(input.toolChoice)
 
   // Adaptive is the whole point: the model decides how much to think, and
-  // `effort` is the dial. A token budget would be a number we invented. The one
-  // exception is a step that forces a tool call, which the API refuses while
-  // thinking is on. Models that cannot turn thinking off refuse forced calls
-  // too, so for them the request fails at the provider either way.
-  built['thinking'] = forcesCall(input.toolChoice) ? { type: 'disabled' } : { type: 'adaptive' }
+  // `effort` is the dial. A token budget would be a number we invented. Two
+  // things turn it off. A step that forces a tool call has to, because the API
+  // refuses one while thinking is on. A step whose sampling says `off` asked
+  // to. Models that cannot turn thinking off refuse the request either way.
+  built['thinking'] =
+    forcesCall(input.toolChoice) || sampling.thinking === 'off'
+      ? { type: 'disabled' }
+      : { type: 'adaptive' }
   if (sampling.effort !== undefined) built['output_config'] = { effort: sampling.effort }
 
   // Sampling knobs go out only when the caller set one. The current Anthropic

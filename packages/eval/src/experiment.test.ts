@@ -191,6 +191,12 @@ describe('a variant naming a field with no knob', () => {
     ])
   })
 
+  it('takes thinking off in sampling, and refuses any other thinking value', () => {
+    expect(parseVariantDelta({ sampling: { maxOutputTokens: 300, thinking: 'off' } }).ok).toBe(true)
+    const parsed = parseVariantDelta({ sampling: { maxOutputTokens: 300, thinking: 'on' } })
+    expect(!parsed.ok && parsed.issues).toStrictEqual(['sampling.thinking must be one of: off'])
+  })
+
   it('is refused for a plain typo, with every problem named in one pass', () => {
     const parsed = parseVariantDelta({ mdoel: 'claude-opus-5', sampling: { temprature: 0.2 } })
     expect(!parsed.ok && parsed.issues).toStrictEqual([

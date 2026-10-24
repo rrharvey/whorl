@@ -23,7 +23,12 @@
  * are before any run.
  */
 
-import type { Effort, PlacementPolicy, SlotBlockPosition } from '@rrharvey/whorl-run'
+import type {
+  Effort,
+  PlacementPolicy,
+  SamplingParams,
+  SlotBlockPosition,
+} from '@rrharvey/whorl-run'
 import type { ParseResult } from '@rrharvey/whorl-tools'
 import { BASELINE_VARIANT_ID, type Variant, type VariantDelta } from './variant.js'
 import type { ExperimentInput } from './experiment.js'
@@ -61,6 +66,7 @@ const KNOWN_SAMPLING_FIELDS = new Set([
   'topP',
   'stopSequences',
   'effort',
+  'thinking',
 ])
 
 const KNOWN_VARIANT_FIELDS = new Set(['variantId', 'label', 'delta'])
@@ -85,6 +91,8 @@ const KNOWN_EXPERIMENT_FIELDS = new Set([
 const KNOWN_RESTATEMENT_FIELDS = new Set(['systemPrompt', 'tools', 'slots'])
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly Effort[]
+
+const THINKING = ['off'] as const satisfies readonly NonNullable<SamplingParams['thinking']>[]
 
 const PLACEMENT_POLICIES = ['substitute', 'supersede'] as const satisfies readonly PlacementPolicy[]
 
@@ -230,6 +238,7 @@ function checkSampling(value: unknown, at: string, issues: string[]): void {
     issues.push(`${at}sampling.stopSequences must be an array of strings`)
   }
   checkChoice(value['effort'], `${at}sampling.effort`, EFFORTS, issues)
+  checkChoice(value['thinking'], `${at}sampling.thinking`, THINKING, issues)
   rejectUnknown(value, KNOWN_SAMPLING_FIELDS, issues, `${at}sampling.`)
 }
 
