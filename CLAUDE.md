@@ -37,12 +37,12 @@ Whorl is a standalone agent harness. Any host can build an agent on it, and
 another-host is one host among them. Every change here has to make sense to a
 host that has never heard of another-host.
 
-- A change is named in whorl's own terms. A field is called `purpose` or
-  `detail`, never after one host's feature. Types, docs, comments, tests and
+- A change is named in whorl's own terms. A field is called `result` or
+  `outcome`, never after one host's feature. Types, docs, comments, tests and
   commit messages carry no host's names, data or product rules.
 - When a host needs something whorl lacks, whorl gains the general mechanism
-  and the host supplies the specifics. Whorl records a tool call's detail. The
-  host decides what goes in it.
+  and the host supplies the specifics. Whorl hands a tool its run and tool
+  call ids. The host decides what to record under them.
 - A need that fits only one host stays in that host's code, and whorl stays as
   it is.
 - Examples and tests use made-up hosts and tools, such as a weather tool or a
