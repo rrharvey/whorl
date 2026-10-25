@@ -15,8 +15,8 @@ has a silent gap. Adding a cost to a running total twice fails that test. Writin
 keyed by the event's id passes it.
 
 This page covers the rules that keep checkpoints honest, the helper that waits for a
-projection to catch up, the lag measurement, how to rebuild a projection without anyone
-noticing, and the register of readers that gates deletion. The driver methods behind all
+projection to catch up, letting go of a conversation, the lag measurement, how to rebuild
+a projection without anyone noticing, and the register of readers that gates deletion. The driver methods behind all
 of it are in [`storage.md`](./storage.md).
 
 ## What a checkpoint is
@@ -91,6 +91,27 @@ join, and it sits on `Projection` in `packages/log`, so every reader built on th
 machinery has it: audit, metrics, the client stream, diagnostics, and scores. It throws
 when the projection stopped before reaching the position asked for, which is the one
 thing a caller uses it to find out.
+
+## Letting go of a conversation
+
+`followConversation` follows a conversation's own stream and every run stream under it.
+It keeps one discovery loop per conversation, which asks the driver about once a second
+for streams that started since. Asking again for a conversation already followed looks
+once and starts nothing new, so a host can call it on every request.
+
+`unfollowConversation` lets go of one conversation and leaves the rest of the projection
+running. It stops the discovery loop and closes every stream of that conversation the
+projection follows. A fold already running finishes and writes its checkpoint. A
+`waitFor` still waiting on one of those streams throws `ProjectionStoppedError`, because
+nothing will fold it now. The checkpoints stay in the driver, so following the
+conversation again picks up where the projection left off.
+
+**An unfollowed conversation's checkpoints stand still, and that holds its deletion.**
+Anything written to the conversation after the unfollow sits past the projection's
+checkpoint until something follows it again. The deletion mark is such a write. It lands
+on the conversation's own stream, and the gate below waits for every registered reader to
+pass it. So a host that unfollows idle conversations follows one again before asking to
+destroy it.
 
 ## Measuring lag
 

@@ -40,7 +40,14 @@ const RUN_STREAM: StreamId = {
   runId: RUN_ID,
 }
 
+const OTHER_RUN_STREAM: StreamId = { ...RUN_STREAM, runId: runId('run_2') }
+const SCOPE = { tenantId: TENANT_ID, conversationId: CONVERSATION_ID }
+
 const open: Array<{ close: () => Promise<void> }> = []
+
+function settle(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
 
 afterEach(async () => {
   // Reverse order: a hub's reads must settle before the driver under it closes.
@@ -327,6 +334,69 @@ describe('the diagnostics reader', () => {
     await reader.stop()
 
     expect(traceAt(sink.records, 0).type).toBe('run.started')
+  })
+
+  it('starts one discovery loop however many times it is asked, and unfollow stops it', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+    const listStreams = vi.spyOn(driver, 'listStreams')
+
+    const reader = createDiagnosticsReader({ driver, hub, sink, discoveryIntervalMs: 5 })
+    await reader.followConversation(SCOPE)
+    await reader.followConversation(SCOPE)
+    await reader.followConversation(SCOPE)
+    await reader.unfollowConversation(SCOPE)
+
+    // Nothing is looking any more. A second loop that survived would keep listing.
+    const listed = listStreams.mock.calls.length
+    await settle(40)
+    expect(listStreams.mock.calls.length).toBe(listed)
+    await reader.stop()
+  })
+
+  it('hands over nothing more from a conversation it unfollowed', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+    await append(driver, RUN_STREAM, [encoded(runEvent('run.started', 1, {}), 1)])
+
+    const reader = createDiagnosticsReader({ driver, hub, sink, discoveryIntervalMs: 5 })
+    await reader.followConversation(SCOPE)
+    await vi.waitFor(() => expect(sink.records).toHaveLength(1))
+    await reader.unfollowConversation(SCOPE)
+
+    await append(driver, RUN_STREAM, [encoded(runEvent('model.request.started', 2, {}), 2)])
+    await append(driver, OTHER_RUN_STREAM, [encoded(runEvent('run.started', 1, {}), 1)])
+    await settle(40)
+    await reader.stop()
+
+    expect(sink.records).toHaveLength(1)
+  })
+
+  it('can follow a conversation again after unfollowing it', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const sink = new MemoryDiagnosticSink()
+
+    const reader = createDiagnosticsReader({ driver, hub, sink, discoveryIntervalMs: 5 })
+    await reader.followConversation(SCOPE)
+    await reader.unfollowConversation(SCOPE)
+    await reader.followConversation(SCOPE)
+
+    await append(driver, RUN_STREAM, [encoded(runEvent('run.started', 1, {}), 1)])
+    await vi.waitFor(() => expect(sink.records).toHaveLength(1))
+    await reader.stop()
+
+    expect(traceAt(sink.records, 0).type).toBe('run.started')
+  })
+
+  it('is safe to unfollow a conversation it never followed', async () => {
+    const driver = newDriver()
+    const hub = newHub(driver)
+    const reader = createDiagnosticsReader({ driver, hub, sink: new MemoryDiagnosticSink() })
+    await expect(reader.unfollowConversation(SCOPE)).resolves.toBeUndefined()
+    await reader.stop()
   })
 
   it('does not follow the same stream twice', async () => {

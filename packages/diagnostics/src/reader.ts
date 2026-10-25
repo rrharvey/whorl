@@ -69,15 +69,49 @@ export interface DiagnosticsReader {
   /**
    * Follows a conversation's own stream and every run stream under it,
    * including runs that start later. Resolves once the streams that exist right
-   * now have been picked up; keeps looking until {@link DiagnosticsReader.stop}.
+   * now have been picked up; keeps looking until {@link
+   * DiagnosticsReader.unfollowConversation} or {@link DiagnosticsReader.stop}.
+   *
+   * Asking again for a conversation already followed starts nothing new. It
+   * looks for new streams once and resolves when they are picked up.
    */
   followConversation(scope: ConversationScope): Promise<void>
+  /**
+   * Stops looking for new streams in a conversation and closes every stream of
+   * it this reader follows. A conversation not being followed is left alone.
+   *
+   * Following it again later starts fresh. This reader keeps no checkpoint, so
+   * each run stream starts over at seq 1 and the sink can see a past run's
+   * trace a second time, the same as after a restart.
+   *
+   * A host that follows a conversation only while it matters calls this when it
+   * stops mattering. Each followed conversation otherwise keeps a discovery loop
+   * for as long as the reader runs.
+   */
+  unfollowConversation(scope: ConversationScope): Promise<void>
   stop(): Promise<void>
 }
 
 interface Follower {
+  readonly stream: StreamId
   readonly subscription: StreamSubscription
   readonly ready: Promise<void>
+  /**
+   * Resolves `ready`. Closing a subscription does not call its `onEnd`, so a
+   * stream closed before it caught up needs this, or whoever awaits `ready`
+   * waits forever.
+   */
+  readonly settle: () => void
+}
+
+/** One conversation whose streams are being looked for. */
+interface Followed {
+  readonly abort: AbortController
+  /** Aborts when the conversation is unfollowed or the reader stops. */
+  readonly signal: AbortSignal
+  /** Every pass started by a repeat call, so an unfollow can wait them out. */
+  readonly passes: Set<Promise<void>>
+  loop: Promise<void>
 }
 
 export function createDiagnosticsReader(config: DiagnosticsReaderConfig): DiagnosticsReader {
@@ -87,6 +121,7 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
   const discoveryIntervalMs = config.discoveryIntervalMs ?? DEFAULT_DISCOVERY_INTERVAL_MS
   const followers = new Map<string, Follower>()
   const discoveries = new Set<Promise<void>>()
+  const conversations = new Map<string, Followed>()
   const controller = new AbortController()
   let stopped = false
 
@@ -139,7 +174,7 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
       },
     })
 
-    followers.set(key, { subscription, ready })
+    followers.set(key, { stream, subscription, ready, settle: () => settle?.() })
     return ready
   }
 
@@ -188,8 +223,26 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
 
   function followConversation(scope: ConversationScope): Promise<void> {
     if (stopped) return Promise.resolve()
-    const first = discover(scope)
-    const loop = first.then(() => poll(scope))
+    const key = conversationKey(scope)
+    const existing = conversations.get(key)
+    if (existing !== undefined) {
+      const pass = discover(scope, existing.signal)
+      existing.passes.add(pass)
+      void pass.finally(() => existing.passes.delete(pass))
+      return pass
+    }
+
+    const abort = new AbortController()
+    const followed: Followed = {
+      abort,
+      signal: AbortSignal.any([controller.signal, abort.signal]),
+      passes: new Set(),
+      loop: Promise.resolve(),
+    }
+    conversations.set(key, followed)
+    const first = discover(scope, followed.signal)
+    const loop = first.then(() => poll(scope, followed.signal))
+    followed.loop = loop
     discoveries.add(loop)
     void loop.finally(() => discoveries.delete(loop))
     // Resolves on the first sweep. The loop behind it keeps running, so a run
@@ -197,8 +250,32 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
     return first
   }
 
-  async function discover(scope: ConversationScope): Promise<void> {
-    if (stopped) return
+  async function unfollowConversation(scope: ConversationScope): Promise<void> {
+    const key = conversationKey(scope)
+    const followed = conversations.get(key)
+    if (followed !== undefined) {
+      conversations.delete(key)
+      followed.abort.abort()
+      // A sweep already in flight checks the signal before it follows
+      // anything, so once these settle no stream of this conversation appears.
+      await Promise.allSettled([followed.loop, ...followed.passes])
+    }
+    // Every stream of the conversation, however it came to be followed.
+    for (const [followerKey, follower] of followers) {
+      if (
+        follower.stream.tenantId !== scope.tenantId ||
+        follower.stream.conversationId !== scope.conversationId
+      ) {
+        continue
+      }
+      followers.delete(followerKey)
+      follower.subscription.close()
+      follower.settle()
+    }
+  }
+
+  async function discover(scope: ConversationScope, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return
     let streams: readonly StreamId[]
     try {
       streams = await config.driver.listStreams(scope)
@@ -212,32 +289,42 @@ export function createDiagnosticsReader(config: DiagnosticsReaderConfig): Diagno
       })
       return
     }
+    // Unfollowed while the listing was out. Following now would bring back
+    // streams the unfollow has already let go of.
+    if (signal.aborted) return
     await Promise.all(streams.map((stream) => follow(stream)))
   }
 
-  async function poll(scope: ConversationScope): Promise<void> {
-    // `stopped` flips from `stop()`, outside this loop; the linter cannot see that.
-    // oxlint-disable-next-line eslint/no-unmodified-loop-condition
-    while (!stopped) {
+  async function poll(scope: ConversationScope, signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one sweep at a time, by design
-      await sleep(discoveryIntervalMs, controller.signal)
-      if (stopped) return
+      await sleep(discoveryIntervalMs, signal)
+      if (signal.aborted) return
       // oxlint-disable-next-line eslint/no-await-in-loop
-      await discover(scope)
+      await discover(scope, signal)
     }
   }
 
   return {
     follow,
     followConversation,
+    unfollowConversation,
     async stop(): Promise<void> {
       stopped = true
       controller.abort()
-      for (const follower of followers.values()) follower.subscription.close()
+      for (const follower of followers.values()) {
+        follower.subscription.close()
+        follower.settle()
+      }
       followers.clear()
+      conversations.clear()
       await Promise.all(discoveries)
     },
   }
+}
+
+function conversationKey(scope: ConversationScope): string {
+  return `${scope.tenantId}\u0000${scope.conversationId}`
 }
 
 /** Sleeps, waking early when the signal aborts, and never holding the process open. */
