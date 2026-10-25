@@ -171,6 +171,11 @@ trace, the exact thing the sampling section avoids. Finding the tail costs nothi
 because the shared hub already reports the moment a subscriber has everything the log
 held when it joined.
 
+A host lets go of one conversation with `unfollowConversation`, which stops looking for
+its new runs and closes its streams. Following it again starts fresh. Each run stream
+starts over at seq 1, so a destination can see a past run's trace a second time, just as
+it can after a restart.
+
 ## Shape, never content
 
 **Diagnostics forwards metadata about content and never the content.** A `ContentPart`

@@ -193,6 +193,15 @@ requests for it keep arriving. A writer held forever is memory that grows with e
 conversation the node has ever seen, so the pool closes idle ones, and reopening costs a
 replay of the stream.
 
+A projection the host runs has the same shape of cost. Each conversation passed to
+`followConversation` keeps a discovery loop and subscriptions to its streams until the
+host lets go of it. Calling `followConversation` on every request is safe, because a
+conversation already followed starts nothing new. A host calls `unfollowConversation`
+when a conversation goes quiet, on an idle timer of its own, and the checkpoints it
+leaves let the next follow resume
+([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#letting-go-of-a-conversation)).
+The diagnostics reader from `createDiagnosticsReader` has the same pair of methods.
+
 ## The browser client
 
 `createConversationClient({baseUrl, conversationId, headers})` returns a plain
