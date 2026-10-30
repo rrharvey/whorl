@@ -36,7 +36,12 @@ import {
 } from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
+import {
+  createHttpHost,
+  DEFAULT_MAX_BODY_BYTES,
+  type HttpHost,
+  type HttpHostOptions,
+} from './host.js'
 import { RunBus, type DeltaBus } from './run-bus.js'
 import { IdentityRejectedError, type IdentityResolver } from './identity.js'
 
@@ -1564,6 +1569,97 @@ async function collectFor(response: Response, ms: number): Promise<SseEvent[]> {
 function asTenant(tenant: string): Record<string, string> {
   return { 'content-type': 'application/json', 'x-tenant': tenant }
 }
+
+/**
+ * A request body that arrives in pieces with no `Content-Length`, the way a
+ * client streaming its upload sends it. The host can only learn its size by
+ * counting.
+ */
+function streamedBody(text: string, pieces: number): ReadableStream<Uint8Array> {
+  const bytes = new TextEncoder().encode(text)
+  const step = Math.ceil(bytes.byteLength / pieces)
+  let offset = 0
+  return new ReadableStream({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close()
+        return
+      }
+      controller.enqueue(bytes.slice(offset, offset + step))
+      offset += step
+    },
+  })
+}
+
+describeBothHandlers('the body size cap', () => {
+  const TOO_LARGE = { error: 'request body is larger than 200 bytes' }
+
+  it('defaults to 1 MiB', () => {
+    expect(DEFAULT_MAX_BODY_BYTES).toBe(1024 * 1024)
+  })
+
+  it('refuses a body over the cap with a 413, and writes nothing', async () => {
+    const { baseUrl, driver } = await setup({ maxBodyBytes: 200 })
+    const convo = freshConversationId()
+
+    const res = await postMessage(baseUrl, convo, 'x'.repeat(500), null)
+    expect(res.status).toBe(413)
+    expect(res.headers.get('access-control-allow-origin')).toBe('*')
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await res.json()) as unknown).toStrictEqual(TOO_LARGE)
+    expect(await conversationEvents(driver, convo)).toHaveLength(0)
+
+    // The host still serves the next request, from the same client.
+    const next = await postMessage(baseUrl, convo, 'short', null)
+    expect(next.status).toBe(202)
+  })
+
+  it('counts a body that names no length, and refuses it once it passes the cap', async () => {
+    const { baseUrl, driver } = await setup({ maxBodyBytes: 200 })
+    const convo = freshConversationId()
+
+    const body = JSON.stringify({ text: 'x'.repeat(500), expectedHeadNodeId: null })
+    const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: streamedBody(body, 10),
+      duplex: 'half',
+    })
+    expect(res.status).toBe(413)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    expect((await res.json()) as unknown).toStrictEqual(TOO_LARGE)
+    expect(await conversationEvents(driver, convo)).toHaveLength(0)
+  })
+
+  it('reads a streamed body under the cap whole, even split inside a character', async () => {
+    const { baseUrl, driver } = await setup()
+    const convo = freshConversationId()
+
+    // Each "é" is two bytes, so 7 pieces cut some of them in half.
+    const body = JSON.stringify({ text: 'é'.repeat(40), expectedHeadNodeId: null })
+    const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: streamedBody(body, 7),
+      duplex: 'half',
+    })
+    expect(res.status).toBe(202)
+    const events = await conversationEvents(driver, convo)
+    expect(JSON.stringify(events)).toContain('é'.repeat(40))
+  })
+
+  it('asks the resolver before reading the body, so a refused caller hears 401', async () => {
+    const { baseUrl } = await setup({ maxBodyBytes: 200 })
+    const convo = freshConversationId()
+
+    const res = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-reject': '401' },
+      body: JSON.stringify({ text: 'x'.repeat(500), expectedHeadNodeId: null }),
+    })
+    expect(res.status).toBe(401)
+  })
+})
 
 describeBothHandlers('who is calling', () => {
   it('answers the 401 or 403 the resolver chose, and writes nothing', async () => {
