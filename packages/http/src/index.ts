@@ -9,7 +9,12 @@
  * `fetch` handler and as a `node:http` `RequestListener`.
  */
 
-export { createHttpHost, type HttpHost, type HttpHostOptions } from './host.js'
+export {
+  createHttpHost,
+  DEFAULT_MAX_BODY_BYTES,
+  type HttpHost,
+  type HttpHostOptions,
+} from './host.js'
 
 export {
   IdentityRejectedError,

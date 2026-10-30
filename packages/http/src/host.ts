@@ -192,7 +192,18 @@ export interface HttpHostOptions {
    * how long they sit between turns.
    */
   readonly idleWriterSweepMs?: number
+  /**
+   * The largest request body, in bytes, a route will read. A larger body
+   * answers 413 and the host stops reading it. Defaults to 1 MiB
+   * (`DEFAULT_MAX_BODY_BYTES`), far above what a message, a branch or a tool
+   * result needs, and small enough that one caller cannot hold much memory
+   * with a single request.
+   */
+  readonly maxBodyBytes?: number
 }
+
+/** The body cap a host gets when `maxBodyBytes` is unset: 1 MiB. */
+export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 /**
  * The same eight routes in two shapes, sharing one set of handlers, writers and
@@ -324,8 +335,43 @@ function readToolResult(fields: Record<string, unknown>): ToolResult {
   return isError === undefined ? { content } : { content, isError }
 }
 
-async function readJsonBody(request: Request): Promise<unknown> {
-  const text = await request.text()
+/**
+ * Reads the whole body as text, refusing with 413 once it passes `limit`
+ * bytes. A `Content-Length` over the limit is refused before any byte is read.
+ * A body with no length, or one that lies about it, is counted as it arrives,
+ * and the read stops at the first chunk that goes over.
+ */
+async function readBodyText(request: Request, limit: number): Promise<string> {
+  const tooLarge = new HttpError(413, `request body is larger than ${limit} bytes`)
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
+  if (declared > limit) {
+    await request.body?.cancel()
+    throw tooLarge
+  }
+  if (request.body === null) return ''
+
+  const reader = request.body.getReader()
+  // A decoder in stream mode keeps a character split across two chunks whole.
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- reading one body, one chunk at a time
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- runs once, on the way out of the loop
+      await reader.cancel()
+      throw tooLarge
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
+async function readJsonBody(request: Request, limit: number): Promise<unknown> {
+  const text = await readBodyText(request, limit)
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -385,8 +431,9 @@ async function readCommandRequest(
   request: Request,
   caller: Caller,
   conversationIdParam: string,
+  maxBodyBytes: number,
 ): Promise<CommandRequest> {
-  const fields = expectRecord(await readJsonBody(request))
+  const fields = expectRecord(await readJsonBody(request, maxBodyBytes))
   return {
     fields,
     scope: {
@@ -541,6 +588,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
   const tools = options.tools ?? NO_TOOLS
   const basePath = normalizeBasePath(options.basePath)
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
 
   // The notifier connects this host's writers to its stream hub: a flush
   // pokes the hub, and connected clients get the event without waiting for a
@@ -651,6 +699,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       request,
       caller,
       conversationIdParam,
+      maxBodyBytes,
     )
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
@@ -748,6 +797,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       request,
       caller,
       conversationIdParam,
+      maxBodyBytes,
     )
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
@@ -781,6 +831,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       request,
       caller,
       conversationIdParam,
+      maxBodyBytes,
     )
     const expectedHeadNodeId = readExpectedHead(fields)
     const toNodeId = nodeId(requireString(fields, 'toNodeId'))
@@ -817,6 +868,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       request,
       caller,
       conversationIdParam,
+      maxBodyBytes,
     )
     const reason = requireOneOf(fields, 'reason', DELETION_REASONS)
 
@@ -833,7 +885,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     caller: Caller,
     runIdParam: string,
   ): Promise<Response> {
-    const fields = expectRecord(await readJsonBody(request))
+    const fields = expectRecord(await readJsonBody(request, maxBodyBytes))
     const scope: ConversationScope = {
       tenantId: caller.tenantId,
       conversationId: conversationId(requireString(fields, 'conversationId')),

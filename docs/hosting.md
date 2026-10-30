@@ -123,6 +123,25 @@ cookies to a request answered with a `*` origin, so another site cannot borrow a
 signed-in user's session. A host that authenticates with cookies across origins needs its
 own CORS layer in front.
 
+## How big a request can be
+
+`createHttpHost` takes a `maxBodyBytes` option, and it defaults to 1 MiB. A route that
+reads a body answers 413 once the body passes the cap, and the host stops reading it. A
+`Content-Length` over the cap is refused before a byte is read. A body with no length is
+counted as it arrives. We picked 1 MiB because a message, a branch or a tool result needs
+far less, and one caller cannot hold much server memory with it.
+
+The cap lives in `whorl-http`. We put it there so a host is safe on the day it first goes
+public, whatever server sits in front of it. A proxy in front with its own lower limit
+still works, and it simply answers first.
+
+The Node listener hands the body to the routes as a stream and reads nothing ahead. So
+the protocol check and the identity resolver run before any of the body arrives, and an
+unknown caller cannot make the host buffer a large upload. When a route answers without
+reading the whole body, as a 401 or a 413 does, the listener closes the connection after
+the answer. Reading the rest only to throw it away would cost the bandwidth the cap is
+there to save.
+
 ## What a tool handler is told
 
 `createHttpHost` takes one `tools` registry, and that registry serves every turn the
@@ -258,4 +277,3 @@ exists.
 
 - Per-conversation access in a tenant ([#46](https://github.com/rrharvey/whorl/issues/46))
 - Resolver input beyond headers ([#47](https://github.com/rrharvey/whorl/issues/47))
-- Request body size cap ([#48](https://github.com/rrharvey/whorl/issues/48))
