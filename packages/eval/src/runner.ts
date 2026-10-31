@@ -141,7 +141,10 @@ export interface ExperimentRunRequest {
   readonly declaration: ExperimentDeclaration
   /** The configuration every variant is a delta over: the runner's own defaults. */
   readonly base: VariantConfig
-  /** The code a variant may name by id — adapters, renderers, policies, estimators, resolvers. */
+  /**
+   * The code a variant may name by id: adapters, renderers, policies,
+   * estimators, resolvers and per-step settings functions.
+   */
   readonly catalog?: VariantCatalog
   /**
    * The scorers the host's scoring projection is running.

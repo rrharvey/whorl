@@ -17,8 +17,8 @@
  * **Two kinds of knob, and only one of them fits in a stored declaration.** The
  * model name, a temperature, a step ceiling — those are values, and a
  * declaration holds them as they are. The adapter, the renderer, the assembly
- * policy, the estimator, the resolvers are objects with methods, and no stored
- * row can hold one. A variant names those by id, and the host hands the runner
+ * policy, the estimator, the resolvers and the per-step settings function are
+ * code, and no stored row can hold any of them. A variant names those by id, and the host hands the runner
  * a catalog mapping ids to the objects at start. Naming an id the catalog does
  * not hold is refused before any run.
  *
@@ -41,6 +41,7 @@ import type {
   RestatementSteps,
   SamplingParams,
   SlotBlockPosition,
+  StepSettingsFunction,
   SystemPrompt,
 } from '@rrharvey/whorl-run'
 import type { SlotDeclaration } from '@rrharvey/whorl-slots'
@@ -90,7 +91,7 @@ export interface AssemblyConfigDelta {
 /**
  * A change over the baseline, in the same terms the recipe records.
  *
- * Every field left out means "whatever the baseline said". The five `*Id`
+ * Every field left out means "whatever the baseline said". The six `*Id`
  * fields name something in the runner's catalog rather than carrying it,
  * because they are code and a stored row holds none.
  */
@@ -110,6 +111,18 @@ export interface VariantDelta {
   readonly estimatorId?: string
   /** Picks the whole resolver registry the `ref` slot members are read through. */
   readonly resolversId?: string
+  /**
+   * Picks the function that chooses each step's model, sampling and tool
+   * choice, so two variants can compare two turn shapes.
+   *
+   * A function and not a table of steps, because a turn's shape can depend on
+   * what earlier steps did. "Answer with no tools once the search tool has run"
+   * is a rule about the calls so far, and a table keyed by step number cannot
+   * say it. Whatever the function picks is still recorded per step on
+   * `context.assembled`, so the record shows each step's values even though the
+   * declaration only holds a name.
+   */
+  readonly stepSettingsId?: string
 }
 
 export interface Variant {
@@ -133,6 +146,7 @@ export interface VariantCatalog {
   readonly policies?: Readonly<Record<string, AssemblyPolicy>>
   readonly estimators?: Readonly<Record<string, Estimator>>
   readonly resolvers?: Readonly<Record<string, ResolverRegistry>>
+  readonly stepSettings?: Readonly<Record<string, StepSettingsFunction>>
 }
 
 /**
@@ -151,6 +165,7 @@ export type VariantConfig = Pick<
   | 'adapter'
   | 'model'
   | 'sampling'
+  | 'stepSettings'
   | 'assembly'
   | 'tools'
   | 'policy'
@@ -197,6 +212,12 @@ export function applyVariant(
   const policy = pick(catalog.policies, delta.policyId, 'policy', base.policy)
   const slots = applySlots(base.slots, delta, catalog)
   const specs = applySpecs(base.specs, delta.specs)
+  const stepSettings = pick(
+    catalog.stepSettings,
+    delta.stepSettingsId,
+    'step-settings',
+    base.stepSettings,
+  )
   return {
     renderer: pick(catalog.renderers, delta.rendererId, 'renderer', base.renderer),
     adapter: pick(catalog.adapters, delta.adapterId, 'adapter', base.adapter),
@@ -206,6 +227,7 @@ export function applyVariant(
     // The tool registry itself is handlers, which no declaration can name. The
     // declarations a variant does vary live on `assembly.tools`.
     ...(base.tools === undefined ? {} : { tools: base.tools }),
+    ...(stepSettings === undefined ? {} : { stepSettings }),
     ...(policy === undefined ? {} : { policy }),
     ...(slots === undefined ? {} : { slots }),
     ...(specs === undefined ? {} : { specs }),

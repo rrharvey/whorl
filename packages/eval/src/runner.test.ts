@@ -34,7 +34,7 @@ import { runExperiment, type SpendReader } from './runner.js'
 import type { Scorer } from './scorer.js'
 import { runCompleted, tokensUsed } from './scorers.js'
 import { MemoryEvalStore } from './store.js'
-import type { Variant, VariantConfig, VariantDelta } from './variant.js'
+import type { Variant, VariantCatalog, VariantConfig, VariantDelta } from './variant.js'
 import {
   BASIS,
   CONTEXT,
@@ -226,6 +226,8 @@ interface RunOptions {
   /** Under every variant, the baseline included. */
   readonly baseline?: VariantDelta
   readonly variants?: readonly Variant[]
+  /** The code the variants may name by id. */
+  readonly catalog?: VariantCatalog
   readonly trials?: number
   readonly failFastAfter?: number
   readonly scorers?: readonly Scorer[]
@@ -361,6 +363,7 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
         executions,
         declaration,
         base,
+        ...(options.catalog === undefined ? {} : { catalog: options.catalog }),
         scorers,
         secretHashKey: SECRET_HASH_KEY,
         context: CONTEXT,
@@ -556,6 +559,47 @@ describe('the runner', () => {
     })
     expect(execution.variants[1]?.reason?.code).toBe('unknown-renderer')
     expect(execution.variants[0]).toMatchObject({ state: 'completed', attemptedExecutions: 2 })
+  })
+
+  it('runs a variant under the per-step settings function it names', async () => {
+    // Two turn shapes compared in one experiment: the baseline calls one model
+    // on every step, and the variant's function sends step 0 to another.
+    const models: string[] = []
+    const adapter: ModelAdapter = {
+      providerId: 'fake',
+      // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
+      async send(request): Promise<ModelResponse> {
+        models.push(request.model)
+        return answer(5)
+      },
+    }
+    const test = await harness(2)
+    const execution = await test.run({
+      adapter,
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      variants: [{ variantId: 'cheap-first', delta: { stepSettingsId: 'cheap-first' } }],
+      catalog: {
+        stepSettings: {
+          'cheap-first': ({ stepIndex }) => (stepIndex === 0 ? { model: 'fake-small' } : {}),
+        },
+      },
+    })
+
+    expect(execution.variants.map((one) => one.state)).toStrictEqual(['completed', 'completed'])
+    // The baseline runs first, one step per case, then the variant.
+    expect(models).toStrictEqual(['fake-1', 'fake-1', 'fake-small', 'fake-small'])
+  })
+
+  it('refuses a variant naming a per-step settings function the catalog does not hold', async () => {
+    const test = await harness(2)
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      variants: [{ variantId: 'reshaped', delta: { stepSettingsId: 'nope' } }],
+    })
+
+    expect(execution.variants[1]).toMatchObject({ variantId: 'reshaped', state: 'refused' })
+    expect(execution.variants[1]?.reason?.code).toBe('unknown-step-settings')
   })
 
   it('writes what it got through when something on the way out throws', async () => {

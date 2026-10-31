@@ -184,6 +184,15 @@ describe('a variant naming a field with no knob', () => {
     ])
   })
 
+  it('takes a per-step settings function by id, and points a function written inline at it', () => {
+    expect(parseVariantDelta({ stepSettingsId: 'cheap-first' }).ok).toBe(true)
+    expect(!parseVariantDelta({ stepSettingsId: '' }).ok).toBe(true)
+    const parsed = parseVariantDelta({ toolChoice: { type: 'none' } })
+    expect(!parsed.ok && parsed.issues).toStrictEqual([
+      'toolChoice: the tool choice is set per step, so name a step settings function with stepSettingsId',
+    ])
+  })
+
   it('is refused when an assembly knob was written one level too high', () => {
     const parsed = parseVariantDelta({ maxSteps: 40 })
     expect(!parsed.ok && parsed.issues).toStrictEqual([
