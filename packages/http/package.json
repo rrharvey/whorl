@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-http",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "An HTTP host: SSE event stream plus the request/response commands that drive a run",
   "repository": {
     "type": "git",

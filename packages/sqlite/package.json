@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-sqlite",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The reference storage driver, on node:sqlite",
   "repository": {
     "type": "git",
