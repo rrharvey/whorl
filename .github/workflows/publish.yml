@@ -1,8 +1,11 @@
 # Publishes every package under packages/ to GitHub Packages.
 #
-# Pushing a tag like v0.2.0 publishes. The tag must match the version every
-# package carries, which `pnpm packages:version` sets. Running the workflow by
-# hand from the Actions tab does everything except the upload, as a dry run.
+# Merging a version bump to main publishes. `pnpm packages:version` sets the
+# bump. The tag v<version> marks a finished release, so a push whose tag already
+# exists publishes nothing. That covers a package.json change with no bump. The
+# workflow pushes the tag itself, after the upload, so the tag always names the
+# commit it built. Running the workflow by hand from the Actions tab does
+# everything except the upload and the tag, as a dry run.
 #
 # The packages go to GitHub Packages only, never to the public npm registry.
 # Each package's publishConfig names https://npm.pkg.github.com, and pnpm
@@ -12,22 +15,44 @@ name: Publish
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['packages/*/package.json']
   workflow_dispatch:
 
 permissions:
   contents: read
-  # Lets the job's GITHUB_TOKEN upload packages owned by rrharvey.
-  packages: write
 
-# Two tags pushed close together publish one after the other, never at once.
+# Two bumps merged close together publish one after the other, never at once.
 concurrency:
   group: publish
   cancel-in-progress: false
 
 jobs:
-  publish:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      released: ${{ steps.version.outputs.released }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # `pnpm packages:check` in the publish job fails if the packages disagree,
+      # so any one of them gives the version.
+      - id: version
+        run: |
+          version=$(jq -r .version packages/agent/package.json)
+          tag=$(git ls-remote --tags origin "refs/tags/v$version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "released=$([ -n "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: version
+    if: github.event_name == 'workflow_dispatch' || needs.version.outputs.released == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the job's GITHUB_TOKEN upload packages owned by rrharvey.
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
@@ -45,9 +70,8 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Check the tag matches the package version
-        if: github.event_name == 'push'
-        run: pnpm packages:check --tag "$GITHUB_REF_NAME"
+      - name: Check every package carries the version
+        run: pnpm packages:check --tag "v${{ needs.version.outputs.version }}"
 
       - run: pnpm check
 
@@ -58,11 +82,27 @@ jobs:
       # pnpm publish rewrites workspace:^ and catalog: ranges to real
       # versions in each published package.json. It skips a package whose
       # version is already in the registry, so rerunning a failed job
-      # publishes only what is missing. --no-git-checks allows publishing
-      # from the detached checkout a tag produces.
+      # publishes only what is missing. --no-git-checks lets a dry run start
+      # from any branch.
       - name: Publish
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then dry_run=; else dry_run=--dry-run; fi
           pnpm --recursive --filter './packages/*' publish --no-git-checks $dry_run
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # A separate job, so no install or build step ever holds a token that can write
+  # to the repo. A tag pushed with GITHUB_TOKEN starts no other workflow.
+  tag:
+    needs: [version, publish]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - run: >-
+          gh api "repos/$GITHUB_REPOSITORY/git/refs"
+          -f "ref=refs/tags/v${{ needs.version.outputs.version }}"
+          -f "sha=$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
