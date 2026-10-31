@@ -297,3 +297,51 @@ describe('a record it cannot read', () => {
     await projection.stop()
   })
 })
+
+describe('a fold that waits', () => {
+  it('keeps events in order and writes what the wait produced', async () => {
+    const driver = new FakeDriver()
+    driver.add([encoded(event(1, 'a', 'open')), encoded(event(2, 'a', 'close'))])
+    const store = new NoteStore()
+    const inner = statefulFold()
+    const projection = createProjection<Note>({
+      driver,
+      hub: newHub(driver),
+      store,
+      reader: 'notes',
+      openStream: () => ({
+        fold: async (one: DurableEvent) => {
+          await new Promise((resolve) => setTimeout(resolve, 1))
+          return inner.fold(one)
+        },
+      }),
+    })
+    open.push({ close: () => projection.stop() })
+
+    await projection.follow(RUN_STREAM)
+
+    expect([...store.notes.values()]).toStrictEqual([{ id: 'evt_2', seq: 2, sawOpen: 'a' }])
+    expect(await driver.loadCheckpoint('notes', RUN_STREAM)).toBe(2)
+  })
+
+  it('leaves the checkpoint where it was when the wait rejects', async () => {
+    const driver = new FakeDriver()
+    driver.add([encoded(event(1, 'a', 'close'))])
+    const failure = new Error('the read went wrong')
+    const reported: unknown[] = []
+    const projection = createProjection<Note>({
+      driver,
+      hub: newHub(driver),
+      store: new NoteStore(),
+      reader: 'notes',
+      openStream: () => ({ fold: () => Promise.reject(failure) }),
+      onError: (error) => reported.push(error),
+    })
+    open.push({ close: () => projection.stop() })
+
+    await expect(projection.follow(RUN_STREAM)).rejects.toBe(failure)
+
+    expect(reported).toStrictEqual([failure])
+    expect(await driver.loadCheckpoint('notes', RUN_STREAM)).toBe(0)
+  })
+})

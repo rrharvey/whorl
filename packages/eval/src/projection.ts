@@ -34,7 +34,7 @@ import {
 import { endsRun } from '@rrharvey/whorl-run'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'
-import type { Scorer } from './scorer.js'
+import type { AnyScorer } from './scorer.js'
 import { DEFAULT_SCORERS } from './scorers.js'
 import type { EvalStore } from './store.js'
 
@@ -56,7 +56,7 @@ export interface ScoringProjectionConfig {
    */
   readonly reader?: string
   /** Defaults to {@link DEFAULT_SCORERS}. An empty list scores nothing and still checkpoints. */
-  readonly scorers?: readonly Scorer[]
+  readonly scorers?: readonly AnyScorer[]
   /** How often a followed conversation asks for new run streams. Defaults to 1s. */
   readonly discoveryIntervalMs?: number
   /**

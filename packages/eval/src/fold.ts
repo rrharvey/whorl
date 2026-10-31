@@ -1,7 +1,7 @@
 /**
  * The fold: a run's events in, one row per scorer out.
  *
- * Three things decide the shape of this file.
+ * Four things decide the shape of this file.
  *
  * **A score is a summary of a whole run, so it is written at the end of one.**
  * The trigger is `run.completed`, `run.failed`, or `run.cancelled`. `run.paused`
@@ -30,10 +30,16 @@
  * watermark for as long as the process lives. So a throw becomes a row that
  * says the scorer failed. A missing score and a zero score must not look the
  * same to a report.
+ *
+ * **A scorer may read tool content, and then the ending has to wait.** The fold
+ * keeps the content parts of the tools some scorer declared, and only those. A
+ * blob is read at the terminal event, once the run is known to be worth scoring,
+ * and only for a scorer whose policy reveals it. A set of scorers that declares
+ * nothing never waits and never touches a blob.
  */
 
 import { decodeEvent, type DurableEvent, type ToolCallId } from '@rrharvey/whorl-events'
-import type { StreamFold, StreamId, StreamStart } from '@rrharvey/whorl-log'
+import type { AsyncStreamFold, StreamId, StreamStart } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -65,13 +71,21 @@ import {
   type ToolCallRequestedPayload,
 } from '@rrharvey/whorl-run'
 import { SUMMARY_VERSION, type ScoreRecord } from './record.js'
-import type { RecipeSummary, RunSummary, Scorer, ToolCallSummary } from './scorer.js'
+import {
+  readsToolContent,
+  type AnyScorer,
+  type RecipeSummary,
+  type RunSummary,
+  type ToolCallContent,
+  type ToolCallSummary,
+} from './scorer.js'
+import { createBlobReader, resolveToolCalls, type HeldToolCall } from './tool-content.js'
 
 const TERMINAL = new Set<string>([RUN_COMPLETED, RUN_FAILED, RUN_CANCELLED])
 
 export interface ScoringFoldOptions {
   readonly reader: string
-  readonly scorers: readonly Scorer[]
+  readonly scorers: readonly AnyScorer[]
 }
 
 /** Everything the fold carries between events, all of it re-derivable by reading again. */
@@ -94,7 +108,18 @@ interface Trajectory {
   toolCalls: ToolCallSummary[]
   /** Names off `tool.call.requested`, since a denial's payload carries none. */
   names: Map<ToolCallId, string>
+  /** Calls to the tools some scorer declared, in request order. Empty when none did. */
+  held: Map<ToolCallId, HeldToolCall>
   recipe?: RecipeSummary
+}
+
+/** What one stream's fold reads from, set once when the fold opens. */
+interface FoldContext {
+  readonly stream: Extract<StreamId, { scope: 'run' }>
+  readonly start: StreamStart
+  readonly options: ScoringFoldOptions
+  /** Every tool some scorer declared. Content for any other tool is never held. */
+  readonly declaredTools: ReadonlySet<string>
 }
 
 function empty(): Trajectory {
@@ -116,6 +141,7 @@ function empty(): Trajectory {
     stopReasons: [],
     toolCalls: [],
     names: new Map(),
+    held: new Map(),
   }
 }
 
@@ -130,16 +156,24 @@ function empty(): Trajectory {
 export async function createScoringFold(
   start: StreamStart,
   options: ScoringFoldOptions,
-): Promise<StreamFold<ScoreRecord>> {
+): Promise<AsyncStreamFold<ScoreRecord>> {
   if (start.stream.scope !== 'run') return { fold: () => [] }
   const stream = start.stream
 
   if (await alreadyRead(start)) return { fold: () => [] }
 
   const state = empty()
+  const context: FoldContext = {
+    stream,
+    start,
+    options,
+    declaredTools: new Set(
+      options.scorers.filter(readsToolContent).flatMap((scorer) => scorer.toolContent.tools),
+    ),
+  }
   return {
     fromSeq: 1,
-    fold: (event) => foldEvent(event, state, stream, options),
+    fold: (event) => foldEvent(event, state, context),
   }
 }
 
@@ -166,9 +200,9 @@ async function alreadyRead(start: StreamStart): Promise<boolean> {
 function foldEvent(
   event: DurableEvent,
   state: Trajectory,
-  stream: Extract<StreamId, { scope: 'run' }>,
-  options: ScoringFoldOptions,
-): readonly ScoreRecord[] {
+  context: FoldContext,
+): readonly ScoreRecord[] | Promise<readonly ScoreRecord[]> {
+  const { stream } = context
   switch (event.type) {
     case RUN_STARTED: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
@@ -222,7 +256,17 @@ function foldEvent(
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as ToolCallRequestedPayload
       const id = event.toolCallId
-      if (id !== undefined) state.names.set(id, payload.name)
+      if (id !== undefined) {
+        state.names.set(id, payload.name)
+        if (context.declaredTools.has(payload.name)) {
+          state.held.set(id, {
+            toolCallId: id,
+            name: payload.name,
+            outcome: 'unfinished',
+            arguments: payload.arguments,
+          })
+        }
+      }
       return []
     }
 
@@ -238,6 +282,11 @@ function foldEvent(
         fulfilledBy: payload.fulfilledBy.kind,
         ...(fixture === undefined ? {} : { matchTier: fixture.matchTier }),
       })
+      const held = holdClosed(event, state, context, payload.name, 'completed')
+      if (held !== undefined) {
+        held.isError = payload.isError
+        held.result = payload.result
+      }
       return []
     }
 
@@ -250,6 +299,7 @@ function foldEvent(
         durationMs: payload.durationMs,
         failureCode: payload.code,
       })
+      holdClosed(event, state, context, payload.name, 'failed')
       return []
     }
 
@@ -261,6 +311,7 @@ function foldEvent(
         outcome: 'denied',
         failureCode: payload.code,
       })
+      holdClosed(event, state, context, undefined, 'denied')
       return []
     }
 
@@ -271,7 +322,7 @@ function foldEvent(
         { ...summary(event, state, stream, 'completed'), statedStepCount: payload.stepCount },
         event,
         state,
-        options,
+        context,
       )
     }
 
@@ -282,7 +333,7 @@ function foldEvent(
         { ...summary(event, state, stream, 'failed'), failureCode: payload.code },
         event,
         state,
-        options,
+        context,
       )
     }
 
@@ -292,7 +343,7 @@ function foldEvent(
       // A cancellation's partial spend is on the event itself, since the
       // response that was in flight never completed to carry it.
       addUsage(state, payload.usage?.normalized)
-      return score(summary(event, state, stream, 'cancelled'), event, state, options)
+      return score(summary(event, state, stream, 'cancelled'), event, state, context)
     }
 
     default:
@@ -318,6 +369,29 @@ function call(
   }
   const resolved = name ?? state.names.get(id)
   return { toolCallId: id, ...(resolved === undefined ? {} : { name: resolved }) }
+}
+
+/**
+ * Marks a held call closed, and starts holding one whose request fell outside
+ * the read window, since a completion names its tool. A denial names none, so a
+ * denied call with no request on the stream cannot be matched to a declaration.
+ */
+function holdClosed(
+  event: DurableEvent,
+  state: Trajectory,
+  context: FoldContext,
+  name: string | undefined,
+  outcome: HeldToolCall['outcome'],
+): HeldToolCall | undefined {
+  const id = event.toolCallId
+  if (id === undefined) return undefined
+  let held = state.held.get(id)
+  if (held === undefined && name !== undefined && context.declaredTools.has(name)) {
+    held = { toolCallId: id, name, outcome }
+    state.held.set(id, held)
+  }
+  if (held !== undefined) held.outcome = outcome
+  return held
 }
 
 function addUsage(state: Trajectory, usage: NormalizedUsage | undefined): void {
@@ -409,32 +483,88 @@ function summary(
   }
 }
 
-/** Runs every scorer over the summary, and turns a throw into a row rather than a stop. */
+/**
+ * Runs every scorer over the summary, and turns a throw into a row. Only a set
+ * with a scorer that reads tool content waits for anything.
+ */
 function score(
   run: RunSummary,
   event: DurableEvent,
   state: Trajectory,
-  options: ScoringFoldOptions,
-): readonly ScoreRecord[] {
-  const rows: ScoreRecord[] = []
-  for (const scorer of options.scorers) {
-    let outcome: ScoreRecord['outcome']
-    try {
-      const result = scorer.score(run)
-      // Nothing to say about this run. No row, rather than a zero that a mean
-      // would happily average in.
-      if (result === undefined) continue
-      outcome = {
-        state: 'scored',
-        value: result.value,
-        ...(result.passed === undefined ? {} : { passed: result.passed }),
-      }
-    } catch (error) {
-      outcome = { state: 'failed', message: error instanceof Error ? error.message : String(error) }
-    }
-    rows.push(row(run, event, state, options.reader, scorer, outcome))
+  context: FoldContext,
+): readonly ScoreRecord[] | Promise<readonly ScoreRecord[]> {
+  const { scorers } = context.options
+  if (!scorers.some(readsToolContent)) {
+    return scorers.flatMap((scorer) => rowFor(scorer, undefined, run, event, state, context))
   }
-  return rows
+  return scoreWithContent(run, event, state, context)
+}
+
+async function scoreWithContent(
+  run: RunSummary,
+  event: DurableEvent,
+  state: Trajectory,
+  context: FoldContext,
+): Promise<readonly ScoreRecord[]> {
+  const { start, stream, options } = context
+  const readBlob = createBlobReader(
+    start.driver,
+    { tenantId: stream.tenantId, conversationId: stream.conversationId },
+    start.signal,
+  )
+  const held = [...state.held.values()]
+  // Resolved in full before any scorer runs, so a scorer stays a pure function
+  // and the rows come out in the order the scorers were given.
+  const contents = await Promise.all(
+    options.scorers.map((scorer) =>
+      readsToolContent(scorer)
+        ? resolveToolCalls(held, scorer.toolContent, readBlob)
+        : Promise.resolve(undefined),
+    ),
+  )
+  return options.scorers.flatMap((scorer, index) =>
+    rowFor(scorer, contents[index], run, event, state, context),
+  )
+}
+
+/** One scorer's row, or nothing when it declined. */
+function rowFor(
+  scorer: AnyScorer,
+  toolCalls: readonly ToolCallContent[] | undefined,
+  run: RunSummary,
+  event: DurableEvent,
+  state: Trajectory,
+  context: FoldContext,
+): readonly ScoreRecord[] {
+  let outcome: ScoreRecord['outcome']
+  try {
+    const result = readsToolContent(scorer) ? scorer.score(run, toolCalls ?? []) : scorer.score(run)
+    // Nothing to say about this run. No row, rather than a zero that a mean
+    // would happily average in.
+    if (result === undefined) return []
+    outcome = {
+      state: 'scored',
+      value: result.value,
+      ...(result.passed === undefined ? {} : { passed: result.passed }),
+    }
+  } catch (error) {
+    outcome = { state: 'failed', message: failureMessage(scorer, error) }
+  }
+  return [row(run, event, state, context.options.reader, scorer, outcome)]
+}
+
+/**
+ * What a throw leaves on the row.
+ *
+ * A scorer that read tool content keeps the error's type and loses its message.
+ * A message can quote what the scorer was reading, and `JSON.parse` does, while
+ * a row is meant to hold a verdict and never the content behind it.
+ */
+function failureMessage(scorer: AnyScorer, error: unknown): string {
+  if (readsToolContent(scorer)) {
+    return `${error instanceof Error ? error.name : 'a non-error value'} thrown while reading tool content`
+  }
+  return error instanceof Error ? error.message : String(error)
 }
 
 function row(
@@ -442,7 +572,7 @@ function row(
   event: DurableEvent,
   state: Trajectory,
   reader: string,
-  scorer: Scorer,
+  scorer: AnyScorer,
   outcome: ScoreRecord['outcome'],
 ): ScoreRecord {
   return {
@@ -498,6 +628,6 @@ function evalFields(
 }
 
 /** Length-prefixed, like `streamKey`, so no scorer id can be built to collide with another. */
-export function recordId(sourceEventId: string, scorer: Scorer): string {
+export function recordId(sourceEventId: string, scorer: Pick<AnyScorer, 'id' | 'version'>): string {
   return `${sourceEventId.length}:${sourceEventId}/${scorer.id.length}:${scorer.id}@${scorer.version}`
 }

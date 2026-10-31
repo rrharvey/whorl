@@ -160,7 +160,12 @@ async function foldAll(
   overrides: Partial<StreamStart> = {},
 ): Promise<readonly ScoreRecord[]> {
   const fold = await createScoringFold(start(overrides), { reader: 'scores', scorers })
-  return events.flatMap((one) => [...fold.fold(one)])
+  const rows: ScoreRecord[] = []
+  for (const one of events) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- events fold in stream order
+    rows.push(...(await fold.fold(one)))
+  }
+  return rows
 }
 
 describe('the run summary', () => {
@@ -414,7 +419,7 @@ describe('rewinding', () => {
       }),
       { reader: 'scores', scorers: DEFAULT_SCORERS },
     )
-    expect([...fold.fold(event(RUN_COMPLETED, { stepCount: 1 }))]).toEqual([])
+    expect(await fold.fold(event(RUN_COMPLETED, { stepCount: 1 }))).toEqual([])
   })
 })
 

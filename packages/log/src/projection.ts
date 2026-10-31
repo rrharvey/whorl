@@ -97,6 +97,19 @@ export interface StreamFold<TRecord> {
   fold(event: DurableEvent): readonly TRecord[]
 }
 
+/**
+ * A fold that sometimes has to wait, such as one that reads a blob before it can
+ * say what an event comes to.
+ *
+ * The projection folds one event at a time on a stream, so a wait holds that
+ * stream's later events back and keeps them in order. A rejection stops the
+ * stream the way an unwritable record does. The checkpoint stays put, and the
+ * next start folds the event again.
+ */
+export interface AsyncStreamFold<TRecord> extends Omit<StreamFold<TRecord>, 'fold'> {
+  fold(event: DurableEvent): readonly TRecord[] | Promise<readonly TRecord[]>
+}
+
 /** What a fold is told about the stream it is about to read. */
 export interface StreamStart {
   readonly stream: StreamId
@@ -147,7 +160,7 @@ export interface ProjectionConfig<TRecord> {
   /** The name checkpoints are saved under. Give a rebuild its own. */
   readonly reader: string
   /** Builds the fold for one stream, once, when the projection starts following it. */
-  openStream(start: StreamStart): Promise<StreamFold<TRecord>> | StreamFold<TRecord>
+  openStream(start: StreamStart): Promise<AsyncStreamFold<TRecord>> | AsyncStreamFold<TRecord>
   /** How often a followed conversation asks for new run streams. Defaults to 1s. */
   readonly discoveryIntervalMs?: number
   /**
@@ -237,7 +250,7 @@ interface Waiter {
 
 interface Follower<TRecord> {
   readonly stream: StreamId
-  readonly fold: StreamFold<TRecord>
+  readonly fold: AsyncStreamFold<TRecord>
   /**
    * The checkpoint as it stood when this stream was opened, frozen. Records at
    * or below it are folded for their state and their output dropped.
@@ -287,7 +300,7 @@ interface Followed {
 
 function makeFollower<TRecord>(
   stream: StreamId,
-  fold: StreamFold<TRecord>,
+  fold: AsyncStreamFold<TRecord>,
   checkpointSeq: number,
 ): Follower<TRecord> {
   const follower: Follower<TRecord> = {
@@ -422,7 +435,11 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
           // Replayed records count too: a finished stream followed again from
           // its start has to be able to see that it finished.
           follower.endedAtSeq = config.endsStream?.(event) === true ? record.seq : undefined
-          const produced = follower.fold.fold(event)
+          const folded = follower.fold.fold(event)
+          // Only a fold that had something to read waits. A plain fold costs no
+          // extra turn of the event loop per event.
+          // oxlint-disable-next-line eslint/no-await-in-loop -- events fold in stream order
+          const produced = folded instanceof Promise ? await folded : folded
           // A replayed record was made durable before the checkpoint passed it.
           // It is folded for the state it carries and nothing else.
           if (!replaying) records.push(...produced)

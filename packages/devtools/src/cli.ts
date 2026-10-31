@@ -21,7 +21,7 @@
 
 import { existsSync } from 'node:fs'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
-import type { Scorer } from '@rrharvey/whorl-eval'
+import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   conversationId,
@@ -53,7 +53,7 @@ export interface CliDeps {
   /** Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation. */
   readonly host?: HostOptions
   readonly prices?: PriceSheet
-  readonly scorers?: readonly Scorer[]
+  readonly scorers?: readonly AnyScorer[]
 }
 
 export interface CliResult {

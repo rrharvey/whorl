@@ -67,6 +67,7 @@ export {
   type ProjectionBatch,
   type ProjectionConfig,
   type ProjectionStore,
+  type AsyncStreamFold,
   type StreamFold,
   type StreamStart,
 } from './projection.js'
