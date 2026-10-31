@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-store-conformance",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The kit that qualifies a family of durable stores",
   "repository": {
     "type": "git",

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-conversation",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The conversation tree: a fold over the log, and the commands that move its head",
   "repository": {
     "type": "git",
