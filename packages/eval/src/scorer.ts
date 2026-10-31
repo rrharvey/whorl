@@ -3,16 +3,23 @@
  *
  * A scorer is a pure function of one finished run. Synchronous, because
  * everything asynchronous a scorer might want — a judge, a fetch, a database —
- * is either a sub-run or a dependency on the world, and a projection fold can
- * have neither. Model-graded scoring is a sub-run with its own log and its own
- * bill, and it arrives when there is something to launch it with.
+ * is either a sub-run or a dependency on the world, and a score has to come out
+ * the same on every read. The one wait the log itself can answer, a blob a run
+ * recorded, the fold does for the scorer before calling it. Model-graded scoring
+ * is a sub-run with its own log and its own bill, and it arrives when there is
+ * something to launch it with.
  *
  * The summary a scorer reads holds no content. No message text, no tool
- * arguments, no tool results, no system prompt. That is not an oversight: it is
- * the same rule the metrics fold follows, and it is why a scorer needs no tag
- * policy and no blob reads to run. Content checks on the final output are a
- * real category the harness doc names, and they need the conversation stream,
- * `ContentPart` resolution, and a declared tag policy. They are not here yet.
+ * arguments, no tool results, no system prompt. That is the same rule the metrics
+ * fold follows, and it is why a plain {@link Scorer} needs no tag policy and no
+ * blob reads to run.
+ *
+ * A tool can decide what a run did, and then the verdict that matters sits in the
+ * tool's arguments or its result. A {@link ToolContentScorer} reads those. It
+ * names the tools and the content tags it may read, and the fold hands it exactly
+ * that as a second argument, with any blob already fetched. The scorer itself
+ * stays synchronous and pure. The summary stays free of content for every scorer,
+ * and nothing a scorer read is ever written to its row.
  *
  * The summary does grow with the length of the run, in `toolCalls`. That is
  * what a trajectory metric is — a scorer that counts redundant searches has to
@@ -26,6 +33,8 @@ import type {
   TenantId,
   ToolCallId,
   TraceId,
+  ContentHash,
+  ContentTag,
 } from '@rrharvey/whorl-events'
 import type {
   CacheBreakpoint,
@@ -188,6 +197,7 @@ export interface ScoreResult {
   readonly passed?: boolean
 }
 
+/** A scorer with no content to read. It gets the summary and nothing else. */
 export interface Scorer {
   /** Stable, and namespaced by whoever wrote it. Reports pin this with the version. */
   readonly id: string
@@ -198,4 +208,90 @@ export interface Scorer {
   readonly version: number
   /** Undefined when this scorer has nothing to say about this run. No row is written. */
   score(run: RunSummary): ScoreResult | undefined
+}
+
+/**
+ * The tools a scorer reads, and the content tags it may read them under.
+ *
+ * `revealTags` has no default, because what a scorer may see is the host's call
+ * and a default would make it nobody's. A part is revealed when at least one of
+ * its tags is in the list, the same rule the client stream applies. Untagged
+ * content and a tag this list does not name both come out withheld. Tool
+ * arguments and results carry `tool-io` when the framework writes them.
+ */
+export interface ToolContentPolicy {
+  /** Tool names. A call to any other tool never reaches the scorer. */
+  readonly tools: readonly string[]
+  readonly revealTags: readonly ContentTag[]
+}
+
+/** What the record says about a part, whether or not the scorer gets to read it. */
+export interface ToolContentMetadata {
+  readonly mediaType: string
+  readonly bytes: number
+  readonly hash: ContentHash
+  readonly tags: readonly ContentTag[]
+}
+
+/**
+ * One tool argument list or result, resolved under a policy.
+ *
+ * `withheld` means the policy said no, or the value is a secret that was thrown
+ * away before the event was written. `unavailable` means the policy said yes and
+ * the content could not be read. The blob is `missing` from the conversation, or
+ * it is `unreadable`, meaning storage failed or the bytes are not UTF-8 text.
+ *
+ * A scorer has to decide what the last two mean for its claim. It can return
+ * undefined to write no row, or throw to write a row saying it could not score.
+ */
+export type ToolContent =
+  | (ToolContentMetadata & { readonly state: 'revealed'; readonly text: string })
+  | (ToolContentMetadata & { readonly state: 'withheld' })
+  | (ToolContentMetadata & {
+      readonly state: 'unavailable'
+      readonly reason: 'missing' | 'unreadable'
+    })
+
+/** One call to a tool a scorer declared, in the order the run requested them. */
+export interface ToolCallContent {
+  /** Joins to {@link RunSummary.toolCalls}, which holds the timing and the failure code. */
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  /**
+   * The summary's outcomes, plus `unfinished` for a call the run requested and
+   * never closed. A run cancelled mid-call leaves one, and the summary does not
+   * list it. Its arguments are still what the model asked for.
+   */
+  readonly outcome: ToolCallSummary['outcome'] | 'unfinished'
+  /** The tool answered "no". Still a completion. */
+  readonly isError?: boolean
+  /** Absent when the request fell outside the read window. */
+  readonly arguments?: ToolContent
+  /** Only a completed call has one. */
+  readonly result?: ToolContent
+}
+
+/** A scorer that reads the arguments and results of the tools it names. */
+export interface ToolContentScorer {
+  readonly id: string
+  /**
+   * Moves whenever the same run would come out as a different number. That
+   * includes a change to {@link ToolContentScorer.toolContent}, since reading
+   * different content can change the number.
+   */
+  readonly version: number
+  readonly toolContent: ToolContentPolicy
+  /**
+   * Undefined when this scorer has nothing to say about this run. No row is
+   * written. A throw writes a row carrying the error's type and not its message,
+   * because a message can quote the content, and `JSON.parse` does.
+   */
+  score(run: RunSummary, toolCalls: readonly ToolCallContent[]): ScoreResult | undefined
+}
+
+/** Anything the fold can run. */
+export type AnyScorer = Scorer | ToolContentScorer
+
+export function readsToolContent(scorer: AnyScorer): scorer is ToolContentScorer {
+  return 'toolContent' in scorer
 }

@@ -65,13 +65,21 @@ export {
 
 export { SUMMARY_VERSION, type ScoreOutcome, type ScoreRecord } from './record.js'
 
+export { readsToolContent } from './scorer.js'
+
 export type {
+  AnyScorer,
   RecipeSummary,
   RunSummary,
   ScoreResult,
   Scorer,
   SummaryUsage,
+  ToolCallContent,
   ToolCallSummary,
+  ToolContent,
+  ToolContentMetadata,
+  ToolContentPolicy,
+  ToolContentScorer,
 } from './scorer.js'
 
 export {

@@ -267,7 +267,8 @@ There is no exemption for a reader that touches no content. Consider the metrics
 scoring folds. (A **fold** is the function a projection runs over the log: it reads
 events in order and accumulates a view, like `reduce` over an array.) Both read specific
 payload fields by name and never copy a whole payload into a record, so neither has ever
-leaked content. But that is a property of the code as written, and no promise about the
+leaked content. The scoring fold reads tool content only for a scorer that declares it,
+and no content reaches a score row. But that is a property of the code as written, and no promise about the
 code after the next edit. A rule that trusted it would have no way to notice when it
 stopped being true.
 

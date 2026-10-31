@@ -13,10 +13,13 @@ run's stream. Re-scoring is append-only: a new scorer version writes new rows an
 scores stand, so a report pins a scorer and its version exactly the way a rebuild pins
 recipe versions.
 
-Scorers read structure, trajectory, and the context record, and no content at all: no
+A plain scorer reads structure, trajectory, and the context record, and no content: no
 message text, no tool arguments, no system prompt. That is the same rule the metrics
-projection follows, and it is why a scorer needs no tag policy and no blob reads.
-Model-graded scoring is not built ([#68](https://github.com/rrharvey/whorl/issues/68)).
+projection follows, and it is why a plain scorer needs no tag policy and no blob reads. A
+scorer that has to judge what a tool decided declares the tools it reads and the content
+tags it may read them under, and the fold hands it those arguments and results. Its
+verdict lands as a row like any other, and the content stays out of the row. Model-graded
+scoring is not built ([#68](https://github.com/rrharvey/whorl/issues/68)).
 
 ## A row, not an event
 
@@ -46,6 +49,62 @@ would stop the stream, and a stopped reader holds the deletion gate for as long 
 process lives. The row has the shape an unpriced cost figure has, and for the same
 reason: a missing score and a zero score must not look the same to an average, so a
 distribution leaves errored rows out of its mean and counts them separately.
+
+## Scorers that read tool content
+
+A tool can decide what a run did, and then the claim worth checking sits in the tool's
+arguments or its result. A weather agent's `get_forecast` tool picks the station and
+returns the numbers, and the model only phrases them. A `ToolContentScorer` reads those:
+
+```ts
+const aboveFreezing: ToolContentScorer = {
+  id: 'weather/forecast-above-freezing',
+  version: 1,
+  toolContent: { tools: ['get_forecast'], revealTags: ['tool-io'] },
+  score(run, toolCalls) {
+    const result = toolCalls[0]?.result
+    if (result?.state !== 'revealed') return undefined
+    const { high } = JSON.parse(result.text) as { high: number }
+    return { value: high, passed: high > 0 }
+  },
+}
+```
+
+**The scorer names its tools, and sees no others.** The fold holds content only for tools
+some scorer declared, and each scorer's list is filtered to its own declaration. The
+scorer gets one entry per call, in request order, with the `toolCallId` that joins it to
+the summary's `toolCalls`. A call the run requested and never closed comes through as
+`unfinished`, because its arguments are still what the model asked for. The summary leaves
+that call out, and it stays free of content for every scorer.
+
+**The scorer declares its tag policy, and the policy has no default.** What a scorer may
+read is the host's decision, and a default would make it nobody's. A part is revealed when
+at least one of its tags is in `revealTags`, the rule the client stream uses. Untagged
+content comes out `withheld`, and so does any tag the list leaves out. A dropped secret is
+`withheld` whatever the list says, because no value was ever written. The framework stamps
+`tool-io` on tool arguments and results, so `['tool-io']` reads them unless a host tagged
+them differently. A withheld part keeps its size, hash, media type and tags.
+
+**The fold resolves blobs at the run's end, and the scorer stays pure.** `score` is still
+synchronous. The fold reads any blob a policy reveals when the terminal event arrives, then
+calls the scorers with text in hand. The projection folds one event at a time on a stream,
+so that wait keeps the stream in order. A set of scorers that declares no tools never waits
+and never reads a blob. A blob that cannot be read arrives as `unavailable`, with the reason
+`missing` or `unreadable`. A storage failure lands there too, because a throw would stop
+the reader and hold the deletion gate. Bytes that are not UTF-8 text are `unreadable`. The
+scorer decides what that means for its claim: return `undefined` to write no row, or throw
+to write a row saying it could not score.
+
+**A throw keeps its type and loses its message.** A plain scorer's failed row carries the
+error's message. A scorer that reads content gets the error's type only, because a message
+can quote the content. `JSON.parse` does exactly that, and a score row must hold a verdict
+and never the content behind it.
+
+**The version covers the declaration.** Changing the tools or the tags can change the
+number, so it moves the scorer's version like any other change to what it computes. Scoring
+past runs under the new version takes a new reader name, as it does for any scorer. A
+scorer over a replayed run reads what the replay answered, which can be a stub. The
+summary's `matchTier` says which calls came from a recording.
 
 ## Model-graded scorers
 

@@ -17,12 +17,12 @@ import {
   DEFAULT_SCORERS,
   MemoryEvalStore,
   type ScoreRecord,
-  type Scorer,
+  type AnyScorer,
 } from '@rrharvey/whorl-eval'
 import { withScratchCheckpoints } from './scratch.js'
 
 export interface ScoreOptions {
-  readonly scorers?: readonly Scorer[]
+  readonly scorers?: readonly AnyScorer[]
 }
 
 /** Every row this run's own set of scorers wrote for it. Empty for a run that never ended. */

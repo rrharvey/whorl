@@ -83,7 +83,7 @@ import {
 } from './experiment.js'
 import { checkSeedable, replayCase } from './replay-case.js'
 import { ReplayError } from './replay.js'
-import type { Scorer } from './scorer.js'
+import type { AnyScorer } from './scorer.js'
 import {
   checkSpecsAgainstTools,
   VariantError,
@@ -151,7 +151,7 @@ export interface ExperimentRunRequest {
    * projection over the log, and this is the check that the ids in a declaration
    * mean something in this build.
    */
-  readonly scorers: readonly Scorer[]
+  readonly scorers: readonly AnyScorer[]
   readonly secretHashKey: SecretHashKey
   /** Who the trials run as. `causedBy` is set per run by the driver. */
   readonly context: Omit<CommandContext, 'causedBy'>
@@ -369,7 +369,7 @@ function blank(variant: Variant, state: VariantState, planned: number): VariantO
 }
 
 /** Every declared scorer id has to name a scorer this process holds. */
-function checkScorers(declaration: ExperimentDeclaration, scorers: readonly Scorer[]): void {
+function checkScorers(declaration: ExperimentDeclaration, scorers: readonly AnyScorer[]): void {
   const held = new Set(scorers.map((one) => one.id))
   const missing = declaration.scorers.filter((id) => !held.has(id))
   if (missing.length > 0) {

@@ -33,7 +33,7 @@ import {
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
-import type { Scorer } from '@rrharvey/whorl-eval'
+import type { AnyScorer } from '@rrharvey/whorl-eval'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
 import { verifyRun } from './context.js'
@@ -59,7 +59,7 @@ export interface DevtoolsServerOptions {
   /** Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it. */
   readonly host?: HostOptions
   readonly prices?: PriceSheet
-  readonly scorers?: readonly Scorer[]
+  readonly scorers?: readonly AnyScorer[]
   /** The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. Feeds `/health`'s `faults`. */
   readonly diagnosticsFile?: string
   /** Built files to serve for everything that is not an API route. No default — omit to serve no UI. */
