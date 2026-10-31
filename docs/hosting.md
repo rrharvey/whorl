@@ -7,8 +7,8 @@ the browser only ever sees what the least-trusted consumer may see. `whorl-brows
 the matching client library: it connects to that server, rebuilds the conversation tree
 from the event stream, tracks in-flight work like streaming tokens and pending tool
 calls, and survives disconnects by resuming from its last position. `whorl-agent` is the
-shortest path to a running agent: one `createAgent()` call turns a prompt, a model, and
-some tools into the configuration a host needs, and
+shortest path to a running agent: `defineAgent()` turns a prompt, a model, and some tools
+into one definition that any host can run, `createAgent()` places it in `whorl-serve`, and
 [`start-here.md`](./start-here.md) walks through it.
 
 The design stance behind all three: the server holds no conversation state of its own.
@@ -258,12 +258,28 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 
 `whorl-agent` exists because wiring a host by hand takes about 900 lines
 ([`examples/chat`](../examples/chat) is those lines, commented) and most agents want the
-same wiring. `createAgent(options)` takes a renderer, an adapter, a model, a system
-prompt, and tools, and returns the database handle plus the host options that
-`whorl-serve` consumes. `createHttpHost` takes the same options plus a `driver` and an
-`identity` resolver. `tool()` wraps a name, a description, a JSON
-schema, and a function into a declaration. `effectful` and `honorsIdempotencyKey` carry
-the crash-safety answers from [`events-reference.md`](./events-reference.md).
+same wiring. `tool()` wraps a name, a description, a JSON schema, and a function into a
+declaration. `effectful` and `honorsIdempotencyKey` carry the crash-safety answers from
+[`events-reference.md`](./events-reference.md).
+
+The package describes an agent apart from where it runs. `defineAgent(options)` takes a
+model, a system prompt and its version, sampling, `stepSettings`, tools, `maxSteps`, and
+a budget. It returns a definition that names no database, no server, and no model
+provider. The provider stays out because it carries an API key, and an eval may swap the
+adapter for a recorded one. Two helpers then place one definition in a running system:
+
+- `agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
+  arguments to `runTurn`, `resumeTurn`, `replayCase`, and `createHttpHost`. The host
+  spreads it in and adds its own driver, writer, and identity resolver.
+- `agentServeConfig(definition, { renderer, adapter, db })` returns the config
+  `whorl-serve --config` loads.
+
+`createAgent(options)` does both steps in one call for a host that only uses
+`whorl-serve`. A weather assistant shows why the split matters. It defines its agent
+once, with a route step on a small model, a reply step on another, and one
+`get_forecast` tool. Its HTTP server, its eval suite, and `whorl-serve` all read that one
+definition, so none of them can drift from the others. A variant is a spread:
+`defineAgent({ ...weather, model: 'small-model' })`.
 
 Its defaults are chosen for a laptop: the database lands at `data/agent.db`, the budget
 limit at 200,000 estimator units, sampling at modest output, and `systemPromptVersion` at

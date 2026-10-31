@@ -62,7 +62,7 @@ reading order for the code:
 | Hosts and providers | [`whorl-http`](../packages/http)                           | An HTTP host: streams events out, accepts commands in                                                         |
 |                     | [`whorl-browser`](../packages/browser)                     | The client for that host, and the tree it rebuilds                                                            |
 |                     | [`whorl-anthropic`](../packages/anthropic)                 | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
-|                     | [`whorl-agent`](../packages/agent)                         | `createAgent` and `tool`: a small host's whole config, in one call                                            |
+|                     | [`whorl-agent`](../packages/agent)                         | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere                                   |
 | Dev tools           | [`whorl-devtools`](../packages/devtools)                   | A function library, an HTTP server, and the `whorl` / `whorl-serve` CLIs                                      |
 |                     | [`whorl-devtools-ui`](../packages/devtools-ui)             | The web UI `whorl-serve` serves                                                                               |
 
@@ -145,6 +145,11 @@ Two things worth knowing about the defaults `createAgent` chose for you:
   its own turn loop against the same database would take over that writer slot, and the
   first process's next write would be rejected. Talk to the agent through the UI.
   [`devtools.md`](./devtools.md) explains the rule.
+
+`createAgent` is two steps in one call. `defineAgent` describes the agent, and
+`agentServeConfig` places it in `whorl-serve`. When your project grows its own server or
+eval suite, export the definition and hand it to `agentRunOptions` there, so every place
+runs the same agent. [`hosting.md`](./hosting.md#the-agent-package) shows how.
 
 ## A worked example to read
 

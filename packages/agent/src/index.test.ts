@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ModelAdapter, Renderer } from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createAgent } from './index.js'
+import { agentServeConfig, createAgent, defineAgent } from './index.js'
 import { tool } from './tool.js'
 
 const RENDERER: Renderer = {
@@ -131,5 +131,23 @@ describe('createAgent', () => {
       db,
     })
     expect(second.hostOptions.secretHashKey.id).toBe(first.hostOptions.secretHashKey.id)
+  })
+
+  it('places a definition in whorl-serve the same way createAgent does', () => {
+    const weather = defineAgent({ model: 'fake-model', systemPrompt: 'be terse', maxSteps: 3 })
+    const config = agentServeConfig(weather, { renderer: RENDERER, adapter: ADAPTER, db })
+    expect(config.db).toBe(db)
+    expect(config.hostOptions.renderer).toBe(RENDERER)
+    expect(config.hostOptions.assembly.maxSteps).toBe(3)
+    const { secretHashKey: _, ...rest } = config.hostOptions
+    const { secretHashKey: __, ...viaCreate } = createAgent({
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'be terse',
+      maxSteps: 3,
+      db,
+    }).hostOptions
+    expect(rest).toEqual(viaCreate)
   })
 })

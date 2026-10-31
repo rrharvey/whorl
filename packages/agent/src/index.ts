@@ -1,20 +1,19 @@
 /**
  * `createAgent`: the config a small `whorl` host needs, in one call.
  *
- * The framework's own pieces — a driver, a conversation writer, an assembly
- * policy, a run loop — are each a package for the same reason the log is
- * append-only: so nothing has to agree with anything else about what a "host"
- * is. That is right for the framework and heavy for a first project. This
- * package is the opposite kind of thing: one function, opinionated defaults,
- * and no ambition to be anything else that already has a name.
+ * The package splits an agent in two. `defineAgent` describes the agent: its
+ * prompt, model, sampling, per-step settings, tools, step ceiling and budget.
+ * The definition names no database and no server. The run helpers then place
+ * that one definition somewhere:
  *
- * `createAgent` does not run turns. It builds the `ServeConfig` shape
- * `whorl-serve --config` reads — `db` and a `hostOptions` — so `whorl-serve`
- * owns the one writer this conversation gets and the dev tools UI is how you
- * talk to it. A host that also ran its own `runTurn` loop against the same
- * database would open a second writer and fence whichever one wrote second;
- * see `docs/devtools.md` in the main repo for why that rule exists. So the
- * whole surface here is:
+ * - `agentServeConfig` builds what `whorl-serve --config` loads, from a
+ *   definition plus a provider and a SQLite path.
+ * - `agentRunOptions` builds the agent's share of the arguments to `runTurn`,
+ *   `resumeTurn`, `replayCase` and `createHttpHost`, from a definition plus a
+ *   provider. The host adds its own driver and writer.
+ *
+ * `createAgent` does both steps at once for a host that only uses
+ * `whorl-serve`:
  *
  * ```js
  * // devtools.local.mjs
@@ -30,13 +29,13 @@
  * })
  * ```
  *
- * then `whorl-serve --config devtools.local.mjs`, and the UI is the client.
+ * `whorl-serve` owns the one writer a conversation gets. A host that also ran
+ * its own `runTurn` loop against the same database would take that writer
+ * over, and `whorl-serve`'s next write would be rejected.
  *
- * `renderer`/`adapter`/`model` stay host-supplied rather than this package
- * importing `@rrharvey/whorl-anthropic` itself: every package here but that one
- * has no runtime dependency on a model provider, and a facade that broke that
- * would be the one package in the framework you could not typecheck or test
- * without an SDK and an API key.
+ * The host supplies `renderer` and `adapter`. This package does not import
+ * `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
+ * without a model SDK or an API key.
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
@@ -47,9 +46,24 @@ import type {
   SamplingParams,
   StepSettingsFunction,
 } from '@rrharvey/whorl-run'
-import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rrharvey/whorl-tools'
+import type { ToolRegistry } from '@rrharvey/whorl-tools'
+import {
+  agentRunOptions,
+  defineAgent,
+  type AgentDefinition,
+  type AgentDefinitionOptions,
+  type AgentProvider,
+} from './definition.js'
 import { loadOrCreateSecretHashKey } from './secret-key.js'
 
+export {
+  agentRunOptions,
+  defineAgent,
+  type AgentDefinition,
+  type AgentDefinitionOptions,
+  type AgentProvider,
+  type AgentRunOptions,
+} from './definition.js'
 export {
   tool,
   type EffectfulToolSpec,
@@ -59,31 +73,19 @@ export {
 } from './tool.js'
 
 const DEFAULT_DB = 'data/agent.db'
-const DEFAULT_BUDGET_LIMIT = 200_000
-const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
 
-export interface CreateAgentOptions {
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  /** What the model is told about who it is. Recorded and rebuildable — see `context.assembled`. */
-  readonly systemPrompt: string
-  /** Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`. */
-  readonly systemPromptVersion?: string
-  readonly tools?: readonly ToolHandler[]
+export interface CreateAgentOptions extends AgentDefinitionOptions, AgentProvider {
   /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
   readonly db?: string
-  readonly budgetLimit?: number
-  readonly sampling?: SamplingParams
-  /**
-   * Picks the model, the sampling and the tool choice for each step of a turn.
-   * Whatever it leaves out falls back to `model` and `sampling`. Leave it out
-   * and every step runs the same way.
-   */
-  readonly stepSettings?: StepSettingsFunction
 }
 
-/** What a caller injects to run turns live — see `@rrharvey/whorl-devtools`'s `HostOptions`, same shape. */
+/** Where `whorl-serve` runs a definition: the provider and, optionally, the SQLite path. */
+export interface AgentServeOptions extends AgentProvider {
+  /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
+  readonly db?: string
+}
+
+/** What a caller injects to run turns live. It has the same shape as `HostOptions` in `@rrharvey/whorl-devtools`. */
 export interface AgentHostOptions {
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
@@ -101,25 +103,27 @@ export interface AgentConfig {
   readonly hostOptions: AgentHostOptions
 }
 
-export function createAgent(options: CreateAgentOptions): AgentConfig {
+/**
+ * Places a definition in `whorl-serve`.
+ *
+ * On first use it generates the secret key the keyed hashes need and writes
+ * it beside the database, as `<db>.secret-key`. Later calls read it back.
+ */
+export function agentServeConfig(
+  definition: AgentDefinition,
+  options: AgentServeOptions,
+): AgentConfig {
   const db = options.db ?? DEFAULT_DB
   return {
     db,
     hostOptions: {
-      renderer: options.renderer,
-      adapter: options.adapter,
-      model: options.model,
-      sampling: options.sampling ?? DEFAULT_SAMPLING,
-      ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
-      assembly: {
-        budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
-        systemPrompt: {
-          text: options.systemPrompt,
-          version: options.systemPromptVersion ?? 'agent@1',
-        },
-      },
-      ...(options.tools === undefined ? {} : { tools: toolRegistry(options.tools) }),
+      ...agentRunOptions(definition, options),
       secretHashKey: loadOrCreateSecretHashKey(db),
     },
   }
+}
+
+/** Defines an agent and places it in `whorl-serve`, in one call. */
+export function createAgent(options: CreateAgentOptions): AgentConfig {
+  return agentServeConfig(defineAgent(options), options)
 }
