@@ -77,7 +77,7 @@ no content, and not exempt.
 
 Both are payload additions to events that already exist, and neither touches the
 envelope. The field definitions live in
-[`events-reference.md`](./events-reference.md).
+[`event-types.md`](./event-types.md).
 
 **`usage` on `model.response.completed`.** `usage.normalized` carries the portable
 subset. `usage.provider` carries the provider's raw object verbatim, because providers

@@ -21,8 +21,9 @@ second copy of any event `id` you have already seen, tolerate a `causedBy` that 
 an event you never received, and refuse any record whose envelope version is above your
 own.
 
-This page is the reference for the envelope and the type list. Three companion pages
-carry the mechanics: content and secrets, the context record, and crash recovery.
+This page is the reference for the envelope, the naming rule, and the consumer
+contract. The list of types has its own page. Three companion pages carry the mechanics:
+content and secrets, the context record, and crash recovery.
 
 ## The envelope
 
@@ -143,148 +144,8 @@ waiting. The provider may still have billed the whole request.
 
 ## The type list
 
-| Entity        | Events                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run           | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`, `run.status.changed`                                       |
-| Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
-| Context       | `context.assembled`, `context.compacted`                                                                                                               |
-| Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
-| Model         | `model.request.started`, `model.request.retried`, `model.request.abandoned`, `model.response.completed`, `model.response.failed`                       |
-| Message       | `message.appended`                                                                                                                                     |
-| Tree          | `branch.created`, `path.moved`                                                                                                                         |
-| Deletion      | `conversation.deletion.marked`                                                                                                                         |
-| Tool          | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
-| Guardrail     | `guardrail.evaluated`                                                                                                                                  |
-| Config        | `config.changed`                                                                                                                                       |
-| Score         | `score.evaluated` — currently stored as a row, see below                                                                                               |
-| Approval      | `approval.requested`, `approval.granted`, `approval.denied`, `approval.expired`                                                                        |
-| _Transient_   | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` and `deltaIndex`, and no `seq`                         |
-
-Notes on the types that need them:
-
-- **`run.started` carries `runKind` and, on an eval run, a block saying what the run
-  re-ran.** The kinds are `conversation` and `eval`. A replayed run holds
-  `sourceRunId` and `sourceConversationId`. A case-sourced
-  run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
-  all-optional shape, so a record cannot say "this is an eval" without saying of what.
-- **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
-  their own, because a parallel vocabulary would need maintaining in lockstep forever.
-  Each sub-agent run has its own stream and its own `seq` space, and readers find
-  children by index on `parentRunId`.
-- **There is no generic `error` event.** Errors are a payload shape on the `*.failed`
-  types, which keeps each failure attached to the thing that failed. A standalone error
-  type becomes the dumping ground for everything nobody modeled.
-- **`message.appended` places the message and moves the head.** It carries
-  `parentNodeId`, so it positions the message in the tree instead of implying a flat
-  list. A send at the current head writes this one event, with no `path.moved` chaser
-  saying the obvious. An assistant message may also carry provider-bound parts: where a
-  provider requires a signed reasoning block to continue a turn, the block is stored
-  verbatim on the node, tagged `internal`.
-- **`path.moved` covers moves that append nothing**: a rewind, or a switch between two
-  branches that both already have messages. Its payload is `{fromNodeId?, toNodeId}`.
-  `fromNodeId` could be derived by replaying the stream, and it is carried anyway so
-  audit reads "moved from X to Y" off a single record.
-- **`branch.created` carries a `reason`**: `edit`, `regenerate`, `retry`, or `fork`. The
-  four moves are the same write, so the reason is the only thing that tells them apart
-  afterwards. The vocabulary may grow, so a reader that meets a reason it does not know
-  keeps the fork point.
-- **`context.assembled` fires once per step** and records everything that decided what
-  the model saw. It is the largest payload in the system and has its own page:
-  [`context-record.md`](./context-record.md).
-- **`context.compacted` carries ranged substitutions**, an ordered list of
-  non-overlapping `{fromNodeId, toNodeId, summaryNodeId}` entries, because real sessions
-  get summarized repeatedly and partially, and a single node id could only describe one
-  summary standing in for one prefix. It also names the `runId` of the sub-run that wrote
-  the summaries, because summarization is a model call and its spend gets metered like
-  any other run's.
-- **`model.request.started` is written before the request goes out.** It carries the
-  provider, the model, and `renderedBytes`, the size of the payload sent. It carries no
-  body, because `context.assembled` rebuilds the bytes from the conversation.
-- **`model.request.retried` records one attempt that hit a service-level error and was
-  tried again.** A rate limit, an overload, a server error, a dropped connection. The
-  payload carries the attempt number, the failure's `code` and `message`, the HTTP
-  `status` where the provider gave one, `retryAfterMs` where the provider named a wait,
-  and `delayMs`, the wait the adapter actually took. Those waits sit inside the gap
-  between `model.request.started` and the response event, so this is the record that
-  explains a slow response. The response events carry an optional `retries` count, so a
-  reader scanning for slow calls sees it without pairing up the retried rows. A request
-  that exhausts its retries still ends in `model.response.failed`.
-- **`model.request.abandoned` is written by recovery, never by the loop.** A host that
-  starts finds requests still open in runs that never ended and closes each one, with
-  `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
-  follow with the same code. [`metrics.md`](./metrics.md#three-corrections-the-build-made)
-  covers how it is metered.
-- **`model.response.completed` carries usage and stream timing.** `usage.normalized`
-  holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
-  `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
-  because providers disagree about what they report. `firstTokenAt` and `lastTokenAt`
-  sit beside them, measured by the model adapter, because the streaming channel that
-  first witnessed those times is allowed to drop. The output is not here, because it
-  rides `message.appended`.
-- **`model.response.failed` and `run.cancelled` carry the partial output** the user
-  already saw, the count of streamed deltas, and whatever partial usage the provider
-  reported. A number the provider never sent stays absent, and the metrics projection
-  labels any estimate as an estimate. The event never fakes a fact.
-  [`surviving-a-crash.md`](./surviving-a-crash.md) covers what happens to the partial
-  text.
-- **`tool.call.started` is the intent record, written before the tool runs.** For an
-  effectful tool the loop flushes it to disk and waits, so an effect can never happen
-  without a durable record that it was attempted. Every `tool.call.started` carries an
-  `idempotencyKey`, generated by the framework and passed to the tool. Tools declare
-  `honorsIdempotencyKey` beside `effectful`, and resume branches on it: an honored key
-  means retrying is safe because the external system drops the duplicate, so a crash
-  between intent and outcome reconciles to exactly-once. An unhonored key means resume
-  must not blindly retry, so the outcome is recorded as unknown and surfaced to a
-  status-check hook or a human. That is the limit: effectful tools that ignore the key
-  get at-least-once with unknown-outcome detection, never exactly-once.
-- **`tool.call.completed` carries what the harness saw of the call**: the tool's name,
-  the `result` the model read, `isError`, `durationMs`, and `fulfilledBy`. Nothing the
-  handler did inside the call is on it. A host keeps its own record of that, keyed by
-  `runId` and `toolCallId`
-  ([`what-whorl-records.md`](./what-whorl-records.md)).
-- **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
-  `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
-  of kind `call`, and `request` on a tool's own `model.request.started`. Whorl 0.4 wrote
-  `purpose` there too, `response` on `model.response.completed`, and `detail` on
-  `tool.call.completed`. These were optional, so removing them bumped no version. A
-  reader ignores the fields and keeps a `call` run as it keeps any kind it does not know.
-  The name `call` is retired and no later kind may take it.
-- **`tool.call.requested` carries the candidate set** where the model constructed one, so
-  a client-fulfilled result can be checked against what was actually offered.
-- **A tool outcome's payload may carry a `fixture` block**,
-  `{sourceRunId, sourceToolCallId, matchTier}`, recording where a replayed run's result
-  came from, so any consumer can render a replayed run with no eval-specific knowledge.
-  This block lives on the payload's own `fulfilledBy` field, which is distinct from the
-  envelope field of the same name. `tool.call.failed` takes the same optional block, so a
-  timeout read back from a recording reads differently from a timeout that happened live.
-  A `system` fulfilment with no fixture block is the eval harness answering for itself: a
-  declared stand-in result, or a failure saying nothing recorded matched.
-- **`guardrail.evaluated` records allow and deny both.** A security review asks for proof
-  the check ran, and an event that only fires on deny cannot provide it.
-- **`config.changed` records configuration changes mid-conversation.** A run behaving
-  differently because a setting flipped is exactly what audit exists to catch.
-- **`approval.*` and `tool.call.authorized` are sequential.** The approval events record
-  the human or policy decision. `tool.call.authorized` records the framework acting on
-  that decision, linked by `causedBy`.
-- **`context.state.denied` records rejected slot operations**: permission failures, stale
-  removals, and members outside the offered candidate set. A stale client is a bug worth
-  surfacing, never a silent no-op.
-- **`conversation.deletion.marked` starts deletion and freezes the conversation.** It
-  carries a `reason` (`user-request`, `retention`, or `admin`). Who asked rides the
-  envelope's `principal`. It carries no range, because deletion takes the whole
-  conversation. Destruction itself writes no event, because it removes the stream that
-  would have to hold one.
-  [`deleting-a-conversation.md`](./deleting-a-conversation.md) has the lifecycle. A write
-  refused by the freeze is answered with a rejection the caller reads, never recorded as
-  an event, because writing onto a conversation to record that it is closed to writes
-  contradicts itself.
-- **`score.evaluated` is currently a row, not an event.** The eval package stores each
-  score in its own table, with exactly this payload shape
-  ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)). The reason: a stream
-  is named by a conversation or by a run, and a score belongs to neither, because it is
-  written after the fact, possibly again later under a new scorer version, by somebody
-  who must not reopen a finished run's stream. If a score ever becomes an event, its
-  shape is already settled.
+The full list of types, with notes on the ones that need them, is on
+[`event-types.md`](./event-types.md).
 
 ## One payload rule
 

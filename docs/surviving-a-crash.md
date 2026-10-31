@@ -190,7 +190,7 @@ stalled process's next write fails and it halts. The second writer wins, always.
 
 The epoch bounds duplicate appends and sequence corruption. It does not bound duplicate
 effects: a stalled process that already passed its intent write before stalling is the
-idempotency key's problem ([`events-reference.md`](./events-reference.md), under
+idempotency key's problem ([`event-types.md`](./event-types.md), under
 `tool.call.started`). The two compose, and neither substitutes for the other. The
 conformance kit carries the scenario: two live handles, interleaved writes, asserting
 that the older epoch's writes are rejected and the surviving epoch's log has no gaps.
