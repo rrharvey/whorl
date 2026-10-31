@@ -44,12 +44,18 @@
  * unmetered spend makes the ceiling unenforceable, because the provider may
  * have billed it in full and no number says how much.
  *
- * **Two holes the ceiling cannot see, stated so they are not discovered.** A
- * compaction inside an eval run is a sub-run whose `run.started` carries no
- * eval block, so the `experimentRef` query does not reach it. And host code
- * that runs during a trial, such as a slot resolver or a scorer, can call a
- * paid service whorl never sees. The ceiling counts the model calls whorl made
- * for the trials and nothing else. Both are real spend it does not count.
+ * **Spend whorl cannot see is the host's to count, and the host is asked.**
+ * Host code that runs during a trial, such as a tool's own model call, a slot
+ * resolver or a scorer, can call a paid service whorl never sees. Whorl stores
+ * only what the harness observes, so the runner cannot total that spend
+ * itself. A host that wants it counted passes `spend.beforeTrial`, and the
+ * runner asks it before every trial whether to go on, handing it the harness
+ * spend so far. The host answers from its own records and whorl's. Without the
+ * hook, the ceiling counts the model calls whorl made and nothing else.
+ *
+ * **One hole the ceiling still cannot see.** A compaction inside an eval run is
+ * a sub-run whose `run.started` carries no eval block, so the `experimentRef`
+ * query does not reach it.
  */
 
 import type { CommandContext, SecretHashKey } from '@rrharvey/whorl-conversation'
@@ -133,6 +139,32 @@ export interface WaitingProjection {
   waitFor(stream: StreamId, seq: number): Promise<void>
 }
 
+/**
+ * What the runner tells the host before each trial.
+ *
+ * `spend` is the last harness reading, the same total the ceiling is checked
+ * against. It is absent before the first trial, because nothing has been read
+ * yet.
+ */
+export interface HostSpendQuestion {
+  readonly declaration: ExperimentDeclaration
+  readonly experimentRef: string
+  /** The trial about to run. */
+  readonly trial: TrialAddress
+  readonly spend?: ExecutionSpend
+}
+
+/**
+ * The host's answer: go on, or stop and say what was spent.
+ *
+ * `spent` is written into the execution's stop reason as it stands, so it
+ * should read on its own, for example "4.20 USD across model and search calls
+ * against a ceiling of 4". Whorl keeps no number of its own for it.
+ */
+export type HostSpendAnswer =
+  | { readonly proceed: true }
+  | { readonly proceed: false; readonly spent: string }
+
 export interface ExperimentRunRequest {
   readonly driver: StorageDriver
   readonly datasets: DatasetStore
@@ -170,6 +202,20 @@ export interface ExperimentRunRequest {
   readonly spend: {
     readonly totals: SpendReader
     readonly metrics: WaitingProjection
+    /**
+     * Asked before every trial whether the experiment may go on.
+     *
+     * Optional. A host passes it when code running inside a trial spends money
+     * whorl cannot see, such as a tool that calls its own model or a scorer that
+     * calls a paid service. The host adds that spend from its own records to the
+     * harness spend it is handed and decides. A `proceed: false` answer stops
+     * the experiment as `ceiling-reached`. A throw or a rejected promise stops
+     * it as `ceiling-unenforceable`, because a ceiling nobody can read cannot be
+     * enforced.
+     */
+    readonly beforeTrial?: (
+      question: HostSpendQuestion,
+    ) => HostSpendAnswer | Promise<HostSpendAnswer>
   }
   /**
    * The scoring projection, waited on after every trial when it is given.
@@ -328,6 +374,7 @@ export async function runExperiment(request: ExperimentRunRequest): Promise<Expe
           if (reading.spend !== undefined) spend = reading.spend
           return reading
         },
+        askHost: async (trial) => await askHost(request, experimentRef, trial, spend),
       })
       outcomes.set(variant.variantId, walked.outcome)
       if (walked.stop !== undefined) stop = walked.stop
@@ -567,6 +614,10 @@ interface WalkInput {
   readonly now: () => number
   readonly onTrial: (trial: TrialRecord) => void
   readonly readSpend: (trial: TrialRecord) => Promise<SpendReading>
+  /** Undefined means go on: either the host said so or it passed no hook. */
+  readonly askHost: (
+    trial: TrialAddress,
+  ) => Promise<{ state: ExecutionState; reason: { code: string; message: string } } | undefined>
 }
 
 interface WalkResult {
@@ -615,6 +666,17 @@ async function walkVariant(input: WalkInput): Promise<WalkResult> {
 
       if (isAborted(input.request.signal)) {
         return cutShort(input, planned, attempted, completed, touched.size, abortedStop())
+      }
+
+      // oxlint-disable-next-line eslint/no-await-in-loop -- the host is asked once per trial by design
+      const hostStop = await input.askHost(address)
+      if (hostStop !== undefined) {
+        // A variant the host stopped before its first trial never ran, so it
+        // reads as not run, the same as every variant after it.
+        if (attempted === 0) {
+          return { outcome: outcomeOf(input.variant, 'not-run', planned, 0, 0, 0), stop: hostStop }
+        }
+        return cutShort(input, planned, attempted, completed, touched.size, hostStop)
       }
 
       // oxlint-disable-next-line eslint/no-await-in-loop -- trials run one at a time on purpose
@@ -882,6 +944,47 @@ async function readSpend(
   })
   const spend = spendOf(totals)
   return { spend, ...overCeiling(request.declaration.ceiling, spend) }
+}
+
+/**
+ * Asks the host whether the next trial may run.
+ *
+ * The question carries the harness spend so far, so the host adds only what
+ * its own records hold. A host with no hook is never asked, and the ceiling
+ * counts harness spend alone.
+ */
+async function askHost(
+  request: ExperimentRunRequest,
+  experimentRef: string,
+  trial: TrialAddress,
+  spend: ExecutionSpend | undefined,
+): Promise<{ state: ExecutionState; reason: { code: string; message: string } } | undefined> {
+  const hook = request.spend.beforeTrial
+  if (hook === undefined) return undefined
+  let answer: HostSpendAnswer
+  try {
+    answer = await hook({
+      declaration: request.declaration,
+      experimentRef,
+      trial,
+      ...(spend === undefined ? {} : { spend }),
+    })
+  } catch (error) {
+    return {
+      state: 'ceiling-unenforceable',
+      reason: {
+        code: 'host-spend-unreadable',
+        message:
+          `the host could not say what it has spent outside the harness, so what has been` +
+          ` spent is unknown: ${messageOf(error)}`,
+      },
+    }
+  }
+  if (answer.proceed) return undefined
+  return {
+    state: 'ceiling-reached',
+    reason: { code: 'host-ceiling-reached', message: answer.spent },
+  }
 }
 
 /**

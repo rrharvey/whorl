@@ -30,7 +30,12 @@ import { MemoryExecutionStore, type ExperimentExecution, type TrialRecord } from
 import type { ExperimentDeclaration, SpendCeiling } from './experiment.js'
 import { MemoryExperimentStore } from './experiment-store.js'
 import { createScoringProjection } from './projection.js'
-import { runExperiment, type SpendReader } from './runner.js'
+import {
+  runExperiment,
+  type HostSpendAnswer,
+  type HostSpendQuestion,
+  type SpendReader,
+} from './runner.js'
 import type { Scorer } from './scorer.js'
 import { runCompleted, tokensUsed } from './scorers.js'
 import { MemoryEvalStore } from './store.js'
@@ -239,6 +244,8 @@ interface RunOptions {
   readonly totals?: (metrics: MemoryMetricsStore) => SpendReader
   /** Reads the ceiling through a promise, the way a store over a network database answers. */
   readonly asyncTotals?: boolean
+  /** The host's own spend check, asked before every trial. */
+  readonly beforeTrial?: (question: HostSpendQuestion) => HostSpendAnswer | Promise<HostSpendAnswer>
 }
 
 interface HarnessOptions {
@@ -374,6 +381,7 @@ async function harness(count: number, harnessOptions: HarnessOptions = {}): Prom
               ? { totals: (query) => Promise.resolve(metrics.totals(query)) }
               : metrics),
           metrics: meter,
+          ...(options.beforeTrial === undefined ? {} : { beforeTrial: options.beforeTrial }),
         },
         scoring,
         now: NOW,
@@ -784,6 +792,101 @@ describe('the spend ceiling', () => {
     expect(execution.reason?.code).toBe('unmetered-spend')
     expect(execution.trialRecords).toHaveLength(1)
     expect(execution.spend?.unmetered).toBe(1)
+  })
+})
+
+describe('the host spend check', () => {
+  it('asks before every trial and hands over the harness spend so far', async () => {
+    const test = await harness(2)
+    const asked: HostSpendQuestion[] = []
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      beforeTrial: (question) => {
+        asked.push(question)
+        return { proceed: true }
+      },
+    })
+
+    expect(execution.state).toBe('completed')
+    expect(asked).toHaveLength(2)
+    // Nothing has been read before the first trial, so there is no spend to hand over.
+    expect(asked[0]?.spend).toBeUndefined()
+    expect(asked[0]?.trial).toMatchObject({ variantId: 'baseline', trialIndex: 0 })
+    expect(asked[0]?.experimentRef).toBe(execution.experimentRef)
+    expect(asked[0]?.declaration.experimentId).toBe('exp_temperature')
+    expect(asked[1]?.spend?.totalTokens).toBe(15)
+  })
+
+  it('stops the experiment when the host says its own spend is over', async () => {
+    const test = await harness(3)
+    // A weather tool that pays for each lookup, say, which the meter never sees.
+    // The host counts two trials' worth of lookups and refuses the third.
+    let lookups = 0
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'money', currency: 'USD', amount: 1 },
+      trials: 2,
+      // Priced at nothing, so the harness never stops this on its own.
+      totals: (metrics) => ({
+        totals: (query) => ({
+          ...metrics.totals(query),
+          unpriced: 0,
+          cost: { currency: 'USD', amount: 0 },
+        }),
+      }),
+      beforeTrial: () => {
+        if (lookups >= 2)
+          return { proceed: false, spent: '1.00 USD in lookups against a ceiling of 1' }
+        lookups += 1
+        return { proceed: true }
+      },
+      variants: [HOTTER],
+    })
+
+    expect(execution.state).toBe('ceiling-reached')
+    expect(execution.reason).toEqual({
+      code: 'host-ceiling-reached',
+      message: '1.00 USD in lookups against a ceiling of 1',
+    })
+    expect(execution.trialRecords).toHaveLength(2)
+    expect(execution.variants.map((one) => [one.variantId, one.state])).toEqual([
+      ['baseline', 'ceiling-truncated'],
+      ['hotter', 'not-run'],
+    ])
+  })
+
+  it('leaves a variant the host stopped before its first trial as not run', async () => {
+    const test = await harness(2)
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      variants: [HOTTER],
+      beforeTrial: (question) =>
+        question.trial.variantId === 'hotter'
+          ? { proceed: false, spent: 'the notes service budget is spent' }
+          : { proceed: true },
+    })
+
+    expect(execution.state).toBe('ceiling-reached')
+    expect(execution.variants.map((one) => [one.variantId, one.state])).toEqual([
+      ['baseline', 'completed'],
+      ['hotter', 'not-run'],
+    ])
+  })
+
+  it('stops as unenforceable when the host cannot answer', async () => {
+    const test = await harness(2)
+    const execution = await test.run({
+      adapter: steadyModel(),
+      ceiling: { kind: 'tokens', totalTokens: 10_000 },
+      beforeTrial: () => Promise.reject(new Error('spend table unreachable')),
+    })
+
+    expect(execution.state).toBe('ceiling-unenforceable')
+    expect(execution.reason?.code).toBe('host-spend-unreadable')
+    expect(execution.reason?.message).toContain('spend table unreachable')
+    expect(execution.trialRecords).toHaveLength(0)
   })
 })
 

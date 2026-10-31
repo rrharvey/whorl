@@ -12,8 +12,9 @@ Money is the constraint the design takes most seriously. An experiment declares 
 ceiling or it does not start. There is no default, because a dataset times variants times
 trials is a multiplication that is easy to write and hard to feel, and the person who
 wrote it should be the person who says what it may cost. The ceiling is enforced by
-reading the metrics projection between runs, so it counts harness spend only: the model
-calls whorl made for the trials. An experiment whose spend contains rows the meter could
+reading the metrics projection between runs, which holds the model calls whorl made for
+the trials. Before each trial the runner can also ask the host, which counts the spend
+whorl cannot see and says whether to go on. An experiment whose spend contains rows the meter could
 not price stops as `ceiling-unenforceable`, because a total with unpriced rows in it is
 not a bill.
 
@@ -160,13 +161,26 @@ it just produced before asking what has been spent. A wait that rejects means th
 stopped, and a ceiling that cannot be read cannot be enforced, which is the same
 condition as never having declared one.
 
-**It counts harness spend only.** The metrics projection holds the model calls whorl
-made, and nothing else. Host code that runs during an experiment, such as a slot
-resolver or a scorer that calls a paid service, spends where whorl cannot see. That
-money is real, and the ceiling never counts it. A host that wants it counted keeps its
-own record of those calls
-([`what-whorl-records.md`](./what-whorl-records.md)) and watches
-that total itself.
+**The runner asks the host about spend whorl cannot see.** The metrics projection holds
+the model calls whorl made, and nothing else. Host code that runs during a trial, such as
+a tool that calls its own model, a slot resolver, or a scorer that calls a paid service,
+spends where whorl cannot see. Whorl stores only what the harness observes
+([`what-whorl-records.md`](./what-whorl-records.md)), so the runner cannot total that
+money itself. The host can, so the runner asks it.
+
+A host passes `spend.beforeTrial` to `runExperiment`. The runner calls it before every
+trial with the declaration, the experiment reference, the trial about to run, and the
+harness spend so far. Before the first trial there is no harness spend yet, so that field
+is absent. The host adds its own records to the harness total and answers
+`{ proceed: true }`, or `{ proceed: false, spent }`. The runner writes `spent` into the
+execution's stop reason under the code `host-ceiling-reached` and stops the experiment as
+`ceiling-reached`. Whorl stores no new number for it. We put the question before each
+trial because that is the last moment a stop still saves money. A variant the host stops
+before its first trial reads as `not-run`, the same as every variant after it.
+
+A hook that throws stops the experiment as `ceiling-unenforceable`, with the code
+`host-spend-unreadable`. A ceiling nobody can read cannot be enforced, the same rule the
+meter follows. A host that passes no hook gets a ceiling that counts harness spend only.
 
 **One kind of harness spend the query does not see either.** A summarization inside an
 eval run is an ordinary sub-run carrying no eval block, and the `experimentRef` total
@@ -220,4 +234,3 @@ before the walk, and recorded on the execution, so every variant runs the identi
 - Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Pinning the assembly date ([#75](https://github.com/rrharvey/whorl/issues/75))
 - Hand-authored eval cases ([#76](https://github.com/rrharvey/whorl/issues/76))
-- Spend the harness can't see, from a host hook ([#94](https://github.com/rrharvey/whorl/issues/94))
