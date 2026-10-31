@@ -1,7 +1,7 @@
 {
   "name": "@rrharvey/whorl-agent",
   "version": "0.5.0",
-  "description": "createAgent and tool: the config a small whorl host needs, in one call",
+  "description": "defineAgent, createAgent and tool: describe an agent once and run it anywhere",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",
