@@ -35,7 +35,7 @@ The loop sleeps until something wakes it, and three wake sources exist:
   pokes the hub through `LogNotifier`, and connected clients see the event immediately.
   This is `LocalLogNotifier`, the default, and it needs no infrastructure at all.
 - **The driver.** A driver that can hear about appends from other processes implements
-  the optional `watch` method ([`storage.md`](./storage.md) covers the contract), and its
+  the optional `watch` method ([`storage-queries.md`](./storage-queries.md) covers the contract), and its
   hints feed the same wake path.
 - **The backstop poll.** Always on. A stream that has seen a wake at least once polls
   slowly, one second base backing off to a thirty-second cap when nothing arrives. A

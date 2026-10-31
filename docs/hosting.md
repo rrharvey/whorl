@@ -46,7 +46,7 @@ with the actual head in the body, and the client refreshes instead of landing a 
 on an abandoned branch. The two write routes also read a `traceparent` header, adopting
 an inbound trace id unchanged after strict validation, so a host's own request tracing
 and whorl's sampling agree about which trace a request belongs to
-([`diagnostics.md`](./diagnostics.md)).
+([`diagnostics-sampling.md`](./diagnostics-sampling.md)).
 
 ## Mounting the routes
 
@@ -260,7 +260,7 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 ([`examples/chat`](../examples/chat) is those lines, commented) and most agents want the
 same wiring. `tool()` wraps a name, a description, a JSON schema, and a function into a
 declaration. `effectful` and `honorsIdempotencyKey` carry the crash-safety answers from
-[`events-reference.md`](./events-reference.md).
+[`event-types.md`](./event-types.md).
 
 The package describes an agent apart from where it runs. `defineAgent(options)` takes a
 model, a system prompt and its version, sampling, `stepSettings`, tools, `maxSteps`, and

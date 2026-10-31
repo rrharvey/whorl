@@ -107,7 +107,7 @@ Splitting a pooled ref afterwards is not possible at any price.
 
 Each execution of a case under a variant is an eval run: `run.started` carries
 `runKind: eval` and the block saying what the run was an eval of
-([`events-reference.md`](./events-reference.md)). Only the run-sourced shape has a writer
+([`event-types.md`](./event-types.md)). Only the run-sourced shape has a writer
 today. A case-driven replay writes it too, naming the case beside the recorded run, so a
 reader holding only `run.started` can find the recording without going through the
 dataset. The case-only shape has no writer
