@@ -213,6 +213,8 @@ export {
 export {
   runExperiment,
   type ExperimentRunRequest,
+  type HostSpendAnswer,
+  type HostSpendQuestion,
   type SpendReader,
   type SpendTotals,
   type WaitingProjection,

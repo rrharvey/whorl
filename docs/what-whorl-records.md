@@ -18,7 +18,8 @@ its own rows too.
 A spend cap is host policy. The metrics projection reports what whorl's own steps cost.
 The host adds what its own records say the tools spent, prices those calls with
 `priceUsage` and `priceSpend` from `whorl-metrics` against the same price sheet, and
-decides. An experiment's ceiling in `whorl-eval` counts harness spend only.
+decides. An experiment's ceiling in `whorl-eval` counts harness spend, and asks the host
+for the rest before each trial.
 
 ## What goes in the log, and what goes in the host's store
 
@@ -84,5 +85,7 @@ A host checks its cap before a turn starts, in its own code in front of the mess
 route. Whorl does not stop a turn between steps. A turn's own spend is bounded by its step
 limit, and a tool bounds its own outside calls.
 
-An experiment's ceiling in `whorl-eval` follows the same split. It counts harness spend
-only ([`eval-experiments.md`](./eval-experiments.md#the-ceiling)).
+An experiment's ceiling in `whorl-eval` follows the same split. The runner reads harness
+spend from the metrics projection. Before each trial it hands that total to the host's
+`beforeTrial` hook, and the host adds its own records and says whether to go on
+([`eval-experiments.md`](./eval-experiments.md#the-ceiling)).
