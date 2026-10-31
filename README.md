@@ -127,18 +127,21 @@ below 1.0. A minor bump (0.1.0 to 0.2.0) marks a change a host must react to, an
 bump marks one it need not. The whorl packages depend on each other with ranges like
 `^0.1.0`, which accept patch releases only. So a host never mixes two minor versions.
 
-To release, set the version, commit it, and push a matching tag:
+To release, set the version, commit it, and merge it to `main`:
 
 ```sh
 pnpm packages:version 0.2.0
 git commit -am "Release 0.2.0"
-git tag v0.2.0
-git push origin main v0.2.0
 ```
 
-The tag starts [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). It
-checks that the tag matches every package's version, runs `pnpm check`, builds the web
-UI, and runs `pnpm publish` on every package with the job's own `GITHUB_TOKEN`.
+The merge starts [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). It
+does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
+publishes nothing. Otherwise it checks that every package carries the version, runs
+`pnpm check`, builds the web UI, and runs `pnpm publish` on every package with the job's
+own `GITHUB_TOKEN`. Then it pushes the tag `v0.2.0` on the commit it built. Nobody pushes
+the tag by hand, so the tag cannot land on the wrong commit. If a run fails, rerun it from
+the Actions tab. It publishes only what is missing.
+
 `pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
 published `package.json`, so a host installs plain version ranges. Running the workflow by
 hand from the Actions tab does everything except the upload.

@@ -69,9 +69,10 @@ host that has never heard of another-host.
   that are missing.
 - **Publishing** goes to GitHub Packages only, never the public npm registry. Every package
   under `packages/` is published, and `examples/*` and the root stay `"private": true`.
-  Pushing a `v<version>` tag runs `.github/workflows/publish.yml`, which publishes with
-  `pnpm publish` so `workspace:^` and `catalog:` become real ranges. Never run
-  `npm publish`, and never publish by hand. README's "Releasing" section has the steps.
+  Merging a version bump to `main` runs `.github/workflows/publish.yml`, which publishes
+  with `pnpm publish` so `workspace:^` and `catalog:` become real ranges, then pushes the
+  `v<version>` tag. Never run `npm publish`, never publish by hand, and never push a
+  release tag by hand. README's "Releasing" section has the steps.
 
 ## Writing style
 
