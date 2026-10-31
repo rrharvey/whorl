@@ -246,6 +246,15 @@ the model decides how much to think. Newer models refuse forced calls outright. 
 those, a forcing step fails at the provider, and the host should use `auto` with an
 instruction instead.
 
+On `auto` the model may answer in words and skip the call. A step that sets
+`requireToolCall` makes that answer a miss. The loop does not end the run on it. It
+keeps the words off the conversation, records them as `missedToolCall` on the step's
+`model.response.completed`, and runs the next step from the same path. The function
+sees the same tool call names one step later, so the host can tell and pick a second
+try, such as a forced call on a model that allows one. `maxSteps` still caps the run.
+A tool handler gets its `stepIndex` too, so a tool can record that it ran on a later
+step than expected.
+
 A step can also turn thinking off by putting `thinking: 'off'` in its sampling. A short
 answer step needs this. With a small output ceiling, the model can spend every token
 thinking and stop before it writes any text. A larger ceiling makes that rarer and costs

@@ -47,6 +47,19 @@ export interface StepSettings {
   /** Replaces the turn's `sampling` whole. Half a sampling block is not one. */
   readonly sampling?: SamplingParams
   readonly toolChoice?: ToolChoice
+  /**
+   * The step must ask for a tool. Some models refuse a forced tool choice, so
+   * a host that needs a call on one of them sends `auto` and sets this.
+   *
+   * When the model answers with no call, that answer does not end the run.
+   * The loop keeps it off the conversation, records its text on the step's
+   * `model.response.completed` as `missedToolCall`, and runs the next step.
+   * The function then sees the same `toolCalls` it saw before, one step later,
+   * and picks what that step does: a forced call on another model, say.
+   * `maxSteps` still caps the run, so a model that never calls fails it with
+   * `max-steps`.
+   */
+  readonly requireToolCall?: boolean
 }
 
 /**
@@ -64,6 +77,7 @@ export interface ResolvedStepSettings {
   readonly model: string
   readonly sampling: SamplingParams
   readonly toolChoice: ToolChoice | undefined
+  readonly requireToolCall: boolean
 }
 
 /**
@@ -93,9 +107,19 @@ export function resolveStepSettings(
       'the step asked the model to call a tool, and the run offers none',
     )
   }
+  const requireToolCall = chosen.requireToolCall === true
+  if (requireToolCall && (tools.length === 0 || toolChoice?.kind === 'none')) {
+    throw new AssemblyError(
+      'tool-choice-not-offered',
+      tools.length === 0
+        ? 'the step requires a tool call, and the run offers no tools'
+        : 'the step requires a tool call, and its tool choice is none',
+    )
+  }
   return {
     model: chosen.model ?? turn.model,
     sampling: chosen.sampling ?? turn.sampling,
     toolChoice,
+    requireToolCall,
   }
 }

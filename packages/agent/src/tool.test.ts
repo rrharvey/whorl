@@ -8,6 +8,7 @@ const CONTEXT: ToolContext = {
   idempotencyKey: 'idem_1',
   scope: { tenantId: tenantId('acme'), conversationId: conversationId('conv_1') },
   runId: runId('run_1'),
+  stepIndex: 0,
   principal: principalId('usr_1'),
   path: [],
 }
