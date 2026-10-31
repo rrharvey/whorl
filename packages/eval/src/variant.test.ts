@@ -17,6 +17,7 @@ import type {
   RenderInput,
   Renderer,
   ResolverRegistry,
+  StepSettingsFunction,
 } from '@rrharvey/whorl-run'
 import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import { toolRegistry, type ToolDeclaration, type ToolEvalSpec } from '@rrharvey/whorl-tools'
@@ -122,12 +123,16 @@ const BASE: VariantConfig = {
   slots: { declarations: [SLOT] },
 }
 
+const CHEAP_FIRST: StepSettingsFunction = ({ stepIndex }) =>
+  stepIndex === 0 ? { model: 'claude-haiku-5' } : {}
+
 const CATALOG: VariantCatalog = {
   adapters: { openai: adapter('openai') },
   renderers: { terse: renderer('fake/terse@2') },
   policies: { tight: POLICY },
   estimators: { 'chars-2': CHARS_2 },
   resolvers: { host: RESOLVERS },
+  stepSettings: { 'cheap-first': CHEAP_FIRST },
 }
 
 describe('applying a variant', () => {
@@ -177,6 +182,7 @@ describe('applying a variant', () => {
         policyId: 'tight',
         estimatorId: 'chars-2',
         resolversId: 'host',
+        stepSettingsId: 'cheap-first',
       },
       CATALOG,
     )
@@ -185,6 +191,7 @@ describe('applying a variant', () => {
     expect(config.policy).toBe(POLICY)
     expect(config.assembly.estimator).toBe(CHARS_2)
     expect(config.slots?.resolvers).toBe(RESOLVERS)
+    expect(config.stepSettings).toBe(CHEAP_FIRST)
     // The declarations came along untouched, since only the registry was named.
     expect(config.slots?.declarations).toStrictEqual([SLOT])
   })
@@ -197,6 +204,9 @@ describe('applying a variant', () => {
     // An empty catalog is the same case: naming code with nowhere to look is a
     // variant that would have run as the baseline and said it did not.
     expect(() => applyVariant(BASE, { policyId: 'tight' })).toThrow(VariantError)
+    expect(() => applyVariant(BASE, { stepSettingsId: 'nope' }, CATALOG)).toThrow(
+      /catalog has no step-settings/,
+    )
   })
 
   it('layers miss-policy overrides one tool at a time', () => {

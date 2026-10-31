@@ -61,6 +61,16 @@ refuses the variant before anything runs, because silently keeping the baseline'
 renderer under a variant that claims to have swapped it is the exact failure this
 prevents.
 
+**A variant changes a turn's per-step shape by naming a function.** A turn can pick each
+step's model, sampling, and tool choice with a step settings function. A variant names one
+with `stepSettingsId`, and the catalog maps that id to the function, the same way
+`rendererId` names a renderer. We chose a function by id over a table of settings keyed by
+step number. A turn's shape often depends on what the earlier steps did, such as "answer
+with no tools once the search tool has run", and a table keyed by step number cannot say
+that. The declaration holds only the name, but nothing is lost from the record. Each step
+writes the model, sampling, and tool choice it actually used to its `context.assembled`
+event, so two variants with different functions still differ on the record step by step.
+
 One correction the build made: the run summary a scorer reads was missing three fields,
 and sampling was the one that mattered. Two variants differing only in temperature came
 out looking identically configured, so the configuration-checking scorer would have
@@ -206,7 +216,6 @@ before the walk, and recorded on the execution, so every variant runs the identi
 
 - Variant knobs a check can see ([#39](https://github.com/rrharvey/whorl/issues/39))
 - Cost of a wedged meter ([#40](https://github.com/rrharvey/whorl/issues/40))
-- Per-step settings in a variant ([#41](https://github.com/rrharvey/whorl/issues/41))
 - Judging each step's model ([#42](https://github.com/rrharvey/whorl/issues/42))
 - Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Pinning the assembly date ([#75](https://github.com/rrharvey/whorl/issues/75))

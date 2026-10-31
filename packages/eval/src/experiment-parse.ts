@@ -44,6 +44,7 @@ const KNOWN_DELTA_FIELDS = new Set([
   'policyId',
   'estimatorId',
   'resolversId',
+  'stepSettingsId',
 ])
 
 const KNOWN_ASSEMBLY_FIELDS = new Set([
@@ -114,6 +115,9 @@ const KNOB_ELSEWHERE: Readonly<Record<string, string>> = {
   estimator: 'an estimator is code, so name one with estimatorId',
   resolverVersions: 'resolvers are code, so name a registry with resolversId',
   resolvers: 'resolvers are code, so name a registry with resolversId',
+  stepSettings: 'the per-step settings are a function, so name one with stepSettingsId',
+  toolChoice:
+    'the tool choice is set per step, so name a step settings function with stepSettingsId',
   slotOrderingVersions: 'slot order comes from the declarations, so set slotDeclarations',
   memberRendererVersions: 'a member renderer comes from its slot, so set slotDeclarations',
   slots: 'set slotDeclarations',
@@ -326,7 +330,14 @@ export function checkVariantDelta(value: unknown, prefix: string, issues: string
     issues.push(`${prefix}slotDeclarations must be an array of slot declarations`)
   }
   checkSpecs(value['specs'], `${prefix}specs`, issues)
-  for (const field of ['adapterId', 'rendererId', 'policyId', 'estimatorId', 'resolversId']) {
+  for (const field of [
+    'adapterId',
+    'rendererId',
+    'policyId',
+    'estimatorId',
+    'resolversId',
+    'stepSettingsId',
+  ]) {
     checkText(value[field], `${prefix}${field}`, issues)
   }
   // An assembly knob written at the top level is the likeliest typo here, so it
