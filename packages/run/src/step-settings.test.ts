@@ -22,7 +22,12 @@ import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { toolRegistry, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
-import { CONTEXT_ASSEMBLED, type ContextAssembledPayload } from './events.js'
+import {
+  CONTEXT_ASSEMBLED,
+  MODEL_RESPONSE_COMPLETED,
+  type ContextAssembledPayload,
+  type ModelResponseCompletedPayload,
+} from './events.js'
 import { fakeModel } from './fake-model.js'
 import { runTurn, type TurnRequest } from './loop.js'
 import { readStream } from './read.js'
@@ -277,5 +282,98 @@ describe('a turn with step settings', () => {
       ['small', { kind: 'tool', name: 'approve' }],
       ['big', { kind: 'none' }],
     ])
+  })
+
+  it('runs the next step when a step that requires a call gets none', async () => {
+    const { store, conversation } = await asked()
+    // Step 0 answers in words. Step 1 is the host's second try, forced on
+    // another model. Step 2 answers.
+    const adapter = fakeModel([
+      { deltas: [{ kind: 'output', text: 'It is about noon.' }] },
+      { toolCalls: [CLOCK_CALL] },
+      {},
+    ])
+    const seen: StepContext[] = []
+    const calledOn: number[] = []
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter,
+        assembly: { budgetLimit: 100_000, maxSteps: 3 },
+        tools: toolRegistry([
+          {
+            declaration: CLOCK,
+            run: (_args, context) => {
+              calledOn.push(context.stepIndex)
+              return Promise.resolve({ content: 'noon' })
+            },
+          },
+        ]),
+        stepSettings: (step) => {
+          seen.push(step)
+          if (step.toolCalls.length > 0) return { model: 'big', toolChoice: { kind: 'none' } }
+          return step.stepIndex === 0
+            ? { model: 'auto-only', toolChoice: { kind: 'auto' }, requireToolCall: true }
+            : { model: 'small', toolChoice: { kind: 'tool', name: 'clock' } }
+        },
+      }),
+    )
+    expect(result).toMatchObject({ ok: true, stepCount: 3 })
+
+    expect(seen.map((step) => [step.stepIndex, step.toolCalls])).toStrictEqual([
+      [0, []],
+      [1, []],
+      [2, ['clock']],
+    ])
+    // The words never reached the conversation: step 1 sees only the user's
+    // message, and step 2 sees the call and its result after it.
+    expect(seen.map((step) => step.path.length)).toStrictEqual([1, 1, 3])
+    expect(adapter.sent.map((sent) => sent.model)).toStrictEqual(['auto-only', 'small', 'big'])
+    expect(calledOn).toStrictEqual([1])
+
+    const events: readonly DurableEvent[] = await readStream(store, {
+      scope: 'run',
+      ...SCOPE,
+      runId: result.runId,
+    })
+    const responses = events
+      .filter((event) => event.type === MODEL_RESPONSE_COMPLETED)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      .map((event) => event.payload as ModelResponseCompletedPayload)
+    expect(responses.map((response) => response.missedToolCall)).toStrictEqual([
+      { parts: [expect.objectContaining({ kind: 'inline', data: 'It is about noon.' })] },
+      undefined,
+      undefined,
+    ])
+  })
+
+  it('fails the run on max-steps when the model never calls', async () => {
+    const { store, conversation } = await asked()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter: fakeModel([{}, {}]),
+        assembly: { budgetLimit: 100_000, maxSteps: 2 },
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+        ]),
+        stepSettings: () => ({ toolChoice: { kind: 'auto' }, requireToolCall: true }),
+      }),
+    )
+    expect(result).toMatchObject({ ok: false, code: 'max-steps' })
+  })
+
+  it('fails the step when it requires a call and turns tools off', async () => {
+    const { store, conversation } = await asked()
+    const adapter = fakeModel()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter,
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+        ]),
+        stepSettings: () => ({ toolChoice: { kind: 'none' }, requireToolCall: true }),
+      }),
+    )
+    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(adapter.sent).toHaveLength(0)
   })
 })

@@ -683,6 +683,12 @@ export interface ModelResponseCompletedPayload {
   readonly deltaCount: number
   /** Attempts that failed and were retried before this response. Absent means none. */
   readonly retries?: number
+  /**
+   * Present when the step required a tool call and the model asked for none.
+   * That answer never became a message, so this is the only record of what
+   * the model wrote. The run went on to its next step.
+   */
+  readonly missedToolCall?: { readonly parts: readonly ContentPart[] }
 }
 
 export type ModelResponseCompleted = RunScopedEvent<

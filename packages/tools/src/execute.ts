@@ -85,6 +85,11 @@ export interface ToolContext {
   /** The run that asked for this call. A resumed run keeps the id it started with. */
   readonly runId: RunId
   /**
+   * Which step of the run asked for this call, counting from 0. A tool that
+   * expects to be called on a given step can tell when it was called later.
+   */
+  readonly stepIndex: number
+  /**
    * Who the run is acting for: the principal on the command that started the
    * run, or on the one that resumed it after a client-side tool answered. It is
    * the host's own stand-in ID, never a name or an email.

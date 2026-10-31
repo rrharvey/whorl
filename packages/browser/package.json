@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-browser",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A framework-agnostic client for @rrharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
   "repository": {
     "type": "git",

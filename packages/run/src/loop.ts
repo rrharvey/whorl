@@ -672,6 +672,11 @@ export async function runSteps(
       return await fail(error.code, error.message, head, error.retriable)
     }
 
+    const calls = response.toolCalls ?? []
+    // A step that had to call a tool and did not is not the run's answer. Its
+    // text goes on the response record and nowhere else, so the next step is
+    // assembled from the same path this one was.
+    const missed = calls.length === 0 && step.requireToolCall
     run.stage(
       MODEL_RESPONSE_COMPLETED,
       {
@@ -681,11 +686,16 @@ export async function runSteps(
         ...(response.firstTokenAt === undefined ? {} : { firstTokenAt: response.firstTokenAt }),
         ...(response.lastTokenAt === undefined ? {} : { lastTokenAt: response.lastTokenAt }),
         ...(retries === 0 ? {} : { retries }),
+        ...(missed ? { missedToolCall: { parts: response.parts } } : {}),
       },
       refs,
     )
+    if (missed) {
+      run.stage(STEP_COMPLETED, { stepIndex }, refs)
+      stepIndex += 1
+      continue
+    }
 
-    const calls = response.toolCalls ?? []
     const draft: MessageDraft = {
       role: 'assistant',
       parts: response.parts,
@@ -1016,11 +1026,12 @@ async function runCall(
 function whoseCall(
   runId: RunId,
   options: CallOptions,
-): Pick<ToolContext, 'scope' | 'runId' | 'principal' | 'path'> {
+): Pick<ToolContext, 'scope' | 'runId' | 'stepIndex' | 'principal' | 'path'> {
   const { tenantId, conversationId } = options.conversation.scope
   return {
     scope: { tenantId, conversationId },
     runId,
+    stepIndex: options.stepIndex,
     principal: options.principal,
     path: currentPath(options.conversation.tree).map(
       (node): ToolPathMessage => ({ nodeId: node.nodeId, role: node.role, parts: node.parts }),

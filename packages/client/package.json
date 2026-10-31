@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-client",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "The client-stream projection: redacts a raw event down to what the least trusted consumer may see",
   "repository": {
     "type": "git",
