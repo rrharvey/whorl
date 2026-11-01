@@ -4,8 +4,10 @@
 # bump. The tag v<version> marks a finished release, so a push whose tag already
 # exists publishes nothing. That covers a package.json change with no bump. The
 # workflow pushes the tag itself, after the upload, so the tag always names the
-# commit it built. Running the workflow by hand from the Actions tab does
-# everything except the upload and the tag, as a dry run.
+# commit it built, and then creates a GitHub release whose notes list the pull
+# requests merged since the previous version. Running the workflow by hand from
+# the Actions tab does everything except the upload, the tag and the release, as
+# a dry run.
 #
 # The packages go to GitHub Packages only, never to the public npm registry.
 # Each package's publishConfig names https://npm.pkg.github.com, and pnpm
@@ -104,5 +106,25 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/refs"
           -f "ref=refs/tags/v${{ needs.version.outputs.version }}"
           -f "sha=$GITHUB_SHA"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The release lists the pull requests merged since the version before it,
+      # so a host can read what changed. --notes-start-tag names that version,
+      # because GitHub would otherwise start from the newest earlier release, and
+      # versions tagged before this step have none.
+      - name: Create the GitHub release
+        run: |
+          tag="v${{ needs.version.outputs.version }}"
+          # Every tag plus this one, in version order. The line before this tag
+          # is the previous version, or this tag itself when it is the first.
+          previous=$({
+            gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --jq '.[].ref' |
+              sed 's|^refs/tags/||' | grep -vx "$tag" || true
+            echo "$tag"
+          } | sort -V | grep -B1 -x "$tag" | head -1)
+          args=(--repo "$GITHUB_REPOSITORY" --title "$tag" --generate-notes --verify-tag)
+          if [ -n "$previous" ] && [ "$previous" != "$tag" ]; then args+=(--notes-start-tag "$previous"); fi
+          gh release create "$tag" "${args[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
