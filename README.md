@@ -139,8 +139,13 @@ does nothing if the tag `v0.2.0` already exists, so a `package.json` change with
 publishes nothing. Otherwise it checks that every package carries the version, runs
 `pnpm check`, builds the web UI, and runs `pnpm publish` on every package with the job's
 own `GITHUB_TOKEN`. Then it pushes the tag `v0.2.0` on the commit it built. Nobody pushes
-the tag by hand, so the tag cannot land on the wrong commit. If a run fails, rerun it from
-the Actions tab. It publishes only what is missing.
+the tag by hand, so the tag cannot land on the wrong commit. Last, it creates a GitHub
+release for the tag. GitHub writes the release notes from the titles of the pull requests
+merged since the previous version, so a good PR title is the changelog entry.
+[`.github/release.yml`](./.github/release.yml) groups them by each PR's label: `breaking`
+for a change a host must react to, `enhancement`, `bug` and `documentation`. No commit
+convention is needed. If a run
+fails, rerun it from the Actions tab. It publishes only what is missing.
 
 `pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
 published `package.json`, so a host installs plain version ranges. Running the workflow by
