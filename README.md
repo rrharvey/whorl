@@ -141,7 +141,10 @@ publishes nothing. Otherwise it checks that every package carries the version, r
 own `GITHUB_TOKEN`. Then it pushes the tag `v0.2.0` on the commit it built. Nobody pushes
 the tag by hand, so the tag cannot land on the wrong commit. Last, it creates a GitHub
 release for the tag. GitHub writes the release notes from the titles of the pull requests
-merged since the previous version, so a good PR title is the changelog entry. If a run
+merged since the previous version, so a good PR title is the changelog entry.
+[`.github/release.yml`](./.github/release.yml) groups them by each PR's label: `breaking`
+for a change a host must react to, `enhancement`, `bug` and `documentation`. No commit
+convention is needed. If a run
 fails, rerun it from the Actions tab. It publishes only what is missing.
 
 `pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
