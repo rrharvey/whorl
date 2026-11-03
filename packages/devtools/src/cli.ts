@@ -39,7 +39,7 @@ import type { HostOptions } from './host.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
-import { resolveTenant } from './tenant.js'
+import { listTenants, resolveTenant } from './tenant.js'
 
 export interface CliDeps {
   /**
@@ -176,7 +176,7 @@ async function dispatch(
   deps: CliDeps,
 ): Promise<CliResult> {
   if (args.command === 'tenants') {
-    return ok({ tenants: await driver.listTenants() })
+    return ok({ tenants: await listTenants(driver) })
   }
 
   if (args.command === 'conversations') {

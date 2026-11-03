@@ -137,12 +137,40 @@ describe('createDevtoolsServer', () => {
     }
   })
 
-  it('lists tenants', async () => {
+  it('lists tenants with when each was last active', async () => {
     await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
 
     const { status, body } = await get('/tenants')
     expect(status).toBe(200)
-    expect(body).toEqual({ tenants: [TENANT] })
+    expect(body).toEqual({ tenants: [{ tenantId: TENANT, lastActivity: expect.any(Number) }] })
+  })
+
+  it('labels a tenant the way the host asks', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    const labeled = createDevtoolsServer({ driver, labelTenant: () => 'Acme Corp' })
+    try {
+      const { body } = await getFrom(addressOf(await labeled.listen(0)).port, '/tenants')
+      expect(body).toEqual({
+        tenants: [{ tenantId: TENANT, label: 'Acme Corp', lastActivity: expect.any(Number) }],
+      })
+    } finally {
+      await labeled.close()
+    }
+  })
+
+  it('a conversation listing says what each was about and when it last changed', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const { body } = await get(`/conversations?tenant=${TENANT}`)
+    expect(body).toEqual({
+      conversations: [
+        expect.objectContaining({
+          conversationId: SCOPE.conversationId,
+          preview: 'hello',
+          lastActivity: expect.any(Number),
+        }),
+      ],
+    })
   })
 
   it('serves a conversation tree', async () => {

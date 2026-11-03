@@ -13,13 +13,22 @@
 
 export { resolveDatabasePath, openDriver, type DatabaseOptions } from './db.js'
 
-export { resolveTenant, TenantResolutionError } from './tenant.js'
+export {
+  listTenants,
+  resolveTenant,
+  TenantResolutionError,
+  type ListTenantsOptions,
+  type TenantLabeler,
+  type TenantListing,
+} from './tenant.js'
 
 export { summarizeContent, type ContentSummary } from './shape.js'
 
 export {
   listConversations,
   conversationTree,
+  lastActivityOf,
+  PREVIEW_LENGTH,
   type ConversationListing,
   type ListConversationsOptions,
   type ConversationNodeView,

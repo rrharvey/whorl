@@ -16,7 +16,7 @@ import { errorMessage, Notice } from './components/Notice.jsx'
 import { Sidebar } from './components/Sidebar.jsx'
 import { createRouteSignal } from './route-signal.js'
 import type { Route } from './router.js'
-import { resolveTenant, selectedTenant } from './state.js'
+import { resolveTenant } from './state.js'
 import { ConversationView } from './views/ConversationView.jsx'
 import { HomeView } from './views/HomeView.jsx'
 
@@ -24,7 +24,7 @@ export function App() {
   const route = createRouteSignal()
   const [tenants] = createResource(async () => (await fetchTenants()).tenants)
   const tenant = () => resolveTenant(tenants())
-  const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && selectedTenant() === undefined
+  const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && tenant() === undefined
 
   const scopeFor = (conversationId: string): Scope => {
     const resolved = tenant()

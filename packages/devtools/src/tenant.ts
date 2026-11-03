@@ -1,13 +1,75 @@
 /**
- * Which tenant the dev tools read.
+ * Which tenant the dev tools read, and what to call it.
  *
  * Nearly every driver query takes one, so this is the second thing every entry
- * point resolves. `listTenants` is the driver's own cold-start answer, so this
- * asks it rather than guessing.
+ * point resolves. The driver's `listTenants` is its own cold-start answer, so
+ * this asks it instead of guessing.
+ *
+ * A tenant id is a stand-in the host issued, and whorl cannot say who it
+ * stands for. A host that can hands {@link listTenants} a {@link TenantLabeler},
+ * and the name it answers rides beside the id in every listing.
  */
 
 import { tenantId, type TenantId } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
+import { lastActivityOf } from './conversations.js'
+
+export interface TenantListing {
+  readonly tenantId: TenantId
+  /** What the host calls this tenant, when it told us. Never derived here. */
+  readonly label?: string
+  /**
+   * When anything in the tenant last changed: the newest event across its
+   * conversations. Lets a screen with several tenants open on the one that
+   * was just used. Absent for a tenant with no conversation events.
+   */
+  readonly lastActivity?: number
+}
+
+/**
+ * Names a tenant for a person reading the dev tools. The host owns the mapping
+ * from a tenant id to whatever it stands for, so only the host can write this.
+ * `undefined` leaves the tenant with its id alone.
+ */
+export type TenantLabeler = (tenantId: TenantId) => string | undefined | Promise<string | undefined>
+
+export interface ListTenantsOptions {
+  readonly label?: TenantLabeler
+}
+
+/**
+ * Every tenant the driver holds a stream for, in the driver's order (by id),
+ * each with its label from the host and when it was last active. The activity
+ * time comes from the tenant's most recently active conversation, which the
+ * driver already sorts first.
+ */
+export async function listTenants(
+  driver: StorageDriver,
+  options: ListTenantsOptions = {},
+): Promise<readonly TenantListing[]> {
+  const ids = await driver.listTenants()
+  return Promise.all(ids.map((id) => describeTenant(driver, id, options.label)))
+}
+
+async function describeTenant(
+  driver: StorageDriver,
+  id: TenantId,
+  label: TenantLabeler | undefined,
+): Promise<TenantListing> {
+  const [name, [newest]] = await Promise.all([
+    label?.(id),
+    driver.listConversations({ tenantId: id, limit: 1 }),
+  ])
+  const lastActivity =
+    newest === undefined
+      ? undefined
+      : await lastActivityOf(driver, { tenantId: id, conversationId: newest })
+  return {
+    tenantId: id,
+    ...(name === undefined ? {} : { label: name }),
+    ...(lastActivity === undefined ? {} : { lastActivity }),
+  }
+}
 
 /** No tenant is findable, or more than one exists and none was named. */
 export class TenantResolutionError extends Error {

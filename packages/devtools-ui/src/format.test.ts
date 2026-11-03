@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatCost, formatMs, formatTimestamp, formatTokens } from './format.js'
+import {
+  formatBytes,
+  formatCost,
+  formatMs,
+  formatRelative,
+  formatTimestamp,
+  formatTokens,
+} from './format.js'
 
 describe('formatMs', () => {
   it('renders sub-second durations in ms', () => {
@@ -56,5 +63,31 @@ describe('formatTimestamp', () => {
 
   it('renders a timestamp as ISO 8601', () => {
     expect(formatTimestamp(0)).toBe('1970-01-01T00:00:00.000Z')
+  })
+})
+
+describe('formatRelative', () => {
+  const now = Date.UTC(2026, 0, 10, 12, 0, 0)
+
+  it('renders undefined as an em dash', () => {
+    expect(formatRelative(undefined, now)).toBe('—')
+  })
+
+  it('says "just now" inside a minute', () => {
+    expect(formatRelative(now - 20_000, now)).toBe('just now')
+  })
+
+  it('counts minutes, hours and days', () => {
+    expect(formatRelative(now - 14 * 60_000, now)).toBe('14 min ago')
+    expect(formatRelative(now - 3 * 3_600_000, now)).toBe('3 h ago')
+    expect(formatRelative(now - 2 * 86_400_000, now)).toBe('2 d ago')
+  })
+
+  it('falls back to the date past a week', () => {
+    expect(formatRelative(now - 9 * 86_400_000, now)).toBe('2026-01-01')
+  })
+
+  it('never counts into the future', () => {
+    expect(formatRelative(now + 60_000, now)).toBe('just now')
   })
 })
