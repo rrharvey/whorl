@@ -22,6 +22,7 @@ import type {
   scoreRun,
   StalledRunView,
   SuspendedCallView,
+  TenantListing,
 } from '@rrharvey/whorl-devtools'
 
 export type ScoreRecord = Awaited<ReturnType<typeof scoreRun>>[number]
@@ -99,7 +100,7 @@ export interface Scope {
   readonly conversationId: string
 }
 
-export function fetchTenants(): Promise<{ readonly tenants: readonly string[] }> {
+export function fetchTenants(): Promise<{ readonly tenants: readonly TenantListing[] }> {
   return getJson('/tenants')
 }
 

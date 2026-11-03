@@ -91,24 +91,38 @@ a directory and knows nothing else about it.
 
 ## Mostly a reader
 
-| Question                                | Existing machinery                                                       |
-| --------------------------------------- | ------------------------------------------------------------------------ |
-| Which tenants, conversations, runs?     | `listTenants`, `listConversations`, `listStreams` on the driver          |
-| What does this conversation look like?  | The tree fold `packages/conversation` already uses                       |
-| What happened in this run?              | A fold over the run stream: steps, model calls, tool calls, outcomes     |
-| What did the model actually see?        | `context.assembled`, rebuilt through `replay`, checked by `renderedHash` |
-| What did it cost?                       | The metrics store ([`metrics.md`](./metrics.md))                         |
-| How did this run score?                 | The eval store's score rows                                              |
-| How did the replay differ?              | The divergence comparison over the two logs                              |
-| What is in this dataset, experiment?    | The dataset and experiment stores                                        |
-| Is any run stalled? Suspension expired? | `findStalledRuns`, `findExpiredSuspensions` — queries, never state       |
-| Is a projection holding a deletion?     | `listCheckpoints` and `readerLag`                                        |
-| What broke that never became an event?  | The fault channel's shipped file destination, read back                  |
+| Question                                | Existing machinery                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Which tenants, conversations, runs?     | `listTenants`, `listConversations`, `listStreams` on the driver, with a label and a last-activity time added here |
+| What does this conversation look like?  | The tree fold `packages/conversation` already uses                                                                |
+| What happened in this run?              | A fold over the run stream: steps, model calls, tool calls, outcomes                                              |
+| What did the model actually see?        | `context.assembled`, rebuilt through `replay`, checked by `renderedHash`                                          |
+| What did it cost?                       | The metrics store ([`metrics.md`](./metrics.md))                                                                  |
+| How did this run score?                 | The eval store's score rows                                                                                       |
+| How did the replay differ?              | The divergence comparison over the two logs                                                                       |
+| What is in this dataset, experiment?    | The dataset and experiment stores                                                                                 |
+| Is any run stalled? Suspension expired? | `findStalledRuns`, `findExpiredSuspensions` — queries, never state                                                |
+| Is a projection holding a deletion?     | `listCheckpoints` and `readerLag`                                                                                 |
+| What broke that never became an event?  | The fault channel's shipped file destination, read back                                                           |
 
 What the dev tools write durably, they write through machinery other pages already
 govern: a replay is a replay, a promoted case goes through capture, a human's judgment
 lands as a score row. The one genuinely new kind of state, bookmarks and saved views,
 goes in the dev tools' own file, because a star is not a fact about a conversation.
+
+## Naming a tenant
+
+A tenant id is a stand-in the host issued, and whorl cannot say who it stands for. So a
+listing of tenants is a listing of ids until the host says otherwise. A host that can name
+its tenants passes `labelTenant` to `createDevtoolsServer`, a function from a tenant id to
+a name or `undefined`, and `listTenants` puts the answer beside the id. The web UI's tenant
+picker shows "Acme Corp · ten_1" for a labeled tenant and the id alone for the rest.
+
+Each tenant also carries when it was last active, read from its most recently active
+conversation, and each conversation carries when it last changed and the first line of its
+first user message. The devtools library adds both on top of the driver's id lists, since
+a driver's `created` and `updated` are ordering ticks and never wall-clock times. The
+`whorl tenants` and `whorl conversations list` commands print the same fields.
 
 ## A second server, never more routes on `packages/http`
 

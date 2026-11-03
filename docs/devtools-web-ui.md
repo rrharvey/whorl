@@ -110,6 +110,16 @@ printer:
 | Dataset             | The dataset store                              | Membership by version; what an erasure sweep removed            |
 | Health              | `readerLag`, checkpoints, stalled runs, faults | What is quietly holding a deletion; what died without an event  |
 
+The sidebar lists a tenant's conversations, most recently active first. Each row shows the
+first line of the conversation's first user message, or its id when nobody has said
+anything yet, and how long ago it last changed, with the exact time in the tooltip. The
+filter box matches either the id or that first line. With more than one tenant in the
+database, the screen opens on the one that was active most recently, since that is the one
+whoever just used the application wants to see, and the picker switches. The picker shows
+the name the host gave a tenant, when it gave one. A deep link into another tenant still
+needs the picker, because nothing in the URL says which tenant a conversation id belongs
+to.
+
 The event stream draws a line down the left for each run, with a number where the run opens
 and a smaller number where each of its steps opens. A compaction or a sub-agent is a run
 inside the run that set it going, and its events sit in the middle of its parent's. The

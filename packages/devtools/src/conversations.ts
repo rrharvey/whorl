@@ -2,12 +2,15 @@
  * Listing conversations, and folding one into a shape a view can walk.
  *
  * Both read the log through machinery that already exists — `listConversations`
- * on the driver, and `foldStream` from `@rrharvey/whorl-conversation`, the same
- * fold a cold reader anywhere else in the system uses. Nothing here rebuilds
- * the tree a second way.
+ * on the driver, and the fold from `@rrharvey/whorl-conversation`, the same
+ * one a cold reader anywhere else in the system uses. The listing folds the
+ * events it has already read, and the tree view calls `foldStream`. Nothing
+ * here rebuilds the tree a second way.
  */
 
 import {
+  applyEvent,
+  EMPTY_TREE,
   foldStream,
   MESSAGE_APPENDED,
   pathTo,
@@ -26,7 +29,24 @@ export interface ConversationListing {
   readonly runCount: number
   readonly messageCount: number
   readonly deleted: boolean
+  /**
+   * When the conversation last changed: the timestamp of the newest event in
+   * its own stream. A run's end lands there as `run.status.changed`, so a
+   * conversation whose last run just finished is as fresh as that run. Absent
+   * for a conversation with no events yet.
+   */
+  readonly lastActivity?: number
+  /**
+   * The first line of the first user message on the live path, cut to
+   * {@link PREVIEW_LENGTH} characters, so a list can name a conversation by
+   * what it was about instead of by its id. Absent when no user message on
+   * the path carries text.
+   */
+  readonly preview?: string
 }
+
+/** How many characters of a message a listing's `preview` keeps. */
+export const PREVIEW_LENGTH = 120
 
 export interface ListConversationsOptions {
   readonly principal?: string
@@ -54,19 +74,52 @@ export async function listConversations(
     const scope: ConversationScope = { tenantId, conversationId }
     // One conversation at a time. Listing already bounds how many of these run.
     // oxlint-disable-next-line eslint/no-await-in-loop
-    const [streams, tree] = await Promise.all([
+    const [streams, events] = await Promise.all([
       driver.listStreams(scope),
-      foldStream(driver, { scope: 'conversation', ...scope }),
+      readStream(driver, { scope: 'conversation', ...scope }),
     ])
+    // Folded from the events already in hand, so the stream is read once for
+    // the tree, the activity time and the preview together.
+    const tree = events.reduce(applyEvent, EMPTY_TREE)
+    const lastActivity = events.at(-1)?.ts
+    const preview = previewOf(tree)
     listings.push({
       conversationId,
       streamCount: streams.length,
       runCount: streams.filter((stream) => stream.scope === 'run').length,
       messageCount: tree.nodes.size,
       deleted: tree.deleted,
+      ...(lastActivity === undefined ? {} : { lastActivity }),
+      ...(preview === undefined ? {} : { preview }),
     })
   }
   return listings
+}
+
+/**
+ * The newest event's timestamp in a conversation's own stream, or `undefined`
+ * for a conversation that has none. What {@link ConversationListing.lastActivity}
+ * reports, for a caller that has only the scope.
+ */
+export async function lastActivityOf(
+  driver: StorageDriver,
+  scope: ConversationScope,
+): Promise<number | undefined> {
+  const events = await readStream(driver, { scope: 'conversation', ...scope })
+  return events.at(-1)?.ts
+}
+
+function previewOf(tree: ConversationTree): string | undefined {
+  for (const node of pathTo(tree, tree.head)) {
+    if (node.role !== 'user') continue
+    for (const part of node.parts) {
+      if (part.kind !== 'inline' || !part.mediaType.startsWith('text/')) continue
+      const line = part.data.split('\n', 1)[0]?.trim() ?? ''
+      if (line.length === 0) continue
+      return line.length > PREVIEW_LENGTH ? `${line.slice(0, PREVIEW_LENGTH - 1)}…` : line
+    }
+  }
+  return undefined
 }
 
 export interface ConversationNodeView {

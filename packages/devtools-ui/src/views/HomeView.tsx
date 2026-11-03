@@ -1,8 +1,9 @@
 import { Show } from 'solid-js'
+import type { TenantSummary } from '../state.js'
 import { WhorlMark } from '../components/WhorlMark.jsx'
 
 export function HomeView(props: {
-  readonly tenants: readonly string[] | undefined
+  readonly tenants: readonly TenantSummary[] | undefined
   readonly needsTenantPick: boolean
 }) {
   return (

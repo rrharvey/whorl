@@ -50,7 +50,7 @@ import {
 } from './send.js'
 import { scoreRun } from './score.js'
 import { startSse, writeSseEvent } from './sse.js'
-import { resolveTenant } from './tenant.js'
+import { listTenants, resolveTenant, type TenantLabeler } from './tenant.js'
 import { conversationTimeline } from './timeline.js'
 import { watchConversation } from './watch.js'
 
@@ -64,6 +64,11 @@ export interface DevtoolsServerOptions {
   readonly diagnosticsFile?: string
   /** Built files to serve for everything that is not an API route. No default — omit to serve no UI. */
   readonly uiDir?: string
+  /**
+   * Names a tenant for the screen. A tenant id is a stand-in the host issued,
+   * so only the host can say what to call it. Omit it and the UI shows ids.
+   */
+  readonly labelTenant?: TenantLabeler
 }
 
 export interface DevtoolsServer {
@@ -156,7 +161,8 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     query: URLSearchParams,
   ): Promise<boolean> {
     if (pathname === '/tenants' && req.method === 'GET') {
-      writeJson(res, 200, { tenants: await driver.listTenants() })
+      const labeled = options.labelTenant === undefined ? {} : { label: options.labelTenant }
+      writeJson(res, 200, { tenants: await listTenants(driver, labeled) })
       return true
     }
 

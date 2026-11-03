@@ -111,7 +111,9 @@ describe('runCli', () => {
       },
     })
     expect(result.exitCode).toBe(0)
-    expect(JSON.parse(result.stdout)).toEqual({ tenants: [TENANT] })
+    expect(JSON.parse(result.stdout)).toEqual({
+      tenants: [expect.objectContaining({ tenantId: TENANT })],
+    })
     expect(closed).toBe(true)
   })
 
@@ -127,7 +129,9 @@ describe('runCli', () => {
     await seed()
     const result = await runCli(['tenants', '--db', dbPath])
     expect(result.exitCode).toBe(0)
-    expect(JSON.parse(result.stdout)).toEqual({ tenants: [TENANT] })
+    expect(JSON.parse(result.stdout)).toEqual({
+      tenants: [expect.objectContaining({ tenantId: TENANT })],
+    })
   })
 
   it('conversations list -> runs list -> runs trace is a working pipeline of ids', async () => {

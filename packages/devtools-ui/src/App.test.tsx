@@ -11,7 +11,7 @@ import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App.jsx'
 
-const TENANTS = { tenants: ['t1'] }
+const TENANTS = { tenants: [{ tenantId: 't1' }] }
 
 const answer = (body: unknown): Response =>
   new Response(JSON.stringify(body), {
