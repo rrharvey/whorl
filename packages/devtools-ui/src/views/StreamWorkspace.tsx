@@ -11,6 +11,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   HealthReport,
+  HostRecord,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
 import {
@@ -25,6 +26,7 @@ import {
 } from 'solid-js'
 import type { Scope } from '../api.js'
 import {
+  fetchConversationHostRecords,
   fetchHealth,
   fetchRunCost,
   fetchRunScore,
@@ -48,6 +50,7 @@ import {
 } from '../cursor.js'
 import { latchTrue } from '../latch.js'
 import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
+import { placeRecords } from '../host-rows.js'
 import { defaultView, type RailView } from '../rail-views.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
@@ -56,6 +59,7 @@ import { BranchDetail } from './BranchDetail.jsx'
 import { ChatView } from './ChatView.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
+import { HostRecordDetail } from './HostRecordDetail.jsx'
 import { TryThings } from './TryThings.jsx'
 
 /**
@@ -144,6 +148,37 @@ export function StreamWorkspace(props: {
   const pathEvents = createMemo(() =>
     view().items.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
   )
+
+  // The host's own records of its runs' work, asked for again each time the
+  // timeline changes. So a record still running when it was fetched is brought
+  // up to date by the next whorl event, which at the latest is the end of the
+  // tool call it was made in. A failed look leaves the last answer standing:
+  // the records are extra, and the screen is worth more than the warning.
+  const recordsKey = createMemo(() => ({
+    scope: props.scope,
+    events: props.timeline.events.length,
+  }))
+  const [hostRecords] = createResource(
+    recordsKey,
+    async (key, { value }): Promise<readonly HostRecord[]> => {
+      try {
+        return await fetchConversationHostRecords(key.scope)
+      } catch {
+        return value ?? []
+      }
+    },
+  )
+  const records = (): readonly HostRecord[] => hostRecords.latest ?? []
+  const placed = createMemo(() => placeRecords(view().items, records()))
+
+  // A record is selected by its own id, apart from the cursor. A record is not
+  // an event, so it has no place in the cursor's walk, and selecting one moves
+  // the cursor off whatever it stood on.
+  const [recordId, setRecordId] = createSignal<string | undefined>()
+  const selectedRecord = createMemo(() => {
+    const id = recordId()
+    return id === undefined ? undefined : records().find((record) => record.id === id)
+  })
 
   const lit = createMemo(() => litRows(pathEvents(), lenses(), wide()))
   const counts = createMemo(() => lensCounts(pathEvents(), wide()))
@@ -338,6 +373,7 @@ export function StreamWorkspace(props: {
   // on whatever it opens on.
   const moveTo = (next: Cursor | undefined): void => {
     setCursor(next)
+    setRecordId(undefined)
     setShowing(undefined)
     if (next === undefined) return
     // Standing on the last row is still reading the end, so the ride carries
@@ -428,6 +464,14 @@ export function StreamWorkspace(props: {
                 lit={lit()}
                 onSelect={select}
                 onChoose={choose}
+                hostRecords={placed()}
+                selectedRecord={recordId()}
+                onSelectRecord={(record) => {
+                  const closing = recordId() === record.id
+                  moveTo(undefined)
+                  following = false
+                  if (!closing) setRecordId(record.id)
+                }}
               />
             </Show>
           </div>
@@ -453,6 +497,15 @@ export function StreamWorkspace(props: {
               </section>
             }
           >
+            <Match when={selectedRecord()} keyed>
+              {(record) => (
+                <HostRecordDetail
+                  record={record}
+                  runs={props.timeline.runs}
+                  events={props.timeline.events}
+                />
+              )}
+            </Match>
             <Match when={selectedEvent()} keyed>
               {(event) => (
                 <EventDetail
@@ -486,6 +539,7 @@ export function StreamWorkspace(props: {
                   }}
                   verifyError={verification.error}
                   cost={cost()}
+                  hostRecords={records()}
                   scores={scores()}
                   onTry={(id) => setTrying(id)}
                   onReplyHere={(nodeId) => {

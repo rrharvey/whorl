@@ -15,6 +15,7 @@ import type {
   ConversationTreeView,
   CostReport,
   HealthReport,
+  HostRecord,
   ReplayResult,
   RunListing,
   RunTaint,
@@ -335,6 +336,18 @@ export function fetchConversationRuns(
   return getJson(`/conversations/${encodeURIComponent(scope.conversationId)}/runs`, {
     tenant: scope.tenant,
   })
+}
+
+/**
+ * The host's own records of every run in the conversation, oldest first. A
+ * server given no provider answers with an empty list.
+ */
+export async function fetchConversationHostRecords(scope: Scope): Promise<readonly HostRecord[]> {
+  const answer = await getJson<{ readonly hostRecords: readonly HostRecord[] }>(
+    `/conversations/${encodeURIComponent(scope.conversationId)}/host-records`,
+    { tenant: scope.tenant },
+  )
+  return answer.hostRecords
 }
 
 export function fetchConversationCost(scope: Scope): Promise<CostReport> {

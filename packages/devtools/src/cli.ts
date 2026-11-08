@@ -23,6 +23,7 @@ import { existsSync } from 'node:fs'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { Renderer } from '@rrharvey/whorl-run'
 import {
   conversationId,
   principalId,
@@ -36,6 +37,7 @@ import { verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
+import { runHostRecords, type HostRecordsProvider } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
@@ -52,6 +54,13 @@ export interface CliDeps {
   readonly openDriver?: (path: string) => StorageDriver | Promise<StorageDriver>
   /** Enables `verify` and `replay`. Without it, both exit 2 with a plain explanation. */
   readonly host?: HostOptions
+  /**
+   * Enables `verify` without `host`, for a bin that should check contexts and
+   * never write. When both are given, this one wins.
+   */
+  readonly renderer?: Renderer
+  /** The host's own records of a run's work, printed by `runs trace` beside its entries. */
+  readonly hostRecords?: HostRecordsProvider
   readonly prices?: PriceSheet
   readonly scorers?: readonly AnyScorer[]
 }
@@ -213,7 +222,11 @@ async function dispatch(
     if (args.sub === 'trace') {
       const runId = requirePositional(args, 0, 'runId')
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      return ok(await runTrace(driver, scope, toRunId(runId)))
+      const [trace, hostRecords] = await Promise.all([
+        runTrace(driver, scope, toRunId(runId)),
+        runHostRecords(driver, scope, toRunId(runId), deps.hostRecords),
+      ])
+      return ok({ ...trace, hostRecords })
     }
     if (args.sub === 'cost') {
       const runId = requirePositional(args, 0, 'runId')
@@ -241,17 +254,16 @@ async function dispatch(
       }
     }
     if (args.sub === 'verify') {
-      if (deps.host === undefined) {
+      const renderer = deps.renderer ?? deps.host?.renderer
+      if (renderer === undefined) {
         return {
           exitCode: 2,
-          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `host` to use verify' })}\n`,
+          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `renderer` or `host` to use verify' })}\n`,
         }
       }
       const runId = requirePositional(args, 0, 'runId')
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      const result = await verifyRun(driver, scope, toRunId(runId), {
-        renderer: deps.host.renderer,
-      })
+      const result = await verifyRun(driver, scope, toRunId(runId), { renderer })
       // clean -> 0 (ran, and the record checks out); diverged -> 1 (ran, and
       // it doesn't); incomplete -> 2 (didn't fully check, so neither answer
       // is warranted) — see `VerificationStatus`.

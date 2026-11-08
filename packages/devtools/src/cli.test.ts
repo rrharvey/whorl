@@ -163,6 +163,86 @@ describe('runCli', () => {
     const parsed = JSON.parse(trace.stdout)
     expect(parsed.runId).toBe(runId)
     expect(parsed.outcome).toBe('completed')
+    expect(parsed.hostRecords).toEqual([])
+  })
+
+  it('runs trace prints the host records beside the entries', async () => {
+    await seed()
+    const runs = JSON.parse(
+      (
+        await runCli([
+          'runs',
+          'list',
+          String(SCOPE.conversationId),
+          '--db',
+          dbPath,
+          '--tenant',
+          TENANT,
+        ])
+      ).stdout,
+    )
+    const runId = runs.runs[0].runId
+    const trace = await runCli(
+      [
+        'runs',
+        'trace',
+        runId,
+        '--conversation',
+        String(SCOPE.conversationId),
+        '--db',
+        dbPath,
+        '--tenant',
+        TENANT,
+      ],
+      {
+        hostRecords: async (_scope, runIds) =>
+          runIds.map((id) => ({
+            id: 'summary_1',
+            ts: 5,
+            runId: id,
+            kind: 'model',
+            label: 'forecast-summary · small-model',
+          })),
+      },
+    )
+    const parsed = JSON.parse(trace.stdout)
+    expect(parsed.entries.length).toBeGreaterThan(0)
+    expect(parsed.hostRecords).toEqual([
+      { id: 'summary_1', ts: 5, runId, kind: 'model', label: 'forecast-summary · small-model' },
+    ])
+  })
+
+  it('verify with only a renderer checks the context', async () => {
+    await seed()
+    const runs = JSON.parse(
+      (
+        await runCli([
+          'runs',
+          'list',
+          String(SCOPE.conversationId),
+          '--db',
+          dbPath,
+          '--tenant',
+          TENANT,
+        ])
+      ).stdout,
+    )
+    const result = await runCli(
+      [
+        'runs',
+        'verify',
+        runs.runs[0].runId,
+        '--conversation',
+        String(SCOPE.conversationId),
+        '--db',
+        dbPath,
+        '--tenant',
+        TENANT,
+      ],
+      { renderer: jsonRenderer },
+    )
+    expect(result.exitCode).toBe(0)
+    expect(JSON.parse(result.stdout).status).toBe('clean')
   })
 
   it('verify without a host reports it needs one, and exits 2 rather than pretending success', async () => {

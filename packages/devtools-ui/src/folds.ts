@@ -356,9 +356,18 @@ export interface ContextMessage {
   readonly node: Node
 }
 
+/** One tool the model was offered: what the request told it about the tool. */
+export interface ContextTool {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: unknown
+}
+
 export interface Context {
   /** The last one a step stated. Absent when no step up to here stated one. */
   readonly systemPrompt?: string
+  /** The last tools a step stated, the same way. Absent when no step up to here offered any. */
+  readonly tools?: readonly ContextTool[]
   readonly model?: string
   readonly messages: readonly ContextMessage[]
 }
@@ -376,6 +385,7 @@ export function contextUpTo(
   const byId = new Map(nodes.map((node) => [node.nodeId, node] as const))
   let head: string | undefined
   let systemPrompt: string | undefined
+  let tools: readonly ContextTool[] | undefined
   let model: string | undefined
 
   for (const event of events.slice(0, index + 1)) {
@@ -385,6 +395,8 @@ export function contextUpTo(
     model = text(read(event.payload)['model']) ?? model
     // A step that only pointed back at the prompt leaves the last one standing.
     systemPrompt = text(read(read(event.payload)['systemPrompt'])['value']) ?? systemPrompt
+    // Tools are restated the same way, so a pointer back keeps the last list too.
+    tools = offered(read(read(event.payload)['tools'])['value']) ?? tools
   }
 
   const messages: ContextMessage[] = []
@@ -396,9 +408,27 @@ export function contextUpTo(
 
   return {
     ...(systemPrompt === undefined ? {} : { systemPrompt }),
+    ...(tools === undefined ? {} : { tools }),
     ...(model === undefined ? {} : { model }),
     messages,
   }
+}
+
+/** A stated tools list, read as the tools it names. Anything else reads as nothing stated. */
+function offered(value: unknown): readonly ContextTool[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const tools: ContextTool[] = []
+  for (const entry of value) {
+    const fields = read(entry)
+    const name = text(fields['name'])
+    if (name === undefined) continue
+    tools.push({
+      name,
+      description: text(fields['description']) ?? '',
+      inputSchema: fields['inputSchema'],
+    })
+  }
+  return tools
 }
 
 export interface Position {

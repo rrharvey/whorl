@@ -48,9 +48,10 @@ the timeline, so the live view and the reloaded view are one fold that cannot dr
 
 A tool call shows as what the harness saw of it: its arguments, the result the model
 read, and how long it took. What the handler did inside, such as calling a paid service,
-is not in the log, so the devtools cannot show it. A host that keeps those records shows
-them from its own store. A message that only calls a tool shows its calls in the Context
-tab, since it has no text.
+is not in the log. A host that keeps its own records of that work hands them to the dev
+tools through a provider, and the screen draws them under the tool call they belong to.
+[Host records beside a run](#host-records-beside-a-run) covers how. A message that only
+calls a tool shows its calls in the Context tab, since it has no text.
 
 Health has no screen of its own, and is not going to get one in this shape:
 `healthReport` answers for one conversation, so "is anything anywhere stuck" is not a
@@ -168,6 +169,53 @@ conversation you name and displace whoever held one, and nothing checks, because
 can: a second process holding a writer leaves no mark to look for. The route is for the
 local loop, where `whorl-serve` is the only thing writing.
 
+## Host records beside a run
+
+Whorl hands every tool its run id and its tool call id. A host that records a tool's own
+work, such as a weather tool's call to a paid forecast API, keys its table on those ids.
+So the join between the run and the host's rows already exists. The dev tools take an
+optional `hostRecords` provider, on both `createDevtoolsServer` and `runCli`, that asks
+for those rows by run:
+
+```ts
+hostRecords?: (scope: ConversationScope, runIds: readonly RunId[]) => Promise<readonly HostRecord[]>
+```
+
+A `HostRecord` carries the host's own id, a start time on the same clock as an event's
+`ts`, an optional end time, its run id, an optional tool call id, a short `kind` such as
+`model` or `search`, a one-line `label`, and optionally an outcome, a cost in US dollars,
+a few named facts, and a payload shown as JSON.
+
+This reversed an earlier decision. The dev tools used to leave a host's records to the
+host's own screen. That meant a host script printing JSON was the only way to read them
+beside a run, and a coding agent reading `whorl runs trace` never saw them. The host still
+owns the records and their schema. Whorl only asks for them by run and lays them out.
+
+**A record is never an event.** An event's `seq` is unique only within its own stream, and
+the screen's folds and keyboard cursor run over events. So a record keeps its own id,
+attaches to its run and tool call, and never enters a fold. The context, metrics and open
+tabs read exactly what they read without a provider.
+
+**The provider is a reader.** It must not write, and the dev tools never call it with a
+writer open on its behalf. `GET /runs/:id/host-records` asks for the run and every run
+beneath it, following `parentRunId` down. `GET /conversations/:id/host-records` asks once
+for every run in the conversation, which is what the screen uses. Both answer with an
+empty list when no provider was given. `whorl runs trace` and `GET /runs/:id/trace` both
+add a `hostRecords` array beside `entries`, filled the same way as the run route.
+
+**A record still running catches up late.** The live screen asks for the timeline again
+only when a whorl event arrives, and asks for the host's records at the same moment. A
+record that was still running at that ask shows its ending on the next tool or run event.
+At the latest, that is when the tool call it was made in completes. We accepted that
+delay. A reader looking at a tool's work is usually waiting on the call to finish anyway,
+and a poll of its own would ask the host's database every second for nothing new.
+
+**A renderer can come without a host.** The context check on `/verify` needs only the
+renderer. A server given `host` also sends, resumes and replays, and each of those opens a
+writer. So a host reading a log another process serves passes `renderer` alone and gets
+the check with no way to write. `runCli` takes `renderer` the same way for `verify`. When
+both are given, `renderer` wins.
+
 ## The web UI
 
 The web UI, what it shows, and how it acts as your agent's client are on
@@ -194,7 +242,7 @@ whose log is in Postgres writes a few-line bin that calls `runCli` with `openDri
 which may return a promise, and opens its `PostgresDriver` there. The devtools package
 then needs no Postgres client of its own. A driver that fails to open exits 2 with the
 reason, like any command that could not run. The same bin is where a host passes its
-price sheet and scorers.
+price sheet, its scorers, its renderer for `verify`, and its host records provider.
 
 No review skill ships beside the bin
 ([#73](https://github.com/rrharvey/whorl/issues/73)).
