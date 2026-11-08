@@ -16,9 +16,11 @@
 import type {
   AssemblyConfig,
   ModelAdapter,
+  ProposalHookRegistry,
   Renderer,
   SamplingParams,
   StepSettingsFunction,
+  TurnRequest,
 } from '@rrharvey/whorl-run'
 import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rrharvey/whorl-tools'
 
@@ -86,6 +88,18 @@ export interface AgentRunOptions {
   readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
+  /**
+   * The run's declared slots, and the resolvers their `ref` members need.
+   * `agentRunOptions` never sets this: a host adds it beside the spread.
+   */
+  readonly slots?: NonNullable<TurnRequest['slots']>
+  /**
+   * Pre-assembly hooks, run before every step. `agentRunOptions` never sets
+   * this, since a hook is host code that reads the host's own data, and a
+   * definition names no database. A host adds it beside the spread.
+   * `replayCase` takes no hooks. A replay reads its slots from the case.
+   */
+  readonly hooks?: ProposalHookRegistry
 }
 
 /**

@@ -61,6 +61,27 @@ second mechanism. A hook error fails the step visibly by default. A hook may dec
 itself best-effort, in which case a skipped execution is recorded in `deviations[]`,
 because a silent skip would be unexplainable divergence.
 
+A host hands its hooks to a run in `hooks`, and the slots they write in `slots`.
+`runTurn`, `resumeTurn`, and `createHttpHost` all take both. `agentRunOptions` never fills
+them, because a hook reads the host's own data and an agent definition names no database.
+The host adds them beside the spread. `replayCase` takes no hooks, since a replay reads
+its slots from the recorded case.
+
+One registry serves every turn a host runs, for every tenant. So the loop passes each hook
+a `ProposalHookContext` that says whose turn it is:
+
+| Field         | What it holds                                                          |
+| ------------- | ---------------------------------------------------------------------- |
+| `scope`       | `{tenantId, conversationId}`: the tenant and conversation of the run   |
+| `runId`       | The run the step belongs to. A resumed run keeps its first id          |
+| `stepIndex`   | The step the hook runs before, counting from 0                         |
+| `assembledAt` | The clock value the step uses, which a hook reads instead of the clock |
+| `path`        | The conversation from its first message to the head                    |
+
+A hook that loads a user's settings into a slot reads `context.scope` to know whose
+settings to load. The loop runs the hooks before every step, and that includes the first
+step after a client-side tool's answer resumes the run.
+
 **A mutation is invisible to assembly until re-pinned.** The coding-agent version of the
 problem is an open-files slot whose members the agent's own tools edit continuously.
 Tool-driven edits use the augmenting-tool pattern: the tool's result plus a slot

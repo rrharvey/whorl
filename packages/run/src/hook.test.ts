@@ -132,6 +132,27 @@ async function readied(store: StorageDriver): Promise<ConversationWriter> {
 }
 
 describe('createProposalEmitter', () => {
+  it('tells a hook the tenant, conversation and run it is in', async () => {
+    const store = driver()
+    const conversation = await readied(store)
+    const run = await openRun(store, conversation, { ...USER, initiator: 'system' })
+
+    const emitter = await createProposalEmitter({
+      driver: store,
+      conversation,
+      run,
+      declarations: [],
+      resolvers: NO_RESOLVERS,
+      context: USER,
+    })
+    const { context } = emitter.invocation(2, 1_700_000_000_000, [])
+
+    expect(context.scope).toStrictEqual(SCOPE)
+    expect(context.scope).not.toBe(conversation.scope)
+    expect(context.runId).toBe(run.runId)
+    expect(context.stepIndex).toBe(2)
+  })
+
   it('seeds once per stream, then answers every propose call with no further driver read', async () => {
     const store = driver()
     const conversation = await readied(store)

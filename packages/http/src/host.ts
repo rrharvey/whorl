@@ -81,9 +81,11 @@ import {
   runTurn,
   type AssemblyConfig,
   type ModelAdapter,
+  type ProposalHookRegistry,
   type Renderer,
   type SamplingParams,
   type StepSettingsFunction,
+  type TurnRequest,
 } from '@rrharvey/whorl-run'
 import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rrharvey/whorl-tools'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
@@ -163,6 +165,14 @@ export interface HttpHostOptions {
   readonly stepSettings?: StepSettingsFunction
   readonly assembly: AssemblyConfig
   readonly tools?: ToolRegistry
+  /** The run's declared slots and their resolvers, handed to every turn and every resume. */
+  readonly slots?: NonNullable<TurnRequest['slots']>
+  /**
+   * Pre-assembly hooks, handed to every turn and every resume. One registry
+   * serves every tenant, so a hook reads `context.scope` to know whose turn it
+   * is in.
+   */
+  readonly hooks?: ProposalHookRegistry
   readonly now?: () => number
   /**
    * Base backstop poll for the shared stream tails. Leave unset in real use —
@@ -741,6 +751,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
         assembly: options.assembly,
         tools,
+        ...(options.slots === undefined ? {} : { slots: options.slots }),
+        ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
         runId: startedRunId,
         now,
         signal: controller.signal,
@@ -942,6 +954,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
         assembly: options.assembly,
         tools,
+        ...(options.slots === undefined ? {} : { slots: options.slots }),
+        ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
         runId: targetRunId,
         toolCallId: answeredCallId,
         result,
