@@ -127,6 +127,20 @@ stream draws that inner run one lane further in and keeps the parent's line goin
 it. Each
 run opens once, on its first row, and closes once, on its last.
 
+A host that passes a host records provider gets its own rows in the stream. Each one sits
+under the tool call it was made in, or under its run's last row before it started when it
+names no call. It is drawn in the run's lane, smaller and fainter than an event, with the
+host's `kind` where an event shows its type. A click opens it in the side panel: its
+label, the tool call it was made in, its outcome, cost and facts, and its payload as JSON.
+The arrow keys pass over it, because it is not an event and has no place in any fold. The
+run tab adds what the host's records under that run cost as its own line under the money
+whorl priced, so the two sources never merge into one figure.
+
+The context tab shows what the model was offered, beside the system prompt and the message
+path. Each tool shows its name, its description, and its input schema behind a fold. A step
+whose record only points back at an earlier statement keeps the last list standing, the
+same way the prompt does.
+
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
 with the hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing

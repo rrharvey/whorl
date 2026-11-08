@@ -80,7 +80,11 @@ function JsonNode(props: { readonly value: unknown; readonly depth: number }) {
   )
 }
 
-export function JsonView(props: { readonly value: unknown }) {
+export function JsonView(props: {
+  readonly value: unknown
+  /** What the toolbar calls the value. An event's own payload is the usual one. */
+  readonly label?: string
+}) {
   const text = createMemo(() => JSON.stringify(props.value, undefined, 2) ?? 'undefined')
   const [copied, setCopied] = createSignal(false)
   const copy = () => {
@@ -93,7 +97,7 @@ export function JsonView(props: { readonly value: unknown }) {
   return (
     <div class="json-view">
       <div class="json-toolbar">
-        <span class="micro-label">payload</span>
+        <span class="micro-label">{props.label ?? 'payload'}</span>
         <button type="button" class="ghost-button" onClick={copy}>
           {copied() ? 'Copied' : 'Copy'}
         </button>

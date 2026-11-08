@@ -10,6 +10,7 @@
 import type {
   ConversationTimeline,
   ConversationTreeView,
+  HostRecord,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
 import { IconChevronRight, IconPlayerPlay } from '@tabler/icons-solidjs'
@@ -20,8 +21,9 @@ import { nodePreview } from '../components/ContentParts.jsx'
 import { Notice } from '../components/Notice.jsx'
 import { describeEvent, formatGap } from '../event-detail.js'
 import { markSpine, type SpineMark } from '../spine.js'
-import { formatMs } from '../format.js'
+import { formatCost, formatMs } from '../format.js'
 import type { StreamNode, StreamView } from '../stream.js'
+import { tookMs } from '../host-rows.js'
 
 /**
  * How long a gap has to be before the stream says so. Under a second reads as
@@ -46,6 +48,27 @@ function lanes(one: SpineMark): SpineMark['shape'][] {
   )
 }
 
+/**
+ * The lanes of a host record's row, drawn under the event it sits beneath.
+ * The record is part of that event's run, so the run's line carries straight
+ * through it. Where the event ended the run, there is no line left to carry.
+ */
+function carried(under: SpineMark): SpineMark['shape'][] {
+  return lanes(under).map((shape) =>
+    shape === 'open' || shape === 'mid' || shape === 'tick' ? 'mid' : 'none',
+  )
+}
+
+/** One line for a host record's row: its label, then how it came out and what it cost. */
+function recordLine(record: HostRecord): string {
+  const parts = [record.label]
+  if (record.outcome === 'failed' || record.outcome === 'running') parts.push(record.outcome)
+  if (record.costUsd !== undefined) {
+    parts.push(formatCost({ currency: 'USD', amount: record.costUsd }))
+  }
+  return parts.join(' · ')
+}
+
 export function EventStream(props: {
   readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
@@ -64,6 +87,14 @@ export function EventStream(props: {
    */
   readonly onSelect: (event: TimelineEvent, how: 'toggle' | 'select') => void
   readonly onChoose: (atNodeId: string, nodeId: string) => void
+  /**
+   * The host's records to draw under each row, keyed by the row's index in
+   * `view.items`. A record is not an event: it never takes the cursor, and
+   * only a click selects it.
+   */
+  readonly hostRecords: ReadonlyMap<number, readonly HostRecord[]>
+  readonly selectedRecord: string | undefined
+  readonly onSelectRecord: (record: HostRecord) => void
 }) {
   const nodeById = createMemo(
     () => new Map(props.tree.nodes.map((node) => [node.nodeId, node] as const)),
@@ -120,7 +151,11 @@ export function EventStream(props: {
   const atOption = (atNodeId: string, nodeId: string): boolean =>
     props.option?.atNodeId === atNodeId && props.option.nodeId === nodeId
   createEffect(() => {
-    if (props.selected === undefined && props.option === undefined) {
+    if (
+      props.selected === undefined &&
+      props.option === undefined &&
+      props.selectedRecord === undefined
+    ) {
       // Nothing is selected, so nothing should be ringed either.
       const held = document.activeElement
       if (held instanceof HTMLElement && held.closest('.stream') !== null) held.blur()
@@ -223,6 +258,32 @@ export function EventStream(props: {
                         {event.durationMs === undefined ? '' : formatMs(event.durationMs)}
                       </span>
                     </button>
+                    <For each={props.hostRecords.get(index())}>
+                      {(record) => (
+                        <button
+                          type="button"
+                          class="ev ev-host"
+                          classList={{ selected: props.selectedRecord === record.id }}
+                          // Only a click reaches a record. The arrow keys walk
+                          // the events, and Tab stops on the row in hand.
+                          tabindex={-1}
+                          title="Recorded by the host, not by whorl"
+                          onClick={() => props.onSelectRecord(record)}
+                        >
+                          <span class="ev-label" />
+                          <span class="ev-spine">
+                            <For each={carried(mark(index()))}>
+                              {(shape) => <span class="ev-lane" data-shape={shape} />}
+                            </For>
+                          </span>
+                          <span class="ev-type mono">{record.kind}</span>
+                          <span class="ev-detail">{recordLine(record)}</span>
+                          <span class="ev-dur mono">
+                            {tookMs(record) === undefined ? '' : formatMs(tookMs(record))}
+                          </span>
+                        </button>
+                      )}
+                    </For>
                   </>
                 )}
               </Match>

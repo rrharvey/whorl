@@ -620,6 +620,16 @@ code,
   font-weight: 400;
 }
 
+/* A tool's input schema, folded away until asked for. A model offered many
+   tools would otherwise push the messages off the panel. */
+.ctx-schema {
+  margin-top: 4px;
+}
+
+.ctx-schema > summary {
+  cursor: pointer;
+}
+
 /* One message of the context, as the model was handed it. */
 .ctx-msg {
   display: grid;
@@ -1397,6 +1407,22 @@ button:disabled {
    says they are outside the runs. */
 .ev-conv .ev-type {
   color: var(--accent);
+}
+
+/* A host's record of a tool's work, drawn under the event it belongs with.
+   It is not an event, so it reads quieter than one: smaller, fainter, and
+   hooked under the row above it. */
+.ev-host {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.ev-host .ev-type {
+  font-style: italic;
+}
+
+.ev-host .ev-type::before {
+  content: '↳ ';
 }
 
 /* The line down the left. Each row draws its own piece; rows sit flush, so

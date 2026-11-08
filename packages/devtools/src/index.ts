@@ -73,6 +73,13 @@ export {
 export type { HostOptions } from './host.js'
 
 export {
+  conversationHostRecords,
+  runHostRecords,
+  type HostRecord,
+  type HostRecordsProvider,
+} from './host-records.js'
+
+export {
   runReplay,
   editPrompt,
   compareRuns,

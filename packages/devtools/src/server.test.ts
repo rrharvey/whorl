@@ -223,6 +223,81 @@ describe('createDevtoolsServer', () => {
     expect(status).toBe(501)
   })
 
+  it('verify with only a renderer checks the context, and the write routes stay shut', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    const reader = createDevtoolsServer({ driver, renderer: jsonRenderer })
+    try {
+      const readerPort = addressOf(await reader.listen(0)).port
+      const runs = await getFrom(
+        readerPort,
+        `/conversations/${SCOPE.conversationId}/runs?tenant=${TENANT}`,
+      )
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+      const runId = (runs.body as { runs: { runId: string }[] }).runs[0]?.runId
+
+      const verified = await getFrom(
+        readerPort,
+        `/runs/${runId}/verify?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+      )
+      expect(verified.status).toBe(200)
+      expect(verified.body).toMatchObject({ status: 'clean' })
+
+      const sent = await postTo(
+        readerPort,
+        `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`,
+        { principal: PRINCIPAL, text: 'hello again', expectedHeadNodeId: null },
+      )
+      expect(sent.status).toBe(501)
+    } finally {
+      await reader.close()
+    }
+  })
+
+  it('host records answer empty with no provider, and with one list what the host keeps', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'sunny' }]), 'forecast?')
+    const none = await get(`/conversations/${SCOPE.conversationId}/host-records?tenant=${TENANT}`)
+    expect(none).toEqual({ status: 200, body: { hostRecords: [] } })
+
+    const keeping = createDevtoolsServer({
+      driver,
+      hostRecords: async (_scope, runIds) =>
+        runIds.map((id) => ({
+          id: `call_${String(id)}`,
+          ts: 1,
+          runId: id,
+          toolCallId: 'call_forecast',
+          kind: 'search',
+          label: 'forecast-api',
+          costUsd: 0.002,
+        })),
+    })
+    try {
+      const keepingPort = addressOf(await keeping.listen(0)).port
+      const listed = await getFrom(
+        keepingPort,
+        `/conversations/${SCOPE.conversationId}/host-records?tenant=${TENANT}`,
+      )
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+      const records = (listed.body as { hostRecords: { runId: string }[] }).hostRecords
+      expect(records).toHaveLength(1)
+
+      const forRun = await getFrom(
+        keepingPort,
+        `/runs/${records[0]?.runId}/host-records?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+      )
+      expect(forRun.body).toEqual(listed.body)
+
+      // The trace route answers what `whorl runs trace` prints, records and all.
+      const traced = await getFrom(
+        keepingPort,
+        `/runs/${records[0]?.runId}/trace?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+      )
+      expect(traced.body).toMatchObject({ hostRecords: records })
+    } finally {
+      await keeping.close()
+    }
+  })
+
   it('an unknown route answers 404 as JSON', async () => {
     const { status, body } = await get('/nonsense')
     expect(status).toBe(404)

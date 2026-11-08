@@ -211,6 +211,27 @@ describe('contextUpTo', () => {
   it('is empty before any message was appended', () => {
     expect(contextUpTo([event(1, 'run.started', { runId: 'r1' })], 0, nodes).messages).toEqual([])
   })
+
+  it('keeps the tools a step offered, and the last list when a later step only pointed at it', () => {
+    const forecast = {
+      name: 'forecast',
+      description: 'The forecast for a city.',
+      inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+    }
+    const offered = [
+      event(1, 'message.appended', { nodeId: 'n1' }),
+      event(
+        2,
+        'context.assembled',
+        { runId: 'r1', stepIndex: 0 },
+        { tools: { value: [forecast] } },
+      ),
+      event(3, 'context.assembled', { runId: 'r1', stepIndex: 1 }, { tools: { seq: 2 } }),
+    ]
+    expect(contextUpTo(offered, 0, nodes).tools).toBeUndefined()
+    expect(contextUpTo(offered, 1, nodes).tools).toEqual([forecast])
+    expect(contextUpTo(offered, 2, nodes).tools).toEqual([forecast])
+  })
 })
 
 describe('positionUpTo', () => {

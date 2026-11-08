@@ -34,11 +34,17 @@ import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
+import type { Renderer } from '@rrharvey/whorl-run'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
 import { verifyRun } from './context.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
+import {
+  conversationHostRecords,
+  runHostRecords,
+  type HostRecordsProvider,
+} from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import {
@@ -58,6 +64,19 @@ export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
   /** Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it. */
   readonly host?: HostOptions
+  /**
+   * Enables the hash check on `/verify` without `host`. A server given `host`
+   * also sends, resumes and replays, and each of those opens a writer. A host
+   * reading a log some other process serves passes only this, so the server
+   * checks contexts and never writes. When both are given, this one wins.
+   */
+  readonly renderer?: Renderer
+  /**
+   * Answers with the host's own records of a run's work, such as each paid
+   * call a tool made, so the screen and `whorl runs trace` show them beside
+   * the run. Omit it and both show none. It must only read.
+   */
+  readonly hostRecords?: HostRecordsProvider
   readonly prices?: PriceSheet
   readonly scorers?: readonly AnyScorer[]
   /** The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. Feeds `/health`'s `faults`. */
@@ -106,12 +125,14 @@ const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
 const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
 const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
+const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
 const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
 const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
 const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
+const RUN_HOST_RECORDS_ROUTE = /^\/runs\/([^/]+)\/host-records$/
 
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
@@ -227,6 +248,20 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       return true
     }
 
+    const conversationRecordsMatch =
+      req.method === 'GET' ? CONVERSATION_HOST_RECORDS_ROUTE.exec(pathname) : null
+    if (conversationRecordsMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationRecordsMatch[1]),
+      }
+      writeJson(res, 200, {
+        hostRecords: await conversationHostRecords(driver, scope, options.hostRecords),
+      })
+      return true
+    }
+
     const messagesMatch = req.method === 'POST' ? CONVERSATION_MESSAGES_ROUTE.exec(pathname) : null
     if (messagesMatch?.[1] !== undefined) {
       if (options.host === undefined)
@@ -261,7 +296,12 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     const traceMatch = req.method === 'GET' ? RUN_TRACE_ROUTE.exec(pathname) : null
     if (traceMatch?.[1] !== undefined) {
       const scope = await requireScope(query)
-      writeJson(res, 200, await runTrace(driver, scope, runId(traceMatch[1])))
+      // The same object `whorl runs trace` prints: the trace, and the host's records beside it.
+      const [trace, hostRecords] = await Promise.all([
+        runTrace(driver, scope, runId(traceMatch[1])),
+        runHostRecords(driver, scope, runId(traceMatch[1]), options.hostRecords),
+      ])
+      writeJson(res, 200, { ...trace, hostRecords })
       return true
     }
 
@@ -275,13 +315,29 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     const verifyMatch = req.method === 'GET' ? RUN_VERIFY_ROUTE.exec(pathname) : null
     if (verifyMatch?.[1] !== undefined) {
-      if (options.host === undefined)
-        throw new HttpError(501, 'no renderer configured — pass `host` to `createDevtoolsServer`')
+      const renderer = options.renderer ?? options.host?.renderer
+      if (renderer === undefined)
+        throw new HttpError(
+          501,
+          'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
+        )
       const scope = await requireScope(query)
-      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), {
-        renderer: options.host.renderer,
-      })
+      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), { renderer })
       writeJson(res, 200, result)
+      return true
+    }
+
+    const runRecordsMatch = req.method === 'GET' ? RUN_HOST_RECORDS_ROUTE.exec(pathname) : null
+    if (runRecordsMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      writeJson(res, 200, {
+        hostRecords: await runHostRecords(
+          driver,
+          scope,
+          runId(runRecordsMatch[1]),
+          options.hostRecords,
+        ),
+      })
       return true
     }
 

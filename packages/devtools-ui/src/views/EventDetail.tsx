@@ -14,6 +14,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   CostReport,
+  HostRecord,
   RunVerification,
   StepVerification,
   SuspendedCallView,
@@ -71,6 +72,8 @@ export function EventDetail(props: {
    * are the metrics tab's, counted up to the row rather than over the run.
    */
   readonly cost: CostReport | undefined
+  /** The host's own records for the conversation. The run tab totals what its run's cost. */
+  readonly hostRecords: readonly HostRecord[]
   readonly scores: readonly ScoreRecord[] | undefined
   /** What the run tab's selected run is waiting on, if it is suspended. */
   readonly suspended: SuspendedCallView | undefined
@@ -109,6 +112,18 @@ export function EventDetail(props: {
     if (props.event.durationMs !== undefined) parts.push(`took ${formatMs(props.event.durationMs)}`)
     return parts.join(' · ')
   })
+
+  /** What the host's records under one run say it spent, and how many carry a cost. */
+  const hostSpend = (run: TimelineRun): { readonly usd: number; readonly records: number } => {
+    let usd = 0
+    let records = 0
+    for (const record of props.hostRecords) {
+      if (String(record.runId) !== String(run.runId) || record.costUsd === undefined) continue
+      usd += record.costUsd
+      records += 1
+    }
+    return { usd, records }
+  }
 
   const context = createMemo(() => contextUpTo(props.events, props.index, props.tree.nodes))
   const spend = createMemo(() => spendUpTo(props.events, props.index))
@@ -202,6 +217,26 @@ export function EventDetail(props: {
               </div>
             )}
           </Show>
+          {/* What the model was told about each tool it could call: the name,
+              the description, and the input schema it chose its arguments
+              against. */}
+          <For each={context().tools}>
+            {(tool) => (
+              <div class="ctx-msg">
+                <span class="ctx-role micro-label">tool</span>
+                <div class="ctx-body">
+                  <p class="ctx-text mono">{tool.name}</p>
+                  <Show when={tool.description}>
+                    <p class="ctx-text">{tool.description}</p>
+                  </Show>
+                  <details class="ctx-schema">
+                    <summary class="micro-label">input schema</summary>
+                    <JsonView value={tool.inputSchema} label="input schema" />
+                  </details>
+                </div>
+              </div>
+            )}
+          </For>
           <For
             each={context().messages}
             fallback={<p class="rail-hint">Nothing had been said yet.</p>}
@@ -434,11 +469,15 @@ export function EventDetail(props: {
                 </Show>
 
                 {/* Only what the metrics tab cannot say. Everything else about
-                    this run's spend it already counts, and better. */}
+                    this run's spend it already counts, and better. The host's
+                    records get their own line, so what whorl priced and what
+                    the host says it spent never blur into one figure. */}
+                <Show when={props.cost !== undefined || hostSpend(run).records > 0}>
+                  <p class="block-head micro-label">what it cost</p>
+                </Show>
                 <Show when={props.cost} keyed>
                   {(report) => (
                     <>
-                      <p class="block-head micro-label">what it cost</p>
                       <div class="fact">
                         <span class="fact-label micro-label">money</span>
                         <span class="fact-value mono">{formatCost(report.totals.cost)}</span>
@@ -451,6 +490,19 @@ export function EventDetail(props: {
                       </Show>
                     </>
                   )}
+                </Show>
+                <Show when={hostSpend(run).records > 0}>
+                  <div class="fact">
+                    <span class="fact-label micro-label">host records</span>
+                    <span class="fact-value mono">
+                      {formatCost({ currency: 'USD', amount: hostSpend(run).usd })}
+                      <span class="dim">
+                        {' '}
+                        · {hostSpend(run).records}{' '}
+                        {hostSpend(run).records === 1 ? 'record' : 'records'}
+                      </span>
+                    </span>
+                  </div>
                 </Show>
 
                 <Show when={props.scores} keyed>
