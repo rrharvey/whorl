@@ -21,9 +21,11 @@ import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
   inlineText,
   ModelStreamError,
+  proposalHookRegistry,
   readStream,
   type ModelAdapter,
   type ModelResponse,
+  type ProposalHook,
   type ProviderRequest,
   type RenderInput,
   type Renderer,
@@ -2037,6 +2039,92 @@ describeBothHandlers('what a tool handler is told', () => {
     })
     expect(question(byTenant.get('t1'))).toBe('rain for t1')
     expect(question(byTenant.get('t2'))).toBe('rain for t2')
+  })
+})
+
+/** Keeps every request a step renders, so a test can look for a slot's text in it. */
+function recordingRenderer(): { renderer: Renderer; rendered: RenderInput[] } {
+  const rendered: RenderInput[] = []
+  return {
+    rendered,
+    renderer: {
+      ...jsonRenderer,
+      render(input) {
+        rendered.push(input)
+        return jsonRenderer.render(input)
+      },
+    },
+  }
+}
+
+describeBothHandlers('hooks and slots', () => {
+  it('runs the host’s hook before every step, a resumed one too, and renders its slot', async () => {
+    const seen: { scope: unknown; runId: string; stepIndex: number }[] = []
+    const pinnedNote: ProposalHook = {
+      id: 'pinned-note',
+      version: 'test@1',
+      async run(context) {
+        seen.push({ scope: context.scope, runId: context.runId, stepIndex: context.stepIndex })
+        await context.propose({
+          op: 'state.set',
+          slot: 'pinned-note',
+          scope: 'run',
+          initiator: 'system',
+          member: {
+            kind: 'value',
+            value: inlineText(`note for ${context.scope.tenantId} at step ${context.stepIndex}`),
+          },
+        })
+      },
+    }
+    const { renderer, rendered } = recordingRenderer()
+    const { baseUrl } = await setup({
+      renderer,
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'approved, thanks' }]),
+      assembly: { budgetLimit: 100_000, tools: [CLIENT_TOOL] },
+      slots: {
+        declarations: [
+          {
+            name: 'pinned-note',
+            shape: 'register',
+            member: 'value',
+            scope: 'run',
+            addBy: ['system'],
+            removeBy: ['system'],
+            onRemoved: 'tombstone',
+          },
+        ],
+      },
+      hooks: proposalHookRegistry([pinnedNote]),
+    })
+    const convo = freshConversationId()
+
+    const runId = await sendAs(baseUrl, convo, 't1', 'usr_a', 'please approve')
+    await waitFor(
+      async () =>
+        (await fetchRunState(baseUrl, runId, 't1', convo)).pausedToolCallId ===
+        APPROVE_CALL.toolCallId,
+    )
+    const resumeRes = await fetch(`${baseUrl}/runs/${runId}/tool-result`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-tenant': 't1' },
+      body: JSON.stringify({
+        conversationId: convo,
+        toolCallId: APPROVE_CALL.toolCallId,
+        result: { content: 'yes' },
+      }),
+    })
+    expect(resumeRes.status).toBe(202)
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+
+    const scope = { tenantId: 't1', conversationId: convo }
+    expect(seen).toStrictEqual([
+      { scope, runId, stepIndex: 0 },
+      { scope, runId, stepIndex: 1 },
+    ])
+    expect(rendered).toHaveLength(2)
+    expect(JSON.stringify(rendered[0]?.blocks)).toContain('note for t1 at step 0')
+    expect(JSON.stringify(rendered[1]?.blocks)).toContain('note for t1 at step 1')
   })
 })
 

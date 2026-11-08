@@ -27,8 +27,8 @@ import type {
   MessageDraft,
   MessageNode,
 } from '@rrharvey/whorl-conversation'
-import type { EventId } from '@rrharvey/whorl-events'
-import type { StorageDriver } from '@rrharvey/whorl-log'
+import type { EventId, RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   emptySlotState,
   foldSlotOperation,
@@ -54,6 +54,14 @@ import type { RunWriter } from './writer.js'
  * to find.
  */
 export interface ProposalHookContext {
+  /**
+   * The tenant and conversation the run belongs to. A host's hooks are shared
+   * by every turn it runs, for every tenant, so this is how a hook knows whose
+   * data to read.
+   */
+  readonly scope: ConversationScope
+  /** The run this step belongs to. A resumed run keeps the id it started with. */
+  readonly runId: RunId
   /** 0-based, the same step index the assembly this hook precedes will carry. */
   readonly stepIndex: number
   /** The clock value this step is using. A hook that needs "now" reads this, not the wall clock. */
@@ -218,8 +226,18 @@ export async function createProposalEmitter(
       return result
     }
 
+    // Copied, so a hook holds plain values. It never holds the writer's own scope object.
+    const { tenantId, conversationId } = conversation.scope
     return {
-      context: { stepIndex, assembledAt, path, propose, appendMessage },
+      context: {
+        scope: { tenantId, conversationId },
+        runId: run.runId,
+        stepIndex,
+        assembledAt,
+        path,
+        propose,
+        appendMessage,
+      },
       emittedEventIds: emitted,
     }
   }

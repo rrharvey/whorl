@@ -270,7 +270,9 @@ adapter for a recorded one. Two helpers then place one definition in a running s
 
 - `agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
   arguments to `runTurn`, `resumeTurn`, `replayCase`, and `createHttpHost`. The host
-  spreads it in and adds its own driver, writer, and identity resolver.
+  spreads it in and adds its own driver, writer, and identity resolver. The host adds its
+  own pre-assembly hooks and slots there too, as
+  [`context-assembly.md`](./context-assembly.md#the-proposal-phase) explains.
 - `agentServeConfig(definition, { renderer, adapter, db })` returns the config
   `whorl-serve --config` loads.
 
