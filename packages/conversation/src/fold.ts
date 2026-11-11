@@ -19,6 +19,7 @@ import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '@rrharvey/w
 import type { LogRecord, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import {
   BRANCH_CREATED,
+  CONVERSATION_AGENT_BOUND,
   CONVERSATION_DELETION_MARKED,
   MESSAGE_APPENDED,
   PATH_MOVED,
@@ -65,6 +66,14 @@ export interface ConversationTree {
    * stream, this is the first one's: the wait started then.
    */
   readonly deletedAt?: number
+  /**
+   * The agent this conversation is bound to, off the `conversation.agent.bound`
+   * event at seq 1. Absent for a conversation that was never bound.
+   *
+   * Not tree shape either. It rides here for the reason `deleted` does: every
+   * writer has to know it before it accepts a message.
+   */
+  readonly agent?: string
 }
 
 export const EMPTY_TREE: ConversationTree = {
@@ -149,6 +158,20 @@ function applyPathMoved(tree: ConversationTree, payload: unknown): ConversationT
 }
 
 /**
+ * Takes the binding only from seq 1, where the writer puts it. A binding
+ * anywhere else came from no writer of this package, and honoring it would let
+ * a late event move a conversation from one agent to another.
+ */
+function applyAgentBound(tree: ConversationTree, event: DurableEvent): ConversationTree {
+  if (event.seq !== 1 || tree.agent !== undefined) return tree
+  const payload = event.payload
+  if (!isRecord(payload)) return tree
+  const agent = payload['agent']
+  if (!isNonEmptyString(agent)) return tree
+  return { ...tree, agent }
+}
+
+/**
  * Folds one durable event into the tree, returning the tree it produces.
  *
  * Returns the tree it was given when the event does not apply: an unknown type,
@@ -170,6 +193,8 @@ export function applyEvent(tree: ConversationTree, event: DurableEvent): Convers
       // `ts` is off the envelope, which the parser has already checked, so
       // reading it here needs no more trust than the type name did.
       return tree.deleted ? tree : { ...tree, deleted: true, deletedAt: event.ts }
+    case CONVERSATION_AGENT_BOUND:
+      return applyAgentBound(tree, event)
     default:
       return tree
   }

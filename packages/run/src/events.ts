@@ -138,6 +138,14 @@ export type EvalProvenance = RunSourcedEval | CaseSourcedEval
 export interface RunStartedPayload {
   readonly runKind: RunKind
   /**
+   * The name of the agent that ran, when the host named one. A host running
+   * several agents over one database names each, so metrics, audit and the dev
+   * tools can tell their runs apart. Absent on every run written before the
+   * field existed, and on a run whose host named no agent, so the version
+   * stays at 1.
+   */
+  readonly agent?: string
+  /**
    * Nested as one object rather than several top-level fields, since they are
    * always read together and only mean anything as a set.
    */

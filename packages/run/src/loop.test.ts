@@ -49,7 +49,13 @@ import {
 import type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
 import { fakeModel, type FakeModel } from './fake-model.js'
 import { proposalHookRegistry, type ProposalHook } from './hook.js'
-import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
+import {
+  CONVERSATION_DELETED,
+  OTHER_AGENT,
+  runTurn,
+  type TurnRequest,
+  type TurnResult,
+} from './loop.js'
 import { readStatement } from './statement.js'
 import type { ModelAdapter } from './model.js'
 import { readStream } from './read.js'
@@ -148,6 +154,7 @@ interface TurnOverrides {
   readonly blobStatementsOver?: TurnRequest['blobStatementsOver']
   readonly fulfiller?: TurnRequest['fulfiller']
   readonly eval?: TurnRequest['eval']
+  readonly agent?: TurnRequest['agent']
 }
 
 async function take(
@@ -173,6 +180,7 @@ async function take(
       : { blobStatementsOver: over.blobStatementsOver }),
     ...(over.fulfiller === undefined ? {} : { fulfiller: over.fulfiller }),
     ...(over.eval === undefined ? {} : { eval: over.eval }),
+    ...(over.agent === undefined ? {} : { agent: over.agent }),
     now: () => 1_770_000_000_000,
     ...(over.sink === undefined ? {} : { sink: over.sink }),
   })
@@ -617,6 +625,34 @@ describe('a head that moved', () => {
     // The answer had nowhere to go, so no assistant node exists.
     const tree = await foldStream(store, conversation.stream)
     expect([...tree.nodes.values()].every((node) => node.role === 'user')).toBe(true)
+  })
+})
+
+describe('the agent a run is', () => {
+  it('names the agent on run.started', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const result = await take(store, conversation, causedBy, { agent: 'weather' })
+    const started = (await runEvents(store, result)).find((event) => event.type === 'run.started')
+    expect(started?.payload).toStrictEqual({ runKind: 'conversation', agent: 'weather' })
+  })
+
+  it('refuses a conversation bound to another agent, and opens no run stream', async () => {
+    const store = driver()
+    const conversation = await openConversation(store, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    const sent = await conversation.appendMessage({
+      ...USER,
+      expectedHeadNodeId: undefined,
+      role: 'user',
+      parts: [inlineText('remember milk')],
+      agent: 'notes',
+    })
+    if (!sent.ok) throw new Error('setup failed')
+
+    const result = await take(store, conversation, sent.eventId, { agent: 'weather' })
+
+    expect(result).toMatchObject({ ok: false, code: OTHER_AGENT })
+    expect(await store.listStreams(SCOPE)).toStrictEqual([{ scope: 'conversation', ...SCOPE }])
   })
 })
 

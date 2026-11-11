@@ -225,7 +225,9 @@ export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } f
 
 export {
   CONVERSATION_DELETED,
+  OTHER_AGENT,
   runTurn,
+  servesConversation,
   type TurnFailed,
   type TurnRequest,
   type TurnResult,

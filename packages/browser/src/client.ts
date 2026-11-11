@@ -36,6 +36,13 @@ export interface ConversationClientOptions {
    * so a refreshed token is used from the next one on.
    */
   readonly headers?: RequestHeaders
+  /**
+   * The agent this conversation is for, on a host that serves several. Sent
+   * with every message. The first message binds a new conversation to it, and
+   * a message for a conversation of another agent is refused with an
+   * `OtherAgentError`. Leave it out for a host that serves one agent.
+   */
+  readonly agent?: string
 }
 
 export interface ActiveRun {
@@ -123,6 +130,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
     baseUrl: options.baseUrl,
     conversationId: options.conversationId,
     ...(options.headers === undefined ? {} : { headers: options.headers }),
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
   })
 
   let folded: FoldedState = EMPTY_FOLDED_STATE

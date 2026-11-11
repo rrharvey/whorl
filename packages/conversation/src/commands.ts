@@ -57,7 +57,19 @@ interface HeadGuarded {
 }
 
 /** The normal send: a message under the current head. */
-export interface AppendMessageCommand extends CommandContext, MessageDraft, HeadGuarded {}
+export interface AppendMessageCommand extends CommandContext, MessageDraft, HeadGuarded {
+  /**
+   * The agent this message is for.
+   *
+   * On an empty conversation it binds the conversation to that agent: a
+   * `conversation.agent.bound` event goes in the same batch as the message, at
+   * seq 1. On a conversation bound to another agent the message is refused with
+   * `other-agent`. On a conversation that already has messages and no binding
+   * it is accepted and binds nothing, because only seq 1 may hold a binding.
+   * Leave it out and no binding is written or checked.
+   */
+  readonly agent?: string
+}
 
 /**
  * A fork at an older node, plus the first message on it.
@@ -98,9 +110,11 @@ export interface MarkDeletedCommand extends CommandContext {
  * conversation is closed to writes would itself be a write, and it would be
  * destroyed along with everything else soon enough.
  *
- * Two ways to lose, and they want opposite things from the caller. A stale head
- * says try again from the head you were given. A deleted conversation says stop
- * — it is not coming back, and nothing the caller does will change that.
+ * Three ways to lose. A stale head says try again from the head you were given.
+ * A deleted conversation says stop. It is not coming back, and nothing the
+ * caller does will change that. A conversation bound to another agent says send
+ * this message to that agent instead. Only `appendMessage` answers with that
+ * one, since only it names an agent.
  */
 export type ApplyResult =
   | {
@@ -123,6 +137,12 @@ export type ApplyResult =
   | {
       readonly ok: false
       readonly reason: 'deleted'
+    }
+  | {
+      readonly ok: false
+      readonly reason: 'other-agent'
+      /** The agent the conversation is bound to. */
+      readonly agent: string
     }
 
 /**

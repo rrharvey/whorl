@@ -32,6 +32,8 @@ import { expireSuspension, expiryMessage, isExpired, measureSuspension } from '.
 import {
   advance,
   CONVERSATION_DELETED,
+  OTHER_AGENT,
+  servesConversation,
   endTurn,
   failRun,
   runSteps,
@@ -201,6 +203,12 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   // run stream again and write to a conversation that is on its way out.
   if (request.conversation.deleted) {
     return fail(CONVERSATION_DELETED, 'the conversation was deleted')
+  }
+  if (!servesConversation(request.agent, request.conversation)) {
+    return fail(
+      OTHER_AGENT,
+      `the conversation is bound to the agent ${request.conversation.agent ?? '(none)'}`,
+    )
   }
 
   const stream: StreamId & { readonly runId: RunId } = {

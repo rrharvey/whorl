@@ -12,6 +12,8 @@ export type { BranchReason, MessageNode, MessageRole, ProviderReasoning, ToolCal
 
 export {
   BRANCH_CREATED,
+  CONVERSATION_AGENT_BOUND,
+  CONVERSATION_AGENT_BOUND_VERSION,
   CONVERSATION_DELETION_MARKED,
   CONVERSATION_DELETION_MARKED_VERSION,
   MESSAGE_APPENDED,
@@ -19,6 +21,8 @@ export {
   TREE_EVENT_VERSIONS,
   type BranchCreated,
   type BranchCreatedPayload,
+  type ConversationAgentBound,
+  type ConversationAgentBoundPayload,
   type ConversationDeletionMarked,
   type ConversationDeletionMarkedPayload,
   type DeletionReason,
@@ -62,6 +66,8 @@ export {
   openConversation,
   type ConversationWriterOptions,
 } from './writer.js'
+
+export { conversationAgent, listAgentConversations, type AgentConversationQuery } from './agents.js'
 
 export {
   destroyMarkedConversation,

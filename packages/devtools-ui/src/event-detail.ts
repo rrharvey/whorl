@@ -27,7 +27,12 @@ export function describeEvent(type: string, payload: unknown): string {
   const fields = read(payload)
   switch (type) {
     case 'run.started': {
-      return text(fields['runKind']) ?? ''
+      const kind = text(fields['runKind']) ?? ''
+      const agent = text(fields['agent'])
+      return agent === undefined ? kind : `${kind} · ${agent}`
+    }
+    case 'conversation.agent.bound': {
+      return text(fields['agent']) ?? ''
     }
     case 'run.completed': {
       const steps = count(fields['stepCount'])
@@ -221,9 +226,14 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
   switch (type) {
     case 'run.started': {
       add('kind of work', text(fields['runKind']))
+      add('agent', text(fields['agent']))
       const provenance = read(fields['eval'])
       add('copies run', text(provenance['sourceRunId']))
       add('from case', text(provenance['sourceCaseRef']))
+      break
+    }
+    case 'conversation.agent.bound': {
+      add('agent', text(fields['agent']))
       break
     }
     case 'run.completed': {

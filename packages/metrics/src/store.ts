@@ -44,6 +44,8 @@ export interface TotalsQuery {
   readonly includeSubRuns?: boolean
   /** An experiment's spend, from the `eval` block on `run.started`. */
   readonly experimentRef?: string
+  /** One agent's spend, from `agent` on `run.started`. Rows of runs with no agent never match. */
+  readonly agent?: string
 }
 
 export interface MetricsTotals {
@@ -232,6 +234,7 @@ function matches(
   if (query.experimentRef !== undefined && record.eval?.experimentRef !== query.experimentRef) {
     return false
   }
+  if (query.agent !== undefined && record.agent !== query.agent) return false
   return true
 }
 

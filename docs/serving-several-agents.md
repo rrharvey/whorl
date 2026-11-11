@@ -1,0 +1,122 @@
+# Serving several agents
+
+A host can run more than one agent over one database, such as a `notes` agent beside a
+`weather` agent under the same tenant. Each agent has a name, and the name goes in three
+places. `run.started` records which agent ran,
+so metrics and the dev tools can tell the runs apart. A `conversation.agent.bound` event at
+seq 1 of a conversation records which agent the conversation belongs to. And one
+`createHttpHost` call serves every agent, picking the agent for each request from that
+binding.
+
+The binding is the rule that keeps two agents apart. The first message of a conversation
+names its agent, and the host writes the binding in the same batch as that message. Every
+later message runs the same agent. A message that names another agent gets
+`409 {"error":"other-agent"}`, and nothing is written. The run loop checks the binding too,
+so a host that calls `runTurn` itself cannot run one agent's turn over another agent's
+messages.
+
+A conversation with no binding is one that was started before bindings existed, or by a
+host whose agent has no name. The host serves such a conversation as its default agent.
+`listAgentConversations` lists a tenant's conversations by agent. It reads one record per
+conversation, because the binding is always at seq 1.
+
+Several agents belong in one host. Two hosts over one database would each keep their own
+writer per conversation, and each new writer takes over from the last. The old writer's
+next write is rejected.
+
+## Naming an agent
+
+`defineAgent` takes an optional `name`. `agentRunOptions` hands it on as `agent`, the field
+`runTurn`, `resumeTurn` and `createHttpHost` read. A name is letters, digits, `.`, `_` and
+`-`, starting with a letter or digit, at most 64 characters. `createHttpHost` checks every
+name at startup, because each one is written into events that are never rewritten.
+
+`runTurn` writes the name on `run.started` as `agent`. The field is optional, so a run whose
+host named no agent looks the way every run looked before names existed, and the event
+version stayed at 1.
+
+## One host, several agents
+
+`createHttpHost` takes either one agent inline or a map of them:
+
+```ts
+const host = createHttpHost({
+  driver,
+  identity,
+  secretHashKey,
+  agents: {
+    weather: agentRunOptions(weatherAgent, provider),
+    notes: agentRunOptions(notesAgent, provider),
+  },
+  defaultAgent: 'weather',
+})
+```
+
+Each entry carries what a turn of that agent runs with: renderer, adapter, model,
+sampling, step settings, assembly, tools, slots and hooks. The key names the agent. An
+entry whose own `agent` field names something else is refused at startup, and so is a
+`defaultAgent` that is not a key.
+
+The inline form still works as it did. With `agent` set, the host binds each new
+conversation to that name. With `agent` unset, the host binds nothing and serves only
+conversations with no binding.
+
+## Which agent a request runs
+
+The host picks the agent inside the conversation command, against the writer's state at
+the moment the message lands. So a binding written by a request just ahead in line is the
+one the next request sees.
+
+| The conversation                    | The message names          | The host                           |
+| ----------------------------------- | -------------------------- | ---------------------------------- |
+| Bound to an agent it serves         | nothing, or that agent     | runs that agent                    |
+| Bound to an agent it serves         | another agent              | answers 409 `other-agent`          |
+| Bound to an agent it does not serve | anything                   | answers 409 `other-agent`          |
+| Empty                               | an agent it serves         | binds it and runs it               |
+| Empty                               | nothing                    | binds the default and runs it      |
+| Empty                               | an agent it does not serve | answers 400                        |
+| Holds messages and no binding       | nothing, or the default    | runs the default and binds nothing |
+| Holds messages and no binding       | another agent              | answers 409 `other-agent`          |
+
+The 409 body names the conversation's agent, or `null` for one with no binding. A tool
+result resumes the run with the agent the conversation belongs to. The branch and path
+routes refuse a conversation bound to an agent the host does not serve, with the same 409.
+The deletion, stream and run routes run no agent code, so they serve any conversation of
+the tenant.
+
+An older conversation with messages stays unbound. Only seq 1 may hold a binding, so a
+later message cannot add one. Its runs still name the default agent on `run.started`.
+
+## The binding on the log
+
+`ConversationWriter.appendMessage` takes an optional `agent`. On a conversation with
+nothing on its stream, it writes `conversation.agent.bound` with `{ agent }` and the
+message in one flush, so a conversation is never seen with a message and no binding. On a
+conversation bound to another agent it answers `{ ok: false, reason: 'other-agent', agent }`
+and writes nothing. The fold takes the binding from seq 1 only, so an event anywhere else
+cannot move a conversation from one agent to another.
+
+`writer.agent` says which agent a conversation belongs to. `conversationAgent(driver,
+scope)` answers the same from the log without opening a writer. Clients never see the
+binding event. The client projection drops it, since the client already named the agent.
+
+## Listing by agent
+
+`listAgentConversations(driver, { tenantId, agent })` takes the driver's
+`ConversationQuery` and narrows it. `unboundAs` counts conversations with no binding as
+that agent's, so a host passes its default agent there. With `order: 'id'` it pages to the
+end, and a page shorter than `limit` means there are no more. With the default
+`order: 'activity'` it looks through the most recent `scanLimit` conversations, 1,000 by
+default, because a recency listing cannot be paged.
+
+The driver's index holds no agent. The Postgres and SQLite schemas have no migration path,
+so a new column would have meant dropping every store. Reading seq 1 needed no schema
+change.
+
+## Metrics and the dev tools
+
+Every metrics row of a run carries `agent` off its `run.started`, and
+`totals({ agent })` adds up one agent's spend ([`metrics.md`](./metrics.md)). A
+compaction's own run names no agent, so its rows fall outside an agent's totals. The dev
+tools' run listing carries `agent`, and the web UI shows it beside the kind of work
+([`devtools.md`](./devtools.md)).

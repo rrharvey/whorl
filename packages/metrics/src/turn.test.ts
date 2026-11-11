@@ -114,6 +114,7 @@ describe('a real turn', () => {
       model: 'fake-1',
       sampling: { maxOutputTokens: 64 },
       assembly: { budgetLimit: 100_000 },
+      agent: 'weather',
       now: () => 1_770_000_000_000,
     })
     if (result.ok !== true) throw new Error('the turn did not finish')
@@ -133,6 +134,11 @@ describe('a real turn', () => {
       unpriced: 0,
       cost: { amount: 6, currency: 'USD', priceSheetVersions: ['v1'] },
     })
+
+    // Every row of the run carries the agent off `run.started`, so spend groups by agent.
+    expect(store.records().every((row) => row.agent === 'weather')).toBe(true)
+    expect(store.totals({ agent: 'weather' }).runs).toBe(1)
+    expect(store.totals({ agent: 'notes' }).runs).toBe(0)
 
     const call = store.records().find((row) => row.kind === 'model-call')
     if (call?.kind !== 'model-call') throw new Error('no model call was metered')

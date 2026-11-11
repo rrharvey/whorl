@@ -20,6 +20,7 @@ import {
   NoSuchRunError,
   RunNotRunningError,
   ConversationDeletedError,
+  OtherAgentError,
   StaleHeadConflict,
   UnsupportedProtocolError,
   WhorlHttpError,
@@ -120,6 +121,8 @@ export interface TransportOptions {
   readonly baseUrl: string
   readonly conversationId: string
   readonly headers?: RequestHeaders
+  /** Sent on every message, for a host that serves several agents. */
+  readonly agent?: string
 }
 
 export function createTransport(options: TransportOptions): Transport {
@@ -155,9 +158,14 @@ export function createTransport(options: TransportOptions): Transport {
       const { status, body } = await post(`/conversations/${options.conversationId}/messages`, {
         text: params.text,
         expectedHeadNodeId: params.expectedHeadNodeId,
+        ...(options.agent === undefined ? {} : { agent: options.agent }),
       })
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
       if (status === 202) return body as SendMessageAccepted
+      if (status === 409 && isRecord(body) && body['error'] === 'other-agent') {
+        const agent = body['agent']
+        throw new OtherAgentError(typeof agent === 'string' ? agent : null)
+      }
       if (status === 409 && isRecord(body)) {
         const actualHead = body['actualHead']
         throw new StaleHeadConflict(typeof actualHead === 'string' ? actualHead : null)

@@ -14,6 +14,12 @@ export interface SendMessageRequest {
   readonly text: string
   /** The key is always sent. `null` claims "this conversation is empty." */
   readonly expectedHeadNodeId: string | null
+  /**
+   * The agent this message is for, on a host that serves several. The first
+   * message binds a new conversation to it. Left out, the host's default agent
+   * serves the conversation.
+   */
+  readonly agent?: string
 }
 
 export interface SendMessageAccepted {
@@ -67,6 +73,25 @@ export class StaleHeadConflict extends WhorlHttpError {
   constructor(actualHead: string | null) {
     super(409, { error: 'stale-head', actualHead }, 'stale head — a newer message already landed')
     this.actualHead = actualHead
+  }
+}
+
+/**
+ * `409 {error: 'other-agent', agent}`: the conversation belongs to an agent
+ * other than the one this message named, or one this host does not serve.
+ * `agent` is the conversation's agent, or null for one with no binding.
+ * Retrying the same request cannot succeed.
+ */
+export class OtherAgentError extends WhorlHttpError {
+  readonly agent: string | null
+
+  constructor(agent: string | null) {
+    super(
+      409,
+      { error: 'other-agent', agent },
+      `the conversation belongs to agent ${agent ?? '(none)'}`,
+    )
+    this.agent = agent
   }
 }
 

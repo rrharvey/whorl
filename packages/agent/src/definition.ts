@@ -29,6 +29,12 @@ const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' 
 const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
 
 export interface AgentDefinitionOptions {
+  /**
+   * The agent's name, such as `weather`. Written on every run's `run.started`,
+   * and the name a host serving several agents binds each conversation to.
+   * Leave it out for a host that runs one agent and binds nothing.
+   */
+  readonly name?: string
   /** The model every step calls, unless `stepSettings` picks another for that step. */
   readonly model: string
   /** What the model is told about who it is. Recorded on every turn, with its version. */
@@ -57,6 +63,7 @@ export interface AgentDefinitionOptions {
  * spread: `defineAgent({ ...weather, model: 'small-model' })`.
  */
 export interface AgentDefinition {
+  readonly name?: string
   readonly model: string
   readonly systemPrompt: string
   readonly systemPromptVersion: string
@@ -81,6 +88,8 @@ export interface AgentProvider {
  * where it runs, such as the driver and the conversation writer.
  */
 export interface AgentRunOptions {
+  /** The definition's name, which `run.started` records. Absent when it has none. */
+  readonly agent?: string
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
   readonly model: string
@@ -117,7 +126,11 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   ) {
     throw new RangeError(`maxSteps must be a whole number of at least 1, got ${options.maxSteps}`)
   }
+  if (options.name !== undefined && options.name.trim() === '') {
+    throw new RangeError('an agent name must not be empty')
+  }
   return Object.freeze({
+    ...(options.name === undefined ? {} : { name: options.name }),
     model: options.model,
     systemPrompt: options.systemPrompt,
     systemPromptVersion: options.systemPromptVersion ?? DEFAULT_SYSTEM_PROMPT_VERSION,
@@ -144,6 +157,7 @@ export function agentRunOptions(
   provider: AgentProvider,
 ): AgentRunOptions {
   return {
+    ...(definition.name === undefined ? {} : { agent: definition.name }),
     renderer: provider.renderer,
     adapter: provider.adapter,
     model: definition.model,
