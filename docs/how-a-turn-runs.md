@@ -231,13 +231,22 @@ model that skips the routing tool or calls it twice is a failure the host has to
 
 The loop calls the function after the step's hooks and before assembly. The function
 gets the step index, the names of the tool calls the run has asked for so far, and the
-path assembly is about to read. It returns any of `model`, `sampling` and `toolChoice`.
-Anything it leaves out falls back to the turn's own value. A `toolChoice` is `auto`,
+path assembly is about to read. It returns any of `model`, `sampling`, `toolChoice` and
+`systemPrompt`. Anything it leaves out falls back to the turn's own value. A `toolChoice` is `auto`,
 `any` (call some tool), `tool` with a name (call that one), or `none`. A step that names
 a tool the run does not offer fails with `tool-choice-not-offered` before any model
 call, so the record says which step asked for what.
 
-`context.assembled` records each step's model, sampling and tool choice. The loop
+A step's `systemPrompt` replaces the assembly's for that step. The support turn above
+gives its routing step instructions about the tool, and its answer step instructions about
+the reply, and neither step reads the other's. The loop hands the step's prompt to the
+assembly policy as the config's own `systemPrompt`, so the default policy and a custom one
+both use it unchanged. Each prompt starts its own cached prefix at a provider that caches
+by prefix, because the system prompt comes first in the request. Two steps with two
+prompts share no cache with each other.
+
+`context.assembled` records each step's model, sampling, tool choice and system prompt
+with its version. The loop
 writes `toolChoice` itself, because it changes the request and never the blocks the
 policy builds. `/verify` and eval replay both read these values off the record, and
 neither calls the function again. `resumeTurn` does call it, for the steps after a

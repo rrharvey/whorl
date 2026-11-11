@@ -219,6 +219,57 @@ describe('a turn with step settings', () => {
     ])
   })
 
+  it('assembles each step with its own system prompt, and records which one', async () => {
+    const { store, conversation } = await asked()
+    const adapter = fakeModel([{ toolCalls: [CLOCK_CALL] }, {}])
+    const systems: string[] = []
+    const watching: Renderer = {
+      ...jsonRenderer,
+      render(input) {
+        systems.push(
+          input.blocks
+            .filter((block) => block.role === 'system')
+            .flatMap((block) => block.parts.map((part) => (part.kind === 'text' ? part.text : '')))
+            .join(''),
+        )
+        return jsonRenderer.render(input)
+      },
+    }
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter,
+        renderer: watching,
+        assembly: {
+          budgetLimit: 100_000,
+          systemPrompt: { text: 'Pick a tool.', version: 'route@1' },
+        },
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+        ]),
+        stepSettings: (step) =>
+          step.toolCalls.length === 0
+            ? { toolChoice: { kind: 'tool', name: 'clock' } }
+            : {
+                toolChoice: { kind: 'none' },
+                systemPrompt: { text: 'Answer in one sentence.', version: 'reply@1' },
+              },
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(systems).toStrictEqual(['Pick a tool.', 'Answer in one sentence.'])
+
+    const recorded = await recipes(store, result.runId)
+    expect(recorded.map((recipe) => recipe.systemPromptVersion)).toStrictEqual([
+      'route@1',
+      'reply@1',
+    ])
+    // A changed prompt is stated in full, so the reply step's record holds its own text.
+    expect(recorded.map((recipe) => recipe.systemPrompt)).toMatchObject([
+      { value: 'Pick a tool.' },
+      { value: 'Answer in one sentence.' },
+    ])
+  })
+
   it('fails the step, before any model call, when the named tool is not offered', async () => {
     const { store, conversation } = await asked()
     const adapter = fakeModel()

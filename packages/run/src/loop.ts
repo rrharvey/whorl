@@ -579,7 +579,9 @@ export async function runSteps(
           substitutions,
           prior,
         },
-        config,
+        // The step's own prompt reaches the policy as the config's, so every
+        // policy assembles with it and none has to know step settings exist.
+        step.systemPrompt === undefined ? config : { ...config, systemPrompt: step.systemPrompt },
       )
     } catch (error) {
       if (!(error instanceof AssemblyError)) throw error

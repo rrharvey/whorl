@@ -11,12 +11,12 @@
  *
  * The loop records what the function chose on that step's `context.assembled`.
  * The model and the sampling were already on the record, and the tool choice
- * joined them. So a rebuild reads every per-step value off the record and never
+ * and the system prompt joined them. So a rebuild reads every per-step value off the record and never
  * calls the function again.
  */
 
 import type { MessageNode } from '@rrharvey/whorl-conversation'
-import { AssemblyError } from './policy.js'
+import { AssemblyError, type SystemPrompt } from './policy.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 
 /**
@@ -48,6 +48,21 @@ export interface StepSettings {
   readonly sampling?: SamplingParams
   readonly toolChoice?: ToolChoice
   /**
+   * The system prompt this step is assembled with, in place of the
+   * assembly's. A turn whose steps do different jobs, such as one that picks a
+   * tool and one that writes the answer, gives each its own instructions.
+   *
+   * The loop hands it to the assembly policy as the config's `systemPrompt`,
+   * so the default policy and a custom one both use it with no change. The
+   * step's `context.assembled` records the prompt it was assembled with and
+   * its version, so a rebuild reads each step's prompt off its own record.
+   *
+   * Each prompt starts its own cached prefix at a provider that caches by
+   * prefix, because the system prompt comes first in the request. Two steps
+   * with two prompts share no cache with each other.
+   */
+  readonly systemPrompt?: SystemPrompt
+  /**
    * The step must ask for a tool. Some models refuse a forced tool choice, so
    * a host that needs a call on one of them sends `auto` and sets this.
    *
@@ -78,6 +93,8 @@ export interface ResolvedStepSettings {
   readonly sampling: SamplingParams
   readonly toolChoice: ToolChoice | undefined
   readonly requireToolCall: boolean
+  /** Undefined when the step keeps the assembly's own prompt. */
+  readonly systemPrompt: SystemPrompt | undefined
 }
 
 /**
@@ -121,5 +138,6 @@ export function resolveStepSettings(
     sampling: chosen.sampling ?? turn.sampling,
     toolChoice,
     requireToolCall,
+    systemPrompt: chosen.systemPrompt,
   }
 }
