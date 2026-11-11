@@ -43,6 +43,11 @@ either way, the default policy takes a configuration field, records it, and stat
 the non-default choice costs, instead of baking the framework's taste in with no way out
 short of writing a whole policy. `slotBlockPosition` is the first field settled that way.
 
+A step's settings may name a system prompt of their own
+([`how-a-turn-runs.md`](./how-a-turn-runs.md)). The loop hands that prompt to the policy as
+`config.systemPrompt` for that step. A policy therefore never reads step settings, and a
+custom policy needs no change to honor a per-step prompt.
+
 ## The proposal phase
 
 The pre-assembly hook runs before assembly each turn, and it is explicitly impure: it may

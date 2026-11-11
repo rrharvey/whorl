@@ -53,6 +53,32 @@ describe('verifyRun', () => {
     expect(report.steps.map((step) => step.status)).toStrictEqual(['match', 'match'])
   })
 
+  it('rebuilds each step with the system prompt its record names', async () => {
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        { text: 'checking', toolCalls: [{ id: 'call_1', name: 'clock', args: {} }] },
+        { text: 'noon' },
+      ]),
+      'what time is it?',
+      {
+        tools: clockTools().registry,
+        stepSettings: ({ stepIndex }) =>
+          stepIndex === 0
+            ? { toolChoice: { kind: 'tool', name: 'clock' } }
+            : {
+                toolChoice: { kind: 'none' },
+                systemPrompt: { text: 'say the time', version: 'reply@1' },
+              },
+      },
+    )
+
+    // The run's plain renderer is enough. Each step's record holds the prompt it ran with.
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
+    expect(report.status).toBe('clean')
+    expect(report.steps.map((step) => step.status)).toStrictEqual(['match', 'match'])
+  })
+
   it('a renderer that produces different bytes is a mismatch, not a false positive', async () => {
     const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
 

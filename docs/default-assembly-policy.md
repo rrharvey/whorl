@@ -52,7 +52,7 @@ Everything the host can set, and what it defaults to:
 
 | Field                | Default              | Notes                                                                                                                                                                                      |
 | -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `systemPrompt`       | none                 | Text plus a version string; both are recorded                                                                                                                                              |
+| `systemPrompt`       | none                 | Text plus a version string, and both are recorded. A step's settings may replace it for that step                                                                                          |
 | `tools`              | none                 | The declarations the request offers, in the host's order                                                                                                                                   |
 | `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                                                                                                  |
 | `restatementSteps`   | `20` per field       | One cadence per restated field (`systemPrompt`, `tools`, `slots`). A run shorter than its cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
