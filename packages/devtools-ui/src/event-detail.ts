@@ -34,6 +34,13 @@ export function describeEvent(type: string, payload: unknown): string {
     case 'conversation.agent.bound': {
       return text(fields['agent']) ?? ''
     }
+    case 'guardrail.evaluated': {
+      const verdict = text(fields['verdict']) ?? ''
+      const reasons = Array.isArray(fields['reasons'])
+        ? fields['reasons'].filter((reason) => typeof reason === 'string')
+        : []
+      return reasons.length === 0 ? verdict : `${verdict} · ${reasons.join(', ')}`
+    }
     case 'run.completed': {
       const steps = count(fields['stepCount'])
       return steps === undefined ? '' : `${steps} steps`

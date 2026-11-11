@@ -167,7 +167,7 @@ describe('a variant naming a field with no knob', () => {
     const parsed = parseVariantDelta({ guardrailPolicyId: 'gp_3' })
     expect(parsed.ok).toBe(false)
     expect(!parsed.ok && parsed.issues).toStrictEqual([
-      'guardrailPolicyId: there is no guardrail code in this build, so nothing would ever read it',
+      'guardrailPolicyId: a guardrail is host code passed with the run, and guardrail.evaluated names it, so nothing reads this field',
     ])
   })
 
@@ -220,7 +220,9 @@ describe('a variant naming a field with no knob', () => {
       ...INPUT,
       variants: [{ variantId: 'guarded', delta: { guardrailPolicyId: 'gp_3' } }],
     })
-    expect(issues.join(' ')).toMatch(/variants\[0\].delta.guardrailPolicyId: there is no guardrail/)
+    expect(issues.join(' ')).toMatch(
+      /variants\[0\].delta.guardrailPolicyId: a guardrail is host code/,
+    )
   })
 
   it('says which variant a problem is in, however deep in one it sits', () => {

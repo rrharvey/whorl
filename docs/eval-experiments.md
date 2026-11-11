@@ -35,8 +35,9 @@ delta over the baseline in those terms, so the eval run's own record documents m
 what the variant changed.
 
 Two promises that sentence makes are broken today, named here instead of left to be
-found. `guardrailPolicyId` is on no event, because no guardrail code exists, so a variant
-naming it is refused at declaration with a message saying so. And five knobs a variant
+found. `guardrailPolicyId` is read by nothing. A guardrail is host code passed with the
+run, and `guardrail.evaluated` names it by id and version, so a variant naming the field
+is refused at declaration with a message saying so. And five knobs a variant
 genuinely can move never reach the record at all: `maxSteps`,
 `defaultSuspensionTimeoutMs`, `budgetLimit`, `headroom`, and the miss-policy overrides.
 The first two were simply never there. `budgetLimit` and `headroom` are off deliberately,

@@ -142,8 +142,9 @@ does.
 | Sampling randomness | Nothing records one; no policy sets `rngSeed` | A seed is minted per trial and kept on the trial's row, never the record — nothing reads it                                                                                                                     |
 | Model responses     | The provider                                  | **Live, deliberately.** The one impurity replay exists to expose, and why experiments need trials                                                                                                               |
 
-Human approvals and guardrails don't exist yet
-([#71](https://github.com/rrharvey/whorl/issues/71)). A summarization inside a replay
+Human approvals don't exist yet ([#71](https://github.com/rrharvey/whorl/issues/71)).
+A guardrail passed to a replay runs on the replayed text, by the same rules as the live
+run ([`checking-a-reply.md`](./checking-a-reply.md)). A summarization inside a replay
 is an ordinary sub-run: built without the fulfiller and without the eval block, it
 offers no tools, needs no fixtures, and its own model call is live. A tool that calls a
 model or a paid service of its own does so inside its handler. The shim answers before
@@ -182,4 +183,4 @@ out of scope on purpose.
 
 - Third kind of system-fulfilled answer ([#43](https://github.com/rrharvey/whorl/issues/43))
 - Taint-aware scoring ([#70](https://github.com/rrharvey/whorl/issues/70))
-- Approvals and guardrails in replay ([#71](https://github.com/rrharvey/whorl/issues/71))
+- Approvals in replay ([#71](https://github.com/rrharvey/whorl/issues/71))

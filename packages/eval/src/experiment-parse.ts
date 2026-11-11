@@ -127,7 +127,8 @@ const KNOB_ELSEWHERE: Readonly<Record<string, string>> = {
 
 /** Recipe fields with no knob anywhere in this build, and what each one actually is. */
 const NO_KNOB: Readonly<Record<string, string>> = {
-  guardrailPolicyId: 'there is no guardrail code in this build, so nothing would ever read it',
+  guardrailPolicyId:
+    'a guardrail is host code passed with the run, and guardrail.evaluated names it, so nothing reads this field',
   reducerVersion: 'there is one reducer and no second one to pick',
   rngSeed: 'nothing in this build reads a seed, so setting one would change no bytes',
   contextIntegrity: 'the run works this out as it goes; it is not something to set beforehand',

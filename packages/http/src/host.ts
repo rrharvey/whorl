@@ -80,6 +80,7 @@ import {
   resumeTurn,
   runTurn,
   type AssemblyConfig,
+  type Guardrail,
   type ModelAdapter,
   type ProposalHookRegistry,
   type Renderer,
@@ -224,6 +225,8 @@ export interface HttpHostAgent {
    * is in.
    */
   readonly hooks?: ProposalHookRegistry
+  /** Checks each covered step's text before it is sent or stored, on every turn and every resume. */
+  readonly guardrail?: Guardrail
 }
 
 /**
@@ -763,6 +766,7 @@ function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
     tools: agent.tools ?? NO_TOOLS,
     ...(agent.slots === undefined ? {} : { slots: agent.slots }),
     ...(agent.hooks === undefined ? {} : { hooks: agent.hooks }),
+    ...(agent.guardrail === undefined ? {} : { guardrail: agent.guardrail }),
   }
 }
 

@@ -68,6 +68,7 @@ import {
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
   RUN_PAUSED,
+  GUARDRAIL_EVALUATED,
   RUN_STARTED,
   STEP_COMPLETED,
   STEP_FAILED,
@@ -117,6 +118,8 @@ const INITIATOR: Record<RunEventType, Initiator> = {
   // produced nothing.
   [MODEL_REQUEST_RETRIED]: 'system',
   [MODEL_RESPONSE_COMPLETED]: 'model',
+  // The host's code judged the text. The model wrote it, and the verdict is not its.
+  [GUARDRAIL_EVALUATED]: 'system',
   [MODEL_RESPONSE_FAILED]: 'model',
   // Recovery closed it, in a later process. The model said nothing anyone saw.
   [MODEL_REQUEST_ABANDONED]: 'system',

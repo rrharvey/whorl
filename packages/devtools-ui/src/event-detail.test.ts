@@ -11,6 +11,10 @@ describe('describeEvent', () => {
       'conversation · weather',
     )
     expect(describeEvent('conversation.agent.bound', { agent: 'weather' })).toBe('weather')
+    expect(describeEvent('guardrail.evaluated', { verdict: 'allow' })).toBe('allow')
+    expect(
+      describeEvent('guardrail.evaluated', { verdict: 'replace', reasons: ['link', 'phone'] }),
+    ).toBe('replace · link, phone')
     expect(describeEvent('run.completed', { stepCount: 3 })).toBe('3 steps')
     expect(describeEvent('step.started', { stepIndex: 0 })).toBe('step 0')
     expect(describeEvent('context.assembled', { model: 'fake-model', headNodeId: 'n1' })).toBe(

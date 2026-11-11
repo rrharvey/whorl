@@ -56,6 +56,7 @@ export const RUN_STATUS_CHANGED = 'run.status.changed'
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
 export const CONTEXT_STATE_APPENDED = 'context.state.appended'
 export const CONTEXT_STATE_DENIED = 'context.state.denied'
+export const GUARDRAIL_EVALUATED = 'guardrail.evaluated'
 
 /**
  * What a `*.failed` payload carries, everywhere.
@@ -711,6 +712,40 @@ export type ModelResponseCompleted = RunScopedEvent<
 >
 
 /**
+ * A host's guardrail checked a step's final text before it was sent or stored.
+ *
+ * Written for every check, an allow as much as a replace or an edit. A review
+ * that asks whether the check ran needs the allows too, and an event that only
+ * fired on a refusal could not show it.
+ *
+ * On a replace or an edit, `withheld` holds what the model wrote, tagged
+ * `internal` so no client is ever sent it. The conversation holds only the
+ * text the guardrail chose, so a later turn never reads the withheld text.
+ */
+export interface GuardrailEvaluatedPayload {
+  /** The guardrail's own name and version, as the host declared them. */
+  readonly guardrailId: string
+  readonly guardrailVersion: string
+  readonly stepIndex: number
+  /**
+   * `allow` sent the text as the model wrote it. `replace` sent a text the
+   * host wrote in its place. `edit` sent the model's text with parts taken
+   * out or changed. A newer build may write a verdict this one does not know,
+   * so a reader keeps an unknown one as a string.
+   */
+  readonly verdict: 'allow' | 'replace' | 'edit'
+  /** Short codes the host gave for a replace or an edit, such as `link`. Absent on an allow. */
+  readonly reasons?: readonly string[]
+  /** What the model wrote, on a replace or an edit. Never on an allow. */
+  readonly withheld?: ContentPart
+}
+
+export type GuardrailEvaluated = RunScopedEvent<
+  typeof GUARDRAIL_EVALUATED,
+  GuardrailEvaluatedPayload
+>
+
+/**
  * The stream broke. Carries the partial output, unlike its completed sibling.
  *
  * The asymmetry is the point. On success the output is a message, so the event
@@ -1243,6 +1278,7 @@ export type DurableRunEvent =
   | ModelRequestStarted
   | ModelRequestRetried
   | ModelResponseCompleted
+  | GuardrailEvaluated
   | ModelResponseFailed
   | ModelRequestAbandoned
   | ToolCallRequested
@@ -1279,6 +1315,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [MODEL_REQUEST_STARTED]: 1,
   [MODEL_REQUEST_RETRIED]: 1,
   [MODEL_RESPONSE_COMPLETED]: 1,
+  [GUARDRAIL_EVALUATED]: 1,
   [MODEL_RESPONSE_FAILED]: 1,
   [MODEL_REQUEST_ABANDONED]: 1,
   [MODEL_OUTPUT_DELTA]: 1,
