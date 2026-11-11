@@ -91,6 +91,15 @@ export interface MessageNode {
    * world agreed with it.
    */
   readonly isError?: boolean
+  /**
+   * The tool call whose result supplied this answer's text. Assistant nodes
+   * only. Set when a tool ended the turn with text the host wrote, so no model
+   * wrote this message and no model response sits behind it on the run.
+   *
+   * A separate field from `toolCallId` on purpose. `toolCallId` marks a node
+   * as the result that pairs with a call, and this node is not that result.
+   */
+  readonly fromToolCall?: ToolCallId
 }
 
 /**

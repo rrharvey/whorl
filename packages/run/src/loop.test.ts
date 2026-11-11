@@ -1008,6 +1008,177 @@ const REPLAYED: Fulfilment = {
   fixture: FIXTURE,
 }
 
+/** A tool that answers, and ends the turn with `text` when the arguments say `end`. */
+function endingTool(text: string): ToolHandler {
+  const run = (args: ToolArguments): ToolResult =>
+    args['say'] === 'end'
+      ? { content: 'nothing to search', endTurn: { text } }
+      : { content: `echo: ${String(args['say'])}` }
+  return { declaration: { ...ECHO_SHAPE, effectful: false }, run }
+}
+
+const CALL_END: ToolCall = {
+  toolCallId: toolCallId('call_end'),
+  name: 'echo',
+  arguments: inlineText('{"say":"end"}', ['tool-io'], 'application/json'),
+}
+
+describe('a tool result that ends the turn', () => {
+  it('completes the run with the host’s text, and no second model call', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    // A second script is there to be refused: the run must never ask for it.
+    const adapter = fakeModel([
+      { toolCalls: [CALL_END] },
+      { deltas: [{ kind: 'output', text: 'no' }] },
+    ])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([endingTool('That is not something I can help with.')]),
+    })
+    if (result.ok !== true) {
+      throw new Error(result.ok === false ? result.message : 'the run unexpectedly suspended')
+    }
+
+    expect(adapter.sent).toHaveLength(1)
+    expect(result.stepCount).toBe(1)
+    expect(result.endedBy).toBe(CALL_END.toolCallId)
+    const events = await runEvents(store, result)
+    expect(types(events)).toStrictEqual([
+      'run.started',
+      'step.started',
+      'context.assembled',
+      'model.request.started',
+      'model.response.completed',
+      'tool.call.requested',
+      'tool.call.started',
+      'tool.call.completed',
+      'step.completed',
+      'run.completed',
+    ])
+    const completed = events.find((event) => event.type === 'tool.call.completed')
+    expect(completed?.payload).toMatchObject({
+      endTurn: { kind: 'inline', data: 'That is not something I can help with.' },
+    })
+    expect(events.at(-1)?.payload).toStrictEqual({ stepCount: 1, endedBy: 'call_end' })
+
+    // The tool node keeps the result the model would read, and the answer is
+    // an assistant node that names the call it came from.
+    const tree = await foldStream(store, conversation.stream)
+    const nodes = [...tree.nodes.values()]
+    expect(nodes.map((node) => node.role)).toStrictEqual(['user', 'assistant', 'tool', 'assistant'])
+    expect(nodes[2]?.parts[0]).toMatchObject({ data: 'nothing to search' })
+    expect(nodes[3]).toMatchObject({
+      fromToolCall: 'call_end',
+      parts: [
+        { kind: 'inline', tags: ['model-output'], data: 'That is not something I can help with.' },
+      ],
+    })
+    expect(nodes[3]?.toolCallId).toBeUndefined()
+    expect(tree.head).toBe(result.head)
+    const appends = (await readStream(store, conversation.stream)).filter(
+      (event) => event.type === 'message.appended',
+    )
+    expect(appends.map((event) => event.initiator)).toStrictEqual([
+      'user',
+      'model',
+      'model',
+      'system',
+    ])
+  })
+
+  it('runs every call in the step, and the first one that offers an answer wins', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const secondEnd: ToolCall = { ...CALL_END, toolCallId: toolCallId('call_end_2') }
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE, CALL_END, secondEnd] }])
+    const handler: ToolHandler = {
+      declaration: { ...ECHO_SHAPE, effectful: false },
+      run: (args, context): ToolResult =>
+        args['say'] === 'end'
+          ? { content: 'done', endTurn: { text: `answer from ${context.toolCallId}` } }
+          : { content: 'echo' },
+    }
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([handler]),
+    })
+    if (result.ok !== true) throw new Error('the run should have completed')
+
+    expect(adapter.sent).toHaveLength(1)
+    expect(result.endedBy).toBe('call_end')
+    const events = await runEvents(store, result)
+    expect(events.filter((event) => event.type === 'tool.call.completed')).toHaveLength(3)
+    const tree = await foldStream(store, conversation.stream)
+    const nodes = [...tree.nodes.values()]
+    expect(nodes.map((node) => node.role)).toStrictEqual([
+      'user',
+      'assistant',
+      'tool',
+      'tool',
+      'tool',
+      'assistant',
+    ])
+    expect(nodes.at(-1)?.parts[0]).toMatchObject({ data: 'answer from call_end' })
+  })
+
+  it('completes on the last step maxSteps allows, because no further step is taken', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([{ toolCalls: [CALL_END] }])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([endingTool('fixed')]),
+      assembly: { budgetLimit: 100_000, maxSteps: 1 },
+    })
+
+    expect(result.ok).toBe(true)
+  })
+
+  it('ends a replayed run the same way, when the fulfiller’s result carries the answer', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const { fulfiller } = fulfilling({
+      kind: 'result',
+      result: { content: 'nothing to search', endTurn: { text: 'recorded answer' } },
+      fixture: FIXTURE,
+    })
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([echoTool().handler]),
+      fulfiller,
+    })
+    if (result.ok !== true) throw new Error('the run should have completed')
+
+    expect(adapter.sent).toHaveLength(1)
+    expect(result.endedBy).toBe('call_1')
+    const tree = await foldStream(store, conversation.stream)
+    expect(tree.nodes.get(result.head)?.parts[0]).toMatchObject({ data: 'recorded answer' })
+  })
+
+  it('leaves a turn whose results offer nothing to the model, as before', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([{ toolCalls: [CALL_ONE] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([endingTool('unused')]),
+    })
+    if (result.ok !== true) throw new Error('the run should have completed')
+
+    expect(adapter.sent).toHaveLength(2)
+    expect(result.endedBy).toBeUndefined()
+    const events = await runEvents(store, result)
+    expect(events.at(-1)?.payload).toStrictEqual({ stepCount: 2 })
+  })
+})
+
 describe('a turn with a fulfiller', () => {
   it('answers the call from the fulfiller, and the registered handler never runs', async () => {
     const store = driver()

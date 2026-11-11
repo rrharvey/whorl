@@ -117,4 +117,17 @@ export interface ToolResult {
   /** What the model reads. It becomes the `tool` node the next step sends. */
   readonly content: string
   readonly isError?: boolean
+  /**
+   * Ends the run once this step's calls have run, with `text` as the
+   * assistant's answer. No model step follows. Set it when the host already
+   * knows what to say, such as a fixed sentence for a search that found
+   * nothing.
+   *
+   * The `tool` node still holds `content`, so a later turn's model sees the
+   * result the same as any other. The answer becomes an assistant node that
+   * names this call in `fromToolCall`, so a reader can tell no model wrote it.
+   * When several calls in one step set this, the first in the order the model
+   * asked wins.
+   */
+  readonly endTurn?: { readonly text: string }
 }

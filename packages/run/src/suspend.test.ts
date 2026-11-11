@@ -24,7 +24,8 @@ import {
   type ToolCallId,
 } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+import type { ToolCall } from '@rrharvey/whorl-conversation'
+import { toolRegistry, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
@@ -338,6 +339,87 @@ describe('resuming a suspended run', () => {
       'message.appended',
       'run.status.changed',
     ])
+  })
+
+  it('ends the run on a client result that carries an answer, with no second model call', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const { result: suspended, adapter } = await suspend(store, conversation, {
+      deltas: [{ kind: 'output', text: 'never asked for' }],
+    })
+
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation, { adapter }),
+      runId: suspended.runId,
+      toolCallId: suspended.toolCallId,
+      result: { content: 'declined', endTurn: { text: 'Nothing was approved.' } },
+      now: () => NOW + 1_000,
+    })
+    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+
+    expect(adapter.sent).toHaveLength(1)
+    expect(resumed.stepCount).toBe(1)
+    expect(resumed.endedBy).toBe(APPROVE_CALL.toolCallId)
+    // The response handed back is the one that asked for the call, rebuilt
+    // from the log, because the process that received it may be gone.
+    expect(resumed.response.toolCalls?.map((call) => call.toolCallId)).toStrictEqual([
+      APPROVE_CALL.toolCallId,
+    ])
+    expect(resumed.response.stopReason).toBe('tool-use')
+
+    const events = await runEvents(store, suspended.runId)
+    expect(types(events).slice(-4)).toStrictEqual([
+      'run.paused',
+      'tool.call.completed',
+      'step.completed',
+      'run.completed',
+    ])
+    expect(events.at(-1)?.payload).toStrictEqual({ stepCount: 1, endedBy: 'call_approve' })
+    expect(conversation.tree.nodes.get(resumed.head)).toMatchObject({
+      role: 'assistant',
+      fromToolCall: 'call_approve',
+      parts: [{ data: 'Nothing was approved.' }],
+    })
+  })
+
+  it('ends the run with the answer a call earlier in the paused step offered', async () => {
+    const store = driver()
+    const { conversation } = await asked(store)
+    const local: ToolCall = {
+      toolCallId: toolCallId('call_local'),
+      name: 'lookup',
+      arguments: inlineText('{}', ['tool-io'], 'application/json'),
+    }
+    const tools = toolRegistry([
+      {
+        declaration: {
+          name: 'lookup',
+          description: 'Finds nothing',
+          inputSchema: { type: 'object' },
+          schemaVersion: '1',
+          effectful: false,
+        },
+        run: () => ({ content: 'no match', endTurn: { text: 'I found nothing.' } }),
+      },
+    ])
+    const adapter = fakeModel([{ toolCalls: [local, APPROVE_CALL] }, {}])
+    const suspended = await runTurn(baseRequest(store, conversation, { adapter, tools }))
+    if (suspended.ok !== 'suspended') throw new Error('setup failed')
+
+    const resumed = await resumeTurn({
+      ...baseRequest(store, conversation, { adapter, tools }),
+      runId: suspended.runId,
+      toolCallId: suspended.toolCallId,
+      result: { content: 'approved', endTurn: { text: 'Approved.' } },
+      now: () => NOW + 1_000,
+    })
+    if (resumed.ok !== true) throw new Error(`resume failed: ${JSON.stringify(resumed)}`)
+
+    expect(adapter.sent).toHaveLength(1)
+    expect(resumed.endedBy).toBe('call_local')
+    expect(conversation.tree.nodes.get(resumed.head)?.parts[0]).toMatchObject({
+      data: 'I found nothing.',
+    })
   })
 
   it('rejects a stale head as belonging to an abandoned branch', async () => {

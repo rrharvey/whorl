@@ -233,6 +233,12 @@ export interface TurnSucceeded {
   readonly response: ModelResponse
   /** How many steps ran, counting from 1. */
   readonly stepCount: number
+  /**
+   * The tool call whose result ended the run. Set when a `ToolResult` carried
+   * `endTurn`. Then `head` is an assistant node the host wrote, and `response`
+   * is the model response that asked for the call.
+   */
+  readonly endedBy?: ToolCallId
 }
 
 export interface TurnFailed {
@@ -301,13 +307,21 @@ function interruptedDraft(response: {
 interface CallOutcome {
   readonly content: string
   readonly isError: boolean
+  /** The answer the result offered to end the turn with. Only a completed call has one. */
+  readonly endTurn?: string
+}
+
+/** The call whose result ends the turn, and the answer it ends it with. */
+export interface TurnEnding {
+  readonly toolCallId: ToolCallId
+  readonly text: string
 }
 
 /**
  * Runs steps until the model stops asking for tools.
  *
- * The loop terminates on three things: a response with no calls, a failure, or
- * `maxSteps`. A model that keeps calling forever is a real failure mode and the
+ * The loop terminates on four things: a response with no calls, a tool result
+ * that ends the turn, a failure, or `maxSteps`. A model that keeps calling forever is a real failure mode and the
  * cap is what makes it cost a few dollars rather than a few hundred.
  */
 export async function runTurn(request: TurnRequest): Promise<TurnResult> {
@@ -722,6 +736,11 @@ export async function runSteps(
       return { ok: true, runId: run.runId, head, seq, response, stepCount: stepIndex + 1 }
     }
 
+    // The first result in this step that offered to end the turn. Every call
+    // still runs, because the model asked for each one and a later turn's
+    // transcript needs a result for each.
+    let ending: TurnEnding | undefined
+
     // One tool at a time, in the order the model asked. Parallel execution is
     // a real want and a separate decision: it changes what a crash mid-step
     // leaves behind, and nothing has argued for it yet.
@@ -771,10 +790,86 @@ export async function runSteps(
       }
       head = result.head
       seq = result.seq
+      if (ending === undefined && outcome.endTurn !== undefined) {
+        ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
+      }
+    }
+
+    if (ending !== undefined) {
+      return await endTurn(run, stepIndex, refs, head, ending, response)
     }
 
     run.stage(STEP_COMPLETED, { stepIndex }, refs)
     stepIndex += 1
+  }
+}
+
+/**
+ * Ends the run with an answer a tool's result supplied, and no model step.
+ *
+ * The answer becomes an assistant node under `head`, naming the call in
+ * `fromToolCall`, and it flushes at once like any answer the user will see.
+ * Then the step and the run close the way a model's final answer closes them,
+ * and `run.completed` names the call. The step that ran the tools is the last
+ * step, so `stepCount` counts no step without a model call, and `maxSteps`
+ * never sees a step that was not taken.
+ *
+ * Shared with `resumeTurn`, so a run that ends on a client's result writes the
+ * same events as one that ends on a local handler's.
+ */
+export async function endTurn(
+  run: RunWriter,
+  stepIndex: number,
+  refs: StageRefs,
+  head: NodeId,
+  ending: TurnEnding,
+  response: ModelResponse,
+): Promise<TurnSucceeded | TurnFailed> {
+  // Tagged as model output, though no model wrote it. A tag says what the
+  // content is for, and this is the answer the user reads, so it goes to the
+  // same readers a model's answer would. Who wrote it is said twice instead:
+  // `fromToolCall` on the node, and `initiator: system` on the envelope.
+  const appended = await run.appendMessage(
+    {
+      role: 'assistant',
+      parts: [inlineText(ending.text, ['model-output'])],
+      fromToolCall: ending.toolCallId,
+    },
+    head,
+    'system',
+  )
+  if (!appended.ok) {
+    return appended.reason === 'deleted'
+      ? await failRun(
+          run,
+          stepIndex,
+          CONVERSATION_DELETED,
+          'the conversation was deleted before the answer was written',
+          head,
+        )
+      : await failRun(
+          run,
+          stepIndex,
+          'stale-head',
+          'the head moved before the answer was written',
+          head,
+        )
+  }
+  run.stage(STEP_COMPLETED, { stepIndex }, refs)
+  const finished = run.stage(RUN_COMPLETED, {
+    stepCount: stepIndex + 1,
+    endedBy: ending.toolCallId,
+  })
+  await run.flushThrough(finished.seq)
+  await run.recordStatus('finished')
+  return {
+    ok: true,
+    runId: run.runId,
+    head: appended.head,
+    seq: appended.seq,
+    response,
+    stepCount: stepIndex + 1,
+    endedBy: ending.toolCallId,
   }
 }
 
@@ -1148,6 +1243,7 @@ function complete(
   fulfilledBy: FulfilledBy,
 ): CallOutcome {
   const isError = result.isError ?? false
+  const ending = result.endTurn?.text
   run.stage(
     TOOL_CALL_COMPLETED,
     {
@@ -1156,10 +1252,11 @@ function complete(
       isError,
       durationMs,
       fulfilledBy,
+      ...(ending === undefined ? {} : { endTurn: inlineText(ending, ['model-output']) }),
     },
     refs,
   )
-  return { content: result.content, isError }
+  return { content: result.content, isError, ...(ending === undefined ? {} : { endTurn: ending }) }
 }
 
 /**

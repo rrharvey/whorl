@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-sqlite-stores",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "Durable audit, metrics, and eval stores on the reference SQLite file",
   "repository": {
     "type": "git",

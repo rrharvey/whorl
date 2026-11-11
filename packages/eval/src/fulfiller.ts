@@ -85,7 +85,30 @@ export function createReplayFulfiller(options: ReplayFulfillerOptions): ToolFulf
           `the recorded result for ${name} could not be read from the source conversation`,
         )
       }
-      return { kind: 'result', result: { content, isError: outcome.isError }, fixture }
+      // The answer the recording ended its turn with comes back with the
+      // result, so the replayed run ends the same way and no model step runs
+      // where the recorded run ran none. One that cannot be read is a miss
+      // for the same reason an unreadable result is.
+      const endTurn =
+        outcome.endTurn === undefined
+          ? undefined
+          : await contentOf(driver, fixtures.scope, outcome.endTurn)
+      if (outcome.endTurn !== undefined && endTurn === undefined) {
+        return missed(
+          spec,
+          declaration,
+          `the recorded answer for ${name} could not be read from the source conversation`,
+        )
+      }
+      return {
+        kind: 'result',
+        result: {
+          content,
+          isError: outcome.isError,
+          ...(endTurn === undefined ? {} : { endTurn: { text: endTurn } }),
+        },
+        fixture,
+      }
     },
   }
 }

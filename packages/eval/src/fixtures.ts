@@ -63,6 +63,8 @@ export type FixtureOutcome =
       readonly result: ContentPart
       /** The recorded call answered "no". Still a result — the tool ran and replied. */
       readonly isError: boolean
+      /** The answer the recorded result offered to end the turn with, when it offered one. */
+      readonly endTurn?: ContentPart
     }
   | { readonly kind: 'failure'; readonly failure: Failure }
 
@@ -207,7 +209,12 @@ function fixturesIn(sourceRunId: RunId, events: readonly DurableEvent[]): readon
         sourceRunId,
         sourceToolCallId: id,
         ...request,
-        outcome: { kind: 'result', result: payload.result, isError: payload.isError },
+        outcome: {
+          kind: 'result',
+          result: payload.result,
+          isError: payload.isError,
+          ...(payload.endTurn === undefined ? {} : { endTurn: payload.endTurn }),
+        },
       })
       continue
     }

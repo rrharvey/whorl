@@ -174,6 +174,12 @@ export interface RunSummary {
   readonly failedSteps: number
   /** From `run.completed`, which states it. Absent on a failure or a cancellation. */
   readonly statedStepCount?: number
+  /**
+   * From `run.completed`: the tool call whose result ended the run with text
+   * the host wrote, so no model step followed it. Absent when a model's answer
+   * ended the run.
+   */
+  readonly endedBy?: ToolCallId
   readonly modelCalls: number
   readonly failedModelCalls: number
   /** How many times the run suspended waiting on a client-side call. */

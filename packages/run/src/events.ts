@@ -149,6 +149,12 @@ export type RunStarted = RunScopedEvent<typeof RUN_STARTED, RunStartedPayload>
 export interface RunCompletedPayload {
   /** How many steps ran. Countable from the stream, stated so audit needs no join. */
   readonly stepCount: number
+  /**
+   * The tool call whose result ended the run, with text the host wrote. Absent
+   * when a model's answer ended it, which is every run written before this
+   * field existed, so the version stays at 1.
+   */
+  readonly endedBy?: ToolCallId
 }
 
 export type RunCompleted = RunScopedEvent<typeof RUN_COMPLETED, RunCompletedPayload>
@@ -926,6 +932,16 @@ export interface ToolCallCompletedPayload {
   /** `tool.call.started.ts` to now. Stated so metrics needs no join. */
   readonly durationMs: number
   readonly fulfilledBy: FulfilledBy
+  /**
+   * The answer the result offered to end the turn with, as an inline text
+   * part. Set only when the handler's `ToolResult` carried `endTurn`.
+   *
+   * Recorded as offered. When two calls in one step both offer one, the first
+   * wins, and `run.completed.endedBy` names it. A replay reads this field back,
+   * so the replayed run ends the same way. Optional, and the version stays at
+   * 1: a record written before this field existed offered nothing.
+   */
+  readonly endTurn?: ContentPart
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>

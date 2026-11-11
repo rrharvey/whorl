@@ -390,10 +390,11 @@ export class RunWriter {
   async appendMessage(
     draft: MessageDraft,
     expectedHeadNodeId: NodeId | undefined,
+    initiator: Initiator = 'model',
   ): Promise<ApplyResult> {
     const result = await this.#conversation.appendMessage({
       traceId: this.#context.traceId,
-      initiator: 'model',
+      initiator,
       principal: this.#context.principal,
       ...(this.#cause === undefined ? {} : { causedBy: this.#cause }),
       expectedHeadNodeId,

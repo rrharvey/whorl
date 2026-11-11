@@ -832,6 +832,10 @@
         "isError": {
           "type": "boolean",
           "description": "On a tool message: the tool failed."
+        },
+        "fromToolCall": {
+          "$ref": "#/$defs/Id",
+          "description": "On an assistant message: the tool call whose result supplied this text. No model wrote it, so no deltas or model.response.completed came before it."
         }
       },
       "required": ["nodeId", "role", "parts"]
@@ -945,6 +949,10 @@
       "properties": {
         "stepCount": {
           "$ref": "#/$defs/Count"
+        },
+        "endedBy": {
+          "$ref": "#/$defs/Id",
+          "description": "The tool call whose result ended the run with text the host wrote. Absent when a model's answer ended it."
         }
       },
       "required": ["stepCount"]
@@ -1164,6 +1172,10 @@
         },
         "fulfilledBy": {
           "$ref": "#/$defs/FulfilledBy"
+        },
+        "endTurn": {
+          "$ref": "#/$defs/Content",
+          "description": "The answer the result offered to end the turn with. The first call in a step that offers one ends the run."
         }
       },
       "required": ["name", "result", "isError", "durationMs", "fulfilledBy"]
