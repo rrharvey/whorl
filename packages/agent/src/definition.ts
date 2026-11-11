@@ -15,6 +15,7 @@
 
 import type {
   AssemblyConfig,
+  Guardrail,
   ModelAdapter,
   ProposalHookRegistry,
   Renderer,
@@ -109,6 +110,12 @@ export interface AgentRunOptions {
    * `replayCase` takes no hooks. A replay reads its slots from the case.
    */
   readonly hooks?: ProposalHookRegistry
+  /**
+   * Checks each covered step's text before it is sent or stored.
+   * `agentRunOptions` never sets this. A check is host code, often one that
+   * records why it refused, so a host adds it beside the spread.
+   */
+  readonly guardrail?: Guardrail
 }
 
 /**

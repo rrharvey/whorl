@@ -56,6 +56,7 @@ import {
   type ResolverRegistry,
   type SamplingParams,
   type StepSettingsFunction,
+  type Guardrail,
   type TransientSink,
   type TurnResult,
 } from '@rrharvey/whorl-run'
@@ -89,6 +90,13 @@ export interface ReplayCaseRequest {
    * the recording ran with, or a different one to test a different shape.
    */
   readonly stepSettings?: StepSettingsFunction
+  /**
+   * The host's guardrail, which runs on every replayed step the way it ran
+   * live. It is host code that reads only what it is handed, so a replay
+   * checks the new model text with the same rules, and its
+   * `guardrail.evaluated` events say what this run's check decided.
+   */
+  readonly guardrail?: Guardrail
   readonly assembly: AssemblyConfig
   readonly policy?: AssemblyPolicy
   /**
@@ -232,6 +240,7 @@ export async function replayCase(request: ReplayCaseRequest): Promise<ReplayCase
       model: request.model,
       sampling: request.sampling,
       ...(request.stepSettings === undefined ? {} : { stepSettings: request.stepSettings }),
+      ...(request.guardrail === undefined ? {} : { guardrail: request.guardrail }),
       assembly: {
         ...request.assembly,
         tools: request.assembly.tools ?? request.tools?.declarations ?? [],

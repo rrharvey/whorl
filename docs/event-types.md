@@ -152,7 +152,12 @@ Notes on the types that need them:
   A `system` fulfilment with no fixture block is the eval harness answering for itself: a
   declared stand-in result, or a failure saying nothing recorded matched.
 - **`guardrail.evaluated` records allow and deny both.** A security review asks for proof
-  the check ran, and an event that only fires on deny cannot provide it.
+  the check ran, and an event that only fires on deny cannot provide it. It carries the
+  guardrail's `id` and `version`, the step index, the `verdict` (`allow`, `replace` or
+  `edit`) and the host's `reasons`. On a replace or an edit it keeps the model's text as
+  `withheld`, tagged `internal`, and the assistant message holds the guardrail's text
+  with `initiator: system`. The client projection drops the event
+  ([`checking-a-reply.md`](./checking-a-reply.md)).
 - **`config.changed` records configuration changes mid-conversation.** A run behaving
   differently because a setting flipped is exactly what audit exists to catch.
 - **`approval.*` and `tool.call.authorized` are sequential.** The approval events record

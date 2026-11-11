@@ -11,10 +11,12 @@
  *
  * `context.assembled` and `model.request.started` never reach the client at
  * all — they are the internal assembly recipe, not something a UI renders.
- * `context.state.*`, `guardrail.evaluated`, `approval.*`, and `config.changed`
- * are left out for now because nothing in this codebase emits them yet;
- * they get a client shape once a real emitter exists to design one against,
- * not before.
+ * `guardrail.evaluated` never reaches the client either. It holds the text a
+ * guardrail withheld and the host's reasons, and the client only ever sees the
+ * text the guardrail let through, on the assistant message.
+ * `context.state.*`, `approval.*`, and `config.changed` are left out for now
+ * because nothing in this codebase emits them yet. They get a client shape
+ * once a real emitter exists to design one against, not before.
  *
  * **The `switch` below defaults to dropping, not forwarding.** Every other
  * reader in this codebase treats a type or field it does not recognize as

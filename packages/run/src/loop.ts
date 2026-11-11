@@ -48,6 +48,7 @@ import {
   currentPath,
   type ConversationWriter,
   type MessageDraft,
+  type MessageNode,
   type ToolCall,
 } from '@rrharvey/whorl-conversation'
 import {
@@ -55,6 +56,7 @@ import {
   stepId as toStepId,
   toolCallId as toToolCallId,
   ulid,
+  type ContentPart,
   type NodeId,
   type PrincipalId,
   type RunId,
@@ -112,8 +114,10 @@ import {
   type FulfilledBy,
   type ProposalHookVersion,
   type Restated,
+  GUARDRAIL_EVALUATED,
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
+import { GUARDRAIL_FAILED, type Guardrail, type GuardrailInput } from './guardrail.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
@@ -179,6 +183,12 @@ export interface TurnRequest {
   }
   /** Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none. */
   readonly hooks?: ProposalHookRegistry
+  /**
+   * Checks each covered step's final text before the client sees it or the
+   * conversation stores it, and writes `guardrail.evaluated` for every check.
+   * Absent means no step is checked and every text streams as it arrives.
+   */
+  readonly guardrail?: Guardrail
   readonly policy?: AssemblyPolicy
   /**
    * Answers every tool call in place of the registry, and is what makes this
@@ -479,6 +489,10 @@ export async function runSteps(
     let headBefore: NodeId | undefined
     let decision
     let step: ResolvedStepSettings
+    // Set with the step settings, from the same context: whether the guardrail
+    // checks this step, and the path it would read.
+    let covered = false
+    let stepPath: readonly MessageNode[] = []
     try {
       if (hooks.length > 0) {
         const emitter = await createProposalEmitter({
@@ -561,12 +575,11 @@ export async function runSteps(
         request.conversation.head,
       )
       const path = currentPath(request.conversation.tree)
+      const stepContext = { stepIndex, toolCalls: [...toolCalls], path }
       // Asked after the hooks, so the function sees the path assembly sees.
-      step = resolveStepSettings(
-        request,
-        request.stepSettings?.({ stepIndex, toolCalls: [...toolCalls], path }) ?? {},
-        config.tools,
-      )
+      step = resolveStepSettings(request, request.stepSettings?.(stepContext) ?? {}, config.tools)
+      covered = request.guardrail !== undefined && (request.guardrail.covers?.(stepContext) ?? true)
+      stepPath = path
       decision = policy.decide(
         {
           path,
@@ -669,11 +682,15 @@ export async function runSteps(
     let retries = 0
     try {
       response = await request.adapter.send(rendered, {
-        onDelta: (delta) =>
+        onDelta: (delta) => {
+          // A checked step's text reaches the client whole, after the check,
+          // or the client would read words the check may still take back.
+          if (covered && delta.kind === 'output') return
           run.delta(started.event.id, delta.kind, delta.text, {
             ...refs,
             ...(delta.toolCallId === undefined ? {} : { toolCallId: delta.toolCallId }),
-          }),
+          })
+        },
         onRetry: (retry) => {
           retries += 1
           run.stage(
@@ -693,7 +710,10 @@ export async function runSteps(
       })
     } catch (error) {
       if (!(error instanceof ModelStreamError)) throw error
-      const { partial } = error
+      // On a checked step the user read none of the text, and nothing checked
+      // it. The log keeps it tagged `internal`, out of every client's reach,
+      // and the conversation gets none of it.
+      const partial = covered ? withheldPartial(error.partial) : error.partial
       run.stage(
         MODEL_RESPONSE_FAILED,
         {
@@ -715,9 +735,11 @@ export async function runSteps(
       // message that never happened. A half-streamed tool call counts as
       // something arriving, which is what leaves the policy an unpaired call
       // to drop.
-      const anything = partial.parts.length > 0 || (partial.toolCalls?.length ?? 0) > 0
+      const anything =
+        (!covered && partial.parts.length > 0) || (partial.toolCalls?.length ?? 0) > 0
       if (anything) {
-        const appended = await run.appendMessage(interruptedDraft(partial), headBefore)
+        const shown = covered ? { ...partial, parts: [] } : partial
+        const appended = await run.appendMessage(interruptedDraft(shown), headBefore)
         if (appended.ok) head = appended.head
       }
       return await fail(error.code, error.message, head, error.retriable)
@@ -747,13 +769,29 @@ export async function runSteps(
       continue
     }
 
+    let judged: Judged = { response, initiator: 'model' }
+    if (covered && request.guardrail !== undefined) {
+      try {
+        judged = await judge(run, request.guardrail, response, refs, {
+          scope: request.conversation.scope,
+          runId: run.runId,
+          stepIndex,
+          toolCalls: calls,
+          path: stepPath,
+        })
+      } catch (error) {
+        return await fail(GUARDRAIL_FAILED, `the guardrail threw: ${errorMessage(error)}`)
+      }
+    }
+    response = judged.response
+
     const draft: MessageDraft = {
       role: 'assistant',
       parts: response.parts,
       ...(response.reasoning === undefined ? {} : { reasoning: response.reasoning }),
       ...(calls.length === 0 ? {} : { toolCalls: calls }),
     }
-    const appended = await run.appendMessage(draft, headBefore)
+    const appended = await run.appendMessage(draft, headBefore, judged.initiator)
     if (!appended.ok) {
       // Two ways for the answer to have nowhere to go. The user forked while
       // the model was streaming, or the conversation was deleted underneath
@@ -839,6 +877,74 @@ export async function runSteps(
     run.stage(STEP_COMPLETED, { stepIndex }, refs)
     stepIndex += 1
   }
+}
+
+/** The response a step stores and sends, and who wrote its text. */
+interface Judged {
+  readonly response: ModelResponse
+  readonly initiator: 'model' | 'system'
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** The response's text: every inline part, joined in order. */
+function responseText(parts: readonly ContentPart[]): string {
+  return parts.map((part) => (part.kind === 'inline' ? part.data : '')).join('')
+}
+
+/** The same parts, tagged so no client is ever sent them. */
+function asInternal(parts: readonly ContentPart[]): ContentPart[] {
+  return parts.map((part) => ({ ...part, tags: ['internal'] }))
+}
+
+function withheldPartial<T extends { readonly parts: readonly ContentPart[] }>(partial: T): T {
+  return { ...partial, parts: asInternal(partial.parts) }
+}
+
+/**
+ * Runs the guardrail over one step's text, writes `guardrail.evaluated`, and
+ * hands back the response the step stores.
+ *
+ * A step with no text has nothing to judge, so it is stored as it came and no
+ * event is written. On a replace or an edit the stored text is the verdict's,
+ * appended with `initiator: system`, because host code wrote it. The model's
+ * own text stays on the event, tagged `internal`.
+ */
+async function judge(
+  run: RunWriter,
+  guardrail: Guardrail,
+  response: ModelResponse,
+  refs: StageRefs,
+  input: Omit<GuardrailInput, 'text'>,
+): Promise<Judged> {
+  const text = responseText(response.parts)
+  if (text === '') return { response, initiator: 'model' }
+  const verdict = await guardrail.check({ ...input, text })
+  const base = {
+    guardrailId: guardrail.id,
+    guardrailVersion: guardrail.version,
+    stepIndex: input.stepIndex,
+  }
+  if (verdict.verdict === 'allow') {
+    run.stage(GUARDRAIL_EVALUATED, { ...base, verdict: 'allow' }, refs)
+    return { response, initiator: 'model' }
+  }
+  run.stage(
+    GUARDRAIL_EVALUATED,
+    {
+      ...base,
+      verdict: verdict.verdict,
+      ...(verdict.reasons === undefined || verdict.reasons.length === 0
+        ? {}
+        : { reasons: [...verdict.reasons] }),
+      withheld: inlineText(text, ['internal']),
+    },
+    refs,
+  )
+  const parts = verdict.text === '' ? [] : [inlineText(verdict.text, ['model-output'])]
+  return { response: { ...response, parts }, initiator: 'system' }
 }
 
 /**

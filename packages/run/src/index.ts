@@ -50,6 +50,7 @@ export {
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
+  GUARDRAIL_EVALUATED,
   MODEL_RESPONSE_FAILED,
   RUN_CANCELLED,
   RUN_COMPLETED,
@@ -102,6 +103,8 @@ export {
   type ModelRequestStartedPayload,
   type ModelResponseCompleted,
   type ModelResponseCompletedPayload,
+  type GuardrailEvaluated,
+  type GuardrailEvaluatedPayload,
   type ModelResponseFailed,
   type ModelResponseFailedPayload,
   type PlacementPolicy,
@@ -236,6 +239,13 @@ export {
 } from './loop.js'
 
 export { readStream } from './read.js'
+
+export {
+  GUARDRAIL_FAILED,
+  type Guardrail,
+  type GuardrailInput,
+  type GuardrailVerdict,
+} from './guardrail.js'
 
 // Finding suspended calls nobody answered, and giving up on them. Two halves
 // on purpose: the search only reads, so it is safe from anywhere, and the write

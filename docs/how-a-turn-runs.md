@@ -184,7 +184,8 @@ The order inside the step, straight from `packages/run/src/loop.ts`:
 ```
 pick step settings → decide → render → renderedHash → stage context.assembled → hard-limit check
        → model.request.started (flushed and awaited)
-       → send → model.response.completed → message.appended (flushed immediately)
+       → send → model.response.completed → guardrail.evaluated, when the step is covered
+       → message.appended (flushed immediately)
        → no calls? step.completed, run.completed, done
        → per call: tool.call.requested
                  → tool.call.started (flushed and awaited, when effectful)
@@ -207,6 +208,10 @@ the host's own store under the call's `runId` and `toolCallId`.
 A result may also carry `endTurn` with text the host wrote. Then the loop appends that
 text as the answer once the step's calls have run, and the run completes with no second
 model call. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) covers it.
+
+A host that passes a `guardrail` gets one more stop. On a step the guardrail covers, the
+loop holds the text back until `check` has judged it, and stores what the verdict says.
+[`checking-a-reply.md`](./checking-a-reply.md) covers it.
 
 One flush in that list matters more than all the others. Before an **effectful** tool
 runs (one that changes the world: writes a record, spends money), the loop writes its

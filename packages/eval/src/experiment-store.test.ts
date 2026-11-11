@@ -92,7 +92,7 @@ describe('the experiment store', () => {
 
     expect(refused).toBeInstanceOf(ExperimentError)
     expect(refused instanceof ExperimentError && refused.issues.join(' ')).toMatch(
-      /no guardrail code in this build/,
+      /a guardrail is host code passed with the run/,
     )
     expect(await store.versions('exp_prompt_v3')).toStrictEqual([])
   })

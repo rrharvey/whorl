@@ -342,6 +342,27 @@ describe('a host serving one agent', () => {
     expect(await runAgent(store, 'conv_u', run)).toBeUndefined()
   })
 
+  it("runs the agent's guardrail on every turn", async () => {
+    const store = driver()
+    const guarded = createHttpHost({
+      driver: store,
+      identity,
+      secretHashKey: SECRET_HASH_KEY,
+      ...agent('see example.com'),
+      guardrail: {
+        id: 'no-links',
+        version: '1',
+        check: () => ({ verdict: 'replace', text: 'I can only talk about the weather.' }),
+      },
+    })
+    hosts.push(guarded)
+    await accepted(await send(guarded, 'conv_g', { text: 'hi', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_g', 2)).toStrictEqual([
+      'hi',
+      'I can only talk about the weather.',
+    ])
+  })
+
   it('binds each new conversation to its agent when it is named', async () => {
     const store = driver()
     const named = createHttpHost({
