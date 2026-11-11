@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-agent",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "defineAgent, createAgent and tool: describe an agent once and run it anywhere",
   "repository": {
     "type": "git",
