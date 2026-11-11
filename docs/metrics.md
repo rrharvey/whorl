@@ -65,6 +65,11 @@ an experiment's cost query points the same aggregation at exactly the streams re
 from its runs' `experimentRef` fields. "Cost is a query, not an estimate" is true because
 this projection exists.
 
+Every row of a run carries `agent` off its `run.started` when the host named one, so an
+`agent` total adds up one agent's spend. A compaction's own run names no agent, so its
+rows fall outside that total
+([`serving-several-agents.md`](./serving-several-agents.md)).
+
 A `runId` total walks `parentRunId` and picks up every sub-run beneath it, because a
 sub-run's spend is part of its parent's bill. Known bug: an `experimentRef` total misses
 sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55)).

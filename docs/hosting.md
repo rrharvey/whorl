@@ -18,6 +18,9 @@ from events instead of asking for a snapshot. The routes that start model work a
 soon as their one write is durable and let the stream carry the rest, because a turn can
 take a while and holding an HTTP request open for it buys nothing.
 
+One host can serve several named agents over one database, and each conversation is bound
+to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
+
 `whorl-http` never reads a tenant or a principal from a request body. A resolver the host
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
@@ -263,13 +266,14 @@ declaration. `effectful` and `honorsIdempotencyKey` carry the crash-safety answe
 [`event-types.md`](./event-types.md).
 
 The package describes an agent apart from where it runs. `defineAgent(options)` takes a
-model, a system prompt and its version, sampling, `stepSettings`, tools, `maxSteps`, and
+name, a model, a system prompt and its version, sampling, `stepSettings`, tools, `maxSteps`, and
 a budget. It returns a definition that names no database, no server, and no model
 provider. The provider stays out because it carries an API key, and an eval may swap the
 adapter for a recorded one. Two helpers then place one definition in a running system:
 
 - `agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
-  arguments to `runTurn`, `resumeTurn`, `replayCase`, and `createHttpHost`. The host
+  arguments to `runTurn`, `resumeTurn`, `replayCase`, and `createHttpHost`, with the name
+  as `agent`. The host
   spreads it in and adds its own driver, writer, and identity resolver. The host adds its
   own pre-assembly hooks and slots there too, as
   [`context-assembly.md`](./context-assembly.md#the-proposal-phase) explains.

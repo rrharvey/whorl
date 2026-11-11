@@ -23,7 +23,11 @@ import {
   CLIENT_PROTOCOL_VERSION,
   toClientEvent,
 } from '@rrharvey/whorl-client'
-import { CONVERSATION_DELETION_MARKED, TREE_EVENT_VERSIONS } from '@rrharvey/whorl-conversation'
+import {
+  CONVERSATION_AGENT_BOUND,
+  CONVERSATION_DELETION_MARKED,
+  TREE_EVENT_VERSIONS,
+} from '@rrharvey/whorl-conversation'
 import {
   conversationId,
   eventId,
@@ -141,7 +145,9 @@ describe('the schema against the client projection', () => {
       TOOL_CALL_EXPIRED,
       CONTEXT_STATE_APPENDED,
       CONTEXT_STATE_DENIED,
+      CONVERSATION_AGENT_BOUND,
       CONVERSATION_DELETION_MARKED,
+      CONVERSATION_AGENT_BOUND,
     ])
     expect(strict.knownTypes.filter((known) => !every.has(known))).toStrictEqual([])
     const dropped = [...every].filter((type) => !strict.knownTypes.includes(type))
@@ -263,12 +269,19 @@ afterEach(async () => {
   await Promise.all(hosts.splice(0).map((host) => host.close()))
 })
 
-function definitionFor(status: number, ok: string): string {
+function definitionFor(status: number, body: unknown, ok: string): string {
   if (status === 406) return 'UnsupportedProtocol'
+  if (status === 409 && isOtherAgent(body)) return 'OtherAgent'
   if (status === 409) return 'StaleHead'
   if (status === 410) return 'Deleted'
   if (status >= 400) return 'Refusal'
   return ok
+}
+
+function isOtherAgent(body: unknown): boolean {
+  return (
+    typeof body === 'object' && body !== null && 'error' in body && body.error === 'other-agent'
+  )
 }
 
 /**
@@ -292,7 +305,13 @@ async function record(
   recordings.push(recording)
   const answer = (route: string, result: PostResult, ok: string): void => {
     const { status, body, headers } = result
-    recording.answers.push({ route, status, body, headers, definition: definitionFor(status, ok) })
+    recording.answers.push({
+      route,
+      status,
+      body,
+      headers,
+      definition: definitionFor(status, body, ok),
+    })
   }
 
   const live = await openStream(host.baseUrl, 'c1')
@@ -429,6 +448,16 @@ function recordedTurns(): Promise<Recording[]> {
         answer('messages', await settled(future), 'SendMessageAccepted')
       },
     ),
+    // A host with a named agent binds the conversation, and refuses a message
+    // that names another agent.
+    record([{ deltas: ['sunny'] }], { agent: 'weather' }, async ({ host, answer }) => {
+      const refused = await post(host.baseUrl, '/conversations/c1/messages', {
+        text: 'take a note',
+        expectedHeadNodeId: null,
+        agent: 'notes',
+      })
+      answer('messages', refused, 'SendMessageAccepted')
+    }),
   ])
 }
 

@@ -7,6 +7,10 @@ const nameNode = (nodeId: string): string | undefined =>
 describe('describeEvent', () => {
   it('reads the facts that matter out of each payload', () => {
     expect(describeEvent('run.started', { runKind: 'turn' })).toBe('turn')
+    expect(describeEvent('run.started', { runKind: 'conversation', agent: 'weather' })).toBe(
+      'conversation · weather',
+    )
+    expect(describeEvent('conversation.agent.bound', { agent: 'weather' })).toBe('weather')
     expect(describeEvent('run.completed', { stepCount: 3 })).toBe('3 steps')
     expect(describeEvent('step.started', { stepIndex: 0 })).toBe('step 0')
     expect(describeEvent('context.assembled', { model: 'fake-model', headNodeId: 'n1' })).toBe(

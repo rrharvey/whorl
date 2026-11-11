@@ -121,6 +121,7 @@ export interface MetricsFoldOptions {
 /** Everything the fold carries between events. Five fields, all re-derivable. */
 interface StreamSpans {
   runKind?: RunKind
+  agent?: string
   eval?: EvalProvenance
   runStartedAt?: number
   // Explicitly nullable rather than merely optional: these two are cleared when
@@ -182,6 +183,7 @@ function foldEvent(
       const payload = event.payload as RunStartedPayload
       spans.runStartedAt = event.ts
       spans.runKind = payload.runKind
+      if (payload.agent !== undefined) spans.agent = payload.agent
       if (payload.eval !== undefined) spans.eval = payload.eval
       return []
     }
@@ -489,6 +491,7 @@ function common(event: DurableEvent, spans: StreamSpans, reader: string): Metric
     ...(event.stepId === undefined ? {} : { stepId: event.stepId }),
     principal: event.principal,
     ...(spans.runKind === undefined ? {} : { runKind: spans.runKind }),
+    ...(spans.agent === undefined ? {} : { agent: spans.agent }),
     ...(spans.eval === undefined ? {} : { eval: spans.eval }),
   }
 }

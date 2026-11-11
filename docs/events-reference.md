@@ -112,6 +112,8 @@ types may also appear on the conversation stream: `tool.call.expired`, for a sus
 whose run is gone, and `run.status.changed`, the marker that tells a conversation reader
 which run to follow. `conversation.deletion.marked` is conversation-only, because it is a
 fact about the whole conversation and the streams it destroys include every run's.
+`conversation.agent.bound` is conversation-only too, and it may stand only at seq 1, where
+it names the agent the conversation belongs to.
 
 Nothing promises a total order across streams, and nothing needs one. Conversation state
 is built by replaying the tree operations, causality is `causedBy`, and `ts` serves

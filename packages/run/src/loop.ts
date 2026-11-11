@@ -194,6 +194,13 @@ export interface TurnRequest {
    * the same thing.
    */
   readonly eval?: EvalProvenance
+  /**
+   * The name of the agent this run is, written on `run.started`. A run for a
+   * conversation bound to another agent is refused before anything is
+   * written, with the code `other-agent`. A conversation with no binding takes
+   * any agent, because the host decides what an unbound conversation counts as.
+   */
+  readonly agent?: string
   readonly runId?: RunId
   /** Set on a sub-agent run — a compaction's own summarization turn, from `compactRange`. Absent for a normal turn. */
   readonly parentRunId?: RunId
@@ -267,6 +274,29 @@ export type TurnResult = TurnSucceeded | TurnFailed | TurnSuspended
 /** Stable code for every refusal that comes from the conversation being deleted. */
 export const CONVERSATION_DELETED = 'conversation-deleted'
 
+/** The failure code for a run whose conversation is bound to another agent. */
+export const OTHER_AGENT = 'other-agent'
+
+/**
+ * Whether a run of `agent` may write to this conversation. A run that names no
+ * agent, and a conversation with no binding, are never refused.
+ */
+export function servesConversation(
+  agent: string | undefined,
+  conversation: { readonly agent: string | undefined },
+): boolean {
+  return agent === undefined || conversation.agent === undefined || conversation.agent === agent
+}
+
+function otherAgentTurn(named: RunId | undefined, bound: string | undefined): TurnFailed {
+  return {
+    ok: false,
+    runId: named ?? toRunId(`run_${ulid()}`),
+    code: OTHER_AGENT,
+    message: `the conversation is bound to the agent ${bound ?? '(none)'}`,
+  }
+}
+
 /**
  * A turn that was refused before anything opened, because the conversation is
  * deleted.
@@ -337,6 +367,10 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   // that is on its way out — and after destruction that stream would be the
   // only thing left, bringing the conversation back into every listing.
   if (request.conversation.deleted) return deletedTurn(request.runId)
+  // Before `openRun` too, so a run refused for another agent leaves no stream.
+  if (!servesConversation(request.agent, request.conversation)) {
+    return otherAgentTurn(request.runId, request.conversation.agent)
+  }
 
   const run = await openRun(request.driver, request.conversation, request.context, {
     ...(request.runId === undefined ? {} : { runId: request.runId }),
@@ -349,6 +383,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   try {
     run.stage(RUN_STARTED, {
       runKind: request.eval === undefined ? 'conversation' : 'eval',
+      ...(request.agent === undefined ? {} : { agent: request.agent }),
       ...(request.eval === undefined ? {} : { eval: request.eval }),
     })
     await run.recordStatus('running')

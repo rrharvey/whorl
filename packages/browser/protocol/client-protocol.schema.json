@@ -1299,6 +1299,11 @@
               "type": "null"
             }
           ]
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The agent this message is for, on a host that serves several. The first message of a new conversation binds it to this agent. Left out, the host's default agent serves the conversation. A conversation bound to another agent answers 409 with an OtherAgent body."
         }
       },
       "required": ["text", "expectedHeadNodeId"]
@@ -1478,6 +1483,26 @@
         }
       },
       "required": ["error", "actualHead"]
+    },
+    "OtherAgent": {
+      "description": "409 from POST /conversations/{id}/messages, /branches, /path and POST /runs/{id}/tool-result when the conversation belongs to an agent other than the one the message named, or to one this host does not serve. The write did not happen, and retrying the same request cannot succeed. agent is the conversation's agent, null for a conversation with no binding.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "other-agent"
+        },
+        "agent": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["error", "agent"]
     },
     "Deleted": {
       "description": "410 from any write to a deleted conversation. Retrying cannot succeed.",

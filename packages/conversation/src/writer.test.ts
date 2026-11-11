@@ -14,7 +14,8 @@ import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
 import { secretHasher, type SecretHashKey } from './content.js'
-import { MESSAGE_APPENDED } from './events.js'
+import { conversationAgent, listAgentConversations } from './agents.js'
+import { CONVERSATION_AGENT_BOUND, MESSAGE_APPENDED } from './events.js'
 import { currentPath } from './fold.js'
 import type { MessageNode } from './node.js'
 import { openConversation, type ConversationWriter } from './writer.js'
@@ -149,6 +150,141 @@ describe('appendMessage', () => {
     ])
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
     expect(transcript(writer)).toHaveLength(2)
+  })
+})
+
+const types = async (store: StorageDriver, writer: ConversationWriter): Promise<string[]> =>
+  (await store.read(writer.stream, 1, 100)).map((record) => {
+    const decoded = decodeEvent(record.bytes)
+    return decoded.ok ? decoded.value.type : 'unreadable'
+  })
+
+describe('binding a conversation to an agent', () => {
+  it('writes the binding at seq 1, in the batch with the first message', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello', { agent: 'weather' }))
+    expect(first.ok && first.seq).toBe(2)
+    expect(writer.agent).toBe('weather')
+    expect(await types(store, writer)).toStrictEqual([CONVERSATION_AGENT_BOUND, MESSAGE_APPENDED])
+    expect(await conversationAgent(store, SCOPE)).toBe('weather')
+  })
+
+  it('keeps the binding when the conversation is opened again', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.appendMessage(send(undefined, 'hello', { agent: 'weather' }))
+    await writer.close()
+    expect((await open(store)).agent).toBe('weather')
+  })
+
+  it('refuses a message for another agent and writes nothing', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello', { agent: 'weather' }))
+    if (!first.ok) throw new Error('setup failed')
+    const refused = await writer.appendMessage(send(first.head, 'hi', { agent: 'notes' }))
+    expect(refused).toStrictEqual({ ok: false, reason: 'other-agent', agent: 'weather' })
+    expect(await store.read(writer.stream, 1, 100)).toHaveLength(2)
+  })
+
+  it('accepts a message that names the bound agent, or none, without a second binding', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello', { agent: 'weather' }))
+    if (!first.ok) throw new Error('setup failed')
+    const second = await writer.appendMessage(send(first.head, 'again', { agent: 'weather' }))
+    if (!second.ok) throw new Error('second send refused')
+    const third = await writer.appendMessage(send(second.head, 'and again'))
+    expect(third.ok).toBe(true)
+    expect(await types(store, writer)).toStrictEqual([
+      CONVERSATION_AGENT_BOUND,
+      MESSAGE_APPENDED,
+      MESSAGE_APPENDED,
+      MESSAGE_APPENDED,
+    ])
+  })
+
+  it('binds nothing once a conversation has messages, since only seq 1 may hold it', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('setup failed')
+    const second = await writer.appendMessage(send(first.head, 'again', { agent: 'weather' }))
+    expect(second.ok).toBe(true)
+    expect(writer.agent).toBeUndefined()
+    expect(await conversationAgent(store, SCOPE)).toBeUndefined()
+  })
+
+  it('writes no binding when a stale head refuses the first message', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const refused = await writer.appendMessage(
+      send(nodeId('never-existed'), 'hello', { agent: 'weather' }),
+    )
+    expect(refused.ok).toBe(false)
+    expect(writer.agent).toBeUndefined()
+    expect(await store.read(writer.stream, 1, 100)).toHaveLength(0)
+  })
+})
+
+describe('listAgentConversations', () => {
+  async function start(store: StorageDriver, id: string, agent: string | undefined): Promise<void> {
+    const writer = await openConversation(
+      store,
+      { tenantId: SCOPE.tenantId, conversationId: conversationId(id) },
+      { secretHashKey: SECRET_HASH_KEY, principal: CONTEXT.principal },
+    )
+    await writer.appendMessage(send(undefined, 'hello', agent === undefined ? {} : { agent }))
+    await writer.close()
+  }
+
+  it('lists the conversations bound to one agent', async () => {
+    const store = driver()
+    await start(store, 'conv_a', 'weather')
+    await start(store, 'conv_b', 'notes')
+    await start(store, 'conv_c', undefined)
+    await start(store, 'conv_d', 'weather')
+
+    const weather = await listAgentConversations(store, {
+      tenantId: SCOPE.tenantId,
+      agent: 'weather',
+      order: 'id',
+    })
+    expect(weather).toStrictEqual(['conv_a', 'conv_d'])
+  })
+
+  it('counts unbound conversations as the agent unboundAs names', async () => {
+    const store = driver()
+    await start(store, 'conv_a', 'weather')
+    await start(store, 'conv_b', 'notes')
+    await start(store, 'conv_c', undefined)
+
+    const listed = await listAgentConversations(store, {
+      tenantId: SCOPE.tenantId,
+      agent: 'weather',
+      unboundAs: 'weather',
+    })
+    expect(listed.toSorted()).toStrictEqual(['conv_a', 'conv_c'])
+  })
+
+  it('pages past conversations of other agents to fill the limit', async () => {
+    const store = driver()
+    for (let index = 0; index < 120; index += 1) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- setup, in order
+      await start(
+        store,
+        `conv_${String(index).padStart(3, '0')}`,
+        index < 110 ? 'notes' : 'weather',
+      )
+    }
+    const listed = await listAgentConversations(store, {
+      tenantId: SCOPE.tenantId,
+      agent: 'weather',
+      order: 'id',
+      limit: 5,
+    })
+    expect(listed).toStrictEqual(['conv_110', 'conv_111', 'conv_112', 'conv_113', 'conv_114'])
   })
 })
 

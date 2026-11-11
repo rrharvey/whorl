@@ -101,8 +101,16 @@ describe('agentRunOptions', () => {
     expect(options.tools?.get('get_forecast')).toBe(getForecast)
   })
 
+  it('names the agent when the definition has a name', () => {
+    const weather = defineAgent({ name: 'weather', model: 'm', systemPrompt: 'p' })
+    expect(weather.name).toBe('weather')
+    expect(agentRunOptions(weather, PROVIDER).agent).toBe('weather')
+    expect(() => defineAgent({ name: ' ', model: 'm', systemPrompt: 'p' })).toThrow(RangeError)
+  })
+
   it('leaves out tools, step settings and the step ceiling when the definition has none', () => {
     const options = agentRunOptions(defineAgent({ model: 'm', systemPrompt: 'p' }), PROVIDER)
+    expect(options).not.toHaveProperty('agent')
     expect(options).not.toHaveProperty('tools')
     expect(options).not.toHaveProperty('stepSettings')
     expect(options.assembly).not.toHaveProperty('maxSteps')

@@ -34,7 +34,7 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 | Model         | `model.request.started`, `model.request.retried`, `model.request.abandoned`, `model.response.completed`, `model.response.failed`                       |
 | Message       | `message.appended`                                                                                                                                     |
 | Tree          | `branch.created`, `path.moved`                                                                                                                         |
-| Deletion      | `conversation.deletion.marked`                                                                                                                         |
+| Conversation  | `conversation.agent.bound`, `conversation.deletion.marked`                                                                                             |
 | Tool          | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
 | Guardrail     | `guardrail.evaluated`                                                                                                                                  |
 | Config        | `config.changed`                                                                                                                                       |
@@ -49,6 +49,8 @@ Notes on the types that need them:
   `sourceRunId` and `sourceConversationId`. A case-sourced
   run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
+  It also carries `agent`, the name of the agent that ran, when the host named one
+  ([`serving-several-agents.md`](./serving-several-agents.md)).
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
   Each sub-agent run has its own stream and its own `seq` space, and readers find
@@ -159,6 +161,11 @@ Notes on the types that need them:
 - **`context.state.denied` records rejected slot operations**: permission failures, stale
   removals, and members outside the offered candidate set. A stale client is a bug worth
   surfacing, never a silent no-op.
+- **`conversation.agent.bound` names the agent a conversation belongs to.** It carries
+  `agent`, and the conversation writer writes it only at seq 1, in the same batch as the
+  first message. The fold ignores one anywhere else, so a conversation never moves from
+  one agent to another. A conversation whose seq 1 is anything else has no binding.
+  [`serving-several-agents.md`](./serving-several-agents.md) has the rules.
 - **`conversation.deletion.marked` starts deletion and freezes the conversation.** It
   carries a `reason` (`user-request`, `retention`, or `admin`). Who asked rides the
   envelope's `principal`. It carries no range, because deletion takes the whole

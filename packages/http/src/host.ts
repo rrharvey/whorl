@@ -141,7 +141,8 @@ const RESPONSE_HEADERS = {
   [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
 } as const
 
-export interface HttpHostOptions {
+/** What every host takes, however many agents it serves. */
+export interface HttpHostSharedOptions {
   readonly driver: StorageDriver
   /**
    * Decides which tenant and principal each request acts as. Required, so a
@@ -157,22 +158,6 @@ export interface HttpHostOptions {
    */
   readonly basePath?: string
   readonly secretHashKey: SecretHashKey
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  readonly sampling: SamplingParams
-  /** Per-step model, sampling and tool choice, handed to every turn and every resume. */
-  readonly stepSettings?: StepSettingsFunction
-  readonly assembly: AssemblyConfig
-  readonly tools?: ToolRegistry
-  /** The run's declared slots and their resolvers, handed to every turn and every resume. */
-  readonly slots?: NonNullable<TurnRequest['slots']>
-  /**
-   * Pre-assembly hooks, handed to every turn and every resume. One registry
-   * serves every tenant, so a hook reads `context.scope` to know whose turn it
-   * is in.
-   */
-  readonly hooks?: ProposalHookRegistry
   readonly now?: () => number
   /**
    * Base backstop poll for the shared stream tails. Leave unset in real use —
@@ -211,6 +196,70 @@ export interface HttpHostOptions {
    */
   readonly maxBodyBytes?: number
 }
+
+/**
+ * One agent a host serves: what each of its turns and resumes runs with. The
+ * fields carry the names `agentRunOptions` gives them, so a host spreads an
+ * agent's run options in.
+ */
+export interface HttpHostAgent {
+  /**
+   * The agent's name, as `agentRunOptions` sets it. In `agents` the key names
+   * the agent, and a name here that differs from its key is refused at startup.
+   */
+  readonly agent?: string
+  readonly renderer: Renderer
+  readonly adapter: ModelAdapter
+  readonly model: string
+  readonly sampling: SamplingParams
+  /** Per-step model, sampling and tool choice, handed to every turn and every resume. */
+  readonly stepSettings?: StepSettingsFunction
+  readonly assembly: AssemblyConfig
+  readonly tools?: ToolRegistry
+  /** The run's declared slots and their resolvers, handed to every turn and every resume. */
+  readonly slots?: NonNullable<TurnRequest['slots']>
+  /**
+   * Pre-assembly hooks, handed to every turn and every resume. One registry
+   * serves every tenant, so a hook reads `context.scope` to know whose turn it
+   * is in.
+   */
+  readonly hooks?: ProposalHookRegistry
+}
+
+/**
+ * A host that serves one agent, given inline.
+ *
+ * With `agent` set, the host binds each new conversation to that name and
+ * refuses a conversation bound to any other. With `agent` unset, it binds
+ * nothing and serves only conversations that have no binding, which is how
+ * every host worked before agents had names.
+ */
+export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostAgent {
+  readonly agents?: never
+  readonly defaultAgent?: never
+}
+
+/**
+ * A host that serves several named agents over one driver.
+ *
+ * Several agents belong in one host, never in two hosts over the same
+ * database. Each host keeps its own writers, and a second writer on a
+ * conversation takes over from the first, whose next write is rejected. So two
+ * hosts sharing a conversation would keep turning each other's writes away.
+ */
+export interface MultiAgentHostOptions extends HttpHostSharedOptions {
+  /** Every agent this host serves, by name. */
+  readonly agents: Readonly<Record<string, HttpHostAgent>>
+  /**
+   * The agent a new conversation gets when its first message names none, and
+   * the one that serves a conversation with no binding. Every conversation
+   * started before bindings existed has none, so this is the agent that served
+   * them. It has to be a key of `agents`.
+   */
+  readonly defaultAgent: string
+}
+
+export type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions
 
 /** The body cap a host gets when `maxBodyBytes` is unset: 1 MiB. */
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
@@ -415,6 +464,9 @@ function errorMessage(error: unknown): string {
  */
 function rejectionResponse(rejection: Extract<ApplyResult, { ok: false }>): Response {
   if (rejection.reason === 'deleted') return json(410, { error: 'deleted' })
+  if (rejection.reason === 'other-agent') {
+    return json(409, { error: 'other-agent', agent: rejection.agent })
+  }
   return json(409, { error: 'stale-head', actualHead: rejection.actualHead ?? null })
 }
 
@@ -594,9 +646,129 @@ function matchRoute(
   return undefined
 }
 
+/**
+ * An agent name, as a host may write it into the permanent log: letters,
+ * digits, `.`, `_` and `-`, starting with a letter or digit, at most 64
+ * characters.
+ */
+const AGENT_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i
+
+/**
+ * The agents a host serves, by name. A host with one unnamed agent keys it by
+ * `undefined`, and that key matches only a conversation with no binding.
+ */
+interface ServedAgents {
+  readonly byName: ReadonlyMap<string | undefined, HttpHostAgent>
+  readonly defaultAgent: string | undefined
+}
+
+/** Checks the agent options once, at startup, so a typo fails before the first request. */
+function servedAgents(options: HttpHostOptions): ServedAgents {
+  const checkName = (name: string): void => {
+    if (!AGENT_NAME.test(name)) {
+      throw new TypeError(
+        `agent name "${name}" must be letters, digits, ".", "_" or "-", at most 64 characters`,
+      )
+    }
+  }
+  if (options.agents === undefined) {
+    if (options.agent !== undefined) checkName(options.agent)
+    return { byName: new Map([[options.agent, options]]), defaultAgent: options.agent }
+  }
+  const byName = new Map<string | undefined, HttpHostAgent>()
+  for (const [name, agent] of Object.entries(options.agents)) {
+    checkName(name)
+    if (agent.agent !== undefined && agent.agent !== name) {
+      throw new TypeError(`agents.${name} is named "${agent.agent}"`)
+    }
+    byName.set(name, agent)
+  }
+  if (!byName.has(options.defaultAgent)) {
+    throw new TypeError(`defaultAgent "${options.defaultAgent}" is not one of agents`)
+  }
+  return { byName, defaultAgent: options.defaultAgent }
+}
+
+/** The agent a request runs, or the answer that refuses it. */
+type AgentChoice =
+  | { readonly ok: true; readonly name: string | undefined; readonly agent: HttpHostAgent }
+  | { readonly ok: false; readonly response: Response }
+
+function otherAgent(agent: string | undefined): AgentChoice {
+  return { ok: false, response: json(409, { error: 'other-agent', agent: agent ?? null }) }
+}
+
+/**
+ * Picks the agent for a conversation.
+ *
+ * A bound conversation gets its own agent, and is refused when this host does
+ * not serve that agent or the request names another. An unbound conversation
+ * gets the agent the request names when nothing has been said in it yet, and
+ * the default agent otherwise. A request that names another agent for an
+ * unbound conversation with messages is refused, since its messages were
+ * written for the default.
+ */
+function chooseAgent(
+  served: ServedAgents,
+  conversation: ConversationWriter,
+  requested: string | undefined,
+): AgentChoice {
+  const bound = conversation.agent
+  if (bound !== undefined) {
+    const agent = served.byName.get(bound)
+    if (agent === undefined || (requested !== undefined && requested !== bound)) {
+      return otherAgent(bound)
+    }
+    return { ok: true, name: bound, agent }
+  }
+  if (requested !== undefined) {
+    const agent = served.byName.get(requested)
+    if (agent === undefined) {
+      return {
+        ok: false,
+        response: json(400, { error: `this host serves no agent "${requested}"` }),
+      }
+    }
+    if (!conversation.empty && requested !== served.defaultAgent) {
+      return otherAgent(served.defaultAgent)
+    }
+    return { ok: true, name: requested, agent }
+  }
+  const agent = served.byName.get(served.defaultAgent)
+  if (agent === undefined) return otherAgent(undefined)
+  return { ok: true, name: served.defaultAgent, agent }
+}
+
+/** The optional `agent` field of a message body. */
+function readAgent(fields: Record<string, unknown>): string | undefined {
+  const value = fields['agent']
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new HttpError(400, '"agent" must be a non-empty string')
+  }
+  return value
+}
+
+/** The fields of a turn or a resume that come from the agent that runs it. */
+function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
+  const agent = choice.agent
+  return {
+    ...(choice.name === undefined ? {} : { agent: choice.name }),
+    renderer: agent.renderer,
+    adapter: agent.adapter,
+    model: agent.model,
+    sampling: agent.sampling,
+    ...(agent.stepSettings === undefined ? {} : { stepSettings: agent.stepSettings }),
+    assembly: agent.assembly,
+    tools: agent.tools ?? NO_TOOLS,
+    ...(agent.slots === undefined ? {} : { slots: agent.slots }),
+    ...(agent.hooks === undefined ? {} : { hooks: agent.hooks }),
+  }
+}
+
 export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
-  const tools = options.tools ?? NO_TOOLS
+  const served = servedAgents(options)
   const basePath = normalizeBasePath(options.basePath)
   const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
 
@@ -713,16 +885,29 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     )
     const text = requireString(fields, 'text')
     const expectedHeadNodeId = readExpectedHead(fields)
+    const requested = readAgent(fields)
 
-    const { result: asked, lease } = await withConversation(scope, (writer) =>
-      writer.appendMessage({
+    // The agent is chosen inside the command, against the writer's state at the
+    // moment the message lands, so a binding written by a request just ahead in
+    // line is the one this request sees.
+    const { result: outcome, lease } = await withConversation(scope, async (writer) => {
+      const choice = chooseAgent(served, writer, requested)
+      if (!choice.ok) return choice
+      const asked = await writer.appendMessage({
         ...context,
         expectedHeadNodeId,
         role: 'user',
         parts: [inlineText(text, ['user-content'])],
-      }),
-    )
+        ...(choice.name === undefined ? {} : { agent: choice.name }),
+      })
+      return { ok: true as const, choice, asked }
+    })
     const conversation = lease.conversation
+    if (!outcome.ok) {
+      lease.release()
+      return outcome.response
+    }
+    const { choice, asked } = outcome
     if (!asked.ok) {
       lease.release()
       return rejectionResponse(asked)
@@ -744,15 +929,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         driver: options.driver,
         conversation,
         context: { ...context, initiator: 'system', causedBy: asked.eventId },
-        renderer: options.renderer,
-        adapter: options.adapter,
-        model: options.model,
-        sampling: options.sampling,
-        ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
-        assembly: options.assembly,
-        tools,
-        ...(options.slots === undefined ? {} : { slots: options.slots }),
-        ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+        ...agentTurnFields(choice),
         runId: startedRunId,
         now,
         signal: controller.signal,
@@ -816,7 +993,9 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
     const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
 
-    const { result, lease } = await withConversation(scope, (writer) => {
+    const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
+      const choice = chooseAgent(served, writer, undefined)
+      if (!choice.ok) return Promise.resolve(choice.response)
       requireKnownNode(writer, fromNodeId, 'fromNodeId')
       return writer.createBranch({
         ...context,
@@ -830,7 +1009,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     // Nothing holds this writer after the command — no run took it — so the
     // lease goes back before anything else can throw and pin it.
     lease.release()
-    return applyResultResponse(result)
+    return result instanceof Response ? result : applyResultResponse(result)
   }
 
   /** Moves the head to a node that already exists: a rewind, or a switch between branches. */
@@ -848,12 +1027,14 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     const expectedHeadNodeId = readExpectedHead(fields)
     const toNodeId = nodeId(requireString(fields, 'toNodeId'))
 
-    const { result, lease } = await withConversation(scope, (writer) => {
+    const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
+      const choice = chooseAgent(served, writer, undefined)
+      if (!choice.ok) return Promise.resolve(choice.response)
       requireKnownNode(writer, toNodeId, 'toNodeId')
       return writer.movePath({ ...context, expectedHeadNodeId, toNodeId })
     })
     lease.release()
-    return applyResultResponse(result)
+    return result instanceof Response ? result : applyResultResponse(result)
   }
 
   /**
@@ -922,6 +1103,13 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       lease.release()
       return json(409, { error: 'already-running' })
     }
+    // A resume runs the agent the conversation belongs to, the same one whose
+    // turn paused.
+    const choice = chooseAgent(served, conversation, undefined)
+    if (!choice.ok) {
+      lease.release()
+      return choice.response
+    }
     // A run is found only under the caller's tenant and the conversation the
     // body names. Another tenant's run, or a run of a different conversation,
     // has no records there, and answering 404 before anything starts keeps
@@ -947,15 +1135,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         driver: options.driver,
         conversation,
         context,
-        renderer: options.renderer,
-        adapter: options.adapter,
-        model: options.model,
-        sampling: options.sampling,
-        ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
-        assembly: options.assembly,
-        tools,
-        ...(options.slots === undefined ? {} : { slots: options.slots }),
-        ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+        ...agentTurnFields(choice),
         runId: targetRunId,
         toolCallId: answeredCallId,
         result,

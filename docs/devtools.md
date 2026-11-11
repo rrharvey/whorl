@@ -106,6 +106,11 @@ a directory and knows nothing else about it.
 | Is a projection holding a deletion?     | `listCheckpoints` and `readerLag`                                                                                 |
 | What broke that never became an event?  | The fault channel's shipped file destination, read back                                                           |
 
+`listRuns` reads each run's `run.started`, so a run listing carries the kind of work and,
+when the host named one, the agent that ran. The web UI shows the agent beside the kind of
+work on `run.started`, and the name on a `conversation.agent.bound` event
+([`serving-several-agents.md`](./serving-several-agents.md)).
+
 What the dev tools write durably, they write through machinery other pages already
 govern: a replay is a replay, a promoted case goes through capture, a human's judgment
 lands as a score row. The one genuinely new kind of state, bookmarks and saved views,

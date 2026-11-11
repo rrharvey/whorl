@@ -1,6 +1,6 @@
 /**
- * The three conversation-scoped events that build the tree, and the one that
- * ends it.
+ * The three conversation-scoped events that build the tree, the one that names
+ * the agent a conversation belongs to, and the one that ends it.
  *
  * All of them are conversation-scoped: they are facts about the conversation
  * itself, not about any one run, and they outlive whatever run happened to be
@@ -95,6 +95,39 @@ export type ConversationDeletionMarked = ConversationScopedEvent<
  * builds no node and moves no head.
  */
 export const CONVERSATION_DELETION_MARKED_VERSION = 1
+
+export const CONVERSATION_AGENT_BOUND = 'conversation.agent.bound'
+
+/**
+ * The conversation belongs to one named agent.
+ *
+ * A host that runs several agents over one database has to know which agent a
+ * conversation was started with, so a later message never runs one agent's
+ * turn over another agent's messages. The binding is written once, as the
+ * first event on the conversation stream, in the same batch as the first
+ * message. So seq 1 answers which agent a conversation belongs to, and a reader
+ * listing conversations by agent reads one record per conversation.
+ *
+ * A conversation whose seq 1 is anything else has no binding. Every
+ * conversation written before this event existed is one of those, and so is a
+ * conversation started without naming an agent. The host decides what such a
+ * conversation counts as. `createHttpHost` serves it as its default agent.
+ */
+export interface ConversationAgentBoundPayload {
+  /** The agent's name, as the host named it. */
+  readonly agent: string
+}
+
+export type ConversationAgentBound = ConversationScopedEvent<
+  typeof CONVERSATION_AGENT_BOUND,
+  ConversationAgentBoundPayload
+>
+
+/**
+ * Its own constant for the reason {@link CONVERSATION_DELETION_MARKED_VERSION}
+ * gives: the binding builds no node and moves no head.
+ */
+export const CONVERSATION_AGENT_BOUND_VERSION = 1
 
 export type TreeEvent = MessageAppended | BranchCreated | PathMoved
 

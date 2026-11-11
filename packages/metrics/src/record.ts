@@ -141,6 +141,12 @@ export interface MetricsRecordCommon {
 
   /** From `run.started` at seq 1 of this stream. Absent on a conversation-scoped row. */
   readonly runKind?: RunKind
+  /**
+   * From `run.started`: the agent that ran, when the host named one. Absent on
+   * a conversation-scoped row and on a run whose host named no agent. This is
+   * what answers "what did each agent spend".
+   */
+  readonly agent?: string
   /** Copied whole. `experimentRef` is what makes an experiment's cost a query. */
   readonly eval?: EvalProvenance
 }

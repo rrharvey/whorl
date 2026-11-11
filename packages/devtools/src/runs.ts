@@ -41,6 +41,8 @@ export interface RunListing extends RecordedRun {
   readonly endedAt?: number
   /** Off the run's `run.started`: `conversation` or `eval`. */
   readonly runKind?: string
+  /** Off the run's `run.started`: the agent that ran, when the host named one. */
+  readonly agent?: string
 }
 
 /** Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in. */
@@ -57,15 +59,15 @@ export async function listRuns(
     const events = await readStream(driver, { scope: 'run', ...scope, runId: run.runId })
     const startedAt = events[0]?.ts
     const endedAt = events.at(-1)?.ts
-    const runKind = stringField(
-      events.find((event) => event.type === RUN_STARTED),
-      'runKind',
-    )
+    const started = events.find((event) => event.type === RUN_STARTED)
+    const runKind = stringField(started, 'runKind')
+    const agent = stringField(started, 'agent')
     listings.push({
       ...run,
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(endedAt === undefined ? {} : { endedAt }),
       ...(runKind === undefined ? {} : { runKind }),
+      ...(agent === undefined ? {} : { agent }),
     })
   }
   return listings

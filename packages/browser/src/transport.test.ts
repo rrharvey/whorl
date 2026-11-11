@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { startRefusingHost } from './protocol.test-support.js'
 import {
   NoSuchRunError,
+  OtherAgentError,
   RunNotRunningError,
   StaleHeadConflict,
   UnsupportedProtocolError,
@@ -189,6 +190,16 @@ describe('createTransport — REST methods', () => {
     })
     expect(accepted.runId).toBeTypeOf('string')
     expect(accepted.head).toBeTypeOf('string')
+  })
+
+  it('sendMessage names its agent, and throws OtherAgentError for a conversation of another', async () => {
+    const { baseUrl, conversationId } = await setup({ agent: 'weather' })
+    const weather = createTransport({ baseUrl, conversationId, agent: 'weather' })
+    const accepted = await weather.sendMessage({ text: 'rain?', expectedHeadNodeId: null })
+    const notes = createTransport({ baseUrl, conversationId, agent: 'notes' })
+    const refused = notes.sendMessage({ text: 'a note', expectedHeadNodeId: accepted.head })
+    await expect(refused).rejects.toBeInstanceOf(OtherAgentError)
+    await expect(refused).rejects.toMatchObject({ agent: 'weather' })
   })
 
   it('sendMessage throws StaleHeadConflict on a second empty-conversation claim', async () => {

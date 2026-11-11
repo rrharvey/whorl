@@ -31,12 +31,13 @@ and the body explains the rest in plain language.
 | 24  | [`eval-datasets.md`](./eval-datasets.md)                         | Capturing cases, and how deletion reaches the copies                           |
 | 25  | [`eval-experiments.md`](./eval-experiments.md)                   | Variants, trials, the spend ceiling, and fail-fast                             |
 | 26  | [`hosting.md`](./hosting.md)                                     | The HTTP host, the browser client, and the agent package                       |
-| 27  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
-| 28  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
-| 29  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
-| 30  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 31  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
-| 32  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
+| 27  | [`serving-several-agents.md`](./serving-several-agents.md)       | Naming agents, binding a conversation to one, and one host for several         |
+| 28  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
+| 29  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
+| 30  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
+| 31  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 32  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
+| 33  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
 
 ## Removed documents
 

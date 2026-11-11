@@ -261,6 +261,15 @@ because the user wrote it against a conversation that has since changed.
 The 202 from a send carries the new head, so a quick second write need not wait for the
 stream to deliver it.
 
+A send may carry `agent`, the agent the message is for, on a host that serves several. The
+first message of a new conversation binds the conversation to that agent, and a send that
+leaves it out gets the host's default agent. A send for a conversation of another agent
+gets `409 {"error":"other-agent","agent":...}`, where `agent` names the conversation's
+agent, or `null` for one with no binding. Nothing was written, and resending the same
+request cannot succeed. The branch, path and tool-result routes give the same 409 for a
+conversation of an agent the host does not serve
+([`serving-several-agents.md`](./serving-several-agents.md)).
+
 A write to a deleted conversation gets `410 {"error":"deleted"}`, and retrying cannot fix
 it. Other refusals carry a short `error`: `not-running` from a cancel, `no-such-run` from
 `GET /runs/{runId}`, and `already-running` from a tool result sent to a run that is

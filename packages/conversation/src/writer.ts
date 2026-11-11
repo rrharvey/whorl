@@ -56,12 +56,15 @@ import type {
 import { dropSecretAtEmit, tagNodeAtEmit } from './emit.js'
 import {
   BRANCH_CREATED,
+  CONVERSATION_AGENT_BOUND,
+  CONVERSATION_AGENT_BOUND_VERSION,
   CONVERSATION_DELETION_MARKED,
   CONVERSATION_DELETION_MARKED_VERSION,
   MESSAGE_APPENDED,
   PATH_MOVED,
   TREE_EVENT_VERSIONS,
   type BranchCreatedPayload,
+  type ConversationAgentBoundPayload,
   type ConversationDeletionMarkedPayload,
   type PathMovedPayload,
   type TreeEventType,
@@ -171,17 +174,47 @@ export class ConversationWriter {
     return this.#tree.deleted
   }
 
-  /** Appends a message under the current head, and moves the head to it. */
+  /** The agent this conversation is bound to, or undefined when it has no binding. */
+  get agent(): string | undefined {
+    return this.#tree.agent
+  }
+
+  /**
+   * True while nothing at all is on the conversation stream. Only then can a
+   * message bind the conversation, since the binding has to land at seq 1.
+   */
+  get empty(): boolean {
+    return this.#log.bufferedSeq === 0
+  }
+
+  /**
+   * Appends a message under the current head, and moves the head to it.
+   *
+   * When the command names an agent and nothing is on the stream yet, the
+   * binding goes first in the same batch and the same flush, so it lands at
+   * seq 1 and a conversation is never seen with a message and no binding.
+   */
   appendMessage(command: AppendMessageCommand): Promise<ApplyResult> {
     return this.#serialize(async () => {
       if (this.#tree.deleted) return DELETED
+      const bound = this.#tree.agent
+      if (command.agent !== undefined && bound !== undefined && bound !== command.agent) {
+        return { ok: false, reason: 'other-agent', agent: bound }
+      }
       const stale = this.#staleHead(command.expectedHeadNodeId)
       if (stale !== undefined) return stale
 
+      const binding =
+        command.agent !== undefined && this.empty
+          ? this.#write(CONVERSATION_AGENT_BOUND, CONVERSATION_AGENT_BOUND_VERSION, command, {
+              agent: command.agent,
+            } satisfies ConversationAgentBoundPayload)
+          : undefined
       const node = tagNodeAtEmit(draftNode(command, this.#tree.head), this.#hashSecret)
       const message = this.#stage(MESSAGE_APPENDED, command, node)
       await this.#log.flushThrough(message.seq)
-      this.#tree = applyEvent(this.#tree, message.event)
+      const tree = binding === undefined ? this.#tree : applyEvent(this.#tree, binding.event)
+      this.#tree = applyEvent(tree, message.event)
       return { ok: true, head: node.nodeId, seq: message.seq, eventId: message.event.id }
     })
   }

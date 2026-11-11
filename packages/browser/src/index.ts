@@ -38,6 +38,7 @@ export { type RequestHeaders } from './transport.js'
 export {
   ConversationDeletedError,
   NoSuchRunError,
+  OtherAgentError,
   RunNotRunningError,
   StaleHeadConflict,
   UnsupportedProtocolError,
