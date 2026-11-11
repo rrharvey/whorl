@@ -361,6 +361,7 @@ export async function copyPath(
       ...(node.toolCalls === undefined ? {} : { toolCalls: node.toolCalls }),
       ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
       ...(node.isError === undefined ? {} : { isError: node.isError }),
+      ...(node.fromToolCall === undefined ? {} : { fromToolCall: node.fromToolCall }),
     }
     // One at a time: each append checks the head the one before it left.
     // oxlint-disable-next-line eslint/no-await-in-loop

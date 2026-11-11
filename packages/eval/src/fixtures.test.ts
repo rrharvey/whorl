@@ -99,6 +99,8 @@ interface RecordedCall {
   readonly fulfilledBy?: FulfilledBy
   /** A detail beside a completion's result, as a log from whorl 0.4 can hold. */
   readonly detail?: ContentPart
+  /** The answer the result offered to end the turn with. */
+  readonly endTurn?: ContentPart
 }
 
 async function record(
@@ -136,6 +138,7 @@ async function record(
       isError: entry.isError ?? false,
       durationMs: 5,
       fulfilledBy: entry.fulfilledBy ?? { kind: 'tool' },
+      ...(entry.endTurn === undefined ? {} : { endTurn: entry.endTurn }),
     }
     events.push(
       event(
@@ -218,6 +221,27 @@ describe('loading fixtures', () => {
     expect(set.fixtures[0]?.outcome).toEqual({
       kind: 'failure',
       failure: { code: 'timeout', message: 'the tool did not answer in time', retriable: true },
+    })
+  })
+
+  it('keeps the answer a result ended its turn with, so a replay ends the same way', async () => {
+    await record(driver, SOURCE_RUN, undefined, [
+      {
+        call: 'call_1',
+        name: 'search',
+        args: {},
+        result: inline('no hits'),
+        endTurn: inline('Nothing matched.'),
+      },
+    ])
+
+    const set = await loadFixtures(driver, SCOPE, SOURCE_RUN)
+
+    expect(set.fixtures[0]?.outcome).toStrictEqual({
+      kind: 'result',
+      result: inline('no hits'),
+      isError: false,
+      endTurn: inline('Nothing matched.'),
     })
   })
 

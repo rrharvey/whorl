@@ -124,6 +124,14 @@ Notes on the types that need them:
   handler did inside the call is on it. A host keeps its own record of that, keyed by
   `runId` and `toolCallId`
   ([`what-whorl-records.md`](./what-whorl-records.md)).
+- **A tool's result can end the run, and three events say so.** `tool.call.completed`
+  carries `endTurn`, the answer the result offered, as a text part. The answer lands as
+  an assistant `message.appended` whose node names the call in `fromToolCall`, written
+  with `initiator: system`. `run.completed` names the winning call in `endedBy`. No
+  `model.request.started` or `model.response.completed` belongs to that answer. All
+  three fields are optional, so no version moved, and a record without them is a run a
+  model's answer ended
+  ([`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md)).
 - **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
   `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
   of kind `call`, and `request` on a tool's own `model.request.started`. Whorl 0.4 wrote

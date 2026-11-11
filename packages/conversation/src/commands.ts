@@ -47,6 +47,8 @@ export interface MessageDraft {
   readonly toolCallId?: ToolCallId
   /** The tool answered with a failure. `tool` drafts only. */
   readonly isError?: boolean
+  /** The call whose result wrote this answer, when no model did. Assistant drafts only. */
+  readonly fromToolCall?: ToolCallId
 }
 
 interface HeadGuarded {

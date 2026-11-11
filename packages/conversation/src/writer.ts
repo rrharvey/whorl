@@ -125,6 +125,7 @@ function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): Messa
     ...(draft.toolCalls === undefined ? {} : { toolCalls: draft.toolCalls }),
     ...(draft.toolCallId === undefined ? {} : { toolCallId: draft.toolCallId }),
     ...(draft.isError === undefined ? {} : { isError: draft.isError }),
+    ...(draft.fromToolCall === undefined ? {} : { fromToolCall: draft.fromToolCall }),
   }
 }
 

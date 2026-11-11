@@ -292,7 +292,11 @@ function foldEvent(
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as RunCompletedPayload
       return [
-        { ...runRow(event, spans, options.reader, 'completed'), stepCount: payload.stepCount },
+        {
+          ...runRow(event, spans, options.reader, 'completed'),
+          stepCount: payload.stepCount,
+          ...(payload.endedBy === undefined ? {} : { endedBy: payload.endedBy }),
+        },
       ]
     }
 

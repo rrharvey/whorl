@@ -1,0 +1,582 @@
+{
+  "name": "tool-ends-turn",
+  "description": "A tool result ends the run with text the host wrote. The model is asked once. The answer lands as an assistant message whose fromToolCall names the call, with no deltas and no model.response.completed of its own, and run.completed names the same call in endedBy.",
+  "protocol": 1,
+  "conversationId": "conv_ends",
+  "connections": [
+    {
+      "note": "The client watches the run its send started. The second assistant message arrives straight after the tool message, with nothing streamed for it.",
+      "request": {
+        "runId": "run_1"
+      },
+      "frames": [
+        {
+          "event": "message.appended",
+          "id": 1,
+          "data": {
+            "id": "evt_01",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000100,
+            "conversationId": "conv_ends",
+            "seq": 1,
+            "payload": {
+              "nodeId": "node_u1",
+              "role": "user",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 43,
+                  "hash": "sha256:2dc3e4035612b9271db9635fd644ba139577fe44b3112ccb7897e838b82c311d",
+                  "tags": ["user-content"],
+                  "kind": "inline",
+                  "data": "Where did I put my notes on the tax return?"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 2,
+          "data": {
+            "id": "evt_02",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000000200,
+            "conversationId": "conv_ends",
+            "seq": 2,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "running"
+            }
+          }
+        },
+        {
+          "event": "run.started",
+          "id": 1,
+          "data": {
+            "id": "evt_03",
+            "type": "run.started",
+            "durability": "durable",
+            "ts": 1770000000300,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "seq": 1,
+            "causedBy": "evt_01",
+            "payload": {
+              "runKind": "conversation"
+            }
+          }
+        },
+        {
+          "event": "step.started",
+          "id": 2,
+          "data": {
+            "id": "evt_04",
+            "type": "step.started",
+            "durability": "durable",
+            "ts": 1770000000400,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 2,
+            "causedBy": "evt_03",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "caught-up",
+          "data": {
+            "protocol": 1
+          }
+        },
+        {
+          "event": "model.output.delta",
+          "data": {
+            "id": "evt_07",
+            "type": "model.output.delta",
+            "durability": "transient",
+            "ts": 1770000000700,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "causedBy": "evt_06",
+            "payload": {
+              "anchorId": "evt_06",
+              "deltaIndex": 0,
+              "text": "Searching your notes."
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 3,
+          "data": {
+            "id": "evt_09",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000000900,
+            "conversationId": "conv_ends",
+            "seq": 3,
+            "causedBy": "evt_08",
+            "payload": {
+              "nodeId": "node_a1",
+              "parentNodeId": "node_u1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 21,
+                  "hash": "sha256:b634ccfdcfb845eaf83a7df789268be5cac9dd1c57551e91c22fe47931c91b06",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "Searching your notes."
+                }
+              ],
+              "toolCalls": [
+                {
+                  "toolCallId": "call_lookup",
+                  "name": "find_notes",
+                  "arguments": {
+                    "mediaType": "application/json",
+                    "bytes": 22,
+                    "hash": "sha256:4aaaf2db8e7c610214958bb4de989c1178b63a589f14b615d7e3f77aef87d4ac",
+                    "tags": ["tool-io"],
+                    "kind": "redacted"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "event": "model.response.completed",
+          "id": 5,
+          "data": {
+            "id": "evt_08",
+            "type": "model.response.completed",
+            "durability": "durable",
+            "ts": 1770000000800,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 5,
+            "causedBy": "evt_06",
+            "payload": {
+              "stopReason": "tool-use",
+              "usage": {
+                "inputTokens": 412,
+                "outputTokens": 38
+              },
+              "firstTokenAt": 1770000000250,
+              "lastTokenAt": 1770000000900,
+              "deltaCount": 1
+            }
+          }
+        },
+        {
+          "event": "tool.call.requested",
+          "id": 6,
+          "data": {
+            "id": "evt_10",
+            "type": "tool.call.requested",
+            "durability": "durable",
+            "ts": 1770000001000,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_lookup",
+            "seq": 6,
+            "causedBy": "evt_09",
+            "payload": {
+              "name": "find_notes",
+              "arguments": {
+                "mediaType": "application/json",
+                "bytes": 22,
+                "hash": "sha256:4aaaf2db8e7c610214958bb4de989c1178b63a589f14b615d7e3f77aef87d4ac",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              }
+            }
+          }
+        },
+        {
+          "event": "tool.call.started",
+          "id": 7,
+          "data": {
+            "id": "evt_11",
+            "type": "tool.call.started",
+            "durability": "durable",
+            "ts": 1770000001100,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_lookup",
+            "seq": 7,
+            "causedBy": "evt_10",
+            "payload": {
+              "name": "find_notes"
+            }
+          }
+        },
+        {
+          "event": "tool.call.completed",
+          "id": 8,
+          "data": {
+            "id": "evt_12",
+            "type": "tool.call.completed",
+            "durability": "durable",
+            "ts": 1770000001200,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "toolCallId": "call_lookup",
+            "seq": 8,
+            "causedBy": "evt_11",
+            "payload": {
+              "name": "find_notes",
+              "result": {
+                "mediaType": "text/plain",
+                "bytes": 2,
+                "hash": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                "tags": ["tool-io"],
+                "kind": "redacted"
+              },
+              "isError": false,
+              "durationMs": 184,
+              "fulfilledBy": {
+                "kind": "tool"
+              },
+              "endTurn": {
+                "mediaType": "text/plain",
+                "bytes": 38,
+                "hash": "sha256:1772c21f6816b25c8c2bdd94ce77c0f6771d30b47cdf369dc4e09c0e14e93e9b",
+                "tags": ["model-output"],
+                "kind": "inline",
+                "data": "I could not find any notes about that."
+              }
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 4,
+          "data": {
+            "id": "evt_13",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001300,
+            "conversationId": "conv_ends",
+            "seq": 4,
+            "causedBy": "evt_12",
+            "payload": {
+              "nodeId": "node_t1",
+              "parentNodeId": "node_a1",
+              "role": "tool",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 2,
+                  "hash": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                  "tags": ["tool-io"],
+                  "kind": "redacted"
+                }
+              ],
+              "toolCallId": "call_lookup"
+            }
+          }
+        },
+        {
+          "event": "message.appended",
+          "id": 5,
+          "data": {
+            "id": "evt_14",
+            "type": "message.appended",
+            "durability": "durable",
+            "ts": 1770000001400,
+            "conversationId": "conv_ends",
+            "seq": 5,
+            "causedBy": "evt_13",
+            "payload": {
+              "nodeId": "node_a2",
+              "parentNodeId": "node_t1",
+              "role": "assistant",
+              "parts": [
+                {
+                  "mediaType": "text/plain",
+                  "bytes": 38,
+                  "hash": "sha256:1772c21f6816b25c8c2bdd94ce77c0f6771d30b47cdf369dc4e09c0e14e93e9b",
+                  "tags": ["model-output"],
+                  "kind": "inline",
+                  "data": "I could not find any notes about that."
+                }
+              ],
+              "fromToolCall": "call_lookup"
+            }
+          }
+        },
+        {
+          "event": "step.completed",
+          "id": 9,
+          "data": {
+            "id": "evt_15",
+            "type": "step.completed",
+            "durability": "durable",
+            "ts": 1770000001500,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "stepId": "step_1",
+            "seq": 9,
+            "causedBy": "evt_14",
+            "payload": {
+              "stepIndex": 0
+            }
+          }
+        },
+        {
+          "event": "run.completed",
+          "id": 10,
+          "data": {
+            "id": "evt_16",
+            "type": "run.completed",
+            "durability": "durable",
+            "ts": 1770000001600,
+            "conversationId": "conv_ends",
+            "runId": "run_1",
+            "seq": 10,
+            "causedBy": "evt_15",
+            "payload": {
+              "stepCount": 1,
+              "endedBy": "call_lookup"
+            }
+          }
+        },
+        {
+          "event": "run.status.changed",
+          "id": 6,
+          "data": {
+            "id": "evt_17",
+            "type": "run.status.changed",
+            "durability": "durable",
+            "ts": 1770000001700,
+            "conversationId": "conv_ends",
+            "seq": 6,
+            "causedBy": "evt_01",
+            "payload": {
+              "runId": "run_1",
+              "status": "finished"
+            }
+          }
+        }
+      ],
+      "checkpoints": [
+        {
+          "after": 13,
+          "note": "The host-written answer is in the tree. Nothing is in flight, because no model was asked to write it.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 43,
+                      "hash": "sha256:2dc3e4035612b9271db9635fd644ba139577fe44b3112ccb7897e838b82c311d",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Where did I put my notes on the tax return?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 21,
+                      "hash": "sha256:b634ccfdcfb845eaf83a7df789268be5cac9dd1c57551e91c22fe47931c91b06",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Searching your notes."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_lookup",
+                      "name": "find_notes",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 22,
+                        "hash": "sha256:4aaaf2db8e7c610214958bb4de989c1178b63a589f14b615d7e3f77aef87d4ac",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 2,
+                      "hash": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_lookup"
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_t1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 38,
+                      "hash": "sha256:1772c21f6816b25c8c2bdd94ce77c0f6771d30b47cdf369dc4e09c0e14e93e9b",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "I could not find any notes about that."
+                    }
+                  ],
+                  "fromToolCall": "call_lookup"
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_a2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 5,
+              "runSeq": 8,
+              "runId": "run_1"
+            }
+          }
+        },
+        {
+          "after": 16,
+          "note": "Done after one step and one model call.",
+          "expect": {
+            "tree": {
+              "nodes": [
+                {
+                  "nodeId": "node_u1",
+                  "role": "user",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 43,
+                      "hash": "sha256:2dc3e4035612b9271db9635fd644ba139577fe44b3112ccb7897e838b82c311d",
+                      "tags": ["user-content"],
+                      "kind": "inline",
+                      "data": "Where did I put my notes on the tax return?"
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_a1",
+                  "parentNodeId": "node_u1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 21,
+                      "hash": "sha256:b634ccfdcfb845eaf83a7df789268be5cac9dd1c57551e91c22fe47931c91b06",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "Searching your notes."
+                    }
+                  ],
+                  "toolCalls": [
+                    {
+                      "toolCallId": "call_lookup",
+                      "name": "find_notes",
+                      "arguments": {
+                        "mediaType": "application/json",
+                        "bytes": 22,
+                        "hash": "sha256:4aaaf2db8e7c610214958bb4de989c1178b63a589f14b615d7e3f77aef87d4ac",
+                        "tags": ["tool-io"],
+                        "kind": "redacted"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "nodeId": "node_t1",
+                  "parentNodeId": "node_a1",
+                  "role": "tool",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 2,
+                      "hash": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                      "tags": ["tool-io"],
+                      "kind": "redacted"
+                    }
+                  ],
+                  "toolCallId": "call_lookup"
+                },
+                {
+                  "nodeId": "node_a2",
+                  "parentNodeId": "node_t1",
+                  "role": "assistant",
+                  "parts": [
+                    {
+                      "mediaType": "text/plain",
+                      "bytes": 38,
+                      "hash": "sha256:1772c21f6816b25c8c2bdd94ce77c0f6771d30b47cdf369dc4e09c0e14e93e9b",
+                      "tags": ["model-output"],
+                      "kind": "inline",
+                      "data": "I could not find any notes about that."
+                    }
+                  ],
+                  "fromToolCall": "call_lookup"
+                }
+              ],
+              "children": {
+                "node_u1": ["node_a1"],
+                "node_a1": ["node_t1"],
+                "node_t1": ["node_a2"]
+              },
+              "roots": ["node_u1"],
+              "branches": [],
+              "head": "node_a2"
+            },
+            "currentPath": ["node_u1", "node_a1", "node_t1", "node_a2"],
+            "provisional": {
+              "deltas": [],
+              "toolCalls": []
+            },
+            "position": {
+              "conversationSeq": 6,
+              "runSeq": 10,
+              "runId": "run_1"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

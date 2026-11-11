@@ -14,27 +14,33 @@
  * a zombie.
  */
 
-import type { DurableEvent, RunId, ToolCallId } from '@rrharvey/whorl-events'
+import type { MessageNode } from '@rrharvey/whorl-conversation'
+import type { DurableEvent, NodeId, RunId, StepId, ToolCallId } from '@rrharvey/whorl-events'
 import type { StreamId } from '@rrharvey/whorl-log'
 import type { ToolResult } from '@rrharvey/whorl-tools'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
+  MODEL_RESPONSE_COMPLETED,
   STEP_COMPLETED,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_REQUESTED,
+  type ModelResponseCompletedPayload,
 } from './events.js'
 import { expireSuspension, expiryMessage, isExpired, measureSuspension } from './expire.js'
 import {
   advance,
   CONVERSATION_DELETED,
+  endTurn,
   failRun,
   runSteps,
   type TurnFailed,
   type TurnRequest,
+  type TurnEnding,
   type TurnResult,
 } from './loop.js'
+import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
@@ -104,6 +110,69 @@ function toolCallsFrom(events: readonly DurableEvent[]): readonly string[] {
     names.push(event.payload['name'])
   }
   return names
+}
+
+/**
+ * The first answer offered to end the turn in the paused step, by a call that
+ * completed before the suspension. `undefined` when none did.
+ *
+ * Read off the log, because the process that ran those calls may be gone. Only
+ * an inline text part counts, which is the only kind the loop writes.
+ */
+function earlierEnding(
+  events: readonly DurableEvent[],
+  stepId: StepId | undefined,
+): TurnEnding | undefined {
+  if (stepId === undefined) return undefined
+  for (const event of events) {
+    if (event.type !== TOOL_CALL_COMPLETED || event.stepId !== stepId) continue
+    if (event.toolCallId === undefined || !isRecord(event.payload)) continue
+    const part = event.payload['endTurn']
+    if (!isRecord(part) || part['kind'] !== 'inline' || typeof part['data'] !== 'string') continue
+    return { toolCallId: event.toolCallId, text: part['data'] }
+  }
+  return undefined
+}
+
+/**
+ * The paused step's model response, rebuilt from the log and the tree.
+ *
+ * Only a run that ends here needs it, because `TurnSucceeded` hands back the
+ * last response. The counts and the stop reason come off the step's
+ * `model.response.completed`. The parts and the calls come off the assistant
+ * node that asked for the suspended call, found by walking up from the paused
+ * head.
+ */
+function pausedResponse(
+  events: readonly DurableEvent[],
+  stepId: StepId | undefined,
+  nodes: ReadonlyMap<NodeId, MessageNode>,
+  from: NodeId,
+  toolCallId: ToolCallId,
+): ModelResponse {
+  let node = nodes.get(from)
+  while (
+    node !== undefined &&
+    !(node.role === 'assistant' && node.toolCalls?.some((call) => call.toolCallId === toolCallId))
+  ) {
+    node = node.parentNodeId === undefined ? undefined : nodes.get(node.parentNodeId)
+  }
+  const recorded = events.find(
+    (event) => event.type === MODEL_RESPONSE_COMPLETED && event.stepId === stepId,
+  )
+  // Our own writer produced this payload.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const payload = recorded?.payload as ModelResponseCompletedPayload | undefined
+  return {
+    parts: node?.parts ?? [],
+    ...(node?.toolCalls === undefined ? {} : { toolCalls: node.toolCalls }),
+    ...(node?.reasoning === undefined ? {} : { reasoning: node.reasoning }),
+    stopReason: payload?.stopReason ?? 'tool-use',
+    usage: payload?.usage ?? { normalized: { inputTokens: 0, outputTokens: 0 }, provider: null },
+    deltaCount: payload?.deltaCount ?? 0,
+    ...(payload?.firstTokenAt === undefined ? {} : { firstTokenAt: payload.firstTokenAt }),
+    ...(payload?.lastTokenAt === undefined ? {} : { lastTokenAt: payload.lastTokenAt }),
+  }
 }
 
 /**
@@ -208,6 +277,9 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
         isError,
         durationMs: waitedMs,
         fulfilledBy: { kind: 'client' },
+        ...(request.result.endTurn === undefined
+          ? {}
+          : { endTurn: inlineText(request.result.endTurn.text, ['model-output']) }),
       },
       refs,
     )
@@ -234,6 +306,30 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
         appended.reason === 'deleted'
           ? 'the conversation was deleted while the run was suspended'
           : 'the head moved while the run was suspended',
+      )
+    }
+
+    // A call earlier in the step offered first, so it wins, the same as it
+    // would have in a run that never suspended.
+    const ending =
+      earlierEnding(events, state.pausedStepId) ??
+      (request.result.endTurn === undefined
+        ? undefined
+        : { toolCallId: request.toolCallId, text: request.result.endTurn.text })
+    if (ending !== undefined) {
+      return await endTurn(
+        run,
+        state.lastStepIndex,
+        refs,
+        appended.head,
+        ending,
+        pausedResponse(
+          events,
+          state.pausedStepId,
+          request.conversation.tree.nodes,
+          state.pausedHead,
+          request.toolCallId,
+        ),
       )
     }
 

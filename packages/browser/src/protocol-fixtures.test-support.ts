@@ -287,6 +287,7 @@ export class RawEvents {
       readonly text?: string
       readonly toolCalls?: readonly ToolCall[]
       readonly interrupted?: boolean
+      readonly fromToolCall?: ToolCallId
     },
   ): MessageAppended {
     const parts: ContentPart[] =
@@ -299,8 +300,10 @@ export class RawEvents {
         parts,
         ...(body.interrupted === undefined ? {} : { interrupted: body.interrupted }),
         ...(body.toolCalls === undefined ? {} : { toolCalls: body.toolCalls }),
+        ...(body.fromToolCall === undefined ? {} : { fromToolCall: body.fromToolCall }),
       },
-      'model',
+      // A tool's result wrote the answer, so no model did.
+      body.fromToolCall === undefined ? 'model' : 'system',
       causedBy,
     )
   }
@@ -536,6 +539,7 @@ export class RawEvents {
     result: string,
     fulfilledBy: FulfilledBy['kind'],
     causedBy?: EventId,
+    endTurn?: string,
   ): ToolCallCompleted {
     return {
       ...this.#run(run, causedBy, { step, call: asked.toolCallId }),
@@ -546,6 +550,7 @@ export class RawEvents {
         isError: false,
         durationMs: fulfilledBy === 'client' ? 0 : 184,
         fulfilledBy: { kind: fulfilledBy },
+        ...(endTurn === undefined ? {} : { endTurn: inlineText(endTurn, ['model-output']) }),
       },
     }
   }
@@ -580,8 +585,17 @@ export class RawEvents {
     }
   }
 
-  runCompleted(run: RunId, stepCount: number, causedBy: EventId): RunCompleted {
-    return { ...this.#run(run, causedBy, {}), type: RUN_COMPLETED, payload: { stepCount } }
+  runCompleted(
+    run: RunId,
+    stepCount: number,
+    causedBy: EventId,
+    endedBy?: ToolCallId,
+  ): RunCompleted {
+    return {
+      ...this.#run(run, causedBy, {}),
+      type: RUN_COMPLETED,
+      payload: { stepCount, ...(endedBy === undefined ? {} : { endedBy }) },
+    }
   }
 
   runFailed(
@@ -985,6 +999,94 @@ function toolCallTurn(): Fixture {
   }
 }
 
+function toolEndsTurn(): Fixture {
+  const raw = new RawEvents('conv_ends')
+  const run = runId('run_1')
+  const step = stepId('step_1')
+  const lookup = call('call_lookup', 'find_notes', '{"query":"tax return"}')
+  const answer = 'I could not find any notes about that.'
+
+  const u1 = raw.user('node_u1', 'Where did I put my notes on the tax return?')
+  const running = raw.status(run, 'running', u1.id)
+  const started = raw.runStarted(run, u1.id)
+  const s0 = raw.stepStarted(run, step, 0, started.id)
+  const anchor = raw.modelRequest(run)
+  const d0 = raw.delta(run, step, anchor, 0, 'Searching your notes.')
+  const completed = raw.responseCompleted(run, step, anchor, 'tool-use', 1)
+  const a1 = raw.assistant('node_a1', 'node_u1', completed.id, {
+    text: 'Searching your notes.',
+    toolCalls: [lookup],
+  })
+  const requested = raw.toolRequested(run, step, lookup, a1.id)
+  const toolStarted = raw.toolStarted(run, step, lookup, requested.id)
+  const done = raw.toolCompleted(run, step, lookup, '[]', 'tool', toolStarted.id, answer)
+  const t1 = raw.toolResult('node_t1', 'node_a1', done.id, lookup, '[]')
+  const a2 = raw.assistant('node_a2', 'node_t1', t1.id, {
+    text: answer,
+    fromToolCall: lookup.toolCallId,
+  })
+  const stepDone = raw.stepCompleted(run, step, 0, a2.id)
+  const runDone = raw.runCompleted(run, 1, stepDone.id, lookup.toolCallId)
+  const finished = raw.status(run, 'finished', u1.id)
+
+  const all = {
+    nodes: [u1, a1, t1, a2],
+    children: { node_u1: ['node_a1'], node_a1: ['node_t1'], node_t1: ['node_a2'] },
+    roots: ['node_u1'],
+    head: 'node_a2',
+    currentPath: ['node_u1', 'node_a1', 'node_t1', 'node_a2'],
+  }
+  return {
+    name: 'tool-ends-turn',
+    description:
+      'A tool result ends the run with text the host wrote. The model is asked once. The answer lands as an assistant message whose fromToolCall names the call, with no deltas and no model.response.completed of its own, and run.completed names the same call in endedBy.',
+    protocol: CLIENT_PROTOCOL_VERSION,
+    conversationId: raw.conversationId,
+    connections: [
+      {
+        note: 'The client watches the run its send started. The second assistant message arrives straight after the tool message, with nothing streamed for it.',
+        request: { runId: run },
+        frames: [
+          frame(u1),
+          frame(running),
+          frame(started),
+          frame(s0),
+          CAUGHT_UP_FRAME,
+          frame(d0),
+          frame(a1),
+          frame(completed),
+          frame(requested),
+          frame(toolStarted),
+          frame(done),
+          frame(t1),
+          frame(a2),
+          frame(stepDone),
+          frame(runDone),
+          frame(finished),
+        ],
+        checkpoints: [
+          {
+            after: 13,
+            note: 'The host-written answer is in the tree. Nothing is in flight, because no model was asked to write it.',
+            expect: expectState({
+              ...all,
+              position: { conversationSeq: 5, runSeq: 8, runId: run },
+            }),
+          },
+          {
+            after: 16,
+            note: 'Done after one step and one model call.',
+            expect: expectState({
+              ...all,
+              position: { conversationSeq: 6, runSeq: 10, runId: run },
+            }),
+          },
+        ],
+      },
+    ],
+  }
+}
+
 function branchAndSwitch(): Fixture {
   const raw = new RawEvents('conv_branch')
   const run1 = runId('run_1')
@@ -1359,6 +1461,7 @@ export function buildFixtures(): readonly Fixture[] {
   return [
     simpleTurn(),
     toolCallTurn(),
+    toolEndsTurn(),
     branchAndSwitch(),
     reconnectMidRun(),
     interruptedStream(),

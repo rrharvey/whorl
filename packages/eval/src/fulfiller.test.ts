@@ -116,6 +116,22 @@ describe('the replay shim', () => {
     })
   })
 
+  it('hands back the answer a recording ended its turn with', async () => {
+    const recorded = fixture(
+      'search',
+      { query: 'nothing' },
+      { kind: 'result', result: inline('no hits'), isError: false, endTurn: inline('None found.') },
+    )
+    const shim = createReplayFulfiller({ driver, fixtures: set([recorded]) })
+
+    const fulfilment = await shim.fulfil(call(readOnly('search'), { query: 'nothing' }))
+
+    expect(fulfilment).toMatchObject({
+      kind: 'result',
+      result: { content: 'no hits', isError: false, endTurn: { text: 'None found.' } },
+    })
+  })
+
   it('replays a recorded failure as a failure', async () => {
     const recorded = fixture(
       'fetch',

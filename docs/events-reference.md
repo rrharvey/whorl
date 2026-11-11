@@ -49,7 +49,9 @@ projection decides those for itself, and a flag stamped into a permanent record 
 change when the policy does.
 
 `initiator` exists for audit. A tool call the model asked for and a tool call the user
-asked for run through the same code, and they are different facts. `principal` then says
+asked for run through the same code, and they are different facts. An answer a tool's
+result wrote is appended with `initiator: system`, so it reads differently from a model's
+answer, which carries `model`. `principal` then says
 which actor it was, because `initiator: user` names a category. Any product with shared
 conversations, human takeover, or approvals needs the difference: an `approval.granted`
 that cannot name the approver is not an approval record. The framework never looks

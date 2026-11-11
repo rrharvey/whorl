@@ -105,6 +105,7 @@ function detailsFor(event: DurableEvent): AuditDetails | undefined {
         isError: payload.isError,
         durationMs: payload.durationMs,
         fulfilledBy: payload.fulfilledBy.kind,
+        ...(payload.endTurn === undefined ? {} : { endTurn: contentRef(payload.endTurn) }),
       }
     }
 

@@ -202,6 +202,12 @@ export interface RunMetrics extends MetricsRecordCommon {
   readonly startedAt?: number
   readonly durationMs?: number
   readonly stepCount?: number
+  /**
+   * Off `run.completed`: the tool call whose result ended the run with text
+   * the host wrote. Such a run made one model call fewer than its answer
+   * would suggest, and the model-call rows count only the calls that happened.
+   */
+  readonly endedBy?: ToolCallId
   readonly failureCode?: string
   /** A cancellation's partial spend, priced against the request it interrupted. */
   readonly providerId?: string

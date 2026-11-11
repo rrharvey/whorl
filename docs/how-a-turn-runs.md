@@ -190,6 +190,7 @@ pick step settings → decide → render → renderedHash → stage context.asse
                  → tool.call.started (flushed and awaited, when effectful)
                  → execute
                  → tool.call.completed | .failed → append the tool node
+       → a result offered endTurn? append the answer, step.completed, run.completed, done
        → step.completed → next step
 ```
 
@@ -202,6 +203,10 @@ A handler's `ToolResult` is `content`, which the model reads, and an optional `i
 The tool node is built from `content` alone, and `tool.call.completed` records it as
 `result`. Anything else the handler wants kept, such as the options it weighed, goes in
 the host's own store under the call's `runId` and `toolCallId`.
+
+A result may also carry `endTurn` with text the host wrote. Then the loop appends that
+text as the answer once the step's calls have run, and the run completes with no second
+model call. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) covers it.
 
 One flush in that list matters more than all the others. Before an **effectful** tool
 runs (one that changes the world: writes a record, spends money), the loop writes its

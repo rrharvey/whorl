@@ -88,6 +88,8 @@ export interface ToolCallCompletedDetails {
   readonly isError: boolean
   readonly durationMs: number
   readonly fulfilledBy: 'tool' | 'client' | 'system'
+  /** The answer the result offered to end the turn with, when it offered one. */
+  readonly endTurn?: AuditContentRef
 }
 
 export interface ToolCallFailedDetails extends Failure {

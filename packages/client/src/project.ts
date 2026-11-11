@@ -160,6 +160,8 @@ export interface ClientToolCallCompletedPayload {
   readonly isError: boolean
   readonly durationMs: number
   readonly fulfilledBy: { readonly kind: ToolCallCompletedPayload['fulfilledBy']['kind'] }
+  /** The answer the result offered to end the turn with. */
+  readonly endTurn?: ClientContent
 }
 
 export interface ClientToolCallFailedPayload extends Failure {
@@ -276,6 +278,9 @@ export function toClientEvent(
         isError: payload.isError,
         durationMs: payload.durationMs,
         fulfilledBy: { kind: payload.fulfilledBy.kind },
+        ...(payload.endTurn === undefined
+          ? {}
+          : { endTurn: projectContent(payload.endTurn, revealTags) }),
       }
       return envelope(event, projected)
     }

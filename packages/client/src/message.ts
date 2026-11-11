@@ -38,6 +38,8 @@ export interface ClientMessageNode {
   readonly toolCalls?: readonly ClientToolCall[]
   readonly toolCallId?: ToolCallId
   readonly isError?: boolean
+  /** The call whose result wrote this answer, when no model did. Assistant nodes only. */
+  readonly fromToolCall?: ToolCallId
 }
 
 function projectToolCall(call: ToolCall, revealTags: ReadonlySet<ContentTag>): ClientToolCall {
@@ -73,5 +75,6 @@ export function projectMessageNode(
       : { toolCalls: node.toolCalls.map((call) => projectToolCall(call, revealTags)) }),
     ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
     ...(node.isError === undefined ? {} : { isError: node.isError }),
+    ...(node.fromToolCall === undefined ? {} : { fromToolCall: node.fromToolCall }),
   }
 }

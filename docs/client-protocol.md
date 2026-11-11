@@ -8,7 +8,7 @@ reference client, and the rules here are the ones it follows.
 
 The contract has three parts, all in
 [`packages/browser/protocol/`](../packages/browser/protocol). A JSON Schema describes
-every event, frame, and HTTP body. Six fixtures record whole conversations as a client
+every event, frame, and HTTP body. Seven fixtures record whole conversations as a client
 sees them, with the state the reference client is in at chosen points. A fixture schema
 describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
 the fixtures and matching every checkpoint.
@@ -28,7 +28,7 @@ get ignored.
 | ----------------------------- | ------------------------------------------------------------------------------ |
 | `client-protocol.schema.json` | Client events, SSE frames, stream parameters, HTTP request and response bodies |
 | `fixture.schema.json`         | The shape of a fixture file                                                    |
-| `fixtures/*.json`             | Six recorded conversations with checkpoints                                    |
+| `fixtures/*.json`             | Seven recorded conversations with checkpoints                                  |
 
 The schema uses JSON Schema draft 2020-12. Its root validates one client event. Every
 other shape sits under `$defs` by name: `SseFrame`, `StreamQuery`, `StaleHead`, and so on.
@@ -164,6 +164,10 @@ Nothing orders events across streams. The answer's `message.appended` travels on
 conversation stream and its `model.response.completed` on the run stream, and either can
 arrive first. In a replay, the reference host sends the conversation's events before the
 run's.
+
+An assistant message with `fromToolCall` set has no model response at all. A tool's
+result wrote it, so no deltas come before it and no `model.response.completed` follows.
+The client folds it like any other message.
 
 ## Provisional state
 
@@ -314,6 +318,7 @@ code.
 | -------------------- | ---------------------------------------------------------------------------- |
 | `simple-turn`        | An empty conversation, a send, the switch to watching the run, the answer    |
 | `tool-call`          | A host-side tool, then a client-side tool that pauses the run until answered |
+| `tool-ends-turn`     | A tool result that ends the run with the host's text, after one model call   |
 | `branch-and-switch`  | An edit that forks the tree, then a switch back, all from a replay           |
 | `reconnect-mid-run`  | Two drops while streaming, lost and dropped deltas, and a duplicate frame    |
 | `interrupted-stream` | A cancel mid-answer, leaving an assistant message marked `interrupted`       |

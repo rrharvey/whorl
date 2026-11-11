@@ -355,6 +355,7 @@ function toCaseMessage(node: MessageNode): CaseMessage {
     ...(node.toolCalls === undefined ? {} : { toolCalls: node.toolCalls }),
     ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
     ...(node.isError === undefined ? {} : { isError: node.isError }),
+    ...(node.fromToolCall === undefined ? {} : { fromToolCall: node.fromToolCall }),
   }
 }
 
@@ -446,7 +447,9 @@ function partsOfSlots(slots: readonly RenderedSlot[]): readonly ContentPart[] {
 function partsOfFixtures(fixtures: readonly Fixture[]): readonly ContentPart[] {
   const parts: ContentPart[] = []
   for (const fixture of fixtures) {
-    if (fixture.outcome.kind === 'result') parts.push(fixture.outcome.result)
+    if (fixture.outcome.kind !== 'result') continue
+    parts.push(fixture.outcome.result)
+    if (fixture.outcome.endTurn !== undefined) parts.push(fixture.outcome.endTurn)
   }
   return parts
 }
