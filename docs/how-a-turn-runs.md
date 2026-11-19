@@ -236,8 +236,8 @@ model that skips the routing tool or calls it twice is a failure the host has to
 
 The loop calls the function after the step's hooks and before assembly. The function
 gets the step index, the names of the tool calls the run has asked for so far, and the
-path assembly is about to read. It returns any of `model`, `sampling`, `toolChoice` and
-`systemPrompt`. Anything it leaves out falls back to the turn's own value. A `toolChoice` is `auto`,
+path assembly is about to read. It returns any of `model`, `sampling`, `toolChoice`,
+`systemPrompt` and `tools`. Anything it leaves out falls back to the turn's own value. A `toolChoice` is `auto`,
 `any` (call some tool), `tool` with a name (call that one), or `none`. A step that names
 a tool the run does not offer fails with `tool-choice-not-offered` before any model
 call, so the record says which step asked for what.
@@ -249,6 +249,12 @@ assembly policy as the config's own `systemPrompt`, so the default policy and a 
 both use it unchanged. Each prompt starts its own cached prefix at a provider that caches
 by prefix, because the system prompt comes first in the request. Two steps with two
 prompts share no cache with each other.
+
+A step's `tools` names the tools it offers, from the run's own. The model sees only
+those, the record states only those, and a call to a declared tool the step left out is
+denied with `tool-not-offered`. A step that answers about one note can offer the tool that
+edits it and not the one that searches. A name the run doesn't declare fails the step with
+`tool-not-declared`.
 
 `context.assembled` records each step's model, sampling, tool choice and system prompt
 with its version. The loop

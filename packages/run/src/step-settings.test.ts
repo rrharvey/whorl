@@ -428,3 +428,104 @@ describe('a turn with step settings', () => {
     expect(adapter.sent).toHaveLength(0)
   })
 })
+
+const WEATHER: ToolDeclaration = {
+  name: 'weather',
+  description: 'reads the forecast',
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: false,
+}
+
+describe('a step that names its tools', () => {
+  /** A renderer that remembers which tools each step offered. */
+  function watchingTools(): { renderer: Renderer; offered: string[][] } {
+    const offered: string[][] = []
+    return {
+      offered,
+      renderer: {
+        ...jsonRenderer,
+        render(input) {
+          offered.push(input.tools.map((tool) => tool.name))
+          return jsonRenderer.render(input)
+        },
+      },
+    }
+  }
+
+  it('offers only those tools, and the record states only those', async () => {
+    const { store, conversation } = await asked()
+    const { renderer, offered } = watchingTools()
+    const result = await runTurn(
+      request(store, conversation, {
+        renderer,
+        adapter: fakeModel([{ toolCalls: [CLOCK_CALL] }, {}]),
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+          { declaration: WEATHER, run: () => Promise.resolve({ content: 'rain' }) },
+        ]),
+        stepSettings: (step) => (step.stepIndex === 0 ? { tools: ['clock'] } : { tools: [] }),
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(offered).toStrictEqual([['clock'], []])
+    const recorded = await recipes(store, result.runId)
+    expect(JSON.stringify(recorded[0])).not.toContain('reads the forecast')
+  })
+
+  it('denies a call to a declared tool the step left out, and runs nothing', async () => {
+    const { store, conversation } = await asked()
+    let ran = 0
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter: fakeModel([{ toolCalls: [CLOCK_CALL] }, {}]),
+        tools: toolRegistry([
+          {
+            declaration: CLOCK,
+            run: () => {
+              ran += 1
+              return Promise.resolve({ content: 'noon' })
+            },
+          },
+          { declaration: WEATHER, run: () => Promise.resolve({ content: 'rain' }) },
+        ]),
+        stepSettings: (step) => (step.stepIndex === 0 ? { tools: ['weather'] } : {}),
+      }),
+    )
+    expect(result.ok).toBe(true)
+    expect(ran).toBe(0)
+    const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
+    const denied = events.find((event) => event.type === 'tool.call.denied')
+    expect(denied?.payload).toMatchObject({ code: 'tool-not-offered' })
+  })
+
+  it('fails the step, before any model call, when it names a tool the run does not declare', async () => {
+    const { store, conversation } = await asked()
+    const adapter = fakeModel()
+    const result = await runTurn(
+      request(store, conversation, {
+        adapter,
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+        ]),
+        stepSettings: () => ({ tools: ['weather'] }),
+      }),
+    )
+    expect(result).toMatchObject({ ok: false, code: 'tool-not-declared' })
+    expect(adapter.sent).toHaveLength(0)
+  })
+
+  it('checks a forced call against the tools the step offers', async () => {
+    const { store, conversation } = await asked()
+    const result = await runTurn(
+      request(store, conversation, {
+        tools: toolRegistry([
+          { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },
+          { declaration: WEATHER, run: () => Promise.resolve({ content: 'rain' }) },
+        ]),
+        stepSettings: () => ({ tools: ['weather'], toolChoice: { kind: 'tool', name: 'clock' } }),
+      }),
+    )
+    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+  })
+})

@@ -870,7 +870,8 @@ export type ToolCallAuthorized = RunScopedEvent<
  * type: denied means the framework refused, failed means the tool broke.
  *
  * The loop writes one with code `unknown-tool` when the model names a tool
- * nothing declared, which is the one denial pass 1 can reach.
+ * nothing declared, and one with `tool-not-offered` when the model names a
+ * declared tool that its step's settings left out.
  */
 export type ToolCallDenied = RunScopedEvent<typeof TOOL_CALL_DENIED, Failure>
 

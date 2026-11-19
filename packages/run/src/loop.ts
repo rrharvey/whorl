@@ -488,7 +488,7 @@ export async function runSteps(
     // model's answer has to be checked against the head the hooks left behind.
     let headBefore: NodeId | undefined
     let decision
-    let step: ResolvedStepSettings
+    let step: ResolvedStepSettings<ToolDeclaration>
     // Set with the step settings, from the same context: whether the guardrail
     // checks this step, and the path it would read.
     let covered = false
@@ -594,7 +594,13 @@ export async function runSteps(
         },
         // The step's own prompt reaches the policy as the config's, so every
         // policy assembles with it and none has to know step settings exist.
-        step.systemPrompt === undefined ? config : { ...config, systemPrompt: step.systemPrompt },
+        // The step's own tools reach it the same way, so the record states the tools this step
+        // offered and a rebuild renders those.
+        {
+          ...config,
+          tools: step.tools,
+          ...(step.systemPrompt === undefined ? {} : { systemPrompt: step.systemPrompt }),
+        },
       )
     } catch (error) {
       if (!(error instanceof AssemblyError)) throw error
@@ -605,7 +611,7 @@ export async function runSteps(
       model: step.model,
       blocks: decision.blocks,
       sampling: step.sampling,
-      tools: config.tools,
+      tools: step.tools,
       ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
     })
 
@@ -829,6 +835,7 @@ export async function runSteps(
         stepIndex,
         now,
         tools: config.tools,
+        ...(step.named ? { offered: step.tools } : {}),
         head,
         conversation: request.conversation,
         principal: request.context.principal,
@@ -1107,6 +1114,11 @@ interface CallOptions {
   readonly stepIndex: number
   readonly now: () => number
   readonly tools: readonly ToolDeclaration[]
+  /**
+   * The tools the step that asked for this call offered, when its settings named them. A call to
+   * any other is denied. Absent when the step offered every tool the run has.
+   */
+  readonly offered?: readonly ToolDeclaration[]
   /** The conversation head before this call runs. `run.paused` records it, if this one suspends. */
   readonly head: NodeId
   /** Where a handler's scope and path come from. Read only when a handler runs. */
@@ -1157,6 +1169,11 @@ async function runCall(
     // that said no. The model still gets told, because a model that
     // invented a tool name can correct itself if it hears about it.
     return deny(run, refs, 'unknown-tool', `no tool named ${call.name} is declared`)
+  }
+  if (options.offered !== undefined && !options.offered.some((tool) => tool.name === call.name)) {
+    // Declared for the run, but this step left it out, so the model had no
+    // business asking for it. Denied the same way, so the model hears of it.
+    return deny(run, refs, 'tool-not-offered', `${call.name} is not offered on this step`)
   }
 
   const parsed = parseArguments(argumentsText(call))
