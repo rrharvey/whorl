@@ -3,9 +3,17 @@
  *
  * A definition holds the system prompt and its version, the model, the
  * sampling, the per-step settings, the tools, the step ceiling and the budget.
- * It names no database, no server and no model provider. So one definition can
- * feed a host's own HTTP server, its eval suite and `whorl-serve`, and all
- * three run the same agent.
+ * It also holds the slots the agent sees beside the transcript, the resolvers
+ * that turn a slot's references into text, the pre-assembly hooks that fill
+ * slots, and the guardrail. It names no database, no server and no model
+ * provider. So one definition can feed a host's own HTTP server, its eval
+ * suite and `whorl-dev`, and all three run the same agent.
+ *
+ * Tools, resolvers and hooks are host code, and they may read the host's own
+ * data. They belong to the definition all the same. A tool that looks up a
+ * forecast and a hook that loads a user's settings are both part of what the
+ * agent is, and a host that had to wire some of them in one place and the rest
+ * in another got it wrong.
  *
  * The provider stays out on purpose. The renderer and the adapter carry an API
  * key and a network client, and an eval may swap the adapter for a recorded
@@ -13,17 +21,20 @@
  * needs both.
  */
 
-import type {
-  AssemblyConfig,
-  Guardrail,
-  ModelAdapter,
-  ProposalHookRegistry,
-  Renderer,
-  SamplingParams,
-  StepSettingsFunction,
-  TurnRequest,
+import {
+  proposalHookRegistry,
+  resolverRegistry,
+  type AgentRunConfig,
+  type Guardrail,
+  type ModelAdapter,
+  type ProposalHook,
+  type Renderer,
+  type Resolver,
+  type SamplingParams,
+  type StepSettingsFunction,
 } from '@rrharvey/whorl-run'
-import { toolRegistry, type ToolHandler, type ToolRegistry } from '@rrharvey/whorl-tools'
+import { parseSlotDeclaration, type SlotDeclaration } from '@rrharvey/whorl-slots'
+import { toolRegistry, type ToolHandler } from '@rrharvey/whorl-tools'
 
 const DEFAULT_BUDGET_LIMIT = 200_000
 const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
@@ -55,6 +66,24 @@ export interface AgentDefinitionOptions {
   readonly maxSteps?: number
   /** In the context estimator's units. Defaults to 200,000. */
   readonly budgetLimit?: number
+  /**
+   * Named pieces of state the model sees beside the transcript, such as an
+   * open file or a user's settings. A slot starts empty. A hook or a tool
+   * puts members in it.
+   */
+  readonly slots?: readonly SlotDeclaration[]
+  /**
+   * The code that turns a `ref` member into text. A slot declared with
+   * `member: 'ref'` names one of these by its `id`.
+   */
+  readonly resolvers?: readonly Resolver[]
+  /**
+   * Code that runs before every step and may write slot operations or append
+   * a message. A hook is how a slot gets members without the model asking.
+   */
+  readonly hooks?: readonly ProposalHook[]
+  /** Checks each covered step's text before it is sent or stored. */
+  readonly guardrail?: Guardrail
 }
 
 /**
@@ -73,6 +102,10 @@ export interface AgentDefinition {
   readonly stepSettings?: StepSettingsFunction
   readonly maxSteps?: number
   readonly budgetLimit: number
+  readonly slots: readonly SlotDeclaration[]
+  readonly resolvers: readonly Resolver[]
+  readonly hooks: readonly ProposalHook[]
+  readonly guardrail?: Guardrail
 }
 
 /** The model provider a run talks to. A definition never holds one. */
@@ -84,49 +117,61 @@ export interface AgentProvider {
 /**
  * The agent's share of a run's arguments.
  *
- * `runTurn`, `resumeTurn`, `replayCase` and `createHttpHost` each take these
- * fields under these names. A host spreads them in and adds what belongs to
- * where it runs, such as the driver and the conversation writer.
+ * `runTurn`, `resumeTurn`, `replayCase`, `createHttpHost` and `whorl-dev`
+ * each take these fields under these names. A host spreads them in and adds
+ * what belongs to where it runs, such as the driver and the conversation
+ * writer.
  */
-export interface AgentRunOptions {
-  /** The definition's name, which `run.started` records. Absent when it has none. */
-  readonly agent?: string
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  readonly sampling: SamplingParams
-  readonly stepSettings?: StepSettingsFunction
-  readonly assembly: AssemblyConfig
-  readonly tools?: ToolRegistry
-  /**
-   * The run's declared slots, and the resolvers their `ref` members need.
-   * `agentRunOptions` never sets this: a host adds it beside the spread.
-   */
-  readonly slots?: NonNullable<TurnRequest['slots']>
-  /**
-   * Pre-assembly hooks, run before every step. `agentRunOptions` never sets
-   * this, since a hook is host code that reads the host's own data, and a
-   * definition names no database. A host adds it beside the spread.
-   * `replayCase` takes no hooks. A replay reads its slots from the case.
-   */
-  readonly hooks?: ProposalHookRegistry
-  /**
-   * Checks each covered step's text before it is sent or stored.
-   * `agentRunOptions` never sets this. A check is host code, often one that
-   * records why it refused, so a host adds it beside the spread.
-   */
-  readonly guardrail?: Guardrail
+export type AgentRunOptions = AgentRunConfig
+
+/**
+ * Checks the slots against each other and against the resolvers.
+ *
+ * Each declaration goes through `parseSlotDeclaration`, because a definition
+ * often comes from a plain JavaScript config file that no compiler checked.
+ * A misspelled field there would otherwise make a slot that never accepts a
+ * member, and nothing would say why.
+ */
+function checkSlots(slots: readonly SlotDeclaration[], resolvers: readonly Resolver[]): void {
+  const issues: string[] = []
+  const names = new Set<string>()
+  const resolverIds = new Set(resolvers.map((resolver) => resolver.id))
+  for (const [index, slot] of slots.entries()) {
+    const parsed = parseSlotDeclaration(slot)
+    const label = typeof slot.name === 'string' ? `slot "${slot.name}"` : `slots[${index}]`
+    if (!parsed.ok) {
+      issues.push(...parsed.issues.map((issue) => `${label}: ${issue}`))
+      continue
+    }
+    if (names.has(slot.name)) issues.push(`two slots are declared with the same name: ${slot.name}`)
+    names.add(slot.name)
+    if (slot.member === 'ref' && !resolverIds.has(slot.resolver)) {
+      issues.push(
+        `${label} names resolver "${slot.resolver}", and no resolver in \`resolvers\` has that id`,
+      )
+    }
+  }
+  if (issues.length > 0) {
+    throw new TypeError(`invalid slots:\n- ${issues.join('\n- ')}`)
+  }
 }
 
 /**
- * Fills in the defaults and checks the tools.
+ * Fills in the defaults and checks the tools, slots, resolvers and hooks.
  *
- * Two tools with the same name throw here, at definition time. Without this
- * check the mistake would surface on the first run.
+ * Two tools, resolvers or hooks with the same id throw here, at definition
+ * time, and so does a slot that names a resolver the definition lacks.
+ * Without these checks the mistake would surface on the first run.
  */
 export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   const tools = options.tools ?? []
   toolRegistry(tools)
+  const slots = options.slots ?? []
+  const resolvers = options.resolvers ?? []
+  const hooks = options.hooks ?? []
+  resolverRegistry(resolvers)
+  proposalHookRegistry(hooks)
+  checkSlots(slots, resolvers)
   if (
     options.maxSteps !== undefined &&
     !(Number.isInteger(options.maxSteps) && options.maxSteps >= 1)
@@ -146,6 +191,10 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
+    slots,
+    resolvers,
+    hooks,
+    ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
   })
 }
 
@@ -156,8 +205,9 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
  * await runTurn({ ...agentRunOptions(weather, provider), driver, conversation, context })
  * ```
  *
- * The result leaves `tools` out when the definition has none, which is what
- * the run functions read as "this run offers no tools".
+ * The result leaves `tools`, `slots` and `hooks` out when the definition has
+ * none, which is what the run functions read as "this run offers no tools",
+ * "declares no slots" and "runs no hooks".
  */
 export function agentRunOptions(
   definition: AgentDefinition,
@@ -176,5 +226,15 @@ export function agentRunOptions(
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
     },
     ...(definition.tools.length === 0 ? {} : { tools: toolRegistry(definition.tools) }),
+    ...(definition.slots.length === 0
+      ? {}
+      : {
+          slots: {
+            declarations: definition.slots,
+            resolvers: resolverRegistry(definition.resolvers),
+          },
+        }),
+    ...(definition.hooks.length === 0 ? {} : { hooks: proposalHookRegistry(definition.hooks) }),
+    ...(definition.guardrail === undefined ? {} : { guardrail: definition.guardrail }),
   }
 }

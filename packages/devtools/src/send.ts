@@ -8,11 +8,11 @@
  * tools never open a writer on a conversation some other host has live, and
  * this is the one place that rule has to be stated rather than followed for
  * free — because opening a writer bumps the conversation's epoch, which fences
- * whatever writer was open before. If you point `whorl-serve` at a database a
+ * whatever writer was open before. If you point `whorl-dev` at a database a
  * running application owns and send a message, that application's next write
  * fails. That is not a bug to fix here; it is what fencing is for.
  *
- * So this is for the local loop, where `whorl-serve` is the only thing writing:
+ * So this is for the local loop, where `whorl-dev` is the only thing writing:
  * open a conversation, say something, watch the run answer. It needs a host to
  * be injected, exactly as `/replay` does, and answers 501 without one.
  *
@@ -46,7 +46,7 @@ import {
 } from '@rrharvey/whorl-run'
 import type { ToolResult } from '@rrharvey/whorl-tools'
 import type { BranchReason, CommandContext } from '@rrharvey/whorl-conversation'
-import type { HostOptions } from './host.js'
+import { agentRunConfig, type HostOptions } from './host.js'
 
 /**
  * The writers this server has open, one per conversation, kept for the life of
@@ -216,13 +216,7 @@ export async function sendMessage(
     // message caused. `causedBy` is the message itself, which is what ties
     // the run to the row above it in the stream.
     context: { ...context, initiator: 'system', causedBy: asked.eventId },
-    renderer: host.renderer,
-    adapter: host.adapter,
-    model: host.model,
-    sampling: host.sampling,
-    ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
-    assembly: host.assembly,
-    ...(host.tools === undefined ? {} : { tools: host.tools }),
+    ...agentRunConfig(host),
     // The run's own events are most of what a live screen is waiting for, so
     // it gets the same notifier the conversation writer has.
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
@@ -266,13 +260,7 @@ export async function resumeSuspendedCall(
     driver,
     conversation,
     context,
-    renderer: host.renderer,
-    adapter: host.adapter,
-    model: host.model,
-    sampling: host.sampling,
-    ...(host.stepSettings === undefined ? {} : { stepSettings: host.stepSettings }),
-    assembly: host.assembly,
-    ...(host.tools === undefined ? {} : { tools: host.tools }),
+    ...agentRunConfig(host),
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
     runId: target,
     toolCallId,

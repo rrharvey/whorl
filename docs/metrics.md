@@ -207,7 +207,7 @@ request goes out, because a request is spend. And a host calls
 `recoverAbandonedRequests` for a conversation when it starts, before it runs a turn
 there. Each request still open in a run that never ended gets a
 `model.request.abandoned`, then `step.failed` and `run.failed`, all with the code
-`request-abandoned`. `whorl-serve` does this the first time it opens each conversation's
+`request-abandoned`. `whorl-dev` does this the first time it opens each conversation's
 writer.
 
 The projection reads that event as a model-call row with outcome `abandoned`. The row

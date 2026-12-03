@@ -2,18 +2,19 @@
  * `createAgent`: the config a small `whorl` host needs, in one call.
  *
  * The package splits an agent in two. `defineAgent` describes the agent: its
- * prompt, model, sampling, per-step settings, tools, step ceiling and budget.
- * The definition names no database and no server. The run helpers then place
- * that one definition somewhere:
+ * prompt, model, sampling, per-step settings, tools, step ceiling, budget,
+ * slots, resolvers, hooks and guardrail. The definition names no database and
+ * no server. The run helpers then place that one definition somewhere:
  *
- * - `agentServeConfig` builds what `whorl-serve --config` loads, from a
- *   definition plus a provider and a SQLite path.
+ * - `agentServeConfig` builds what `whorl-dev --config` loads, from a
+ *   definition plus a provider and a SQLite path. `whorl-dev` is the local
+ *   development UI, not a production server.
  * - `agentRunOptions` builds the agent's share of the arguments to `runTurn`,
  *   `resumeTurn`, `replayCase` and `createHttpHost`, from a definition plus a
- *   provider. The host adds its own driver and writer.
+ *   provider. The host adds its own driver, writer and identity resolver.
  *
  * `createAgent` does both steps at once for a host that only uses
- * `whorl-serve`:
+ * `whorl-dev`:
  *
  * ```js
  * // devtools.local.mjs
@@ -29,9 +30,9 @@
  * })
  * ```
  *
- * `whorl-serve` owns the one writer a conversation gets. A host that also ran
+ * `whorl-dev` owns the one writer a conversation gets. A host that also ran
  * its own `runTurn` loop against the same database would take that writer
- * over, and `whorl-serve`'s next write would be rejected.
+ * over, and `whorl-dev`'s next write would be rejected.
  *
  * The host supplies `renderer` and `adapter`. This package does not import
  * `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
@@ -39,14 +40,7 @@
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import type {
-  AssemblyConfig,
-  ModelAdapter,
-  Renderer,
-  SamplingParams,
-  StepSettingsFunction,
-} from '@rrharvey/whorl-run'
-import type { ToolRegistry } from '@rrharvey/whorl-tools'
+import type { AgentRunConfig } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
   defineAgent,
@@ -79,32 +73,29 @@ export interface CreateAgentOptions extends AgentDefinitionOptions, AgentProvide
   readonly db?: string
 }
 
-/** Where `whorl-serve` runs a definition: the provider and, optionally, the SQLite path. */
+/** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
 export interface AgentServeOptions extends AgentProvider {
   /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
   readonly db?: string
 }
 
-/** What a caller injects to run turns live. It has the same shape as `HostOptions` in `@rrharvey/whorl-devtools`. */
-export interface AgentHostOptions {
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  readonly sampling: SamplingParams
-  readonly stepSettings?: StepSettingsFunction
-  readonly assembly: AssemblyConfig
-  readonly tools?: ToolRegistry
+/**
+ * What `whorl-dev` runs turns with: the agent's run options, plus the key the
+ * keyed hashes need. It has the same shape as `HostOptions` in
+ * `@rrharvey/whorl-devtools`.
+ */
+export interface AgentHostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
 }
 
-/** The shape `whorl-serve --config` loads: a database path and a host to run turns with. */
+/** The shape `whorl-dev --config` loads: a database path and a host to run turns with. */
 export interface AgentConfig {
   readonly db: string
   readonly hostOptions: AgentHostOptions
 }
 
 /**
- * Places a definition in `whorl-serve`.
+ * Places a definition in `whorl-dev`.
  *
  * On first use it generates the secret key the keyed hashes need and writes
  * it beside the database, as `<db>.secret-key`. Later calls read it back.
@@ -123,7 +114,7 @@ export function agentServeConfig(
   }
 }
 
-/** Defines an agent and places it in `whorl-serve`, in one call. */
+/** Defines an agent and places it in `whorl-dev`, in one call. */
 export function createAgent(options: CreateAgentOptions): AgentConfig {
   return agentServeConfig(defineAgent(options), options)
 }

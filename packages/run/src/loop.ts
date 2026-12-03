@@ -239,6 +239,31 @@ export interface TurnRequest {
   readonly signal?: AbortSignal
 }
 
+/**
+ * The part of a turn that describes the agent: who it is, what it calls, what
+ * it may do, and what it sees beside the transcript.
+ *
+ * Every host takes this one shape. `createHttpHost` takes it per agent,
+ * `whorl-dev` takes it as `hostOptions`, and `agentRunOptions` in
+ * `@rrharvey/whorl-agent` builds it from a definition. A host spreads it into
+ * `runTurn` or `resumeTurn` and adds what belongs to where it runs, such as
+ * the driver, the conversation writer and the command context.
+ */
+export type AgentRunConfig = Pick<
+  TurnRequest,
+  | 'agent'
+  | 'renderer'
+  | 'adapter'
+  | 'model'
+  | 'sampling'
+  | 'stepSettings'
+  | 'assembly'
+  | 'tools'
+  | 'slots'
+  | 'hooks'
+  | 'guardrail'
+>
+
 export interface TurnSucceeded {
   readonly ok: true
   readonly runId: RunId

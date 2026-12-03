@@ -12,7 +12,7 @@ pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
 pnpm test:postgres  # the Postgres tests, in a throwaway Docker container (or WHORL_POSTGRES_URL if set) — skipped by `pnpm test`
 pnpm clean          # tsc --build --clean plus dist/tsbuildinfo/coverage removal
-pnpm packages:version 0.2.0  # set every package's version (releases are lockstep)
+pnpm packages:version 1.1.0  # set every package's version (releases are lockstep)
 ```
 
 A hook auto-formats every file after Write/Edit/NotebookEdit. Don't run

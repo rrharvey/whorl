@@ -8,5 +8,10 @@
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../conversation" }, { "path": "../run" }, { "path": "../tools" }]
+  "references": [
+    { "path": "../conversation" },
+    { "path": "../run" },
+    { "path": "../slots" },
+    { "path": "../tools" }
+  ]
 }

@@ -133,7 +133,7 @@ describe('createAgent', () => {
     expect(second.hostOptions.secretHashKey.id).toBe(first.hostOptions.secretHashKey.id)
   })
 
-  it('places a definition in whorl-serve the same way createAgent does', () => {
+  it('places a definition in whorl-dev the same way createAgent does', () => {
     const weather = defineAgent({ model: 'fake-model', systemPrompt: 'be terse', maxSteps: 3 })
     const config = agentServeConfig(weather, { renderer: RENDERER, adapter: ADAPTER, db })
     expect(config.db).toBe(db)
@@ -149,5 +149,31 @@ describe('createAgent', () => {
       db,
     }).hostOptions
     expect(rest).toEqual(viaCreate)
+  })
+
+  it('carries the name, the slots and the hooks into what whorl-dev loads', () => {
+    const config = createAgent({
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      name: 'notes',
+      model: 'fake-model',
+      systemPrompt: 'be terse',
+      slots: [
+        {
+          name: 'settings',
+          shape: 'register',
+          member: 'value',
+          scope: 'conversation',
+          addBy: ['system'],
+          removeBy: ['system'],
+          onRemoved: 'silent',
+        },
+      ],
+      hooks: [{ id: 'load-settings', version: '1', run: () => Promise.resolve() }],
+      db,
+    })
+    expect(config.hostOptions.agent).toBe('notes')
+    expect(config.hostOptions.slots?.declarations.map((slot) => slot.name)).toEqual(['settings'])
+    expect(config.hostOptions.hooks?.hooks.map((hook) => hook.id)).toEqual(['load-settings'])
   })
 })

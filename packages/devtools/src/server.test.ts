@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import { tenantId } from '@rrharvey/whorl-events'
+import { inlineText, proposalHookRegistry, type ProposalHook } from '@rrharvey/whorl-run'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -472,6 +473,86 @@ describe('sending a message', () => {
       fork: { fromNodeId: firstNodeId, reason: 'not-a-real-reason' },
     })
     expect(status).toBe(400)
+  })
+})
+
+describe('sending a message to an agent with slots', () => {
+  let driver: SqliteDriver
+  let devtools: DevtoolsServer
+  let port: number
+  const hookScopes: string[] = []
+
+  // A notes app: before every step, a hook puts the user's settings in a slot.
+  const loadSettings: ProposalHook = {
+    id: 'load-settings',
+    version: '1',
+    run: async (context) => {
+      hookScopes.push(context.scope.conversationId)
+      await context.propose({
+        op: 'state.set',
+        slot: 'settings',
+        scope: 'conversation',
+        initiator: 'system',
+        member: { kind: 'value', value: inlineText('units: metric') },
+      })
+    },
+  }
+
+  beforeEach(async () => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    devtools = createDevtoolsServer({
+      driver,
+      host: {
+        renderer: jsonRenderer,
+        adapter: scriptedModel([{ text: 'noted' }]),
+        model: 'fake-model',
+        sampling: SAMPLING,
+        assembly: {
+          budgetLimit: 100_000,
+          systemPrompt: { text: 'be terse', version: 'fixture@1' },
+        },
+        slots: {
+          declarations: [
+            {
+              name: 'settings',
+              shape: 'register',
+              member: 'value',
+              scope: 'conversation',
+              addBy: ['system'],
+              removeBy: ['system'],
+              onRemoved: 'silent',
+            },
+          ],
+        },
+        hooks: proposalHookRegistry([loadSettings]),
+        secretHashKey: SECRET_HASH_KEY,
+      },
+    })
+    port = addressOf(await devtools.listen(0)).port
+  })
+
+  afterEach(async () => {
+    await devtools.close()
+    await driver.close()
+  })
+
+  it('runs the hooks and records the slot write the turn sees', async () => {
+    const { status } = await postTo(
+      port,
+      `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`,
+      { principal: PRINCIPAL, text: 'hello', expectedHeadNodeId: null },
+    )
+    expect(status).toBe(202)
+    await settledHead(port)
+
+    expect(hookScopes).toContain(SCOPE.conversationId)
+    const events = await getFrom(
+      port,
+      `/conversations/${SCOPE.conversationId}/events?tenant=${TENANT}`,
+    )
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const timeline = events.body as { events: { type: string }[] }
+    expect(timeline.events.map((each) => each.type)).toContain('context.state.appended')
   })
 })
 

@@ -1,4 +1,13 @@
-import type { ModelAdapter, Renderer, TurnRequest } from '@rrharvey/whorl-run'
+import {
+  inlineText,
+  type Guardrail,
+  type ModelAdapter,
+  type ProposalHook,
+  type Renderer,
+  type Resolver,
+  type TurnRequest,
+} from '@rrharvey/whorl-run'
+import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import { describe, expect, it } from 'vitest'
 import { agentRunOptions, defineAgent, type AgentRunOptions } from './definition.js'
 import { tool } from './tool.js'
@@ -26,6 +35,45 @@ const getForecast = tool({
   run: () => 'sunny',
 })
 
+// A notes app: the open note is a reference the resolver reads, and a hook
+// puts the note the user last opened into the slot before every step.
+const OPEN_NOTE: SlotDeclaration = {
+  name: 'open-note',
+  shape: 'register',
+  member: 'ref',
+  resolver: 'notes',
+  scope: 'conversation',
+  addBy: ['system'],
+  removeBy: ['system'],
+  onRemoved: 'silent',
+}
+
+const NOTES: Resolver = {
+  id: 'notes',
+  version: '1',
+  resolve: (ref) => Promise.resolve(inlineText(`the text of ${ref}`)),
+}
+
+const LOAD_OPEN_NOTE: ProposalHook = {
+  id: 'load-open-note',
+  version: '1',
+  run: async (context) => {
+    await context.propose({
+      op: 'state.set',
+      slot: 'open-note',
+      scope: 'conversation',
+      initiator: 'system',
+      member: { kind: 'ref', ref: 'note_1', versionId: 'v1' },
+    })
+  },
+}
+
+const ALLOW_ALL: Guardrail = {
+  id: 'allow-all',
+  version: '1',
+  check: () => ({ verdict: 'allow' }),
+}
+
 const ROUTE_ON_SMALL_MODEL = (): { model: string } => ({ model: 'small-model' })
 
 describe('defineAgent', () => {
@@ -38,6 +86,9 @@ describe('defineAgent', () => {
       tools: [],
       sampling: { maxOutputTokens: 1024, effort: 'low' },
       budgetLimit: 200_000,
+      slots: [],
+      resolvers: [],
+      hooks: [],
     })
     expect(Object.isFrozen(weather)).toBe(true)
   })
@@ -78,6 +129,67 @@ describe('defineAgent', () => {
   })
 })
 
+describe('defineAgent with slots', () => {
+  it('keeps the slots, resolvers, hooks and guardrail it is given', () => {
+    const notes = defineAgent({
+      model: 'big-model',
+      systemPrompt: 'Help with notes.',
+      slots: [OPEN_NOTE],
+      resolvers: [NOTES],
+      hooks: [LOAD_OPEN_NOTE],
+      guardrail: ALLOW_ALL,
+    })
+    expect(notes.slots).toEqual([OPEN_NOTE])
+    expect(notes.resolvers).toEqual([NOTES])
+    expect(notes.hooks).toEqual([LOAD_OPEN_NOTE])
+    expect(notes.guardrail).toBe(ALLOW_ALL)
+  })
+
+  it('throws when a ref slot names a resolver the definition lacks', () => {
+    expect(() =>
+      defineAgent({ model: 'big-model', systemPrompt: 'Help.', slots: [OPEN_NOTE] }),
+    ).toThrow('slot "open-note" names resolver "notes", and no resolver in `resolvers` has that id')
+  })
+
+  it('names a misspelled field in a slot declaration', () => {
+    // A plain JavaScript config file can hold this. Only the cast lets TypeScript write it.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const misspelled = { ...OPEN_NOTE, onRemove: 'silent' } as unknown as SlotDeclaration
+    expect(() =>
+      defineAgent({
+        model: 'big-model',
+        systemPrompt: 'Help.',
+        slots: [misspelled],
+        resolvers: [NOTES],
+      }),
+    ).toThrow('slot "open-note": unknown field: onRemove')
+  })
+
+  it('throws on two slots with one name', () => {
+    expect(() =>
+      defineAgent({
+        model: 'big-model',
+        systemPrompt: 'Help.',
+        slots: [OPEN_NOTE, OPEN_NOTE],
+        resolvers: [NOTES],
+      }),
+    ).toThrow('two slots are declared with the same name: open-note')
+  })
+
+  it('throws on two resolvers or two hooks with one id', () => {
+    expect(() =>
+      defineAgent({ model: 'big-model', systemPrompt: 'Help.', resolvers: [NOTES, NOTES] }),
+    ).toThrow('two resolvers are declared with the same id: notes')
+    expect(() =>
+      defineAgent({
+        model: 'big-model',
+        systemPrompt: 'Help.',
+        hooks: [LOAD_OPEN_NOTE, LOAD_OPEN_NOTE],
+      }),
+    ).toThrow('two proposal hooks are declared with the same id: load-open-note')
+  })
+})
+
 describe('agentRunOptions', () => {
   it('builds the agent half of a run request', () => {
     const weather = defineAgent({
@@ -113,7 +225,26 @@ describe('agentRunOptions', () => {
     expect(options).not.toHaveProperty('agent')
     expect(options).not.toHaveProperty('tools')
     expect(options).not.toHaveProperty('stepSettings')
+    expect(options).not.toHaveProperty('slots')
+    expect(options).not.toHaveProperty('hooks')
+    expect(options).not.toHaveProperty('guardrail')
     expect(options.assembly).not.toHaveProperty('maxSteps')
+  })
+
+  it('hands on the slots with their resolvers, the hooks, and the guardrail', () => {
+    const notes = defineAgent({
+      model: 'm',
+      systemPrompt: 'p',
+      slots: [OPEN_NOTE],
+      resolvers: [NOTES],
+      hooks: [LOAD_OPEN_NOTE],
+      guardrail: ALLOW_ALL,
+    })
+    const options = agentRunOptions(notes, PROVIDER)
+    expect(options.slots?.declarations).toEqual([OPEN_NOTE])
+    expect(options.slots?.resolvers?.get('notes')).toBe(NOTES)
+    expect(options.hooks?.hooks).toEqual([LOAD_OPEN_NOTE])
+    expect(options.guardrail).toBe(ALLOW_ALL)
   })
 
   it('fits the fields runTurn takes under the same names', () => {

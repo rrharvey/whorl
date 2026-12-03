@@ -10,11 +10,11 @@ does. The payoff: the history the model saw, the history the user saw, and
 the record of what happened can never quietly disagree. You can even rebuild the exact
 bytes a past model call sent and check them against a recorded hash.
 
-The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-serve`. One `createAgent()`
+The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-dev`. One `createAgent()`
 call turns a system prompt, a model, and your tools into a running agent with a web UI, a
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
-Status, honestly: pre-alpha. The packages are published privately to GitHub Packages,
+Status, honestly: 1.0. The packages are published privately to GitHub Packages,
 and never to the public npm registry. All seven build stages are done and tested. "Built" means the pieces exist and do what the design says. It does not mean
 finished, and the section at the bottom says what is not built.
 
@@ -63,8 +63,8 @@ reading order for the code:
 |                     | [`whorl-browser`](../packages/browser)                     | The client for that host, and the tree it rebuilds                                                            |
 |                     | [`whorl-anthropic`](../packages/anthropic)                 | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
 |                     | [`whorl-agent`](../packages/agent)                         | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere                                   |
-| Dev tools           | [`whorl-devtools`](../packages/devtools)                   | A function library, an HTTP server, and the `whorl` / `whorl-serve` CLIs                                      |
-|                     | [`whorl-devtools-ui`](../packages/devtools-ui)             | The web UI `whorl-serve` serves                                                                               |
+| Dev tools           | [`whorl-devtools`](../packages/devtools)                   | A function library, an HTTP server, and the `whorl` / `whorl-dev` CLIs                                        |
+|                     | [`whorl-devtools-ui`](../packages/devtools-ui)             | The web UI `whorl-dev` serves                                                                                 |
 
 ## The five-minute path
 
@@ -81,7 +81,7 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-`whorl-devtools-ui` holds the built web UI, and `whorl-serve` finds it among your
+`whorl-devtools-ui` holds the built web UI, and `whorl-dev` finds it among your
 project's dependencies. To work from a clone of whorl instead, build the repo and the UI
 there:
 
@@ -91,7 +91,7 @@ pnpm build
 pnpm --filter @rrharvey/whorl-devtools-ui build
 ```
 
-**2. Describe your agent.** `whorl-serve` reads a `devtools.local.mjs` from the directory
+**2. Describe your agent.** `whorl-dev` reads a `devtools.local.mjs` from the directory
 you run it in. `createAgent` builds the shape that file exports:
 
 ```js
@@ -123,11 +123,11 @@ after a crash, is it safe to run this tool again with the same arguments?)
 **3. Serve it:**
 
 ```sh
-pnpm exec whorl-serve  # in your project; from a clone, run
+pnpm exec whorl-dev  # in your project; from a clone, run
                        # node <clone>/packages/devtools/dist/serve.js instead
 ```
 
-It prints `whorl-serve listening on http://127.0.0.1:4319 (...)`. Open that URL. The web
+It prints `whorl-dev listening on http://127.0.0.1:4319 (...)`. Open that URL. The web
 UI is your client: chat with the agent there, and watch the event stream it records while
 you do.
 
@@ -141,15 +141,17 @@ Two things worth knowing about the defaults `createAgent` chose for you:
 - `systemPromptVersion` defaults to `'agent@1'`. Bump it whenever the prompt text
   changes, because the version is recorded on every turn and is how you tell old runs
   from new ones later.
-- `whorl-serve` owns the one writer this conversation gets. A second process that ran
+- `whorl-dev` owns the one writer this conversation gets. A second process that ran
   its own turn loop against the same database would take over that writer slot, and the
   first process's next write would be rejected. Talk to the agent through the UI.
   [`devtools.md`](./devtools.md) explains the rule.
 
 `createAgent` is two steps in one call. `defineAgent` describes the agent, and
-`agentServeConfig` places it in `whorl-serve`. When your project grows its own server or
+`agentServeConfig` places it in `whorl-dev`. When your project grows its own server or
 eval suite, export the definition and hand it to `agentRunOptions` there, so every place
-runs the same agent. [`hosting.md`](./hosting.md#the-agent-package) shows how.
+runs the same agent. The definition also holds slots, resolvers, hooks and a guardrail.
+[`configuring-an-agent.md`](./configuring-an-agent.md) shows each field and how each
+host places the definition.
 
 ## A worked example to read
 

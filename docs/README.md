@@ -31,14 +31,15 @@ and the body explains the rest in plain language.
 | 24  | [`eval-scoring.md`](./eval-scoring.md)                           | Scorers, score rows, and reading results                                       |
 | 25  | [`eval-datasets.md`](./eval-datasets.md)                         | Capturing cases, and how deletion reaches the copies                           |
 | 26  | [`eval-experiments.md`](./eval-experiments.md)                   | Variants, trials, the spend ceiling, and fail-fast                             |
-| 27  | [`hosting.md`](./hosting.md)                                     | The HTTP host, the browser client, and the agent package                       |
-| 28  | [`serving-several-agents.md`](./serving-several-agents.md)       | Naming agents, binding a conversation to one, and one host for several         |
-| 29  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
-| 30  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
-| 31  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
-| 32  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 33  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
-| 34  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
+| 27  | [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it        |
+| 28  | [`hosting.md`](./hosting.md)                                     | The HTTP host, the browser client, and the agent package                       |
+| 29  | [`serving-several-agents.md`](./serving-several-agents.md)       | Naming agents, binding a conversation to one, and one host for several         |
+| 30  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
+| 31  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
+| 32  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
+| 33  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 34  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
+| 35  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
 
 ## Removed documents
 

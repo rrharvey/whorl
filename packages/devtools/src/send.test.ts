@@ -1,5 +1,5 @@
 /**
- * `whorl-serve` closes requests a dead process left open, the first time it
+ * `whorl-dev` closes requests a dead process left open, the first time it
  * takes a conversation's writer.
  */
 

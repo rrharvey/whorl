@@ -24,7 +24,7 @@ export const DEVTOOLS_PRINCIPAL = 'devtools'
 
 function saying(error: unknown): string {
   if (isNotConfigured(error)) {
-    return 'This server was started without a model, so it can only read. Give `whorl-serve` a host to say anything.'
+    return 'This server was started without a model, so it can only read. Give `whorl-dev` a host to say anything.'
   }
   if (error instanceof DevtoolsApiError && error.status === 409) {
     return 'The conversation moved on while you were typing. It is up to date now — send again.'

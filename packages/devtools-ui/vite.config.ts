@@ -6,7 +6,7 @@ import solid from 'vite-plugin-solid'
 // browser-only `types: []` config.
 
 // Matches `serve.ts`'s default port, so `pnpm dev` proxies to a locally
-// running `whorl-serve` without extra configuration.
+// running `whorl-dev` without extra configuration.
 const DEVTOOLS_SERVER = 'http://127.0.0.1:4319'
 
 export default defineConfig({

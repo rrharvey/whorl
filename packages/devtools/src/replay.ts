@@ -53,6 +53,7 @@ export async function runReplay(
     assembly: host.assembly,
     secretHashKey: host.secretHashKey,
     ...(host.tools === undefined ? {} : { tools: host.tools }),
+    ...(host.guardrail === undefined ? {} : { guardrail: host.guardrail }),
     ...input,
   })
 }

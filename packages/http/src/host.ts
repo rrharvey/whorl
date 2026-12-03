@@ -79,16 +79,9 @@ import {
   reconcile,
   resumeTurn,
   runTurn,
-  type AssemblyConfig,
-  type Guardrail,
-  type ModelAdapter,
-  type ProposalHookRegistry,
-  type Renderer,
-  type SamplingParams,
-  type StepSettingsFunction,
-  type TurnRequest,
+  type AgentRunConfig,
 } from '@rrharvey/whorl-run'
-import { NO_TOOLS, type ToolRegistry, type ToolResult } from '@rrharvey/whorl-tools'
+import { NO_TOOLS, type ToolResult } from '@rrharvey/whorl-tools'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import {
   IdentityRejectedError,
@@ -199,34 +192,16 @@ export interface HttpHostSharedOptions {
 }
 
 /**
- * One agent a host serves: what each of its turns and resumes runs with. The
- * fields carry the names `agentRunOptions` gives them, so a host spreads an
+ * One agent a host serves: what each of its turns and resumes runs with. It is
+ * the same {@link AgentRunConfig} every host takes, so a host spreads an
  * agent's run options in.
  */
-export interface HttpHostAgent {
+export interface HttpHostAgent extends AgentRunConfig {
   /**
    * The agent's name, as `agentRunOptions` sets it. In `agents` the key names
    * the agent, and a name here that differs from its key is refused at startup.
    */
   readonly agent?: string
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  readonly sampling: SamplingParams
-  /** Per-step model, sampling and tool choice, handed to every turn and every resume. */
-  readonly stepSettings?: StepSettingsFunction
-  readonly assembly: AssemblyConfig
-  readonly tools?: ToolRegistry
-  /** The run's declared slots and their resolvers, handed to every turn and every resume. */
-  readonly slots?: NonNullable<TurnRequest['slots']>
-  /**
-   * Pre-assembly hooks, handed to every turn and every resume. One registry
-   * serves every tenant, so a hook reads `context.scope` to know whose turn it
-   * is in.
-   */
-  readonly hooks?: ProposalHookRegistry
-  /** Checks each covered step's text before it is sent or stored, on every turn and every resume. */
-  readonly guardrail?: Guardrail
 }
 
 /**

@@ -145,7 +145,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
   // How a write in this process tells a watch in this process, without either
   // going back to the database to find out. It only reaches this process, and
-  // that is the case it is for: the local loop, where `whorl-serve` is both the
+  // that is the case it is for: the local loop, where `whorl-dev` is both the
   // thing writing and the thing watching. A database some other process writes
   // is noticed by the hub's own poll instead, a second or two later.
   const notifier = new LocalLogNotifier()

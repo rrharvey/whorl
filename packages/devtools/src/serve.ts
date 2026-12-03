@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 /**
- * `whorl-serve`: boots `createDevtoolsServer` against a real database and a
+ * `whorl-dev`: boots `createDevtoolsServer` against a real database and a
  * built UI directory. Nothing else in this package starts a long-running
- * process — `bin.ts`/`runCli` is JSON-in/JSON-out and exits.
+ * process. `bin.ts`/`runCli` is JSON-in/JSON-out and exits.
+ *
+ * It is a tool for one developer on one machine. It reads the database
+ * directly, checks no caller's identity, and runs one agent. A host that
+ * serves real users mounts `createHttpHost` from `@rrharvey/whorl-http`
+ * instead. The command was called `whorl-serve` before 1.0.0. That name
+ * suggested it was how an agent gets served, so it was renamed.
  *
  * Ships with no `host` by default, the same posture `cli.ts` already takes:
  * this package imports no provider package, so `/runs/:id/verify` and
@@ -15,11 +21,12 @@
  *   exists) dynamically `import()`s a file whose default export is a
  *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`
  *   alongside `hostOptions`, so one gitignored file holds everything a
- *   local run needs. CLI flags win over the config file when both are
+ *   local run needs. Both files are checked when they load, and any field
+ *   `whorl-dev` would not use stops it with the field named. CLI flags win over the config file when both are
  *   given. `db`/`uiDir`/`diagnosticsFile` inside the config resolve
  *   relative to the config file's own directory, not the caller's cwd, so
  *   its author can write paths that mean what they look like they mean
- *   regardless of where `whorl-serve` is invoked from.
+ *   regardless of where `whorl-dev` is invoked from.
  */
 
 import { existsSync } from 'node:fs'
@@ -28,19 +35,13 @@ import { pathToFileURL } from 'node:url'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { createDevtoolsServer } from './server.js'
 import type { HostOptions } from './host.js'
+import { checkHostOptions, checkServeConfig, type ServeConfig } from './serve-config.js'
 import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
+
+export type { ServeConfig }
 
 const DEFAULT_PORT = 4319
 const DEFAULT_CONFIG_PATH = './devtools.local.mjs'
-
-export interface ServeConfig {
-  readonly db?: string
-  readonly port?: number
-  readonly bindAddress?: string
-  readonly uiDir?: string
-  readonly diagnosticsFile?: string
-  readonly hostOptions?: HostOptions
-}
 
 function readFlag(argv: readonly string[], name: string): string | undefined {
   const index = argv.indexOf(`--${name}`)
@@ -65,17 +66,11 @@ async function importDefault(path: string): Promise<unknown> {
 }
 
 async function loadHost(modulePath: string): Promise<HostOptions> {
-  const value = await importDefault(modulePath)
-  // The caller's module is trusted to export what it claims; a bad shape
-  // fails loudly the first time a route uses it.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return value as HostOptions
+  return checkHostOptions(await importDefault(modulePath), modulePath)
 }
 
 async function loadConfig(configPath: string): Promise<ServeConfig> {
-  const value = await importDefault(configPath)
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- same trust boundary as loadHost
-  return value as ServeConfig
+  return checkServeConfig(await importDefault(configPath), configPath)
 }
 
 async function main(): Promise<void> {
@@ -132,7 +127,7 @@ async function main(): Promise<void> {
   })
   await server.listen(port, host)
   console.log(
-    `whorl-serve listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configExists ? `, config: ${configPath}` : ''})`,
+    `whorl-dev listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configExists ? `, config: ${configPath}` : ''})`,
   )
 }
 

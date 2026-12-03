@@ -2,8 +2,8 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: pre-alpha.** The packages are published privately to GitHub Packages, and
-> never to the public npm registry. The design and its current state are written down in
+> **Status: 1.0.** The packages are published privately to GitHub Packages, and never to
+> the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md).
 
 The core premise is that the event log is the source of truth, not a side effect of it.
@@ -116,29 +116,32 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-`whorl-devtools-ui` holds the built web UI. `whorl-serve` looks for it in the host
+`whorl-devtools-ui` holds the built web UI. `whorl-dev` looks for it in the host
 project's own dependencies, so install it beside `whorl-devtools`.
 
 ## Releasing
 
 All the packages share one version and are released together, so a host always installs
-a set that was built and tested together. While whorl is pre-alpha the version stays
-below 1.0. A minor bump (0.1.0 to 0.2.0) marks a change a host must react to, and a patch
-bump marks one it need not. The whorl packages depend on each other with ranges like
-`^0.1.0`, which accept patch releases only. So a host never mixes two minor versions.
+a set that was built and tested together. The version follows semantic versioning. A
+major bump (1.0.0 to 2.0.0) marks a change a host must react to. A minor bump (1.0.0 to
+1.1.0) adds something a host may use. A patch bump fixes something. The whorl packages
+depend on each other with ranges like `^1.0.0`, which accept minor and patch releases. So
+a host never mixes two major versions. A change to the storage schema is always a major
+release, and it ships with a migration that runs when the database opens
+([`docs/postgres.md`](./docs/postgres.md)).
 
 To release, set the version, commit it, and merge it to `main`:
 
 ```sh
-pnpm packages:version 0.2.0
-git commit -am "Release 0.2.0"
+pnpm packages:version 1.1.0
+git commit -am "Release 1.1.0"
 ```
 
 The merge starts [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
-does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
+does nothing if the tag `v1.1.0` already exists, so a `package.json` change with no bump
 publishes nothing. Otherwise it checks that every package carries the version, runs
 `pnpm check`, builds the web UI, and runs `pnpm publish` on every package with the job's
-own `GITHUB_TOKEN`. Then it pushes the tag `v0.2.0` on the commit it built. Nobody pushes
+own `GITHUB_TOKEN`. Then it pushes the tag `v1.1.0` on the commit it built. Nobody pushes
 the tag by hand, so the tag cannot land on the wrong commit. Last, it creates a GitHub
 release for the tag. GitHub writes the release notes from the titles of the pull requests
 merged since the previous version, so a good PR title is the changelog entry.

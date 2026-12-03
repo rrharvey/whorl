@@ -8,8 +8,8 @@ the matching client library: it connects to that server, rebuilds the conversati
 from the event stream, tracks in-flight work like streaming tokens and pending tool
 calls, and survives disconnects by resuming from its last position. `whorl-agent` is the
 shortest path to a running agent: `defineAgent()` turns a prompt, a model, and some tools
-into one definition that any host can run, `createAgent()` places it in `whorl-serve`, and
-[`start-here.md`](./start-here.md) walks through it.
+into one definition that any host can run, `createAgent()` places it in `whorl-dev`, the
+local development UI, and [`start-here.md`](./start-here.md) walks through it.
 
 The design stance behind all three: the server holds no conversation state of its own.
 Every route is a thin skin over a command or a run, every answer the client renders comes
@@ -113,7 +113,7 @@ cancel B's run, and a tool result sent for a run the caller's tenant does not ha
 
 `insecureLocalDevIdentity()` is a resolver that gives every request one fixed identity
 and checks nothing. It is for a laptop, behind localhost, and its name says so.
-`whorl-serve` does not use the eight routes at all. It reads the database directly for
+`whorl-dev` does not use the eight routes at all. It reads the database directly for
 one local developer, so it needed no resolver.
 
 Before a cross-origin call, a browser sends a preflight: an `OPTIONS` request that asks
@@ -261,39 +261,23 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 
 `whorl-agent` exists because wiring a host by hand takes about 900 lines
 ([`examples/chat`](../examples/chat) is those lines, commented) and most agents want the
-same wiring. `tool()` wraps a name, a description, a JSON schema, and a function into a
-declaration. `effectful` and `honorsIdempotencyKey` carry the crash-safety answers from
-[`event-types.md`](./event-types.md).
-
-The package describes an agent apart from where it runs. `defineAgent(options)` takes a
-name, a model, a system prompt and its version, sampling, `stepSettings`, tools, `maxSteps`, and
-a budget. It returns a definition that names no database, no server, and no model
-provider. The provider stays out because it carries an API key, and an eval may swap the
-adapter for a recorded one. Two helpers then place one definition in a running system:
-
-- `agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
-  arguments to `runTurn`, `resumeTurn`, `replayCase`, and `createHttpHost`, with the name
-  as `agent`. The host
-  spreads it in and adds its own driver, writer, and identity resolver. The host adds its
-  own pre-assembly hooks and slots there too, as
-  [`context-assembly.md`](./context-assembly.md#the-proposal-phase) explains.
-- `agentServeConfig(definition, { renderer, adapter, db })` returns the config
-  `whorl-serve --config` loads.
-
-`createAgent(options)` does both steps in one call for a host that only uses
-`whorl-serve`. A weather assistant shows why the split matters. It defines its agent
-once, with a route step on a small model, a reply step on another, and one
-`get_forecast` tool. Its HTTP server, its eval suite, and `whorl-serve` all read that one
-definition, so none of them can drift from the others. A variant is a spread:
-`defineAgent({ ...weather, model: 'small-model' })`.
+same wiring. `defineAgent` describes the whole agent in one place: the model, the
+prompt, the tools, the slots with their resolvers, the hooks, and the guardrail.
+`agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
+arguments to `createHttpHost`, and the host spreads it in beside its own driver,
+identity resolver and secret key. `tool()` wraps a name, a description, a JSON schema,
+and a function into a declaration. `effectful` and `honorsIdempotencyKey` carry the
+crash-safety answers from [`event-types.md`](./event-types.md).
+[`configuring-an-agent.md`](./configuring-an-agent.md) covers every field, a worked
+example with slots, and how `whorl-dev`, this host, and an eval each place a definition.
 
 Its defaults are chosen for a laptop: the database lands at `data/agent.db`, the budget
 limit at 200,000 estimator units, sampling at modest output, and `systemPromptVersion` at
 `'agent@1'`, which you bump whenever the prompt text changes so old runs stay tellable
-from new ones. On first start it generates the secret key the keyed hashes need and
-writes it beside the database (`data/agent.db.secret-key`), outside the file it protects.
-Keep that file, because the hashes of dropped secrets can only be checked while it
-exists.
+from new ones. On first start `createAgent` generates the secret key the keyed hashes
+need and writes it beside the database (`data/agent.db.secret-key`), outside the file it
+protects. Keep that file, because the hashes of dropped secrets can only be checked
+while it exists.
 
 ## Open issues
 

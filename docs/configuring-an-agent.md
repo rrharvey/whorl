@@ -1,0 +1,193 @@
+# Configuring an agent
+
+`defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
+definition holds the model, the system prompt and its version, sampling, per-step
+settings, the step ceiling, the budget, the tools, the slots, the resolvers, the
+pre-assembly hooks, and the guardrail. Every host reads the same definition, so the
+development UI, a production server, and an eval suite all run the same agent.
+
+A definition leaves out four things, because each one belongs to where the agent runs.
+The model provider carries an API key, and an eval swaps it for a recording. The
+database is the host's choice. The identity of the caller only exists behind a real
+server. The secret key that the keyed hashes need belongs beside the database.
+
+Three hosts place a definition:
+
+- `whorl-dev` is the local development UI. `createAgent` builds the config file it loads.
+- `createHttpHost` in `@rrharvey/whorl-http` is the production server. It takes
+  `agentRunOptions(definition, provider)` and the host's own driver, identity resolver
+  and secret key.
+- `replayCase` in `@rrharvey/whorl-eval` replays a recorded case against the definition.
+
+All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl-run`.
+A field means the same thing in every host, and no host drops one.
+
+`defineAgent` checks the slots when it runs. A slot that names a missing resolver, two
+slots with one name, or a misspelled field in a declaration each throw then, with the slot
+named. `whorl-dev` checks its config file the same way when it starts.
+
+## What a definition holds
+
+| Field                 | What it is                                                                |
+| --------------------- | ------------------------------------------------------------------------- |
+| `name`                | The agent's name. A host serving several agents binds conversations by it |
+| `model`               | The model every step calls, unless `stepSettings` picks another           |
+| `systemPrompt`        | What the model is told about who it is                                    |
+| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`               |
+| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort           |
+| `stepSettings`        | A function that picks the model, sampling and tool choice per step        |
+| `maxSteps`            | How many steps one turn may take                                          |
+| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                |
+| `tools`               | Tool handlers, usually built with `tool()`                                |
+| `slots`               | Slot declarations: named state the model sees beside the transcript       |
+| `resolvers`           | Code that turns a slot member's reference into text                       |
+| `hooks`               | Code that runs before every step and may write slot operations            |
+| `guardrail`           | A check on each covered step's text before it is sent or stored           |
+
+Tools, resolvers and hooks are all host code, and all three may read the host's own data.
+They sit in the definition together. An earlier version kept resolvers and hooks out of
+the definition because they read host data, while tools stayed in. Hosts then had to wire
+slots in one place and tools in another, and `whorl-dev` had no place for slots at all. We
+moved them in so that one definition is the whole agent.
+
+## Slots, resolvers and hooks
+
+A slot is a named piece of state the model sees in its own block beside the transcript,
+such as a user's settings or an open note. A slot starts empty. Something has to put
+members in it, and that is usually a hook. A hook runs before every step and calls
+`context.propose` with a slot operation. A member is either an inline `value`, shown as
+written, or a `ref`, which a resolver turns into text each time the slot is shown.
+
+A notes app shows both kinds. Its settings slot holds an inline value. Its open-note slot
+holds a reference, which the `notes` resolver reads:
+
+```js
+import { defineAgent } from '@rrharvey/whorl-agent'
+import { inlineText } from '@rrharvey/whorl-run'
+
+export const notesAgent = defineAgent({
+  name: 'notes',
+  model: 'some-model',
+  systemPrompt: 'You help the user with their notes.',
+  slots: [
+    {
+      name: 'settings',
+      shape: 'register', // holds one value, and the last write wins
+      member: 'value',
+      scope: 'conversation',
+      addBy: ['system'],
+      removeBy: ['system'],
+      onRemoved: 'silent',
+    },
+    {
+      name: 'open-note',
+      shape: 'register',
+      member: 'ref',
+      resolver: 'notes', // the id of a resolver below
+      scope: 'conversation',
+      addBy: ['system'],
+      removeBy: ['system'],
+      onRemoved: 'silent',
+    },
+  ],
+  resolvers: [
+    {
+      id: 'notes',
+      version: '1', // bump it when the text this produces changes
+      resolve: async (ref, versionId) => inlineText(await readNote(ref, versionId)),
+    },
+  ],
+  hooks: [
+    {
+      id: 'load-context',
+      version: '1',
+      run: async (context) => {
+        const user = await loadUser(context.scope)
+        await context.propose({
+          op: 'state.set',
+          slot: 'settings',
+          scope: 'conversation',
+          initiator: 'system',
+          member: { kind: 'value', value: inlineText(`units: ${user.units}`) },
+        })
+        await context.propose({
+          op: 'state.set',
+          slot: 'open-note',
+          scope: 'conversation',
+          initiator: 'system',
+          member: { kind: 'ref', ref: user.openNoteId, versionId: user.openNoteVersion },
+        })
+      },
+    },
+  ],
+})
+```
+
+`readNote` and `loadUser` stand in for the host's own data access. A resolver must give
+the same text for the same `ref` and `versionId` every time, because a later rebuild of
+the prompt relies on that. So a reference names a version of the note, and the resolver
+reads that version. A hook reads `context.scope` to learn whose turn it is, because one
+hook serves every conversation. `addBy` lists who may write a slot, and a hook writes as
+`system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
+[`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
+
+## Running it under whorl-dev
+
+`whorl-dev` reads `devtools.local.mjs` from the directory it starts in. `agentServeConfig`
+places a definition there:
+
+```js
+// devtools.local.mjs
+import { agentServeConfig } from '@rrharvey/whorl-agent'
+import { anthropicAdapter, anthropicRenderer } from '@rrharvey/whorl-anthropic'
+import { notesAgent } from './src/notes-agent.js'
+
+export default agentServeConfig(notesAgent, {
+  renderer: anthropicRenderer,
+  adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  db: 'data/notes.db',
+})
+```
+
+`createAgent` takes the definition's fields and these together, for a project with no
+other host yet. `whorl-dev` checks the file when it starts. A field it would not use,
+such as `slots` placed beside `hostOptions`, stops it with the field named. The command
+was called `whorl-serve` before 1.0.0. The old name suggested it was how an agent gets
+served, so we renamed it.
+
+## Running it as a service
+
+A production host gives `createHttpHost` the agent's run options and the settings only it
+can supply. The identity resolver says who is calling and which tenant they belong to.
+The driver says where the log lives. The secret key comes from the host's secret store:
+
+```ts
+import { createServer } from 'node:http'
+import { agentRunOptions } from '@rrharvey/whorl-agent'
+import { createHttpHost } from '@rrharvey/whorl-http'
+import { PostgresDriver } from '@rrharvey/whorl-postgres'
+
+const host = createHttpHost({
+  ...agentRunOptions(notesAgent, provider),
+  driver: await PostgresDriver.connect({ connectionString: process.env.DATABASE_URL }),
+  identity: resolveIdentityFromSession, // the host's own login check
+  secretHashKey: await loadSecretHashKey(),
+})
+
+createServer(host.requestListener).listen(8080)
+```
+
+That last line runs the agent as a service of its own. The same `host` mounts inside an
+existing server through `host.fetch` or `host.requestListener`, as
+[`hosting.md`](./hosting.md#mounting-the-routes) shows. Whorl ships no command for this.
+A production server needs an identity check, a database and a secret key, and each one
+is a decision for the host's code. A command could only take them as a config file full
+of code, which is the server above written less plainly.
+
+## Running it in an eval
+
+`replayCase` takes `agentRunOptions(definition, provider)` too. It writes the slot members
+the case recorded into the eval conversation before the turn starts, so it runs no hooks.
+It still reads the slot declarations from the definition. A declaration is configuration,
+and configuration is what an experiment's variants change.
+[`eval-replay.md`](./eval-replay.md) covers the rest.

@@ -231,6 +231,7 @@ export {
   OTHER_AGENT,
   runTurn,
   servesConversation,
+  type AgentRunConfig,
   type TurnFailed,
   type TurnRequest,
   type TurnResult,

@@ -10,23 +10,18 @@
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import type {
-  AssemblyConfig,
-  ModelAdapter,
-  Renderer,
-  SamplingParams,
-  StepSettingsFunction,
-} from '@rrharvey/whorl-run'
-import type { ToolRegistry } from '@rrharvey/whorl-tools'
+import type { AgentRunConfig } from '@rrharvey/whorl-run'
 
-export interface HostOptions {
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
-  readonly model: string
-  readonly sampling: SamplingParams
-  /** Per-step model, sampling and tool choice, handed to every turn, resume and replay. */
-  readonly stepSettings?: StepSettingsFunction
-  readonly assembly: AssemblyConfig
-  readonly tools?: ToolRegistry
+/**
+ * The agent's run options, plus the key every conversation write needs.
+ * `createAgent` and `agentServeConfig` in `@rrharvey/whorl-agent` build this.
+ */
+export interface HostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
+}
+
+/** The agent's share of a turn: every field of `host` but the secret key. */
+export function agentRunConfig(host: HostOptions): AgentRunConfig {
+  const { secretHashKey: _, ...config } = host
+  return config
 }

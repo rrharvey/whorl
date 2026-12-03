@@ -13,7 +13,7 @@ are wiring over them. The one deep check they surface is the context inspector: 
 the exact bytes the model saw at any step and show the hash comparison on screen.
 
 The server is also an ordinary whorl host, and that is the design, never a shortcut:
-while you build an agent, the web UI is your client. You hand `whorl-serve` your agent's
+while you build an agent, the web UI is your client. You hand `whorl-dev` your agent's
 configuration and do the talking in the browser, on the same screen that shows every
 event the talking writes.
 
@@ -29,13 +29,15 @@ eval harness, capture, case, replay, so the source is never touched.
 inspector (`verifyRun`, with a three-way `clean`/`diverged`/`incomplete` status instead
 of one collapsed boolean), cost at both scopes, scoring over recorded runs, and health
 (reader lag, stalled runs, expired suspensions). Replay and the divergence comparison are
-wired into both skins, including a one-delta `editPrompt` shortcut. `whorl-serve` is a
+wired into both skins, including a one-delta `editPrompt` shortcut. `whorl-dev` is a
 standalone command that boots the server against a real database and the built UI. With
 no `--ui` flag and no `uiDir` in its config, it looks for the
 `@rrharvey/whorl-devtools-ui` package beside its own package, then among the
 dependencies of the project its config file sits in. The second place is where pnpm puts
-the UI package when a host installs both. `whorl-serve` ships with no host by default, and a `--host-module <path>` flag imports a caller's own
-`HostOptions`, so verify and replay work without writing code.
+the UI package when a host installs both. `whorl-dev` ships with no host by default, and a `--host-module <path>` flag imports a caller's own
+`HostOptions`, so verify and replay work without writing code. `whorl-dev` checks a
+config file and a host module when it loads them, and stops on any field it would not
+use. The command was called `whorl-serve` before 1.0.0.
 
 The web UI (Vite and SolidJS) is one screen with four levels of detail. It opens on the
 conversation as a chat. A tool call, a run or a fork opens in place. A side panel shows
@@ -186,7 +188,7 @@ tools' own writers, the source untouched.
 The rule is a rule, never a guard. The send route will happily open a writer on any
 conversation you name and displace whoever held one, and nothing checks, because nothing
 can: a second process holding a writer leaves no mark to look for. The route is for the
-local loop, where `whorl-serve` is the only thing writing.
+local loop, where `whorl-dev` is the only thing writing.
 
 ## Host records beside a run
 

@@ -66,11 +66,11 @@ second mechanism. A hook error fails the step visibly by default. A hook may dec
 itself best-effort, in which case a skipped execution is recorded in `deviations[]`,
 because a silent skip would be unexplainable divergence.
 
-A host hands its hooks to a run in `hooks`, and the slots they write in `slots`.
-`runTurn`, `resumeTurn`, and `createHttpHost` all take both. `agentRunOptions` never fills
-them, because a hook reads the host's own data and an agent definition names no database.
-The host adds them beside the spread. `replayCase` takes no hooks, since a replay reads
-its slots from the recorded case.
+A run takes its hooks in `hooks`, and the slots they write in `slots`. `runTurn`,
+`resumeTurn`, `createHttpHost` and `whorl-dev` all take both. An agent definition holds
+them beside its tools, so `agentRunOptions` and `createAgent` fill both fields
+([`configuring-an-agent.md`](./configuring-an-agent.md)). `replayCase` takes no hooks,
+since a replay reads its slots from the recorded case.
 
 One registry serves every turn a host runs, for every tenant. So the loop passes each hook
 a `ProposalHookContext` that says whose turn it is:

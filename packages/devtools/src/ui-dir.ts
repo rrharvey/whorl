@@ -1,5 +1,5 @@
 /**
- * Where `whorl-serve` looks for the built web UI when neither `--ui` nor the
+ * Where `whorl-dev` looks for the built web UI when neither `--ui` nor the
  * config file's `uiDir` names one.
  *
  * The UI ships as its own package, `@rrharvey/whorl-devtools-ui`, whose

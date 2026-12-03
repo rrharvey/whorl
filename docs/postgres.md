@@ -60,12 +60,15 @@ lock Postgres holds for whoever asks, with no table behind it, and here it makes
 second process wait for the first. The lock is keyed by schema name, so two schemas never
 wait on each other.
 
-**The schema version has no migration path**
-([#52](https://github.com/rrharvey/whorl/issues/52)). The driver writes `SCHEMA_VERSION`
+**The schema version changes only with a migration.** The driver writes `SCHEMA_VERSION`
 into its `meta` table and refuses a schema that carries a different one. The SQLite
-driver does the same with `PRAGMA user_version`. Whorl is pre-alpha and its packages are
-published only privately, so the remedy for a mismatch is to drop the schema and let the
-driver rebuild it.
+driver does the same with `PRAGMA user_version`. Both versions have been 1 since the
+drivers were written, and every 1.x release opens a database that 1.0.0 wrote. A release
+that changes `SCHEMA_VERSION`, or the stores' `STORE_SCHEMA_VERSION`, is a major release,
+and it ships with a migration that runs when the database opens. The migration code does
+not exist yet ([#52](https://github.com/rrharvey/whorl/issues/52)). It gets built before
+the first schema change, because the log and the eval datasets cannot be rebuilt from
+anything else.
 
 ## The schema is the SQLite one
 
