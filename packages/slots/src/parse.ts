@@ -42,6 +42,7 @@ const KNOWN_FIELDS = new Set([
   'budget',
   'onRemoved',
   'memberRenderer',
+  'trust',
 ])
 
 const SHAPES = new Set(['register', 'set'])
@@ -50,6 +51,7 @@ const SCOPES: readonly SlotScope[] = ['conversation', 'run', 'local']
 const ON_REMOVED = new Set(['tombstone', 'silent'])
 const EVICTIONS = new Set(['oldest'])
 const INITIATORS = new Set(['model', 'user', 'system'])
+const TRUSTS = new Set(['external', 'host'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -193,6 +195,20 @@ export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaratio
   }
 
   checkMemberRenderer(value['memberRenderer'], issues)
+
+  const trust = value['trust']
+  if (trust !== undefined && (typeof trust !== 'string' || !TRUSTS.has(trust))) {
+    issues.push(`trust must be one of: ${[...TRUSTS].join(', ')}`)
+  }
+  // The host vouches for a `host` slot's content, and it can only vouch for
+  // what it wrote. A member a user or the model added is neither, so a slot
+  // they can add to has to stay `external`.
+  if (trust === 'host' && Array.isArray(value['addBy'])) {
+    const writers: readonly unknown[] = value['addBy']
+    if (writers.some((writer) => writer !== 'system')) {
+      issues.push('trust must be external when addBy lets the user or the model add members')
+    }
+  }
 
   for (const key of Object.keys(value)) {
     if (!KNOWN_FIELDS.has(key)) {

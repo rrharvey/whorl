@@ -593,6 +593,16 @@ export interface ContextAssembledPayload {
   readonly restatementSteps: RestatementSteps
   readonly includeDate: boolean
   readonly includeInterrupted: boolean
+  /**
+   * Written only as `false`, on a step whose host turned off the notice that
+   * tells the model how to read slot content and tool results.
+   *
+   * Absent means the notice was on, or that the policy that ran has no notice
+   * at all. `assemblyPolicyVersion` says which: `whorl/default` writes the
+   * notice from version `5`. Which sentences it held follows from the slots
+   * and tools the same record states, so they are not repeated here.
+   */
+  readonly dataNotice?: false
 
   // ── What varied when this ran ─────────────────────────────────────────────
   // The two inputs assembly cannot re-derive on its own.
@@ -1109,6 +1119,12 @@ export interface RenderedSlotMember {
 export interface RenderedSlot {
   readonly slot: string
   readonly members: readonly RenderedSlotMember[]
+  /**
+   * Present only for a slot the host vouches for, because its members go out
+   * in a different tag. Absent means `external`, which is also every record
+   * written before the field existed.
+   */
+  readonly trust?: 'host'
 }
 
 /**

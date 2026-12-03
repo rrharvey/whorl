@@ -219,6 +219,7 @@ export {
   DEFAULT_POLICY_VERSION,
   FRAMEWORK_REDUCER_VERSION,
   secretTombstone,
+  slotMemberText,
   systemPromptHash,
   toolsHash,
   UNANSWERED_TOOL_RESULT,
@@ -307,6 +308,15 @@ export {
 } from './writer.js'
 
 export { unknownPart } from './render.js'
+
+export {
+  dataNotice,
+  escapeDataTags,
+  HOST_DATA_TAG,
+  markData,
+  UNTRUSTED_DATA_TAG,
+  type DataNoticeKinds,
+} from './data-marking.js'
 
 export type {
   Block,

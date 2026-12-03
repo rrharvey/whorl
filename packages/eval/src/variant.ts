@@ -86,6 +86,8 @@ export interface AssemblyConfigDelta {
   readonly includeInterrupted?: boolean
   readonly placementPolicy?: PlacementPolicy
   readonly slotBlockPosition?: SlotBlockPosition
+  /** Whether the system region ends with the notice on how to read slot content and tool results. */
+  readonly dataNotice?: boolean
 }
 
 /**
@@ -287,6 +289,7 @@ function applyAssembly(
   const includeInterrupted = over(delta?.includeInterrupted, base.includeInterrupted)
   const placementPolicy = over(delta?.placementPolicy, base.placementPolicy)
   const slotBlockPosition = over(delta?.slotBlockPosition, base.slotBlockPosition)
+  const dataNotice = over(delta?.dataNotice, base.dataNotice)
   return {
     // The one required field, so it always has a value and never needs the
     // absent-or-present dance the rest do.
@@ -302,6 +305,7 @@ function applyAssembly(
     ...(includeInterrupted === undefined ? {} : { includeInterrupted }),
     ...(placementPolicy === undefined ? {} : { placementPolicy }),
     ...(slotBlockPosition === undefined ? {} : { slotBlockPosition }),
+    ...(dataNotice === undefined ? {} : { dataNotice }),
   }
 }
 

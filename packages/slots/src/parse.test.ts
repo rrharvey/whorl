@@ -119,6 +119,32 @@ describe('parseSlotDeclaration', () => {
     expect(result.issues).toContain('memberRenderer.reconstructible must be a boolean when present')
   })
 
+  it('accepts host trust on a slot only the host writes', () => {
+    const result = parseSlotDeclaration({ ...VALID, addBy: ['system'], trust: 'host' })
+    expect(result.ok).toBe(true)
+  })
+
+  it('accepts external trust on a slot anyone writes', () => {
+    const result = parseSlotDeclaration({ ...VALID, trust: 'external' })
+    expect(result.ok).toBe(true)
+  })
+
+  it('refuses host trust on a slot the user or the model can add to', () => {
+    const result = parseSlotDeclaration({ ...VALID, trust: 'host' })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain(
+      'trust must be external when addBy lets the user or the model add members',
+    )
+  })
+
+  it('rejects a trust level it does not know', () => {
+    const result = parseSlotDeclaration({ ...VALID, trust: 'full' })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain('trust must be one of: external, host')
+  })
+
   it('reports every problem at once', () => {
     const result = parseSlotDeclaration({ name: '' })
     expect(result.ok).toBe(false)

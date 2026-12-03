@@ -42,6 +42,7 @@ named. `whorl-dev` checks its config file the same way when it starts.
 | `tools`               | Tool handlers, usually built with `tool()`                                |
 | `slots`               | Slot declarations: named state the model sees beside the transcript       |
 | `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                   |
+| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content    |
 | `resolvers`           | Code that turns a slot member's reference into text                       |
 | `hooks`               | Code that runs before every step and may write slot operations            |
 | `guardrail`           | A check on each covered step's text before it is sent or stored           |
@@ -80,6 +81,7 @@ export const notesAgent = defineAgent({
       addBy: ['system'],
       removeBy: ['system'],
       onRemoved: 'silent',
+      trust: 'host', // the host wrote it, so the model may rely on it
     },
     {
       name: 'open-note',
@@ -132,6 +134,14 @@ reads that version. A hook reads `context.scope` to learn whose turn it is, beca
 hook serves every conversation. `addBy` lists who may write a slot, and a hook writes as
 `system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
+
+The `settings` slot declares `trust: 'host'`, because the host wrote its value from its
+own records. Its member reaches the model in a `<context>` tag, which the model is told
+to rely on. The `open-note` slot leaves `trust` out, so it is `external`. A person wrote
+the note, and the note could hold text that tries to give the model orders. Its member
+goes out in an `<untrusted_data>` tag.
+[`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice that
+explains them.
 
 ## Where the slots go
 

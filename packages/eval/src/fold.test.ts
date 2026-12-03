@@ -583,6 +583,7 @@ describe('the recipe summary', () => {
       ...RECIPE,
       assemblyPolicyVersion: 3,
       slotBlockPosition: 'before',
+      dataNotice: false,
       memberRendererVersions: ['whorl-test/table-row@1'],
       cacheBreakpoint: { region: 'transcript', nodeId: nodeId('node_1') },
     })
@@ -598,6 +599,7 @@ describe('the recipe summary', () => {
       budgetEstimatorVersion: 'chars-4@1',
       placementPolicy: 'substitute',
       slotBlockPosition: 'before',
+      dataNotice: false,
       toolSchemaVersions: ['search@1'],
       resolverVersions: [],
       memberRendererVersions: ['whorl-test/table-row@1'],
@@ -616,6 +618,7 @@ describe('the recipe summary', () => {
     // record predates the field" are different facts, and neither is an empty
     // list this fold made up.
     expect(recipe).not.toHaveProperty('slotBlockPosition')
+    expect(recipe).not.toHaveProperty('dataNotice')
     expect(recipe).not.toHaveProperty('memberRendererVersions')
     expect(recipe).not.toHaveProperty('cacheBreakpoint')
     expect(recipe?.model).toBe('claude-sonnet-5')

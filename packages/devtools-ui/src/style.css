@@ -1586,6 +1586,27 @@ button:disabled {
   white-space: pre-wrap;
 }
 
+/* A rebuilt request body. It can be the whole conversation, so it scrolls in
+   its own box instead of stretching the panel. */
+.ctx-request {
+  margin: 6px 0 0;
+  max-height: 480px;
+  overflow: auto;
+  padding: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.ctx-request-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .rail-close {
   align-self: flex-end;
 }

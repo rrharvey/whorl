@@ -41,7 +41,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@4'
+export const RENDERER_VERSION = 'anthropic/messages@5'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -152,14 +152,11 @@ function contentBlock(part: RenderedPart): TextContent | OpaqueContent {
         // `renderedHash` stays stable for hosts whose tools never fail.
         ...(part.isError ? { is_error: true } : {}),
       }
-    // The wrapper is what tells the model this is data to read, not
-    // instructions to follow. `JSON.stringify` quotes and escapes the source
-    // name, so a name holding `"` or `>` cannot break out of the attribute.
+    // The policy already wrapped the member in its tag and escaped anything
+    // that would forge one. Sending the text as it stands keeps what the
+    // record shows and what the model reads the same.
     case 'data':
-      return {
-        type: 'text',
-        text: `<untrusted_data source=${JSON.stringify(part.source)}>\n${part.text}\n</untrusted_data>`,
-      }
+      return { type: 'text', text: part.text }
     default:
       return unknownPart(part)
   }

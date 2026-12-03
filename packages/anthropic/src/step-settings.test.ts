@@ -183,6 +183,15 @@ async function expectRebuilds(
         includeInterrupted: recipe.includeInterrupted,
         restatementSteps: recipe.restatementSteps,
         placementPolicy: recipe.placementPolicy,
+        // The notice reads only how many tools the step offered.
+        tools: (tools ?? []).map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.inputSchema,
+          schemaVersion: '',
+          effectful: false,
+        })),
+        ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
       }),
       recipe.deviations,
     )

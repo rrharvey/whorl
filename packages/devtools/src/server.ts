@@ -37,7 +37,7 @@ import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { Renderer } from '@rrharvey/whorl-run'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
-import { verifyRun } from './context.js'
+import { stepRequest, verifyRun } from './context.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import {
@@ -55,6 +55,7 @@ import {
   sendMessage,
 } from './send.js'
 import { scoreRun } from './score.js'
+import { runSlots } from './slots.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { listTenants, resolveTenant, TenantResolutionError, type TenantLabeler } from './tenant.js'
 import { conversationTimeline } from './timeline.js'
@@ -135,6 +136,8 @@ const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
+const RUN_SLOTS_ROUTE = /^\/runs\/([^/]+)\/slots$/
+const RUN_STEP_REQUEST_ROUTE = /^\/runs\/([^/]+)\/steps\/(\d+)\/request$/
 const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
 const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
 const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
@@ -142,6 +145,9 @@ const RUN_HOST_RECORDS_ROUTE = /^\/runs\/([^/]+)\/host-records$/
 
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
+  // A step with slots rebuilds only through the agent's own resolvers, so the
+  // context check and the raw request take the host's slots when there is one.
+  const slotsOption = options.host?.slots === undefined ? {} : { slots: options.host.slots }
 
   // How a write in this process tells a watch in this process, without either
   // going back to the database to find out. It only reaches this process, and
@@ -333,8 +339,38 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
           'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
         )
       const scope = await requireScope(query)
-      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), { renderer })
+      const result = await verifyRun(driver, scope, runId(verifyMatch[1]), {
+        renderer,
+        ...slotsOption,
+      })
       writeJson(res, 200, result)
+      return true
+    }
+
+    const requestMatch = req.method === 'GET' ? RUN_STEP_REQUEST_ROUTE.exec(pathname) : null
+    if (requestMatch?.[1] !== undefined && requestMatch[2] !== undefined) {
+      const renderer = options.renderer ?? options.host?.renderer
+      if (renderer === undefined)
+        throw new HttpError(
+          501,
+          'no renderer configured — pass `renderer` or `host` to `createDevtoolsServer`',
+        )
+      const scope = await requireScope(query)
+      const step = Number(requestMatch[2])
+      const result = await stepRequest(driver, scope, runId(requestMatch[1]), step, {
+        renderer,
+        ...slotsOption,
+      })
+      writeJson(res, 200, result)
+      return true
+    }
+
+    // Works without a host: a `value` member's text is on the record. Only a
+    // `ref` member needs the agent's resolvers to be read again.
+    const slotsMatch = req.method === 'GET' ? RUN_SLOTS_ROUTE.exec(pathname) : null
+    if (slotsMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      writeJson(res, 200, await runSlots(driver, scope, runId(slotsMatch[1]), options.host?.slots))
       return true
     }
 

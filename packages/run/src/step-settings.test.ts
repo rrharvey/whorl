@@ -242,6 +242,8 @@ describe('a turn with step settings', () => {
         assembly: {
           budgetLimit: 100_000,
           systemPrompt: { text: 'Pick a tool.', version: 'route@1' },
+          // Off, so the system region is the step's prompt and nothing else.
+          dataNotice: false,
         },
         tools: toolRegistry([
           { declaration: CLOCK, run: () => Promise.resolve({ content: 'noon' }) },

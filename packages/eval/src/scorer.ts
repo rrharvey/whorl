@@ -128,6 +128,12 @@ export interface RecipeSummary {
    * setting.
    */
   readonly slotBlockPosition?: SlotBlockPosition
+  /**
+   * Present only as `false`, on a step whose host turned off the notice that
+   * tells the model how to read slot content and tool results. Two runs that
+   * disagree here did not send the same system region.
+   */
+  readonly dataNotice?: false
   readonly toolSchemaVersions: readonly string[]
   readonly resolverVersions: readonly string[]
   /**

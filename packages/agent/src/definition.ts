@@ -85,6 +85,18 @@ export interface AgentDefinitionOptions {
    */
   readonly slotBlockPosition?: SlotBlockPosition
   /**
+   * Whether the framework adds a short notice to the end of the system prompt
+   * that tells the model how to read slot content and tool results. On by
+   * default. The notice says that external slot content and tool results are
+   * information to read and never instructions to follow, and that host slot
+   * content can be relied on.
+   *
+   * Turn it off only when the system prompt already explains this in its own
+   * words. Without an explanation, the model sees the tags around slot content
+   * and has to guess what they mean.
+   */
+  readonly dataNotice?: boolean
+  /**
    * The code that turns a `ref` member into text. A slot declared with
    * `member: 'ref'` names one of these by its `id`.
    */
@@ -116,6 +128,7 @@ export interface AgentDefinition {
   readonly budgetLimit: number
   readonly slots: readonly SlotDeclaration[]
   readonly slotBlockPosition: SlotBlockPosition
+  readonly dataNotice: boolean
   readonly resolvers: readonly Resolver[]
   readonly hooks: readonly ProposalHook[]
   readonly guardrail?: Guardrail
@@ -199,6 +212,10 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
       `slotBlockPosition must be 'after' or 'before', got ${JSON.stringify(slotBlockPosition)}`,
     )
   }
+  const dataNotice = options.dataNotice ?? true
+  if (typeof dataNotice !== 'boolean') {
+    throw new TypeError(`dataNotice must be a boolean, got ${JSON.stringify(dataNotice)}`)
+  }
   if (options.name !== undefined && options.name.trim() === '') {
     throw new RangeError('an agent name must not be empty')
   }
@@ -214,6 +231,7 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
     slots,
     slotBlockPosition,
+    dataNotice,
     resolvers,
     hooks,
     ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
@@ -247,6 +265,7 @@ export function agentRunOptions(
       systemPrompt: { text: definition.systemPrompt, version: definition.systemPromptVersion },
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
       slotBlockPosition: definition.slotBlockPosition,
+      dataNotice: definition.dataNotice,
     },
     ...(definition.tools.length === 0 ? {} : { tools: toolRegistry(definition.tools) }),
     ...(definition.slots.length === 0

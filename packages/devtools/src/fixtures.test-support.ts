@@ -25,6 +25,7 @@ import {
   type ProviderRequest,
   type RenderInput,
   type Renderer,
+  type AgentRunConfig,
   type SamplingParams,
   type StepSettingsFunction,
 } from '@rrharvey/whorl-run'
@@ -194,6 +195,9 @@ export async function recordTurn(
   options: {
     readonly tools?: ReturnType<typeof toolRegistry>
     readonly stepSettings?: StepSettingsFunction
+    readonly slots?: AgentRunConfig['slots']
+    readonly hooks?: AgentRunConfig['hooks']
+    readonly slotBlockPosition?: 'before' | 'after'
   } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
@@ -216,9 +220,17 @@ export async function recordTurn(
     adapter,
     model: 'fake-model',
     sampling: SAMPLING,
-    assembly: { budgetLimit: 100_000, systemPrompt: { text: 'be terse', version: 'fixture@1' } },
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+      ...(options.slotBlockPosition === undefined
+        ? {}
+        : { slotBlockPosition: options.slotBlockPosition }),
+    },
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
+    ...(options.slots === undefined ? {} : { slots: options.slots }),
+    ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
   })
   return result.runId
 }

@@ -9,10 +9,13 @@
  * a live `ConversationWriter`, so a read-only inspection needs no secret hash
  * key and opens no writer on anything.
  *
- * A slot-bearing recipe rebuilds only as far as the pin, never the resolved
- * text — the same limit `docs/how-a-turn-runs.md` records for `/verify`
- * itself: a `ref` member's record is its pin, not its bytes, so a full rebuild
- * needs the host's own resolvers, which this function does not have.
+ * A step with slots needs more than the record. A `ref` member's record is
+ * its pin, a pointer and a hash, never its text. So a caller that passes the
+ * agent's `slots` gets those steps rebuilt in full, through the agent's own
+ * resolvers, and a caller that does not gets them reported as unavailable.
+ * A member whose source has changed since the step is reported the same way,
+ * because the rebuilt bytes would differ for a reason that is no fault in the
+ * record.
  */
 
 import { foldStream, pathTo } from '@rrharvey/whorl-conversation'
@@ -23,7 +26,6 @@ import {
   DEFAULT_POLICY,
   hasValue,
   isStated,
-  readStatement,
   readStream,
   renderedHash,
   resolveConfig,
@@ -32,6 +34,8 @@ import {
   type Renderer,
   type Restated,
 } from '@rrharvey/whorl-run'
+import { resolveRestated } from './restated.js'
+import { slotReader, type SlotReader, type SlotSource } from './slots.js'
 
 export interface VerifyOptions {
   readonly renderer: Renderer
@@ -41,6 +45,12 @@ export interface VerifyOptions {
    * large enough never to bind.
    */
   readonly budgetLimit?: number
+  /**
+   * The agent's slot declarations and resolvers. A step that recorded slots
+   * rebuilds only with these, because a `ref` member's text is not on the
+   * record. Without them such a step is reported as unavailable.
+   */
+  readonly slots?: SlotSource
 }
 
 const DEFAULT_BUDGET_LIMIT = 10_000_000
@@ -97,26 +107,126 @@ export async function verifyRun(
   runId: RunId,
   options: VerifyOptions,
 ): Promise<RunVerification> {
+  const rebuilt = await rebuildSteps(driver, scope, runId, options)
+  const steps = rebuilt.map((step) => step.verification)
+  return { runId, steps, status: statusOf(steps) }
+}
+
+/**
+ * One step's request, rebuilt from the record: the exact bytes the renderer
+ * would send, as text. `status` says whether their hash is the recorded one.
+ */
+export type StepRequest =
+  | {
+      readonly stepIndex: number
+      readonly status: 'match'
+      readonly body: string
+    }
+  | {
+      readonly stepIndex: number
+      readonly status: 'mismatch'
+      /** The rebuild. Its hash is not the recorded one, so the model was sent something else. */
+      readonly body: string
+      readonly recordedHash: string
+      readonly rebuiltHash: string
+    }
+  | {
+      readonly stepIndex: number
+      readonly status: 'unavailable' | 'unsupported-version'
+      readonly reason: string
+    }
+
+/**
+ * Rebuilds one step's request and hands back its bytes as text.
+ *
+ * The record keeps a hash of the request and never the request itself. A
+ * rebuild whose hash matches is byte for byte what the provider received,
+ * including whatever wrapping the renderer put around each part.
+ */
+export async function stepRequest(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  runId: RunId,
+  stepIndex: number,
+  options: VerifyOptions,
+): Promise<StepRequest> {
+  const rebuilt = await rebuildSteps(driver, scope, runId, options, stepIndex)
+  const step = rebuilt.find((each) => each.verification.stepIndex === stepIndex)
+  if (step === undefined) {
+    return { stepIndex, status: 'unavailable', reason: `the run has no step ${stepIndex}` }
+  }
+  const { verification, body } = step
+  const text = body === undefined ? undefined : new TextDecoder().decode(body)
+  if (verification.status === 'match' && text !== undefined) {
+    return { stepIndex, status: 'match', body: text }
+  }
+  if (verification.status === 'mismatch' && text !== undefined) {
+    return {
+      stepIndex,
+      status: 'mismatch',
+      body: text,
+      recordedHash: verification.recordedHash,
+      rebuiltHash: verification.rebuiltHash,
+    }
+  }
+  if (verification.status === 'unsupported-version') {
+    return {
+      stepIndex,
+      status: 'unsupported-version',
+      reason: `the step was recorded as version ${verification.recorded} and this build rebuilds version ${verification.rebuilds}`,
+    }
+  }
+  return {
+    stepIndex,
+    status: 'unavailable',
+    reason: verification.status === 'unavailable' ? verification.reason : 'nothing was rebuilt',
+  }
+}
+
+interface RebuiltStep {
+  readonly verification: StepVerification
+  /** The rebuilt request. Absent when nothing could be rebuilt. */
+  readonly body?: Uint8Array
+}
+
+/**
+ * Rebuilds the run's steps in order. With `only`, stops after that step, but
+ * still walks the ones before it, because a step may point back at an earlier
+ * step's statement.
+ */
+async function rebuildSteps(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  runId: RunId,
+  options: VerifyOptions,
+  only?: number,
+): Promise<readonly RebuiltStep[]> {
   const events = await readStream(driver, { scope: 'run', ...scope, runId })
   const steps = events.filter((event) => event.type === CONTEXT_ASSEMBLED)
   const tree = await foldStream(driver, { scope: 'conversation', ...scope })
+  const reader = slotReader(options.slots)
 
-  const results: StepVerification[] = []
+  const results: RebuiltStep[] = []
   for (const [stepIndex, assembled] of steps.entries()) {
+    if (only !== undefined && stepIndex > only) break
+    if (only !== undefined && stepIndex < only) continue
     const rebuilds = RUN_EVENT_VERSIONS[CONTEXT_ASSEMBLED]
     if (assembled.v !== rebuilds) {
-      results.push({ stepIndex, status: 'unsupported-version', recorded: assembled.v, rebuilds })
+      results.push({
+        verification: { stepIndex, status: 'unsupported-version', recorded: assembled.v, rebuilds },
+      })
       continue
     }
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const recipe = assembled.payload as ContextAssembledPayload
     // Sequential: a step may fetch a blob, and later steps may point back at
     // an earlier one's statement.
-    // oxlint-disable-next-line eslint/no-await-in-loop
-    results.push(await rebuildStep(driver, scope, events, tree, recipe, stepIndex, options))
+    results.push(
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await rebuildStep(driver, scope, events, tree, recipe, stepIndex, options, reader),
+    )
   }
-
-  return { runId, steps: results, status: statusOf(results) }
+  return results
 }
 
 async function rebuildStep(
@@ -127,7 +237,26 @@ async function rebuildStep(
   recipe: ContextAssembledPayload,
   stepIndex: number,
   options: VerifyOptions,
-): Promise<StepVerification> {
+  reader: SlotReader,
+): Promise<RebuiltStep> {
+  const unavailable = (reason: string): RebuiltStep => ({
+    verification: { stepIndex, status: 'unavailable', reason },
+  })
+  // This build carries one version of the policy and one of the renderer. A
+  // step written under another one is not wrong, and rebuilding it with these
+  // would report a mismatch that only says the code changed.
+  const recordedPolicy = `${recipe.assemblyPolicyId}@${recipe.assemblyPolicyVersion}`
+  const thisPolicy = `${DEFAULT_POLICY.id}@${DEFAULT_POLICY.version}`
+  if (recordedPolicy !== thisPolicy) {
+    return unavailable(
+      `this step was assembled by ${recordedPolicy}, and this build rebuilds ${thisPolicy}`,
+    )
+  }
+  if (recipe.rendererVersion !== options.renderer.version) {
+    return unavailable(
+      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${options.renderer.version}`,
+    )
+  }
   const prompt = await resolveRestated(
     driver,
     scope,
@@ -136,21 +265,21 @@ async function rebuildStep(
     (s) => s.systemPrompt,
   )
   const tools = await resolveRestated(driver, scope, events, recipe.tools, (s) => s.tools)
-  if (prompt === 'unavailable' || tools === 'unavailable') {
-    return {
-      stepIndex,
-      status: 'unavailable',
-      reason: 'the record points back at a full statement this stream does not hold',
-    }
+  const stated = await resolveRestated(driver, scope, events, recipe.slots, (s) => s.slots)
+  if (prompt === 'unavailable' || tools === 'unavailable' || stated === 'unavailable') {
+    return unavailable('the record points back at a full statement this stream does not hold')
   }
-  if (recipe.slots !== undefined) {
-    return {
-      stepIndex,
-      status: 'unavailable',
-      reason: "this step recorded slot members — a full rebuild needs the host's own resolvers",
+  let slots: Parameters<typeof DEFAULT_POLICY.replay>[0]['slots'] = []
+  if (stated !== undefined) {
+    if (options.slots === undefined) {
+      return unavailable(
+        "this step recorded slot members — a full rebuild needs the agent's own resolvers",
+      )
     }
+    const resolved = await reader.resolve(stated)
+    if (!resolved.ok) return unavailable(resolved.reason)
+    slots = resolved.slots
   }
-
   const blocks = DEFAULT_POLICY.replay(
     {
       path: pathTo(tree, recipe.headNodeId),
@@ -159,7 +288,7 @@ async function rebuildStep(
       sampling: recipe.sampling,
       assembledAt: recipe.assembledAt,
       stepIndex,
-      slots: [],
+      slots,
       substitutions: recipe.substitutions,
     },
     resolveConfig({
@@ -171,6 +300,23 @@ async function rebuildStep(
       includeInterrupted: recipe.includeInterrupted,
       restatementSteps: recipe.restatementSteps,
       placementPolicy: recipe.placementPolicy,
+      // The notice names tool results when the step offered a tool, so the
+      // rebuild needs the tools the record states. It reads only how many
+      // there are. The fields a declaration has beyond what was offered never
+      // reach the payload, so these stand-ins cannot change a byte.
+      tools: (tools ?? []).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        schemaVersion: '',
+        effectful: false,
+      })),
+      ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
+      // Absent on a record written before slots could go first, which is the
+      // same as the old fixed place after the messages.
+      ...(recipe.slotBlockPosition === undefined
+        ? {}
+        : { slotBlockPosition: recipe.slotBlockPosition }),
     }),
     recipe.deviations,
   )
@@ -186,30 +332,27 @@ async function rebuildStep(
   })
   const hash = renderedHash(rebuilt.body)
   if (hash !== recipe.renderedHash) {
-    return { stepIndex, status: 'mismatch', recordedHash: recipe.renderedHash, rebuiltHash: hash }
+    return {
+      verification: {
+        stepIndex,
+        status: 'mismatch',
+        recordedHash: recipe.renderedHash,
+        rebuiltHash: hash,
+      },
+      body: rebuilt.body,
+    }
   }
-  const how = [shapeOf('prompt', recipe.systemPrompt), shapeOf('tools', recipe.tools)]
+  const how = [
+    shapeOf('prompt', recipe.systemPrompt),
+    shapeOf('tools', recipe.tools),
+    shapeOf('slots', recipe.slots),
+  ]
     .filter((part): part is string => part !== undefined)
     .join(', ')
-  return { stepIndex, status: 'match', bytes: rebuilt.body.byteLength, how }
-}
-
-async function resolveRestated<T>(
-  driver: StorageDriver,
-  scope: ConversationScope,
-  events: readonly { readonly seq: number; readonly payload: unknown }[],
-  field: Restated<T> | undefined,
-  read: (recipe: ContextAssembledPayload) => Restated<T> | undefined,
-): Promise<T | undefined | 'unavailable'> {
-  if (field === undefined) return undefined
-  if (isStated(field)) return (await readStatement(driver, scope, field)) ?? 'unavailable'
-
-  const carrier = events.find((event) => event.seq === field.seq)
-  const stated =
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    carrier === undefined ? undefined : read(carrier.payload as ContextAssembledPayload)
-  if (stated === undefined || !isStated(stated) || stated.hash !== field.hash) return 'unavailable'
-  return (await readStatement(driver, scope, stated)) ?? 'unavailable'
+  return {
+    verification: { stepIndex, status: 'match', bytes: rebuilt.body.byteLength, how },
+    body: rebuilt.body,
+  }
 }
 
 function shapeOf(name: string, field: Restated<unknown> | undefined): string | undefined {

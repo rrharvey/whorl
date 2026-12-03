@@ -4,7 +4,7 @@
  *
  * Almost everything here is a reader. `resolveTenant`, `listConversations`,
  * `conversationTree`, `listRuns`, `runTrace`, `conversationCost`/`runCost`,
- * `scoreRun`, and `healthReport` all fold projections and stores that already
+ * `scoreRun`, `runSlots`, and `healthReport` all fold projections and stores that already
  * exist for other reasons. `verifyRun`, `runReplay`/`editPrompt`, and
  * `compareRuns` are the "try things" verbs, and the two that run anything
  * live take a `HostOptions` — this package imports no provider package of its
@@ -52,12 +52,24 @@ export {
 } from './timeline.js'
 
 export {
+  stepRequest,
   verifyRun,
+  type StepRequest,
   type VerifyOptions,
   type StepVerification,
   type RunVerification,
   type VerificationStatus,
 } from './context.js'
+
+export {
+  runSlots,
+  type RunSlots,
+  type SlotMemberText,
+  type SlotMemberView,
+  type SlotSource,
+  type SlotView,
+  type StepSlots,
+} from './slots.js'
 
 export { conversationCost, runCost, type CostOptions, type CostReport } from './cost.js'
 
