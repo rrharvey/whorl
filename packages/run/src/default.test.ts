@@ -741,7 +741,7 @@ describe('the recipe', () => {
       providerId: 'anthropic',
       sampling: SAMPLING,
       assemblyPolicyId: 'whorl/default',
-      assemblyPolicyVersion: 3,
+      assemblyPolicyVersion: 4,
       reducerVersion: 'whorl/reducer@1',
       resolverVersions: [],
       memberRendererVersions: [],
@@ -1399,22 +1399,67 @@ describe('the cache breakpoint', () => {
   const SLOTS = [resolvedSlot('open-files', [slotMember('a.ts', 'contents of a')])]
   const PATH = [node('n1', 'user', 'hello'), node('n2', 'assistant', 'hi')]
 
-  /** Which block carries the mark, as `role:text`, or nothing when none does. */
-  const markedIn = (blocks: readonly Block[]): string | undefined => {
-    const marked = blocks.filter((block) => block.cacheBreakpoint === true)
-    expect(marked.length).toBeLessThanOrEqual(1)
-    return marked.length === 0 ? undefined : said(marked)[0]
-  }
+  /** The last block carrying a mark, as `role:text`, or nothing when none does. */
+  const markedIn = (blocks: readonly Block[]): string | undefined => allMarked(blocks).at(-1)
 
-  it('ends at the system region when the slot block goes in front of the transcript', () => {
-    // The slot block changes every step and sits ahead of everything but the
-    // system prompt, so nothing past the prompt survives to the next step.
+  /** Every block carrying a mark, as `role:text`, in payload order. */
+  const allMarked = (blocks: readonly Block[]): readonly string[] =>
+    said(blocks.filter((block) => block.cacheBreakpoint === true))
+
+  it('marks the slot block and the transcript when the slot block goes in front', () => {
+    // Slot content usually holds still, so the transcript marker lets the next
+    // step read the whole conversation from the cache. The slot block's own
+    // marker keeps the system prompt cached on a step where the slots changed.
     const decision = DEFAULT_POLICY.decide(
       input(PATH, { slots: SLOTS }),
       config({ systemPrompt: PROMPT, slotBlockPosition: 'before' }),
     )
-    expect(markedIn(decision.blocks)).toBe('system:be brief')
-    expect(decision.recipe.cacheBreakpoint).toStrictEqual({ region: 'system' })
+    expect(allMarked(decision.blocks)).toStrictEqual([
+      'user:data a.ts: contents of a',
+      'assistant:hi',
+    ])
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+      region: 'transcript',
+      nodeId: nodeId('n2'),
+    })
+  })
+
+  it('marks only the slot block when the slot block goes in front and eviction fired', () => {
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT, slotBlockPosition: 'before', budgetLimit: 40, headroom: 0 }),
+    )
+    expect(decision.deviations.map((deviation) => deviation.kind)).toContain('evicted')
+    expect(allMarked(decision.blocks)).toStrictEqual(['user:data a.ts: contents of a'])
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({ region: 'slots' })
+  })
+
+  it('marks the same way under either position when no slot has members', () => {
+    // No slot block renders, so the payload has the same shape either way.
+    for (const slotBlockPosition of ['after', 'before'] as const) {
+      const decision = DEFAULT_POLICY.decide(
+        input(PATH, { slots: [resolvedSlot('open-files', [])] }),
+        config({ systemPrompt: PROMPT, slotBlockPosition }),
+      )
+      expect(allMarked(decision.blocks)).toStrictEqual(['assistant:hi'])
+      expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+        region: 'transcript',
+        nodeId: nodeId('n2'),
+      })
+    }
+  })
+
+  it('marks one block when the slot block goes last', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT }),
+    )
+    expect(allMarked(decision.blocks)).toStrictEqual(['assistant:hi'])
   })
 
   it('ends at the transcript when the slot block goes last and nothing was evicted', () => {
@@ -1469,15 +1514,15 @@ describe('the cache breakpoint', () => {
     })
   })
 
-  it('records none at all when nothing in front is stable', () => {
-    // No system prompt, and the slot block ahead of the transcript: there is no
-    // front that renders the same next step, so there is nothing to name.
+  it('marks the slot block and the transcript with no system prompt in front', () => {
     const decision = DEFAULT_POLICY.decide(
       input(PATH, { slots: SLOTS }),
       config({ slotBlockPosition: 'before' }),
     )
-    expect(markedIn(decision.blocks)).toBeUndefined()
-    expect(decision.recipe).not.toHaveProperty('cacheBreakpoint')
+    expect(allMarked(decision.blocks)).toStrictEqual([
+      'user:data a.ts: contents of a',
+      'assistant:hi',
+    ])
   })
 
   it('records none when eviction fired and there is no system prompt', () => {
@@ -1528,7 +1573,7 @@ describe('the cache breakpoint', () => {
           settings,
           decision.deviations,
         )
-        expect(markedIn(replayed)).toBe(markedIn(decision.blocks))
+        expect(allMarked(replayed)).toStrictEqual(allMarked(decision.blocks))
         expect(replayed).toStrictEqual(decision.blocks)
       }
     }

@@ -40,6 +40,7 @@ named. `whorl-dev` checks its config file the same way when it starts.
 | `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                |
 | `tools`               | Tool handlers, usually built with `tool()`                                |
 | `slots`               | Slot declarations: named state the model sees beside the transcript       |
+| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                   |
 | `resolvers`           | Code that turns a slot member's reference into text                       |
 | `hooks`               | Code that runs before every step and may write slot operations            |
 | `guardrail`           | A check on each covered step's text before it is sent or stored           |
@@ -130,6 +131,18 @@ reads that version. A hook reads `context.scope` to learn whose turn it is, beca
 hook serves every conversation. `addBy` lists who may write a slot, and a hook writes as
 `system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
+
+## Where the slots go
+
+The slot block goes after the conversation by default. `slotBlockPosition: 'before'` puts
+it between the system prompt and the conversation, where the model reads it ahead of the
+messages. Both cache well while the slots stay the same from step to step, because the
+provider reads everything up to the end of the conversation from its cache. They differ
+on a step where a slot changed. With `after`, only the slot block is sent at full price.
+With `before`, the slot block and the whole conversation are, and the conversation is
+written to the cache again. So an agent whose slots change on most steps should keep
+`after`. [`default-assembly-policy.md`](./default-assembly-policy.md) explains where the
+cache markers go.
 
 ## Running it under whorl-dev
 

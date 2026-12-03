@@ -3,9 +3,9 @@
  *
  * A definition holds the system prompt and its version, the model, the
  * sampling, the per-step settings, the tools, the step ceiling and the budget.
- * It also holds the slots the agent sees beside the transcript, the resolvers
- * that turn a slot's references into text, the pre-assembly hooks that fill
- * slots, and the guardrail. It names no database, no server and no model
+ * It also holds the slots the agent sees beside the transcript and where they
+ * go in the request, the resolvers that turn a slot's references into text,
+ * the pre-assembly hooks that fill slots, and the guardrail. It names no database, no server and no model
  * provider. So one definition can feed a host's own HTTP server, its eval
  * suite and `whorl-dev`, and all three run the same agent.
  *
@@ -31,6 +31,7 @@ import {
   type Renderer,
   type Resolver,
   type SamplingParams,
+  type SlotBlockPosition,
   type StepSettingsFunction,
 } from '@rrharvey/whorl-run'
 import { parseSlotDeclaration, type SlotDeclaration } from '@rrharvey/whorl-slots'
@@ -73,6 +74,17 @@ export interface AgentDefinitionOptions {
    */
   readonly slots?: readonly SlotDeclaration[]
   /**
+   * Where the slots go in each request. `after`, the default, puts them after
+   * the conversation. `before` puts them between the system prompt and the
+   * conversation, where the model reads them ahead of the messages.
+   *
+   * Both cache well when the slots stay the same from step to step. When they
+   * change, `after` re-sends only the slots at full price, and `before`
+   * re-sends the slots and the whole conversation. So an agent whose slots
+   * change on most steps should keep `after`.
+   */
+  readonly slotBlockPosition?: SlotBlockPosition
+  /**
    * The code that turns a `ref` member into text. A slot declared with
    * `member: 'ref'` names one of these by its `id`.
    */
@@ -103,6 +115,7 @@ export interface AgentDefinition {
   readonly maxSteps?: number
   readonly budgetLimit: number
   readonly slots: readonly SlotDeclaration[]
+  readonly slotBlockPosition: SlotBlockPosition
   readonly resolvers: readonly Resolver[]
   readonly hooks: readonly ProposalHook[]
   readonly guardrail?: Guardrail
@@ -178,6 +191,14 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   ) {
     throw new RangeError(`maxSteps must be a whole number of at least 1, got ${options.maxSteps}`)
   }
+  const slotBlockPosition = options.slotBlockPosition ?? 'after'
+  // Checked here because a definition often comes from a plain JavaScript
+  // config file, and a misspelled value would otherwise reach the run loop.
+  if (slotBlockPosition !== 'after' && slotBlockPosition !== 'before') {
+    throw new RangeError(
+      `slotBlockPosition must be 'after' or 'before', got ${JSON.stringify(slotBlockPosition)}`,
+    )
+  }
   if (options.name !== undefined && options.name.trim() === '') {
     throw new RangeError('an agent name must not be empty')
   }
@@ -192,6 +213,7 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
     slots,
+    slotBlockPosition,
     resolvers,
     hooks,
     ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
@@ -224,6 +246,7 @@ export function agentRunOptions(
       budgetLimit: definition.budgetLimit,
       systemPrompt: { text: definition.systemPrompt, version: definition.systemPromptVersion },
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
+      slotBlockPosition: definition.slotBlockPosition,
     },
     ...(definition.tools.length === 0 ? {} : { tools: toolRegistry(definition.tools) }),
     ...(definition.slots.length === 0

@@ -9,7 +9,12 @@ import {
 } from '@rrharvey/whorl-run'
 import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 import { describe, expect, it } from 'vitest'
-import { agentRunOptions, defineAgent, type AgentRunOptions } from './definition.js'
+import {
+  agentRunOptions,
+  defineAgent,
+  type AgentDefinitionOptions,
+  type AgentRunOptions,
+} from './definition.js'
 import { tool } from './tool.js'
 
 const PROVIDER: { renderer: Renderer; adapter: ModelAdapter } = {
@@ -87,6 +92,7 @@ describe('defineAgent', () => {
       sampling: { maxOutputTokens: 1024, effort: 'low' },
       budgetLimit: 200_000,
       slots: [],
+      slotBlockPosition: 'after',
       resolvers: [],
       hooks: [],
     })
@@ -103,12 +109,23 @@ describe('defineAgent', () => {
       stepSettings: ROUTE_ON_SMALL_MODEL,
       maxSteps: 4,
       budgetLimit: 50_000,
+      slotBlockPosition: 'before',
     })
     expect(weather.systemPromptVersion).toBe('weather@2')
     expect(weather.tools).toEqual([getForecast])
     expect(weather.stepSettings).toBe(ROUTE_ON_SMALL_MODEL)
     expect(weather.maxSteps).toBe(4)
     expect(weather.budgetLimit).toBe(50_000)
+    expect(weather.slotBlockPosition).toBe('before')
+  })
+
+  it('throws on a slot position it does not know', () => {
+    // The kind of value a plain JavaScript config file can hold.
+    const options: unknown = { model: 'm', systemPrompt: 'p', slotBlockPosition: 'first' }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bad value is the point
+    expect(() => defineAgent(options as AgentDefinitionOptions)).toThrow(
+      /slotBlockPosition must be 'after' or 'before', got "first"/,
+    )
   })
 
   it('makes a variant from a spread of an existing definition', () => {
@@ -209,6 +226,7 @@ describe('agentRunOptions', () => {
       budgetLimit: 200_000,
       systemPrompt: { text: 'Answer about weather.', version: 'weather@2' },
       maxSteps: 4,
+      slotBlockPosition: 'after',
     })
     expect(options.tools?.get('get_forecast')).toBe(getForecast)
   })
@@ -245,6 +263,17 @@ describe('agentRunOptions', () => {
     expect(options.slots?.resolvers?.get('notes')).toBe(NOTES)
     expect(options.hooks?.hooks).toEqual([LOAD_OPEN_NOTE])
     expect(options.guardrail).toBe(ALLOW_ALL)
+  })
+
+  it('hands on where the slots go', () => {
+    const notes = defineAgent({
+      model: 'm',
+      systemPrompt: 'p',
+      slots: [OPEN_NOTE],
+      resolvers: [NOTES],
+      slotBlockPosition: 'before',
+    })
+    expect(agentRunOptions(notes, PROVIDER).assembly.slotBlockPosition).toBe('before')
   })
 
   it('fits the fields runTurn takes under the same names', () => {
