@@ -204,9 +204,9 @@ describe('createDevtoolsServer', () => {
   })
 
   // The conversation screen asks this on the way in, and answers it by drawing
-  // nothing when all three lists are empty. So an empty answer and a broken
+  // nothing when every list is empty. So an empty answer and a broken
   // route look the same on screen, and only a check here can tell them apart.
-  it('answers health with the three lists, empty on a healthy conversation', async () => {
+  it('answers health with its lists, all empty on a healthy conversation', async () => {
     await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
 
     const { status, body } = await get(
@@ -217,7 +217,10 @@ describe('createDevtoolsServer', () => {
     const report = body as Record<string, unknown>
     expect(report.stalledRuns).toEqual([])
     expect(report.expiredSuspensions).toEqual([])
-    expect(report.readerLag).toHaveLength(3)
+    // Nothing has saved a place on this stream, so no reader is behind and
+    // the server named no reader it expected.
+    expect(report.readerLag).toEqual([])
+    expect(report.notStarted).toEqual([])
     // No fault file was given, so the field is absent rather than empty: "no
     // faults" and "nobody said where to look" are different answers.
     expect(report).not.toHaveProperty('faults')

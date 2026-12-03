@@ -63,6 +63,13 @@ a run whose last record leaves a model call open, a projection that has not caug
 None of the three is in the log, because none is something the framework saw happen. A
 deadline passing is not an event.
 
+`healthReport` reports lag only for a reader that has saved a place on the conversation's
+stream. A reader that never saved one would show the whole length of the stream as lag,
+and that reads as a reader that fell behind when nothing ever ran it. We dropped the
+fixed list of reader names for that reason. A host that expects certain readers names them
+in `readers`, on `healthReport` or on the server's options. A named reader with no saved
+place then shows as "not started" in the strip, separate from "behind".
+
 **The honest gaps.** Model output deltas do not appear for runs hosted elsewhere, because
 transient events never cross a process boundary
 ([#34](https://github.com/rrharvey/whorl/issues/34)). The cost view does not nest

@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { healthReport } from './health.js'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 
+const STREAM = { scope: 'conversation', ...SCOPE } as const
+
 describe('healthReport', () => {
   let driver: SqliteDriver
 
@@ -27,13 +29,40 @@ describe('healthReport', () => {
     expect(report.expiredSuspensions).toHaveLength(0)
   })
 
-  it('reader lag reports zero when nothing has ever read this stream', async () => {
+  it('reports no lag for a stream nothing has ever read', async () => {
     await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
 
-    const report = await healthReport(driver, SCOPE, { readers: ['nobody-yet'] })
-    expect(report.readerLag).toHaveLength(1)
-    expect(report.readerLag[0]?.checkpointSeq).toBe(0)
+    const report = await healthReport(driver, SCOPE)
+    expect(report.readerLag).toHaveLength(0)
+    expect(report.notStarted).toHaveLength(0)
+  })
+
+  it('reports lag for every reader that has saved a place, whatever its name', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    await driver.saveCheckpoint('word-count', STREAM, 1)
+
+    const report = await healthReport(driver, SCOPE)
+    expect(report.readerLag.map((lag) => lag.reader)).toEqual(['word-count'])
+    expect(report.readerLag[0]?.checkpointSeq).toBe(1)
     expect(report.readerLag[0]?.lag).toBeGreaterThan(0)
+  })
+
+  it('lists a named reader that never saved a place as not started, with no lag', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    await driver.saveCheckpoint('word-count', STREAM, 1)
+
+    const report = await healthReport(driver, SCOPE, { readers: ['word-count', 'nobody-yet'] })
+    expect(report.readerLag.map((lag) => lag.reader)).toEqual(['word-count'])
+    expect(report.notStarted).toEqual(['nobody-yet'])
+  })
+
+  it('leaves out a reader the caller did not name', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+    await driver.saveCheckpoint('word-count', STREAM, 1)
+
+    const report = await healthReport(driver, SCOPE, { readers: [] })
+    expect(report.readerLag).toHaveLength(0)
+    expect(report.notStarted).toHaveLength(0)
   })
 
   it('a run stream that only opened, with nothing appended, stalls nobody — it is simply not there yet', async () => {

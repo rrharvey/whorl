@@ -21,7 +21,18 @@ export interface StalledRunView {
 }
 
 export interface HealthReport {
+  /**
+   * One entry per reader that has saved a place on the conversation's stream.
+   * A reader that never saved one is left out, because its lag would be the
+   * whole length of the stream and would read as a reader that fell behind.
+   */
   readonly readerLag: readonly ReaderLag[]
+  /**
+   * The readers the caller named in `readers` that have never saved a place on
+   * this stream. Either nothing runs them here or they have not folded their
+   * first record yet. Empty when the caller named none.
+   */
+  readonly notStarted: readonly string[]
   readonly stalledRuns: readonly StalledRunView[]
   /** Every call this reads, not just how many — a caller acting on this needs the run and call ids. */
   readonly expiredSuspensions: readonly SuspensionWait[]
@@ -35,7 +46,12 @@ export interface HealthReport {
 }
 
 export interface HealthOptions {
-  /** Which projections to report lag for, by checkpoint name. Defaults to `['audit', 'metrics', 'scores']`. */
+  /**
+   * The readers the host expects on this stream, by checkpoint name. A named
+   * reader with a saved place is reported in `readerLag`, and one without is
+   * listed in `notStarted`. Omit it to report every reader that has saved a
+   * place, whatever its name, and nothing else.
+   */
   readonly readers?: readonly string[]
   readonly now?: () => number
   /** The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. */
@@ -44,7 +60,6 @@ export interface HealthOptions {
   readonly faultLines?: number
 }
 
-const DEFAULT_READERS = ['audit', 'metrics', 'scores']
 const DEFAULT_FAULT_LINES = 20
 
 /**
@@ -60,7 +75,13 @@ export async function healthReport(
 ): Promise<HealthReport> {
   const now = options.now ?? Date.now
   const stream: StreamId = { scope: 'conversation', ...scope }
-  const readers = options.readers ?? DEFAULT_READERS
+
+  // The driver lists only readers that have saved a place, so this list is
+  // what tells a reader that stalled from one that never ran.
+  const started = (await driver.listCheckpoints(stream)).map((checkpoint) => checkpoint.reader)
+  const expected = options.readers ?? started
+  const readers = expected.filter((reader) => started.includes(reader))
+  const notStarted = expected.filter((reader) => !started.includes(reader))
 
   const [lags, stalled, expired, faults] = await Promise.all([
     Promise.all(readers.map((reader) => readerLag(driver, reader, stream))),
@@ -75,6 +96,7 @@ export async function healthReport(
 
   return {
     readerLag: lags,
+    notStarted,
     stalledRuns: stalled.map((run) => ({
       stream: run.stream,
       lastType: run.lastType,
