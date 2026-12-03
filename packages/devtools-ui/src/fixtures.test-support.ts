@@ -8,6 +8,7 @@
  * shortcut and the single reason for the assertion below.
  */
 
+import type { Place } from './router.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
@@ -47,11 +48,15 @@ export function event(
   seq: number,
   ts: number,
   type: string,
-  extra: Partial<Omit<TimelineEvent, 'seq' | 'ts' | 'type' | 'payload' | 'runId'>> & {
+  extra: Partial<
+    Omit<TimelineEvent, 'seq' | 'ts' | 'type' | 'payload' | 'runId' | 'causedByRunId'>
+  > & {
     readonly runId?: string
+    /** The run whose work produced a conversation event, such as a reply it appended. */
+    readonly causedByRunId?: string
   } = {},
 ): TimelineEvent {
-  const { runId, ...rest } = extra
+  const { runId, causedByRunId, ...rest } = extra
   return {
     seq,
     ts,
@@ -59,6 +64,9 @@ export function event(
     payload: {},
     ...rest,
     ...(runId === undefined ? {} : { runId: id<TimelineEvent['runId'] & string>(runId) }),
+    ...(causedByRunId === undefined
+      ? {}
+      : { causedByRunId: id<TimelineEvent['runId'] & string>(causedByRunId) }),
   }
 }
 
@@ -91,3 +99,9 @@ export const HEALTH_CLEAN = {
   stalledRuns: [],
   expiredSuspensions: [],
 }
+
+/**
+ * A link that opens the screen on the event stream. The screen opens on the
+ * chat otherwise, so a test about stream rows asks for the stream this way.
+ */
+export const ON_EVENTS: Place = { picks: new Map(), lenses: [], wide: false, events: true }

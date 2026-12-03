@@ -1,10 +1,10 @@
 /**
- * The run tab steps back from the row to the whole run it belongs to.
+ * The side panel for a whole run, reached from the run's line in the chat.
  *
- * The thing worth testing is not what it draws but how often it asks. The rail
- * is rebuilt every time the cursor moves, so a fetch living in the wrong place
- * would fire on every arrow key. It has to ask once for a run and then keep
- * quiet while the reader walks through it.
+ * The thing worth testing is how often it asks. The panel is rebuilt every
+ * time the selection changes, so a fetch living in the wrong place would fire
+ * on every click. It has to ask once for a run and then keep quiet while the
+ * reader moves between that run's steps.
  */
 
 import type { TimelineEvent } from '@rrharvey/whorl-devtools'
@@ -63,14 +63,21 @@ const events: readonly TimelineEvent[] = [
   event(6, 600, 'run.completed', { runId: 'r2' }),
 ]
 
-const rows = (container: HTMLElement): HTMLElement[] => [
-  ...container.querySelectorAll<HTMLElement>('.ev'),
-]
-
-function row(container: HTMLElement, index: number): HTMLElement {
-  const found = rows(container)[index]
-  if (found === undefined) throw new Error(`no row ${index}`)
+/** The button with these words on it, anywhere on the screen. */
+function button(container: HTMLElement, words: string, nth = 0): HTMLElement {
+  const found = [...container.querySelectorAll<HTMLElement>('button')].filter((each) =>
+    each.textContent?.includes(words),
+  )[nth]
+  if (found === undefined) throw new Error(`no button saying "${words}"`)
   return found
+}
+
+/** Opens a run's line in the chat, then its panel. Runs are counted from 0 down the chat. */
+function openRun(container: HTMLElement, nth: number): void {
+  const line = container.querySelectorAll<HTMLElement>('.chat-run-head')[nth]
+  if (line === undefined) throw new Error(`no run line ${nth}`)
+  if (line.getAttribute('aria-expanded') !== 'true') fireEvent.click(line)
+  fireEvent.click(button(container, 'inspect run', 0))
 }
 
 const rail = (container: HTMLElement): string => container.querySelector('.rail')?.textContent ?? ''
@@ -92,7 +99,7 @@ function open() {
   return { container }
 }
 
-describe('the run tab', () => {
+describe('the run panel', () => {
   beforeEach(() => {
     history.replaceState(null, '', '/')
     vi.stubGlobal(
@@ -103,42 +110,45 @@ describe('the run tab', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('asks nothing until the tab is opened', () => {
+  it('asks nothing while the chat is all that is open', () => {
     const { container } = open()
-    // A run's opening row lands on the `open` tab, not this one.
-    fireEvent.click(row(container, 0))
+    // Opening a run line in place shows its steps and asks the server nothing.
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    expect(container.querySelector('.rail')).toBeNull()
     expect(asked('/verify')).toBe(0)
+    expect(asked('/cost')).toBe(0)
   })
 
-  it('shows the run rollups, which come with the timeline and cost no request', () => {
+  it('shows the run totals, which come with the timeline and cost no request', () => {
     const { container } = open()
-    // `run.completed` opens on the run tab.
-    fireEvent.click(row(container, 3))
+    openRun(container, 0)
     expect(rail(container)).toContain('run 1')
     expect(rail(container)).toContain('succeeded')
   })
 
-  it('reports the money, which is the one thing the metrics tab cannot say', async () => {
+  it('reports the money and the context check once they land', async () => {
     const { container } = open()
-    fireEvent.click(row(container, 3))
+    openRun(container, 0)
     await settle()
     expect(rail(container)).toContain('0.0042 USD')
+    expect(rail(container)).toContain('clean')
   })
 
-  it('asks once for a run, however many of its rows are walked', async () => {
+  it('asks once for a run, however many of its steps are opened', async () => {
     const { container } = open()
-    fireEvent.click(row(container, 3))
+    openRun(container, 0)
     await settle()
     expect(asked('/verify')).toBe(1)
 
-    // Walk back up through the same run with the tab pinned by hand. Every one
-    // of these rows belongs to run 1, so none of them is a new question.
-    const pin = container.querySelector<HTMLElement>('.view-auto')
-    if (pin === null) throw new Error('no pin')
-    fireEvent.click(pin)
-    fireEvent.click(row(container, 2))
-    fireEvent.click(row(container, 1))
-    fireEvent.click(row(container, 0))
+    // Both steps belong to run 1, so neither is a new question. Nor is going
+    // back to the run from one of them.
+    const steps = [...container.querySelectorAll<HTMLElement>('.chat-step')]
+    expect(steps).toHaveLength(2)
+    for (const step of steps) fireEvent.click(step)
+    expect(rail(container)).toContain('model call')
+    fireEvent.click(button(container, 'inspect run', 0))
     await settle()
 
     expect(asked('/verify')).toBe(1)
@@ -146,42 +156,40 @@ describe('the run tab', () => {
     expect(asked('/score')).toBe(1)
   })
 
-  it('asks again when the walk crosses into another run', async () => {
+  it('asks again when a different run is opened', async () => {
     const { container } = open()
-    fireEvent.click(row(container, 3))
+    openRun(container, 0)
     await settle()
     expect(asked('/verify')).toBe(1)
 
-    fireEvent.click(row(container, 5))
+    const second = container.querySelectorAll<HTMLElement>('.chat-run-head')[1]
+    if (second === undefined) throw new Error('no second run line')
+    fireEvent.click(second)
+    fireEvent.click(button(container, 'inspect run', 1))
     await settle()
+    expect(rail(container)).toContain('run 2')
     expect(asked('/verify')).toBe(2)
   })
 
-  it('marks the step the selected event belongs to, and no other', async () => {
+  it('shows one step its own line of the context check', async () => {
     const { container } = open()
-    fireEvent.click(row(container, 2))
-    const pin = container.querySelector<HTMLElement>('.view-auto')
-    if (pin === null) throw new Error('no pin')
-    // That row opens on `metrics`; the tab has to be asked for by hand.
-    const tab = [...container.querySelectorAll<HTMLElement>('.view-tab')].find(
-      (button) => button.textContent === 'run',
-    )
-    if (tab === undefined) throw new Error('no run tab')
-    fireEvent.click(tab)
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const step = container.querySelectorAll<HTMLElement>('.chat-step')[1]
+    if (step === undefined) throw new Error('no second step')
+    fireEvent.click(step)
     await settle()
 
-    const here = [...container.querySelectorAll('.fact-here')]
-    expect(here).toHaveLength(1)
-    expect(here[0]?.textContent).toContain('step 1')
+    expect(rail(container)).toContain('step 1')
+    expect(rail(container)).toContain('match')
   })
 
-  it('marks nothing when the event the reader is on carries no step', async () => {
+  it('closes the panel when the thing open in it is picked again', () => {
     const { container } = open()
-    // `run.completed` belongs to the run but to no step of it.
-    fireEvent.click(row(container, 3))
-    await settle()
-
-    expect(rail(container)).toContain('clean')
-    expect(container.querySelectorAll('.fact-here')).toHaveLength(0)
+    openRun(container, 0)
+    expect(container.querySelector('.rail')).not.toBeNull()
+    fireEvent.click(button(container, 'inspect run', 0))
+    expect(container.querySelector('.rail')).toBeNull()
   })
 })

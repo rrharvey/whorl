@@ -1,0 +1,208 @@
+/**
+ * The conversation screen opens on the chat, and every deeper level is reached
+ * from the thing it describes.
+ */
+
+import type { ConversationTreeView, TimelineEvent } from '@rrharvey/whorl-devtools'
+import { fireEvent, render } from '@solidjs/testing-library'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { event, HEALTH_CLEAN, node, timelineOf } from '../fixtures.test-support.js'
+import { StreamWorkspace } from './StreamWorkspace.jsx'
+
+const REPLY = '## Forecast\n\nClear until **two**.\n\n- gloves\n- lamp\n\n<script>alert(1)</script>'
+
+const tree: ConversationTreeView = {
+  head: 'n4',
+  deleted: false,
+  branches: [],
+  nodes: [
+    node('n1', 'user'),
+    {
+      ...node('n2', 'assistant', 'n1'),
+      parts: [],
+      toolCalls: [
+        {
+          toolCallId: 't1',
+          name: 'forecast',
+          arguments: {
+            kind: 'inline',
+            mediaType: 'application/json',
+            bytes: 22,
+            text: '{"place":"Cedar Ridge"}',
+          },
+        },
+      ],
+    },
+    {
+      ...node('n3', 'tool', 'n2'),
+      toolCallId: 't1',
+      parts: [
+        { kind: 'inline', mediaType: 'application/json', bytes: 14, text: '{"sky":"clear"}' },
+      ],
+    },
+    {
+      ...node('n4', 'assistant', 'n3'),
+      parts: [{ kind: 'inline', mediaType: 'text/plain', bytes: REPLY.length, text: REPLY }],
+    },
+  ],
+}
+
+const events: readonly TimelineEvent[] = [
+  event(1, 100, 'message.appended', { nodeId: 'n1', role: 'user' }),
+  event(1, 110, 'run.started', { runId: 'r1' }),
+  event(2, 120, 'model.response.completed', { runId: 'r1', stepIndex: 0 }),
+  event(2, 130, 'message.appended', { nodeId: 'n2', role: 'assistant' }),
+  event(3, 140, 'tool.call.requested', {
+    runId: 'r1',
+    stepIndex: 0,
+    toolCallId: 't1',
+    name: 'forecast',
+  }),
+  event(4, 150, 'tool.call.completed', { runId: 'r1', stepIndex: 0, toolCallId: 't1' }),
+  event(3, 160, 'message.appended', { nodeId: 'n3', role: 'tool' }),
+  event(5, 170, 'model.response.completed', { runId: 'r1', stepIndex: 1 }),
+  event(4, 180, 'message.appended', { nodeId: 'n4', role: 'assistant' }),
+  event(6, 190, 'run.completed', { runId: 'r1' }),
+]
+
+function open() {
+  const { container } = render(() => (
+    <StreamWorkspace
+      scope={{ conversationId: 'c1' }}
+      conversationId="c1"
+      tree={tree}
+      timeline={timelineOf(events)}
+      place={undefined}
+    />
+  ))
+  return container
+}
+
+function button(container: HTMLElement, words: string): HTMLElement {
+  const found = [...container.querySelectorAll<HTMLElement>('button')].find(
+    (each) => each.textContent?.trim() === words,
+  )
+  if (found === undefined) throw new Error(`no button saying "${words}"`)
+  return found
+}
+
+describe('the conversation screen', () => {
+  beforeEach(() => {
+    history.replaceState(null, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        // Each endpoint the run panel asks gets a body of its own shape.
+        const body = url.includes('/verify')
+          ? { runId: 'r1', status: 'clean', steps: [] }
+          : url.includes('/cost')
+            ? { totals: { unpriced: 0 } }
+            : url.includes('/score')
+              ? { scores: [] }
+              : HEALTH_CLEAN
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        )
+      }),
+    )
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('opens on the chat, with no event rows and no side panel', () => {
+    const container = open()
+    expect(container.querySelector('.chat-view')).not.toBeNull()
+    expect(container.querySelectorAll('.ev')).toHaveLength(0)
+    expect(container.querySelector('.rail')).toBeNull()
+  })
+
+  it('draws a reply as Markdown elements', () => {
+    const container = open()
+    const reply = container.querySelector('.chat-msg-assistant .md')
+    expect(reply?.querySelector('h2')?.textContent).toBe('Forecast')
+    expect(reply?.querySelector('strong')?.textContent).toBe('two')
+    expect(reply?.querySelectorAll('li')).toHaveLength(2)
+  })
+
+  it('keeps markup in a reply as text, never as an element', () => {
+    const container = open()
+    expect(container.querySelector('.chat-view script')).toBeNull()
+    expect(container.querySelector('.chat-view')?.textContent).toContain(
+      '<script>alert(1)</script>',
+    )
+  })
+
+  it('shows a reply as it was written when asked for raw', () => {
+    const container = open()
+    fireEvent.click(button(container, 'raw'))
+    expect(container.querySelector('.chat-msg-assistant .md')).toBeNull()
+    expect(container.querySelector('.chat-msg-assistant .chat-plain')?.textContent).toBe(REPLY)
+  })
+
+  it('puts the tool call in the chat and opens it in place', () => {
+    const container = open()
+    const card = container.querySelector<HTMLElement>('.chat-card-head')
+    expect(card?.textContent).toContain('forecast')
+    expect(card?.textContent).toContain('place: Cedar Ridge')
+    expect(container.querySelector('.chat-card-body')).toBeNull()
+
+    if (card === null) throw new Error('no tool card')
+    fireEvent.click(card)
+    const body = container.querySelector('.chat-card-body')
+    expect(body?.textContent).toContain('"Cedar Ridge"')
+    expect(body?.textContent).toContain('"clear"')
+    // Opening in place is not opening the side panel.
+    expect(container.querySelector('.rail')).toBeNull()
+  })
+
+  it('opens the side panel on the thing asked about', () => {
+    const container = open()
+    const card = container.querySelector<HTMLElement>('.chat-card-head')
+    if (card === null) throw new Error('no tool card')
+    fireEvent.click(card)
+    const inspect = container.querySelector<HTMLElement>('.chat-card-body .link-button')
+    if (inspect === null) throw new Error('no inspect link')
+    fireEvent.click(inspect)
+
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('tool call')
+    expect(rail?.textContent).toContain('tool.call.completed')
+    expect(container.querySelector('.chat-card.selected')).not.toBeNull()
+  })
+
+  it('goes from a tool call to its own rows in the event stream', () => {
+    const container = open()
+    const card = container.querySelector<HTMLElement>('.chat-card-head')
+    if (card === null) throw new Error('no tool card')
+    fireEvent.click(card)
+    fireEvent.click(button(container, 'show events'))
+
+    expect(container.querySelector('.chat-view')).toBeNull()
+    expect(container.querySelector('.ev.selected')?.textContent).toContain('tool.call.requested')
+    expect(location.hash).toContain('view=events')
+
+    // And back: the chat returns, and the event stays behind in the stream.
+    fireEvent.click(button(container, 'chat'))
+    expect(container.querySelector('.chat-view')).not.toBeNull()
+    expect(container.querySelector('.rail')).toBeNull()
+  })
+
+  it('leads from an event back up to the run it belongs to', () => {
+    const container = open()
+    fireEvent.click(button(container, 'events'))
+    const row = [...container.querySelectorAll<HTMLElement>('.ev')].find((each) =>
+      each.textContent?.includes('run.completed'),
+    )
+    if (row === undefined) throw new Error('no run.completed row')
+    fireEvent.click(row)
+    expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
+
+    fireEvent.click(button(container, 'run 1'))
+    expect(container.querySelector('.rail')?.textContent).toContain('how it came out')
+  })
+})

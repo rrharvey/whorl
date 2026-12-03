@@ -37,10 +37,12 @@ dependencies of the project its config file sits in. The second place is where p
 the UI package when a host installs both. `whorl-serve` ships with no host by default, and a `--host-module <path>` flag imports a caller's own
 `HostOptions`, so verify and replay work without writing code.
 
-The web UI (Vite and SolidJS) is one screen: the conversation's recorded event stream,
-with a side panel showing the world as it stood at the selected event, view filters over
-the rows, and a keyboard cursor. A run's whole story, how it ended, whether its context
-still rebuilds to the same bytes, what it scored and cost, is one tab in that panel. The
+The web UI (Vite and SolidJS) is one screen with four levels of detail. It opens on the
+conversation as a chat. A tool call, a run or a fork opens in place. A side panel shows
+one selected thing in full. The recorded event stream is the last level, with view
+filters over its rows and a keyboard cursor. A run's whole story, how it ended, whether
+its context still rebuilds to the same bytes, what it scored and cost, is the side panel
+for that run. [`devtools-web-ui.md`](./devtools-web-ui.md) covers the levels. The
 screen is live: it watches the conversation and folds arriving events into what is shown,
 so the cursor and the open panel survive a run writing underneath them. The update pushed
 over the held-open connection says only "something changed," and the screen re-asks for
@@ -51,7 +53,7 @@ read, and how long it took. What the handler did inside, such as calling a paid 
 is not in the log. A host that keeps its own records of that work hands them to the dev
 tools through a provider, and the screen draws them under the tool call they belong to.
 [Host records beside a run](#host-records-beside-a-run) covers how. A message that only
-calls a tool shows its calls in the Context tab, since it has no text.
+calls a tool shows as its tool calls alone, since it has no text.
 
 Health has no screen of its own, and is not going to get one in this shape:
 `healthReport` answers for one conversation, so "is anything anywhere stuck" is not a
@@ -203,8 +205,8 @@ owns the records and their schema. Whorl only asks for them by run and lays them
 
 **A record is never an event.** An event's `seq` is unique only within its own stream, and
 the screen's folds and keyboard cursor run over events. So a record keeps its own id,
-attaches to its run and tool call, and never enters a fold. The context, metrics and open
-tabs read exactly what they read without a provider.
+attaches to its run and tool call, and never enters a fold. Every count in the side panel
+reads exactly what it reads without a provider.
 
 **The provider is a reader.** It must not write, and the dev tools never call it with a
 writer open on its behalf. `GET /runs/:id/host-records` asks for the run and every run

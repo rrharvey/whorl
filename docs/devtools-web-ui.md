@@ -1,28 +1,76 @@
-# The dev tools web UI
+# The dev tools web UI (`@rrharvey/whorl-devtools-ui`) is two things at once. It is the
 
-The dev tools web UI (`@rrharvey/whorl-devtools-ui`) is two things at once. It is the
 screen where a person reads what the framework recorded. It is also the client a
 developer talks to their agent through while they build it. You do not write a chat loop.
-You type into the browser, and the answer arrives as events on the same screen.
+You type into the browser, and the answer arrives on the same screen.
 
-The UI learns about its own writes the way every other reader does, by reading the log.
-No private channel joins the composer to the screen. So what you watch while you chat is
-the record itself.
+The conversation screen has four levels of detail, and it opens on the first. The chat
+shows messages, tool calls and one line per run. A tool call, a run line or a fork opens
+in place. The side panel shows one selected thing in full. The event stream shows every
+recorded event. Each level is reached from the thing it describes.
 
-Four actions make the UI a client: say something, read the path as chat, reply from an
+The UI learns about its own writes by reading the log. So what you watch while you chat
+is the record itself.
+
+Four actions make the UI a client: say something, read the reply as chat, reply from an
 earlier message to start a fork, and answer a run that is waiting on a tool.
 
 Trying things is safe because it goes through the eval harness. Editing a prompt and
-running again is a replay under a variant, so the recorded run is never changed. An
-effectful tool never runs live under replay.
+running again is a replay under a variant, so the recorded run is never changed.
 
 Live text streams only for runs this server hosts, because streamed text never enters
-the log. Durable events arrive at once in the same process and after a short poll across
-processes.
+the log.
 
-The views each fold one reader and show one check. The context inspector comes first,
-because it rebuilds the exact bytes the model saw and shows the hash that proves it.
-[`devtools.md`](./devtools.md) covers the package, the server, and the CLI.
+The side panel for a model call rebuilds what the model saw and shows the hash check
+beside it. [`devtools.md`](./devtools.md) covers the package, the server, and the CLI.
+
+## Four levels of detail
+
+The screen shows the least a reader needs first. We chose this order because the old
+screen opened on the event stream, and a reader met `step.started` rows before they saw
+what the model said.
+
+| Level           | What it shows                                                        | How a reader gets there                       |
+| --------------- | -------------------------------------------------------------------- | --------------------------------------------- |
+| Chat            | Messages, tool calls as one-line cards, one summary line per run     | Opening a conversation                        |
+| Opened in place | A tool call's arguments and result, a run's steps, a fork's ways     | Clicking the card, the run line or the marker |
+| Side panel      | One message, tool call, model call or run, in sections               | "Inspect" on a thing, or clicking a step      |
+| Event stream    | Every event on the path, with run lanes, lenses and each raw payload | "Events" in the header, or "show events"      |
+
+**The chat draws replies as Markdown.** The UI parses a reply into plain objects and
+builds one element per object, with every word in a text node. It never sets
+`innerHTML`. A reply that holds a `<script>` tag shows those characters and runs
+nothing. A link may point only at `http`, `https` or `mailto`. A picture shows as a link,
+because the dev tools never fetch a file a reply names. "Raw" on a reply shows the text
+as the model wrote it. We wrote a small parser and added no dependency, because the
+safety rule is easier to keep in 300 lines we own.
+
+**Tool calls sit in the chat column.** A card shows the tool's name, its arguments on one
+line, how the call came out and how long it took. A reply that only calls tools shows as
+its cards alone.
+
+**A run line sums up one run.** It sits under the last thing the run produced and shows
+the outcome, the step count, the wall clock time and the tokens sent and received. It
+also marks failed tool calls and retried model requests. A reader should never have to
+open a deeper level to learn that something went wrong. A run inside another run, such
+as a compaction, gets its own line that names the run it sits inside.
+
+**The side panel has sections and no tabs.** Each kind of thing gets the sections that
+apply to it. A model call shows its timings and tokens, the context check for its step,
+and what the model saw: the system prompt, the tools offered and the messages. A run
+shows how it came out, the context check for every step, what it cost, how it scored, and
+the form that answers a waiting tool call. A tool call shows its events, arguments,
+result and host records. A message shows where it sits on the path. The old panel had six
+fixed tabs, and most were empty for any given row.
+
+**Only the event stream counts "as of this event".** The side panel for an event shows
+what had been spent, what was still waiting, and where the event sits on the path, all
+counted up to that event and no further. The panels for a run or a model call count the
+whole of that thing. Every panel links both ways: from a thing to its rows in the stream,
+and from an event up to its tool call, model call and run.
+
+The chosen view rides in the URL as `view=events`. A link that names an event opens on
+the stream. Any other link opens on the chat.
 
 ## The web UI is the development client
 
@@ -40,13 +88,13 @@ Four verbs make the UI a client, and all four are built:
 - **Say something.** A composer over the send route, refused cleanly with a 409 when the
   head moved while you typed. A sidebar field opens a conversation id whether or not it
   exists yet. The first send is what creates the conversation.
-- **Read it as chat.** A header toggle folds the path on screen into plain turns, who
-  said what, tool turns called out. Flip back to the event stream to see what a
-  transcript leaves out: the runs, the timings, the forks not taken.
-- **Reply from an earlier event.** Any message row offers "reply here": the send becomes
+- **Read it as chat.** The screen opens on the path as a chat, with replies drawn as
+  Markdown and tool calls in the same column. The event stream shows what a chat leaves
+  out: every step, every timing, every raw payload.
+- **Reply from an earlier message.** Any message offers "reply here": the send becomes
   a fork cut at that node, through the same `createBranch` command every fork uses, with
   `expectedHeadNodeId` still guarding the live head and reason `'fork'` recorded.
-- **Answer a suspended run.** The run tab checks `GET /runs/:id/suspended`, which runs
+- **Answer a suspended run.** The side panel for a run checks `GET /runs/:id/suspended`, which runs
   the same fold `resumeTurn` runs before it will act. It shows the waiting tool's name
   and recorded arguments (a dropped secret stays dropped) and a small form. Submitting
   posts to `POST /runs/:id/resume`, which awaits `resumeTurn` fully, because its typed
@@ -140,14 +188,15 @@ under the tool call it was made in, or under its run's last row before it starte
 names no call. It is drawn in the run's lane, smaller and fainter than an event, with the
 host's `kind` where an event shows its type. A click opens it in the side panel: its
 label, the tool call it was made in, its outcome, cost and facts, and its payload as JSON.
-The arrow keys pass over it, because it is not an event and has no place in any fold. The
-run tab adds what the host's records under that run cost as its own line under the money
-whorl priced, so the two sources never merge into one figure.
+The arrow keys pass over it, because it is not an event and has no place in any fold. In
+the chat, a record shows as one line inside the card of the tool call it was made in. The
+side panel for a run adds what the host's records under that run cost as its own line
+under the money whorl priced, so the two sources never merge into one figure.
 
-The context tab shows what the model was offered, beside the system prompt and the message
-path. Each tool shows its name, its description, and its input schema behind a fold. A step
-whose record only points back at an earlier statement keeps the last list standing, the
-same way the prompt does.
+The side panel for a model call shows what the model was offered, beside the system
+prompt and the messages. Each tool shows its name, its description, and its input schema
+behind a fold. A step whose record only points back at an earlier statement keeps the
+last list standing, the same way the prompt does.
 
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,

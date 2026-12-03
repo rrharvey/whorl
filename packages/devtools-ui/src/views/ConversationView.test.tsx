@@ -10,7 +10,7 @@
 
 import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, HEALTH_CLEAN, run, TREE } from '../fixtures.test-support.js'
+import { event, HEALTH_CLEAN, run, TREE, ON_EVENTS } from '../fixtures.test-support.js'
 import { ConversationView } from './ConversationView.jsx'
 
 const opening = [
@@ -82,7 +82,7 @@ describe('ConversationView while watching', () => {
 
   it('folds an arriving event in without tearing the screen down', async () => {
     const { container } = render(() => (
-      <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
+      <ConversationView scope={{ conversationId: 'c1' }} place={ON_EVENTS} />
     ))
 
     await vi.waitFor(() => {
@@ -108,7 +108,7 @@ describe('ConversationView while watching', () => {
 
   it('looks again by itself when a look fails, rather than waiting to be told twice', async () => {
     const { container } = render(() => (
-      <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
+      <ConversationView scope={{ conversationId: 'c1' }} place={ON_EVENTS} />
     ))
 
     await vi.waitFor(() => {
@@ -134,7 +134,7 @@ describe('ConversationView while watching', () => {
   it('asks on a timer instead when the server will not hold a connection open', async () => {
     streamStatus = 404
     const { container } = render(() => (
-      <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
+      <ConversationView scope={{ conversationId: 'c1' }} place={ON_EVENTS} />
     ))
 
     await vi.waitFor(() => {
@@ -151,7 +151,7 @@ describe('ConversationView while watching', () => {
 
   it('stops asking once the screen is gone', async () => {
     const { unmount } = render(() => (
-      <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
+      <ConversationView scope={{ conversationId: 'c1' }} place={ON_EVENTS} />
     ))
     await vi.waitFor(() => {
       expect(push).toBeDefined()
