@@ -554,6 +554,45 @@ describe('sending a message to an agent with slots', () => {
     const timeline = events.body as { events: { type: string }[] }
     expect(timeline.events.map((each) => each.type)).toContain('context.state.appended')
   })
+
+  it('shows the slot member each step put in front of the model, and the request it went out in', async () => {
+    await postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await settledHead(port)
+    const runs = await getFrom(port, `/conversations/${SCOPE.conversationId}/runs?tenant=${TENANT}`)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+    const runId = (runs.body as { runs: { runId: string }[] }).runs[0]?.runId
+
+    const slots = await getFrom(
+      port,
+      `/runs/${runId}/slots?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(slots.status).toBe(200)
+
+    const request = await getFrom(
+      port,
+      `/runs/${runId}/steps/0/request?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(request.status).toBe(200)
+    expect(request.body).toMatchObject({ stepIndex: 0, status: 'match' })
+    expect(JSON.stringify(request.body)).toContain('units: metric')
+    expect(slots.body).toMatchObject({
+      steps: [
+        {
+          stepIndex: 0,
+          slots: [
+            {
+              slot: 'settings',
+              members: [{ shown: { status: 'recorded', text: 'units: metric' } }],
+            },
+          ],
+        },
+      ],
+    })
+  })
 })
 
 // A fresh scripted model per test: it holds a step counter, and a model
