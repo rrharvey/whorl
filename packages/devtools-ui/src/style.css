@@ -1604,7 +1604,11 @@ button:disabled {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 7px 9px;
-  resize: vertical;
+  /* The composer sets the height to fit the text, so a drag handle has nothing
+     to do. Past this height the box scrolls. */
+  resize: none;
+  max-height: 240px;
+  overflow-y: hidden;
 }
 
 .composer-text:focus {

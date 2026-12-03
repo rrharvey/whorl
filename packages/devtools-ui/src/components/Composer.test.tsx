@@ -96,6 +96,14 @@ describe('Composer', () => {
     })
   })
 
+  it('grows the box to the height of what was typed', () => {
+    const { box } = open('n2')
+    // jsdom lays nothing out, so the text's height is set by hand.
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => 120 })
+    fireEvent.input(box, { target: { value: 'one\ntwo\nthree\nfour\nfive' } })
+    expect(box.style.height).toBe('120px')
+  })
+
   it('keeps the words when the head moved, so they can be sent again', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(answer(409, { error: 'stale-head' }))
     const { box, form, container } = open('n2')
