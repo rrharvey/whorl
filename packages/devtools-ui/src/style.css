@@ -1589,7 +1589,9 @@ button:disabled {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
-  padding-top: 10px;
+  /* The composer is the last thing on the screen, so it keeps its own room
+     below. Without it the text box sits flush against the window's edge. */
+  padding: 10px 0 16px;
   border-top: 1px solid var(--border-strong);
 }
 
