@@ -36,7 +36,7 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
 import { Markdown } from '../components/Markdown.jsx'
 import { callUpTo, spendUpTo } from '../folds.js'
-import { formatMs, formatTokens } from '../format.js'
+import { formatMs, formatSpend, formatTokens } from '../format.js'
 import type { BranchOption } from '../stream.js'
 import { HostRecordLine, Recorded, toolBadge, toolWord } from './Inspector.jsx'
 import { runElapsed } from './RunSections.jsx'
@@ -253,6 +253,10 @@ export function ChatView(props: {
           `${formatTokens(counted.outputTokens)} back`,
         )
       }
+      // The money comes from the server, which priced the run's own model
+      // calls. A run inside this one, such as a compaction, has its own line.
+      const spend = found === undefined ? undefined : formatSpend(found.metrics)
+      if (spend !== undefined) parts.push(spend)
       return parts.join(' · ')
     }
     return (

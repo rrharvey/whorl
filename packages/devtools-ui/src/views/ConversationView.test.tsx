@@ -10,7 +10,7 @@
 
 import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, HEALTH_CLEAN, run, TREE, ON_EVENTS } from '../fixtures.test-support.js'
+import { event, HEALTH_CLEAN, run, timelineOf, TREE, ON_EVENTS } from '../fixtures.test-support.js'
 import { ConversationView } from './ConversationView.jsx'
 
 const opening = [
@@ -68,7 +68,7 @@ describe('ConversationView while watching', () => {
             failNextEvents = false
             return Promise.reject(new Error('the network dropped it'))
           }
-          return Promise.resolve(answer({ events, runs: [run('r1', 1)] }))
+          return Promise.resolve(answer(timelineOf(events, [run('r1', 1)])))
         }
         return Promise.resolve(answer(TREE))
       }),

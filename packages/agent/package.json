@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-metrics": "workspace:^",
     "@rrharvey/whorl-run": "workspace:^",
     "@rrharvey/whorl-slots": "workspace:^",
     "@rrharvey/whorl-tools": "workspace:^"

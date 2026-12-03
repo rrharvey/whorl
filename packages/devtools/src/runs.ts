@@ -9,7 +9,7 @@
  * makes. Nothing here duplicates that walk.
  */
 
-import type { RunId, ToolCallId } from '@rrharvey/whorl-events'
+import type { DurableEvent, RunId, ToolCallId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { listRecordedRuns, type RecordedRun, type RunOutcome } from '@rrharvey/whorl-eval'
 import {
@@ -117,8 +117,11 @@ export async function runTrace(
   scope: ConversationScope,
   runId: RunId,
 ): Promise<RunTrace> {
-  const events = await readStream(driver, { scope: 'run', ...scope, runId })
+  return traceOf(runId, await readStream(driver, { scope: 'run', ...scope, runId }))
+}
 
+/** Folds a run's events, already read, into its trace. */
+export function traceOf(runId: RunId, events: readonly DurableEvent[]): RunTrace {
   const toolNames = new Map<string, string>()
   let stepIndex: number | undefined
   let modelRequestAt: number | undefined

@@ -40,6 +40,7 @@
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
+import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AgentRunConfig } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
@@ -58,6 +59,9 @@ export {
   type AgentProvider,
   type AgentRunOptions,
 } from './definition.js'
+// Re-exported so a `devtools.local.mjs` can write its price sheet without
+// installing the metrics package itself.
+export { staticPriceSheet, type ModelPrice, type PriceSheet } from '@rrharvey/whorl-metrics'
 export {
   tool,
   type EffectfulToolSpec,
@@ -68,15 +72,18 @@ export {
 
 const DEFAULT_DB = 'data/agent.db'
 
-export interface CreateAgentOptions extends AgentDefinitionOptions, AgentProvider {
-  /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
-  readonly db?: string
-}
+export interface CreateAgentOptions extends AgentDefinitionOptions, AgentServeOptions {}
 
 /** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
 export interface AgentServeOptions extends AgentProvider {
   /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
   readonly db?: string
+  /**
+   * What each model costs, so `whorl-dev` shows money beside tokens. Build it
+   * with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
+   * cost reads as unpriced and only tokens show.
+   */
+  readonly prices?: PriceSheet
 }
 
 /**
@@ -88,10 +95,14 @@ export interface AgentHostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
 }
 
-/** The shape `whorl-dev --config` loads: a database path and a host to run turns with. */
+/**
+ * The shape `whorl-dev --config` loads: a database path, a host to run turns
+ * with and, when given, the price sheet.
+ */
 export interface AgentConfig {
   readonly db: string
   readonly hostOptions: AgentHostOptions
+  readonly prices?: PriceSheet
 }
 
 /**
@@ -111,6 +122,7 @@ export function agentServeConfig(
       ...agentRunOptions(definition, options),
       secretHashKey: loadOrCreateSecretHashKey(db),
     },
+    ...(options.prices === undefined ? {} : { prices: options.prices }),
   }
 }
 

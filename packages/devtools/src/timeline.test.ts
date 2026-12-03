@@ -1,6 +1,8 @@
+import { staticPriceSheet } from '@rrharvey/whorl-metrics'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clockTools, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
+import { conversationCost, runCost } from './cost.js'
 import { conversationTimeline } from './timeline.js'
 
 describe('conversationTimeline', () => {
@@ -93,5 +95,39 @@ describe('conversationTimeline', () => {
     const timeline = await conversationTimeline(driver, SCOPE)
     expect(timeline.events).toEqual([])
     expect(timeline.runs).toEqual([])
+    expect(timeline.metrics.modelCalls).toBe(0)
+    expect(timeline.metrics.cost).toBeUndefined()
+  })
+
+  it('carries each run’s spend and the conversation’s, unpriced with no sheet', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const timeline = await conversationTimeline(driver, SCOPE)
+    const run = timeline.runs.find((each) => each.runId === runId)
+    expect(run?.metrics.inputTokens).toBe(10)
+    expect(run?.metrics.outputTokens).toBe(5)
+    expect(run?.metrics.cost).toBeUndefined()
+    expect(run?.metrics.unpriced).toBe(1)
+    expect(timeline.metrics.unpriced).toBe(1)
+  })
+
+  it('prices each run the same as the cost routes do', async () => {
+    const first = await recordTurn(driver, scriptedModel([{ text: 'one' }]), 'hello')
+    const second = await recordTurn(driver, scriptedModel([{ text: 'two' }]), 'again')
+    const prices = staticPriceSheet({
+      version: 'test@1',
+      prices: { 'fake/fake-model': { inputPerMillion: 1, outputPerMillion: 2 } },
+    })
+
+    const timeline = await conversationTimeline(driver, SCOPE, { prices })
+    const reports = await Promise.all(
+      [first, second].map((runId) => runCost(driver, SCOPE, runId, { prices })),
+    )
+    for (const [index, runId] of [first, second].entries()) {
+      const run = timeline.runs.find((each) => each.runId === runId)
+      expect(run?.metrics).toEqual(reports[index]?.totals)
+      expect(run?.metrics.cost?.amount).toBeGreaterThan(0)
+    }
+    expect(timeline.metrics).toEqual((await conversationCost(driver, SCOPE, { prices })).totals)
   })
 })

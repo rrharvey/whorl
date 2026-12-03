@@ -50,10 +50,25 @@ line, how the call came out and how long it took. A reply that only calls tools 
 its cards alone.
 
 **A run line sums up one run.** It sits under the last thing the run produced and shows
-the outcome, the step count, the wall clock time and the tokens sent and received. It
-also marks failed tool calls and retried model requests. A reader should never have to
-open a deeper level to learn that something went wrong. A run inside another run, such
-as a compaction, gets its own line that names the run it sits inside.
+the outcome, the step count, the wall clock time, the tokens sent and received, and what
+the run cost. It also marks failed tool calls and retried model requests. A reader should
+never have to open a deeper level to learn that something went wrong. A run inside
+another run, such as a compaction, gets its own line that names the run it sits inside.
+Its cost sits on its own line and stays out of its parent's.
+
+**The header shows what the whole conversation spent.** It counts every branch, because
+a branch nobody is looking at was still paid for. It also counts runs inside runs.
+
+**Cost arrives with the timeline.** The timeline route already reads every run's events.
+So the server prices each run from those same events and returns the figure with the
+run. One request then covers every run line, the header and the side panel. We used to
+fetch a run's cost only when its side panel opened. Showing cost on every line that way
+would have taken one request per run, and each request read the run's events again.
+Money shows only when the host gives `whorl-dev` a price sheet. Without one, the cost
+reads `unpriced` and the tokens still show.
+[`configuring-an-agent.md`](./configuring-an-agent.md#showing-what-it-costs) shows how to
+set prices. A figure that some calls could not be priced for names how many it left
+out.
 
 **The side panel has sections and no tabs.** Each kind of thing gets the sections that
 apply to it. A model call shows its timings and tokens, the context check for its step,

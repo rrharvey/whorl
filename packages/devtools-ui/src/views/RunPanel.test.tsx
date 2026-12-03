@@ -23,11 +23,12 @@ const VERIFY = {
   ],
 }
 
-const COST = {
-  totals: {
-    cost: { currency: 'USD', amount: 0.0042, priceSheetVersions: ['v1'] },
-    unpriced: 0,
-  },
+/** What run 1 spent, as the timeline reports it. */
+const SPENT = {
+  modelCalls: 1,
+  inputTokens: 1200,
+  outputTokens: 300,
+  cost: { currency: 'USD', amount: 0.0042, priceSheetVersions: ['v1'] },
 }
 
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
@@ -36,9 +37,7 @@ function answer(url: string): Response {
     ? HEALTH_CLEAN
     : url.includes('/verify')
       ? VERIFY
-      : url.includes('/cost')
-        ? COST
-        : { scores: [] }
+      : { scores: [] }
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -86,7 +85,12 @@ const rail = (container: HTMLElement): string => container.querySelector('.rail'
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
 function open() {
-  const [timeline] = createSignal(timelineOf(events, [run('r1', 1), run('r2', 2)]))
+  const [timeline] = createSignal(
+    timelineOf(events, [run('r1', 1, 'succeeded', SPENT), run('r2', 2)], {
+      ...SPENT,
+      runs: 2,
+    }),
+  )
   const { container } = render(() => (
     <StreamWorkspace
       scope={{ conversationId: 'c1' }}
@@ -128,12 +132,30 @@ describe('the run panel', () => {
     expect(rail(container)).toContain('succeeded')
   })
 
-  it('reports the money and the context check once they land', async () => {
+  it('reports the money at once, and the context check once it lands', async () => {
     const { container } = open()
     openRun(container, 0)
-    await settle()
+    // The money comes with the timeline, so the panel never asks for it.
     expect(rail(container)).toContain('0.0042 USD')
+    await settle()
     expect(rail(container)).toContain('clean')
+    expect(asked('/cost')).toBe(0)
+  })
+
+  it('puts the money on the run line beside the tokens', () => {
+    const { container } = open()
+    const lines = [...container.querySelectorAll<HTMLElement>('.chat-run-head')]
+    expect(lines[0]?.textContent).toContain('0.0042 USD')
+    // Run 2 made no model call, so it has nothing to price and says nothing.
+    expect(lines[1]?.textContent).not.toContain('USD')
+  })
+
+  it('shows what the whole conversation spent in the header', () => {
+    const { container } = open()
+    const header = container.querySelector('.page-spend')?.textContent ?? ''
+    expect(header).toContain('1.2k tokens sent')
+    expect(header).toContain('300 back')
+    expect(header).toContain('0.0042 USD')
   })
 
   it('asks once for a run, however many of its steps are opened', async () => {
@@ -152,7 +174,7 @@ describe('the run panel', () => {
     await settle()
 
     expect(asked('/verify')).toBe(1)
-    expect(asked('/cost')).toBe(1)
+    expect(asked('/cost')).toBe(0)
     expect(asked('/score')).toBe(1)
   })
 

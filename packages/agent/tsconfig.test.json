@@ -13,6 +13,7 @@
   "references": [
     { "path": "../conversation" },
     { "path": "../events" },
+    { "path": "../metrics" },
     { "path": "../run" },
     { "path": "../slots" },
     { "path": "../tools" }

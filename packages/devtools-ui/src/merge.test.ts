@@ -1,6 +1,6 @@
 import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { event, run } from './fixtures.test-support.js'
+import { event, metrics, run } from './fixtures.test-support.js'
 import { mergeTimeline } from './merge.js'
 
 const said = (seq: number, ts: number, runId?: string): TimelineEvent =>
@@ -9,7 +9,7 @@ const said = (seq: number, ts: number, runId?: string): TimelineEvent =>
 const timeline = (
   events: readonly TimelineEvent[],
   runs: readonly TimelineRun[] = [],
-): ConversationTimeline => ({ events, runs })
+): ConversationTimeline => ({ events, runs, metrics: metrics() })
 
 describe('mergeTimeline', () => {
   it('appends what is new', () => {
@@ -51,6 +51,22 @@ describe('mergeTimeline', () => {
       runs: [run('r1', 1, 'succeeded')],
     })
     expect(merged.runs).toEqual([run('r1', 1, 'succeeded')])
+  })
+
+  it('takes a run whose spend grew, and keeps one whose spend did not', () => {
+    const before = timeline([], [run('r1', 1, 'running', { inputTokens: 10 })])
+    expect(mergeTimeline(before, { runs: [run('r1', 1, 'running', { inputTokens: 10 })] })).toBe(
+      before,
+    )
+    const merged = mergeTimeline(before, { runs: [run('r1', 1, 'running', { inputTokens: 20 })] })
+    expect(merged.runs[0]?.metrics.inputTokens).toBe(20)
+  })
+
+  it('takes the conversation total when it moved, and keeps it when it did not', () => {
+    const before = timeline([])
+    expect(mergeTimeline(before, { metrics: metrics() })).toBe(before)
+    const spent = metrics({ cost: { currency: 'USD', amount: 0.5, priceSheetVersions: ['v1'] } })
+    expect(mergeTimeline(before, { metrics: spent }).metrics).toBe(spent)
   })
 
   it('orders runs the way the server numbered them', () => {

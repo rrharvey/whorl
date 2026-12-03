@@ -70,7 +70,30 @@ export function event(
   }
 }
 
-export function run(runId: string, sequence: number, outcome = 'succeeded'): TimelineRun {
+type Metrics = TimelineRun['metrics']
+
+/** What a run or conversation spent: nothing, unless `spent` says otherwise. */
+export function metrics(spent: Partial<Metrics> = {}): Metrics {
+  return {
+    modelCalls: 0,
+    toolCalls: 0,
+    runs: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    unpriced: 0,
+    unmetered: 0,
+    ...spent,
+  }
+}
+
+export function run(
+  runId: string,
+  sequence: number,
+  outcome = 'succeeded',
+  spent: Partial<Metrics> = {},
+): TimelineRun {
   return {
     runId: id(runId),
     sequence,
@@ -79,14 +102,16 @@ export function run(runId: string, sequence: number, outcome = 'succeeded'): Tim
     stepCount: 1,
     modelCalls: 1,
     toolCalls: 1,
+    metrics: metrics(spent),
   }
 }
 
 export function timelineOf(
   events: readonly TimelineEvent[],
   runs: readonly TimelineRun[] = [run('r1', 1)],
+  spent: Partial<Metrics> = {},
 ): ConversationTimeline {
-  return { events, runs }
+  return { events, runs, metrics: metrics(spent) }
 }
 
 /**

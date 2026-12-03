@@ -269,6 +269,9 @@ importers:
       '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
+      '@rrharvey/whorl-metrics':
+        specifier: workspace:^
+        version: link:../metrics
       '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run

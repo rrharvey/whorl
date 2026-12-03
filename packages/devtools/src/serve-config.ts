@@ -8,6 +8,7 @@
  * field `whorl-dev` would not use stops it at startup, with the field named.
  */
 
+import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { HostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
@@ -18,6 +19,12 @@ export interface ServeConfig {
   readonly uiDir?: string
   readonly diagnosticsFile?: string
   readonly hostOptions?: HostOptions
+  /**
+   * What each model costs, so the screen can show money beside tokens.
+   * `staticPriceSheet` in `@rrharvey/whorl-metrics` builds one from a plain
+   * table. Without it, every cost reads as unpriced.
+   */
+  readonly prices?: PriceSheet
 }
 
 // `satisfies` makes the compiler list every field of each type here, so a new
@@ -29,6 +36,7 @@ const SERVE_CONFIG_FIELDS = {
   uiDir: true,
   diagnosticsFile: true,
   hostOptions: true,
+  prices: true,
 } as const satisfies Record<keyof ServeConfig, true>
 
 const HOST_OPTION_FIELDS = {
@@ -57,6 +65,16 @@ const REQUIRED_HOST_OPTIONS = [
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A price sheet names its version and currency and answers `priceFor`. */
+function isPriceSheet(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value['version'] === 'string' &&
+    typeof value['currency'] === 'string' &&
+    typeof value['priceFor'] === 'function'
+  )
 }
 
 function unknownFields(value: Record<string, unknown>, known: object): string[] {
@@ -91,6 +109,11 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
   )
   if (value['hostOptions'] !== undefined)
     issues.push(...hostIssues(value['hostOptions'], 'hostOptions'))
+  if (value['prices'] !== undefined && !isPriceSheet(value['prices'])) {
+    issues.push(
+      'prices must be a price sheet, such as one staticPriceSheet() in @rrharvey/whorl-metrics builds',
+    )
+  }
   if (issues.length > 0) fail(source, issues, HINT)
   // Every field was checked against the type's own field list just above.
   return value

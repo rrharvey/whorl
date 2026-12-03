@@ -9,7 +9,6 @@
  */
 
 import type {
-  CostReport,
   HostRecord,
   RunVerification,
   StepVerification,
@@ -51,7 +50,6 @@ export interface RunAnswers {
   readonly verification: RunVerification | undefined
   readonly verifyLoading: boolean
   readonly verifyError: unknown
-  readonly cost: CostReport | undefined
   readonly scores: readonly ScoreRecord[] | undefined
   /** What the run is waiting on, if it is suspended. */
   readonly suspended: SuspendedCallView | undefined
@@ -153,21 +151,22 @@ export function RunSections(props: {
 
       {/* The host's records get their own line, so what whorl priced and what
           the host says it spent never blur into one figure. */}
-      <Show when={props.answers.cost !== undefined || hostSpend().records > 0}>
+      <Show when={props.run.metrics.modelCalls > 0 || hostSpend().records > 0}>
         <Section title="what it cost">
-          <Show when={props.answers.cost} keyed>
-            {(report) => (
-              <>
-                <Fact label="money">
-                  <span class="mono">{formatCost(report.totals.cost)}</span>
-                </Fact>
-                <Show when={report.totals.unpriced > 0}>
-                  <Fact label="calls with no price">
-                    <span class="mono">{report.totals.unpriced}</span>
-                  </Fact>
-                </Show>
-              </>
-            )}
+          <Show when={props.run.metrics.modelCalls > 0}>
+            <Fact label="money">
+              <span class="mono">{formatCost(props.run.metrics.cost)}</span>
+            </Fact>
+            <Show when={props.run.metrics.unpriced > 0}>
+              <Fact label="calls with no price">
+                <span class="mono">{props.run.metrics.unpriced}</span>
+              </Fact>
+            </Show>
+            <Show when={props.run.metrics.unmetered > 0}>
+              <Fact label="calls never metered">
+                <span class="mono">{props.run.metrics.unmetered}</span>
+              </Fact>
+            </Show>
           </Show>
           <Show when={hostSpend().records > 0}>
             <Fact label="host records">

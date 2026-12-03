@@ -6,10 +6,11 @@ settings, the step ceiling, the budget, the tools, the slots, the resolvers, the
 pre-assembly hooks, and the guardrail. Every host reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
 
-A definition leaves out four things, because each one belongs to where the agent runs.
+A definition leaves out five things, because each one belongs to where the agent runs.
 The model provider carries an API key, and an eval swaps it for a recording. The
-database is the host's choice. The identity of the caller only exists behind a real
-server. The secret key that the keyed hashes need belongs beside the database.
+database is the host's choice. The caller's identity only exists behind a real
+server. The secret key that the keyed hashes need belongs beside the database. The price
+sheet holds the host's rates.
 
 Three hosts place a definition:
 
@@ -22,7 +23,7 @@ Three hosts place a definition:
 All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl-run`.
 A field means the same thing in every host, and no host drops one.
 
-`defineAgent` checks the slots when it runs. A slot that names a missing resolver, two
+`defineAgent` checks the slots. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
 named. `whorl-dev` checks its config file the same way when it starts.
 
@@ -167,6 +168,50 @@ other host yet. `whorl-dev` checks the file when it starts. A field it would not
 such as `slots` placed beside `hostOptions`, stops it with the field named. The command
 was called `whorl-serve` before 1.0.0. The old name suggested it was how an agent gets
 served, so we renamed it.
+
+### Showing what it costs
+
+`whorl-dev` shows tokens for every run. It shows money only when the config hands it a
+price sheet, because whorl ships no prices. Provider prices change and contracts differ,
+so a table inside whorl would be wrong for someone within a quarter. Without a sheet,
+every figure reads `unpriced`.
+
+`staticPriceSheet` builds a sheet from a plain table. `@rrharvey/whorl-agent` re-exports
+it, so the config file needs no other package. Copy the rates from your provider's
+pricing page or your contract:
+
+```js
+// devtools.local.mjs
+import { agentServeConfig, staticPriceSheet } from '@rrharvey/whorl-agent'
+
+const prices = staticPriceSheet({
+  version: 'notes-prices@2026-12', // stamped on every figure priced with this sheet
+  currency: 'USD', // the default
+  prices: {
+    // Keyed by the provider's id and the model name, joined by a slash.
+    'anthropic/some-model': {
+      inputPerMillion: 3,
+      outputPerMillion: 15,
+      cacheReadPerMillion: 0.3,
+      cacheWritePerMillion: 3.75,
+    },
+  },
+})
+
+export default agentServeConfig(notesAgent, { renderer, adapter, db: 'data/notes.db', prices })
+```
+
+`createAgent` takes `prices` the same way. Rates are per million tokens, which is how
+providers publish them. The key must match the model name exactly. A model missing from
+the sheet reads `unpriced`, and so does a model a `stepSettings` function switches to. A
+call that read from the cache or wrote to it needs those two rates too. Without them, the
+call reads `unpriced`. Pricing cached tokens at the input rate would give a number that
+looks whole and is not.
+
+`whorl-dev` prices the recorded token counts each time it reads them. So a new sheet
+reprices every run, old ones included, the next time `whorl-dev` starts. To change a
+price, edit the table, change `version`, and restart. [`metrics.md`](./metrics.md)
+explains why the log records tokens and never money.
 
 ## Running it as a service
 

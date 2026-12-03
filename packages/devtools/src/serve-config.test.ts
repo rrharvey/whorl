@@ -1,3 +1,4 @@
+import { staticPriceSheet } from '@rrharvey/whorl-metrics'
 import { describe, expect, it } from 'vitest'
 import { checkHostOptions, checkServeConfig } from './serve-config.js'
 
@@ -30,6 +31,18 @@ describe('checking what whorl-dev loads', () => {
       ),
     ).toThrow(
       /devtools\.local\.mjs is not a config whorl-dev can run:\n- slots is not a field whorl-dev uses\n- hostOptions\.stepSetings is not a field whorl-dev uses/,
+    )
+  })
+
+  it('takes a price sheet, and refuses a plain table in its place', () => {
+    const table = { 'anthropic/some-model': { inputPerMillion: 1, outputPerMillion: 2 } }
+    const config = {
+      db: 'data/agent.db',
+      prices: staticPriceSheet({ version: 'v1', prices: table }),
+    }
+    expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
+    expect(() => checkServeConfig({ prices: table }, 'devtools.local.mjs')).toThrow(
+      /prices must be a price sheet/,
     )
   })
 

@@ -12,8 +12,10 @@
 import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { totalUp, type MetricsTotals } from '@rrharvey/whorl-metrics'
 import { CONTEXT_ASSEMBLED, readStream } from '@rrharvey/whorl-run'
-import { listRuns, runTrace, type RunListing } from './runs.js'
+import { metricsOf, type CostOptions, type ReadStream } from './cost.js'
+import { listRuns, traceOf, type RunListing } from './runs.js'
 
 export interface TimelineEvent {
   /** Its position in its own stream. Unique with `runId`, not on its own. */
@@ -61,17 +63,33 @@ export interface TimelineRun extends RunListing {
   readonly stepCount: number
   readonly modelCalls: number
   readonly toolCalls: number
+  /**
+   * What this run spent: its tokens and, under a price sheet, its cost. It
+   * counts the run's own model calls and leaves out the runs inside it, such
+   * as a compaction, because each of those has a line of its own.
+   */
+  readonly metrics: MetricsTotals
 }
 
 export interface ConversationTimeline {
   readonly events: readonly TimelineEvent[]
   readonly runs: readonly TimelineRun[]
+  /** What the whole conversation spent, on every branch, runs inside runs included. */
+  readonly metrics: MetricsTotals
 }
 
-/** The conversation's stream and every run's stream, merged and ordered by time. */
+/**
+ * The conversation's stream and every run's stream, merged and ordered by time.
+ *
+ * Each run carries what it cost, and so does the conversation. Both come from
+ * the events this function reads anyway, so a screen that shows cost beside
+ * every run makes one request for all of them. Without `options.prices`, every
+ * figure reads as unpriced and the tokens still count.
+ */
 export async function conversationTimeline(
   driver: StorageDriver,
   scope: ConversationScope,
+  options: CostOptions = {},
 ): Promise<ConversationTimeline> {
   const [conversationEvents, listings] = await Promise.all([
     readStream(driver, { scope: 'conversation', ...scope }),
@@ -87,12 +105,18 @@ export async function conversationTimeline(
   // its cause can be traced back to the run behind it.
   const runOfEvent = new Map<string, RunId>()
 
-  const runs: TimelineRun[] = []
+  const streams: ReadStream[] = [
+    { stream: { scope: 'conversation', ...scope }, events: conversationEvents },
+  ]
+  const runs: Omit<TimelineRun, 'metrics'>[] = []
   for (const [index, listing] of ordered.entries()) {
+    const stream = { scope: 'run', ...scope, runId: listing.runId } as const
     // One run at a time, the same reason `listRuns` gives for its own walk:
     // a conversation holds few of them.
     // oxlint-disable-next-line eslint/no-await-in-loop
-    const trace = await runTrace(driver, scope, listing.runId)
+    const runEvents = await readStream(driver, stream)
+    streams.push({ stream, events: runEvents })
+    const trace = traceOf(listing.runId, runEvents)
     let headNodeId: string | undefined
     for (const entry of trace.entries) {
       if (headNodeId === undefined && entry.type === CONTEXT_ASSEMBLED) {
@@ -127,7 +151,16 @@ export async function conversationTimeline(
   }
 
   events.sort(byTime)
-  return { events, runs }
+  const records = await metricsOf(driver, streams, options)
+  return {
+    events,
+    runs: runs.map((run) =>
+      Object.assign(run, {
+        metrics: totalUp(records, { runId: run.runId, includeSubRuns: false }),
+      }),
+    ),
+    metrics: totalUp(records),
+  }
 }
 
 /**
