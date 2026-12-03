@@ -14,7 +14,7 @@
 import type { ConversationWriter } from '@rrharvey/whorl-conversation'
 import type { ContentHash, ContentPart, DurableEvent } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
-import type { MemberRenderer, SlotDeclaration, SlotMember } from '@rrharvey/whorl-slots'
+import type { MemberRenderer, SlotDeclaration, SlotMember, SlotTrust } from '@rrharvey/whorl-slots'
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
@@ -71,6 +71,11 @@ export interface ResolvedSlot {
    * out as it stands.
    */
   readonly memberRenderer?: MemberRenderer
+  /**
+   * The declaration's trust, copied here for the same reason. Absent means
+   * `external`, the same default the declaration has.
+   */
+  readonly trust?: SlotTrust
 }
 
 /** A `value` member needs no resolver — its content and its pin are the same thing. */
@@ -193,16 +198,22 @@ async function resolveSlot(
 ): Promise<ResolvedSlot> {
   checkOrderSupported(declaration)
   // Worked out once and put on every return below, so a slot that comes back
-  // empty carries the same renderer a full one does.
-  const renderer =
-    declaration.memberRenderer === undefined ? {} : { memberRenderer: declaration.memberRenderer }
+  // empty carries the same renderer and trust a full one does.
+  const copied = {
+    ...(declaration.memberRenderer === undefined
+      ? {}
+      : { memberRenderer: declaration.memberRenderer }),
+    ...(declaration.trust === undefined || declaration.trust === 'external'
+      ? {}
+      : { trust: declaration.trust }),
+  }
   const state =
     declaration.scope === 'conversation'
       ? foldConversationSlotState(tree, viewpoint, declaration, events)
       : foldRunSlotState(tree, viewpoint, declaration, runEvents)
 
   if (state.shape === 'register') {
-    if (state.value === undefined) return { slot: declaration.name, members: [], ...renderer }
+    if (state.value === undefined) return { slot: declaration.name, members: [], ...copied }
     const member =
       state.value.kind === 'value'
         ? resolvedValueMember(state.value.value, undefined)
@@ -214,7 +225,7 @@ async function resolveSlot(
             state.value.contentHash,
             undefined,
           )
-    return { slot: declaration.name, members: [member], ...renderer }
+    return { slot: declaration.name, members: [member], ...copied }
   }
 
   const { kept, evictedCount } = applyBudget(declaration, state.members)
@@ -241,7 +252,7 @@ async function resolveSlot(
     )
     members.push(resolved)
   }
-  return { slot: declaration.name, members, ...budgetEviction, ...renderer }
+  return { slot: declaration.name, members, ...budgetEviction, ...copied }
 }
 
 /**

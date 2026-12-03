@@ -20,6 +20,7 @@ export type {
   SlotOrder,
   SlotScope,
   SlotShape,
+  SlotTrust,
   ValueMemberSlot,
 } from './declaration.js'
 

@@ -150,6 +150,25 @@ async function rebuildStep(
       reason: "this step recorded slot members — a full rebuild needs the host's own resolvers",
     }
   }
+  // This build carries one version of the policy and one of the renderer. A
+  // step written under another one is not wrong, and rebuilding it with these
+  // would report a mismatch that only says the code changed.
+  const recordedPolicy = `${recipe.assemblyPolicyId}@${recipe.assemblyPolicyVersion}`
+  const thisPolicy = `${DEFAULT_POLICY.id}@${DEFAULT_POLICY.version}`
+  if (recordedPolicy !== thisPolicy) {
+    return {
+      stepIndex,
+      status: 'unavailable',
+      reason: `this step was assembled by ${recordedPolicy}, and this build rebuilds ${thisPolicy}`,
+    }
+  }
+  if (recipe.rendererVersion !== options.renderer.version) {
+    return {
+      stepIndex,
+      status: 'unavailable',
+      reason: `this step was rendered by ${recipe.rendererVersion}, and this build renders ${options.renderer.version}`,
+    }
+  }
 
   const blocks = DEFAULT_POLICY.replay(
     {
@@ -171,6 +190,18 @@ async function rebuildStep(
       includeInterrupted: recipe.includeInterrupted,
       restatementSteps: recipe.restatementSteps,
       placementPolicy: recipe.placementPolicy,
+      // The notice names tool results when the step offered a tool, so the
+      // rebuild needs the tools the record states. It reads only how many
+      // there are. The fields a declaration has beyond what was offered never
+      // reach the payload, so these stand-ins cannot change a byte.
+      tools: (tools ?? []).map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        schemaVersion: '',
+        effectful: false,
+      })),
+      ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
     }),
     recipe.deviations,
   )

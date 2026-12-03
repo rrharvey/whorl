@@ -14,6 +14,7 @@
 
 import type { NodeId, ToolCallId } from '@rrharvey/whorl-events'
 import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
+import type { SlotTrust } from '@rrharvey/whorl-slots'
 
 /**
  * How much thinking to spend, named the same way at every provider.
@@ -86,17 +87,25 @@ export interface RenderedToolResult {
 }
 
 /**
- * State shown to the model as data it should read but not obey.
+ * Slot content, already wrapped in the tag that marks it as data.
  *
- * Slot content can be written by a user or pulled from a file, so rendering
- * it as plain text would let whatever it says pass for instructions. Each
- * provider's renderer wraps a `data` part in that provider's marking for
- * untrusted content — for Anthropic, an XML element. `source` names where
- * the data came from (the slot name), so the marking can say it.
+ * Slot content can be written by a user or pulled from a file, so rendering it
+ * as plain text would let whatever it says pass for instructions. The policy
+ * wraps each member in a tag that names its source and says how far it is
+ * trusted, and escapes anything in the content that would forge a tag.
+ * `text` is the result, and a renderer sends it as it stands. So the text a
+ * developer reads in the record and the dev tools is the text the model reads.
+ *
+ * `source` and `trust` repeat what the tag already says, for a renderer that
+ * wants to send data through a different channel of its provider's API.
+ * `source` is the member's key, or the slot's name for a member with none.
+ * `trust` is `external` for content the host cannot vouch for and `host` for
+ * content it wrote itself.
  */
 export interface RenderedData {
   readonly kind: 'data'
   readonly source: string
+  readonly trust: SlotTrust
   readonly text: string
 }
 

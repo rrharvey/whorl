@@ -59,6 +59,7 @@ const KNOWN_ASSEMBLY_FIELDS = new Set([
   'includeInterrupted',
   'placementPolicy',
   'slotBlockPosition',
+  'dataNotice',
 ])
 
 const KNOWN_SAMPLING_FIELDS = new Set([
@@ -311,6 +312,7 @@ function checkAssembly(value: unknown, at: string, issues: string[]): void {
     SLOT_BLOCK_POSITIONS,
     issues,
   )
+  checkBoolean(value['dataNotice'], `${at}assembly.dataNotice`, issues)
   rejectUnknown(value, KNOWN_ASSEMBLY_FIELDS, issues, `${at}assembly.`)
 }
 

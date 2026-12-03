@@ -1919,8 +1919,9 @@ const LOOKUP_CALL: ToolCall = {
  * Asks for `lookup` on a turn's first step and answers in text on the next.
  *
  * It keeps no count of its own, so two turns can share it at once. The test
- * renderer writes only how many blocks a request holds, and a first step holds
- * one: the user's question.
+ * renderer writes only how many blocks a request holds. A first step holds two:
+ * the system region, which carries the notice on how to read tool results, and
+ * the user's question. A later step adds the call and its result.
  */
 function lookupAdapter(): ModelAdapter {
   return {
@@ -1928,7 +1929,7 @@ function lookupAdapter(): ModelAdapter {
     send(request): Promise<ModelResponse> {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const { blocks } = JSON.parse(new TextDecoder().decode(request.body)) as { blocks: number }
-      const first = blocks === 1
+      const first = blocks === 2
       return Promise.resolve({
         parts: first ? [] : [inlineText('found it', ['model-output'])],
         deltaCount: first ? 0 : 1,
