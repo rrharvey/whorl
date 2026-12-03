@@ -1,51 +1,437 @@
 /**
- * The path being followed, read as a plain transcript — who said what, in
- * order, with tool turns called out rather than hidden.
+ * The conversation as a chat, and the first thing a reader sees.
  *
- * A lens, not a page: it reads the same path `EventStream` draws and adds
- * nothing to the record. Flip to it to read a conversation quickly; flip
- * back to `EventStream` to see what a transcript leaves out — the runs, the
- * timings, the forks not taken.
+ * Replies are drawn as Markdown. Tool calls sit in the same column as the
+ * messages, each as a one-line card. Under each run's last message is one quiet
+ * line that sums the run up.
+ *
+ * Three things open in place, so the reader never loses their spot. A tool
+ * card opens to its arguments and result. A run line opens to its steps. A
+ * fork marker opens to the other ways the conversation went. Anything deeper
+ * goes to the side panel through "inspect", and from there to the event stream.
+ *
+ * Trouble is marked here and never left for a deeper level: a failed tool, a
+ * model request sent again, a run still waiting.
  */
 
-import type { ConversationNodeView } from '@rrharvey/whorl-devtools'
-import { For, Show } from 'solid-js'
-import { ContentParts } from '../components/ContentParts.jsx'
-import type { StreamNode } from '../stream.js'
+import type {
+  ConversationTimeline,
+  ConversationTreeView,
+  HostRecord,
+  TimelineEvent,
+  TimelineRun,
+} from '@rrharvey/whorl-devtools'
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { optionStats } from '../branch.js'
+import {
+  argumentsLine,
+  sameThing,
+  textOf,
+  type ChatItem,
+  type ChatRun,
+  type ChatToolCall,
+  type Thing,
+} from '../chat.js'
+import { Badge, outcomeKind } from '../components/Badge.jsx'
+import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
+import { Markdown } from '../components/Markdown.jsx'
+import { callUpTo, spendUpTo } from '../folds.js'
+import { formatMs, formatTokens } from '../format.js'
+import type { BranchOption } from '../stream.js'
+import { HostRecordLine, Recorded, toolBadge, toolWord } from './Inspector.jsx'
+import { runElapsed } from './RunSections.jsx'
 
-const ROLE_LABEL: Record<string, string> = {
-  user: 'you',
-  assistant: 'assistant',
-  system: 'system',
-  tool: 'tool',
+type Node = ConversationTreeView['nodes'][number]
+type MessageItem = Extract<ChatItem<TimelineEvent>, { kind: 'message' }>
+
+/** A name for a chat item that stays the same when a new event rebuilds the list. */
+function idOf(item: ChatItem<TimelineEvent>): string {
+  if (item.kind === 'message') return `message:${item.node.nodeId}`
+  if (item.kind === 'tool') return `tool:${item.call.toolCallId}`
+  if (item.kind === 'run') return `run:${item.run.runId}`
+  return `fork:${item.atNodeId}`
+}
+
+/** Adds a key to a set of open things, or takes it out when it is already there. */
+function flip(set: (update: (was: ReadonlySet<string>) => ReadonlySet<string>) => void) {
+  return (key: string): void => {
+    set((was) => {
+      const next = new Set(was)
+      if (!next.delete(key)) next.add(key)
+      return next
+    })
+  }
 }
 
 export function ChatView(props: {
-  /** Root first, the same order `buildStream` walks the path in. */
-  readonly path: readonly StreamNode[]
-  readonly nodeById: ReadonlyMap<string, ConversationNodeView>
+  readonly chat: readonly ChatItem<TimelineEvent>[]
+  /** The events of the path on screen, which the run lines count over. */
+  readonly events: readonly TimelineEvent[]
+  readonly timeline: ConversationTimeline
+  readonly nodeById: ReadonlyMap<string, Node>
+  readonly hostRecords: readonly HostRecord[]
+  /** What the side panel has open, so its place in the chat is ringed. */
+  readonly selected: Thing | undefined
+  readonly onInspect: (thing: Thing) => void
+  readonly onShowEvents: (thing: Thing) => void
+  readonly onChoose: (atNodeId: string, nodeId: string) => void
+  readonly onReplyHere: (nodeId: string) => void
+  readonly onOpenRecord: (id: string) => void
 }) {
+  // Held by id, so a card stays open when a new event rebuilds the list.
+  const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set())
+  const [raw, setRaw] = createSignal<ReadonlySet<string>>(new Set())
+  const toggle = flip(setOpened)
+  const toggleRaw = flip(setRaw)
+
+  // The list is drawn by id. A string that was already on screen keeps its row,
+  // so an arriving event adds a row and leaves every open card as it was.
+  const ids = createMemo(() => props.chat.map(idOf))
+  const byId = createMemo(() => new Map(props.chat.map((item) => [idOf(item), item] as const)))
+
+  const runOf = (runId: string): TimelineRun | undefined =>
+    props.timeline.runs.find((run) => String(run.runId) === runId)
+  const isSelected = (thing: Thing): boolean => sameThing(props.selected, thing)
+
+  const Message = (given: { readonly item: MessageItem }) => {
+    const node = (): Node => given.item.node
+    const thing: Thing = { kind: 'message', nodeId: given.item.node.nodeId }
+    const words = (): string | undefined => textOf(node())
+    const fromModel = (): boolean => node().role === 'assistant'
+    const call: Thing | undefined =
+      given.item.runId !== undefined && given.item.stepIndex !== undefined
+        ? { kind: 'call', runId: given.item.runId, stepIndex: given.item.stepIndex }
+        : undefined
+    return (
+      // A reply that only calls tools has no words of its own. Its cards say
+      // everything, so the empty message is left out.
+      <Show when={node().parts.length > 0 || node().interrupted || node().toolCalls === undefined}>
+        <article
+          class="chat-msg"
+          classList={{
+            [`chat-msg-${node().role}`]: true,
+            selected: isSelected(thing) || (call !== undefined && isSelected(call)),
+          }}
+        >
+          <Show when={node().role !== 'user' && node().role !== 'assistant'}>
+            <p class="micro-label">{node().role}</p>
+          </Show>
+          <div class="chat-body">
+            <Switch fallback={<ContentParts parts={node().parts} />}>
+              <Match when={words() !== undefined && fromModel() && !raw().has(node().nodeId)}>
+                <Markdown source={words() ?? ''} />
+              </Match>
+              <Match when={words() !== undefined}>
+                <p class="chat-plain" classList={{ mono: fromModel() }}>
+                  {words()}
+                </p>
+              </Match>
+              <Match when={node().parts.length === 0}>
+                <p class="dim">No content.</p>
+              </Match>
+            </Switch>
+            <Show when={node().interrupted}>
+              <span class="chat-interrupted">interrupted</span>
+            </Show>
+          </div>
+          <div class="chat-acts">
+            <Show when={fromModel() && words() !== undefined}>
+              <button type="button" onClick={() => toggleRaw(node().nodeId)}>
+                {raw().has(node().nodeId) ? 'rendered' : 'raw'}
+              </button>
+            </Show>
+            <Show when={call} keyed>
+              {(found) => (
+                <button type="button" onClick={() => props.onInspect(found)}>
+                  inspect model call
+                </button>
+              )}
+            </Show>
+            <button type="button" onClick={() => props.onReplyHere(node().nodeId)}>
+              reply here
+            </button>
+            <button type="button" onClick={() => props.onInspect(thing)}>
+              inspect
+            </button>
+          </div>
+        </article>
+      </Show>
+    )
+  }
+
+  const Tool = (item: { readonly call: ChatToolCall<TimelineEvent> }) => {
+    const call = (): ChatToolCall<TimelineEvent> => item.call
+    const key = `tool:${item.call.toolCallId}`
+    const thing: Thing = { kind: 'tool', toolCallId: item.call.toolCallId }
+    const records = () =>
+      props.hostRecords.filter((record) => record.toolCallId === call().toolCallId)
+    return (
+      <div
+        class="chat-card"
+        classList={{
+          open: opened().has(key),
+          troubled: toolBadge(call()) === 'error',
+          selected: isSelected(thing),
+        }}
+      >
+        <button
+          type="button"
+          class="chat-card-head"
+          aria-expanded={opened().has(key)}
+          onClick={() => toggle(key)}
+        >
+          <span class="chat-chevron" aria-hidden="true">
+            ›
+          </span>
+          <span class="chat-tool-name mono">{call().name}</span>
+          <span class="chat-tool-args mono">{argumentsLine(call().arguments)}</span>
+          <Badge kind={toolBadge(call())}>{toolWord(call())}</Badge>
+          <Show when={call().durationMs !== undefined}>
+            <span class="mono dim">{formatMs(call().durationMs)}</span>
+          </Show>
+        </button>
+        <Show when={opened().has(key)}>
+          <div class="chat-card-body">
+            <Show when={call().arguments} keyed>
+              {(asked) => <Recorded parts={[asked]} label="arguments" />}
+            </Show>
+            <Show when={call().problem} keyed>
+              {(problem) => <p class="chat-problem">{problem}</p>}
+            </Show>
+            <Show
+              when={call().result}
+              keyed
+              fallback={
+                <Show when={call().status === 'open'}>
+                  <p class="rail-hint">Nothing has answered this call yet.</p>
+                </Show>
+              }
+            >
+              {(result) => <Recorded parts={result.parts} label="result" />}
+            </Show>
+            <Show when={records().length > 0}>
+              <p class="micro-label">host records</p>
+              <For each={records()}>
+                {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
+              </For>
+            </Show>
+            <div class="chat-links">
+              <button type="button" class="link-button" onClick={() => props.onInspect(thing)}>
+                inspect
+              </button>
+              <button type="button" class="link-button" onClick={() => props.onShowEvents(thing)}>
+                show events
+              </button>
+            </div>
+          </div>
+        </Show>
+      </div>
+    )
+  }
+
+  const Run = (item: { readonly run: ChatRun }) => {
+    const run = (): ChatRun => item.run
+    const key = `run:${item.run.runId}`
+    const thing: Thing = { kind: 'run', runId: item.run.runId }
+    const recorded = () => runOf(run().runId)
+    const totals = () => spendUpTo(props.events, run().lastIndex).run
+    // Records the host made under this run outside any tool call. A record
+    // made inside a call shows in that call's card.
+    const loose = () =>
+      props.hostRecords.filter(
+        (record) => String(record.runId) === run().runId && record.toolCallId === undefined,
+      )
+    const summary = (): string => {
+      const parts = [`${run().steps.length} ${run().steps.length === 1 ? 'step' : 'steps'}`]
+      const found = recorded()
+      const elapsed = found === undefined ? undefined : runElapsed(found)
+      if (elapsed !== undefined) parts.push(formatMs(elapsed))
+      const counted = totals()
+      if (counted !== undefined && counted.modelCalls > 0) {
+        parts.push(
+          `${formatTokens(counted.inputTokens)} tokens sent`,
+          `${formatTokens(counted.outputTokens)} back`,
+        )
+      }
+      return parts.join(' · ')
+    }
+    return (
+      <div class="chat-run" classList={{ open: opened().has(key), selected: isSelected(thing) }}>
+        <button
+          type="button"
+          class="chat-run-head"
+          aria-expanded={opened().has(key)}
+          onClick={() => toggle(key)}
+        >
+          <span class="chat-chevron" aria-hidden="true">
+            ›
+          </span>
+          <span class="mono">run {recorded()?.sequence ?? run().runId}</span>
+          <Show when={recorded()} keyed>
+            {(found) => <Badge kind={outcomeKind(found.outcome)}>{found.outcome}</Badge>}
+          </Show>
+          <span>{summary()}</span>
+          <Show when={recorded()?.parentRunId !== undefined}>
+            <Badge kind="muted">
+              inside run {runOf(String(recorded()?.parentRunId))?.sequence ?? '?'}
+            </Badge>
+          </Show>
+          <Show when={run().troubledTools > 0}>
+            <Badge kind="error">
+              {run().troubledTools} {run().troubledTools === 1 ? 'tool call' : 'tool calls'} failed
+            </Badge>
+          </Show>
+          <Show when={run().retries > 0}>
+            <Badge kind="unavailable">
+              {run().retries} {run().retries === 1 ? 'retry' : 'retries'}
+            </Badge>
+          </Show>
+        </button>
+        <Show when={opened().has(key)}>
+          <div class="chat-steps">
+            <For each={run().steps}>
+              {(step) => {
+                const call = () => callUpTo(props.events, step.index)
+                const stepThing: Thing = {
+                  kind: 'call',
+                  runId: run().runId,
+                  stepIndex: step.stepIndex,
+                }
+                return (
+                  <button
+                    type="button"
+                    class="chat-step"
+                    classList={{ selected: isSelected(stepThing) }}
+                    onClick={() => props.onInspect(stepThing)}
+                  >
+                    <span class="mono">step {step.stepIndex}</span>
+                    <Show when={call()} keyed fallback={<span>no response recorded</span>}>
+                      {(one) => (
+                        <>
+                          <Show when={one.model}>
+                            <span>{one.model}</span>
+                          </Show>
+                          <Show when={one.tookMs !== undefined}>
+                            <span>{formatMs(one.tookMs)}</span>
+                          </Show>
+                          <Show when={one.inputTokens !== undefined}>
+                            <span>
+                              {formatTokens(one.inputTokens ?? 0)} sent ·{' '}
+                              {formatTokens(one.outputTokens ?? 0)} back
+                            </span>
+                          </Show>
+                        </>
+                      )}
+                    </Show>
+                    <span>
+                      {step.toolCalls === 0
+                        ? 'no tool calls'
+                        : `${step.toolCalls} ${step.toolCalls === 1 ? 'tool call' : 'tool calls'}`}
+                    </span>
+                    <Show when={step.failed}>
+                      <Badge kind="error">failed</Badge>
+                    </Show>
+                    <Show when={step.retries > 0}>
+                      <Badge kind="unavailable">sent again</Badge>
+                    </Show>
+                  </button>
+                )
+              }}
+            </For>
+            <For each={loose()}>
+              {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
+            </For>
+            <div class="chat-links">
+              <button type="button" class="link-button" onClick={() => props.onInspect(thing)}>
+                inspect run
+              </button>
+              <button type="button" class="link-button" onClick={() => props.onShowEvents(thing)}>
+                show events
+              </button>
+            </div>
+          </div>
+        </Show>
+      </div>
+    )
+  }
+
+  const Fork = (fork: { readonly atNodeId: string; readonly options: readonly BranchOption[] }) => {
+    const key = `fork:${fork.atNodeId}`
+    const chosen = () => fork.options.findIndex((option) => option.chosen)
+    const opening = (option: BranchOption): string => {
+      const node = props.nodeById.get(option.showsNodeId)
+      return node === undefined ? option.showsNodeId : nodePreview(node)
+    }
+    return (
+      <div class="chat-fork" classList={{ open: opened().has(key) }}>
+        <button
+          type="button"
+          class="chat-fork-head"
+          aria-expanded={opened().has(key)}
+          onClick={() => toggle(key)}
+        >
+          <span class="chat-chevron" aria-hidden="true">
+            ›
+          </span>
+          <span>
+            {fork.options.length} ways from here · following way {chosen() + 1} (
+            {fork.options[chosen()]?.reason ?? 'the original line'})
+          </span>
+        </button>
+        <Show when={opened().has(key)}>
+          <div class="chat-ways">
+            <For each={fork.options}>
+              {(option, at) => (
+                <div class="chat-way" classList={{ chosen: option.chosen }}>
+                  <span class="mono">way {at() + 1}</span>
+                  <Badge kind="muted">{option.reason ?? 'the original line'}</Badge>
+                  <span class="chat-way-text">{opening(option)}</span>
+                  <span class="dim">
+                    {optionStats(option, props.nodeById.get(fork.atNodeId)?.ts)}
+                  </span>
+                  <Show when={!option.chosen} fallback={<span class="dim">being followed</span>}>
+                    <button
+                      type="button"
+                      class="follow-way"
+                      onClick={() => props.onChoose(fork.atNodeId, option.nodeId)}
+                    >
+                      follow this way
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+    )
+  }
+
   return (
     <div class="chat-view">
       <Show
-        when={props.path.length > 0}
-        fallback={<p class="dim chat-empty">Nothing said yet — send the first message below.</p>}
+        when={props.chat.length > 0}
+        fallback={<p class="dim chat-empty">Nothing said yet. Send the first message below.</p>}
       >
-        <For each={props.path}>
-          {(node) => {
-            const full = () => props.nodeById.get(node.nodeId)
+        <For each={ids()}>
+          {(id) => {
+            const item = () => byId().get(id)
+            const as = <K extends ChatItem['kind']>(kind: K) => {
+              const found = item()
+              return found?.kind === kind
+                ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the kind was just checked
+                  (found as Extract<ChatItem<TimelineEvent>, { kind: K }>)
+                : undefined
+            }
             return (
-              <article class="chat-turn" classList={{ [`chat-turn-${node.role}`]: true }}>
-                <header class="chat-turn-head">
-                  <span class="chat-turn-role">{ROLE_LABEL[node.role] ?? node.role}</span>
-                  <Show when={node.interrupted}>
-                    <span class="chat-turn-interrupted">interrupted</span>
-                  </Show>
-                </header>
-                <Show when={full()} keyed>
-                  {(loaded) => <ContentParts parts={loaded.parts} />}
-                </Show>
-              </article>
+              <Switch>
+                <Match when={as('message')}>{(message) => <Message item={message()} />}</Match>
+                <Match when={as('tool')}>{(tool) => <Tool call={tool().call} />}</Match>
+                <Match when={as('run')}>{(run) => <Run run={run().run} />}</Match>
+                <Match when={as('fork')}>
+                  {(fork) => <Fork atNodeId={fork().atNodeId} options={fork().options} />}
+                </Match>
+              </Switch>
             )
           }}
         </For>

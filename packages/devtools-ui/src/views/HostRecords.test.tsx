@@ -6,7 +6,7 @@
 import type { TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, timelineOf, TREE } from '../fixtures.test-support.js'
+import { event, timelineOf, TREE, ON_EVENTS } from '../fixtures.test-support.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const events: readonly TimelineEvent[] = [
@@ -60,7 +60,7 @@ describe('host records on the conversation screen', () => {
         conversationId="c1"
         tree={TREE}
         timeline={timelineOf(events)}
-        place={undefined}
+        place={ON_EVENTS}
       />
     ))
 

@@ -1,0 +1,377 @@
+/**
+ * Turns the events of the path on screen into what a chat shows: messages,
+ * tool calls, and one line per run.
+ *
+ * The chat is the first thing a reader sees, and the event stream is the last.
+ * Both are built from the same list, so the chat can never show something the
+ * record does not hold. A message is a `message.appended` event. A tool call is
+ * every event that carries its call id, plus the message that answered it. A
+ * run line is every event one run wrote.
+ *
+ * Each item keeps the index of the event it came from. The folds in `folds.ts`
+ * take an index, so anything the chat shows can be asked "how did things stand
+ * here" without a second lookup. Framework-free and unit-tested.
+ */
+
+import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
+import type { FoldEvent } from './folds.js'
+import type { BranchOption, StreamEvent, StreamItem } from './stream.js'
+
+type Node = ConversationTreeView['nodes'][number]
+type CallArguments = NonNullable<Node['toolCalls']>[number]['arguments']
+
+export type ChatEvent = StreamEvent & FoldEvent
+
+/**
+ * The one thing a reader has open in the side panel. The chat selects a thing
+ * a person would name, such as a message or a tool call. Only the event stream
+ * selects a single event.
+ */
+export type Thing =
+  | { readonly kind: 'message'; readonly nodeId: string }
+  | { readonly kind: 'tool'; readonly toolCallId: string }
+  | { readonly kind: 'call'; readonly runId: string; readonly stepIndex: number }
+  | { readonly kind: 'run'; readonly runId: string }
+
+export function sameThing(a: Thing | undefined, b: Thing | undefined): boolean {
+  if (a === undefined || b === undefined || a.kind !== b.kind) return false
+  if (a.kind === 'message') return b.kind === 'message' && a.nodeId === b.nodeId
+  if (a.kind === 'tool') return b.kind === 'tool' && a.toolCallId === b.toolCallId
+  if (a.kind === 'run') return b.kind === 'run' && a.runId === b.runId
+  return b.kind === 'call' && a.runId === b.runId && a.stepIndex === b.stepIndex
+}
+
+/**
+ * How a tool call stands. `open` means it was asked for and nothing has
+ * answered it yet, which is a call still running or a run waiting on a client.
+ */
+export type ToolStatus = 'open' | 'completed' | 'failed' | 'denied' | 'expired' | 'cancelled'
+
+export interface ChatToolCall<E extends ChatEvent = ChatEvent> {
+  readonly toolCallId: string
+  readonly name: string
+  /** The arguments as the assistant message recorded them. */
+  readonly arguments?: CallArguments
+  readonly runId?: string
+  readonly stepIndex?: number
+  readonly status: ToolStatus
+  /** A completed call whose result the tool marked as an error. */
+  readonly isError: boolean
+  readonly durationMs?: number
+  /** What went wrong, off the event that ended the call badly. */
+  readonly problem?: string
+  /** The `tool` message that carried the result back to the model. */
+  readonly result?: Node
+  /** Every event that names this call, in order. */
+  readonly events: readonly E[]
+  /** Where the call's first event sits among the path's events. */
+  readonly index: number
+}
+
+export interface ChatStep {
+  readonly stepIndex: number
+  /** The step's model response, or its last event when no response landed. */
+  readonly index: number
+  readonly toolCalls: number
+  /** How many times the model request was sent again after a failure. */
+  readonly retries: number
+  readonly failed: boolean
+}
+
+export interface ChatRun {
+  readonly runId: string
+  readonly firstIndex: number
+  /** The run's last event on this path. A fold that ends here covers the whole run. */
+  readonly lastIndex: number
+  readonly steps: readonly ChatStep[]
+  /** Tool calls in this run that failed, were denied, or expired. */
+  readonly troubledTools: number
+  readonly retries: number
+}
+
+export type ChatItem<E extends ChatEvent = ChatEvent> =
+  | {
+      readonly kind: 'message'
+      readonly node: Node
+      readonly index: number
+      readonly runId?: string
+      readonly stepIndex?: number
+    }
+  | { readonly kind: 'tool'; readonly call: ChatToolCall<E> }
+  | { readonly kind: 'run'; readonly run: ChatRun }
+  | { readonly kind: 'fork'; readonly atNodeId: string; readonly options: readonly BranchOption[] }
+
+interface CallDraft<E> {
+  toolCallId: string
+  name: string
+  arguments?: CallArguments
+  runId?: string
+  stepIndex?: number
+  status: ToolStatus
+  isError: boolean
+  durationMs?: number
+  problem?: string
+  result?: Node
+  events: E[]
+  index: number
+}
+
+interface StepDraft {
+  stepIndex: number
+  lastIndex: number
+  responseIndex?: number
+  toolCalls: number
+  retries: number
+  failed: boolean
+}
+
+interface RunDraft {
+  runId: string
+  firstIndex: number
+  lastIndex: number
+  steps: Map<number, StepDraft>
+  /** Where in the output the run's line goes: after the last thing the run put there. */
+  after: number
+  troubledTools: number
+  retries: number
+}
+
+const ENDINGS: Readonly<Record<string, ToolStatus>> = {
+  'tool.call.completed': 'completed',
+  'tool.call.failed': 'failed',
+  'tool.call.denied': 'denied',
+  'tool.call.expired': 'expired',
+  'tool.call.cancelled': 'cancelled',
+}
+
+function fields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return {}
+  const found: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value)) found[key] = entry
+  return found
+}
+
+export function buildChat<E extends ChatEvent>(
+  items: readonly StreamItem<E>[],
+  nodes: ReadonlyMap<string, Node>,
+): ChatItem<E>[] {
+  // Slots, not items: a run's line is slotted in once the walk knows where the
+  // run ended, and every slot before it has to keep its place until then.
+  const out: (ChatItem<E> | { readonly kind: 'draft'; readonly call: CallDraft<E> })[] = []
+  const calls = new Map<string, CallDraft<E>>()
+  const runs = new Map<string, RunDraft>()
+  let index = 0
+
+  const callOf = (toolCallId: string, name: string | undefined): CallDraft<E> => {
+    const known = calls.get(toolCallId)
+    if (known !== undefined) {
+      if (known.name === '' && name !== undefined) known.name = name
+      return known
+    }
+    const draft: CallDraft<E> = {
+      toolCallId,
+      name: name ?? '',
+      status: 'open',
+      isError: false,
+      events: [],
+      index,
+    }
+    calls.set(toolCallId, draft)
+    out.push({ kind: 'draft', call: draft })
+    return draft
+  }
+
+  for (const item of items) {
+    if (item.kind === 'fork') {
+      out.push({ kind: 'fork', atNodeId: item.atNodeId, options: item.options })
+      continue
+    }
+    const event = item.event
+    const runId = event.runId ?? event.causedByRunId
+    let run: RunDraft | undefined
+    let step: StepDraft | undefined
+    if (runId !== undefined) {
+      run = runs.get(runId)
+      if (run === undefined) {
+        run = {
+          runId,
+          firstIndex: index,
+          lastIndex: index,
+          steps: new Map(),
+          after: out.length,
+          troubledTools: 0,
+          retries: 0,
+        }
+        runs.set(runId, run)
+      }
+      run.lastIndex = index
+      if (event.stepIndex !== undefined) {
+        step = run.steps.get(event.stepIndex)
+        if (step === undefined) {
+          step = {
+            stepIndex: event.stepIndex,
+            lastIndex: index,
+            toolCalls: 0,
+            retries: 0,
+            failed: false,
+          }
+          run.steps.set(event.stepIndex, step)
+        }
+        step.lastIndex = index
+      }
+    }
+
+    if (event.type === 'message.appended') {
+      const node = event.nodeId === undefined ? undefined : nodes.get(event.nodeId)
+      if (node !== undefined && node.role === 'tool' && node.toolCallId !== undefined) {
+        callOf(node.toolCallId, undefined).result = node
+      } else if (node !== undefined) {
+        out.push({
+          kind: 'message',
+          node,
+          index,
+          ...(runId === undefined ? {} : { runId }),
+          ...(event.stepIndex === undefined ? {} : { stepIndex: event.stepIndex }),
+        })
+        for (const asked of node.toolCalls ?? []) {
+          callOf(asked.toolCallId, asked.name).arguments = asked.arguments
+        }
+      }
+      if (run !== undefined) run.after = out.length
+    } else if (event.type.startsWith('tool.call.') && event.toolCallId !== undefined) {
+      const call = callOf(event.toolCallId, event.name)
+      call.events.push(event)
+      if (runId !== undefined) call.runId = runId
+      if (event.stepIndex !== undefined) call.stepIndex ??= event.stepIndex
+      if (event.type === 'tool.call.requested' && step !== undefined) step.toolCalls += 1
+      const ending = ENDINGS[event.type]
+      if (ending !== undefined) {
+        const payload = fields(event.payload)
+        call.status = ending
+        call.isError = payload['isError'] === true
+        const took = payload['durationMs'] ?? event.durationMs
+        if (typeof took === 'number') call.durationMs = took
+        const message = payload['message'] ?? payload['code']
+        if (typeof message === 'string') call.problem = message
+        if (run !== undefined && ending !== 'completed') run.troubledTools += 1
+      }
+      if (run !== undefined) run.after = out.length
+    } else if (event.type === 'model.request.retried') {
+      if (step !== undefined) step.retries += 1
+      if (run !== undefined) run.retries += 1
+    } else if (
+      event.type === 'model.response.completed' ||
+      event.type === 'model.response.failed'
+    ) {
+      if (step !== undefined) {
+        step.responseIndex = index
+        step.failed = event.type === 'model.response.failed'
+      }
+    }
+    index += 1
+  }
+
+  // Later lines first, so slotting one in does not move where an earlier one goes.
+  const lines = [...runs.values()].toSorted(
+    (a, b) => b.after - a.after || b.firstIndex - a.firstIndex,
+  )
+  for (const run of lines) {
+    out.splice(run.after, 0, {
+      kind: 'run',
+      run: {
+        runId: run.runId,
+        firstIndex: run.firstIndex,
+        lastIndex: run.lastIndex,
+        steps: [...run.steps.values()]
+          .toSorted((a, b) => a.stepIndex - b.stepIndex)
+          .map((step) => ({
+            stepIndex: step.stepIndex,
+            index: step.responseIndex ?? step.lastIndex,
+            toolCalls: step.toolCalls,
+            retries: step.retries,
+            failed: step.failed,
+          })),
+        troubledTools: run.troubledTools,
+        retries: run.retries,
+      },
+    })
+  }
+
+  return out.map((slot): ChatItem<E> => {
+    if (slot.kind !== 'draft') return slot
+    const { arguments: asked, runId, stepIndex, durationMs, problem, result, ...rest } = slot.call
+    return {
+      kind: 'tool',
+      call: {
+        ...rest,
+        // A call seen only through a result message never learned its name.
+        name: rest.name === '' ? 'tool' : rest.name,
+        ...(asked === undefined ? {} : { arguments: asked }),
+        ...(runId === undefined ? {} : { runId }),
+        ...(stepIndex === undefined ? {} : { stepIndex }),
+        ...(durationMs === undefined ? {} : { durationMs }),
+        ...(problem === undefined ? {} : { problem }),
+        ...(result === undefined ? {} : { result }),
+      },
+    }
+  })
+}
+
+/** The first event on the path that belongs to a thing, so the stream can open on it. */
+export function firstEventOf<E extends ChatEvent>(
+  events: readonly E[],
+  thing: Thing,
+): E | undefined {
+  return events.find((event) => {
+    const runId = event.runId ?? event.causedByRunId
+    if (thing.kind === 'message') {
+      return event.type === 'message.appended' && event.nodeId === thing.nodeId
+    }
+    if (thing.kind === 'tool') return event.toolCallId === thing.toolCallId
+    if (thing.kind === 'run') return runId === thing.runId
+    return event.runId === thing.runId && event.stepIndex === thing.stepIndex
+  })
+}
+
+/** The text of a message, where every part of it is text. Anything else needs the parts view. */
+export function textOf(node: Node): string | undefined {
+  if (node.parts.length === 0) return undefined
+  const words: string[] = []
+  for (const part of node.parts) {
+    if (part.kind !== 'inline' || !part.mediaType.startsWith('text/')) return undefined
+    words.push(part.text)
+  }
+  return words.join('\n\n')
+}
+
+/** Arguments on one line, for the closed card. JSON is flattened to `key: value` pairs. */
+export function argumentsLine(asked: CallArguments | undefined): string {
+  if (asked === undefined) return ''
+  if (asked.kind !== 'inline') return `[${asked.kind} ${asked.mediaType}]`
+  try {
+    const parsed: unknown = JSON.parse(asked.text)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      return Object.entries(parsed)
+        .map(
+          ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+        )
+        .join(', ')
+        .replaceAll(/\s+/g, ' ')
+    }
+  } catch {
+    // Not JSON. The recorded text is shown as it is.
+  }
+  return asked.text.replaceAll(/\s+/g, ' ')
+}
+
+/** Text that is JSON, parsed for the tree view. Anything else comes back undefined. */
+export function asJson(text: string): unknown {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return undefined
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    return parsed
+  } catch {
+    return undefined
+  }
+}

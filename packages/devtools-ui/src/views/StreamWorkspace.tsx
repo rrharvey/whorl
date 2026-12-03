@@ -1,10 +1,15 @@
 /**
- * The conversation screen: the recorded event stream on the left, and on the
- * right the world as it stood at the selected event.
+ * The conversation screen. It opens on the chat, and each deeper level of
+ * detail is one step from the thing it describes.
  *
- * The stream is built here rather than inside the list, because both columns
- * read it — the list draws it, and the rail folds the part of it that ends at
- * the selection.
+ * There are four levels. The chat shows messages, tool calls and one line per
+ * run. A card, a run line or a fork marker opens in place. The side panel
+ * shows one selected thing in full. The event stream shows every recorded
+ * event, and it is the only level where a single event is selected.
+ *
+ * The stream is built here, outside both views, because everything reads it.
+ * The chat is folded from it, the event list draws it, and the side panel
+ * counts over the part of it that ends at the selection.
  */
 
 import type {
@@ -48,18 +53,19 @@ import {
   stepCursor,
   type Cursor,
 } from '../cursor.js'
-import { latchTrue } from '../latch.js'
 import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
 import { placeRecords } from '../host-rows.js'
-import { defaultView, type RailView } from '../rail-views.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
+import { buildChat, firstEventOf, sameThing, type Thing } from '../chat.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
 import { ChatView } from './ChatView.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 import { HostRecordDetail } from './HostRecordDetail.jsx'
+import { Inspector } from './Inspector.jsx'
+import type { RunAnswers } from './RunSections.jsx'
 import { TryThings } from './TryThings.jsx'
 
 /**
@@ -70,6 +76,14 @@ import { TryThings } from './TryThings.jsx'
 function knownLenses(names: readonly string[] | undefined): ReadonlySet<LensId> {
   const asked = new Set(names ?? [])
   return new Set(LENSES.filter((lens) => asked.has(lens.id)).map((lens) => lens.id))
+}
+
+/**
+ * A fetch's answer, or nothing when it failed. Reading a failed fetch throws,
+ * and one endpoint a server does not offer must not take the screen down.
+ */
+function settled<T>(resource: { (): T | undefined; readonly error: unknown }): T | undefined {
+  return resource.error === undefined ? resource() : undefined
 }
 
 export function StreamWorkspace(props: {
@@ -87,20 +101,21 @@ export function StreamWorkspace(props: {
     opening?.picks ?? new Map(),
   )
   const [cursor, setCursor] = createSignal<Cursor | undefined>()
-  // Both held here rather than in the rail: the rail is rebuilt whenever the
-  // cursor moves, and a pin that forgot itself on every arrow key would not be
-  // a pin. `showing` is the tab clicked by hand, which lasts only until the
-  // cursor moves on; `pinned` outlasts it.
-  const [pinned, setPinned] = createSignal<RailView | undefined>()
-  const [showing, setShowing] = createSignal<RailView | undefined>()
+  // The thing the side panel has open: a message, a tool call, a model call or
+  // a run. It is apart from the cursor, which only ever stands on one event in
+  // the stream. Setting either clears the other, so the panel has one subject.
+  const [thing, setThing] = createSignal<Thing | undefined>()
   // Which lenses are lit, and whether they light one row per thing or the
   // whole family. Nothing lit means every row is.
   const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(knownLenses(opening?.lenses))
   const [wide, setWide] = createSignal(opening?.wide ?? false)
-  // A reading mode, not a lens: it replaces the row rendering rather than
-  // dimming rows, so it is its own signal instead of one more entry in
-  // `lenses`.
-  const [chat, setChat] = createSignal(false)
+  // Which level fills the left column. A link that names an event or a way
+  // at a fork opens on the stream, because only the stream can show either.
+  const [mode, setMode] = createSignal<'chat' | 'events'>(
+    opening?.events === true || opening?.at !== undefined || opening?.option !== undefined
+      ? 'events'
+      : 'chat',
+  )
   // The node a reply branches from, when it is not the head. Held here rather
   // than in the composer: it is set from the rail, on a different event than
   // the one the composer is about to append under.
@@ -148,6 +163,9 @@ export function StreamWorkspace(props: {
   const pathEvents = createMemo(() =>
     view().items.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
   )
+
+  /** The same path as the chat shows it: messages, tool calls and run lines. */
+  const chatItems = createMemo(() => buildChat(view().items, nodeById()))
 
   // The host's own records of its runs' work, asked for again each time the
   // timeline changes. So a record still running when it was fetched is brought
@@ -212,27 +230,18 @@ export function StreamWorkspace(props: {
     return at?.kind === 'option' ? { atNodeId: at.atNodeId, nodeId: at.nodeId } : undefined
   })
 
-  // Which rail tab is open, worked out here rather than in the rail: the rail
-  // is rebuilt from scratch whenever the cursor moves, and what the run tab
-  // fetches has to outlive that.
-  const railView = createMemo((): RailView | undefined => {
-    const event = selectedEvent()
-    if (event === undefined) return undefined
-    return showing() ?? pinned() ?? defaultView(event.type)
-  })
-
-  // The run the selected event belongs to — its own, or the run whose work
-  // produced it. A string, so walking from row to row inside one run leaves
-  // this memo's value unchanged and nothing downstream reruns.
+  // The run the side panel is about: the selected run, or the run a selected
+  // model call belongs to. A string, so moving between the steps of one run
+  // leaves this memo's value unchanged and nothing downstream runs again.
   const runId = createMemo((): string | undefined => {
-    const event = selectedEvent()
-    const found = event?.runId ?? event?.causedByRunId
-    return found === undefined ? undefined : String(found)
+    const open = thing()
+    return open?.kind === 'run' || open?.kind === 'call' ? open.runId : undefined
   })
 
-  // The run tab's answers are fetched here, not in the rail, and keyed on the
-  // run rather than the row: arrowing through a run asks once, not once a row.
-  // Nothing is asked at all until the tab has been opened a first time.
+  // What the panel says about a run is fetched here and keyed on the run. The
+  // panel is rebuilt whenever the selection changes, and a fetch living inside
+  // it would fire again on every step of the same run. Nothing is asked until
+  // a run or one of its model calls is opened.
   // The run being tried again, if the reader opened the panel. Held here so it
   // outlives the rail, and so the cursor can move underneath it.
   const [trying, setTrying] = createSignal<string | undefined>()
@@ -240,10 +249,9 @@ export function StreamWorkspace(props: {
   const runLabelOf = (id: string): string =>
     String(props.timeline.runs.find((run) => String(run.runId) === id)?.sequence ?? id)
 
-  const runWanted = latchTrue(() => railView() === 'run')
   const runKey = createMemo(() => {
     const id = runId()
-    return runWanted() === undefined || id === undefined ? undefined : { scope: props.scope, id }
+    return id === undefined ? undefined : { scope: props.scope, id }
   })
   const [verification] = createResource(runKey, (key) => fetchRunVerify(key.scope, key.id))
   const [cost] = createResource(runKey, (key) => fetchRunCost(key.scope, key.id))
@@ -265,6 +273,35 @@ export function StreamWorkspace(props: {
   const [suspended, { refetch: refetchSuspended }] = createResource(suspendedKey, (key) =>
     fetchSuspendedCall(key.scope, key.id),
   )
+
+  // What the panel reads about the run. Each field is read only when the panel
+  // draws it, and a fetch that failed reads as nothing. Reading a failed
+  // fetch throws, and one endpoint a server does not offer must not take the
+  // whole screen down. The context check keeps its error, because the panel
+  // says why a check could not run.
+  const answers: RunAnswers = {
+    get verification() {
+      return settled(verification)
+    },
+    get verifyLoading() {
+      return verification.loading
+    },
+    get verifyError(): unknown {
+      return verification.error
+    },
+    get cost() {
+      return settled(cost)
+    },
+    get scores() {
+      return settled(scores)
+    },
+    get suspended() {
+      return settled(suspended)
+    },
+    get suspendedLoading() {
+      return suspended.loading
+    },
+  }
 
   // Asked once for the conversation, and keyed on its id rather than on
   // anything that moves: this screen is not rebuilt when events arrive, so a
@@ -326,6 +363,7 @@ export function StreamWorkspace(props: {
       picks: choices(),
       lenses: [...lenses()],
       wide: wide(),
+      ...(mode() === 'events' ? { events: true } : {}),
     }
   })
 
@@ -364,17 +402,16 @@ export function StreamWorkspace(props: {
     onCleanup(() => list.removeEventListener('scroll', onScroll))
   })
   createEffect(() => {
-    // Read so this runs again whenever the stream grows.
+    // Read so this runs again whenever the stream grows or the view changes.
     void pathEvents().length
+    void mode()
     if (following && canvas !== undefined) canvas.scrollTop = canvas.scrollHeight
   })
 
-  // The cursor moving is what ends a tab picked by hand: the next event opens
-  // on whatever it opens on.
   const moveTo = (next: Cursor | undefined): void => {
     setCursor(next)
     setRecordId(undefined)
-    setShowing(undefined)
+    setThing(undefined)
     if (next === undefined) return
     // Standing on the last row is still reading the end, so the ride carries
     // on. Standing anywhere else stops it, whether you got there by clicking
@@ -395,8 +432,10 @@ export function StreamWorkspace(props: {
       keyboard.preventDefault()
       return
     }
-    if (keyboard.key === 'ArrowDown') moveTo(stepCursor(stops(), cursor(), 1))
-    else if (keyboard.key === 'ArrowUp') moveTo(stepCursor(stops(), cursor(), -1))
+    // Only the stream has rows to walk. In the chat the arrow keys scroll.
+    const walking = mode() === 'events'
+    if (walking && keyboard.key === 'ArrowDown') moveTo(stepCursor(stops(), cursor(), 1))
+    else if (walking && keyboard.key === 'ArrowUp') moveTo(stepCursor(stops(), cursor(), -1))
     else if (keyboard.key === 'Escape') moveTo(undefined)
     else return
     keyboard.preventDefault()
@@ -412,12 +451,68 @@ export function StreamWorkspace(props: {
     moveTo(closing ? undefined : clicked)
   }
 
+  // Opening a thing in the side panel. Opening the thing already open closes
+  // the panel, the same way a second click on a stream row does.
+  const inspect = (next: Thing): void => {
+    const closing = recordId() === undefined && sameThing(thing(), next)
+    setCursor(undefined)
+    setRecordId(undefined)
+    setThing(closing ? undefined : next)
+    following = false
+  }
+
+  // From a thing to its own rows in the stream: the view changes and the
+  // cursor lands on the thing's first event, which the list scrolls to.
+  const showEvents = (of: Thing): void => {
+    setMode('events')
+    const first = firstEventOf(pathEvents(), of)
+    moveTo(first === undefined ? undefined : eventCursor(first))
+  }
+
+  // A host record opens over whatever the panel held, and closing it goes back
+  // there. A record is the host's and has no place in the chat or the stream.
+  const openRecord = (id: string): void => {
+    setRecordId((was) => (was === id ? undefined : id))
+    following = false
+  }
+
+  const replyHere = (nodeId: string): void => {
+    // Replying at the live head is an ordinary send. Cutting a branch there
+    // would record a deliberate second line that never happened.
+    setReplyTarget(nodeId === props.tree.head ? undefined : nodeId)
+  }
+
+  // Back to the chat. A single event is only ever selected in the stream, so
+  // the cursor stays behind. A thing open in the panel comes along.
+  const showChat = (): void => {
+    setMode('chat')
+    setCursor(undefined)
+  }
+
+  // A new subject starts at the top of the panel. Left alone, the panel would
+  // keep the scroll of whatever it showed last.
+  let rail: HTMLElement | undefined
+  createEffect(() => {
+    void thing()
+    void recordId()
+    void cursor()
+    if (rail !== undefined) rail.scrollTop = 0
+  })
+
+  const somethingOpen = (): boolean =>
+    selectedRecord() !== undefined ||
+    thing() !== undefined ||
+    selectedEvent() !== undefined ||
+    selectedOption() !== undefined
+
   // Choosing a different way forward rebuilds the path, so any place further
   // down means nothing any more. The cursor stays on the choice itself, which
   // is now the way being followed, so the next arrow key carries on into it.
   const choose = (atNodeId: string, nodeId: string): void => {
     setChoices((current) => new Map(current).set(atNodeId, nodeId))
-    moveTo({ kind: 'option', atNodeId, nodeId })
+    // The chat has no cursor to leave on the choice. Whatever the panel held
+    // may no longer be on the path, so it closes.
+    moveTo(mode() === 'events' ? { kind: 'option', atNodeId, nodeId } : undefined)
   }
 
   return (
@@ -429,32 +524,68 @@ export function StreamWorkspace(props: {
           <Show when={props.tree.deleted}>
             <Badge kind="error">deleted</Badge>
           </Show>
+          <div class="mode-switch" role="tablist" aria-label="Level of detail">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode() === 'chat'}
+              classList={{ on: mode() === 'chat' }}
+              onClick={showChat}
+            >
+              chat
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode() === 'events'}
+              classList={{ on: mode() === 'events' }}
+              onClick={() => setMode('events')}
+            >
+              events
+            </button>
+          </div>
         </div>
-        <LensBar
-          on={lenses()}
-          wide={wide()}
-          counts={counts()}
-          onToggle={toggleLens}
-          onWide={setWide}
-        />
-        <button
-          type="button"
-          class="ghost-button chat-toggle"
-          aria-pressed={chat()}
-          onClick={() => setChat((was) => !was)}
-        >
-          {chat() ? 'events' : 'chat'}
-        </button>
+        {/* Lenses pick out rows of the stream, so they show only with it. The
+            chat already puts tool calls and trouble in plain sight. */}
+        <Show when={mode() === 'events'}>
+          <LensBar
+            on={lenses()}
+            wide={wide()}
+            counts={counts()}
+            onToggle={toggleLens}
+            onWide={setWide}
+          />
+        </Show>
         {/* Inside the header rather than under it: the header is what the
             stream is already laid out below, so a warning arriving late does
             not shove the rows the reader is looking at. */}
         <HealthStrip report={health()} runLabel={runLabelOf} />
       </header>
 
-      <div class="convo-workspace">
+      <div
+        class="convo-workspace"
+        classList={{ 'rail-shut': !somethingOpen() && mode() === 'chat' }}
+      >
         <div class="convo-left">
           <div class="canvas" ref={(el) => (canvas = el)}>
-            <Show when={!chat()} fallback={<ChatView path={view().path} nodeById={nodeById()} />}>
+            <Show
+              when={mode() === 'events'}
+              fallback={
+                <ChatView
+                  chat={chatItems()}
+                  events={pathEvents()}
+                  timeline={props.timeline}
+                  nodeById={nodeById()}
+                  hostRecords={records()}
+                  selected={recordId() === undefined ? thing() : undefined}
+                  onInspect={inspect}
+                  onShowEvents={showEvents}
+                  onChoose={choose}
+                  onReplyHere={replyHere}
+                  onOpenRecord={openRecord}
+                />
+              }
+            >
               <EventStream
                 tree={props.tree}
                 timeline={props.timeline}
@@ -486,84 +617,99 @@ export function StreamWorkspace(props: {
           />
         </div>
 
-        <aside class="rail">
-          <Switch
-            fallback={
-              <section class="rail-section">
-                <h2 class="micro-label">nothing selected</h2>
-                <p class="rail-hint">
-                  Pick an event on the left, or press ↓, to see how things stood there.
-                </p>
-              </section>
-            }
-          >
-            <Match when={selectedRecord()} keyed>
-              {(record) => (
-                <HostRecordDetail
-                  record={record}
-                  runs={props.timeline.runs}
-                  events={props.timeline.events}
-                />
-              )}
-            </Match>
-            <Match when={selectedEvent()} keyed>
-              {(event) => (
-                <EventDetail
-                  scope={props.scope}
-                  event={event}
-                  pinned={pinned()}
-                  showing={showing()}
-                  onShow={(name) => setShowing(name)}
-                  onPin={(name) => setPinned(name)}
-                  onUnpin={() => setPinned(undefined)}
-                  index={eventIndex()}
-                  events={pathEvents()}
-                  items={view().items}
-                  tree={props.tree}
-                  timeline={props.timeline}
-                  verification={verification()}
-                  verifyLoading={verification.loading}
-                  suspended={suspended()}
-                  suspendedLoading={suspended.loading}
-                  onResume={async (targetRunId, toolCallId, result) => {
-                    const outcome = await resumeRun(props.scope, targetRunId, {
-                      principal: DEVTOOLS_PRINCIPAL,
-                      toolCallId,
-                      result,
-                    })
-                    // The run's own events land through the watch already
-                    // open on this screen; this only refreshes what the rail
-                    // itself fetched, which the watch does not know about.
-                    void refetchSuspended()
-                    return outcome
-                  }}
-                  verifyError={verification.error}
-                  cost={cost()}
-                  hostRecords={records()}
-                  scores={scores()}
-                  onTry={(id) => setTrying(id)}
-                  onReplyHere={(nodeId) => {
-                    // Replying at the live head is an ordinary send, not a
-                    // fork — cutting a branch there would record a
-                    // 'deliberate second line' that never happened.
-                    setReplyTarget(nodeId === props.tree.head ? undefined : nodeId)
-                  }}
-                />
-              )}
-            </Match>
-            <Match when={selectedOption()} keyed>
-              {(at) => (
-                <BranchDetail
-                  atNodeId={at.atNodeId}
-                  option={at.option}
-                  options={at.options}
-                  tree={props.tree}
-                  onChoose={choose}
-                />
-              )}
-            </Match>
-          </Switch>
-        </aside>
+        {/* In the chat the panel is there only while something is open, so
+            the conversation has the full width until a reader asks for more. */}
+        <Show when={somethingOpen() || mode() === 'events'}>
+          <aside class="rail" ref={(el) => (rail = el)}>
+            <Switch
+              fallback={
+                <section class="rail-section">
+                  <h2 class="micro-label">nothing selected</h2>
+                  <p class="rail-hint">
+                    Pick an event on the left, or press ↓, to see how things stood there.
+                  </p>
+                </section>
+              }
+            >
+              <Match when={selectedRecord()} keyed>
+                {(record) => (
+                  <>
+                    <button
+                      type="button"
+                      class="ghost-button rail-close"
+                      onClick={() => setRecordId(undefined)}
+                    >
+                      close
+                    </button>
+                    <HostRecordDetail
+                      record={record}
+                      runs={props.timeline.runs}
+                      events={props.timeline.events}
+                    />
+                  </>
+                )}
+              </Match>
+              <Match when={thing()} keyed>
+                {(open) => (
+                  <Inspector
+                    thing={open}
+                    chat={chatItems()}
+                    events={pathEvents()}
+                    items={view().items}
+                    tree={props.tree}
+                    timeline={props.timeline}
+                    answers={answers}
+                    hostRecords={records()}
+                    onResume={async (targetRunId, toolCallId, result) => {
+                      const outcome = await resumeRun(props.scope, targetRunId, {
+                        principal: DEVTOOLS_PRINCIPAL,
+                        toolCallId,
+                        result,
+                      })
+                      // The run's own events land through the watch already
+                      // open on this screen. This only refreshes what the
+                      // panel itself fetched, which the watch does not know
+                      // about.
+                      void refetchSuspended()
+                      return outcome
+                    }}
+                    onTry={(id) => setTrying(id)}
+                    onReplyHere={replyHere}
+                    onInspect={inspect}
+                    onShowEvents={showEvents}
+                    onOpenRecord={openRecord}
+                    onClose={() => setThing(undefined)}
+                  />
+                )}
+              </Match>
+              <Match when={selectedEvent()} keyed>
+                {(event) => (
+                  <EventDetail
+                    event={event}
+                    index={eventIndex()}
+                    events={pathEvents()}
+                    items={view().items}
+                    tree={props.tree}
+                    timeline={props.timeline}
+                    onReplyHere={replyHere}
+                    onInspect={inspect}
+                  />
+                )}
+              </Match>
+              <Match when={selectedOption()} keyed>
+                {(at) => (
+                  <BranchDetail
+                    atNodeId={at.atNodeId}
+                    option={at.option}
+                    options={at.options}
+                    tree={props.tree}
+                    onChoose={choose}
+                  />
+                )}
+              </Match>
+            </Switch>
+          </aside>
+        </Show>
       </div>
 
       {/* Trying something is an action, not a fold, so it opens over the screen

@@ -18,6 +18,11 @@ export interface Place {
   /** The lit lenses, by name. Checked against the real ones by whoever reads them. */
   readonly lenses: readonly string[]
   readonly wide: boolean
+  /**
+   * The screen is on the event stream. Absent means the chat, which is where a
+   * conversation opens.
+   */
+  readonly events?: boolean
 }
 
 export type Route =
@@ -105,13 +110,15 @@ function parsePlace(query: string): Place | undefined {
     picks,
     lenses,
     wide: params.get('wide') === '1',
+    ...(params.get('view') === 'events' ? { events: true } : {}),
   }
   // A query that said nothing about any of this is no place at all.
   return place.at === undefined &&
     place.option === undefined &&
     picks.size === 0 &&
     lenses.length === 0 &&
-    !place.wide
+    !place.wide &&
+    place.events !== true
     ? undefined
     : place
 }
@@ -147,5 +154,6 @@ function placeQuery(place: Place | undefined): string {
   }
   if (place.lenses.length > 0) parts.push(`lens=${place.lenses.join(',')}`)
   if (place.wide) parts.push('wide=1')
+  if (place.events === true) parts.push('view=events')
   return parts.join('&')
 }

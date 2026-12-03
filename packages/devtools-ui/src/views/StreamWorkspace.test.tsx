@@ -1,7 +1,7 @@
 /**
  * The one thing the whole live view rests on: an event arriving must not take
  * the screen away from the reader. Everything the reader has set — where the
- * cursor stands, which lenses are lit, which rail tab is pinned — lives inside
+ * cursor stands, which lenses are lit, what the side panel has open — lives inside
  * this component, so if an append disposes it, all of it is gone.
  */
 
@@ -9,7 +9,7 @@ import type { TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { event, timelineOf, TREE } from '../fixtures.test-support.js'
+import { event, timelineOf, TREE, ON_EVENTS } from '../fixtures.test-support.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const opening: readonly TimelineEvent[] = [
@@ -39,7 +39,7 @@ function open(events: readonly TimelineEvent[]) {
       conversationId="c1"
       tree={TREE}
       timeline={timeline()}
-      place={undefined}
+      place={ON_EVENTS}
     />
   ))
   return { container, setTimeline }

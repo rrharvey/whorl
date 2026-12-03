@@ -98,6 +98,12 @@ describe('a place in a conversation', () => {
     expect(back?.wide).toBe(true)
   })
 
+  it('carries which view the screen is on', () => {
+    expect(roundTrip({ events: true })?.events).toBe(true)
+    // The chat is where a conversation opens, so it needs no word in the link.
+    expect(roundTrip({ lenses: ['tools'] })?.events).toBeUndefined()
+  })
+
   it('keeps an id holding a separator whole', () => {
     const picks = new Map([['n:1,x', 'n&2=y']])
     expect(roundTrip({ picks })?.picks).toEqual(picks)

@@ -549,68 +549,6 @@ code,
   color: var(--accent);
 }
 
-/* One view at a time over the selected event. The dot marks the one being
-   held open while the selection moves. */
-.view-bar {
-  display: flex;
-  gap: 2px;
-  margin: 14px 0 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.view-tab {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.view-tab:hover:enabled {
-  background: none;
-  border: none;
-  color: var(--text);
-}
-
-.view-tab.on {
-  color: var(--accent);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-/* A filled pin means one view is being held while the selection moves; an
-   outline means the rail follows whatever is selected. */
-.view-auto {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  padding: 3px 4px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.view-auto:hover:enabled {
-  background: none;
-  border: none;
-  color: var(--text);
-}
-
-.view-auto.on {
-  color: var(--accent);
-}
-
 .view-scope {
   margin: 7px 0 12px;
   text-transform: none;
@@ -734,15 +672,6 @@ code,
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   font-variant-numeric: tabular-nums;
-}
-
-/* The row the selected event belongs to, so a walk down a run says which
-   line each check is about. */
-.fact-here {
-  background: var(--accent-dim);
-  box-shadow: inset 2px 0 0 var(--accent);
-  padding-left: 8px;
-  margin-left: -8px;
 }
 
 /* ---------- trying a run again ---------- */
@@ -1119,53 +1048,540 @@ button:disabled {
   color: var(--accent);
 }
 
-.chat-toggle[aria-pressed='true'] {
-  color: var(--accent);
+/* ---------- the chat: the first level of detail ---------- */
+
+/* Chat or events. Two choices, so it is drawn as one control with two halves. */
+.mode-switch {
+  display: inline-flex;
+  align-self: center;
+  margin-left: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.mode-switch button {
+  appearance: none;
+  padding: 3px 12px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.mode-switch button:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.mode-switch button.on {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* With nothing open in the side panel, the chat takes the whole width. */
+.convo-workspace.rail-shut {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .chat-view {
-  padding: 16px 16px 60px;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 16px 8px 60px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .chat-empty {
   padding: 8px 0;
 }
 
-.chat-turn {
-  max-width: 72ch;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.chat-turn-user {
-  align-self: flex-end;
-}
-
-.chat-turn-assistant,
-.chat-turn-system,
-.chat-turn-tool {
-  align-self: flex-start;
-}
-
-.chat-turn-head {
+.chat-msg {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-msg-user {
+  align-items: flex-end;
+  margin-top: 14px;
+}
+
+.chat-body {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 8px;
+  margin: 0 -8px;
+  border-radius: var(--radius);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.chat-msg-user .chat-body {
+  max-width: 85%;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-radius: 12px 12px 2px 12px;
+}
+
+.chat-msg-system .chat-body,
+.chat-msg-tool .chat-body {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.chat-msg.selected .chat-body,
+.chat-card.selected {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.chat-plain {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-plain.mono {
+  font-size: 12.5px;
   color: var(--text-dim);
 }
 
-.chat-turn-interrupted {
+.chat-interrupted {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--warning);
+}
+
+/* What can be done with a message. Out of the way until the message is
+   pointed at, tabbed into, or open in the side panel. */
+.chat-acts {
+  display: flex;
+  gap: 12px;
+  min-height: 18px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.chat-msg:hover .chat-acts,
+.chat-msg:focus-within .chat-acts,
+.chat-msg.selected .chat-acts {
+  opacity: 1;
+}
+
+.chat-acts button,
+.link-button {
+  appearance: none;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.link-button {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.chat-acts button:hover:enabled,
+.link-button:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--accent);
+}
+
+/* A reply drawn from Markdown. Every rule is scoped here, so a heading in a
+   reply never borrows the page's own heading styles. */
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 14px 0 6px;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.md h1 {
+  font-size: 17px;
+}
+
+.md h2 {
+  font-size: 16px;
+}
+
+.md p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.md ul,
+.md ol {
+  margin: 8px 0;
+  padding-left: 22px;
+}
+
+.md li > p {
+  margin: 2px 0;
+}
+
+.md li.md-task {
+  list-style: none;
+  margin-left: -20px;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.md code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  background: var(--surface-2);
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+
+.md-code {
+  margin: 10px 0;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.md-code code {
+  background: none;
+  padding: 0;
+  font-size: 12px;
+}
+
+.md blockquote {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-dim);
+}
+
+.md hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+}
+
+.md-table {
+  margin: 10px 0;
+  overflow-x: auto;
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.md th,
+.md td {
+  padding: 4px 14px 4px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.md th {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+/* A tool call, in the same column as the messages. One line until opened. */
+.chat-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.chat-card.troubled {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+}
+
+.chat-card-head,
+.chat-run-head,
+.chat-fork-head,
+.chat-step,
+.host-line {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-card-head {
+  padding: 6px 10px;
+}
+
+.chat-card-head:hover:enabled,
+.chat-step:hover:enabled,
+.host-line:hover:enabled {
+  background: var(--surface-2);
+  border: none;
+}
+
+.chat-chevron {
+  flex: none;
+  width: 10px;
+  color: var(--text-dim);
+  transition: transform 0.12s;
+}
+
+.open > button > .chat-chevron {
+  transform: rotate(90deg);
+}
+
+.chat-tool-name {
+  flex: none;
+  color: var(--accent);
+  font-size: 12.5px;
+}
+
+.chat-tool-args {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.chat-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.chat-problem {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.chat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+/* One line for a whole run, under the last thing the run produced. */
+.chat-run,
+.chat-fork {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.chat-run-head,
+.chat-fork-head {
+  flex-wrap: wrap;
+  padding: 3px 0;
+  color: var(--text-dim);
+}
+
+.chat-run-head:hover:enabled,
+.chat-fork-head:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.chat-run.selected .chat-run-head {
+  color: var(--accent);
+}
+
+.chat-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0 4px;
+  padding-left: 12px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.chat-step {
+  flex-wrap: wrap;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+  color: var(--text-dim);
+}
+
+.chat-step.selected {
+  background: var(--accent-dim);
+  color: var(--text);
+}
+
+.chat-steps .chat-links {
+  padding: 6px;
+}
+
+.chat-fork {
+  margin-top: 14px;
+}
+
+.chat-fork-head {
+  justify-content: flex-end;
+}
+
+.chat-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.chat-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.chat-way.chosen {
+  border-color: var(--accent);
+}
+
+.chat-way-text {
+  flex: 1;
+  min-width: 160px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-way .follow-way {
+  margin-top: 0;
+}
+
+/* One host record, in the card of the call it was made in. */
+.host-line {
+  flex-wrap: wrap;
+  padding: 4px 6px;
+  border-radius: var(--radius);
+}
+
+.host-line-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- the side panel for one thing ---------- */
+
+.insp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.insp-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.insp-title p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Sections stack down the panel, each under its own small heading. */
+.insp-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+
+.insp-head + .insp-sec {
+  margin-top: 12px;
+}
+
+.insp-sec-title {
+  margin: 0 0 6px;
+}
+
+.insp-deeper {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.insp-deeper .reply-here {
+  margin-bottom: 0;
+}
+
+.insp-quote {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  white-space: pre-wrap;
+}
+
+.ctx-fold {
+  padding: 4px 0;
+}
+
+.ctx-fold > summary {
+  cursor: pointer;
+}
+
+.ctx-prompt {
+  margin-top: 6px;
+  white-space: pre-wrap;
+}
+
+.rail-close {
+  align-self: flex-end;
 }
 
 .composer {
