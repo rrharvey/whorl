@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-postgres-stores",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Durable audit, metrics, and eval stores in the Postgres database the log lives in",
   "repository": {
     "type": "git",
