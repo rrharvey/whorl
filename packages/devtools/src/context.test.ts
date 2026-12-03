@@ -96,6 +96,19 @@ describe('verifyRun', () => {
     expect(report.steps[0]?.status).toBe('mismatch')
   })
 
+  it('a step from another renderer version cannot be checked, which is not a mismatch', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const newer: Renderer = { ...jsonRenderer, version: 'fake/json@2' }
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: newer })
+    expect(report.status).toBe('incomplete')
+    expect(report.steps[0]).toMatchObject({
+      status: 'unavailable',
+      reason: 'this step was rendered by fake/json@1, and this build renders fake/json@2',
+    })
+  })
+
   it('a run with no assembled step is incomplete, not diverged — there is nothing to contradict', async () => {
     // A run id that names no run at all reads back as an empty stream, the
     // same shape as one that assembled nothing.

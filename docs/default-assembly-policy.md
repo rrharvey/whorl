@@ -4,15 +4,16 @@ The framework ships one assembly policy, `whorl/default`, so a host that writes 
 still works. This page says what it does, rule by rule.
 
 The short version: the payload has three regions, the system prompt, then the transcript,
-then one block holding the current slot content. Slot content renders as data marked
-untrusted, never as instructions. When the budget is tight, the policy drops whole nodes,
+then one block holding the current slot content. Slot content goes out wrapped in tags
+that mark it as data, and a notice at the end of the system prompt says what the tags
+mean. When the budget is tight, the policy drops whole nodes,
 oldest first, never the newest user message and never the system prompt, and every drop
 is recorded so a rebuild replays it instead of re-deciding it. A tool call whose result
 never arrived gets a synthesized error result when it was fully asked, and gets dropped
 when its arguments never finished streaming. The policy reads the clock in exactly one
 place, an optional date line that is off by default, and uses no randomness at all.
 
-The current version is `4`, and the policy's id and version land on every context record.
+The current version is `5`, and the policy's id and version land on every context record.
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
@@ -25,14 +26,15 @@ machinery the policy runs inside.
 
 ## Identity
 
-`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 4`, both on every
+`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 5`, both on every
 `context.assembled`. The id names which policy ran. The version names how it behaved.
 Version `3` covered five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
 its own member renderer, one cache breakpoint is marked, and the budget estimate charges
 the provider's wrapper around each data part. Version `4` marks the end of the slot block
 and the end of the transcript when the slot block sits in front. Version `3` marked only
-the system prompt there.
+the system prompt there. Version `5` wraps slot members in tags and adds the notice that
+explains them ([`slot-content-trust.md`](./slot-content-trust.md)).
 
 ## Two passes
 
@@ -64,6 +66,7 @@ Everything the host can set, and what it defaults to:
 | `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                            |
 | `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                             |
 | `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
+| `dataNotice`         | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
 | `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                      |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
@@ -79,11 +82,12 @@ Three regions: the system prompt, the transcript, and the slot block.
 **The slot block is one `user`-role block, and it is not part of the system prompt.**
 Slot content is state a user or a resolver can write: a file's contents, a setting, a
 ticket. Text in the system prompt reads as instructions, so anything written into a slot
-could tell the model what to do. Instead, each member renders as a `data` part that
-reaches the provider's renderer marked as untrusted, and the renderer wraps it the way
-that provider's models are trained to respect (for Anthropic, an `<untrusted_data>` XML
-element naming its source). Version `1` of this policy rendered slot text straight into
-the system prompt, and this is the change behind the bump to `2`.
+could tell the model what to do. Instead, each member renders as a `data` part whose text
+the policy wraps in a tag naming its source: `<untrusted_data>` for an external slot and
+`<context>` for a slot the host vouches for. The renderer sends that text as it stands, so
+the record and the dev tools show exactly what the model reads. Version `1` of this policy
+rendered slot text straight into the system prompt, and this is the change behind the
+bump to `2`.
 
 **`slotBlockPosition` decides which side of the transcript the block goes on, and
 defaults to `after`.** The default is `after` because slot content changes between steps
@@ -121,11 +125,9 @@ for it to leave. An unresolved `ref` fails the same loud way either way, because
 renderer handed a pointer would most likely ship a placeholder where the error used to
 be.
 
-**The framework writes no text explaining the untrusted-data wrapper.** A wrapper the
-model was never told how to read is a weaker marking than one the system prompt explains,
-and that is the accepted cost, because the system prompt belongs to the host:
-`whorl/default@3` emits the host's text and nothing of its own. A host that wants the
-marking explained says it better than a fixed framework sentence could.
+**The system region ends with a notice that explains the tags.** A host whose prompt
+already explains them sets `dataNotice: false`.
+[`slot-content-trust.md`](./slot-content-trust.md) gives the wording and the reasons.
 
 ## Provider caching
 
@@ -194,10 +196,8 @@ carries no `cacheBreakpoint`.
 The eviction search runs against `budgetLimit * (1 - headroom)`, summing the cached
 per-block counts along the path. Summed counts are approximate
 ([`context-assembly.md`](./context-assembly.md)), so the search needs slack under the
-real limit. The estimate also charges the provider's wrapper around each data part, a
-fixed byte allowance for the tag as providers write it today, because there is one part
-per member now, and leaving the wrapper uncounted would undercount by more the more
-members a slot holds.
+real limit. The policy writes each data part's tag itself, so the estimate counts every
+byte of it.
 
 Eviction order, in full:
 

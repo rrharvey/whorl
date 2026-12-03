@@ -202,7 +202,9 @@ The side panel for a model call also shows what each slot put in front of the mo
 slot is named state the agent shows the model outside the messages, such as a user's
 settings or a profile a hook loads each turn. Each member sits where the model read it:
 between the system prompt and the messages when the agent puts slots first, and after the
-messages otherwise. A `value` member's text comes from the record. A `ref` member's record
+messages otherwise. Each member shows inside the `<untrusted_data>` or `<context>` tag the
+policy wrapped it in, because the tag is part of what the model read. A `value` member's
+text comes from the record. A `ref` member's record
 holds only a pointer and the hash of its text, so the server asks the agent's own resolver
 for the text again and compares hashes. A match means the panel shows what the model saw.
 A mismatch shows the text with a "changed" mark, because the source has moved since that
@@ -211,9 +213,7 @@ step. A server started without the agent shows the pointer and says why there is
 
 Under that, the panel shows the request as sent. The record keeps only a hash of each
 request, so the server rebuilds the request with the agent's renderer and checks the hash.
-A match means the body on screen is byte for byte what the provider received. That
-includes every wrapper the renderer adds, such as the `<untrusted_data>` element the
-Anthropic renderer puts around each slot member. The body is laid out as JSON to read, and
+A match means the body on screen is byte for byte what the provider received. The body is laid out as JSON to read, and
 "exact bytes" shows it as sent. `GET /runs/:id/steps/:n/request` and `whorl runs request`
 answer with the same rebuild.
 
@@ -223,7 +223,8 @@ with the hash check on screen saying the rebuild is real. A step with slots rebu
 on a server that holds the agent's resolvers, because a `ref` member's record is its pin,
 never its text. `whorl-dev` holds them whenever it runs the agent. A step whose slot source
 has changed since reports the check as unavailable. It never reports it as a mismatch,
-because the record is not at fault.
+because the record is not at fault. A step written by another version of the assembly
+policy or the renderer reports unavailable for the same reason.
 
 ## Open issues
 

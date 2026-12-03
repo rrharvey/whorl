@@ -1,6 +1,7 @@
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import {
   inlineText,
+  markData,
   proposalHookRegistry,
   resolverRegistry,
   type ProposalHook,
@@ -47,10 +48,15 @@ describe('runSlots', () => {
         addBy: ['system'],
         removeBy: ['system'],
         onRemoved: 'silent',
+        trust: 'host',
       },
     ],
     resolvers: resolverRegistry([notesResolver]),
   }
+
+  /** Each member as it went out: inside the tag its slot's trust calls for. */
+  const NOTE_SENT = markData('pinned-note', 'eggs, flour, milk', 'external')
+  const SETTINGS_SENT = markData('settings', 'units: metric', 'host')
 
   const loadSlots: ProposalHook = {
     id: 'load-slots',
@@ -104,13 +110,15 @@ describe('runSlots', () => {
           members: [
             {
               member: { kind: 'ref', ref: 'groceries', versionId: 'v1' },
-              shown: { status: 'match', text: 'eggs, flour, milk' },
+              // The text inside the tag the policy wrapped it in, because the
+              // tag is part of what the model read.
+              shown: { status: 'match', text: NOTE_SENT },
             },
           ],
         },
         {
           slot: 'settings',
-          members: [{ shown: { status: 'recorded', text: 'units: metric' } }],
+          members: [{ shown: { status: 'recorded', text: SETTINGS_SENT } }],
         },
       ],
     })
@@ -124,7 +132,10 @@ describe('runSlots', () => {
     const [step] = report.steps
     expect(
       step !== undefined && 'slots' in step ? step.slots[0]?.members[0]?.shown : undefined,
-    ).toMatchObject({ status: 'drifted', text: 'eggs, flour, milk, butter' })
+    ).toMatchObject({
+      status: 'drifted',
+      text: markData('pinned-note', 'eggs, flour, milk, butter', 'external'),
+    })
   })
 
   it('says why a ref member has no text when the resolver fails', async () => {
@@ -145,7 +156,7 @@ describe('runSlots', () => {
     const [step] = report.steps
     const slots = step !== undefined && 'slots' in step ? step.slots : []
     expect(slots[0]?.members[0]?.shown.status).toBe('unavailable')
-    expect(slots[1]?.members[0]?.shown).toMatchObject({ status: 'recorded', text: 'units: metric' })
+    expect(slots[1]?.members[0]?.shown).toMatchObject({ status: 'recorded', text: SETTINGS_SENT })
   })
 
   it("shows a member as the slot's own renderer wrote it", async () => {
@@ -166,7 +177,10 @@ describe('runSlots', () => {
     const [step] = report.steps
     expect(
       step !== undefined && 'slots' in step ? step.slots[0]?.members[0]?.shown : undefined,
-    ).toMatchObject({ status: 'match', text: 'NOTE: eggs, flour, milk' })
+    ).toMatchObject({
+      status: 'match',
+      text: markData('pinned-note', 'NOTE: eggs, flour, milk', 'external'),
+    })
   })
 
   it('lists no steps for a run that declares no slots', async () => {
@@ -217,7 +231,7 @@ describe('runSlots', () => {
     expect(request.status).toBe('match')
     const body = request.status === 'match' ? request.body : ''
     // The fixture renderer writes each block's role and its parts' text.
-    expect(body).toContain('{"role":"user","text":"eggs, flour, milkunits: metric"}')
+    expect(body).toContain(`{"role":"user","text":${JSON.stringify(NOTE_SENT + SETTINGS_SENT)}}`)
     // The slots went first, so the data sits ahead of the user's question.
     expect(body.indexOf('eggs, flour, milk')).toBeLessThan(body.indexOf('what is on my list?'))
   })

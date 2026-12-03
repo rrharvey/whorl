@@ -431,6 +431,7 @@ function recipeOf(payload: ContextAssembledPayload): RecipeSummary {
     ...(payload.slotBlockPosition === undefined
       ? {}
       : { slotBlockPosition: payload.slotBlockPosition }),
+    ...(payload.dataNotice === undefined ? {} : { dataNotice: payload.dataNotice }),
     toolSchemaVersions: payload.toolSchemaVersions,
     resolverVersions: payload.resolverVersions,
     // Absent stays absent. A record that named no renderers and a record

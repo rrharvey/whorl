@@ -47,6 +47,20 @@ export type SlotOrder =
   | { readonly kind: 'rank'; readonly field: string }
 
 /**
+ * Who stands behind a slot's content.
+ *
+ * `external` is content the host cannot vouch for: a file, a web page, a
+ * ticket, or anything a person or the model wrote. The model is told to read
+ * it as information and never to follow instructions inside it.
+ *
+ * `host` is content the host writes and vouches for, such as settings it keeps
+ * about the user. The model is told it may rely on it. Only the host may write
+ * to such a slot, so {@link parseSlotDeclaration} refuses `host` on a slot
+ * whose `addBy` lets a user or the model add members.
+ */
+export type SlotTrust = 'external' | 'host'
+
+/**
  * Which members leave when a `set` slot has more than its budget allows.
  *
  * `oldest` keeps the last `maxMembers` that were added and drops the rest, so
@@ -140,6 +154,15 @@ interface SlotDeclarationBase {
    * row exactly as much as a slot of references does.
    */
   readonly memberRenderer?: MemberRenderer
+  /**
+   * Who stands behind the slot's content. Left out, `external`, which is the
+   * safe reading for anything a host has not thought about.
+   *
+   * Set it on the slot, not on each member. Who writes a member does not
+   * settle how far its content can be trusted: the host can write a `ref`
+   * that points at a page someone else controls.
+   */
+  readonly trust?: SlotTrust
 }
 
 /**

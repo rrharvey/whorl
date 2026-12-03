@@ -137,6 +137,15 @@ export interface AssemblyConfig {
    * afterthought — at the cost of most of that caching.
    */
   readonly slotBlockPosition?: SlotBlockPosition
+  /**
+   * Whether the system region ends with the framework's notice on how to read
+   * slot content and tool results. Defaults to `true`.
+   *
+   * The notice is the only place the model learns what the tags around slot
+   * content mean. A host turns it off when its own system prompt says the
+   * same thing in its own words.
+   */
+  readonly dataNotice?: boolean
 }
 
 /**
@@ -159,6 +168,7 @@ export interface ResolvedConfig {
   readonly includeInterrupted: boolean
   readonly placementPolicy: PlacementPolicy
   readonly slotBlockPosition: SlotBlockPosition
+  readonly dataNotice: boolean
 }
 
 export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
@@ -204,6 +214,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     includeInterrupted: config.includeInterrupted ?? false,
     placementPolicy: config.placementPolicy ?? 'substitute',
     slotBlockPosition: config.slotBlockPosition ?? 'after',
+    dataNotice: config.dataNotice ?? true,
   }
 }
 

@@ -309,6 +309,15 @@ export {
 
 export { unknownPart } from './render.js'
 
+export {
+  dataNotice,
+  escapeDataTags,
+  HOST_DATA_TAG,
+  markData,
+  UNTRUSTED_DATA_TAG,
+  type DataNoticeKinds,
+} from './data-marking.js'
+
 export type {
   Block,
   BlockRole,

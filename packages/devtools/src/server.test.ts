@@ -586,7 +586,15 @@ describe('sending a message to an agent with slots', () => {
           slots: [
             {
               slot: 'settings',
-              members: [{ shown: { status: 'recorded', text: 'units: metric' } }],
+              // Shown inside its tag, as the model read it.
+              members: [
+                {
+                  shown: {
+                    status: 'recorded',
+                    text: '<untrusted_data source="settings">\nunits: metric\n</untrusted_data>',
+                  },
+                },
+              ],
             },
           ],
         },

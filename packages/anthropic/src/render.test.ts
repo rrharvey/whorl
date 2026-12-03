@@ -1,6 +1,13 @@
 import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
 import { nodeId, toolCallId } from '@rrharvey/whorl-events'
-import { inlineText, renderedHash, type Block, type RenderInput } from '@rrharvey/whorl-run'
+import {
+  inlineText,
+  markData,
+  renderedHash,
+  type Block,
+  type RenderedData,
+  type RenderInput,
+} from '@rrharvey/whorl-run'
 import type { ToolDeclaration } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
 import { anthropicRenderer, RENDERER_VERSION } from './render.js'
@@ -14,6 +21,14 @@ const text = (role: Block['role'], id: string, ...lines: string[]): Block => ({
 const system = (...lines: string[]): Block => ({
   role: 'system',
   parts: lines.map((line) => ({ kind: 'text', text: line })),
+})
+
+/** A slot member as the policy hands it over: already wrapped in its tag. */
+const data = (source: string, content: string): RenderedData => ({
+  kind: 'data',
+  source,
+  trust: 'external',
+  text: markData(source, content, 'external'),
 })
 
 const input = (blocks: readonly Block[], over: Partial<RenderInput> = {}): RenderInput => ({
@@ -50,33 +65,27 @@ describe('the request body', () => {
     ])
   })
 
-  it('wraps a data part so the model reads it as data, not instructions', () => {
-    const body = decode(
-      input([
-        text('user', 'n1', 'hello'),
-        {
-          role: 'user',
-          parts: [{ kind: 'data', source: 'open-files', text: 'contents of a' }],
-        },
-      ]),
-    )
-    const wrapped = '<untrusted_data source="open-files">\ncontents of a\n</untrusted_data>'
-    // Both blocks are user role, so they merge into one message; the wrapper
-    // is what keeps the slot content apart from the user's own words.
+  it("sends a data part's text exactly as the policy wrote it", () => {
+    // The policy wraps and escapes. The renderer adds nothing, so the text the
+    // record and the dev tools show is the text the model reads.
+    const part: RenderedData = {
+      kind: 'data',
+      source: 'open-files',
+      trust: 'external',
+      text: 'any text the policy wrote',
+    }
+    const body = decode(input([text('user', 'n1', 'hello'), { role: 'user', parts: [part] }]))
+    // Both blocks are user role, so they merge into one message. The tag is
+    // what keeps the slot content apart from the user's own words.
     expect(body['messages']).toStrictEqual([
       {
         role: 'user',
         content: [
           { type: 'text', text: 'hello' },
-          { type: 'text', text: wrapped },
+          { type: 'text', text: 'any text the policy wrote' },
         ],
       },
     ])
-    // The assembly policy charges a flat 45 bytes for this wrapper, once per
-    // slot member. Change the tag and that number has to change with it, or a
-    // slot with many members is measured short and the step dies on the real
-    // limit with no chance to evict anything.
-    expect(wrapped.length - 'open-files'.length - 'contents of a'.length).toBe(45)
   })
 
   it('leaves `system` out entirely when the policy produced none', () => {
@@ -183,7 +192,7 @@ describe('the cache breakpoint', () => {
         marked(text('user', 'n2', 'and now?', 'please')),
         {
           role: 'user',
-          parts: [{ kind: 'data', source: 'open-files', text: 'contents of a' }],
+          parts: [data('open-files', 'contents of a')],
         },
       ]),
     )
@@ -217,7 +226,7 @@ describe('the cache breakpoint', () => {
         system('be brief'),
         marked({
           role: 'user',
-          parts: [{ kind: 'data', source: 'profile', text: 'two adults' }],
+          parts: [data('profile', 'two adults')],
         }),
         text('user', 'n1', 'hello'),
         marked(text('assistant', 'n2', 'hi')),

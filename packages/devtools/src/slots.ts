@@ -19,6 +19,7 @@ import type { ContentHash, ContentPart, RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   CONTEXT_ASSEMBLED,
+  markData,
   readStream,
   slotMemberText,
   type AgentRunConfig,
@@ -174,7 +175,7 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
           return {
             ...(key === undefined ? {} : { key }),
             member,
-            shown: shownOf(member, key, found, renderer),
+            shown: shownOf(slot, member, key, found, renderer),
           }
         }),
       )
@@ -209,6 +210,9 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
           slot: slot.slot,
           members,
           ...(renderer === undefined ? {} : { memberRenderer: renderer }),
+          // From the record, not the declaration. The tag a member went out in
+          // is part of the bytes, and the record says which one it was.
+          ...(slot.trust === 'host' ? { trust: 'host' as const } : {}),
         })
       }
       return { ok: true, slots }
@@ -216,7 +220,14 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
   }
 }
 
+/**
+ * A member's text as the model read it: the member renderer's text, or the
+ * content as it stands, inside the tag the policy wrapped it in. The tag is
+ * shown because it is part of what was sent, and a developer reading the panel
+ * should see exactly that.
+ */
 function shownOf(
+  slot: RenderedSlot,
   member: RecordedSlotMember,
   key: string | undefined,
   found: Lookup,
@@ -224,9 +235,10 @@ function shownOf(
 ): SlotMemberText {
   if (!found.ok) return { status: 'unavailable', reason: found.reason }
   const content = summarizeContent(found.content)
-  const text = slotMemberText(
-    { ...(key === undefined ? {} : { key }), content: found.content },
-    renderer,
+  const text = markData(
+    key ?? slot.slot,
+    slotMemberText({ ...(key === undefined ? {} : { key }), content: found.content }, renderer),
+    slot.trust ?? 'external',
   )
   if (member.kind === 'value') return { status: 'recorded', content, text }
   if (found.content.hash === member.contentHash) return { status: 'match', content, text }

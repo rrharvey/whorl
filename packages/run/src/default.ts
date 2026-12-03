@@ -1,10 +1,11 @@
 /**
- * `whorl/default@4` — the policy a host that writes no code gets.
+ * `whorl/default@5` — the policy a host that writes no code gets.
  *
  * Three regions: the system prompt, the transcript, and the slot block. Slot
  * content is state a user or a resolver can write, so it renders as `data`
- * parts in a `user`-role block — the provider's renderer marks it as data to
- * read, not instructions to follow. The block goes after the transcript by
+ * parts in a `user`-role block, each wrapped in a tag that marks it as data and
+ * says how far it is trusted. A notice at the end of the system region tells
+ * the model what the tags mean. The block goes after the transcript by
  * default, so a slot change leaves everything before it — the part a provider
  * can cache — untouched; `slotBlockPosition: 'before'` puts it between the
  * system prompt and the transcript instead. A slot may declare its own member
@@ -31,6 +32,7 @@ import {
 import type { MemberRenderer, RenderableMember } from '@rrharvey/whorl-slots'
 import { parseArguments } from '@rrharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
+import { dataNotice, markData } from './data-marking.js'
 import type {
   CacheBreakpoint,
   Deviation,
@@ -60,7 +62,7 @@ import {
 } from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 4
+export const DEFAULT_POLICY_VERSION = 5
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -273,11 +275,32 @@ function buildTranscript(
   return blocks
 }
 
-/** The system prompt and the date line. */
+/**
+ * The notice on how to read slot content and tool results, or `undefined` when
+ * the host turned it off or there is nothing for it to explain.
+ *
+ * Which sentences it holds follows from what the agent declared: the trust of
+ * every slot, empty or not, and whether the step offers a tool. It never
+ * follows from which slots hold members right now. So the system region reads
+ * the same on every step, and a slot filling up never costs the cached front
+ * of the payload.
+ */
+function noticeLine(input: AssemblyInput, config: ResolvedConfig): string | undefined {
+  if (!config.dataNotice) return undefined
+  return dataNotice({
+    externalData: input.slots.some((slot) => slot.trust !== 'host'),
+    hostData: input.slots.some((slot) => slot.trust === 'host'),
+    toolResults: config.tools.length > 0,
+  })
+}
+
+/** The system prompt, the date line, and the notice, in that order. */
 function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Block[] {
   const lines: string[] = []
   if (config.systemPrompt !== undefined) lines.push(config.systemPrompt.text)
   if (config.includeDate) lines.push(dateLine(input.assembledAt))
+  const notice = noticeLine(input, config)
+  if (notice !== undefined) lines.push(notice)
   if (lines.length === 0) return []
   return [{ role: 'system', parts: lines.map((text) => ({ kind: 'text', text }) as const) }]
 }
@@ -327,14 +350,15 @@ export function slotMemberText(
  * The slot block: one `data` part per member of every declared slot. Empty
  * slots and a run with no slots at all produce no block.
  *
- * One part per member, not one per slot, so the renderer's wrapper marks where
- * each member starts and ends. A slot holding twenty files joined into one
- * wrapper is a wall of text with nothing saying which file is which.
+ * One part per member, not one per slot, so each member gets its own tag and
+ * the model can tell where one ends. A slot holding twenty files joined into
+ * one tag is a wall of text with nothing saying which file is which.
  *
- * The parts are `data`, not plain text, and the block's role is `user`, not
- * `system`. Slot content can be written by a user or read from a file, so it
- * must reach the model marked as data to read rather than instructions to
- * follow — the provider's renderer does the marking.
+ * The block's role is `user`, not `system`. Slot content can be written by a
+ * user or read from a file, so it must reach the model marked as data to read
+ * rather than instructions to follow. Each member is wrapped here, in the tag
+ * its slot's trust calls for, with anything that would forge a tag escaped.
+ * The renderer sends that text as it stands.
  *
  * A slot that declares its own member renderer gets that renderer's text in
  * place of the member's content. It runs right here, inside a synchronous
@@ -344,11 +368,14 @@ function slotRegion(input: AssemblyInput): readonly Block[] {
   const parts: RenderedPart[] = []
   for (const slot of input.slots) {
     const renderer = slot.memberRenderer
+    const trust = slot.trust ?? 'external'
     for (const member of slot.members) {
+      const source = member.key ?? slot.slot
       parts.push({
         kind: 'data',
-        source: member.key ?? slot.slot,
-        text: slotMemberText(member, renderer),
+        source,
+        trust,
+        text: markData(source, slotMemberText(member, renderer), trust),
       })
     }
   }
@@ -525,13 +552,6 @@ function spliceSubstitutions(
   return { nodes: spliced, applied }
 }
 
-/**
- * What the tag around a data part costs on top of the source name and the
- * text. That is `<untrusted_data source="…">`, a newline each side of the text,
- * and the closing tag — 45 bytes as the providers write it today.
- */
-const DATA_WRAPPER_BYTES = 45
-
 /** What a part weighs, which is every string that ends up in the payload. */
 function partBytes(part: RenderedPart): number {
   switch (part.kind) {
@@ -543,11 +563,10 @@ function partBytes(part: RenderedPart): number {
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
-    // The provider wraps every data part in a tag naming its source, and there
-    // is one part per slot member, so leaving the wrapper out would undercount
-    // by more the more members a slot holds.
+    // The text already holds the tag around it, so this is every byte the
+    // renderer will send for the part.
     case 'data':
-      return DATA_WRAPPER_BYTES + utf8Bytes(part.source) + utf8Bytes(part.text)
+      return utf8Bytes(part.text)
     default:
       return unknownPart(part)
   }
@@ -654,6 +673,7 @@ function slotFields(input: AssemblyInput, config: ResolvedConfig): Partial<Polic
       ...(member.key === undefined ? {} : { key: member.key }),
       member: member.pin,
     })),
+    ...(slot.trust === 'host' ? { trust: 'host' as const } : {}),
   }))
   return {
     slots: restated(
@@ -798,6 +818,9 @@ function recipe(
     restatementSteps: config.restatementSteps,
     includeDate: config.includeDate,
     includeInterrupted: config.includeInterrupted,
+    // Only when off. A key that is always `true` would be bytes on every
+    // record saying nothing a reader could not get from the policy version.
+    ...(config.dataNotice ? {} : { dataNotice: false as const }),
 
     // What varied when this ran, and the result.
     assembledAt: input.assembledAt,

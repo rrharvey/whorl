@@ -93,6 +93,7 @@ describe('defineAgent', () => {
       budgetLimit: 200_000,
       slots: [],
       slotBlockPosition: 'after',
+      dataNotice: true,
       resolvers: [],
       hooks: [],
     })
@@ -117,6 +118,41 @@ describe('defineAgent', () => {
     expect(weather.maxSteps).toBe(4)
     expect(weather.budgetLimit).toBe(50_000)
     expect(weather.slotBlockPosition).toBe('before')
+  })
+
+  it('turns the data notice off when the host asks', () => {
+    const weather = defineAgent({ model: 'm', systemPrompt: 'p', dataNotice: false })
+    expect(weather.dataNotice).toBe(false)
+    expect(agentRunOptions(weather, PROVIDER).assembly.dataNotice).toBe(false)
+  })
+
+  it('throws on a data notice setting that is not a boolean', () => {
+    const options: unknown = { model: 'm', systemPrompt: 'p', dataNotice: 'off' }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bad value is the point
+    expect(() => defineAgent(options as AgentDefinitionOptions)).toThrow(
+      /dataNotice must be a boolean, got "off"/,
+    )
+  })
+
+  it('refuses host trust on a slot the user can add to', () => {
+    expect(() =>
+      defineAgent({
+        model: 'm',
+        systemPrompt: 'p',
+        slots: [
+          {
+            name: 'notes',
+            shape: 'set',
+            member: 'value',
+            scope: 'conversation',
+            addBy: ['user'],
+            removeBy: ['user'],
+            onRemoved: 'silent',
+            trust: 'host',
+          },
+        ],
+      }),
+    ).toThrow(/trust must be external when addBy lets the user or the model add members/)
   })
 
   it('throws on a slot position it does not know', () => {
@@ -227,6 +263,7 @@ describe('agentRunOptions', () => {
       systemPrompt: { text: 'Answer about weather.', version: 'weather@2' },
       maxSteps: 4,
       slotBlockPosition: 'after',
+      dataNotice: true,
     })
     expect(options.tools?.get('get_forecast')).toBe(getForecast)
   })
