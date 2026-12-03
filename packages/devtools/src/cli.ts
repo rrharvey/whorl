@@ -41,6 +41,7 @@ import { runHostRecords, type HostRecordsProvider } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
+import { runSlots } from './slots.js'
 import { listTenants, resolveTenant } from './tenant.js'
 
 export interface CliDeps {
@@ -240,6 +241,11 @@ async function dispatch(
       const scoreOptions = deps.scorers === undefined ? {} : { scorers: deps.scorers }
       const scores = await scoreRun(driver, scope, toRunId(runId), scoreOptions)
       return ok({ scores })
+    }
+    if (args.sub === 'slots') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      return ok(await runSlots(driver, scope, toRunId(runId), deps.host?.slots))
     }
     if (args.sub === 'suspended') {
       const runId = requirePositional(args, 0, 'runId')

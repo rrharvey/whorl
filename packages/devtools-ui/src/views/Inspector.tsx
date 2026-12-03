@@ -18,6 +18,8 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   HostRecord,
+  SlotMemberView,
+  StepSlots,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
@@ -83,8 +85,88 @@ export function HostRecordLine(props: {
   )
 }
 
-/** The system prompt, the tools offered and the messages, as one model call was sent them. */
-function WhatTheModelSaw(props: { readonly context: Context }) {
+/** What a slot member's pin says it is: the thing a `ref` points at, or that the value is on the record. */
+function memberPin(view: SlotMemberView): string {
+  if (view.member.kind === 'value') return 'value on the record'
+  return `ref ${view.member.ref} @ ${shortVersion(view.member.versionId)}`
+}
+
+/** A long version id, such as a content hash, cut to something a reader can scan. */
+function shortVersion(versionId: string): string {
+  return versionId.length > 20 ? `${versionId.slice(0, 20)}…` : versionId
+}
+
+/**
+ * One slot member as the model was shown it. The text sits where a message's
+ * would, and a line under it says how the text was found, because a `ref`
+ * member's text is read again from its source and the source may have moved.
+ */
+function SlotMember(props: { readonly slot: string; readonly view: SlotMemberView }) {
+  const shown = () => props.view.shown
+  return (
+    <div class="ctx-msg">
+      <span class="ctx-role micro-label">slot</span>
+      <div class="ctx-body">
+        <p class="ctx-text mono">
+          {props.slot}
+          <Show when={props.view.key}>{(key) => ` · ${key()}`}</Show>
+        </p>
+        <Show
+          when={shown().status !== 'unavailable' ? shown() : undefined}
+          keyed
+          fallback={<p class="rail-hint">{unavailableReason(shown())}</p>}
+        >
+          {(found) => (
+            <>
+              <Show when={found.status === 'drifted'}>
+                <p class="rail-hint">
+                  <Badge kind="unavailable">changed</Badge> The source has changed since this step.
+                  This is what it says now, not what the model saw.
+                </p>
+              </Show>
+              <p class="ctx-text ctx-prompt">{'text' in found ? found.text : ''}</p>
+            </>
+          )}
+        </Show>
+        <p class="rail-hint mono">{memberPin(props.view)}</p>
+      </div>
+    </div>
+  )
+}
+
+function unavailableReason(shown: SlotMemberView['shown']): string {
+  return shown.status === 'unavailable' ? `Text not shown: ${shown.reason}.` : ''
+}
+
+/** Every member of every slot one step showed the model, in the order they went out. */
+function SlotBlock(props: { readonly step: Extract<StepSlots, { slots: unknown }> }) {
+  return (
+    <For each={props.step.slots}>
+      {(slot) => (
+        <For each={slot.members}>{(view) => <SlotMember slot={slot.slot} view={view} />}</For>
+      )}
+    </For>
+  )
+}
+
+/** How many slot members a step showed, for the line over the context. */
+function slotMemberCount(step: StepSlots | undefined): number {
+  if (step === undefined || !('slots' in step)) return 0
+  return step.slots.reduce((sum, slot) => sum + slot.members.length, 0)
+}
+
+/** The system prompt, the tools offered, the slots and the messages, as one model call was sent them. */
+function WhatTheModelSaw(props: {
+  readonly context: Context
+  /** This step's slots. Undefined while they load, when the step had none, or when the ask failed. */
+  readonly slots: StepSlots | undefined
+}) {
+  const shown = () => {
+    const step = props.slots
+    return step !== undefined && 'slots' in step ? step : undefined
+  }
+  const before = () => (shown()?.position === 'before' ? shown() : undefined)
+  const after = () => (shown()?.position === 'after' ? shown() : undefined)
   return (
     <>
       <p class="rail-hint mono">
@@ -93,7 +175,18 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
         <Show when={props.context.tools} keyed>
           {(tools) => ` · ${tools.length} ${tools.length === 1 ? 'tool' : 'tools'} offered`}
         </Show>
+        <Show when={slotMemberCount(props.slots) > 0}>
+          {` · ${slotMemberCount(props.slots)} slot ${slotMemberCount(props.slots) === 1 ? 'member' : 'members'}`}
+        </Show>
       </p>
+      <Show
+        when={props.slots !== undefined && 'unavailable' in props.slots ? props.slots : undefined}
+        keyed
+      >
+        {(step) => (
+          <p class="rail-hint">Slots not shown: {'unavailable' in step ? step.unavailable : ''}.</p>
+        )}
+      </Show>
       <Show when={props.context.systemPrompt} keyed>
         {(prompt) => (
           <details class="ctx-fold">
@@ -124,6 +217,9 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
           </For>
         </details>
       </Show>
+      <Show when={before()} keyed>
+        {(step) => <SlotBlock step={step} />}
+      </Show>
       <For
         each={props.context.messages}
         fallback={<p class="rail-hint">Nothing had been said yet.</p>}
@@ -142,6 +238,9 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
           </div>
         )}
       </For>
+      <Show when={after()} keyed>
+        {(step) => <SlotBlock step={step} />}
+      </Show>
     </>
   )
 }
@@ -308,7 +407,12 @@ export function Inspector(props: {
                   </Show>
                 </Section>
                 <Section title="what the model saw">
-                  <WhatTheModelSaw context={context()} />
+                  <WhatTheModelSaw
+                    context={context()}
+                    slots={props.answers.slots?.steps.find(
+                      (step) => step.stepIndex === found.thing.stepIndex,
+                    )}
+                  />
                 </Section>
                 <Deeper>
                   <button

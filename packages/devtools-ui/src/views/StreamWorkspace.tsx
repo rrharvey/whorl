@@ -35,6 +35,7 @@ import {
   fetchHealth,
   fetchRunCost,
   fetchRunScore,
+  fetchRunSlots,
   fetchRunVerify,
   fetchSuspendedCall,
   resumeRun,
@@ -273,6 +274,20 @@ export function StreamWorkspace(props: {
   const [suspended, { refetch: refetchSuspended }] = createResource(suspendedKey, (key) =>
     fetchSuspendedCall(key.scope, key.id),
   )
+  // Asked again each time the run records another step, so a model call opened
+  // while its run is still going finds its own step's slots. Keyed on the step
+  // count, not every event, so the run's other events ask nothing.
+  const runStepCount = createMemo(
+    () =>
+      props.timeline.events.filter(
+        (event) => String(event.runId) === runId() && event.type === 'context.assembled',
+      ).length,
+  )
+  const slotsKey = createMemo(() => {
+    const key = runKey()
+    return key === undefined ? undefined : { ...key, steps: runStepCount() }
+  })
+  const [slots] = createResource(slotsKey, (key) => fetchRunSlots(key.scope, key.id))
 
   // What the panel reads about the run. Each field is read only when the panel
   // draws it, and a fetch that failed reads as nothing. Reading a failed
@@ -291,6 +306,12 @@ export function StreamWorkspace(props: {
     },
     get cost() {
       return settled(cost)
+    },
+    get slots() {
+      return settled(slots)
+    },
+    get slotsLoading() {
+      return slots.loading
     },
     get scores() {
       return settled(scores)

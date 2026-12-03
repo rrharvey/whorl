@@ -194,7 +194,7 @@ async function rebuildStep(
   return { stepIndex, status: 'match', bytes: rebuilt.body.byteLength, how }
 }
 
-async function resolveRestated<T>(
+export async function resolveRestated<T>(
   driver: StorageDriver,
   scope: ConversationScope,
   events: readonly { readonly seq: number; readonly payload: unknown }[],

@@ -1,0 +1,177 @@
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import {
+  inlineText,
+  proposalHookRegistry,
+  resolverRegistry,
+  type ProposalHook,
+  type Resolver,
+} from '@rrharvey/whorl-run'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
+import { runSlots, type SlotSource } from './slots.js'
+
+// A made-up notes app: one slot holds the note the user pinned, by reference,
+// and one holds their display settings as a value.
+describe('runSlots', () => {
+  let driver: SqliteDriver
+  let notes: Map<string, string>
+
+  const notesResolver: Resolver = {
+    id: 'notes',
+    version: '1',
+    resolve(ref) {
+      const text = notes.get(ref)
+      if (text === undefined) return Promise.reject(new Error(`no note "${ref}"`))
+      return Promise.resolve(inlineText(text))
+    },
+  }
+
+  const source: SlotSource = {
+    declarations: [
+      {
+        name: 'pinned-note',
+        shape: 'register',
+        member: 'ref',
+        resolver: 'notes',
+        scope: 'run',
+        addBy: ['system'],
+        removeBy: ['system'],
+        onRemoved: 'silent',
+      },
+      {
+        name: 'settings',
+        shape: 'register',
+        member: 'value',
+        scope: 'run',
+        addBy: ['system'],
+        removeBy: ['system'],
+        onRemoved: 'silent',
+      },
+    ],
+    resolvers: resolverRegistry([notesResolver]),
+  }
+
+  const loadSlots: ProposalHook = {
+    id: 'load-slots',
+    version: '1',
+    async run(ctx) {
+      if (ctx.stepIndex !== 0) return
+      await ctx.propose({
+        op: 'state.set',
+        slot: 'pinned-note',
+        scope: 'run',
+        initiator: 'system',
+        member: { kind: 'ref', ref: 'groceries', versionId: 'v1' },
+      })
+      await ctx.propose({
+        op: 'state.set',
+        slot: 'settings',
+        scope: 'run',
+        initiator: 'system',
+        member: { kind: 'value', value: inlineText('units: metric') },
+      })
+    },
+  }
+
+  const record = (slots: SlotSource = source) =>
+    recordTurn(driver, scriptedModel([{ text: 'noted' }]), 'what is on my list?', {
+      slots,
+      hooks: proposalHookRegistry([loadSlots]),
+      slotBlockPosition: 'before',
+    })
+
+  beforeEach(() => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    notes = new Map([['groceries', 'eggs, flour, milk']])
+  })
+
+  afterEach(async () => {
+    await driver.close()
+  })
+
+  it("shows a value member from the record and a ref member through the agent's resolver", async () => {
+    const runId = await record()
+
+    const report = await runSlots(driver, SCOPE, runId, source)
+    expect(report.steps).toHaveLength(1)
+    expect(report.steps[0]).toMatchObject({
+      stepIndex: 0,
+      position: 'before',
+      slots: [
+        {
+          slot: 'pinned-note',
+          members: [
+            {
+              member: { kind: 'ref', ref: 'groceries', versionId: 'v1' },
+              shown: { status: 'match', text: 'eggs, flour, milk' },
+            },
+          ],
+        },
+        {
+          slot: 'settings',
+          members: [{ shown: { status: 'recorded', text: 'units: metric' } }],
+        },
+      ],
+    })
+  })
+
+  it('marks a ref member whose source changed since the step, and shows what it says now', async () => {
+    const runId = await record()
+    notes.set('groceries', 'eggs, flour, milk, butter')
+
+    const report = await runSlots(driver, SCOPE, runId, source)
+    const [step] = report.steps
+    expect(
+      step !== undefined && 'slots' in step ? step.slots[0]?.members[0]?.shown : undefined,
+    ).toMatchObject({ status: 'drifted', text: 'eggs, flour, milk, butter' })
+  })
+
+  it('says why a ref member has no text when the resolver fails', async () => {
+    const runId = await record()
+    notes.clear()
+
+    const report = await runSlots(driver, SCOPE, runId, source)
+    const [step] = report.steps
+    expect(
+      step !== undefined && 'slots' in step ? step.slots[0]?.members[0]?.shown : undefined,
+    ).toStrictEqual({ status: 'unavailable', reason: 'the resolver failed: no note "groceries"' })
+  })
+
+  it("still shows value members without the agent's slots, and says why a ref member has no text", async () => {
+    const runId = await record()
+
+    const report = await runSlots(driver, SCOPE, runId)
+    const [step] = report.steps
+    const slots = step !== undefined && 'slots' in step ? step.slots : []
+    expect(slots[0]?.members[0]?.shown.status).toBe('unavailable')
+    expect(slots[1]?.members[0]?.shown).toMatchObject({ status: 'recorded', text: 'units: metric' })
+  })
+
+  it("shows a member as the slot's own renderer wrote it", async () => {
+    const noteCard: NonNullable<SlotSource['declarations'][number]['memberRenderer']> = {
+      id: 'note-card',
+      version: '1',
+      render: ({ content }) => `NOTE: ${content.kind === 'inline' ? content.data : ''}`,
+    }
+    const declarations = source.declarations.map((declaration) =>
+      declaration.name === 'pinned-note'
+        ? { ...declaration, memberRenderer: noteCard }
+        : declaration,
+    )
+    const withRenderer: SlotSource = { ...source, declarations }
+    const runId = await record(withRenderer)
+
+    const report = await runSlots(driver, SCOPE, runId, withRenderer)
+    const [step] = report.steps
+    expect(
+      step !== undefined && 'slots' in step ? step.slots[0]?.members[0]?.shown : undefined,
+    ).toMatchObject({ status: 'match', text: 'NOTE: eggs, flour, milk' })
+  })
+
+  it('lists no steps for a run that declares no slots', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi' }]), 'hello')
+
+    const report = await runSlots(driver, SCOPE, runId, source)
+    expect(report.steps).toStrictEqual([])
+  })
+})

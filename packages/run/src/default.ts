@@ -28,7 +28,7 @@ import {
   type NodeId,
   type ToolCallId,
 } from '@rrharvey/whorl-events'
-import type { MemberRenderer } from '@rrharvey/whorl-slots'
+import type { MemberRenderer, RenderableMember } from '@rrharvey/whorl-slots'
 import { parseArguments } from '@rrharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
 import type {
@@ -58,7 +58,6 @@ import {
   type OfferedTool,
   type RenderedPart,
 } from './render.js'
-import type { ResolvedSlotMember } from './slot-assembly.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
 export const DEFAULT_POLICY_VERSION = 4
@@ -295,7 +294,7 @@ function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Bl
  * handing one back is a bug, and it should fail the same loud way whether the
  * slot declares a renderer or not.
  */
-function goesToRenderer(member: ResolvedSlotMember): boolean {
+function goesToRenderer(member: RenderableMember): boolean {
   return member.content.kind === 'inline' && !member.content.tags.includes('secret')
 }
 
@@ -309,8 +308,14 @@ function goesToRenderer(member: ResolvedSlotMember): boolean {
  * we hold would also hand over the pin, the resolver version, and whether the
  * content drifted — things a renderer reading them would put in the payload
  * with nothing in the record to say it did.
+ *
+ * Exported so a reader can show a member the way the model was shown it. The
+ * dev tools call it to print a slot member's text beside the messages.
  */
-function memberText(member: ResolvedSlotMember, renderer: MemberRenderer | undefined): string {
+export function slotMemberText(
+  member: RenderableMember,
+  renderer: MemberRenderer | undefined,
+): string {
   if (renderer === undefined || !goesToRenderer(member)) return partText(member.content)
   return renderer.render({
     ...(member.key === undefined ? {} : { key: member.key }),
@@ -343,7 +348,7 @@ function slotRegion(input: AssemblyInput): readonly Block[] {
       parts.push({
         kind: 'data',
         source: member.key ?? slot.slot,
-        text: memberText(member, renderer),
+        text: slotMemberText(member, renderer),
       })
     }
   }
@@ -679,7 +684,7 @@ function slotResolverVersions(input: AssemblyInput): readonly string[] {
  * same rule `slotResolverVersions` follows, and the reason a renderer on an
  * empty slot cannot downgrade the record. Nor did a slot holding only secrets:
  * the tombstone that goes out in place of one is the framework's text, not the
- * renderer's. Both use the same test `memberText` does, so what is recorded
+ * renderer's. Both use the same test `slotMemberText` does, so what is recorded
  * cannot disagree with what ran.
  */
 function renderersThatRan(input: AssemblyInput): readonly MemberRenderer[] {

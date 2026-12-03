@@ -55,6 +55,7 @@ import {
   sendMessage,
 } from './send.js'
 import { scoreRun } from './score.js'
+import { runSlots } from './slots.js'
 import { startSse, writeSseEvent } from './sse.js'
 import { listTenants, resolveTenant, TenantResolutionError, type TenantLabeler } from './tenant.js'
 import { conversationTimeline } from './timeline.js'
@@ -135,6 +136,7 @@ const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
+const RUN_SLOTS_ROUTE = /^\/runs\/([^/]+)\/slots$/
 const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
 const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
 const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
@@ -334,6 +336,15 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       const scope = await requireScope(query)
       const result = await verifyRun(driver, scope, runId(verifyMatch[1]), { renderer })
       writeJson(res, 200, result)
+      return true
+    }
+
+    // Works without a host: a `value` member's text is on the record. Only a
+    // `ref` member needs the agent's resolvers to be read again.
+    const slotsMatch = req.method === 'GET' ? RUN_SLOTS_ROUTE.exec(pathname) : null
+    if (slotsMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      writeJson(res, 200, await runSlots(driver, scope, runId(slotsMatch[1]), options.host?.slots))
       return true
     }
 

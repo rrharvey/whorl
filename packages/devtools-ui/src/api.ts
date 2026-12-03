@@ -19,6 +19,7 @@ import type {
   ReplayResult,
   RunListing,
   RunTaint,
+  RunSlots,
   RunVerification,
   scoreRun,
   StalledRunView,
@@ -369,6 +370,14 @@ export function fetchRunCost(scope: Scope, runId: string): Promise<CostReport> {
 
 export function fetchRunVerify(scope: Scope, runId: string): Promise<RunVerification> {
   return getJson(`/runs/${encodeURIComponent(runId)}/verify`, {
+    conversation: scope.conversationId,
+    tenant: scope.tenant,
+  })
+}
+
+/** What each step showed the model beside the messages: every slot's members and their text. */
+export function fetchRunSlots(scope: Scope, runId: string): Promise<RunSlots> {
+  return getJson(`/runs/${encodeURIComponent(runId)}/slots`, {
     conversation: scope.conversationId,
     tenant: scope.tenant,
   })

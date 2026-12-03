@@ -198,6 +198,17 @@ prompt and the messages. Each tool shows its name, its description, and its inpu
 behind a fold. A step whose record only points back at an earlier statement keeps the
 last list standing, the same way the prompt does.
 
+The side panel for a model call also shows what each slot put in front of the model. A
+slot is named state the agent shows the model outside the messages, such as a user's
+settings or a profile a hook loads each turn. Each member sits where the model read it:
+between the system prompt and the messages when the agent puts slots first, and after the
+messages otherwise. A `value` member's text comes from the record. A `ref` member's record
+holds only a pointer and the hash of its text, so the server asks the agent's own resolver
+for the text again and compares hashes. A match means the panel shows what the model saw.
+A mismatch shows the text with a "changed" mark, because the source has moved since that
+step. A server started without the agent shows the pointer and says why there is no text.
+`GET /runs/:id/slots` and `whorl runs slots` answer with the same report.
+
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
 with the hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing

@@ -219,6 +219,7 @@ export {
   DEFAULT_POLICY_VERSION,
   FRAMEWORK_REDUCER_VERSION,
   secretTombstone,
+  slotMemberText,
   systemPromptHash,
   toolsHash,
   UNANSWERED_TOOL_RESULT,

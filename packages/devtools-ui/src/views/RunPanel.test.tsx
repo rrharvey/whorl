@@ -30,6 +30,32 @@ const COST = {
   },
 }
 
+// Step 1 put one note in front of the model, and step 0 nothing.
+const SLOTS = {
+  runId: 'r1',
+  steps: [
+    {
+      stepIndex: 1,
+      position: 'before',
+      slots: [
+        {
+          slot: 'pinned-note',
+          members: [
+            {
+              member: { kind: 'ref', ref: 'groceries', versionId: 'v1', contentHash: 'sha256:aa' },
+              shown: {
+                status: 'match',
+                content: { kind: 'inline', mediaType: 'text/plain', bytes: 17, text: 'eggs' },
+                text: 'eggs, flour, milk',
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
 function answer(url: string): Response {
   const body = url.includes('/health')
@@ -38,7 +64,9 @@ function answer(url: string): Response {
       ? VERIFY
       : url.includes('/cost')
         ? COST
-        : { scores: [] }
+        : url.includes('/slots')
+          ? SLOTS
+          : { scores: [] }
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -183,6 +211,27 @@ describe('the run panel', () => {
 
     expect(rail(container)).toContain('step 1')
     expect(rail(container)).toContain('match')
+  })
+
+  it('shows the slot text a step put in front of the model, and only on that step', async () => {
+    const { container } = open()
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const [first, second] = container.querySelectorAll<HTMLElement>('.chat-step')
+    if (first === undefined || second === undefined) throw new Error('no steps')
+
+    fireEvent.click(second)
+    await settle()
+    expect(rail(container)).toContain('pinned-note')
+    expect(rail(container)).toContain('eggs, flour, milk')
+    expect(rail(container)).toContain('ref groceries @ v1')
+    expect(rail(container)).toContain('1 slot member')
+
+    fireEvent.click(first)
+    await settle()
+    expect(rail(container)).not.toContain('eggs, flour, milk')
+    expect(asked('/slots')).toBe(1)
   })
 
   it('closes the panel when the thing open in it is picked again', () => {
