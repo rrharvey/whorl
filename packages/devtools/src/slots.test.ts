@@ -7,7 +7,8 @@ import {
   type Resolver,
 } from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
+import { verifyRun, stepRequest } from './context.js'
+import { jsonRenderer, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { runSlots, type SlotSource } from './slots.js'
 
 // A made-up notes app: one slot holds the note the user pinned, by reference,
@@ -173,5 +174,65 @@ describe('runSlots', () => {
 
     const report = await runSlots(driver, SCOPE, runId, source)
     expect(report.steps).toStrictEqual([])
+  })
+
+  it("rebuilds a step with slots through the agent's resolvers, and the hash matches", async () => {
+    const runId = await record()
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer, slots: source })
+    expect(report.status).toBe('clean')
+    expect(report.steps[0]).toMatchObject({
+      status: 'match',
+      how: expect.stringContaining('slots'),
+    })
+  })
+
+  it('reports a step with slots as unavailable without the agent, never as diverged', async () => {
+    const runId = await record()
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
+    expect(report.status).toBe('incomplete')
+    expect(report.steps[0]?.status).toBe('unavailable')
+  })
+
+  it('reports a step whose slot source changed as unavailable, never as diverged', async () => {
+    const runId = await record()
+    notes.set('groceries', 'eggs, flour, milk, butter')
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer, slots: source })
+    expect(report.status).toBe('incomplete')
+    expect(report.steps[0]).toMatchObject({
+      status: 'unavailable',
+      reason: expect.stringContaining('reads differently now'),
+    })
+  })
+
+  it("hands back a step's request as it was sent, slot block included", async () => {
+    const runId = await record()
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, {
+      renderer: jsonRenderer,
+      slots: source,
+    })
+    expect(request.status).toBe('match')
+    const body = request.status === 'match' ? request.body : ''
+    // The fixture renderer writes each block's role and its parts' text.
+    expect(body).toContain('{"role":"user","text":"eggs, flour, milkunits: metric"}')
+    // The slots went first, so the data sits ahead of the user's question.
+    expect(body.indexOf('eggs, flour, milk')).toBeLessThan(body.indexOf('what is on my list?'))
+  })
+
+  it('says why there is no request for a step the run never took', async () => {
+    const runId = await record()
+
+    const request = await stepRequest(driver, SCOPE, runId, 5, {
+      renderer: jsonRenderer,
+      slots: source,
+    })
+    expect(request).toStrictEqual({
+      stepIndex: 5,
+      status: 'unavailable',
+      reason: 'the run has no step 5',
+    })
   })
 })

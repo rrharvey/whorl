@@ -209,11 +209,21 @@ A mismatch shows the text with a "changed" mark, because the source has moved si
 step. A server started without the agent shows the pointer and says why there is no text.
 `GET /runs/:id/slots` and `whorl runs slots` answer with the same report.
 
+Under that, the panel shows the request as sent. The record keeps only a hash of each
+request, so the server rebuilds the request with the agent's renderer and checks the hash.
+A match means the body on screen is byte for byte what the provider received. That
+includes every wrapper the renderer adds, such as the `<untrusted_data>` element the
+Anthropic renderer puts around each slot member. The body is laid out as JSON to read, and
+"exact bytes" shows it as sent. `GET /runs/:id/steps/:n/request` and `whorl runs request`
+answer with the same rebuild.
+
 The context inspector is the view worth building first, because no provider dashboard can
 offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
-with the hash check on screen saying the rebuild is real. One stated caveat: a slot-bearing
-payload rebuilds fully only for a host holding its resolvers, because a `ref` member's
-record is its pin, never its text.
+with the hash check on screen saying the rebuild is real. A step with slots rebuilds only
+on a server that holds the agent's resolvers, because a `ref` member's record is its pin,
+never its text. `whorl-dev` holds them whenever it runs the agent. A step whose slot source
+has changed since reports the check as unavailable. It never reports it as a mismatch,
+because the record is not at fault.
 
 ## Open issues
 

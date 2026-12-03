@@ -25,8 +25,10 @@ import {
   type ContextAssembledPayload,
   type RecordedSlotMember,
   type RenderedSlot,
+  type ResolvedSlot,
+  type ResolvedSlotMember,
 } from '@rrharvey/whorl-run'
-import { resolveRestated } from './context.js'
+import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
 /** The agent's slot declarations and the resolvers their `ref` members need. */
@@ -92,10 +94,7 @@ export async function runSlots(
 ): Promise<RunSlots> {
   const events = await readStream(driver, { scope: 'run', ...scope, runId })
   const steps = events.filter((event) => event.type === CONTEXT_ASSEMBLED)
-  // The same member usually sits in every step of a run. Asking its resolver
-  // once per member, not once per step, keeps a long run from reading the
-  // same file or row over and over.
-  const asked = new Map<string, Promise<SlotMemberText>>()
+  const reader = slotReader(source)
 
   const out: StepSlots[] = []
   for (const [stepIndex, assembled] of steps.entries()) {
@@ -114,85 +113,153 @@ export async function runSlots(
       continue
     }
     // oxlint-disable-next-line eslint/no-await-in-loop
-    const slots = await Promise.all(stated.map((slot) => viewSlot(slot, source, asked)))
+    const slots = await Promise.all(stated.map((slot) => reader.view(slot)))
     out.push({ stepIndex, position: recipe.slotBlockPosition ?? 'after', slots })
   }
   return { runId, steps: out }
 }
 
-async function viewSlot(
-  slot: RenderedSlot,
-  source: SlotSource | undefined,
-  asked: Map<string, Promise<SlotMemberText>>,
-): Promise<SlotView> {
-  const declaration = source?.declarations.find((each) => each.name === slot.slot)
-  const members = await Promise.all(
-    slot.members.map(async ({ key, member }): Promise<SlotMemberView> => {
-      const cacheKey = JSON.stringify([slot.slot, key ?? null, member])
-      let shown = asked.get(cacheKey)
-      if (shown === undefined) {
-        shown = textOf(slot.slot, key, member, declaration, source)
-        asked.set(cacheKey, shown)
-      }
-      return { ...(key === undefined ? {} : { key }), member, shown: await shown }
-    }),
-  )
-  return { slot: slot.slot, members }
+/** A member's content as its source gives it now, or why there is none. */
+type Lookup =
+  | { readonly ok: true; readonly content: ContentPart; readonly resolverVersion?: string }
+  | { readonly ok: false; readonly reason: string }
+
+/** What a rebuild of one step's slot block can use, or why it cannot be rebuilt. */
+export type RecordedSlotsResolved =
+  | { readonly ok: true; readonly slots: readonly ResolvedSlot[] }
+  | { readonly ok: false; readonly reason: string }
+
+export interface SlotReader {
+  /** One slot as the panel shows it: each member's pin and its text. */
+  view(slot: RenderedSlot): Promise<SlotView>
+  /**
+   * The step's slots as assembly had them, ready for `replay`. Refuses when a
+   * member cannot be read or its source has changed, because the rebuilt bytes
+   * would then differ from the sent ones for a reason that is not a fault in
+   * the record.
+   */
+  resolve(stated: readonly RenderedSlot[]): Promise<RecordedSlotsResolved>
 }
 
 type Declaration = SlotSource['declarations'][number]
 
-async function textOf(
-  slot: string,
+/**
+ * Reads slot members through the agent's resolvers.
+ *
+ * The same member usually sits in every step of a run. The reader asks the
+ * resolver once per member, not once per step, so a long run does not read
+ * the same file or row over and over.
+ */
+export function slotReader(source: SlotSource | undefined): SlotReader {
+  const asked = new Map<string, Promise<Lookup>>()
+  const declarationOf = (slot: string): Declaration | undefined =>
+    source?.declarations.find((each) => each.name === slot)
+
+  const lookup = (slot: string, member: RecordedSlotMember): Promise<Lookup> => {
+    const cacheKey = JSON.stringify([slot, member])
+    let found = asked.get(cacheKey)
+    if (found === undefined) {
+      found = lookupMember(slot, member, declarationOf(slot), source)
+      asked.set(cacheKey, found)
+    }
+    return found
+  }
+
+  return {
+    async view(slot) {
+      const renderer = declarationOf(slot.slot)?.memberRenderer
+      const members = await Promise.all(
+        slot.members.map(async ({ key, member }): Promise<SlotMemberView> => {
+          const found = await lookup(slot.slot, member)
+          return {
+            ...(key === undefined ? {} : { key }),
+            member,
+            shown: shownOf(member, key, found, renderer),
+          }
+        }),
+      )
+      return { slot: slot.slot, members }
+    },
+
+    async resolve(stated) {
+      const slots: ResolvedSlot[] = []
+      for (const slot of stated) {
+        const renderer = declarationOf(slot.slot)?.memberRenderer
+        const members: ResolvedSlotMember[] = []
+        for (const { key, member } of slot.members) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- cached after the first step
+          const found = await lookup(slot.slot, member)
+          if (!found.ok) return { ok: false, reason: `slot "${slot.slot}": ${found.reason}` }
+          if (member.kind === 'ref' && found.content.hash !== member.contentHash) {
+            return {
+              ok: false,
+              reason: `slot "${slot.slot}" reads differently now than it did at this step, so its bytes cannot be rebuilt`,
+            }
+          }
+          members.push({
+            ...(key === undefined ? {} : { key }),
+            content: found.content,
+            pin: member,
+            ...(found.resolverVersion === undefined
+              ? {}
+              : { resolverVersion: found.resolverVersion }),
+          })
+        }
+        slots.push({
+          slot: slot.slot,
+          members,
+          ...(renderer === undefined ? {} : { memberRenderer: renderer }),
+        })
+      }
+      return { ok: true, slots }
+    },
+  }
+}
+
+function shownOf(
+  member: RecordedSlotMember,
   key: string | undefined,
+  found: Lookup,
+  renderer: Declaration['memberRenderer'],
+): SlotMemberText {
+  if (!found.ok) return { status: 'unavailable', reason: found.reason }
+  const content = summarizeContent(found.content)
+  const text = slotMemberText(
+    { ...(key === undefined ? {} : { key }), content: found.content },
+    renderer,
+  )
+  if (member.kind === 'value') return { status: 'recorded', content, text }
+  if (found.content.hash === member.contentHash) return { status: 'match', content, text }
+  return { status: 'drifted', content, text, observedHash: found.content.hash }
+}
+
+async function lookupMember(
+  slot: string,
   member: RecordedSlotMember,
   declaration: Declaration | undefined,
   source: SlotSource | undefined,
-): Promise<SlotMemberText> {
-  const render = (content: ContentPart): string =>
-    slotMemberText({ ...(key === undefined ? {} : { key }), content }, declaration?.memberRenderer)
-
-  if (member.kind === 'value') {
-    return {
-      status: 'recorded',
-      content: summarizeContent(member.value),
-      text: render(member.value),
-    }
-  }
-
+): Promise<Lookup> {
+  if (member.kind === 'value') return { ok: true, content: member.value }
   if (source === undefined) {
     return {
-      status: 'unavailable',
+      ok: false,
       reason: 'the dev tools were started without the agent, so no resolver can read this member',
     }
   }
   if (declaration === undefined) {
-    return { status: 'unavailable', reason: `the agent no longer declares a slot named "${slot}"` }
+    return { ok: false, reason: `the agent no longer declares a slot named "${slot}"` }
   }
   const resolverId = declaration.resolver
-  if (resolverId === undefined) {
-    return { status: 'unavailable', reason: `slot "${slot}" declares no resolver` }
-  }
+  if (resolverId === undefined) return { ok: false, reason: `slot "${slot}" declares no resolver` }
   const resolver = source.resolvers?.get(resolverId)
   if (resolver === undefined) {
-    return { status: 'unavailable', reason: `the agent has no resolver named "${resolverId}"` }
+    return { ok: false, reason: `the agent has no resolver named "${resolverId}"` }
   }
-
-  let content: ContentPart
   try {
-    content = await resolver.resolve(member.ref, member.versionId)
+    const content = await resolver.resolve(member.ref, member.versionId)
+    return { ok: true, content, resolverVersion: `${resolver.id}@${resolver.version}` }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { status: 'unavailable', reason: `the resolver failed: ${message}` }
-  }
-  const text = render(content)
-  if (content.hash === member.contentHash) {
-    return { status: 'match', content: summarizeContent(content), text }
-  }
-  return {
-    status: 'drifted',
-    content: summarizeContent(content),
-    text,
-    observedHash: content.hash,
+    return { ok: false, reason: `the resolver failed: ${message}` }
   }
 }

@@ -56,17 +56,27 @@ const SLOTS = {
   ],
 }
 
+// The rebuilt request for whichever step is asked. The provider's wrapper around
+// slot content is in the bytes, the way a real renderer writes it.
+const REQUEST = {
+  stepIndex: 1,
+  status: 'match',
+  body: '{"messages":[{"role":"user","content":"<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>"}]}',
+}
+
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
 function answer(url: string): Response {
   const body = url.includes('/health')
     ? HEALTH_CLEAN
-    : url.includes('/verify')
-      ? VERIFY
-      : url.includes('/cost')
-        ? COST
-        : url.includes('/slots')
-          ? SLOTS
-          : { scores: [] }
+    : url.includes('/request')
+      ? REQUEST
+      : url.includes('/verify')
+        ? VERIFY
+        : url.includes('/cost')
+          ? COST
+          : url.includes('/slots')
+            ? SLOTS
+            : { scores: [] }
   return new Response(JSON.stringify(body), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
@@ -232,6 +242,31 @@ describe('the run panel', () => {
     await settle()
     expect(rail(container)).not.toContain('eggs, flour, milk')
     expect(asked('/slots')).toBe(1)
+  })
+
+  it('shows the request a model call sent, wrapper and all, asking once per step', async () => {
+    const { container } = open()
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const [first, second] = container.querySelectorAll<HTMLElement>('.chat-step')
+    if (first === undefined || second === undefined) throw new Error('no steps')
+
+    fireEvent.click(second)
+    await settle()
+    expect(rail(container)).toContain('the request as sent')
+    expect(container.querySelector('.ctx-request')?.textContent).toContain(
+      '<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>',
+    )
+    expect(asked('/request')).toBe(1)
+
+    fireEvent.click(first)
+    await settle()
+    expect(asked('/request')).toBe(2)
+    // Opening the run asks for no request, because a run is not one call.
+    fireEvent.click(button(container, 'inspect run', 0))
+    await settle()
+    expect(asked('/request')).toBe(2)
   })
 
   it('closes the panel when the thing open in it is picked again', () => {

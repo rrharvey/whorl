@@ -33,7 +33,7 @@ import {
 } from '@rrharvey/whorl-events'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
-import { verifyRun } from './context.js'
+import { stepRequest, verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
@@ -259,6 +259,29 @@ async function dispatch(
         stdout: `${JSON.stringify({ call: call ?? null }, undefined, 2)}\n`,
       }
     }
+    if (args.sub === 'request') {
+      const renderer = deps.renderer ?? deps.host?.renderer
+      if (renderer === undefined) {
+        return {
+          exitCode: 2,
+          stdout: `${JSON.stringify({ error: 'no renderer configured — embed runCli() with a `renderer` or `host` to use request' })}\n`,
+        }
+      }
+      const runId = requirePositional(args, 0, 'runId')
+      const step = Number(requireFlag(args, 'step'))
+      if (!Number.isInteger(step) || step < 0) {
+        throw new UsageError('--step must be a step index, counting from 0')
+      }
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const result = await stepRequest(driver, scope, toRunId(runId), step, {
+        renderer,
+        ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
+      })
+      // The same split as `verify`: 0 when the rebuild is what was sent, 1
+      // when it is not, 2 when nothing could be rebuilt.
+      const exitCode = result.status === 'match' ? 0 : result.status === 'mismatch' ? 1 : 2
+      return { exitCode, stdout: `${JSON.stringify(result, undefined, 2)}\n` }
+    }
     if (args.sub === 'verify') {
       const renderer = deps.renderer ?? deps.host?.renderer
       if (renderer === undefined) {
@@ -269,7 +292,10 @@ async function dispatch(
       }
       const runId = requirePositional(args, 0, 'runId')
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
-      const result = await verifyRun(driver, scope, toRunId(runId), { renderer })
+      const result = await verifyRun(driver, scope, toRunId(runId), {
+        renderer,
+        ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
+      })
       // clean -> 0 (ran, and the record checks out); diverged -> 1 (ran, and
       // it doesn't); incomplete -> 2 (didn't fully check, so neither answer
       // is warranted) — see `VerificationStatus`.

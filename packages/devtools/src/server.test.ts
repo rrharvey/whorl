@@ -555,7 +555,7 @@ describe('sending a message to an agent with slots', () => {
     expect(timeline.events.map((each) => each.type)).toContain('context.state.appended')
   })
 
-  it('shows the slot member each step put in front of the model', async () => {
+  it('shows the slot member each step put in front of the model, and the request it went out in', async () => {
     await postTo(port, `/conversations/${SCOPE.conversationId}/messages?tenant=${TENANT}`, {
       principal: PRINCIPAL,
       text: 'hello',
@@ -571,6 +571,14 @@ describe('sending a message to an agent with slots', () => {
       `/runs/${runId}/slots?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
     )
     expect(slots.status).toBe(200)
+
+    const request = await getFrom(
+      port,
+      `/runs/${runId}/steps/0/request?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(request.status).toBe(200)
+    expect(request.body).toMatchObject({ stepIndex: 0, status: 'match' })
+    expect(JSON.stringify(request.body)).toContain('units: metric')
     expect(slots.body).toMatchObject({
       steps: [
         {

@@ -19,19 +19,23 @@ import type {
   ConversationTreeView,
   HostRecord,
   SlotMemberView,
+  StepRequest,
   StepSlots,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
 import { asJson, textOf, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
+import { isNotConfigured } from '../api.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
+import { CopyButton } from '../components/CopyButton.jsx'
+import { errorMessage } from '../components/Notice.jsx'
 import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { branchReason, callRows, forksAhead } from '../detail-rows.js'
 import { clockTime } from '../event-detail.js'
 import { callUpTo, contextUpTo, positionUpTo, spendUpTo, type Context } from '../folds.js'
-import { formatCost, formatMs } from '../format.js'
+import { formatBytes, formatCost, formatMs } from '../format.js'
 import type { StreamItem } from '../stream.js'
 import { Fact, RunSections, Section, type OnResume, type RunAnswers } from './RunSections.jsx'
 
@@ -245,6 +249,83 @@ function WhatTheModelSaw(props: {
   )
 }
 
+/** A request body as JSON laid out to read, or as it stands when it is not JSON. */
+function readable(body: string): string {
+  try {
+    return JSON.stringify(JSON.parse(body), undefined, 2)
+  } catch {
+    return body
+  }
+}
+
+/**
+ * The request one model call sent, rebuilt from the record. The record keeps
+ * only the request's hash, so the badge says whether the rebuild has that
+ * hash. When it does, these are the bytes the provider received, with every
+ * wrapper the renderer put around the parts, such as the one that marks slot
+ * content as data.
+ */
+function RequestAsSent(props: {
+  readonly request: StepRequest | undefined
+  readonly loading: boolean
+  readonly error: unknown
+}) {
+  const [exact, setExact] = createSignal(false)
+  const body = () => {
+    const request = props.request
+    return request !== undefined && 'body' in request ? request.body : undefined
+  }
+  return (
+    <Show
+      when={props.request}
+      keyed
+      fallback={
+        <p class="rail-hint">
+          {props.loading
+            ? 'Rebuilding…'
+            : props.error === undefined
+              ? ''
+              : isNotConfigured(props.error)
+                ? 'The server has no renderer, so it cannot rebuild the request.'
+                : `The request could not be rebuilt: ${errorMessage(props.error)}`}
+        </p>
+      }
+    >
+      {(request) => (
+        <>
+          <Fact label="rebuilt">
+            <Badge kind={request.status}>{request.status}</Badge>
+          </Fact>
+          <Show when={'reason' in request ? request.reason : undefined}>
+            {(reason) => <p class="rail-hint">{reason()}.</p>}
+          </Show>
+          <Show when={request.status === 'mismatch'}>
+            <p class="rail-hint">
+              This rebuild does not have the recorded hash, so the model was sent something else.
+            </p>
+          </Show>
+          <Show when={body()}>
+            {(text) => (
+              <details class="ctx-fold">
+                <summary class="micro-label">
+                  request body · {formatBytes(new TextEncoder().encode(text()).byteLength)}
+                </summary>
+                <div class="ctx-request-bar">
+                  <button type="button" class="link-button" onClick={() => setExact((was) => !was)}>
+                    {exact() ? 'laid out' : 'exact bytes'}
+                  </button>
+                  <CopyButton text={text()} label="Copy the request body" />
+                </div>
+                <pre class="ctx-request mono">{exact() ? text() : readable(text())}</pre>
+              </details>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
+  )
+}
+
 /** The row of links at the foot of a panel: further in, and back out. */
 function Deeper(props: { readonly children: JSX.Element }) {
   return <div class="insp-sec insp-deeper">{props.children}</div>
@@ -412,6 +493,13 @@ export function Inspector(props: {
                     slots={props.answers.slots?.steps.find(
                       (step) => step.stepIndex === found.thing.stepIndex,
                     )}
+                  />
+                </Section>
+                <Section title="the request as sent">
+                  <RequestAsSent
+                    request={props.answers.request}
+                    loading={props.answers.requestLoading}
+                    error={props.answers.requestError}
                   />
                 </Section>
                 <Deeper>

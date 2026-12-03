@@ -52,7 +52,9 @@ export {
 } from './timeline.js'
 
 export {
+  stepRequest,
   verifyRun,
+  type StepRequest,
   type VerifyOptions,
   type StepVerification,
   type RunVerification,
