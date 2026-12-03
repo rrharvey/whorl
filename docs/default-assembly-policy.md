@@ -12,7 +12,7 @@ never arrived gets a synthesized error result when it was fully asked, and gets 
 when its arguments never finished streaming. The policy reads the clock in exactly one
 place, an optional date line that is off by default, and uses no randomness at all.
 
-The current version is `3`, and the policy's id and version land on every context record.
+The current version is `4`, and the policy's id and version land on every context record.
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
@@ -25,12 +25,14 @@ machinery the policy runs inside.
 
 ## Identity
 
-`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 3`, both on every
+`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 4`, both on every
 `context.assembled`. The id names which policy ran. The version names how it behaved.
-Version `3` covers five byte-changing changes, shipped together: the slot block can sit
+Version `3` covered five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
 its own member renderer, one cache breakpoint is marked, and the budget estimate charges
-the provider's wrapper around each data part.
+the provider's wrapper around each data part. Version `4` marks the end of the slot block
+and the end of the transcript when the slot block sits in front. Version `3` marked only
+the system prompt there.
 
 ## Two passes
 
@@ -90,8 +92,10 @@ last, where a change invalidates nothing before it. Trailing placement also puts
 state where the model reads it freshest, right before it responds. The setting exists
 because a host with a very long transcript may want state nearer the instructions, and
 deciding what reaches the model is the host's call at every rung of the ladder. Choosing
-`before` gives up nearly all of the caching below. That is a trade a host is allowed to
-make, and the record says which one it made.
+`before` caches as well as `after` while the slots hold still. It costs more on a step
+where they change, as the next section explains. That is a trade a host is allowed to
+make, and the record says which one it made. An agent sets it with `slotBlockPosition` in
+`defineAgent`.
 
 **One `data` part per member, never one per slot.** A member with a key renders with that
 key as the part's source, and a member without one falls back to the slot's name. Joining
@@ -126,18 +130,37 @@ marking explained says it better than a fixed framework sentence could.
 ## Provider caching
 
 Providers cache the unchanged front of a payload, so requests that share a long prefix
-cost less. The policy marks **one cache breakpoint: the end of the stable prefix**, the
-longest front of the payload that the next step will render identically. The renderer
-writes the provider's cache marking at that position. The policy only names it, because
-only the policy that laid out the payload knows what is stable.
+cost less. The policy marks **the end of the stable prefix**, the longest front of the
+payload that the next step should render identically. The renderer writes the provider's
+cache marking at each marked block. The policy only names the positions, because only the
+policy that laid out the payload knows what is stable.
 
 Two things decide where the prefix ends: where the slot block went, and whether anything
 was dropped this step. With `slotBlockPosition: after` and nothing dropped, the next
 step's payload is this one with new nodes on the end, so everything through the last
-transcript block is stable, and the cut goes there. With the block in front, its content
-changes between steps, so the system prompt alone is stable. Dropping anything moves the
-`after` case to that same answer, because eviction rewrites the front of the transcript,
-which is exactly what the prefix was made of.
+transcript block is stable, and the cut goes there. The slot block after it is the only
+part sent at full price. Dropping anything moves the cut to the system prompt, because
+eviction rewrites the front of the transcript, which is exactly what the prefix was made
+of.
+
+With the block in front, the policy marks two places: the end of the slot block and the
+last transcript block. The policy bets that the slots hold still, because slot content
+usually changes far less often than the transcript grows. When the bet holds, the
+provider reads the whole payload through the transcript from its cache. When the slots
+changed, the transcript part misses, and the provider writes it to the cache again. The
+marker on the slot block still lets it find the system prompt. On Anthropic a cache write
+costs a quarter more than plain input, so a host whose slots change on most steps should
+keep `after`. Eviction leaves only the slot block marked, because the transcript behind it
+is not stable.
+
+We considered marking the transcript only when the slots matched the previous step, and
+did not build it. A run starts with no record of the previous turn's slots, so the check
+would fail on the first step of every turn. A rule that reads only this step's layout also
+lets a rebuild place the markers without another turn's record.
+
+A slot block with no members renders nothing, so the payload has the same shape under
+either setting and gets the same marker. Anthropic accepts up to four markings per
+request, and this policy uses at most two.
 
 What moves the cut is whether anything was dropped, never how much room was left. The
 tempting rule, "the stable part is whatever eviction cannot reach," cannot be made true:
@@ -148,7 +171,8 @@ nothing, when everything left on the path is pinned.
 The cut lands on the last transcript block that came from a node, because the record
 names the position by node id. A synthesized tool result is a block with no node behind
 it, so the cut goes in front of it. When there is nothing stable to name, a run with no
-system prompt on a step where the cut fell back, the record carries no `cacheBreakpoint`.
+system prompt or slot block in front on a step where the cut fell back, the record
+carries no `cacheBreakpoint`.
 
 ## What reaches the provider
 
@@ -225,7 +249,7 @@ absent from records this policy produced.
 
 | Field                                       | What the default fills in                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `3`                                                                                                                         |
+| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `4`                                                                                                                         |
 | `systemPrompt`                              | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
 | `systemPromptVersion`                       | The host's declared version, or absent when none                                                                                             |
 | `tools`                                     | The offered tools — name, description, input schema — restated the same way; absent when the run offers none                                 |
@@ -240,7 +264,7 @@ absent from records this policy produced.
 | `slotBlockPosition`                         | The host's setting, default `after`                                                                                                          |
 | `slotOrderingVersions`                      | One per declared slot, naming which ordering code laid out its members                                                                       |
 | `restatementSteps`                          | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own                                                                    |
-| `cacheBreakpoint`                           | The region the stable prefix ends in, plus a node id when that region is the transcript; absent when nothing stable existed to name          |
+| `cacheBreakpoint`                           | The region the last marker sits in (`system`, `slots` or `transcript`), plus a node id for the transcript; absent when nothing was marked    |
 | `contextIntegrity`                          | `reconstructible`, unless a slot member drifted or a renderer that ran declared otherwise                                                    |
 | `rngSeed`                                   | Absent                                                                                                                                       |
 

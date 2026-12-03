@@ -326,6 +326,7 @@ export type SlotBlockPosition = 'after' | 'before'
  */
 export type CacheBreakpoint =
   | { readonly region: 'system' }
+  | { readonly region: 'slots' }
   | { readonly region: 'transcript'; readonly nodeId: NodeId }
 
 export type ContextIntegrity = 'reconstructible' | 'snapshot-only'
@@ -616,6 +617,11 @@ export interface ContextAssembledPayload {
    * payload the next step will render identically depends on where the slot
    * block went and on whether anything was evicted. Recorded because a request
    * with the cut in a different place is a different request.
+   *
+   * This names the last marker. Under `whorl/default@4`, a slot block that
+   * renders in front of the transcript also gets a marker at its own end
+   * whenever this one is in the transcript. That second marker follows from
+   * `slotBlockPosition` and this field, so the record does not repeat it.
    */
   readonly cacheBreakpoint?: CacheBreakpoint
   readonly renderedHash: ContentHash

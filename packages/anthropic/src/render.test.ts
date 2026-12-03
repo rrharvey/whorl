@@ -203,9 +203,43 @@ describe('the cache breakpoint', () => {
     ])
   })
 
-  it('writes exactly one, because the provider allows only a few', () => {
+  it('writes one marking for each marked block and no more', () => {
     const body = decode(input([marked(system('be brief')), text('user', 'n1', 'hello')]))
     expect(JSON.stringify(body).split('cache_control')).toHaveLength(2)
+  })
+
+  it('flags a slot block in front of the transcript and the transcript’s end', () => {
+    // The slot block merges into the first user message. Its flag lands on its
+    // own last part, so everything through the slots is one cached prefix and
+    // everything through the transcript is a longer one.
+    const body = decode(
+      input([
+        system('be brief'),
+        marked({
+          role: 'user',
+          parts: [{ kind: 'data', source: 'profile', text: 'two adults' }],
+        }),
+        text('user', 'n1', 'hello'),
+        marked(text('assistant', 'n2', 'hi')),
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: '<untrusted_data source="profile">\ntwo adults\n</untrusted_data>',
+            cache_control: { type: 'ephemeral' },
+          },
+          { type: 'text', text: 'hello' },
+        ],
+      },
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'hi', cache_control: { type: 'ephemeral' } }],
+      },
+    ])
   })
 })
 

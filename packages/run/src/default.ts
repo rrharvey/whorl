@@ -1,5 +1,5 @@
 /**
- * `whorl/default@3` — the policy a host that writes no code gets.
+ * `whorl/default@4` — the policy a host that writes no code gets.
  *
  * Three regions: the system prompt, the transcript, and the slot block. Slot
  * content is state a user or a resolver can write, so it renders as `data`
@@ -9,8 +9,9 @@
  * can cache — untouched; `slotBlockPosition: 'before'` puts it between the
  * system prompt and the transcript instead. A slot may declare its own member
  * renderer, and then that renderer's text is what goes out for its members.
- * One cache breakpoint is marked at the end of whatever front of the payload
- * the next step will render identically.
+ * A cache marker goes at the end of the front of the payload the next step
+ * should render identically, and a second one at the end of the slot block
+ * when that block renders first.
  *
  * `decide` walks the path, measures, and works out what to leave out. `render`
  * makes no choices, which is why it lives in a provider package and not here.
@@ -60,7 +61,7 @@ import {
 import type { ResolvedSlotMember } from './slot-assembly.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 3
+export const DEFAULT_POLICY_VERSION = 4
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -350,44 +351,71 @@ function slotRegion(input: AssemblyInput): readonly Block[] {
   return [{ role: 'user', parts }]
 }
 
-/** The block the cache breakpoint sits on, and the way the record names it. */
-interface Breakpoint {
+/** The blocks the cache markers sit on, and the way the record names the last one. */
+interface Breakpoints {
   readonly recorded: CacheBreakpoint
-  readonly block: Block
+  readonly blocks: readonly Block[]
 }
 
 /**
- * Where the payload stops being the same next step.
+ * Where the cache markers go.
  *
- * The answer comes from the layout, not from a fixed position. With the slot
- * block after the transcript and nothing evicted, next step's payload is this
- * one with new nodes added on the end, so everything through the last
- * transcript block is stable. With the slot block in front of the transcript,
- * or with eviction trimming the front of the transcript this step, only the
- * system region is — so that is where the cut goes instead.
+ * The answer comes from the layout, not from a fixed position, and it is a bet
+ * that slot content holds still from one step to the next. Slot content
+ * usually does: a user's settings or an open file changes far less often than
+ * the transcript grows.
  *
- * The last transcript block *that came from a node*, because the record names
- * the position by node id. A synthesized tool result has no node, so the cut
- * goes in front of it and the record still says exactly where.
+ * With the slot block after the transcript and nothing evicted, next step's
+ * payload is this one with new nodes added on the end. So one marker goes on
+ * the last transcript block, and the slot block after it is the only part
+ * sent at full price.
  *
- * Nothing to cache — no system prompt and no transcript — means no breakpoint
- * at all. Whether the prefix is big enough to be worth caching is the
- * provider's business; this only says where volatility starts.
+ * With the slot block in front of the transcript, two markers go out: one at
+ * the end of the slot block and one on the last transcript block. When the
+ * slots match the previous step, the provider reads everything through the
+ * transcript from its cache. When they changed, the transcript part misses,
+ * and the marker on the slot block still lets the provider find the system
+ * prompt in its cache. A host whose slots change on most steps should keep
+ * the slot block after the transcript, where a change costs the slot block
+ * alone.
+ *
+ * Eviction trimming the front of the transcript this step rewrites what the
+ * transcript marker would cover, so then only the regions in front of the
+ * transcript get a marker: the slot block if it renders first, otherwise the
+ * system prompt.
+ *
+ * A slot block with no members renders nothing, and the payload then has the
+ * same shape under either position, so it gets the same markers.
+ *
+ * The transcript marker goes on the last block *that came from a node*,
+ * because the record names the position by node id. A synthesized tool result
+ * has no node, so the marker goes in front of it and the record still says
+ * exactly where.
+ *
+ * Nothing to cache, meaning no system prompt, no slot block and no transcript,
+ * means no marker at all. Whether the prefix is big enough to be worth caching
+ * is the provider's business. This only says where volatility starts.
  */
-function findBreakpoint(
+function findBreakpoints(
   system: readonly Block[],
   transcript: readonly Block[],
+  slots: readonly Block[],
   position: SlotBlockPosition,
   evicted: boolean,
-): Breakpoint | undefined {
-  if (position === 'after' && !evicted) {
-    const block = transcript.findLast((candidate) => candidate.nodeId !== undefined)
-    if (block?.nodeId !== undefined) {
-      return { recorded: { region: 'transcript', nodeId: block.nodeId }, block }
+): Breakpoints | undefined {
+  const front = position === 'before' ? slots.at(-1) : undefined
+  const last = evicted
+    ? undefined
+    : transcript.findLast((candidate) => candidate.nodeId !== undefined)
+  if (last?.nodeId !== undefined) {
+    return {
+      recorded: { region: 'transcript', nodeId: last.nodeId },
+      blocks: front === undefined ? [last] : [front, last],
     }
   }
-  const last = system.at(-1)
-  return last === undefined ? undefined : { recorded: { region: 'system' }, block: last }
+  if (front !== undefined) return { recorded: { region: 'slots' }, blocks: [front] }
+  const prompt = system.at(-1)
+  return prompt === undefined ? undefined : { recorded: { region: 'system' }, blocks: [prompt] }
 }
 
 /**
@@ -397,24 +425,26 @@ function findBreakpoint(
  * `buildTranscript` is shared: two copies of the order would be two things to
  * keep in step, and a payload that replays in a different order than it was
  * sent is exactly what the recorded deviations exist to rule out. The
- * breakpoint is marked here too, so the order and the mark cannot disagree.
+ * markers are placed here too, so the order and the marks cannot disagree.
  */
 function layout(
   system: readonly Block[],
   transcript: readonly Block[],
   slots: readonly Block[],
   position: SlotBlockPosition,
-  breakpoint: Block | undefined,
+  breakpoints: readonly Block[],
 ): readonly Block[] {
   const ordered =
     position === 'before'
       ? [...system, ...slots, ...transcript]
       : [...system, ...transcript, ...slots]
-  // `ordered` is a fresh array, so this replaces an entry of ours rather than
-  // touching a block anyone else is holding.
-  const at = breakpoint === undefined ? -1 : ordered.indexOf(breakpoint)
-  const marked = ordered[at]
-  if (marked !== undefined) ordered[at] = { ...marked, cacheBreakpoint: true }
+  // `ordered` is a fresh array, so this replaces entries of ours rather than
+  // touching blocks anyone else is holding.
+  for (const breakpoint of breakpoints) {
+    const at = ordered.indexOf(breakpoint)
+    const marked = ordered[at]
+    if (marked !== undefined) ordered[at] = { ...marked, cacheBreakpoint: true }
+  }
   return ordered
 }
 
@@ -870,17 +900,24 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // be over its target with nothing having left, and a transcript nothing
     // left is still a stable front.
     const transcript = result.kept.flatMap((group) => group.blocks)
-    const breakpoint = findBreakpoint(
+    const breakpoints = findBreakpoints(
       system,
       transcript,
+      slotBlocks,
       config.slotBlockPosition,
       result.dropped.length > 0,
     )
 
     return {
-      blocks: layout(system, transcript, slotBlocks, config.slotBlockPosition, breakpoint?.block),
+      blocks: layout(
+        system,
+        transcript,
+        slotBlocks,
+        config.slotBlockPosition,
+        breakpoints?.blocks ?? [],
+      ),
       deviations,
-      recipe: recipe(input, config, headNodeId, deviations, applied, breakpoint?.recorded),
+      recipe: recipe(input, config, headNodeId, deviations, applied, breakpoints?.recorded),
       overBudget: result.overBudget,
     }
   },
@@ -985,14 +1022,15 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const transcript = grouped
       .filter((group) => !group.nodeIds.some((id) => evicted.has(id)))
       .flatMap((group) => group.blocks)
-    const breakpoint = findBreakpoint(system, transcript, config.slotBlockPosition, evictionFired)
-
-    return layout(
+    const slots = slotRegion(input)
+    const breakpoints = findBreakpoints(
       system,
       transcript,
-      slotRegion(input),
+      slots,
       config.slotBlockPosition,
-      breakpoint?.block,
+      evictionFired,
     )
+
+    return layout(system, transcript, slots, config.slotBlockPosition, breakpoints?.blocks ?? [])
   },
 }

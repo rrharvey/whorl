@@ -130,9 +130,11 @@ export interface Block {
   /** Carried only when the block's provider matches the one being rendered for. */
   readonly reasoning?: ProviderReasoning
   /**
-   * Set on the last block the next step will render identically, so the
-   * renderer can tell the provider to cache everything up to and including it.
-   * At most one block in the list carries it.
+   * Set on a block where the renderer should tell the provider to cache
+   * everything up to and including it. The default policy sets it on at most
+   * two blocks: the end of the slot block when that block renders first, and
+   * the last block the next step should render identically. A renderer for a
+   * provider that takes one marker keeps the last one.
    *
    * A flag on the block rather than a position in the list, because a position
    * does not survive rendering: a provider may merge several blocks into one
