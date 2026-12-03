@@ -13,7 +13,7 @@
 # Each package's publishConfig names https://npm.pkg.github.com, and pnpm
 # always publishes there. GitHub links each package to this repo, so it
 # shares the repo's private visibility.
-name: Publish
+name: Publish packages and create release
 
 on:
   push:
@@ -26,11 +26,12 @@ permissions:
 
 # Two bumps merged close together publish one after the other, never at once.
 concurrency:
-  group: publish
+  group: publish-packages
   cancel-in-progress: false
 
 jobs:
   version:
+    name: Read version and look for its tag
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -48,6 +49,7 @@ jobs:
           echo "released=$([ -n "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   publish:
+    name: Check, build and publish packages
     needs: version
     if: github.event_name == 'workflow_dispatch' || needs.version.outputs.released == 'false'
     runs-on: ubuntu-latest
@@ -86,7 +88,7 @@ jobs:
       # version is already in the registry, so rerunning a failed job
       # publishes only what is missing. --no-git-checks lets a dry run start
       # from any branch.
-      - name: Publish
+      - name: Publish every package to GitHub Packages
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then dry_run=; else dry_run=--dry-run; fi
           pnpm --recursive --filter './packages/*' publish --no-git-checks $dry_run
@@ -96,6 +98,7 @@ jobs:
   # A separate job, so no install or build step ever holds a token that can write
   # to the repo. A tag pushed with GITHUB_TOKEN starts no other workflow.
   tag:
+    name: Push tag and create GitHub release
     needs: [version, publish]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

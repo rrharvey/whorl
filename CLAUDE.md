@@ -27,8 +27,9 @@ pnpm vitest run -t 'gapless prefix'
 
 Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
-CI (`.github/workflows/ci.yml`) runs `pnpm check` and `pnpm test:postgres` on every PR
-and every push to `main`. The Postgres job uses a service container and sets
+The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
+`pnpm check` and `pnpm test:postgres` on every PR. A merge to `main` starts no second
+run. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
 ## Scope
@@ -69,7 +70,7 @@ host that has never heard of another-host.
   that are missing.
 - **Publishing** goes to GitHub Packages only, never the public npm registry. Every package
   under `packages/` is published, and `examples/*` and the root stay `"private": true`.
-  Merging a version bump to `main` runs `.github/workflows/publish.yml`, which publishes
+  Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which publishes
   with `pnpm publish` so `workspace:^` and `catalog:` become real ranges, then pushes the
   `v<version>` tag. Never run `npm publish`, never publish by hand, and never push a
   release tag by hand. README's "Releasing" section has the steps.

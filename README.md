@@ -134,7 +134,7 @@ pnpm packages:version 0.2.0
 git commit -am "Release 0.2.0"
 ```
 
-The merge starts [`.github/workflows/publish.yml`](./.github/workflows/publish.yml). It
+The merge starts [`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
 does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
 publishes nothing. Otherwise it checks that every package carries the version, runs
 `pnpm check`, builds the web UI, and runs `pnpm publish` on every package with the job's
@@ -180,8 +180,8 @@ no database. `pnpm test:postgres` starts a throwaway Postgres container on port 
 runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGRES_URL`
 already set, it skips the container and uses that server.
 
-CI runs `pnpm check` and `pnpm test:postgres` on every pull request and every push to
-`main`. The Postgres job points `WHORL_POSTGRES_URL` at a Postgres service container.
+The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
+pull request. The Postgres job points `WHORL_POSTGRES_URL` at a Postgres service container.
 [`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 Individual steps:

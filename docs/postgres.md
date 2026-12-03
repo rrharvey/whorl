@@ -238,8 +238,8 @@ already set, `pnpm test:postgres` starts no container and runs the same tests ag
 that server. A developer who already runs a server can use either command, and each test
 file drops the schemas it made once it finishes.
 
-CI runs both halves on every pull request and every push to `main`. The workflow in
-`.github/workflows/ci.yml` has two jobs. The `check` job runs `pnpm check`, where the
+GitHub Actions runs both halves on every pull request. The workflow in
+`.github/workflows/pull-request-checks.yml` has two jobs. The `check` job runs `pnpm check`, where the
 Postgres tests skip. The `postgres` job starts a `postgres:18-alpine` service container,
 the same image the script defaults to, and sets `WHORL_POSTGRES_URL` to it. It then runs
 `pnpm test:postgres`, which takes the server it is given. We used a service container

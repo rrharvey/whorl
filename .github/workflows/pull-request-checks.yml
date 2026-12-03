@@ -1,4 +1,5 @@
-# Runs on every pull request and every push to main.
+# Runs on every pull request. A merge to main starts no second run, because the
+# pull request already ran the same commands on the same changes.
 #
 # `check` runs `pnpm check`, the same command a developer runs before calling
 # work done. The Postgres tests skip there, because WHORL_POSTGRES_URL is unset.
@@ -8,23 +9,22 @@
 # container of its own and uses the service. The image matches the script's
 # default, postgres:18-alpine.
 
-name: CI
+name: Pull request checks
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 # A new push to a pull request cancels the run still going for the old one.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: pull-request-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   check:
+    name: Lint, build, typecheck and unit tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,6 +39,7 @@ jobs:
       - run: pnpm check
 
   postgres:
+    name: Postgres tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
