@@ -18,18 +18,24 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   HostRecord,
+  SlotMemberView,
+  StepRequest,
+  StepSlots,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
-import { createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
 import { asJson, textOf, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
+import { isNotConfigured } from '../api.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
+import { CopyButton } from '../components/CopyButton.jsx'
+import { errorMessage } from '../components/Notice.jsx'
 import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { branchReason, callRows, forksAhead } from '../detail-rows.js'
 import { clockTime } from '../event-detail.js'
 import { callUpTo, contextUpTo, positionUpTo, spendUpTo, type Context } from '../folds.js'
-import { formatCost, formatMs } from '../format.js'
+import { formatBytes, formatCost, formatMs } from '../format.js'
 import type { StreamItem } from '../stream.js'
 import { Fact, RunSections, Section, type OnResume, type RunAnswers } from './RunSections.jsx'
 
@@ -83,8 +89,88 @@ export function HostRecordLine(props: {
   )
 }
 
-/** The system prompt, the tools offered and the messages, as one model call was sent them. */
-function WhatTheModelSaw(props: { readonly context: Context }) {
+/** What a slot member's pin says it is: the thing a `ref` points at, or that the value is on the record. */
+function memberPin(view: SlotMemberView): string {
+  if (view.member.kind === 'value') return 'value on the record'
+  return `ref ${view.member.ref} @ ${shortVersion(view.member.versionId)}`
+}
+
+/** A long version id, such as a content hash, cut to something a reader can scan. */
+function shortVersion(versionId: string): string {
+  return versionId.length > 20 ? `${versionId.slice(0, 20)}…` : versionId
+}
+
+/**
+ * One slot member as the model was shown it. The text sits where a message's
+ * would, and a line under it says how the text was found, because a `ref`
+ * member's text is read again from its source and the source may have moved.
+ */
+function SlotMember(props: { readonly slot: string; readonly view: SlotMemberView }) {
+  const shown = () => props.view.shown
+  return (
+    <div class="ctx-msg">
+      <span class="ctx-role micro-label">slot</span>
+      <div class="ctx-body">
+        <p class="ctx-text mono">
+          {props.slot}
+          <Show when={props.view.key}>{(key) => ` · ${key()}`}</Show>
+        </p>
+        <Show
+          when={shown().status !== 'unavailable' ? shown() : undefined}
+          keyed
+          fallback={<p class="rail-hint">{unavailableReason(shown())}</p>}
+        >
+          {(found) => (
+            <>
+              <Show when={found.status === 'drifted'}>
+                <p class="rail-hint">
+                  <Badge kind="unavailable">changed</Badge> The source has changed since this step.
+                  This is what it says now, not what the model saw.
+                </p>
+              </Show>
+              <p class="ctx-text ctx-prompt">{'text' in found ? found.text : ''}</p>
+            </>
+          )}
+        </Show>
+        <p class="rail-hint mono">{memberPin(props.view)}</p>
+      </div>
+    </div>
+  )
+}
+
+function unavailableReason(shown: SlotMemberView['shown']): string {
+  return shown.status === 'unavailable' ? `Text not shown: ${shown.reason}.` : ''
+}
+
+/** Every member of every slot one step showed the model, in the order they went out. */
+function SlotBlock(props: { readonly step: Extract<StepSlots, { slots: unknown }> }) {
+  return (
+    <For each={props.step.slots}>
+      {(slot) => (
+        <For each={slot.members}>{(view) => <SlotMember slot={slot.slot} view={view} />}</For>
+      )}
+    </For>
+  )
+}
+
+/** How many slot members a step showed, for the line over the context. */
+function slotMemberCount(step: StepSlots | undefined): number {
+  if (step === undefined || !('slots' in step)) return 0
+  return step.slots.reduce((sum, slot) => sum + slot.members.length, 0)
+}
+
+/** The system prompt, the tools offered, the slots and the messages, as one model call was sent them. */
+function WhatTheModelSaw(props: {
+  readonly context: Context
+  /** This step's slots. Undefined while they load, when the step had none, or when the ask failed. */
+  readonly slots: StepSlots | undefined
+}) {
+  const shown = () => {
+    const step = props.slots
+    return step !== undefined && 'slots' in step ? step : undefined
+  }
+  const before = () => (shown()?.position === 'before' ? shown() : undefined)
+  const after = () => (shown()?.position === 'after' ? shown() : undefined)
   return (
     <>
       <p class="rail-hint mono">
@@ -93,7 +179,18 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
         <Show when={props.context.tools} keyed>
           {(tools) => ` · ${tools.length} ${tools.length === 1 ? 'tool' : 'tools'} offered`}
         </Show>
+        <Show when={slotMemberCount(props.slots) > 0}>
+          {` · ${slotMemberCount(props.slots)} slot ${slotMemberCount(props.slots) === 1 ? 'member' : 'members'}`}
+        </Show>
       </p>
+      <Show
+        when={props.slots !== undefined && 'unavailable' in props.slots ? props.slots : undefined}
+        keyed
+      >
+        {(step) => (
+          <p class="rail-hint">Slots not shown: {'unavailable' in step ? step.unavailable : ''}.</p>
+        )}
+      </Show>
       <Show when={props.context.systemPrompt} keyed>
         {(prompt) => (
           <details class="ctx-fold">
@@ -124,6 +221,9 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
           </For>
         </details>
       </Show>
+      <Show when={before()} keyed>
+        {(step) => <SlotBlock step={step} />}
+      </Show>
       <For
         each={props.context.messages}
         fallback={<p class="rail-hint">Nothing had been said yet.</p>}
@@ -142,7 +242,87 @@ function WhatTheModelSaw(props: { readonly context: Context }) {
           </div>
         )}
       </For>
+      <Show when={after()} keyed>
+        {(step) => <SlotBlock step={step} />}
+      </Show>
     </>
+  )
+}
+
+/** A request body as JSON laid out to read, or as it stands when it is not JSON. */
+function readable(body: string): string {
+  try {
+    return JSON.stringify(JSON.parse(body), undefined, 2)
+  } catch {
+    return body
+  }
+}
+
+/**
+ * The request one model call sent, rebuilt from the record. The record keeps
+ * only the request's hash, so the badge says whether the rebuild has that
+ * hash. When it does, these are the bytes the provider received, with every
+ * wrapper the renderer put around the parts, such as the one that marks slot
+ * content as data.
+ */
+function RequestAsSent(props: {
+  readonly request: StepRequest | undefined
+  readonly loading: boolean
+  readonly error: unknown
+}) {
+  const [exact, setExact] = createSignal(false)
+  const body = () => {
+    const request = props.request
+    return request !== undefined && 'body' in request ? request.body : undefined
+  }
+  return (
+    <Show
+      when={props.request}
+      keyed
+      fallback={
+        <p class="rail-hint">
+          {props.loading
+            ? 'Rebuilding…'
+            : props.error === undefined
+              ? ''
+              : isNotConfigured(props.error)
+                ? 'The server has no renderer, so it cannot rebuild the request.'
+                : `The request could not be rebuilt: ${errorMessage(props.error)}`}
+        </p>
+      }
+    >
+      {(request) => (
+        <>
+          <Fact label="rebuilt">
+            <Badge kind={request.status}>{request.status}</Badge>
+          </Fact>
+          <Show when={'reason' in request ? request.reason : undefined}>
+            {(reason) => <p class="rail-hint">{reason()}.</p>}
+          </Show>
+          <Show when={request.status === 'mismatch'}>
+            <p class="rail-hint">
+              This rebuild does not have the recorded hash, so the model was sent something else.
+            </p>
+          </Show>
+          <Show when={body()}>
+            {(text) => (
+              <details class="ctx-fold">
+                <summary class="micro-label">
+                  request body · {formatBytes(new TextEncoder().encode(text()).byteLength)}
+                </summary>
+                <div class="ctx-request-bar">
+                  <button type="button" class="link-button" onClick={() => setExact((was) => !was)}>
+                    {exact() ? 'laid out' : 'exact bytes'}
+                  </button>
+                  <CopyButton text={text()} label="Copy the request body" />
+                </div>
+                <pre class="ctx-request mono">{exact() ? text() : readable(text())}</pre>
+              </details>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
   )
 }
 
@@ -308,7 +488,19 @@ export function Inspector(props: {
                   </Show>
                 </Section>
                 <Section title="what the model saw">
-                  <WhatTheModelSaw context={context()} />
+                  <WhatTheModelSaw
+                    context={context()}
+                    slots={props.answers.slots?.steps.find(
+                      (step) => step.stepIndex === found.thing.stepIndex,
+                    )}
+                  />
+                </Section>
+                <Section title="the request as sent">
+                  <RequestAsSent
+                    request={props.answers.request}
+                    loading={props.answers.requestLoading}
+                    error={props.answers.requestError}
+                  />
                 </Section>
                 <Deeper>
                   <button

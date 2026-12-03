@@ -11,7 +11,9 @@
 import type {
   CostReport,
   HostRecord,
+  RunSlots,
   RunVerification,
+  StepRequest,
   StepVerification,
   SuspendedCallView,
   TimelineRun,
@@ -52,6 +54,13 @@ export interface RunAnswers {
   readonly verifyLoading: boolean
   readonly verifyError: unknown
   readonly cost: CostReport | undefined
+  /** Each step's slots and their text. Undefined until it has been asked for, or when the ask failed. */
+  readonly slots: RunSlots | undefined
+  readonly slotsLoading: boolean
+  /** The open model call's request, rebuilt. Undefined until asked for, or when no model call is open. */
+  readonly request: StepRequest | undefined
+  readonly requestLoading: boolean
+  readonly requestError: unknown
   readonly scores: readonly ScoreRecord[] | undefined
   /** What the run is waiting on, if it is suspended. */
   readonly suspended: SuspendedCallView | undefined

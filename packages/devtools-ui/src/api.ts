@@ -19,8 +19,10 @@ import type {
   ReplayResult,
   RunListing,
   RunTaint,
+  RunSlots,
   RunVerification,
   scoreRun,
+  StepRequest,
   StalledRunView,
   SuspendedCallView,
   TenantListing,
@@ -369,6 +371,26 @@ export function fetchRunCost(scope: Scope, runId: string): Promise<CostReport> {
 
 export function fetchRunVerify(scope: Scope, runId: string): Promise<RunVerification> {
   return getJson(`/runs/${encodeURIComponent(runId)}/verify`, {
+    conversation: scope.conversationId,
+    tenant: scope.tenant,
+  })
+}
+
+/** One step's request, rebuilt from the record and checked against its hash. */
+export function fetchStepRequest(
+  scope: Scope,
+  runId: string,
+  stepIndex: number,
+): Promise<StepRequest> {
+  return getJson(`/runs/${encodeURIComponent(runId)}/steps/${stepIndex}/request`, {
+    conversation: scope.conversationId,
+    tenant: scope.tenant,
+  })
+}
+
+/** What each step showed the model beside the messages: every slot's members and their text. */
+export function fetchRunSlots(scope: Scope, runId: string): Promise<RunSlots> {
+  return getJson(`/runs/${encodeURIComponent(runId)}/slots`, {
     conversation: scope.conversationId,
     tenant: scope.tenant,
   })
