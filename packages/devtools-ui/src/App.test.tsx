@@ -51,4 +51,16 @@ describe('route dispatch', () => {
 
     expect(container.textContent).not.toContain('no separate health screen')
   })
+
+  it('asks for a tenant before drawing a conversation on a database with none', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer({ tenants: [] }))),
+    )
+    const { container } = at('#/c/c1')
+    await settle()
+
+    expect(container.querySelector('.main')?.textContent).toContain('Name one in the sidebar')
+    expect(container.querySelector('.tenant-input')).not.toBeNull()
+  })
 })

@@ -113,12 +113,20 @@ printer:
 The sidebar lists a tenant's conversations, most recently active first. Each row shows the
 first line of the conversation's first user message, or its id when nobody has said
 anything yet, and how long ago it last changed, with the exact time in the tooltip. The
-filter box matches either the id or that first line. With more than one tenant in the
+filter box matches either the id or that first line. The list refreshes whenever the
+conversation on screen gains events, so a conversation appears as soon as its first message
+lands. With more than one tenant in the
 database, the screen opens on the one that was active most recently, since that is the one
 whoever just used the application wants to see, and the picker switches. The picker shows
 the name the host gave a tenant, when it gave one. A deep link into another tenant still
 needs the picker, because nothing in the URL says which tenant a conversation id belongs
 to.
+
+A database with no conversations lists no tenants, because a tenant appears only once a
+message has been written under it. The sidebar then shows a tenant id field in place of
+the picker. Any id works. The UI sends it as `?tenant=` on every request, and the first
+message creates the tenant. We put the field in the UI and left the server alone, because
+the server never guesses a tenant and a default would be a guess.
 
 The event stream draws a line down the left for each run, with a number where the run opens
 and a smaller number where each of its steps opens. A compaction or a sub-agent is a run

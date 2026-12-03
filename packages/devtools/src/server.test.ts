@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net'
+import { tenantId } from '@rrharvey/whorl-events'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -135,6 +136,26 @@ describe('createDevtoolsServer', () => {
     } finally {
       await another.close()
     }
+  })
+
+  it('answers 400 with a code when no tenant is named and the database cannot supply one', async () => {
+    // Nothing has been written yet, so the database holds no tenant.
+    const empty = await get('/conversations')
+    expect(empty.status).toBe(400)
+    expect(empty.body).toEqual({
+      error: 'this database holds no streams for any tenant',
+      code: 'no-tenants',
+    })
+
+    // Naming a tenant is all an empty database needs.
+    const named = await get('/conversations?tenant=t_first')
+    expect(named.status).toBe(200)
+    expect(named.body).toEqual({ conversations: [] })
+
+    vi.spyOn(driver, 'listTenants').mockResolvedValue([TENANT, tenantId('t_other')])
+    const several = await get('/conversations')
+    expect(several.status).toBe(400)
+    expect(several.body).toMatchObject({ code: 'ambiguous-tenant' })
   })
 
   it('lists tenants with when each was last active', async () => {

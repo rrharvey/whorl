@@ -17,6 +17,21 @@ export type TenantSummary = Pick<TenantListing, 'label' | 'lastActivity'> & {
 export const [selectedTenant, setSelectedTenant] = createSignal<string | undefined>(undefined)
 
 /**
+ * Counts the times the conversation on screen gained events. The conversation
+ * screen bumps it and the sidebar reads it, so the sidebar's list picks up a
+ * conversation that was just started, and a new message count or last-changed
+ * time, without a page reload. A module-level signal because the two are
+ * siblings with no parent state to pass it through.
+ */
+const [conversationChanges, setConversationChanges] = createSignal(0)
+export { conversationChanges }
+
+/** Says the conversation on screen gained events. */
+export function noteConversationChanged(): void {
+  setConversationChanges((count) => count + 1)
+}
+
+/**
  * Resolves the effective tenant from the picker choice and the tenant list.
  * A single-tenant database resolves itself. Among several, the one that was
  * active most recently opens first, since that is the one whoever just used

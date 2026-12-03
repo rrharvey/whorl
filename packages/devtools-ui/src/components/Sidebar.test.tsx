@@ -5,9 +5,9 @@
  * when it gave one.
  */
 
-import { render } from '@solidjs/testing-library'
+import { cleanup, fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setSelectedTenant } from '../state.js'
+import { noteConversationChanged, selectedTenant, setSelectedTenant } from '../state.js'
 import { Sidebar } from './Sidebar.jsx'
 
 const CONVERSATIONS = {
@@ -42,6 +42,9 @@ describe('Sidebar', () => {
   })
 
   afterEach(() => {
+    // A sidebar left mounted by an earlier test would also answer the shared
+    // "conversation changed" signal and fetch again.
+    cleanup()
     vi.unstubAllGlobals()
     setSelectedTenant(undefined)
   })
@@ -89,5 +92,46 @@ describe('Sidebar', () => {
 
     expect(container.querySelector('.tenant-select')).toBeNull()
     expect(container.textContent).toContain('Acme Corp · t1')
+  })
+
+  it('asks for a tenant id when the database has none, then offers a new conversation', async () => {
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[]} tenant={selectedTenant()} />
+    ))
+    await settle()
+
+    // Nothing to pick from, so there is no conversation form yet.
+    expect(container.querySelector('input[placeholder="conversation id"]')).toBeNull()
+    const input = container.querySelector<HTMLInputElement>('.tenant-input')
+    expect(input).not.toBeNull()
+
+    fireEvent.input(input!, { target: { value: ' local ' } })
+    fireEvent.submit(input!.closest('form')!)
+    await settle()
+
+    expect(selectedTenant()).toBe('local')
+    expect(container.querySelector('input[placeholder="conversation id"]')).not.toBeNull()
+    expect(container.querySelector('.tenant-note')?.textContent).toContain('local')
+    expect(fetch).toHaveBeenCalledWith('/conversations?tenant=local')
+  })
+
+  it('lists a conversation that was just started without a reload', async () => {
+    const fetched = vi.fn<() => Promise<Response>>(() =>
+      Promise.resolve(answer({ conversations: [] })),
+    )
+    vi.stubGlobal('fetch', fetched)
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    expect(container.querySelectorAll('.convo-item')).toHaveLength(0)
+
+    // The conversation screen says this when the first message lands.
+    fetched.mockImplementation(() => Promise.resolve(answer(CONVERSATIONS)))
+    noteConversationChanged()
+    await settle()
+
+    expect(fetched).toHaveBeenCalledTimes(2)
+    expect(container.querySelectorAll('.convo-item')).toHaveLength(2)
   })
 })

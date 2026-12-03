@@ -20,6 +20,7 @@ import { errorMessage, Notice } from '../components/Notice.jsx'
 import { compositeKey } from '../keys.js'
 import { mergeTimeline } from '../merge.js'
 import type { Place } from '../router.js'
+import { noteConversationChanged } from '../state.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 /** Both fetches, once both have landed — the workspace needs the pair. */
@@ -71,7 +72,12 @@ export function ConversationView(props: {
       })
       // The tree grows with it: a new message is a new node, and the stream
       // cannot place an event whose message it has never heard of.
-      if (grew) void treeResource.refetch()
+      if (grew) {
+        void treeResource.refetch()
+        // The sidebar's row for this conversation is now out of date, and a
+        // conversation that just got its first message has no row at all.
+        noteConversationChanged()
+      }
     },
   })
   onCleanup(() => watch.close())

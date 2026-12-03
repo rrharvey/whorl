@@ -25,6 +25,9 @@ export function App() {
   const [tenants] = createResource(async () => (await fetchTenants()).tenants)
   const tenant = () => resolveTenant(tenants())
   const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && tenant() === undefined
+  // An empty database lists no tenant, so the sidebar asks for an id. Until
+  // one is typed, a conversation screen has no tenant to send a message under.
+  const needsTenantName = () => tenants()?.length === 0 && tenant() === undefined
 
   const scopeFor = (conversationId: string): Scope => {
     const resolved = tenant()
@@ -36,12 +39,24 @@ export function App() {
   // requests.
   const routed = (current: Route): JSX.Element => {
     if (current.view === 'home') {
-      return <HomeView tenants={tenants()} needsTenantPick={needsTenantPick()} />
+      return (
+        <HomeView
+          tenants={tenants()}
+          needsTenantPick={needsTenantPick()}
+          needsTenantName={needsTenantName()}
+        />
+      )
     }
     return (
       <Show
-        when={!needsTenantPick()}
-        fallback={<Notice>Multiple tenants — pick one in the sidebar first.</Notice>}
+        when={!needsTenantPick() && !needsTenantName()}
+        fallback={
+          <Notice>
+            {needsTenantName()
+              ? 'This database has no tenants yet. Name one in the sidebar first.'
+              : 'Multiple tenants — pick one in the sidebar first.'}
+          </Notice>
+        }
       >
         <Show when={current.view === 'conversation' ? current : undefined} keyed>
           {(conversationRoute) => (

@@ -1,10 +1,15 @@
 import type { ConversationListing } from '@rrharvey/whorl-devtools'
-import { createResource, createSignal, For, Show } from 'solid-js'
+import { createEffect, createResource, createSignal, For, on, Show } from 'solid-js'
 import { fetchConversations } from '../api.js'
 import { formatRelative, formatTimestamp } from '../format.js'
 import type { Route } from '../router.js'
 import { routeHref } from '../router.js'
-import { setSelectedTenant, tenantTitle, type TenantSummary } from '../state.js'
+import {
+  conversationChanges,
+  setSelectedTenant,
+  tenantTitle,
+  type TenantSummary,
+} from '../state.js'
 import { Badge } from './Badge.jsx'
 import { WhorlMark } from './WhorlMark.jsx'
 
@@ -19,6 +24,7 @@ export function Sidebar(props: {
   readonly tenant: string | undefined
 }) {
   const [newId, setNewId] = createSignal('')
+  const [tenantInput, setTenantInput] = createSignal('')
   const [idFilter, setIdFilter] = createSignal('')
   // Two signals so typing in the principal box doesn't refetch per
   // keystroke — the applied value only moves on Enter or blur.
@@ -29,13 +35,26 @@ export function Sidebar(props: {
     setPrincipalApplied(trimmed.length > 0 ? trimmed : undefined)
   }
 
-  const [listing] = createResource(
+  const [listing, { refetch: refetchListing }] = createResource(
     (): ListQuery | undefined =>
       props.tenant === undefined
         ? undefined
         : { tenant: props.tenant, principal: principalApplied() },
     async (query: ListQuery) =>
       (await fetchConversations(query.tenant, query.principal)).conversations,
+  )
+
+  // The list is fetched once per tenant, so it has to be asked again when the
+  // conversation on screen gains events. A refetch keeps the rows already
+  // shown until the new ones land, so the list does not blink.
+  createEffect(
+    on(
+      conversationChanges,
+      () => {
+        if (props.tenant !== undefined) void refetchListing()
+      },
+      { defer: true },
+    ),
   )
 
   const filtered = (): readonly ConversationListing[] => {
@@ -93,7 +112,45 @@ export function Sidebar(props: {
         )}
       </Show>
       <Show when={props.tenants !== undefined && props.tenants.length === 0}>
-        <p class="side-note">No tenants in this database.</p>
+        <div class="side-section">
+          <span class="micro-label">Tenant</span>
+          {/* The server lists a tenant only once a message has been written
+              under it, so an empty database has nothing to pick from. The
+              first conversation needs a tenant id typed here. Any id works,
+              and the first message sent under it creates the tenant. */}
+          <form
+            class="new-convo"
+            onSubmit={(submit) => {
+              submit.preventDefault()
+              const trimmed = tenantInput().trim()
+              if (trimmed.length === 0) return
+              setSelectedTenant(trimmed)
+            }}
+          >
+            <input
+              type="text"
+              class="side-filter tenant-input"
+              placeholder="tenant id"
+              value={tenantInput()}
+              onInput={(event) => setTenantInput(event.currentTarget.value)}
+            />
+            <button type="submit" disabled={tenantInput().trim().length === 0}>
+              Use
+            </button>
+          </form>
+          <p class="side-note tenant-note">
+            <Show
+              when={props.tenant}
+              fallback="This database has no tenants yet. Name one to start the first conversation."
+            >
+              {(named) => (
+                <>
+                  New conversations go to tenant <span class="mono">{named()}</span>.
+                </>
+              )}
+            </Show>
+          </p>
+        </div>
       </Show>
 
       <Show when={props.tenant !== undefined}>

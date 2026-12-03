@@ -56,7 +56,7 @@ import {
 } from './send.js'
 import { scoreRun } from './score.js'
 import { startSse, writeSseEvent } from './sse.js'
-import { listTenants, resolveTenant, type TenantLabeler } from './tenant.js'
+import { listTenants, resolveTenant, TenantResolutionError, type TenantLabeler } from './tenant.js'
 import { conversationTimeline } from './timeline.js'
 import { watchConversation } from './watch.js'
 
@@ -471,6 +471,16 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       // `conversationId()`/`runId()`/`tenantId()`/`principalId()` reject a
       // malformed value with a plain `TypeError` — a caller's bad request,
       // not this server's bug, so it answers 400 rather than 500.
+      //
+      // A `TenantResolutionError` means the request named no tenant and the
+      // database could not supply one: it holds none, or it holds several.
+      // The caller fixes that by passing `?tenant=`, so it also answers 400,
+      // and the body carries the error's `code` so a script can tell the two
+      // cases apart without reading the message.
+      if (error instanceof TenantResolutionError) {
+        writeJson(res, 400, { error: error.message, code: error.code })
+        return
+      }
       const status =
         error instanceof HttpError ? error.status : error instanceof TypeError ? 400 : 500
       if (status === 500) console.error('devtools request failed', error)

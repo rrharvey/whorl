@@ -130,6 +130,11 @@ first user message. The devtools library adds both on top of the driver's id lis
 a driver's `created` and `updated` are ordering ticks and never wall-clock times. The
 `whorl tenants` and `whorl conversations list` commands print the same fields.
 
+A request that names no tenant gets the database's only tenant. When the database holds
+none, or more than one, the server answers 400 with `code` set to `no-tenants` or
+`ambiguous-tenant`. Passing `?tenant=` fixes both, so a script can read the code and
+retry with a tenant named.
+
 ## A second server, never more routes on `packages/http`
 
 `packages/http` serves the least-trusted consumer, which is why `revealTags` exists, and
