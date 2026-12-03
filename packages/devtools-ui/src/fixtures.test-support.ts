@@ -96,6 +96,7 @@ export function timelineOf(
  */
 export const HEALTH_CLEAN = {
   readerLag: [],
+  notStarted: [],
   stalledRuns: [],
   expiredSuspensions: [],
 }

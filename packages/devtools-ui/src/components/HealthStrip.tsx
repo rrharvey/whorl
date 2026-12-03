@@ -4,7 +4,9 @@
  * Three things go wrong without an event to mark them, because none of them is
  * something the framework saw happen: a suspension whose deadline passed, a run
  * that stopped in the middle of a model call, and a projection that has not
- * folded to the end yet. A deadline passing is not an event. Nothing writes a
+ * folded to the end yet. A projection the host named that never saved a place
+ * gets its own "not started" row, because nothing says it ever ran and calling
+ * it behind would be a false alarm. A deadline passing is not an event. Nothing writes a
  * record saying "and then nothing else happened". So these are questions asked
  * of the log, not rows read out of it.
  *
@@ -25,13 +27,21 @@ import { formatMs } from '../format.js'
 const behind = (report: HealthReport): readonly HealthReport['readerLag'][number][] =>
   report.readerLag.filter((reader) => reader.lag > 0)
 
+/**
+ * The readers the host named that have never saved a place. A server older
+ * than this field sends none, so a missing list reads as an empty one.
+ */
+const notStarted = (report: HealthReport): readonly string[] =>
+  (report as Partial<HealthReport>).notStarted ?? []
+
 /** Whether anything here is worth a row at all. */
 export function healthQuiet(report: HealthReport | undefined): boolean {
   if (report === undefined) return true
   return (
     report.expiredSuspensions.length === 0 &&
     report.stalledRuns.length === 0 &&
-    behind(report).length === 0
+    behind(report).length === 0 &&
+    notStarted(report).length === 0
   )
 }
 
@@ -72,6 +82,16 @@ export function HealthStrip(props: {
                 <span class="badge badge-muted">behind</span> the{' '}
                 <span class="mono">{reader.reader}</span> projection has {reader.lag} record
                 {reader.lag === 1 ? '' : 's'} left to fold, so what it feeds may read low.
+              </p>
+            )}
+          </For>
+
+          <For each={notStarted(report)}>
+            {(reader) => (
+              <p class="health-row">
+                <span class="badge badge-muted">not started</span> the{' '}
+                <span class="mono">{reader}</span> projection has not saved a place on this
+                conversation yet, so what it feeds may be empty.
               </p>
             )}
           </For>

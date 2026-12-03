@@ -81,6 +81,12 @@ export interface DevtoolsServerOptions {
   readonly scorers?: readonly AnyScorer[]
   /** The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. Feeds `/health`'s `faults`. */
   readonly diagnosticsFile?: string
+  /**
+   * The readers the host runs against its log, by checkpoint name. `/health`
+   * lists one that has never saved a place as not started. Omit it and
+   * `/health` reports only the readers that have saved a place.
+   */
+  readonly readers?: readonly string[]
   /** Built files to serve for everything that is not an API route. No default — omit to serve no UI. */
   readonly uiDir?: string
   /**
@@ -287,9 +293,13 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     }
 
     if (pathname === '/health' && req.method === 'GET') {
-      const diagnosticsFile =
-        options.diagnosticsFile === undefined ? {} : { diagnosticsFile: options.diagnosticsFile }
-      writeJson(res, 200, await healthReport(driver, await requireScope(query), diagnosticsFile))
+      const healthOptions = {
+        ...(options.diagnosticsFile === undefined
+          ? {}
+          : { diagnosticsFile: options.diagnosticsFile }),
+        ...(options.readers === undefined ? {} : { readers: options.readers }),
+      }
+      writeJson(res, 200, await healthReport(driver, await requireScope(query), healthOptions))
       return true
     }
 

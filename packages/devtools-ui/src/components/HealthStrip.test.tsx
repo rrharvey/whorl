@@ -17,6 +17,7 @@ import { StreamWorkspace } from '../views/StreamWorkspace.jsx'
 
 const CLEAN = {
   readerLag: [{ reader: 'metrics', stream: {}, checkpointSeq: 9, tailSeq: 9, lag: 0 }],
+  notStarted: [],
   stalledRuns: [],
   expiredSuspensions: [],
 }
@@ -50,6 +51,11 @@ const LAGGING = {
   ...CLEAN,
   readerLag: [{ reader: 'metrics', stream: {}, checkpointSeq: 4, tailSeq: 30, lag: 26 }],
 }
+
+const NOT_STARTED = { ...CLEAN, notStarted: ['word-count'] }
+
+/** What a server from before `notStarted` existed sends. */
+const OLD_SERVER = { readerLag: [], stalledRuns: [], expiredSuspensions: [] }
 
 /** The URL a `fetch` call was given, whichever of the three shapes it took. */
 const urlOf = (input: RequestInfo | URL): string =>
@@ -132,6 +138,22 @@ describe('the health strip', () => {
 
     expect(strip(container)).toContain('metrics')
     expect(strip(container)).toContain('26 records')
+  })
+
+  it('names a projection that never started, and does not call it behind', async () => {
+    const { container } = open(NOT_STARTED)
+    await settle()
+
+    expect(strip(container)).toContain('not started')
+    expect(strip(container)).toContain('word-count')
+    expect(strip(container)).not.toContain('behind')
+  })
+
+  it('stays silent for a server that sends no not-started list', async () => {
+    const { container } = open(OLD_SERVER)
+    await settle()
+
+    expect(container.querySelector('.health-strip')).toBeNull()
   })
 
   it('asks once for the conversation, and not again when events arrive', async () => {
