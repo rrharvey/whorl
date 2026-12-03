@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-devtools-ui",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "The web UI skin for @rrharvey/whorl-devtools — static files served by its uiDir option",
   "repository": {
     "type": "git",
