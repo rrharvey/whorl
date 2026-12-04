@@ -243,6 +243,41 @@ describe('runSlots', () => {
     expect(body.indexOf('eggs, flour, milk')).toBeLessThan(body.indexOf('what is on my list?'))
   })
 
+  it('still hands back the system section, notice and all, when a slot source has changed', async () => {
+    const runId = await record()
+    notes.set('groceries', 'eggs, flour, milk, butter')
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, {
+      renderer: jsonRenderer,
+      slots: source,
+    })
+    expect(request).toMatchObject({
+      status: 'unavailable',
+      reason: expect.stringContaining('reads differently now'),
+    })
+    // The section never reads a slot's text, so the record still gives it
+    // exactly, with the part assembly added marked as such.
+    const block = request.status === 'unavailable' ? request.systemBlock : undefined
+    expect(block?.region).toBe('system')
+    expect(block?.parts.map((part) => [part.text, part.origin])).toStrictEqual([
+      ['be terse', 'config'],
+      [dataNotice({ externalData: true, hostData: true, toolResults: false }), 'assembly'],
+    ])
+  })
+
+  it('keeps the system section for a step another renderer sent', async () => {
+    const runId = await record()
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, {
+      renderer: { ...jsonRenderer, version: 'other-renderer@1' },
+      slots: source,
+    })
+    // The policy writes the parts before any renderer runs, so the section
+    // does not depend on which renderer sent the step.
+    expect(request.status).toBe('unavailable')
+    expect(request.status === 'unavailable' ? request.systemBlock?.parts : []).toHaveLength(2)
+  })
+
   it('says why there is no request for a step the run never took', async () => {
     const runId = await record()
 
