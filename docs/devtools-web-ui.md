@@ -78,6 +78,12 @@ the form that answers a waiting tool call. A tool call shows its events, argumen
 result and host records. A message shows where it sits on the path. The old panel had six
 fixed tabs, and most were empty for any given row.
 
+The system prompt a model call shows is the one the model was sent. That includes the date
+line and the notice on reading slot content, which the policy adds after the agent's own
+prompt. The record keeps only the agent's prompt, so the server takes the rest from its
+rebuild of the request. A step whose request cannot be rebuilt shows the agent's prompt
+alone, marked "as configured."
+
 **Only the event stream counts "as of this event".** The side panel for an event shows
 what had been spent, what was still waiting, and where the event sits on the path, all
 counted up to that event and no further. The panels for a run or a model call count the

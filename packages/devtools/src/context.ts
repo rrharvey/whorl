@@ -121,12 +121,15 @@ export type StepRequest =
       readonly stepIndex: number
       readonly status: 'match'
       readonly body: string
+      /** The system section of the rebuild, one entry per part. See {@link RebuiltStep}. */
+      readonly system: readonly string[]
     }
   | {
       readonly stepIndex: number
       readonly status: 'mismatch'
       /** The rebuild. Its hash is not the recorded one, so the model was sent something else. */
       readonly body: string
+      readonly system: readonly string[]
       readonly recordedHash: string
       readonly rebuiltHash: string
     }
@@ -155,16 +158,17 @@ export async function stepRequest(
   if (step === undefined) {
     return { stepIndex, status: 'unavailable', reason: `the run has no step ${stepIndex}` }
   }
-  const { verification, body } = step
+  const { verification, body, system = [] } = step
   const text = body === undefined ? undefined : new TextDecoder().decode(body)
   if (verification.status === 'match' && text !== undefined) {
-    return { stepIndex, status: 'match', body: text }
+    return { stepIndex, status: 'match', body: text, system }
   }
   if (verification.status === 'mismatch' && text !== undefined) {
     return {
       stepIndex,
       status: 'mismatch',
       body: text,
+      system,
       recordedHash: verification.recordedHash,
       rebuiltHash: verification.rebuiltHash,
     }
@@ -187,6 +191,16 @@ interface RebuiltStep {
   readonly verification: StepVerification
   /** The rebuilt request. Absent when nothing could be rebuilt. */
   readonly body?: Uint8Array
+  /**
+   * The text of the rebuild's system section, one entry per part: the agent's
+   * prompt, the date line when there is one, and the notice on reading slot
+   * content and tool results. The record stores only the prompt as the agent
+   * configured it, so this is the one place the dev tools can show the rest.
+   *
+   * Taken from the policy's blocks, before the renderer. The parts are the
+   * same at every provider, and each renderer joins them its own way.
+   */
+  readonly system?: readonly string[]
 }
 
 /**
@@ -330,6 +344,9 @@ async function rebuildStep(
     // every record written before the field existed.
     ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
   })
+  const system = blocks
+    .filter((block) => block.role === 'system')
+    .flatMap((block) => block.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])))
   const hash = renderedHash(rebuilt.body)
   if (hash !== recipe.renderedHash) {
     return {
@@ -340,6 +357,7 @@ async function rebuildStep(
         rebuiltHash: hash,
       },
       body: rebuilt.body,
+      system,
     }
   }
   const how = [
@@ -352,6 +370,7 @@ async function rebuildStep(
   return {
     verification: { stepIndex, status: 'match', bytes: rebuilt.body.byteLength, how },
     body: rebuilt.body,
+    system,
   }
 }
 

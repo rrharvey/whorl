@@ -164,7 +164,16 @@ function WhatTheModelSaw(props: {
   readonly context: Context
   /** This step's slots. Undefined while they load, when the step had none, or when the ask failed. */
   readonly slots: StepSlots | undefined
+  /** This step's rebuilt request, whose system section is what the model was sent. */
+  readonly request: StepRequest | undefined
 }) {
+  // The record keeps only the prompt the agent configured. The date line and
+  // the notice on reading slot content are added when the request is built, so
+  // only a rebuild whose hash matches can show the system section as sent.
+  const sentSystem = () => {
+    const request = props.request
+    return request?.status === 'match' ? request.system : undefined
+  }
   const shown = () => {
     const step = props.slots
     return step !== undefined && 'slots' in step ? step : undefined
@@ -191,12 +200,31 @@ function WhatTheModelSaw(props: {
           <p class="rail-hint">Slots not shown: {'unavailable' in step ? step.unavailable : ''}.</p>
         )}
       </Show>
-      <Show when={props.context.systemPrompt} keyed>
-        {(prompt) => (
-          <details class="ctx-fold">
-            <summary class="micro-label">system prompt</summary>
-            <p class="ctx-text ctx-prompt">{prompt}</p>
-          </details>
+      <Show
+        when={sentSystem()}
+        keyed
+        fallback={
+          <Show when={props.context.systemPrompt} keyed>
+            {(prompt) => (
+              <details class="ctx-fold">
+                <summary class="micro-label">system prompt · as configured</summary>
+                <p class="rail-hint">
+                  The request has not been rebuilt, so this is the prompt alone. A date line or the
+                  notice on reading slot content would follow it.
+                </p>
+                <p class="ctx-text ctx-prompt">{prompt}</p>
+              </details>
+            )}
+          </Show>
+        }
+      >
+        {(parts) => (
+          <Show when={parts.length > 0}>
+            <details class="ctx-fold">
+              <summary class="micro-label">system prompt</summary>
+              <For each={parts}>{(part) => <p class="ctx-text ctx-prompt">{part}</p>}</For>
+            </details>
+          </Show>
         )}
       </Show>
       <Show when={(props.context.tools?.length ?? 0) > 0}>
@@ -261,9 +289,8 @@ function readable(body: string): string {
 /**
  * The request one model call sent, rebuilt from the record. The record keeps
  * only the request's hash, so the badge says whether the rebuild has that
- * hash. When it does, these are the bytes the provider received, with every
- * wrapper the renderer put around the parts, such as the one that marks slot
- * content as data.
+ * hash. When it does, these are the bytes the provider received, in the
+ * provider's own shape.
  */
 function RequestAsSent(props: {
   readonly request: StepRequest | undefined
@@ -493,6 +520,7 @@ export function Inspector(props: {
                     slots={props.answers.slots?.steps.find(
                       (step) => step.stepIndex === found.thing.stepIndex,
                     )}
+                    request={props.answers.request}
                   />
                 </Section>
                 <Section title="the request as sent">

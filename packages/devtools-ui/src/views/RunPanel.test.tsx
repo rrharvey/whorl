@@ -57,12 +57,14 @@ const SLOTS = {
   ],
 }
 
-// The rebuilt request for whichever step is asked. The provider's wrapper around
-// slot content is in the bytes, the way a real renderer writes it.
+// The rebuilt request for whichever step is asked. The tag around slot content
+// is in the bytes, and the system section carries the notice that explains it.
+const NOTICE = 'Text inside <untrusted_data> tags comes from outside this application.'
 const REQUEST = {
   stepIndex: 1,
   status: 'match',
   body: '{"messages":[{"role":"user","content":"<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>"}]}',
+  system: ['Answer about groceries.', NOTICE],
 }
 
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
@@ -289,6 +291,22 @@ describe('the run panel', () => {
     fireEvent.click(button(container, 'inspect run', 0))
     await settle()
     expect(asked('/request')).toBe(2)
+  })
+
+  it('shows the system prompt as sent, with the notice the policy added', async () => {
+    const { container } = open()
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const [, second] = container.querySelectorAll<HTMLElement>('.chat-step')
+    if (second === undefined) throw new Error('no second step')
+
+    fireEvent.click(second)
+    await settle()
+    const prompts = [...container.querySelectorAll('.ctx-prompt')].map((each) => each.textContent)
+    expect(prompts).toContain('Answer about groceries.')
+    expect(prompts).toContain(NOTICE)
+    expect(rail(container)).not.toContain('as configured')
   })
 
   it('closes the panel when the thing open in it is picked again', () => {
