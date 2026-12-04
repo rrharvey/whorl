@@ -29,23 +29,23 @@ named. `whorl-dev` checks its config file the same way when it starts.
 
 ## What a definition holds
 
-| Field                 | What it is                                                                |
-| --------------------- | ------------------------------------------------------------------------- |
-| `name`                | The agent's name. A host serving several agents binds conversations by it |
-| `model`               | The model every step calls, unless `stepSettings` picks another           |
-| `systemPrompt`        | What the model is told about who it is                                    |
-| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`               |
-| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort           |
-| `stepSettings`        | A function that picks the model, sampling and tool choice per step        |
-| `maxSteps`            | How many steps one turn may take                                          |
-| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                |
-| `tools`               | Tool handlers, usually built with `tool()`                                |
-| `slots`               | Slot declarations: named state the model sees beside the transcript       |
-| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                   |
-| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content    |
-| `resolvers`           | Code that turns a slot member's reference into text                       |
-| `hooks`               | Code that runs before every step and may write slot operations            |
-| `guardrail`           | A check on each covered step's text before it is sent or stored           |
+| Field                 | What it is                                                                 |
+| --------------------- | -------------------------------------------------------------------------- |
+| `name`                | The agent's name. A host serving several agents binds conversations by it  |
+| `model`               | The model every step calls, unless `stepSettings` picks another            |
+| `systemPrompt`        | What the model is told about who it is                                     |
+| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                |
+| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort            |
+| `stepSettings`        | A function that picks the model, sampling and tool choice per step         |
+| `maxSteps`            | How many steps one turn may take                                           |
+| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                 |
+| `tools`               | Tool handlers, usually built with `tool()`. See "Keeping a tool's results" |
+| `slots`               | Slot declarations: named state the model sees beside the transcript        |
+| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                    |
+| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content     |
+| `resolvers`           | Code that turns a slot member's reference into text                        |
+| `hooks`               | Code that runs before every step and may write slot operations             |
+| `guardrail`           | A check on each covered step's text before it is sent or stored            |
 
 Tools, resolvers and hooks are all host code, and all three may read the host's own data.
 They sit in the definition together. An earlier version kept resolvers and hooks out of
@@ -152,8 +152,31 @@ provider reads everything up to the end of the conversation from its cache. They
 on a step where a slot changed. With `after`, only the slot block is sent at full price.
 With `before`, the slot block and the whole conversation are, and the conversation is
 written to the cache again. So an agent whose slots change on most steps should keep
-`after`. [`default-assembly-policy.md`](./default-assembly-policy.md) explains where the
-cache markers go.
+`after`. [`provider-caching.md`](./provider-caching.md) explains where the cache markers
+go.
+
+## Keeping a tool's results
+
+When the request runs over budget, the default policy trims old turns, oldest first. A
+tool result goes with them. Some results should stay for the rest of the conversation,
+such as the note a notes app opened. `keepNewestResults` on the tool says how many of its
+newest results to keep:
+
+```js
+const openNote = tool({
+  name: 'open_note',
+  description: 'Opens a note by its id.',
+  inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
+  keepNewestResults: 1, // the note opened last stays in view
+  run: async ({ id }) => readNote(id),
+})
+```
+
+The policy keeps each kept result with the call that asked for it. A result marked
+`isError` takes no place. A compaction that summarizes the turns around a kept result
+keeps the result right after the summary. A result past the count becomes an ordinary
+turn again, so the kept text stays bounded.
+[`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
 
 ## Running it under whorl-dev
 

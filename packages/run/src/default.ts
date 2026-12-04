@@ -1,5 +1,5 @@
 /**
- * `whorl/default@5` — the policy a host that writes no code gets.
+ * `whorl/default@6` — the policy a host that writes no code gets.
  *
  * Three regions: the system prompt, the transcript, and the slot block. Slot
  * content is state a user or a resolver can write, so it renders as `data`
@@ -12,7 +12,8 @@
  * renderer, and then that renderer's text is what goes out for its members.
  * A cache marker goes at the end of the front of the payload the next step
  * should render identically, and a second one at the end of the slot block
- * when that block renders first.
+ * when that block renders first. A tool that declares `keepNewestResults` has
+ * that many of its newest results kept through trimming and compaction.
  *
  * `decide` walks the path, measures, and works out what to leave out. `render`
  * makes no choices, which is why it lives in a provider package and not here.
@@ -62,7 +63,7 @@ import {
 } from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 5
+export const DEFAULT_POLICY_VERSION = 6
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -514,8 +515,13 @@ function inPlay(input: AssemblyInput, config: ResolvedConfig): readonly MessageN
 function spliceSubstitutions(
   nodes: readonly MessageNode[],
   substitutions: readonly Substitution[],
-): { readonly nodes: readonly MessageNode[]; readonly applied: readonly Substitution[] } {
-  if (substitutions.length === 0) return { nodes, applied: [] }
+  kept: ReadonlySet<NodeId> = new Set(),
+): {
+  readonly nodes: readonly MessageNode[]
+  readonly applied: readonly Substitution[]
+  readonly keptThrough: readonly NodeId[]
+} {
+  if (substitutions.length === 0) return { nodes, applied: [], keptThrough: [] }
 
   const indexOf = new Map(nodes.map((node, index) => [node.nodeId, index]))
   const byNodeId = new Map(nodes.map((node) => [node.nodeId, node]))
@@ -535,21 +541,86 @@ function spliceSubstitutions(
     const summaryIndex = indexOf.get(substitution.summaryNodeId)
     if (summaryIndex !== undefined) skip.add(summaryIndex)
   }
-  if (applied.length === 0) return { nodes, applied: [] }
+  if (applied.length === 0) return { nodes, applied: [], keptThrough: [] }
 
+  // A kept node inside a summarized range is not lost to the summary. It
+  // renders right after the summary, in its own order, so the range's kept
+  // results come out as if the summary had stood in for everything else.
   const spliced: MessageNode[] = []
+  const keptThrough: NodeId[] = []
+  let held: MessageNode[] = []
   for (const [index, node] of nodes.entries()) {
     const substitution = insertAt.get(index)
     if (substitution !== undefined) {
+      spliced.push(...held)
+      held = []
       const summary = byNodeId.get(substitution.summaryNodeId)
       if (summary !== undefined) spliced.push(summary)
+    }
+    if (skip.has(index)) {
+      if (kept.has(node.nodeId)) {
+        held.push(node)
+        keptThrough.push(node.nodeId)
+      }
       continue
     }
-    if (skip.has(index)) continue
+    spliced.push(...held)
+    held = []
     spliced.push(node)
   }
+  spliced.push(...held)
 
-  return { nodes: spliced, applied }
+  return { nodes: spliced, applied, keptThrough }
+}
+
+/**
+ * The nodes no trimming may drop, because a tool asked to keep its newest
+ * results with `keepNewestResults`.
+ *
+ * Walks the path newest first and counts each tool's successful results. A
+ * result within its tool's count is kept. So is the assistant node that made
+ * the call, with every other result that node's calls got, because a provider
+ * refuses a call that has no result after it. A result with `isError` set
+ * takes no place, so a failed load leaves the count for the real ones.
+ *
+ * Reads only the path and the declared counts. A rebuild never runs it: the
+ * evictions are recorded, and so are the nodes a compaction kept.
+ */
+export function keptNodes(
+  nodes: readonly MessageNode[],
+  keep: ReadonlyMap<string, number>,
+): ReadonlySet<NodeId> {
+  const kept = new Set<NodeId>()
+  if (keep.size === 0) return kept
+
+  const calls = new Map<ToolCallId, { readonly name: string; readonly asker: NodeId }>()
+  const answers = new Map<NodeId, NodeId[]>()
+  for (const node of nodes) {
+    for (const call of node.toolCalls ?? []) {
+      calls.set(call.toolCallId, { name: call.name, asker: node.nodeId })
+    }
+    if (node.role !== 'tool' || node.toolCallId === undefined) continue
+    const asker = calls.get(node.toolCallId)?.asker
+    if (asker === undefined) continue
+    const list = answers.get(asker) ?? []
+    list.push(node.nodeId)
+    answers.set(asker, list)
+  }
+
+  const counted = new Map<string, number>()
+  for (const node of nodes.toReversed()) {
+    if (node.role !== 'tool' || node.toolCallId === undefined || node.isError === true) continue
+    const call = calls.get(node.toolCallId)
+    if (call === undefined) continue
+    const limit = keep.get(call.name)
+    if (limit === undefined) continue
+    const seen = (counted.get(call.name) ?? 0) + 1
+    counted.set(call.name, seen)
+    if (seen > limit) continue
+    kept.add(call.asker)
+    for (const answer of answers.get(call.asker) ?? []) kept.add(answer)
+  }
+  return kept
 }
 
 /** What a part weighs, which is every string that ends up in the payload. */
@@ -894,7 +965,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // Substitutions splice in before anything else touches the path — a
     // compacted range and its summary node are what `planUnpaired`, grouping,
     // and eviction all see from here on, not the original nodes.
-    const { nodes, applied } = spliceSubstitutions(inPlay(input, config), input.substitutions)
+    const playing = inPlay(input, config)
+    const kept = keptNodes(playing, config.keepNewestResults)
+    const { nodes, applied, keptThrough } = spliceSubstitutions(playing, input.substitutions, kept)
 
     // Unpaired calls are resolved before eviction, not after. Providers refuse
     // a dangling call, and the eviction search must measure what would actually
@@ -902,7 +975,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const unpaired = planUnpaired(nodes)
 
     const result = evict(
-      groupBlocks(buildTranscript(nodes, input.providerId, unpaired.plan), cost),
+      groupBlocks(buildTranscript(nodes, input.providerId, unpaired.plan), cost, kept),
       fixedCost,
       evictionTarget(config.budgetLimit, config.headroom),
     )
@@ -913,6 +986,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
       ...slotDriftDeviations(input),
       ...slotBudgetDeviations(input),
       ...unpaired.deviations,
+      ...(keptThrough.length === 0
+        ? []
+        : [{ kind: 'kept-through-compaction' as const, nodeIds: keptThrough }]),
       ...(result.dropped.length === 0
         ? []
         : [
@@ -967,7 +1043,16 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // Same splice, deterministically, from the substitutions the caller
     // supplies — the recorded `context.assembled.substitutions`, not a fresh
     // discovery. No estimator runs here, same as everywhere else in replay.
-    const { nodes: splicedNodes } = spliceSubstitutions(inPlay(input, config), input.substitutions)
+    const keptThrough = new Set<NodeId>()
+    for (const deviation of deviations) {
+      if (deviation.kind !== 'kept-through-compaction') continue
+      for (const node of readNodeIds(deviation['nodeIds'])) keptThrough.add(node)
+    }
+    const { nodes: splicedNodes } = spliceSubstitutions(
+      inPlay(input, config),
+      input.substitutions,
+      keptThrough,
+    )
 
     for (const deviation of deviations) {
       switch (deviation.kind) {
@@ -1014,6 +1099,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           // before this policy ran, by the code that resolves a slot's
           // members, so `input.slots` already holds only the ones that fit.
           // The record is here so a reader knows some were left out.
+          continue
+        case 'kept-through-compaction':
+          // Applied above, before the splice, because it changes which nodes
+          // the splice leaves on the path.
           continue
         case 'proposal-hook-skipped':
           // Loop-computed, like the substitutions splice above — a hook

@@ -958,7 +958,7 @@ describe('the recipe', () => {
       providerId: 'anthropic',
       sampling: SAMPLING,
       assemblyPolicyId: 'whorl/default',
-      assemblyPolicyVersion: 5,
+      assemblyPolicyVersion: 6,
       reducerVersion: 'whorl/reducer@1',
       resolverVersions: [],
       memberRendererVersions: [],
@@ -1794,5 +1794,185 @@ describe('the cache breakpoint', () => {
         expect(replayed).toStrictEqual(decision.blocks)
       }
     }
+  })
+})
+
+const declared = (name: string, keepNewestResults?: number): ReadOnlyTool => ({
+  name,
+  description: `the ${name} tool`,
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: false,
+  ...(keepNewestResults === undefined ? {} : { keepNewestResults }),
+})
+
+const evictedIds = (deviations: readonly Deviation[]) =>
+  deviations.flatMap((deviation) => (deviation.kind === 'evicted' ? deviation.nodeIds : []))
+
+describe('results a tool keeps', () => {
+  const tools = [declared('open_note', 1), declared('clock')]
+  const long = (id: string, role: MessageRole): MessageNode => node(id, role, 'x'.repeat(40))
+
+  it('never trims the newest result of a tool that keeps one, with the call that asked', () => {
+    const path = [
+      long('n1', 'user'),
+      asking('n2', [call('c1', 'open_note', '{"id":"groceries"}')]),
+      answering('n3', 'c1', 'eggs, milk'),
+      long('n4', 'assistant'),
+      long('n5', 'user'),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ tools, budgetLimit: 1, headroom: 0 }),
+    )
+    expect(evictedIds(decision.deviations)).toStrictEqual([nodeId('n1'), nodeId('n4')])
+    expect(said(decision.blocks)).toStrictEqual([
+      'assistant:call open_note({"id":"groceries"})',
+      'tool:result c1: eggs, milk',
+      `user:${'x'.repeat(40)}`,
+    ])
+  })
+
+  it('keeps only the newest results up to the count, and trims the older ones', () => {
+    const path = [
+      node('n1', 'user', 'open two notes'),
+      asking('n2', [call('c1', 'open_note', '{"id":"old"}')]),
+      answering('n3', 'c1', 'the old note'),
+      asking('n4', [call('c2', 'open_note', '{"id":"new"}')]),
+      answering('n5', 'c2', 'the new note'),
+      node('n6', 'user', 'thanks'),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ tools, budgetLimit: 1, headroom: 0 }),
+    )
+    expect(evictedIds(decision.deviations)).toStrictEqual([
+      nodeId('n1'),
+      nodeId('n2'),
+      nodeId('n3'),
+    ])
+  })
+
+  it('gives a failed result no place, so it does not push out a real one', () => {
+    const path = [
+      node('n1', 'user', 'open a note'),
+      asking('n2', [call('c1', 'open_note', '{"id":"real"}')]),
+      answering('n3', 'c1', 'the real note'),
+      asking('n4', [call('c2', 'open_note', '{"id":"missing"}')]),
+      answering('n5', 'c2', 'no such note', true),
+      node('n6', 'user', 'thanks'),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ tools, budgetLimit: 1, headroom: 0 }),
+    )
+    expect(evictedIds(decision.deviations)).toStrictEqual([
+      nodeId('n1'),
+      nodeId('n4'),
+      nodeId('n5'),
+    ])
+  })
+
+  it('keeps every result of the assistant message that asked, so no call is left unanswered', () => {
+    const path = [
+      node('n1', 'user', 'open a note and tell me the time'),
+      asking('n2', [call('c1', 'open_note', '{"id":"a"}'), call('c2', 'clock', '{}')]),
+      answering('n3', 'c1', 'the note'),
+      answering('n4', 'c2', '12:00'),
+      node('n5', 'user', 'thanks'),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ tools, budgetLimit: 1, headroom: 0 }),
+    )
+    expect(evictedIds(decision.deviations)).toStrictEqual([nodeId('n1')])
+    expect(said(decision.blocks)).toContain('tool:result c2: 12:00')
+  })
+
+  it('still keeps a result on a step that does not offer its tool', () => {
+    const path = [
+      long('n1', 'user'),
+      asking('n2', [call('c1', 'open_note', '{"id":"a"}')]),
+      answering('n3', 'c1', 'the note'),
+      long('n4', 'user'),
+    ]
+    // The loop hands the policy only the tools a step offers, and keeps the
+    // counts it read from every declared tool.
+    const step = { ...config({ tools, budgetLimit: 1, headroom: 0 }), tools: [] }
+    const decision = DEFAULT_POLICY.decide(input(path), step)
+    expect(evictedIds(decision.deviations)).toStrictEqual([nodeId('n1')])
+  })
+
+  it('trims like any turn when no tool keeps results', () => {
+    const path = [
+      long('n1', 'user'),
+      asking('n2', [call('c1', 'clock', '{}')]),
+      answering('n3', 'c1', '12:00'),
+      long('n4', 'user'),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path),
+      config({ tools, budgetLimit: 1, headroom: 0 }),
+    )
+    expect(evictedIds(decision.deviations)).toStrictEqual([
+      nodeId('n1'),
+      nodeId('n2'),
+      nodeId('n3'),
+    ])
+  })
+
+  it('refuses a keep count that is not a positive integer', () => {
+    expect(() => config({ tools: [declared('open_note', 0)] })).toThrow(/keepNewestResults/)
+  })
+
+  describe('through a compaction', () => {
+    const summary = node('n7', 'assistant', 'summary of n2 to n5')
+    const path = [
+      node('n1', 'user', 'hello'),
+      node('n2', 'user', 'open my list'),
+      asking('n3', [call('c1', 'open_note', '{"id":"list"}')]),
+      answering('n4', 'c1', 'eggs, milk'),
+      node('n5', 'assistant', 'here it is'),
+      node('n6', 'user', 'still here'),
+      summary,
+    ]
+    const substitution: Substitution = {
+      fromNodeId: nodeId('n2'),
+      toNodeId: nodeId('n5'),
+      summaryNodeId: nodeId('n7'),
+    }
+
+    it('keeps the result right after the summary and records which nodes it kept', () => {
+      const decision = DEFAULT_POLICY.decide(
+        input(path, { substitutions: [substitution] }),
+        config({ tools }),
+      )
+      expect(said(decision.blocks)).toStrictEqual([
+        'user:hello',
+        'assistant:summary of n2 to n5',
+        'assistant:call open_note({"id":"list"})',
+        'tool:result c1: eggs, milk',
+        'user:still here',
+      ])
+      expect(decision.deviations).toStrictEqual([
+        { kind: 'kept-through-compaction', nodeIds: [nodeId('n3'), nodeId('n4')] },
+      ] satisfies Deviation[])
+    })
+
+    it('replays the kept nodes from the record, without the tool declarations', () => {
+      const decision = DEFAULT_POLICY.decide(
+        input(path, { substitutions: [substitution] }),
+        config({ tools }),
+      )
+      // A rebuild knows the tools by name and schema only, so the counts are
+      // gone. The deviation is what puts the kept nodes back.
+      expect(
+        DEFAULT_POLICY.replay(
+          input(path, { substitutions: decision.recipe.substitutions }),
+          config(),
+          decision.deviations,
+        ),
+      ).toStrictEqual(decision.blocks)
+    })
   })
 })

@@ -136,6 +136,7 @@ export {
   type RunStatusChangedPayload,
   type SlotBlockPosition,
   type SlotBudgetEvictedDeviation,
+  type KeptThroughCompactionDeviation,
   type SlotMemberDriftedDeviation,
   type StepCompleted,
   type StepFailed,

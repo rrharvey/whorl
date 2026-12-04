@@ -3,7 +3,7 @@
 Slot content reaches the model beside the conversation, and much of it comes from places
 the host does not control. A file, a web page, or a ticket can hold text that tries to
 give the model orders. People call that a prompt injection. The default assembly policy,
-`whorl/default@5`, defends against it in three ways.
+`whorl/default`, defends against it in three ways, starting with version `5`.
 
 First, the policy wraps every slot member in a tag. A slot the host cannot vouch for uses
 `<untrusted_data>`, and a slot the host writes itself uses `<context>`. The host picks

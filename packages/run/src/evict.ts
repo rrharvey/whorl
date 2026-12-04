@@ -25,7 +25,11 @@ export interface Group {
   readonly blocks: readonly Block[]
   readonly nodeIds: readonly NodeId[]
   readonly cost: number
-  /** Never evicted: the newest user message. See `default-assembly-policy.md`. */
+  /**
+   * Never evicted. That is the newest user message, and any group holding a
+   * node in the `kept` set handed to {@link groupBlocks}: a result its tool
+   * asked to keep, with the call that asked for it.
+   */
   readonly pinned: boolean
 }
 
@@ -55,6 +59,7 @@ interface Draft {
 export function groupBlocks(
   blocks: readonly Block[],
   cost: (block: Block) => number,
+  kept: ReadonlySet<NodeId> = new Set(),
 ): readonly Group[] {
   const drafts: Draft[] = []
   for (const block of blocks) {
@@ -76,7 +81,7 @@ export function groupBlocks(
     blocks: draft.blocks,
     nodeIds: draft.nodeIds,
     cost: draft.cost,
-    pinned: index === newestUser,
+    pinned: index === newestUser || draft.nodeIds.some((id) => kept.has(id)),
   }))
 }
 

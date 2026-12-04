@@ -19,6 +19,12 @@ interface ToolSpecBase {
   readonly name: string
   readonly description: string
   readonly inputSchema: Readonly<Record<string, unknown>>
+  /**
+   * How many of this tool's newest successful results stay in the request when
+   * old turns are trimmed to fit the budget. Left out, its results are trimmed
+   * like any other turn.
+   */
+  readonly keepNewestResults?: number
   run(args: ToolArguments, context: ToolContext): ToolOutcome | Promise<ToolOutcome>
 }
 
@@ -43,6 +49,8 @@ export function tool(spec: ToolSpec): ToolHandler {
     return toResult(await spec.run(args, context))
   }
 
+  const keep =
+    spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }
   if (spec.effectful === true) {
     return {
       declaration: {
@@ -52,6 +60,7 @@ export function tool(spec: ToolSpec): ToolHandler {
         schemaVersion: '1',
         effectful: true,
         honorsIdempotencyKey: spec.honorsIdempotencyKey,
+        ...keep,
       },
       run,
     }
@@ -63,6 +72,7 @@ export function tool(spec: ToolSpec): ToolHandler {
       inputSchema: spec.inputSchema,
       schemaVersion: '1',
       effectful: false,
+      ...keep,
     },
     run,
   }

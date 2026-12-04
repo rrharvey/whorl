@@ -272,6 +272,21 @@ export type SlotBudgetEvictedDeviation = {
 }
 
 /**
+ * A compaction summarized a stretch of the conversation, and the policy kept
+ * some nodes from that stretch anyway, right after the summary.
+ *
+ * They are results of a tool that declares `keepNewestResults`, with the
+ * assistant node that asked for them and every other result that node's calls
+ * got. Which nodes those are depends on the tool declarations, which the
+ * record does not hold, so the policy writes them down here and a rebuild
+ * keeps exactly these.
+ */
+export type KeptThroughCompactionDeviation = {
+  readonly kind: 'kept-through-compaction'
+  readonly nodeIds: readonly NodeId[]
+}
+
+/**
  * A `bestEffort` pre-assembly hook threw, or was skipped, and the step went
  * on without it rather than failing.
  *
@@ -294,6 +309,7 @@ export type Deviation =
   | DroppedToolCallDeviation
   | SlotMemberDriftedDeviation
   | SlotBudgetEvictedDeviation
+  | KeptThroughCompactionDeviation
   | ProposalHookSkippedDeviation
 
 /**

@@ -87,6 +87,7 @@ Every deviation names its `kind`. The kinds the framework's own policies write:
 | `unpaired-tool-call:dropped`     | `toolCallId`, `nodeIds[]` dropped with it    |
 | `slot-member-drifted`            | `slot`, `key?`, `pinnedHash`, `observedHash` |
 | `slot-budget-evicted`            | `slot`, `evictedCount`, `maxMembers`         |
+| `kept-through-compaction`        | `nodeIds[]` kept after a summary             |
 
 The vocabulary grows, and a host's own assembly policy may add to it. So a reader that
 meets a kind it does not recognize keeps the deviation. Dropping one would turn "the

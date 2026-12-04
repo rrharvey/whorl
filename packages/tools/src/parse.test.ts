@@ -127,6 +127,18 @@ describe('parseToolDeclaration', () => {
     )
   })
 
+  it('accepts a count of newest results to keep', () => {
+    expect(parseToolDeclaration(readOnly({ keepNewestResults: 4 })).ok).toBe(true)
+  })
+
+  it('rejects a keep count that is not a positive integer', () => {
+    for (const keep of [0, 1.5, '2']) {
+      expect(issuesOf(readOnly({ keepNewestResults: keep }))).toContain(
+        'keepNewestResults must be an integer >= 1 when present',
+      )
+    }
+  })
+
   it('accepts clientSide, which the declaration has always had', () => {
     expect(parseToolDeclaration(readOnly({ clientSide: true })).ok).toBe(true)
   })
