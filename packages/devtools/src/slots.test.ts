@@ -1,5 +1,6 @@
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import {
+  dataNotice,
   inlineText,
   markData,
   proposalHookRegistry,
@@ -232,6 +233,12 @@ describe('runSlots', () => {
     const body = request.status === 'match' ? request.body : ''
     // The fixture renderer writes each block's role and its parts' text.
     expect(body).toContain(`{"role":"user","text":${JSON.stringify(NOTE_SENT + SETTINGS_SENT)}}`)
+    // The system section as sent: the agent's prompt, then the notice that
+    // explains both tags, which the record does not keep.
+    expect(request.status === 'match' ? request.system : []).toStrictEqual([
+      'be terse',
+      dataNotice({ externalData: true, hostData: true, toolResults: false }),
+    ])
     // The slots went first, so the data sits ahead of the user's question.
     expect(body.indexOf('eggs, flour, milk')).toBeLessThan(body.indexOf('what is on my list?'))
   })
