@@ -6,7 +6,9 @@
  * which of three things happened. A rebuild whose hash matches is the bytes
  * that were sent. A rebuild whose hash differs is shown under a warning,
  * because the model was sent something else. When nothing could be rebuilt,
- * the tab shows what the record alone holds and marks it `as configured`.
+ * the tab shows what the record alone holds and marks it `as configured`. The
+ * system section is the exception. It never reads a slot's text, so the
+ * server rebuilds it from the record and the tab shows it exactly.
  *
  * A rebuilt request reads two ways. "Parts" lists the blocks the request was
  * rendered from, in order, each with its text and size. "Body" is the request
@@ -102,11 +104,21 @@ function slotMemberCount(step: StepSlots | undefined): number {
 }
 
 /**
- * What the record alone says a model call was sent. The system prompt is the
- * one the agent configured. The date line and the notice that assembly adds
- * are not on the record, so they are not here, and the heading says so.
+ * What the record alone says a model call was sent.
+ *
+ * The server sends the step's system section whenever the record gives it,
+ * which is the agent's prompt, the date line and the notice on reading slot
+ * content and tool results. That section never depends on a slot's text, so
+ * it is exact even here, and it shows as the block it was sent as. Without
+ * it, the tab falls back to the prompt the agent configured, and the heading
+ * says the rest is missing.
  */
-function AsConfigured(props: { readonly context: Context; readonly slots: StepSlots | undefined }) {
+function AsConfigured(props: {
+  readonly context: Context
+  readonly slots: StepSlots | undefined
+  readonly systemBlock: RequestBlock | undefined
+  readonly onInspect: (thing: Thing) => void
+}) {
   const shown = () => {
     const step = props.slots
     return step !== undefined && 'slots' in step ? step : undefined
@@ -133,7 +145,19 @@ function AsConfigured(props: { readonly context: Context; readonly slots: StepSl
           <p class="rail-hint">Slots not shown: {'unavailable' in step ? step.unavailable : ''}.</p>
         )}
       </Show>
-      <Show when={props.context.systemPrompt} keyed>
+      <Show when={props.systemBlock} keyed>
+        {(block) => (
+          <>
+            <p class="rail-hint">
+              The system section reads only what the record states, never a slot's text. So this
+              block is exactly what was sent, even though the rest of the request could not be
+              rebuilt.
+            </p>
+            <Block block={block} index={0} drifted={new Set()} onInspect={props.onInspect} />
+          </>
+        )}
+      </Show>
+      <Show when={props.systemBlock === undefined ? props.context.systemPrompt : undefined} keyed>
         {(prompt) => (
           <details class="ctx-fold" open>
             <summary class="mono">systemPrompt · as configured</summary>
@@ -615,7 +639,16 @@ export function RequestTab(props: {
         keyed
         fallback={
           <Show when={!(props.request === undefined && props.loading)}>
-            <AsConfigured context={props.context} slots={props.slots} />
+            <AsConfigured
+              context={props.context}
+              slots={props.slots}
+              systemBlock={
+                props.request !== undefined && 'systemBlock' in props.request
+                  ? props.request.systemBlock
+                  : undefined
+              }
+              onInspect={props.onInspect}
+            />
             <Show when={record()} keyed>
               {(found) => (
                 <>

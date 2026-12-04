@@ -668,6 +668,30 @@ describe('the model call panel', () => {
     expect(asked('/slots')).toBe(1)
   })
 
+  it('shows the system section as sent when only the slots cannot be rebuilt', async () => {
+    request = (stepIndex) => ({
+      stepIndex,
+      status: 'unavailable',
+      reason: 'slot "pinned-note" reads differently now than it did at this step',
+      record: RECORD,
+      systemBlock: SYSTEM,
+    })
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    // The one block is the system section, notice and all, with its marks.
+    const blocks = [...container.querySelectorAll<HTMLElement>('.blk')]
+    expect(blocks.map((each) => each.dataset['region'])).toStrictEqual(['system'])
+    const texts = [...(blocks[0]?.querySelectorAll('.exact') ?? [])].map((each) => each.textContent)
+    expect(texts).toStrictEqual(['Answer about groceries.', NOTICE])
+    expect(blocks[0]?.textContent).toContain('added by assembly')
+    // The configured prompt is not shown a second time.
+    expect(rail(container)).not.toContain('systemPrompt · as configured')
+    // The slot text and messages still come from the record alone.
+    expect(rail(container)).toContain('eggs, flour, milk')
+  })
+
   it('shows what came back on the Response tab', async () => {
     const { container } = open()
     openStep(container, 1)
