@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-memory",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "An in-memory storage driver: no disk, implements watch",
   "repository": {
     "type": "git",
