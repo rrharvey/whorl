@@ -6,14 +6,15 @@ still works. This page says what it does, rule by rule.
 The short version: the payload has three regions, the system prompt, then the transcript,
 then one block holding the current slot content. Slot content goes out wrapped in tags
 that mark it as data, and a notice at the end of the system prompt says what the tags
-mean. When the budget is tight, the policy drops whole nodes,
-oldest first, never the newest user message and never the system prompt, and every drop
-is recorded so a rebuild replays it instead of re-deciding it. A tool call whose result
+mean. An agent with skills gets their catalog after the system prompt. When the budget is tight, the policy drops whole nodes,
+oldest first, never the newest user message, never the system prompt, and never a tool
+result the tool asked to keep. Every drop is recorded so a rebuild replays it instead of
+re-deciding it. A tool call whose result
 never arrived gets a synthesized error result when it was fully asked, and gets dropped
 when its arguments never finished streaming. The policy reads the clock in exactly one
 place, an optional date line that is off by default, and uses no randomness at all.
 
-The current version is `5`, and the policy's id and version land on every context record.
+The current version is `7`, and the policy's id and version land on every context record.
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
@@ -26,7 +27,7 @@ machinery the policy runs inside.
 
 ## Identity
 
-`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 5`, both on every
+`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 7`, both on every
 `context.assembled`. The id names which policy ran. The version names how it behaved.
 Version `3` covered five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
@@ -34,7 +35,11 @@ its own member renderer, one cache breakpoint is marked, and the budget estimate
 the provider's wrapper around each data part. Version `4` marks the end of the slot block
 and the end of the transcript when the slot block sits in front. Version `3` marked only
 the system prompt there. Version `5` wraps slot members in tags and adds the notice that
-explains them ([`slot-content-trust.md`](./slot-content-trust.md)).
+explains them ([`slot-content-trust.md`](./slot-content-trust.md)). Version `6` keeps
+the newest results of a tool that declares `keepNewestResults`, through trimming and
+through compaction. Version `7` adds skills: the catalog in the system region, one notice
+sentence on the `<skill>` tag, and escaping of that tag everywhere a skill load did not
+write it ([`skills.md`](./skills.md)).
 
 ## Two passes
 
@@ -68,6 +73,7 @@ Everything the host can set, and what it defaults to:
 | `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
 | `dataNotice`         | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
 | `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                      |
+| `skills`             | none                 | The skill catalog, one name and description per skill. `defineAgent` fills it in from the agent's skills                                                                                   |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
 window is worse than a startup error, because guessing a window is how truncation bugs
@@ -129,52 +135,20 @@ be.
 already explains them sets `dataNotice: false`.
 [`slot-content-trust.md`](./slot-content-trust.md) gives the wording and the reasons.
 
+**The skill catalog follows the system prompt.** The system region reads, in order: the
+prompt, the catalog when the agent declares skills, the date line when it is on, and the
+notice. The catalog depends only on the declared skills, so it reads the same on every
+step and stays in the cached front of the request. A `load_skill` result is the one tool
+result whose `<skill>` tag goes out as written. The policy escapes that tag in every other
+tool result and in every slot member, so fetched text cannot pose as a skill.
+[`skills.md`](./skills.md) explains the design.
+
 ## Provider caching
 
-Providers cache the unchanged front of a payload, so requests that share a long prefix
-cost less. The policy marks **the end of the stable prefix**, the longest front of the
-payload that the next step should render identically. The renderer writes the provider's
-cache marking at each marked block. The policy only names the positions, because only the
-policy that laid out the payload knows what is stable.
-
-Two things decide where the prefix ends: where the slot block went, and whether anything
-was dropped this step. With `slotBlockPosition: after` and nothing dropped, the next
-step's payload is this one with new nodes on the end, so everything through the last
-transcript block is stable, and the cut goes there. The slot block after it is the only
-part sent at full price. Dropping anything moves the cut to the system prompt, because
-eviction rewrites the front of the transcript, which is exactly what the prefix was made
-of.
-
-With the block in front, the policy marks two places: the end of the slot block and the
-last transcript block. The policy bets that the slots hold still, because slot content
-usually changes far less often than the transcript grows. When the bet holds, the
-provider reads the whole payload through the transcript from its cache. When the slots
-changed, the transcript part misses, and the provider writes it to the cache again. The
-marker on the slot block still lets it find the system prompt. On Anthropic a cache write
-costs a quarter more than plain input, so a host whose slots change on most steps should
-keep `after`. Eviction leaves only the slot block marked, because the transcript behind it
-is not stable.
-
-We considered marking the transcript only when the slots matched the previous step, and
-did not build it. A run starts with no record of the previous turn's slots, so the check
-would fail on the first step of every turn. A rule that reads only this step's layout also
-lets a rebuild place the markers without another turn's record.
-
-A slot block with no members renders nothing, so the payload has the same shape under
-either setting and gets the same marker. Anthropic accepts up to four markings per
-request, and this policy uses at most two.
-
-What moves the cut is whether anything was dropped, never how much room was left. The
-tempting rule, "the stable part is whatever eviction cannot reach," cannot be made true:
-eviction is oldest-first, so the unreachable nodes are the newest ones, at the end, and a
-prefix made of those is not a prefix. A step can even be over budget having dropped
-nothing, when everything left on the path is pinned.
-
-The cut lands on the last transcript block that came from a node, because the record
-names the position by node id. A synthesized tool result is a block with no node behind
-it, so the cut goes in front of it. When there is nothing stable to name, a run with no
-system prompt or slot block in front on a step where the cut fell back, the record
-carries no `cacheBreakpoint`.
+The policy marks the end of the part of the request that the next step should send
+unchanged, so a provider can cache it. Where the mark goes depends on where the slot
+block sits and on whether anything was trimmed.
+[`provider-caching.md`](./provider-caching.md) covers the rules and the reasons.
 
 ## What reaches the provider
 
@@ -206,9 +180,23 @@ Eviction order, in full:
    trim happens in `resolveTurnSlots`, so a member that will not be shown costs no
    resolver call either). What the trim left out is a `slot-budget-evicted` deviation.
 2. The newest user message is never evicted.
-3. Otherwise oldest first.
-4. A tool call and its result leave together. So does an assistant node and any tool node
+3. A tool result its tool asked to keep is never evicted. A tool declaration's
+   `keepNewestResults` names how many of its newest successful results to keep. The
+   policy keeps each one with the assistant node that made the call and every other
+   result that node's calls got. A failed result takes no place.
+4. Otherwise oldest first.
+5. A tool call and its result leave together. So does an assistant node and any tool node
    under it.
+
+A compaction that summarizes a stretch holding a kept result keeps the result too. The
+result renders right after the summary, with the call that asked for it. The kept nodes
+depend on the tool declarations, which the record does not hold, so the policy writes
+them in a `kept-through-compaction` deviation and a rebuild keeps exactly those. Trimming
+needs no such record, because the evictions themselves are recorded.
+
+We keep results by count per tool. A notes app's `open_note` keeps its newest note with a
+count of 1, and an older note becomes an ordinary turn again. A count keeps the kept text
+bounded, so it cannot crowd the conversation out of the budget.
 
 Then the assembled payload is measured once against the hard limit. If it still exceeds,
 the step fails. There is no second eviction round, because a loop between measuring and
@@ -228,13 +216,13 @@ streaming was never fully asked, so there is nothing honest to report. Both reso
 are recorded, so a rebuild replays either one. The two are decided before eviction, never
 after, because the eviction search has to measure what will actually go out, and a
 synthesized result is not free. Eviction cannot create a new unpaired call, because rule
-4 above keeps a call and its result in one group.
+5 above keeps a call and its result in one group.
 
 ## Deviation kinds
 
 [`context-record.md`](./context-record.md) owns the `deviations[]` field. This policy
 writes `evicted`, `unpaired-tool-call:synthesized`, `unpaired-tool-call:dropped`,
-`slot-member-drifted`, and `slot-budget-evicted`, with the payloads listed there. The
+`slot-member-drifted`, `slot-budget-evicted`, and `kept-through-compaction`, with the payloads listed there. The
 shared vocabulary also settles what a reader does with a kind it does not know: keep it,
 never drop it.
 
@@ -249,11 +237,12 @@ absent from records this policy produced.
 
 | Field                                       | What the default fills in                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `4`                                                                                                                         |
+| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `7`                                                                                                                         |
 | `systemPrompt`                              | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
 | `systemPromptVersion`                       | The host's declared version, or absent when none                                                                                             |
 | `tools`                                     | The offered tools — name, description, input schema — restated the same way; absent when the run offers none                                 |
 | `toolSchemaVersions`                        | `name@schemaVersion` per offered tool, on every record                                                                                       |
+| `skills`                                    | The skill catalog, restated on the `systemPrompt` cadence; absent when the agent declares no skills                                          |
 | `rendererVersion`                           | The renderer for the target provider                                                                                                         |
 | `budgetEstimatorVersion`                    | `whorl/chars-4@1`                                                                                                                            |
 | `reducerVersion`                            | The framework's, since no custom reducer is declared                                                                                         |

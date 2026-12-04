@@ -23,25 +23,27 @@ and the body explains the rest in plain language.
 | 16  | [`conversation.md`](./conversation.md)                           | The message tree, slots, and how state is computed by replay                   |
 | 17  | [`context-assembly.md`](./context-assembly.md)                   | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
 | 18  | [`default-assembly-policy.md`](./default-assembly-policy.md)     | The framework's own assembly policy, rule by rule                              |
-| 19  | [`slot-content-trust.md`](./slot-content-trust.md)               | How slot content is tagged as data, and the notice that explains the tags      |
-| 20  | [`metrics.md`](./metrics.md)                                     | Token counts, timings, and where dollar figures come from                      |
-| 21  | [`diagnostics.md`](./diagnostics.md)                             | The three inputs, the fault channel, and the host's destination                |
-| 22  | [`diagnostics-sampling.md`](./diagnostics-sampling.md)           | Which traces are kept, content as shape only, and derived severity             |
-| 23  | [`eval-replay.md`](./eval-replay.md)                             | Replaying a recorded run: the shim, fixtures, impurities, comparing            |
-| 24  | [`eval-matching.md`](./eval-matching.md)                         | Matching calls to recordings, miss policy, and marking a departure             |
-| 25  | [`eval-scoring.md`](./eval-scoring.md)                           | Scorers, score rows, and reading results                                       |
-| 26  | [`eval-datasets.md`](./eval-datasets.md)                         | Capturing cases, and how deletion reaches the copies                           |
-| 27  | [`eval-experiments.md`](./eval-experiments.md)                   | Variants, trials, the spend ceiling, and fail-fast                             |
-| 28  | [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it        |
-| 29  | [`hosting.md`](./hosting.md)                                     | The HTTP host, the browser client, and the agent package                       |
-| 30  | [`serving-several-agents.md`](./serving-several-agents.md)       | Naming agents, binding a conversation to one, and one host for several         |
-| 31  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
-| 32  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
-| 33  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
-| 34  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
-| 35  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
-| 36  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
-| 37  | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing    |
+| 19  | [`provider-caching.md`](./provider-caching.md)                   | Where the policy marks the cached front of the request, and why                |
+| 20  | [`slot-content-trust.md`](./slot-content-trust.md)               | How slot content is tagged as data, and the notice that explains the tags      |
+| 21  | [`metrics.md`](./metrics.md)                                     | Token counts, timings, and where dollar figures come from                      |
+| 22  | [`diagnostics.md`](./diagnostics.md)                             | The three inputs, the fault channel, and the host's destination                |
+| 23  | [`diagnostics-sampling.md`](./diagnostics-sampling.md)           | Which traces are kept, content as shape only, and derived severity             |
+| 24  | [`eval-replay.md`](./eval-replay.md)                             | Replaying a recorded run: the shim, fixtures, impurities, comparing            |
+| 25  | [`eval-matching.md`](./eval-matching.md)                         | Matching calls to recordings, miss policy, and marking a departure             |
+| 26  | [`eval-scoring.md`](./eval-scoring.md)                           | Scorers, score rows, and reading results                                       |
+| 27  | [`eval-datasets.md`](./eval-datasets.md)                         | Capturing cases, and how deletion reaches the copies                           |
+| 28  | [`eval-experiments.md`](./eval-experiments.md)                   | Variants, trials, the spend ceiling, and fail-fast                             |
+| 29  | [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it        |
+| 30  | [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay    |
+| 31  | [`hosting.md`](./hosting.md)                                     | The HTTP host, the browser client, and the agent package                       |
+| 32  | [`serving-several-agents.md`](./serving-several-agents.md)       | Naming agents, binding a conversation to one, and one host for several         |
+| 33  | [`what-whorl-records.md`](./what-whorl-records.md)               | What the log holds, what the host keeps, and who enforces a spend cap          |
+| 34  | [`client-protocol.md`](./client-protocol.md)                     | The wire contract for a client in any language, with its schema and fixtures   |
+| 35  | [`protocol-version.md`](./protocol-version.md)                   | The version header, the 406 refusal, and when the version goes up              |
+| 36  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
+| 37  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
+| 38  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
+| 39  | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing    |
 
 ## Removed documents
 

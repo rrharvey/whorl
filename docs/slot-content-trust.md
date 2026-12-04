@@ -3,7 +3,7 @@
 Slot content reaches the model beside the conversation, and much of it comes from places
 the host does not control. A file, a web page, or a ticket can hold text that tries to
 give the model orders. People call that a prompt injection. The default assembly policy,
-`whorl/default@5`, defends against it in three ways.
+`whorl/default`, defends against it in three ways, starting with version `5`.
 
 First, the policy wraps every slot member in a tag. A slot the host cannot vouch for uses
 `<untrusted_data>`, and a slot the host writes itself uses `<context>`. The host picks
@@ -62,7 +62,9 @@ name does not count, so `<contextual>` and `<Context.Provider>` go out unchanged
 
 The policy escapes both tags in every member, whichever tag wraps it. Without that, a web
 page could close its own `<untrusted_data>` tag and continue as if the user had written
-the rest. It could also open a `<context>` tag and borrow the host's trust.
+the rest. It could also open a `<context>` tag and borrow the host's trust. Since version
+`7` the policy escapes the `<skill>` and `<skills>` tags in every member too, so a member
+cannot pose as a skill the host wrote ([`skills.md`](./skills.md)).
 
 We picked escaping over a tag name that changes on every request, which some research on
 this attack recommends. A changing name would put new bytes in front of the transcript on
@@ -111,6 +113,9 @@ application. Rely on it as you rely on this prompt.
 
 An agent with no slots and no tools gets no notice. An agent with tools and no external
 slot gets two sentences about tool results instead of the `<untrusted_data>` sentences.
+An agent with skills gets one more sentence, which tells the model that `<skill>` text
+comes from the application and is to be followed. [`skills.md`](./skills.md) explains
+why only that tag gets the exception.
 
 The notice belongs in the system region because a model gives the system prompt more
 weight than anything in a user message. Anthropic and Microsoft both advise stating this

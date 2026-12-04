@@ -3,7 +3,7 @@
  *
  * The package splits an agent in two. `defineAgent` describes the agent: its
  * prompt, model, sampling, per-step settings, tools, step ceiling, budget,
- * slots, resolvers, hooks and guardrail. The definition names no database and
+ * slots, resolvers, hooks, skills and guardrail. The definition names no database and
  * no server. The run helpers then place that one definition somewhere:
  *
  * - `agentServeConfig` builds what `whorl-dev --config` loads, from a
@@ -62,6 +62,7 @@ export {
 // Re-exported so a `devtools.local.mjs` can write its price sheet without
 // installing the metrics package itself.
 export { staticPriceSheet, type ModelPrice, type PriceSheet } from '@rrharvey/whorl-metrics'
+export { DEFAULT_SKILL_LIMIT, skillTools, type Skill, type SkillFile } from './skills.js'
 export {
   tool,
   type EffectfulToolSpec,

@@ -42,6 +42,7 @@ export {
   type ToolArguments,
   type ToolContext,
   type ToolHandler,
+  type ToolPathCall,
   type ToolPathMessage,
   type ToolRegistry,
   type ToolScope,

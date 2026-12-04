@@ -39,6 +39,7 @@ const KNOWN_DECLARATION_FIELDS = new Set([
   'clientSide',
   'effectful',
   'honorsIdempotencyKey',
+  'keepNewestResults',
 ])
 
 const KNOWN_EVAL_FIELDS = new Set([
@@ -185,6 +186,11 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
     (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1)
   ) {
     issues.push('suspensionTimeoutMs must be an integer >= 1 when present')
+  }
+
+  const keep = value['keepNewestResults']
+  if (keep !== undefined && (typeof keep !== 'number' || !Number.isInteger(keep) || keep < 1)) {
+    issues.push('keepNewestResults must be an integer >= 1 when present')
   }
 
   rejectUnknown(value, KNOWN_DECLARATION_FIELDS, issues)

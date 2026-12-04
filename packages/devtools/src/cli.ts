@@ -290,6 +290,7 @@ async function dispatch(
       const result = await stepRequest(driver, scope, toRunId(runId), step, {
         renderer,
         ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
+        ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
       })
       // The same split as `verify`: 0 when the rebuild is what was sent, 1
       // when it is not, 2 when nothing could be rebuilt.
@@ -309,6 +310,7 @@ async function dispatch(
       const result = await verifyRun(driver, scope, toRunId(runId), {
         renderer,
         ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
+        ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
       })
       // clean -> 0 (ran, and the record checks out); diverged -> 1 (ran, and
       // it doesn't); incomplete -> 2 (didn't fully check, so neither answer

@@ -45,15 +45,33 @@ export interface ToolScope {
  * One message on the path a call was made from, as the conversation tree holds
  * it.
  *
- * Three fields of the tree's message node, copied out. The run hands over
- * copies so a handler cannot change the tree the next step is built from.
- * `parts` are the parts the log recorded. A large one is a `ref` with a uri,
- * and a secret is `dropped`, so a handler reading text checks `kind` first.
+ * Fields of the tree's message node, copied out. The run hands over copies so
+ * a handler cannot change the tree the next step is built from. `parts` are
+ * the parts the log recorded. A large one is a `ref` with a uri, and a secret
+ * is `dropped`, so a handler reading text checks `kind` first.
+ *
+ * The tool fields let a handler find its own earlier results. An `assistant`
+ * message names the calls it asked for in `toolCalls`, and a `tool` message
+ * names the call it answers in `toolCallId`. A tool that should not repeat
+ * itself in one conversation, such as one that opens a note already open,
+ * matches the two to find the results it gave before.
  */
 export interface ToolPathMessage {
   readonly nodeId: NodeId
   readonly role: 'user' | 'assistant' | 'system' | 'tool'
   readonly parts: readonly ContentPart[]
+  /** The calls an `assistant` message asked for. Absent when it asked for none. */
+  readonly toolCalls?: readonly ToolPathCall[]
+  /** The call a `tool` message answers. */
+  readonly toolCallId?: string
+  /** Set on a `tool` message whose result was a failure. */
+  readonly isError?: boolean
+}
+
+/** One call an assistant message asked for: its id and the tool's name. */
+export interface ToolPathCall {
+  readonly toolCallId: string
+  readonly name: string
 }
 
 /**

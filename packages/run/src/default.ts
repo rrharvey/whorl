@@ -1,5 +1,5 @@
 /**
- * `whorl/default@5` — the policy a host that writes no code gets.
+ * `whorl/default@7` — the policy a host that writes no code gets.
  *
  * Three regions: the system prompt, the transcript, and the slot block. Slot
  * content is state a user or a resolver can write, so it renders as `data`
@@ -12,7 +12,10 @@
  * renderer, and then that renderer's text is what goes out for its members.
  * A cache marker goes at the end of the front of the payload the next step
  * should render identically, and a second one at the end of the slot block
- * when that block renders first.
+ * when that block renders first. A tool that declares `keepNewestResults` has
+ * that many of its newest results kept through trimming and compaction. An
+ * agent that declares skills gets their catalog after the system prompt, and
+ * the `<skill>` tag in a `load_skill` result is the only one left unescaped.
  *
  * `decide` walks the path, measures, and works out what to leave out. `render`
  * makes no choices, which is why it lives in a provider package and not here.
@@ -33,6 +36,13 @@ import type { MemberRenderer, RenderableMember, SlotTrust } from '@rrharvey/whor
 import { parseArguments } from '@rrharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
 import { dataNotice, markData } from './data-marking.js'
+import {
+  escapeSkillTags,
+  LOAD_SKILL_TOOL,
+  skillCatalog,
+  skillsHash,
+  type SkillCatalogEntry,
+} from './skills.js'
 import type {
   CacheBreakpoint,
   Deviation,
@@ -62,7 +72,7 @@ import {
 } from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 5
+export const DEFAULT_POLICY_VERSION = 7
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -115,17 +125,55 @@ function partText(part: ContentPart): string {
  * there. A node missing its `toolCallId` cannot be paired at all and falls back
  * to plain text — the tree should not produce one, and refusing to render the
  * whole path over it would lose more than it protects.
+ *
+ * Every result has its skill tags escaped, except a successful `load_skill`
+ * result on an agent that declares skills. `skillLoads` names those calls. So
+ * a web page a tool fetched cannot pose as a skill, and the notice can tell the
+ * model that `<skill>` text comes from the host.
  */
-function toolResultParts(node: MessageNode): readonly RenderedPart[] {
-  if (node.toolCallId === undefined) return node.parts.map(renderPart)
+function toolResultParts(
+  node: MessageNode,
+  skillLoads: ReadonlySet<ToolCallId>,
+): readonly RenderedPart[] {
+  if (node.toolCallId === undefined) {
+    return node.parts.map((part) => {
+      const rendered = renderPart(part)
+      return rendered.kind === 'text'
+        ? { ...rendered, text: escapeSkillTags(rendered.text) }
+        : rendered
+    })
+  }
+  const isError = node.isError ?? false
+  const content = node.parts.map(partText).join('')
   return [
     {
       kind: 'tool-result',
       toolCallId: node.toolCallId,
-      content: node.parts.map(partText).join(''),
-      isError: node.isError ?? false,
+      content: skillLoads.has(node.toolCallId) && !isError ? content : escapeSkillTags(content),
+      isError,
     },
   ]
+}
+
+/**
+ * The calls on this path whose results may carry a `<skill>` tag: every call to
+ * `load_skill`, when the agent declares skills, and none otherwise.
+ *
+ * Read off the path and the config, both of which a replay has, so a rebuild
+ * escapes the same results the original step did.
+ */
+function skillLoadCalls(
+  nodes: readonly MessageNode[],
+  config: ResolvedConfig,
+): ReadonlySet<ToolCallId> {
+  const calls = new Set<ToolCallId>()
+  if (config.skills.length === 0) return calls
+  for (const node of nodes) {
+    for (const call of node.toolCalls ?? []) {
+      if (call.name === LOAD_SKILL_TOOL) calls.add(call.toolCallId)
+    }
+  }
+  return calls
 }
 
 /** A call the assistant asked for, as the renderer wants it. */
@@ -149,10 +197,15 @@ function toolCallPart(call: ToolCall): RenderedPart {
  * `keep` filters the node's tool calls. It is how a dropped unpaired call
  * leaves without the rest of the message leaving with it.
  */
-function toBlock(node: MessageNode, providerId: string, keep: (call: ToolCall) => boolean): Block {
+function toBlock(
+  node: MessageNode,
+  providerId: string,
+  keep: (call: ToolCall) => boolean,
+  skillLoads: ReadonlySet<ToolCallId>,
+): Block {
   const parts =
     node.role === 'tool'
-      ? toolResultParts(node)
+      ? toolResultParts(node, skillLoads)
       : [...node.parts.map(renderPart), ...(node.toolCalls ?? []).filter(keep).map(toolCallPart)]
   const base: Block = { role: node.role satisfies BlockRole, parts, nodeId: node.nodeId }
   if (node.reasoning === undefined || node.reasoning.provider !== providerId) return base
@@ -256,11 +309,14 @@ function buildTranscript(
   nodes: readonly MessageNode[],
   providerId: string,
   plan: UnpairedPlan,
+  skillLoads: ReadonlySet<ToolCallId>,
 ): readonly Block[] {
   const blocks: Block[] = []
   for (const node of nodes) {
     if (plan.droppedNodes.has(node.nodeId)) continue
-    blocks.push(toBlock(node, providerId, (call) => !plan.droppedCalls.has(call.toolCallId)))
+    blocks.push(
+      toBlock(node, providerId, (call) => !plan.droppedCalls.has(call.toolCallId), skillLoads),
+    )
     for (const call of node.toolCalls ?? []) {
       const result = plan.synthesized.get(call.toolCallId)
       if (result === undefined) continue
@@ -291,6 +347,7 @@ function noticeLine(input: SystemRegionInput, config: ResolvedConfig): string | 
     externalData: input.slots.some((slot) => slot.trust !== 'host'),
     hostData: input.slots.some((slot) => slot.trust === 'host'),
     toolResults: config.tools.length > 0,
+    skills: config.skills.length > 0,
   })
 }
 
@@ -305,7 +362,12 @@ export interface SystemRegionInput {
 }
 
 /**
- * The system prompt, the date line, and the notice, in that order.
+ * The system prompt, the skill catalog, the date line, and the notice, in that
+ * order.
+ *
+ * The catalog sits right after the prompt because it reads as part of it: what
+ * this agent can load, in the agent's own system text. Like the notice, it
+ * follows only from what the agent declared, so it is the same on every step.
  *
  * Exported so a reader can show the system region of a step it cannot rebuild
  * in full. None of it depends on what a slot holds, so a `context.assembled`
@@ -314,6 +376,8 @@ export interface SystemRegionInput {
 export function systemRegion(input: SystemRegionInput, config: ResolvedConfig): readonly Block[] {
   const lines: string[] = []
   if (config.systemPrompt !== undefined) lines.push(config.systemPrompt.text)
+  const catalog = skillCatalog(config.skills)
+  if (catalog !== undefined) lines.push(catalog)
   if (config.includeDate) lines.push(dateLine(input.assembledAt))
   const notice = noticeLine(input, config)
   if (notice !== undefined) lines.push(notice)
@@ -530,8 +594,13 @@ function inPlay(input: AssemblyInput, config: ResolvedConfig): readonly MessageN
 function spliceSubstitutions(
   nodes: readonly MessageNode[],
   substitutions: readonly Substitution[],
-): { readonly nodes: readonly MessageNode[]; readonly applied: readonly Substitution[] } {
-  if (substitutions.length === 0) return { nodes, applied: [] }
+  kept: ReadonlySet<NodeId> = new Set(),
+): {
+  readonly nodes: readonly MessageNode[]
+  readonly applied: readonly Substitution[]
+  readonly keptThrough: readonly NodeId[]
+} {
+  if (substitutions.length === 0) return { nodes, applied: [], keptThrough: [] }
 
   const indexOf = new Map(nodes.map((node, index) => [node.nodeId, index]))
   const byNodeId = new Map(nodes.map((node) => [node.nodeId, node]))
@@ -551,21 +620,86 @@ function spliceSubstitutions(
     const summaryIndex = indexOf.get(substitution.summaryNodeId)
     if (summaryIndex !== undefined) skip.add(summaryIndex)
   }
-  if (applied.length === 0) return { nodes, applied: [] }
+  if (applied.length === 0) return { nodes, applied: [], keptThrough: [] }
 
+  // A kept node inside a summarized range is not lost to the summary. It
+  // renders right after the summary, in its own order, so the range's kept
+  // results come out as if the summary had stood in for everything else.
   const spliced: MessageNode[] = []
+  const keptThrough: NodeId[] = []
+  let held: MessageNode[] = []
   for (const [index, node] of nodes.entries()) {
     const substitution = insertAt.get(index)
     if (substitution !== undefined) {
+      spliced.push(...held)
+      held = []
       const summary = byNodeId.get(substitution.summaryNodeId)
       if (summary !== undefined) spliced.push(summary)
+    }
+    if (skip.has(index)) {
+      if (kept.has(node.nodeId)) {
+        held.push(node)
+        keptThrough.push(node.nodeId)
+      }
       continue
     }
-    if (skip.has(index)) continue
+    spliced.push(...held)
+    held = []
     spliced.push(node)
   }
+  spliced.push(...held)
 
-  return { nodes: spliced, applied }
+  return { nodes: spliced, applied, keptThrough }
+}
+
+/**
+ * The nodes no trimming may drop, because a tool asked to keep its newest
+ * results with `keepNewestResults`.
+ *
+ * Walks the path newest first and counts each tool's successful results. A
+ * result within its tool's count is kept. So is the assistant node that made
+ * the call, with every other result that node's calls got, because a provider
+ * refuses a call that has no result after it. A result with `isError` set
+ * takes no place, so a failed load leaves the count for the real ones.
+ *
+ * Reads only the path and the declared counts. A rebuild never runs it: the
+ * evictions are recorded, and so are the nodes a compaction kept.
+ */
+export function keptNodes(
+  nodes: readonly MessageNode[],
+  keep: ReadonlyMap<string, number>,
+): ReadonlySet<NodeId> {
+  const kept = new Set<NodeId>()
+  if (keep.size === 0) return kept
+
+  const calls = new Map<ToolCallId, { readonly name: string; readonly asker: NodeId }>()
+  const answers = new Map<NodeId, NodeId[]>()
+  for (const node of nodes) {
+    for (const call of node.toolCalls ?? []) {
+      calls.set(call.toolCallId, { name: call.name, asker: node.nodeId })
+    }
+    if (node.role !== 'tool' || node.toolCallId === undefined) continue
+    const asker = calls.get(node.toolCallId)?.asker
+    if (asker === undefined) continue
+    const list = answers.get(asker) ?? []
+    list.push(node.nodeId)
+    answers.set(asker, list)
+  }
+
+  const counted = new Map<string, number>()
+  for (const node of nodes.toReversed()) {
+    if (node.role !== 'tool' || node.toolCallId === undefined || node.isError === true) continue
+    const call = calls.get(node.toolCallId)
+    if (call === undefined) continue
+    const limit = keep.get(call.name)
+    if (limit === undefined) continue
+    const seen = (counted.get(call.name) ?? 0) + 1
+    counted.set(call.name, seen)
+    if (seen > limit) continue
+    kept.add(call.asker)
+    for (const answer of answers.get(call.asker) ?? []) kept.add(answer)
+  }
+  return kept
 }
 
 /** What a part weighs, which is every string that ends up in the payload. */
@@ -676,6 +810,26 @@ function toolFields(input: AssemblyInput, config: ResolvedConfig): Partial<Polic
       input.prior?.tools,
       input.stepIndex,
       config.restatementSteps.tools,
+    ),
+  }
+}
+
+/**
+ * The skill catalog, restated. It goes on the system prompt's cadence, because
+ * the catalog is part of the system part and changes when the prompt does.
+ */
+function skillFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
+  if (config.skills.length === 0) return {}
+  const entries = config.skills.map(
+    ({ name, description }): SkillCatalogEntry => ({ name, description }),
+  )
+  return {
+    skills: restated(
+      entries,
+      skillsHash(entries),
+      input.prior?.skills,
+      input.stepIndex,
+      config.restatementSteps.systemPrompt,
     ),
   }
 }
@@ -818,6 +972,7 @@ function recipe(
 
     // The tools by name and schema version, on every record.
     toolSchemaVersions: config.tools.map((tool) => `${tool.name}@${tool.schemaVersion}`),
+    ...skillFields(input, config),
 
     // Which code ran.
     assemblyPolicyId: DEFAULT_POLICY_ID,
@@ -910,7 +1065,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // Substitutions splice in before anything else touches the path — a
     // compacted range and its summary node are what `planUnpaired`, grouping,
     // and eviction all see from here on, not the original nodes.
-    const { nodes, applied } = spliceSubstitutions(inPlay(input, config), input.substitutions)
+    const playing = inPlay(input, config)
+    const kept = keptNodes(playing, config.keepNewestResults)
+    const { nodes, applied, keptThrough } = spliceSubstitutions(playing, input.substitutions, kept)
 
     // Unpaired calls are resolved before eviction, not after. Providers refuse
     // a dangling call, and the eviction search must measure what would actually
@@ -918,7 +1075,11 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const unpaired = planUnpaired(nodes)
 
     const result = evict(
-      groupBlocks(buildTranscript(nodes, input.providerId, unpaired.plan), cost),
+      groupBlocks(
+        buildTranscript(nodes, input.providerId, unpaired.plan, skillLoadCalls(nodes, config)),
+        cost,
+        kept,
+      ),
       fixedCost,
       evictionTarget(config.budgetLimit, config.headroom),
     )
@@ -929,6 +1090,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
       ...slotDriftDeviations(input),
       ...slotBudgetDeviations(input),
       ...unpaired.deviations,
+      ...(keptThrough.length === 0
+        ? []
+        : [{ kind: 'kept-through-compaction' as const, nodeIds: keptThrough }]),
       ...(result.dropped.length === 0
         ? []
         : [
@@ -983,7 +1147,16 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // Same splice, deterministically, from the substitutions the caller
     // supplies — the recorded `context.assembled.substitutions`, not a fresh
     // discovery. No estimator runs here, same as everywhere else in replay.
-    const { nodes: splicedNodes } = spliceSubstitutions(inPlay(input, config), input.substitutions)
+    const keptThrough = new Set<NodeId>()
+    for (const deviation of deviations) {
+      if (deviation.kind !== 'kept-through-compaction') continue
+      for (const node of readNodeIds(deviation['nodeIds'])) keptThrough.add(node)
+    }
+    const { nodes: splicedNodes } = spliceSubstitutions(
+      inPlay(input, config),
+      input.substitutions,
+      keptThrough,
+    )
 
     for (const deviation of deviations) {
       switch (deviation.kind) {
@@ -1031,6 +1204,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
           // members, so `input.slots` already holds only the ones that fit.
           // The record is here so a reader knows some were left out.
           continue
+        case 'kept-through-compaction':
+          // Applied above, before the splice, because it changes which nodes
+          // the splice leaves on the path.
+          continue
         case 'proposal-hook-skipped':
           // Loop-computed, like the substitutions splice above — a hook
           // running or not never changed the rendered bytes, so there is
@@ -1056,11 +1233,12 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // wants a cost per block and adds them up, but replay never reads the
     // total and runs no estimator, so zero is the honest answer here.
     const grouped = groupBlocks(
-      buildTranscript(splicedNodes, input.providerId, {
-        synthesized,
-        droppedCalls,
-        droppedNodes,
-      }),
+      buildTranscript(
+        splicedNodes,
+        input.providerId,
+        { synthesized, droppedCalls, droppedNodes },
+        skillLoadCalls(splicedNodes, config),
+      ),
       () => 0,
     )
     const transcript = grouped

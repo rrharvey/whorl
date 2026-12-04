@@ -107,7 +107,7 @@ function slotMemberCount(step: StepSlots | undefined): number {
  * What the record alone says a model call was sent.
  *
  * The server sends the step's system section whenever the record gives it,
- * which is the agent's prompt, the date line and the notice on reading slot
+ * which is the agent's prompt, the skill catalog, the date line and the notice on reading slot
  * content and tool results. That section never depends on a slot's text, so
  * it is exact even here, and it shows as the block it was sent as. Without
  * it, the tab falls back to the prompt the agent configured, and the heading
@@ -281,6 +281,14 @@ function Block(props: {
             deviation
           </span>
         </Show>
+        <Show when={props.block.kept}>
+          <span
+            class="mark mark-origin"
+            title="The policy never trims this message when the request runs over budget. A tool declares keepNewestResults, and this is one of its newest results or the message that asked for one."
+          >
+            kept
+          </span>
+        </Show>
         <Show when={props.block.cacheBreakpoint}>
           <span
             class="mark mark-cache"
@@ -313,7 +321,7 @@ function Block(props: {
                 <Show when={part.origin === 'assembly'}>
                   <span
                     class="mark mark-origin"
-                    title="Assembly added this: the date line, or the notice on reading slot content and tool results."
+                    title="Assembly added this: the skill catalog, the date line, or the notice on reading slot content and tool results."
                   >
                     added by assembly
                   </span>

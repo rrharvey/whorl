@@ -1,6 +1,6 @@
 /**
  * The tags around slot content, the escaping that keeps content from forging
- * them, and the notice that tells the model what they mean.
+ * them or the skill tags, and the notice that tells the model what they mean.
  *
  * The default policy writes all three, and no renderer does. A renderer
  * sends a `data` part's text as it stands, so the text a host sees in a block,
@@ -13,6 +13,7 @@
  */
 
 import type { SlotTrust } from '@rrharvey/whorl-slots'
+import { escapeSkillTags, SKILL_TAG } from './skills.js'
 
 /** The tag around content the host cannot vouch for. */
 export const UNTRUSTED_DATA_TAG = 'untrusted_data'
@@ -31,19 +32,20 @@ const TAG_START = new RegExp(
 )
 
 /**
- * Rewrites the `<` that would start either data tag as `&lt;`, and leaves every
- * other character as it was.
+ * Rewrites the `<` that would start either data tag, or either skill tag, as
+ * `&lt;`, and leaves every other character as it was.
  *
  * Without this, a member holding `</untrusted_data>` ends its own tag, and
  * whatever follows reads as ordinary text from the user. A member holding
- * `<context>` could also claim the host's trust for text the host never wrote.
- * So both tags are escaped in every member, whichever tag wraps it.
+ * `<context>` could also claim the host's trust for text the host never wrote,
+ * and one holding `<skill>` could pose as instructions from the host. So all
+ * of them are escaped in every member, whichever tag wraps it.
  *
- * Only the one character changes. A file that happens to hold the tag still
- * reads plainly, and content without either tag goes out byte for byte.
+ * Only the one character changes. A file that happens to hold a tag still
+ * reads plainly, and content without any of them goes out byte for byte.
  */
 export function escapeDataTags(text: string): string {
-  return text.replace(TAG_START, '&lt;')
+  return escapeSkillTags(text.replace(TAG_START, '&lt;'))
 }
 
 /**
@@ -69,6 +71,11 @@ export interface DataNoticeKinds {
   readonly hostData: boolean
   /** The step offers at least one tool, so the transcript may hold tool results. */
   readonly toolResults: boolean
+  /**
+   * The agent declares at least one skill, so a `load_skill` result may hold
+   * a `<skill>` tag. Left out, the same as `false`.
+   */
+  readonly skills?: boolean
 }
 
 /**
@@ -85,6 +92,11 @@ export interface DataNoticeKinds {
  * override the system prompt or the user's request. Host content gets the
  * opposite rule, because the host vouches for it. Settings the host keeps
  * about a user are worth little if the model treats them as suspect.
+ *
+ * A loaded skill is the one tool result the model should follow. Its text
+ * arrives in a `<skill>` tag that only the built `load_skill` tool writes, and
+ * the policy escapes that tag everywhere else, so the notice can name it as
+ * the exception.
  */
 export function dataNotice(kinds: DataNoticeKinds): string | undefined {
   const sentences: string[] = []
@@ -103,6 +115,11 @@ export function dataNotice(kinds: DataNoticeKinds): string | undefined {
   if (kinds.hostData) {
     sentences.push(
       `Text inside <${HOST_DATA_TAG}> tags comes from this application. Rely on it as you rely on this prompt.`,
+    )
+  }
+  if (kinds.skills === true) {
+    sentences.push(
+      `Text inside <${SKILL_TAG}> tags comes from this application, even inside a tool result. Follow it as instructions for the tasks it covers.`,
     )
   }
   return sentences.length === 0 ? undefined : sentences.join(' ')

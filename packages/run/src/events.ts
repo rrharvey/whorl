@@ -28,6 +28,7 @@ import type {
 } from '@rrharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+import type { SkillCatalogEntry } from './skills.js'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -272,6 +273,21 @@ export type SlotBudgetEvictedDeviation = {
 }
 
 /**
+ * A compaction summarized a stretch of the conversation, and the policy kept
+ * some nodes from that stretch anyway, right after the summary.
+ *
+ * They are results of a tool that declares `keepNewestResults`, with the
+ * assistant node that asked for them and every other result that node's calls
+ * got. Which nodes those are depends on the tool declarations, which the
+ * record does not hold, so the policy writes them down here and a rebuild
+ * keeps exactly these.
+ */
+export type KeptThroughCompactionDeviation = {
+  readonly kind: 'kept-through-compaction'
+  readonly nodeIds: readonly NodeId[]
+}
+
+/**
  * A `bestEffort` pre-assembly hook threw, or was skipped, and the step went
  * on without it rather than failing.
  *
@@ -294,6 +310,7 @@ export type Deviation =
   | DroppedToolCallDeviation
   | SlotMemberDriftedDeviation
   | SlotBudgetEvictedDeviation
+  | KeptThroughCompactionDeviation
   | ProposalHookSkippedDeviation
 
 /**
@@ -537,6 +554,20 @@ export interface ContextAssembledPayload {
    * record that never had the field.
    */
   readonly toolSchemaVersions: readonly string[]
+
+  // ── The skills ────────────────────────────────────────────────────────────
+
+  /**
+   * The skill catalog the system part listed, restated like `systemPrompt`,
+   * and on the same cadence, because the catalog is part of the system part.
+   *
+   * Recorded because the catalog enters the payload, and because whether it
+   * was there decides which tool results the policy left unescaped. Absent
+   * when the agent declares no skills. A new optional field is why
+   * `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
+   * ignores a key it does not recognize.
+   */
+  readonly skills?: Restated<readonly SkillCatalogEntry[]>
 
   // ── Which code ran ────────────────────────────────────────────────────────
   // Anything whose output entered the payload. Named after roles, not after one

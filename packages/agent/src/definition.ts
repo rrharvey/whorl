@@ -5,7 +5,8 @@
  * sampling, the per-step settings, the tools, the step ceiling and the budget.
  * It also holds the slots the agent sees beside the transcript and where they
  * go in the request, the resolvers that turn a slot's references into text,
- * the pre-assembly hooks that fill slots, and the guardrail. It names no database, no server and no model
+ * the pre-assembly hooks that fill slots, the skills the model may load, and
+ * the guardrail. It names no database, no server and no model
  * provider. So one definition can feed a host's own HTTP server, its eval
  * suite and `whorl-dev`, and all three run the same agent.
  *
@@ -36,6 +37,14 @@ import {
 } from '@rrharvey/whorl-run'
 import { parseSlotDeclaration, type SlotDeclaration } from '@rrharvey/whorl-slots'
 import { toolRegistry, type ToolHandler } from '@rrharvey/whorl-tools'
+import {
+  checkSkills,
+  DEFAULT_SKILL_LIMIT,
+  SKILL_TOOL_NAMES,
+  skillCatalogEntries,
+  skillTools,
+  type Skill,
+} from './skills.js'
 
 const DEFAULT_BUDGET_LIMIT = 200_000
 const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
@@ -108,6 +117,21 @@ export interface AgentDefinitionOptions {
   readonly hooks?: readonly ProposalHook[]
   /** Checks each covered step's text before it is sent or stored. */
   readonly guardrail?: Guardrail
+  /**
+   * Named sets of instructions the model loads only when a task needs them.
+   *
+   * The model always sees one catalog line per skill, after the system prompt.
+   * It reads a skill's full text by calling the built `load_skill` tool, and a
+   * skill's reference files with `read_skill_file`. Whorl adds both tools to
+   * the ones in `tools`, so a host tool may not use either name.
+   */
+  readonly skills?: readonly Skill[]
+  /**
+   * How many of the newest skill loads stay in view when old turns are
+   * trimmed. Defaults to 4. A load past the limit becomes an ordinary turn
+   * that may be trimmed, and the model can load that skill again.
+   */
+  readonly skillLimit?: number
 }
 
 /**
@@ -132,6 +156,8 @@ export interface AgentDefinition {
   readonly resolvers: readonly Resolver[]
   readonly hooks: readonly ProposalHook[]
   readonly guardrail?: Guardrail
+  readonly skills: readonly Skill[]
+  readonly skillLimit: number
 }
 
 /** The model provider a run talks to. A definition never holds one. */
@@ -192,6 +218,16 @@ function checkSlots(slots: readonly SlotDeclaration[], resolvers: readonly Resol
 export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   const tools = options.tools ?? []
   toolRegistry(tools)
+  const skills = options.skills ?? []
+  const skillLimit = options.skillLimit ?? DEFAULT_SKILL_LIMIT
+  checkSkills(skills, skillLimit)
+  for (const handler of tools) {
+    if (skills.length > 0 && SKILL_TOOL_NAMES.includes(handler.declaration.name)) {
+      throw new TypeError(
+        `the tool ${handler.declaration.name} has the name of a tool Whorl builds for skills. Rename it, or drop \`skills\``,
+      )
+    }
+  }
   const slots = options.slots ?? []
   const resolvers = options.resolvers ?? []
   const hooks = options.hooks ?? []
@@ -235,6 +271,8 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     resolvers,
     hooks,
     ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
+    skills,
+    skillLimit,
   })
 }
 
@@ -247,12 +285,14 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
  *
  * The result leaves `tools`, `slots` and `hooks` out when the definition has
  * none, which is what the run functions read as "this run offers no tools",
- * "declares no slots" and "runs no hooks".
+ * "declares no slots" and "runs no hooks". The tools Whorl builds for skills
+ * follow the host's own, and the skill catalog goes to the policy.
  */
 export function agentRunOptions(
   definition: AgentDefinition,
   provider: AgentProvider,
 ): AgentRunOptions {
+  const tools = [...definition.tools, ...skillTools(definition.skills, definition.skillLimit)]
   return {
     ...(definition.name === undefined ? {} : { agent: definition.name }),
     renderer: provider.renderer,
@@ -266,8 +306,9 @@ export function agentRunOptions(
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
       slotBlockPosition: definition.slotBlockPosition,
       dataNotice: definition.dataNotice,
+      ...(definition.skills.length === 0 ? {} : { skills: skillCatalogEntries(definition.skills) }),
     },
-    ...(definition.tools.length === 0 ? {} : { tools: toolRegistry(definition.tools) }),
+    ...(tools.length === 0 ? {} : { tools: toolRegistry(tools) }),
     ...(definition.slots.length === 0
       ? {}
       : {

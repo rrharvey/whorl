@@ -57,6 +57,24 @@ describe('tool', () => {
     expect(handler.declaration).toMatchObject({ effectful: true, honorsIdempotencyKey: true })
   })
 
+  it('carries keepNewestResults onto the declaration, and leaves it off when unset', () => {
+    const openNote = tool({
+      name: 'open_note',
+      description: 'opens a note',
+      inputSchema: { type: 'object' },
+      keepNewestResults: 1,
+      run: () => 'the note',
+    })
+    expect(openNote.declaration.keepNewestResults).toBe(1)
+    const echo = tool({
+      name: 'echo',
+      description: 'echoes the input',
+      inputSchema: { type: 'object' },
+      run: () => 'hi',
+    })
+    expect('keepNewestResults' in echo.declaration).toBe(false)
+  })
+
   it('awaits an async run function', async () => {
     const handler = tool({
       name: 'delayed',

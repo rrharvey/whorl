@@ -1,0 +1,281 @@
+/**
+ * Skills: named sets of instructions a model loads only when a task needs them.
+ *
+ * A host lists its skills on `defineAgent`. From that list Whorl builds three
+ * things:
+ *
+ * - The catalog, one line per skill, which the default policy writes into the
+ *   system part of every request.
+ * - The `load_skill` tool. It returns a skill's full text inside a `<skill>`
+ *   tag, and keeps its newest results when old turns are trimmed.
+ * - The `read_skill_file` tool, offered only when some skill has reference
+ *   files. A file comes back as an ordinary tool result and is trimmed like
+ *   one, because reference files are long and usually read once.
+ *
+ * This follows the open Agent Skills format. The model always sees the short
+ * catalog, and it pays for a skill's full text only after it asks for it.
+ */
+
+import {
+  LOAD_SKILL_TOOL,
+  markSkill,
+  READ_SKILL_FILE_TOOL,
+  skillOpening,
+  type SkillCatalogEntry,
+} from '@rrharvey/whorl-run'
+import type { ToolHandler, ToolPathMessage } from '@rrharvey/whorl-tools'
+import { tool } from './tool.js'
+
+/** How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`. */
+export const DEFAULT_SKILL_LIMIT = 4
+
+/** The longest description the Agent Skills format allows. */
+const MAX_DESCRIPTION_LENGTH = 1024
+
+/**
+ * A name the Agent Skills format allows: lowercase letters, digits and single
+ * hyphens, at most 64 characters, starting and ending with a letter or digit.
+ */
+const SKILL_NAME = /^[a-z0-9](?:-?[a-z0-9])*$/u
+const MAX_NAME_LENGTH = 64
+
+/** One reference file a skill offers, read only when the model asks for it. */
+export interface SkillFile {
+  /** How the skill names the file, such as `wind-thresholds.md`. Unique within the skill. */
+  readonly path: string
+  /** One line on what the file holds, shown to the model when the skill loads. */
+  readonly description: string
+  /** Returns the file's text. Called each time the model reads the file. */
+  readonly load: () => string | Promise<string>
+}
+
+/** One skill, as a host declares it on `defineAgent`. */
+export interface Skill {
+  /**
+   * How the model asks for the skill. Lowercase letters, digits and hyphens,
+   * at most 64 characters, as the Agent Skills format requires.
+   */
+  readonly name: string
+  /** One line in the catalog. The model reads it to decide when to load the skill. */
+  readonly description: string
+  /**
+   * Bump it whenever the instructions change. It goes on the `<skill>` tag, so
+   * the record shows which text the model read, and a skill loaded at an older
+   * version loads again.
+   */
+  readonly version: string
+  /** Returns the skill's full text. Called each time the model loads the skill. */
+  readonly instructions: () => string | Promise<string>
+  /** Reference files the instructions may point the model to. */
+  readonly files?: readonly SkillFile[]
+}
+
+/**
+ * Checks a list of skills, and throws a `TypeError` naming each problem.
+ *
+ * Here because a definition often comes from a plain JavaScript config file
+ * that no compiler checked. A misspelled field there would otherwise make a
+ * skill the model can see and never load.
+ */
+export function checkSkills(skills: readonly Skill[], skillLimit: number): void {
+  const issues: string[] = []
+  if (!Number.isInteger(skillLimit) || skillLimit < 1) {
+    issues.push(`skillLimit must be a whole number of at least 1, got ${skillLimit}`)
+  }
+  const names = new Set<string>()
+  for (const [index, skill] of skills.entries()) {
+    const label = typeof skill.name === 'string' ? `skill "${skill.name}"` : `skills[${index}]`
+    if (typeof skill.name !== 'string' || !isSkillName(skill.name)) {
+      issues.push(
+        `${label}: the name must be 1 to 64 lowercase letters, digits and single hyphens, starting and ending with a letter or digit`,
+      )
+    } else if (names.has(skill.name)) {
+      issues.push(`two skills are declared with the same name: ${skill.name}`)
+    } else {
+      names.add(skill.name)
+    }
+    if (
+      typeof skill.description !== 'string' ||
+      skill.description.trim() === '' ||
+      skill.description.length > MAX_DESCRIPTION_LENGTH
+    ) {
+      issues.push(`${label}: the description must be 1 to 1024 characters`)
+    }
+    if (typeof skill.version !== 'string' || skill.version.trim() === '') {
+      issues.push(`${label}: the version must be a non-empty string`)
+    }
+    if (typeof skill.instructions !== 'function') {
+      issues.push(`${label}: instructions must be a function that returns the skill's text`)
+    }
+    const paths = new Set<string>()
+    for (const [fileIndex, file] of (skill.files ?? []).entries()) {
+      const fileLabel = `${label} files[${fileIndex}]`
+      if (typeof file.path !== 'string' || file.path.trim() === '') {
+        issues.push(`${fileLabel}: the path must be a non-empty string`)
+      } else if (paths.has(file.path)) {
+        issues.push(`${label} lists the file ${file.path} twice`)
+      } else {
+        paths.add(file.path)
+      }
+      if (typeof file.description !== 'string' || file.description.trim() === '') {
+        issues.push(`${fileLabel}: the description must be a non-empty string`)
+      }
+      if (typeof file.load !== 'function') {
+        issues.push(`${fileLabel}: load must be a function that returns the file's text`)
+      }
+    }
+  }
+  if (issues.length > 0) throw new TypeError(`invalid skills:\n- ${issues.join('\n- ')}`)
+}
+
+function isSkillName(name: string): boolean {
+  return name.length <= MAX_NAME_LENGTH && SKILL_NAME.test(name)
+}
+
+/** The catalog entries the default policy writes into the system part. */
+export function skillCatalogEntries(skills: readonly Skill[]): readonly SkillCatalogEntry[] {
+  return skills.map(({ name, description }) => ({ name, description }))
+}
+
+/** The names of the tools Whorl builds for skills. A host tool may not use them. */
+export const SKILL_TOOL_NAMES: readonly string[] = [LOAD_SKILL_TOOL, READ_SKILL_FILE_TOOL]
+
+/**
+ * The tools Whorl builds for a list of skills: `load_skill`, and
+ * `read_skill_file` when some skill has reference files. None at all for an
+ * agent with no skills.
+ */
+export function skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[] {
+  if (skills.length === 0) return []
+  const tools = [loadSkillTool(skills, skillLimit)]
+  if (skills.some((skill) => (skill.files ?? []).length > 0)) tools.push(readSkillFileTool(skills))
+  return tools
+}
+
+function loadSkillTool(skills: readonly Skill[], skillLimit: number): ToolHandler {
+  const byName = new Map(skills.map((skill) => [skill.name, skill]))
+  const names = skills.map((skill) => skill.name).join(', ')
+  return tool({
+    name: LOAD_SKILL_TOOL,
+    description:
+      'Loads the full instructions of a skill listed in the system prompt. Call it before you start a task the skill covers, and follow the instructions it returns.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The name of the skill, as the list gives it.' },
+      },
+      required: ['name'],
+      additionalProperties: false,
+    },
+    // The loaded skill stays in view when old turns are trimmed. The newest
+    // `skillLimit` loads are kept, so skills cannot crowd out the conversation.
+    keepNewestResults: skillLimit,
+    run: async (args, context) => {
+      const name = args['name']
+      const skill = typeof name === 'string' ? byName.get(name) : undefined
+      if (skill === undefined) {
+        return {
+          content: `There is no skill named ${JSON.stringify(name)}. The skills are: ${names}.`,
+          isError: true,
+        }
+      }
+      // An error result, so it takes no kept place and cannot push the skill
+      // it points at out of the newest loads.
+      if (isLoaded(context.path, skill, skillLimit)) {
+        return {
+          content: `The skill ${skill.name} is already loaded. Its instructions are in an earlier ${LOAD_SKILL_TOOL} result in this conversation.`,
+          isError: true,
+        }
+      }
+      return markSkill(skill.name, skill.version, withFileList(skill, await skill.instructions()))
+    },
+  })
+}
+
+/** The instructions, followed by the reference files the skill offers, when it has any. */
+function withFileList(skill: Skill, instructions: string): string {
+  const files = skill.files ?? []
+  if (files.length === 0) return instructions
+  return [
+    instructions,
+    '',
+    `Reference files for this skill. Read one with the ${READ_SKILL_FILE_TOOL} tool when you need it:`,
+    ...files.map((file) => `- ${file.path}: ${file.description.replaceAll(/\s+/gu, ' ').trim()}`),
+  ].join('\n')
+}
+
+/**
+ * Whether this version of the skill is among the newest `skillLimit`
+ * successful `load_skill` results on the path.
+ *
+ * The same count the default policy keeps from trimming, so a skill this
+ * reports as loaded is one the model can still see. A load that has fallen out
+ * of the newest ones may be trimmed, so the skill loads again.
+ */
+function isLoaded(path: readonly ToolPathMessage[], skill: Skill, skillLimit: number): boolean {
+  const loads = new Set<string>()
+  for (const message of path) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name === LOAD_SKILL_TOOL) loads.add(call.toolCallId)
+    }
+  }
+  const opening = skillOpening(skill.name, skill.version)
+  let counted = 0
+  for (const message of path.toReversed()) {
+    if (counted >= skillLimit) return false
+    if (message.role !== 'tool' || message.toolCallId === undefined) continue
+    if (!loads.has(message.toolCallId) || message.isError === true) continue
+    counted += 1
+    if (textOf(message).startsWith(opening)) return true
+  }
+  return false
+}
+
+/** The text a message's first part starts with: inline data, or the preview of a large part. */
+function textOf(message: ToolPathMessage): string {
+  const part = message.parts[0]
+  if (part === undefined) return ''
+  if (part.kind === 'inline') return part.data
+  if (part.kind === 'ref') return part.preview ?? ''
+  return ''
+}
+
+function readSkillFileTool(skills: readonly Skill[]): ToolHandler {
+  const withFiles = skills.filter((skill) => (skill.files ?? []).length > 0)
+  const byName = new Map(withFiles.map((skill) => [skill.name, skill]))
+  return tool({
+    name: READ_SKILL_FILE_TOOL,
+    description:
+      "Reads one of a skill's reference files. A loaded skill lists its files and what each one holds.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        skill: { type: 'string', description: 'The name of the skill the file belongs to.' },
+        path: { type: 'string', description: 'The path of the file, as the skill lists it.' },
+      },
+      required: ['skill', 'path'],
+      additionalProperties: false,
+    },
+    run: async (args) => {
+      const name = args['skill']
+      const skill = typeof name === 'string' ? byName.get(name) : undefined
+      if (skill === undefined) {
+        const names = withFiles.map((entry) => entry.name).join(', ')
+        return {
+          content: `No skill named ${JSON.stringify(name)} has reference files. The skills with files are: ${names}.`,
+          isError: true,
+        }
+      }
+      const files = skill.files ?? []
+      const file = files.find((entry) => entry.path === args['path'])
+      if (file === undefined) {
+        const paths = files.map((entry) => entry.path).join(', ')
+        return {
+          content: `The skill ${skill.name} has no file ${JSON.stringify(args['path'])}. Its files are: ${paths}.`,
+          isError: true,
+        }
+      }
+      return file.load()
+    },
+  })
+}

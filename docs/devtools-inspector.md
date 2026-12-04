@@ -108,8 +108,12 @@ came from, its exact bytes and its estimated tokens.
 Marks on a block say what the policy did.
 
 - A system part reads `from config` when it is the agent's own prompt, and
-  `added by assembly` when the policy wrote it, such as the date line or the notice on
-  reading slot content.
+  `added by assembly` when the policy wrote it, such as the skill catalog, the date line
+  or the notice on reading slot content.
+- `kept` marks a message the policy never trims, because a tool declares
+  `keepNewestResults` and this is one of its newest results or the call that asked for
+  one. The mark needs the agent's tools, so it shows only when the dev tools run with the
+  agent.
 - `cache breakpoint` marks the block the request asked the provider to cache up to.
 - `deviation` marks a tool result the policy wrote because the conversation held none.
 - `drifted` marks a slot member whose source has changed since the step.

@@ -65,6 +65,27 @@ interface ToolDeclarationBase {
    * waits an hour for a client, the other should fail loudly at the call site.
    */
   readonly clientSide?: boolean
+
+  /**
+   * How many of this tool's newest results the default assembly policy keeps
+   * when the request runs over budget. Left out, the tool's results are
+   * trimmed like any other turn, oldest first.
+   *
+   * For a tool whose result the model should keep seeing for the rest of the
+   * conversation, such as a notes app's `open_note` keeping the open note in
+   * view. With `1`, only the newest result is kept, and an older one becomes an
+   * ordinary turn again.
+   *
+   * Only successful results count. A result with `isError` set is trimmed like
+   * any other turn and does not take a place. A kept result stays with the
+   * assistant message that asked for it, and with every other result that
+   * message's calls got, because a call without its result is refused by the
+   * provider. A compaction that summarizes the stretch around a kept result
+   * keeps the result too, right after the summary.
+   *
+   * Not part of what the model sees, so it does not move `schemaVersion`.
+   */
+  readonly keepNewestResults?: number
 }
 
 /**

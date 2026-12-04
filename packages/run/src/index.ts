@@ -136,6 +136,7 @@ export {
   type RunStatusChangedPayload,
   type SlotBlockPosition,
   type SlotBudgetEvictedDeviation,
+  type KeptThroughCompactionDeviation,
   type SlotMemberDriftedDeviation,
   type StepCompleted,
   type StepFailed,
@@ -218,6 +219,7 @@ export {
   DEFAULT_POLICY_ID,
   DEFAULT_POLICY_VERSION,
   FRAMEWORK_REDUCER_VERSION,
+  keptNodes,
   secretTombstone,
   slotMemberText,
   systemPromptHash,
@@ -319,6 +321,19 @@ export {
   UNTRUSTED_DATA_TAG,
   type DataNoticeKinds,
 } from './data-marking.js'
+
+export {
+  escapeSkillTags,
+  LOAD_SKILL_TOOL,
+  markSkill,
+  READ_SKILL_FILE_TOOL,
+  SKILL_CATALOG_TAG,
+  SKILL_TAG,
+  skillCatalog,
+  skillOpening,
+  skillsHash,
+  type SkillCatalogEntry,
+} from './skills.js'
 
 export type {
   Block,
