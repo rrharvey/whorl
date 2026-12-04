@@ -27,6 +27,7 @@ import {
   DEFAULT_POLICY,
   hasValue,
   isStated,
+  keptNodes,
   readStream,
   renderedHash,
   resolveConfig,
@@ -60,6 +61,14 @@ export interface VerifyOptions {
    * record. Without them such a step is reported as unavailable.
    */
   readonly slots?: SlotSource
+  /**
+   * The agent's tool declarations. Read only for `keepNewestResults`, to mark
+   * the results the policy keeps when it trims old turns. The record does not
+   * say which results those were, because the policy works it out again from
+   * the path. Without these no block is marked kept, and the rebuild is the
+   * same either way.
+   */
+  readonly tools?: readonly { readonly name: string; readonly keepNewestResults?: number }[]
 }
 
 const DEFAULT_BUDGET_LIMIT = 10_000_000
@@ -138,7 +147,8 @@ export interface RequestPart {
   /**
    * On a part of the system section only. `config` means the text is the
    * prompt the agent configured. `assembly` means assembly added it, which is
-   * the date line or the notice on reading slot content and tool results.
+   * the skill catalog, the date line or the notice on reading slot content and
+   * tool results.
    */
   readonly origin?: 'config' | 'assembly'
   /** On a tool call and on a tool result. */
@@ -177,6 +187,13 @@ export interface RequestBlock {
   readonly reasoningBytes?: number
   /** The renderer was told to mark this block as the end of a stretch the provider may cache. */
   readonly cacheBreakpoint?: true
+  /**
+   * The policy never trims this message, because a tool declares
+   * `keepNewestResults` and this is one of its newest results, or the
+   * assistant message that asked for one. Set only when the dev tools were
+   * given the agent's tools.
+   */
+  readonly kept?: true
 }
 
 /**
@@ -400,7 +417,13 @@ async function rebuildStep(
   )
   const tools = await resolveRestated(driver, scope, events, recipe.tools, (s) => s.tools)
   const stated = await resolveRestated(driver, scope, events, recipe.slots, (s) => s.slots)
-  if (prompt === 'unavailable' || tools === 'unavailable' || stated === 'unavailable') {
+  const skills = await resolveRestated(driver, scope, events, recipe.skills, (s) => s.skills)
+  if (
+    prompt === 'unavailable' ||
+    tools === 'unavailable' ||
+    stated === 'unavailable' ||
+    skills === 'unavailable'
+  ) {
     return unavailable('the record points back at a full statement this stream does not hold')
   }
   let slots: Parameters<typeof DEFAULT_POLICY.replay>[0]['slots'] = []
@@ -446,6 +469,9 @@ async function rebuildStep(
         effectful: false,
       })),
       ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
+      // The catalog the system part listed. Whether it was there also decides
+      // which tool results the policy left unescaped.
+      ...(skills === undefined ? {} : { skills }),
       // Absent on a record written before slots could go first, which is the
       // same as the old fixed place after the messages.
       ...(recipe.slotBlockPosition === undefined
@@ -470,7 +496,12 @@ async function rebuildStep(
   const described = {
     body: rebuilt.body,
     system,
-    blocks: describeBlocks(blocks, prompt, recipe.budgetEstimatorVersion),
+    blocks: describeBlocks(
+      blocks,
+      prompt,
+      recipe.budgetEstimatorVersion,
+      keptOnPath(tree, recipe, options.tools),
+    ),
     tools: tools ?? [],
     record,
   }
@@ -539,6 +570,7 @@ function describeBlocks(
   blocks: readonly Block[],
   configuredPrompt: string | undefined,
   estimatorVersion: string,
+  kept: ReadonlySet<string>,
 ): readonly RequestBlock[] {
   const measure =
     estimatorVersion === CHARS_4.version
@@ -578,8 +610,30 @@ function describeBlocks(
       ...(estimatedTokens === undefined ? {} : { estimatedTokens }),
       ...(reasoningBytes === undefined ? {} : { reasoningBytes }),
       ...(block.cacheBreakpoint === true ? { cacheBreakpoint: true as const } : {}),
+      ...(block.nodeId !== undefined && kept.has(block.nodeId) ? { kept: true as const } : {}),
     }
   })
+}
+
+/**
+ * The messages the policy keeps from trimming on this step: the newest
+ * results of each tool that declares `keepNewestResults`, with the messages
+ * that asked for them. The same rule the policy runs, over the same path.
+ */
+function keptOnPath(
+  tree: Awaited<ReturnType<typeof foldStream>>,
+  recipe: ContextAssembledPayload,
+  tools: VerifyOptions['tools'],
+): ReadonlySet<string> {
+  const keep = new Map<string, number>()
+  for (const tool of tools ?? []) {
+    if (tool.keepNewestResults !== undefined) keep.set(tool.name, tool.keepNewestResults)
+  }
+  if (keep.size === 0) return new Set()
+  const path = pathTo(tree, recipe.headNodeId).filter(
+    (node) => recipe.includeInterrupted || node.interrupted !== true,
+  )
+  return keptNodes(path, keep)
 }
 
 /**

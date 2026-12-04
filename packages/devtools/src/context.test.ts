@@ -1,6 +1,7 @@
 import { runId as toRunId } from '@rrharvey/whorl-events'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { toolRegistry } from '@rrharvey/whorl-tools'
 import { stepRequest, verifyRun } from './context.js'
 import {
   clockTools,
@@ -169,6 +170,77 @@ describe('stepRequest', () => {
     expect(request.blocks.filter((block) => block.cacheBreakpoint === true)).toHaveLength(1)
     expect(tool?.cacheBreakpoint).toBe(true)
     expect(request.tools.map((offered) => offered.name)).toStrictEqual(['clock'])
+  })
+
+  it('marks the results a tool keeps, and the message that asked, when given the tools', async () => {
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        { text: 'checking', toolCalls: [{ id: 'call_1', name: 'clock', args: {} }] },
+        { text: 'noon' },
+      ]),
+      'what time is it?',
+      { tools: clockTools().registry },
+    )
+    const tools = [{ name: 'clock', keepNewestResults: 1 }]
+
+    const request = await stepRequest(driver, SCOPE, runId, 1, { renderer: jsonRenderer, tools })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.blocks.map((block) => block.kept === true)).toStrictEqual([
+      false,
+      false,
+      true,
+      true,
+    ])
+    // Without the tools, nothing says which results were kept.
+    const plain = await stepRequest(driver, SCOPE, runId, 1, { renderer: jsonRenderer })
+    if (plain.status !== 'match') throw new Error(`expected a match, got ${plain.status}`)
+    expect(plain.blocks.some((block) => block.kept === true)).toBe(false)
+  })
+
+  it('rebuilds a step with a skill catalog and a loaded skill', async () => {
+    const skill = '<skill name="storm-safety" version="3">\nLead with the warning.\n</skill>'
+    const registry = toolRegistry([
+      {
+        declaration: {
+          name: 'load_skill',
+          description: 'Loads a skill.',
+          inputSchema: { type: 'object' },
+          schemaVersion: '1',
+          effectful: false,
+          keepNewestResults: 4,
+        },
+        // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
+        run: async () => ({ content: skill }),
+      },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        {
+          text: '',
+          toolCalls: [{ id: 'call_1', name: 'load_skill', args: { name: 'storm-safety' } }],
+        },
+        { text: 'Take care.' },
+      ]),
+      'is it safe?',
+      {
+        tools: registry,
+        skills: [{ name: 'storm-safety', description: 'Advice on severe weather warnings.' }],
+      },
+    )
+
+    const request = await stepRequest(driver, SCOPE, runId, 1, {
+      renderer: jsonRenderer,
+      tools: registry.declarations,
+    })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    const system = request.blocks.find((block) => block.region === 'system')
+    expect(system?.parts[1]).toMatchObject({ origin: 'assembly' })
+    expect(system?.parts[1]?.text).toContain('- storm-safety: Advice on severe weather warnings.')
+    const loaded = request.blocks.at(-1)
+    expect(loaded?.parts[0]?.text).toBe(skill)
+    expect(loaded?.kept).toBe(true)
   })
 
   it('says which system parts the agent configured and which assembly added', async () => {

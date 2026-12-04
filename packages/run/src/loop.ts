@@ -1050,7 +1050,7 @@ export async function endTurn(
 
 /** The restated fields a recipe may carry. A new one is an entry here, not new tracking code. */
 /** Every field the recipe restates, which is every field `advance` has to track. */
-const RESTATED_FIELDS = ['systemPrompt', 'tools', 'slots'] as const
+const RESTATED_FIELDS = ['systemPrompt', 'tools', 'slots', 'skills'] as const
 
 /**
  * Moves a full statement's value into the conversation's blob store when it is
@@ -1087,13 +1087,13 @@ async function blobOversizedStatements(
   for (const field of RESTATED_FIELDS) {
     const statement = recipe[field]
     // `'value' in` rather than `hasValue`, for the reason `advance` gives: the
-    // three fields carry three different value types and there is no one `T`.
+    // fields carry different value types and there is no one `T`.
     if (statement === undefined || !('value' in statement)) continue
     const json = JSON.stringify(statement.value)
     const bytes = new TextEncoder().encode(json)
     if (bytes.byteLength <= cutoff) continue
     // Sequentially, and only for the fields actually over the cutoff — usually
-    // none, and at most three.
+    // none, and at most four.
     try {
       // oxlint-disable-next-line eslint/no-await-in-loop
       const uri = await driver.putBlob(scope, { hash: textHash(json), bytes })
@@ -1313,10 +1313,21 @@ function whoseCall(
     runId,
     stepIndex: options.stepIndex,
     principal: options.principal,
-    path: currentPath(options.conversation.tree).map(
-      (node): ToolPathMessage => ({ nodeId: node.nodeId, role: node.role, parts: node.parts }),
-    ),
+    path: currentPath(options.conversation.tree).map(toPathMessage),
   }
+}
+
+/** One tree node as a handler sees it: a copy of the fields `ToolPathMessage` names, and no others. */
+function toPathMessage(node: MessageNode): ToolPathMessage {
+  const message: {
+    -readonly [K in keyof ToolPathMessage]: ToolPathMessage[K]
+  } = { nodeId: node.nodeId, role: node.role, parts: node.parts }
+  if (node.toolCalls !== undefined) {
+    message.toolCalls = node.toolCalls.map(({ toolCallId, name }) => ({ toolCallId, name }))
+  }
+  if (node.toolCallId !== undefined) message.toolCallId = node.toolCallId
+  if (node.isError !== undefined) message.isError = node.isError
+  return message
 }
 
 /**

@@ -257,6 +257,14 @@ function Block(props: {
             deviation
           </span>
         </Show>
+        <Show when={props.block.kept}>
+          <span
+            class="mark mark-origin"
+            title="The policy never trims this message when the request runs over budget. A tool declares keepNewestResults, and this is one of its newest results or the message that asked for one."
+          >
+            kept
+          </span>
+        </Show>
         <Show when={props.block.cacheBreakpoint}>
           <span
             class="mark mark-cache"
@@ -289,7 +297,7 @@ function Block(props: {
                 <Show when={part.origin === 'assembly'}>
                   <span
                     class="mark mark-origin"
-                    title="Assembly added this: the date line, or the notice on reading slot content and tool results."
+                    title="Assembly added this: the skill catalog, the date line, or the notice on reading slot content and tool results."
                   >
                     added by assembly
                   </span>

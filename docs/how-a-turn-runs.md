@@ -33,7 +33,7 @@ deliberately leaves out.
 | `host`          | `examples/chat/src/main.ts`: the terminal program. Host code, and none of it framework code            |
 | `conv`          | `ConversationWriter`: the only thing that moves the head (the node the conversation currently ends on) |
 | `run`           | `RunWriter`: the run's own stream, plus the borrowed `conv`                                            |
-| `policy`        | `whorl/default@6`: the default assembly policy                                                         |
+| `policy`        | `whorl/default@7`: the default assembly policy                                                         |
 | `renderer`      | `anthropic/messages@5`: blocks in, Messages API bytes out                                              |
 | `adapter`       | `anthropicAdapter`: the SDK call and the stream                                                        |
 | `tools`         | A `toolRegistry` holding one read-only tool, `current_time`                                            |

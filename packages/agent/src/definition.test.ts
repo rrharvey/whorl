@@ -96,6 +96,8 @@ describe('defineAgent', () => {
       dataNotice: true,
       resolvers: [],
       hooks: [],
+      skills: [],
+      skillLimit: 4,
     })
     expect(Object.isFrozen(weather)).toBe(true)
   })

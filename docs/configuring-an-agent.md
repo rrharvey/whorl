@@ -3,7 +3,7 @@
 `defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
 definition holds the model, the system prompt and its version, sampling, per-step
 settings, the step ceiling, the budget, the tools, the slots, the resolvers, the
-pre-assembly hooks, and the guardrail. Every host reads the same definition, so the
+pre-assembly hooks, the skills, and the guardrail. Every host reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
 
 A definition leaves out five things, because each one belongs to where the agent runs.
@@ -23,29 +23,32 @@ Three hosts place a definition:
 All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl-run`.
 A field means the same thing in every host, and no host drops one.
 
-`defineAgent` checks the slots. A slot that names a missing resolver, two
+`defineAgent` checks the slots and the skills. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
-named. `whorl-dev` checks its config file the same way when it starts.
+named. So do two skills with one name, a skill name the Agent Skills format does not allow,
+and a host tool named `load_skill` or `read_skill_file` on an agent with skills. `whorl-dev` checks its config file the same way when it starts.
 
 ## What a definition holds
 
-| Field                 | What it is                                                                 |
-| --------------------- | -------------------------------------------------------------------------- |
-| `name`                | The agent's name. A host serving several agents binds conversations by it  |
-| `model`               | The model every step calls, unless `stepSettings` picks another            |
-| `systemPrompt`        | What the model is told about who it is                                     |
-| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                |
-| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort            |
-| `stepSettings`        | A function that picks the model, sampling and tool choice per step         |
-| `maxSteps`            | How many steps one turn may take                                           |
-| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                 |
-| `tools`               | Tool handlers, usually built with `tool()`. See "Keeping a tool's results" |
-| `slots`               | Slot declarations: named state the model sees beside the transcript        |
-| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                    |
-| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content     |
-| `resolvers`           | Code that turns a slot member's reference into text                        |
-| `hooks`               | Code that runs before every step and may write slot operations             |
-| `guardrail`           | A check on each covered step's text before it is sent or stored            |
+| Field                 | What it is                                                                  |
+| --------------------- | --------------------------------------------------------------------------- |
+| `name`                | The agent's name. A host serving several agents binds conversations by it   |
+| `model`               | The model every step calls, unless `stepSettings` picks another             |
+| `systemPrompt`        | What the model is told about who it is                                      |
+| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                 |
+| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort             |
+| `stepSettings`        | A function that picks the model, sampling and tool choice per step          |
+| `maxSteps`            | How many steps one turn may take                                            |
+| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                  |
+| `tools`               | Tool handlers, usually built with `tool()`. See "Keeping a tool's results"  |
+| `slots`               | Slot declarations: named state the model sees beside the transcript         |
+| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                     |
+| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content      |
+| `resolvers`           | Code that turns a slot member's reference into text                         |
+| `hooks`               | Code that runs before every step and may write slot operations              |
+| `guardrail`           | A check on each covered step's text before it is sent or stored             |
+| `skills`              | Instructions the model loads when a task needs them. See "Skills"           |
+| `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
 
 Tools, resolvers and hooks are all host code, and all three may read the host's own data.
 They sit in the definition together. An earlier version kept resolvers and hooks out of
@@ -177,6 +180,31 @@ The policy keeps each kept result with the call that asked for it. A result mark
 keeps the result right after the summary. A result past the count becomes an ordinary
 turn again, so the kept text stays bounded.
 [`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
+
+## Skills
+
+A skill is a named set of instructions the model loads only when a task needs them. The
+model always sees one catalog line per skill, and it reads the full text by calling the
+`load_skill` tool that Whorl builds:
+
+```js
+export const weather = defineAgent({
+  model: 'some-model',
+  systemPrompt: 'You answer questions about the weather.',
+  tools: [getForecast],
+  skills: [
+    {
+      name: 'storm-safety',
+      description: 'How to advise someone when a forecast carries a severe weather warning.',
+      version: '3', // bump when the text changes
+      instructions: () => readText('skills/storm-safety.md'),
+    },
+  ],
+})
+```
+
+[`skills.md`](./skills.md) explains where each piece goes in the request and how long a
+loaded skill stays.
 
 ## Running it under whorl-dev
 

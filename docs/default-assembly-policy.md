@@ -6,7 +6,7 @@ still works. This page says what it does, rule by rule.
 The short version: the payload has three regions, the system prompt, then the transcript,
 then one block holding the current slot content. Slot content goes out wrapped in tags
 that mark it as data, and a notice at the end of the system prompt says what the tags
-mean. When the budget is tight, the policy drops whole nodes,
+mean. An agent with skills gets their catalog after the system prompt. When the budget is tight, the policy drops whole nodes,
 oldest first, never the newest user message, never the system prompt, and never a tool
 result the tool asked to keep. Every drop is recorded so a rebuild replays it instead of
 re-deciding it. A tool call whose result
@@ -14,7 +14,7 @@ never arrived gets a synthesized error result when it was fully asked, and gets 
 when its arguments never finished streaming. The policy reads the clock in exactly one
 place, an optional date line that is off by default, and uses no randomness at all.
 
-The current version is `6`, and the policy's id and version land on every context record.
+The current version is `7`, and the policy's id and version land on every context record.
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
@@ -27,7 +27,7 @@ machinery the policy runs inside.
 
 ## Identity
 
-`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 6`, both on every
+`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 7`, both on every
 `context.assembled`. The id names which policy ran. The version names how it behaved.
 Version `3` covered five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
@@ -37,7 +37,9 @@ and the end of the transcript when the slot block sits in front. Version `3` mar
 the system prompt there. Version `5` wraps slot members in tags and adds the notice that
 explains them ([`slot-content-trust.md`](./slot-content-trust.md)). Version `6` keeps
 the newest results of a tool that declares `keepNewestResults`, through trimming and
-through compaction.
+through compaction. Version `7` adds skills: the catalog in the system region, one notice
+sentence on the `<skill>` tag, and escaping of that tag everywhere a skill load did not
+write it ([`skills.md`](./skills.md)).
 
 ## Two passes
 
@@ -71,6 +73,7 @@ Everything the host can set, and what it defaults to:
 | `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
 | `dataNotice`         | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
 | `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                      |
+| `skills`             | none                 | The skill catalog, one name and description per skill. `defineAgent` fills it in from the agent's skills                                                                                   |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
 window is worse than a startup error, because guessing a window is how truncation bugs
@@ -131,6 +134,14 @@ be.
 **The system region ends with a notice that explains the tags.** A host whose prompt
 already explains them sets `dataNotice: false`.
 [`slot-content-trust.md`](./slot-content-trust.md) gives the wording and the reasons.
+
+**The skill catalog follows the system prompt.** The system region reads, in order: the
+prompt, the catalog when the agent declares skills, the date line when it is on, and the
+notice. The catalog depends only on the declared skills, so it reads the same on every
+step and stays in the cached front of the request. A `load_skill` result is the one tool
+result whose `<skill>` tag goes out as written. The policy escapes that tag in every other
+tool result and in every slot member, so fetched text cannot pose as a skill.
+[`skills.md`](./skills.md) explains the design.
 
 ## Provider caching
 
@@ -226,11 +237,12 @@ absent from records this policy produced.
 
 | Field                                       | What the default fills in                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `6`                                                                                                                         |
+| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `7`                                                                                                                         |
 | `systemPrompt`                              | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
 | `systemPromptVersion`                       | The host's declared version, or absent when none                                                                                             |
 | `tools`                                     | The offered tools — name, description, input schema — restated the same way; absent when the run offers none                                 |
 | `toolSchemaVersions`                        | `name@schemaVersion` per offered tool, on every record                                                                                       |
+| `skills`                                    | The skill catalog, restated on the `systemPrompt` cadence; absent when the agent declares no skills                                          |
 | `rendererVersion`                           | The renderer for the target provider                                                                                                         |
 | `budgetEstimatorVersion`                    | `whorl/chars-4@1`                                                                                                                            |
 | `reducerVersion`                            | The framework's, since no custom reducer is declared                                                                                         |

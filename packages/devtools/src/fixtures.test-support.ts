@@ -198,6 +198,7 @@ export async function recordTurn(
     readonly slots?: AgentRunConfig['slots']
     readonly hooks?: AgentRunConfig['hooks']
     readonly slotBlockPosition?: 'before' | 'after'
+    readonly skills?: readonly { readonly name: string; readonly description: string }[]
   } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
@@ -226,6 +227,7 @@ export async function recordTurn(
       ...(options.slotBlockPosition === undefined
         ? {}
         : { slotBlockPosition: options.slotBlockPosition }),
+      ...(options.skills === undefined ? {} : { skills: options.skills }),
     },
     ...(options.tools === undefined ? {} : { tools: options.tools }),
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),

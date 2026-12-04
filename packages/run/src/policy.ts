@@ -23,6 +23,7 @@ import type {
   Substitution,
 } from './events.js'
 import type { Block, SamplingParams } from './render.js'
+import type { SkillCatalogEntry } from './skills.js'
 import type { ResolvedSlot } from './slot-assembly.js'
 
 export type { SlotBlockPosition } from './events.js'
@@ -146,6 +147,16 @@ export interface AssemblyConfig {
    * same thing in its own words.
    */
   readonly dataNotice?: boolean
+  /**
+   * The catalog of skills the model may load, one entry per skill.
+   *
+   * The default policy writes it into the system part, after the system
+   * prompt, and records it on `context.assembled`. A host that declares
+   * skills also offers the `load_skill` tool, whose results the policy then
+   * leaves unescaped. Left out, the agent has no skills and the request reads
+   * as it would without the feature.
+   */
+  readonly skills?: readonly SkillCatalogEntry[]
 }
 
 /**
@@ -178,6 +189,8 @@ export interface ResolvedConfig {
    * earlier results, because the results are already in the conversation.
    */
   readonly keepNewestResults: ReadonlyMap<string, number>
+  /** Empty when the agent declares no skills. */
+  readonly skills: readonly SkillCatalogEntry[]
 }
 
 export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
@@ -219,6 +232,10 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     }
     keepNewestResults.set(tool.name, keep)
   }
+  const skills = config.skills ?? []
+  if (new Set(skills.map((skill) => skill.name)).size !== skills.length) {
+    throw new TypeError('two skills are declared with the same name')
+  }
   return {
     systemPrompt: config.systemPrompt,
     tools,
@@ -234,6 +251,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     slotBlockPosition: config.slotBlockPosition ?? 'after',
     dataNotice: config.dataNotice ?? true,
     keepNewestResults,
+    skills,
   }
 }
 
@@ -288,6 +306,7 @@ export interface PriorStatements {
   readonly systemPrompt?: PriorStatement
   readonly tools?: PriorStatement
   readonly slots?: PriorStatement
+  readonly skills?: PriorStatement
 }
 
 /**

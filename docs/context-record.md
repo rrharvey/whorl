@@ -36,6 +36,7 @@ Identity plus proof, never the payload itself:
 | `toolChoice?`                                                                                      | What this step let the model do with the tools: `auto`, `any`, a named `tool`, or `none`. The loop writes it, because it changes the request and never the blocks. Absent when the host set none, which renders with no tool-choice field    |
 | `systemPrompt`                                                                                     | The prompt text this step was assembled with: stated in full (text plus hash) on a run's first step, on every change, and on a set cadence; a `{hash, seq}` pointer in between. A step whose settings name their own prompt records that one |
 | `tools`                                                                                            | The offered tools, restated the same way — for each one, exactly the request-facing slice: name, description, input schema                                                                                                                   |
+| `skills?`                                                                                          | The skill catalog the system region listed, one name and description per skill, restated on the `systemPrompt` cadence. Absent when the agent declares no skills                                                                             |
 | `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params                  | Which template and which schema revisions produced the values, present on every record so "did this run use Tuesday's prompt" needs no pointer-following                                                                                     |
 | `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                                      | Which assembly policy ran, and under which reducers (the code that folds events into state). The id names the policy; the version names how it behaved                                                                                       |
 | `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                                 | Any other code whose output enters the payload. `budgetEstimatorVersion` is required whenever the size budget is estimated                                                                                                                   |
@@ -118,6 +119,9 @@ already tracks `seq`, so following the pointer is a read at a known position in 
 stream. One hop and no further, because a pointer always names a full statement. The hash
 rides both sides, so the reader checks the statement it lands on instead of trusting the
 link.
+
+`skills` has the same shape and shares the `systemPrompt` cadence, because the catalog
+is part of the system region and changes when the prompt does.
 
 N is host policy, per field, and it rides the record as `restatementSteps`. One cadence
 per field, because a host with a 200-byte prompt and forty slots and a host with a 60KB

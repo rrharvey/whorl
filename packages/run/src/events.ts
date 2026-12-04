@@ -28,6 +28,7 @@ import type {
 } from '@rrharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+import type { SkillCatalogEntry } from './skills.js'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -553,6 +554,20 @@ export interface ContextAssembledPayload {
    * record that never had the field.
    */
   readonly toolSchemaVersions: readonly string[]
+
+  // ── The skills ────────────────────────────────────────────────────────────
+
+  /**
+   * The skill catalog the system part listed, restated like `systemPrompt`,
+   * and on the same cadence, because the catalog is part of the system part.
+   *
+   * Recorded because the catalog enters the payload, and because whether it
+   * was there decides which tool results the policy left unescaped. Absent
+   * when the agent declares no skills. A new optional field is why
+   * `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
+   * ignores a key it does not recognize.
+   */
+  readonly skills?: Restated<readonly SkillCatalogEntry[]>
 
   // ── Which code ran ────────────────────────────────────────────────────────
   // Anything whose output entered the payload. Named after roles, not after one

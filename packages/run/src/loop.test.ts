@@ -851,8 +851,14 @@ describe('a turn with tools', () => {
     expect(second?.path.map((message) => message.role)).toStrictEqual(['user', 'assistant', 'tool'])
     const question = first?.path.findLast((message) => message.role === 'user')
     expect(question?.parts[0]).toMatchObject({ kind: 'inline', data: 'find my notes' })
-    // Copies of the tree's nodes, with only the three fields the type names.
+    // Copies of the tree's nodes, with only the fields the type names.
     expect(Object.keys(first?.path[0] ?? {}).toSorted()).toStrictEqual(['nodeId', 'parts', 'role'])
+    // The tool fields, so a handler can match a result to the call that asked.
+    expect(second?.path[1]?.toolCalls).toStrictEqual([
+      { toolCallId: 'call_1', name: CALL_ONE.name },
+      { toolCallId: 'call_2', name: callTwo.name },
+    ])
+    expect(second?.path[2]).toMatchObject({ role: 'tool', toolCallId: 'call_1' })
     expect(first?.path[1]?.nodeId).toBe(
       [...(await foldStream(store, conversation.stream)).nodes.values()][1]?.nodeId,
     )

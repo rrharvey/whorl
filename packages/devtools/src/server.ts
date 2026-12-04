@@ -147,7 +147,10 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
   const { driver } = options
   // A step with slots rebuilds only through the agent's own resolvers, so the
   // context check and the raw request take the host's slots when there is one.
-  const slotsOption = options.host?.slots === undefined ? {} : { slots: options.host.slots }
+  const slotsOption = {
+    ...(options.host?.slots === undefined ? {} : { slots: options.host.slots }),
+    ...(options.host?.tools === undefined ? {} : { tools: options.host.tools.declarations }),
+  }
 
   // How a write in this process tells a watch in this process, without either
   // going back to the database to find out. It only reaches this process, and
