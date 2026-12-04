@@ -18,7 +18,8 @@ request with the one before it and names the first changed byte.
 
 The Request tab always says where its text came from. A rebuild whose hash matches the
 record is byte for byte what was sent. A rebuild whose hash differs shows under a warning.
-A step that cannot be rebuilt shows the recorded parts, marked `as configured`.
+A step that cannot be rebuilt still shows its system section exactly. The rest shows as
+recorded, marked `as configured`.
 
 The panel takes half the screen, resizes by its edge, and can take the whole width.
 [`devtools-web-ui.md`](./devtools-web-ui.md) covers the rest of the screen.
@@ -79,14 +80,24 @@ The record keeps a hash of each request and never its bytes. So the server rebui
 request from the record with the agent's renderer and compares hashes. The tab opens with
 the outcome.
 
-| Outcome     | What the tab shows                                                                            |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| `match`     | The rebuild. It is byte for byte what the provider received.                                  |
-| `mismatch`  | The rebuild, under a warning that holds both hashes.                                          |
-| Not rebuilt | The reason, then the recorded prompt, tools, slots and messages, each marked `as configured`. |
+| Outcome     | What the tab shows                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| `match`     | The rebuild. It is byte for byte what the provider received.                                                 |
+| `mismatch`  | The rebuild, under a warning that holds both hashes.                                                         |
+| Not rebuilt | The reason, the system section as sent, then the recorded tools, slots and messages, marked `as configured`. |
 
 On a mismatch we show the rebuild and keep the warning in view. The rebuild is still the
 closest thing to what was sent, and hiding it would leave the reader with less.
+
+A step most often fails to rebuild because a slot's source has changed since the step ran.
+A slot holding a file by reference reads the file again, and an edited file no longer has
+the recorded hash. The system section survives this. The policy builds it from the agent's
+prompt, the date, each slot's trust and the number of tools offered, and the record states
+all four. So the server rebuilds that section on its own and the tab shows it as the block
+that was sent, with its `from config` and `added by assembly` marks. A developer can then
+read the notice on slot content and tool results even when the rest of the request is
+gone. The server leaves the section out only when the step names a policy version this build
+does not carry, or when the record points back at a statement the stream no longer holds.
 
 The Parts view lists the request's blocks in the order the model read them. A block
 belongs to one of three regions: `system`, `slots` or `transcript`. A slot is named state

@@ -29,7 +29,7 @@ import {
   type NodeId,
   type ToolCallId,
 } from '@rrharvey/whorl-events'
-import type { MemberRenderer, RenderableMember } from '@rrharvey/whorl-slots'
+import type { MemberRenderer, RenderableMember, SlotTrust } from '@rrharvey/whorl-slots'
 import { parseArguments } from '@rrharvey/whorl-tools'
 import { textHash, utf8Bytes } from './content.js'
 import { dataNotice, markData } from './data-marking.js'
@@ -285,7 +285,7 @@ function buildTranscript(
  * the same on every step, and a slot filling up never costs the cached front
  * of the payload.
  */
-function noticeLine(input: AssemblyInput, config: ResolvedConfig): string | undefined {
+function noticeLine(input: SystemRegionInput, config: ResolvedConfig): string | undefined {
   if (!config.dataNotice) return undefined
   return dataNotice({
     externalData: input.slots.some((slot) => slot.trust !== 'host'),
@@ -294,8 +294,24 @@ function noticeLine(input: AssemblyInput, config: ResolvedConfig): string | unde
   })
 }
 
-/** The system prompt, the date line, and the notice, in that order. */
-function systemRegion(input: AssemblyInput, config: ResolvedConfig): readonly Block[] {
+/**
+ * What the system region reads from a step's input: the clock for the date
+ * line, and each declared slot's trust for the notice. A slot's members never
+ * reach the system region.
+ */
+export interface SystemRegionInput {
+  readonly assembledAt: number
+  readonly slots: readonly { readonly trust?: SlotTrust }[]
+}
+
+/**
+ * The system prompt, the date line, and the notice, in that order.
+ *
+ * Exported so a reader can show the system region of a step it cannot rebuild
+ * in full. None of it depends on what a slot holds, so a `context.assembled`
+ * record whose slot text can no longer be read still gives the exact text.
+ */
+export function systemRegion(input: SystemRegionInput, config: ResolvedConfig): readonly Block[] {
   const lines: string[] = []
   if (config.systemPrompt !== undefined) lines.push(config.systemPrompt.text)
   if (config.includeDate) lines.push(dateLine(input.assembledAt))

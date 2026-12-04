@@ -31,6 +31,7 @@ import {
   renderedHash,
   resolveConfig,
   RUN_EVENT_VERSIONS,
+  systemRegion,
   unknownPart,
   utf8Bytes,
   type Block,
@@ -242,6 +243,17 @@ export type StepRequest =
       readonly reason: string
       /** What the record states. Absent when the record itself could not be read. */
       readonly record?: StepRecord
+      /**
+       * The step's system section, exactly as it was sent: the agent's prompt,
+       * the date line and the notice on reading slot content and tool results.
+       *
+       * The section reads only what the record states, and never a slot's
+       * text. So a step whose slot source has changed since it ran still has
+       * it. Absent when the step has no system section, when the record names
+       * a policy this build does not carry, or when it points back at a
+       * statement the stream does not hold.
+       */
+      readonly systemBlock?: RequestBlock
     }
 
 /**
@@ -296,6 +308,7 @@ export async function stepRequest(
     status: 'unavailable',
     reason: verification.status === 'unavailable' ? verification.reason : 'nothing was rebuilt',
     ...(record === undefined ? {} : { record }),
+    ...(step.systemBlock === undefined ? {} : { systemBlock: step.systemBlock }),
   }
 }
 
@@ -319,6 +332,8 @@ interface RebuiltStep {
   readonly tools?: readonly OfferedTool[]
   /** What the record states. Absent only when the record is a version this build cannot read. */
   readonly record?: StepRecord
+  /** On a step that could not be rebuilt: its system section, when the record gives it. */
+  readonly systemBlock?: RequestBlock
 }
 
 /**
@@ -372,9 +387,13 @@ async function rebuildStep(
   reader: SlotReader,
 ): Promise<RebuiltStep> {
   const record = recordOf(recipe)
+  // A step that cannot be rebuilt in full may still carry its system section,
+  // so every refusal after that section is known hands it along.
+  let systemBlock: RequestBlock | undefined
   const unavailable = (reason: string): RebuiltStep => ({
     verification: { stepIndex, status: 'unavailable', reason },
     record,
+    ...(systemBlock === undefined ? {} : { systemBlock }),
   })
   // This build carries one version of the policy and one of the renderer. A
   // step written under another one is not wrong, and rebuilding it with these
@@ -384,11 +403,6 @@ async function rebuildStep(
   if (recordedPolicy !== thisPolicy) {
     return unavailable(
       `this step was assembled by ${recordedPolicy}, and this build rebuilds ${thisPolicy}`,
-    )
-  }
-  if (recipe.rendererVersion !== options.renderer.version) {
-    return unavailable(
-      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${options.renderer.version}`,
     )
   }
   const prompt = await resolveRestated(
@@ -402,6 +416,46 @@ async function rebuildStep(
   const stated = await resolveRestated(driver, scope, events, recipe.slots, (s) => s.slots)
   if (prompt === 'unavailable' || tools === 'unavailable' || stated === 'unavailable') {
     return unavailable('the record points back at a full statement this stream does not hold')
+  }
+  const config = resolveConfig({
+    budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
+    ...(prompt === undefined
+      ? {}
+      : { systemPrompt: { text: prompt, version: recipe.systemPromptVersion ?? '' } }),
+    includeDate: recipe.includeDate,
+    includeInterrupted: recipe.includeInterrupted,
+    restatementSteps: recipe.restatementSteps,
+    placementPolicy: recipe.placementPolicy,
+    // The notice names tool results when the step offered a tool, so the
+    // rebuild needs the tools the record states. It reads only how many
+    // there are. The fields a declaration has beyond what was offered never
+    // reach the payload, so these stand-ins cannot change a byte.
+    tools: (tools ?? []).map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+      schemaVersion: '',
+      effectful: false,
+    })),
+    ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
+    // Absent on a record written before slots could go first, which is the
+    // same as the old fixed place after the messages.
+    ...(recipe.slotBlockPosition === undefined
+      ? {}
+      : { slotBlockPosition: recipe.slotBlockPosition }),
+  })
+  // The system section reads only the prompt, the clock, each slot's trust
+  // and how many tools there are. The record states all of them, so the
+  // section comes out exact even when a slot's text can no longer be read.
+  systemBlock = describeBlocks(
+    systemRegion({ assembledAt: recipe.assembledAt, slots: stated ?? [] }, config),
+    prompt,
+    recipe.budgetEstimatorVersion,
+  )[0]
+  if (recipe.rendererVersion !== options.renderer.version) {
+    return unavailable(
+      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${options.renderer.version}`,
+    )
   }
   let slots: Parameters<typeof DEFAULT_POLICY.replay>[0]['slots'] = []
   if (stated !== undefined) {
@@ -425,33 +479,7 @@ async function rebuildStep(
       slots,
       substitutions: recipe.substitutions,
     },
-    resolveConfig({
-      budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
-      ...(prompt === undefined
-        ? {}
-        : { systemPrompt: { text: prompt, version: recipe.systemPromptVersion ?? '' } }),
-      includeDate: recipe.includeDate,
-      includeInterrupted: recipe.includeInterrupted,
-      restatementSteps: recipe.restatementSteps,
-      placementPolicy: recipe.placementPolicy,
-      // The notice names tool results when the step offered a tool, so the
-      // rebuild needs the tools the record states. It reads only how many
-      // there are. The fields a declaration has beyond what was offered never
-      // reach the payload, so these stand-ins cannot change a byte.
-      tools: (tools ?? []).map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-        schemaVersion: '',
-        effectful: false,
-      })),
-      ...(recipe.dataNotice === false ? { dataNotice: false } : {}),
-      // Absent on a record written before slots could go first, which is the
-      // same as the old fixed place after the messages.
-      ...(recipe.slotBlockPosition === undefined
-        ? {}
-        : { slotBlockPosition: recipe.slotBlockPosition }),
-    }),
+    config,
     recipe.deviations,
   )
 

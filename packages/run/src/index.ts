@@ -221,6 +221,8 @@ export {
   secretTombstone,
   slotMemberText,
   systemPromptHash,
+  systemRegion,
+  type SystemRegionInput,
   toolsHash,
   UNANSWERED_TOOL_RESULT,
 } from './default.js'
