@@ -240,7 +240,8 @@ both are given, `renderer` wins.
 ## The web UI
 
 The web UI, what it shows, and how it acts as your agent's client are on
-[`devtools-web-ui.md`](./devtools-web-ui.md).
+[`devtools-web-ui.md`](./devtools-web-ui.md). The side panel, which shows one model call,
+tool call or run in full, is on [`devtools-inspector.md`](./devtools-inspector.md).
 
 ## The CLI is for agents first
 
@@ -287,3 +288,4 @@ so the dev tools can be rewritten wholesale without a migration.
 - Interactive chat in the CLI ([#36](https://github.com/rrharvey/whorl/issues/36))
 - Missing dev tools views ([#72](https://github.com/rrharvey/whorl/issues/72))
 - Review skill for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))
+- Request diff in the CLI ([#144](https://github.com/rrharvey/whorl/issues/144))

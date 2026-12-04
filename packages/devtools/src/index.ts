@@ -48,12 +48,16 @@ export {
   conversationTimeline,
   type ConversationTimeline,
   type TimelineEvent,
+  type TimelineModelCall,
   type TimelineRun,
 } from './timeline.js'
 
 export {
   stepRequest,
   verifyRun,
+  type RequestBlock,
+  type RequestPart,
+  type StepRecord,
   type StepRequest,
   type VerifyOptions,
   type StepVerification,

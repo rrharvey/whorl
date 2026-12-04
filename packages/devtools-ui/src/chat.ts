@@ -317,6 +317,36 @@ export function buildChat<E extends ChatEvent>(
   })
 }
 
+/**
+ * The model call before one, on the path on screen: the step before it in the
+ * same run, or the last step of the run before when it is the run's first.
+ *
+ * That is the request a provider's cache would still hold, so it is the one
+ * to compare with when asking why a call read less from the cache. `undefined`
+ * for the first model call on the path.
+ */
+export function previousCall(
+  chat: readonly ChatItem[],
+  runId: string,
+  stepIndex: number,
+): { readonly runId: string; readonly stepIndex: number } | undefined {
+  // A run's line sits where the run ended, so runs come out in the order they
+  // finished. A run still going is last.
+  const runs = chat.flatMap((item) => (item.kind === 'run' ? [item.run] : []))
+  const at = runs.findIndex((run) => run.runId === runId)
+  if (at < 0) return undefined
+  const earlier = runs[at]?.steps.findLast((step) => step.stepIndex < stepIndex)
+  if (earlier !== undefined) return { runId, stepIndex: earlier.stepIndex }
+  for (let back = at - 1; back >= 0; back -= 1) {
+    const run = runs[back]
+    const last = run?.steps.at(-1)
+    if (run !== undefined && last !== undefined) {
+      return { runId: run.runId, stepIndex: last.stepIndex }
+    }
+  }
+  return undefined
+}
+
 /** The first event on the path that belongs to a thing, so the stream can open on it. */
 export function firstEventOf<E extends ChatEvent>(
   events: readonly E[],

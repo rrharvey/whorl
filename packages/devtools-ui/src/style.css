@@ -497,12 +497,36 @@ code,
   overflow: hidden;
 }
 
+/* The chat, the edge a reader drags, and the side panel. The panel's share of
+   the width is set by the screen, which keeps the last width dragged to. */
 .convo-workspace {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 9px minmax(0, var(--rail-width, 50%));
+  gap: 6px;
+}
+
+/* The edge between the chat and the panel. A thin line until it is hovered. */
+.rail-grip {
+  cursor: col-resize;
+  touch-action: none;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+}
+
+.rail-grip:hover,
+.rail-grip:active {
+  background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat;
+}
+
+/* The panel given the whole width. The chat is still there under "restore". */
+.convo-workspace.rail-max {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.convo-workspace.rail-max > .convo-left,
+.convo-workspace.rail-max > .rail-grip {
+  display: none;
 }
 
 /* The stream scrolls; the box you type into does not go with it. */
@@ -669,8 +693,13 @@ code,
   align-items: baseline;
 }
 
+/* A field's name, set as it is written in the record. Capitals would make it
+   a different name from the one in the payload. */
 .fact-label {
   line-height: 1.5;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
 }
 
 .fact-value {
@@ -2087,6 +2116,784 @@ button:disabled {
   color: var(--accent);
 }
 
+/* ---------- the inspector: trace, panels and tabs ---------- */
+
+/* Text exactly as recorded: every space and line break kept, long lines
+   wrapped so nothing hides off the side. */
+.exact {
+  margin: 4px 0 0;
+  padding: 7px 9px;
+  max-height: 420px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* One run as a table. The table reads its own width, so the same markup is a
+   full table in the run panel and a short one under a run line in the chat. */
+.trace {
+  container-type: inline-size;
+  margin-top: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.trace-head,
+.trace-row,
+.trace-total {
+  display: grid;
+  grid-template-columns:
+    24px minmax(90px, 2fr) 124px 52px 62px 62px 48px 72px 50px
+    minmax(80px, 2fr);
+  gap: 0 8px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+}
+
+.trace-head {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+}
+
+.trace-row {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trace-row:hover:enabled {
+  background: var(--surface-2);
+  border: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.trace-row.selected {
+  background: var(--accent-dim);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.trace-total {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.trace-n {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.trace-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trace-row.tool .trace-name {
+  padding-left: 12px;
+  color: var(--accent);
+}
+
+.trace-outcome {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.trace-word {
+  color: var(--success);
+}
+
+.trace-word.bad {
+  color: var(--danger);
+}
+
+.trace-word.open {
+  color: var(--text-dim);
+}
+
+.trace-retries {
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--warning-dim);
+  color: var(--warning);
+}
+
+.trace-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+/* The time axis: every row's bar is placed on the same stretch, the run's
+   first event at the left edge and its last at the right. */
+.trace-lane {
+  position: relative;
+  height: 12px;
+  min-width: 0;
+}
+
+.trace-axis,
+.trace-unit {
+  display: flex;
+  justify-content: space-between;
+  height: auto;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.trace-unit {
+  justify-content: flex-end;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.trace-bar {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--info);
+}
+
+.trace-row.tool .trace-bar {
+  background: var(--accent);
+}
+
+.trace-row.bad .trace-bar {
+  background: var(--danger);
+}
+
+.trace-bar.open {
+  opacity: 0.45;
+}
+
+/* Time a model call spent waiting to send its request again, hatched so it
+   reads as time nothing was happening. */
+.trace-wait {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
+}
+
+/* Each narrower layout starts where the one before it stops fitting: the
+   fixed columns, the least the two flexible ones take, the gaps and the
+   padding, added up. */
+@container (max-width: 751px) {
+  .trace-head,
+  .trace-row,
+  .trace-total {
+    grid-template-columns:
+      22px minmax(80px, 1.4fr) 120px 52px 48px 70px 50px
+      minmax(60px, 1fr);
+  }
+
+  .trace-cache {
+    display: none;
+  }
+}
+
+@container (max-width: 573px) {
+  .trace-head,
+  .trace-row,
+  .trace-total {
+    grid-template-columns: 20px minmax(70px, 1fr) 116px 52px 46px 50px;
+  }
+
+  .trace-lane,
+  .trace-cost {
+    display: none;
+  }
+}
+
+/* The narrowest layout keeps the name, the two token counts and the time. A
+   row that ended badly shows it in the colour of its name. */
+@container (max-width: 409px) {
+  .trace-head,
+  .trace-row,
+  .trace-total {
+    grid-template-columns: 18px minmax(60px, 1fr) 48px 44px 48px;
+  }
+
+  .trace-outcome {
+    display: none;
+  }
+
+  .trace-row.bad .trace-name {
+    color: var(--danger);
+  }
+}
+
+/* The headline figures of the open thing, the same on every tab. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.strip-cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.strip-value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.strip-value.bad {
+  color: var(--danger);
+}
+
+.strip-label {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+/* A panel's tabs. They stay in view while the tab under them scrolls. */
+.ptabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 2px;
+  margin-top: 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.ptab {
+  appearance: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 7px 12px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.ptab:hover:enabled {
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.ptab.active {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* The number key that opens the tab. */
+.ptab-key {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+.tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 0 14px;
+}
+
+.tab-body .fact:first-of-type {
+  border-top: 1px solid var(--border);
+}
+
+/* A line the reader must not miss: a rebuild that did not match, a failed call. */
+.callout {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  border: 1px solid var(--border-strong);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.callout-bad {
+  border-left-color: var(--danger);
+  background: var(--danger-dim);
+}
+
+.callout-warn {
+  border-left-color: var(--warning);
+  background: var(--warning-dim);
+}
+
+.callout-note {
+  border-left-color: var(--neutral);
+}
+
+.callout-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.rebuilt-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* A two-way or three-way switch, such as parts and body. */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seg button {
+  appearance: none;
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 2px 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.seg button.on {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.ctx-request-bar {
+  flex-wrap: wrap;
+}
+
+.req-search {
+  flex: 1;
+  min-width: 120px;
+  max-width: 260px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.req-bytes {
+  margin-left: auto;
+}
+
+.ctx-request mark {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* The request's blocks as one bar, each as wide as its share of the bytes. */
+.sizebar {
+  display: flex;
+  height: 10px;
+  gap: 1px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.sizebar-seg {
+  min-width: 2px;
+  flex-basis: 0;
+}
+
+.sizebar-system {
+  background: var(--neutral);
+}
+
+.sizebar-slots {
+  background: var(--warning);
+}
+
+.sizebar-transcript {
+  background: var(--info);
+}
+
+.sizebar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 5px 0 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.sizebar-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sizebar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+}
+
+/* One block of a request: a header line that says what it is and what it
+   weighs, then its text in full. */
+.blk,
+.dblk {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.blk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.blk-n {
+  color: var(--text-dim);
+}
+
+.blk-region {
+  padding: 0 5px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.blk-region-system {
+  background: var(--neutral-dim);
+  color: var(--neutral);
+}
+
+.blk-region-slots {
+  background: var(--warning-dim);
+  color: var(--warning);
+}
+
+.blk-region-transcript {
+  background: color-mix(in srgb, var(--info) 14%, transparent);
+  color: var(--info);
+}
+
+.blk-size {
+  margin-left: auto;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.blk-part {
+  padding: 4px 8px 8px;
+}
+
+.blk-part + .blk-part {
+  border-top: 1px dashed var(--border);
+}
+
+.blk-part-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0 8px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.blk-part > .blk-part-meta {
+  padding: 0;
+}
+
+.blk > .blk-part-meta {
+  padding-bottom: 6px;
+}
+
+/* A small flag on a block or a part. */
+.mark {
+  padding: 0 5px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.mark-cache {
+  background: var(--success-dim);
+  color: var(--success);
+}
+
+.mark-dev {
+  background: var(--warning-dim);
+  color: var(--warning);
+}
+
+.mark-origin {
+  background: var(--neutral-dim);
+  color: var(--neutral);
+}
+
+.req-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.req-group-title {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.req-deviation {
+  margin: 2px 0;
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.ctx-fold > summary,
+.ctx-schema > summary {
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+/* The command that prints the same data as the tab above it. */
+.cli-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.cli-foot code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cli-foot code::before {
+  content: '$ ';
+  opacity: 0.6;
+}
+
+/* A plain table of figures inside a panel. */
+.ptable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ptable th,
+.ptable td {
+  padding: 4px 8px;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--border);
+}
+
+.ptable th {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.ptable .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ptable tfoot td {
+  border-bottom: none;
+  color: var(--text-dim);
+}
+
+.ptable-pick {
+  cursor: pointer;
+}
+
+.ptable-pick:hover {
+  background: var(--surface-2);
+}
+
+.ptable-pick.current {
+  background: var(--accent-dim);
+}
+
+/* A call's time as one bar, cut where the record can tell one stretch from
+   the next. */
+.phasebar {
+  display: flex;
+  height: 14px;
+  gap: 1px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.phase {
+  min-width: 2px;
+  flex-basis: 0;
+}
+
+.phase-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 1px;
+}
+
+.phase-assembly,
+.phase-split-2 {
+  background: var(--neutral);
+}
+
+.phase-attempt {
+  background: var(--danger);
+}
+
+.phase-wait {
+  background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
+}
+
+.phase-first-token,
+.phase-split-0 {
+  background: var(--info);
+}
+
+.phase-streaming {
+  background: var(--success);
+}
+
+.phase-closing {
+  background: var(--border-strong);
+}
+
+.phase-split-1 {
+  background: var(--accent);
+}
+
+/* One block of a diff. An unchanged block is a single quiet line. */
+.dblk-same {
+  opacity: 0.6;
+}
+
+.dblk-same .blk-head {
+  border-bottom: none;
+}
+
+.dblk-mark {
+  width: 10px;
+  color: var(--text-dim);
+}
+
+.dblk-status {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.dblk-added .dblk-status,
+.dblk-added .dblk-mark {
+  color: var(--success);
+}
+
+.dblk-removed .dblk-status,
+.dblk-removed .dblk-mark {
+  color: var(--danger);
+}
+
+.dblk-changed .dblk-status,
+.dblk-changed .dblk-mark {
+  color: var(--warning);
+}
+
+.dblk .exact {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.dblk-added .exact {
+  background: var(--success-dim);
+}
+
+.dblk-removed .exact {
+  background: var(--danger-dim);
+}
+
+.dline-added {
+  background: var(--success-dim);
+}
+
+.dline-removed {
+  background: var(--danger-dim);
+}
+
+.insp-head .ghost-button {
+  flex: none;
+}
+
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
@@ -2120,6 +2927,11 @@ button:disabled {
 
   .convo-workspace {
     grid-template-columns: 1fr;
+  }
+
+  /* One column has no edge to drag. */
+  .rail-grip {
+    display: none;
   }
 
   .canvas,

@@ -1,7 +1,30 @@
+/**
+ * A whole number as recorded, with a comma between each three digits so a
+ * long one can be read at a glance. Never rounded and never abbreviated: a
+ * developer comparing two calls needs `18,204`, and `18.2k` hides the
+ * difference they are looking for.
+ */
+export function formatInt(count: number): string {
+  const whole = Math.round(count)
+  const digits = String(Math.abs(whole)).replaceAll(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return whole < 0 ? `-${digits}` : digits
+}
+
+/** A duration rounded for a glance, such as how long a run has been quiet. */
 export function formatMs(ms: number | undefined): string {
   if (ms === undefined) return '—'
   if (ms < 1000) return `${ms}ms`
   return `${(ms / 1000).toFixed(1)}s`
+}
+
+/**
+ * A duration in whole milliseconds, which is the unit the record keeps. The
+ * inspector uses this one, because two calls that both read `1.2s` can be
+ * ninety milliseconds apart.
+ */
+export function formatExactMs(ms: number | undefined): string {
+  if (ms === undefined) return '—'
+  return `${formatInt(ms)} ms`
 }
 
 export function formatBytes(bytes: number): string {
@@ -10,14 +33,38 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`
 }
 
+/** A byte count in full, such as `8,412 B`. */
+export function formatExactBytes(bytes: number): string {
+  return `${formatInt(bytes)} B`
+}
+
+/** A token count in full. */
 export function formatTokens(count: number): string {
-  if (count < 1000) return String(count)
-  return `${(count / 1000).toFixed(1)}k`
+  return formatInt(count)
 }
 
 export function formatCost(cost: { currency: string; amount: number } | undefined): string {
   if (cost === undefined) return 'unpriced'
   return `${cost.amount.toFixed(4)} ${cost.currency}`
+}
+
+/**
+ * Money for one model call, to six decimal places. One call often costs less
+ * than a hundredth of a cent, and four places would print most of them as
+ * zero.
+ */
+export function formatCallCost(amount: number, currency: string): string {
+  return `${amount.toFixed(6)} ${currency}`
+}
+
+/** A rate per million tokens, as the price sheet states it. */
+export function formatRate(perMillion: number | undefined, currency: string): string {
+  return perMillion === undefined ? '—' : `${perMillion} ${currency} / 1M`
+}
+
+/** A share of a whole as a percentage with one decimal place, or a dash when the whole is zero. */
+export function formatShare(part: number, whole: number): string {
+  return whole <= 0 ? '—' : `${((part / whole) * 100).toFixed(1)}%`
 }
 
 /** What `formatSpend` reads: the money a price sheet covered and the calls it did not. */

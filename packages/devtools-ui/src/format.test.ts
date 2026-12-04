@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatBytes,
+  formatCallCost,
   formatCost,
+  formatExactBytes,
+  formatExactMs,
+  formatInt,
   formatMs,
+  formatShare,
   formatRelative,
   formatSpend,
   formatTimestamp,
@@ -42,8 +47,55 @@ describe('formatTokens', () => {
     expect(formatTokens(42)).toBe('42')
   })
 
-  it('renders large counts in thousands', () => {
-    expect(formatTokens(12_345)).toBe('12.3k')
+  it('renders large counts in full, never abbreviated', () => {
+    expect(formatTokens(12_345)).toBe('12,345')
+  })
+})
+
+describe('formatInt', () => {
+  it('puts a comma between each three digits', () => {
+    expect(formatInt(0)).toBe('0')
+    expect(formatInt(999)).toBe('999')
+    expect(formatInt(1000)).toBe('1,000')
+    expect(formatInt(18_204)).toBe('18,204')
+    expect(formatInt(1_234_567)).toBe('1,234,567')
+  })
+
+  it('keeps the sign of a negative number', () => {
+    expect(formatInt(-1500)).toBe('-1,500')
+  })
+})
+
+describe('formatExactMs', () => {
+  it('renders whole milliseconds however long the duration', () => {
+    expect(formatExactMs(250)).toBe('250 ms')
+    expect(formatExactMs(4812)).toBe('4,812 ms')
+  })
+
+  it('renders undefined as an em dash', () => {
+    expect(formatExactMs(undefined)).toBe('—')
+  })
+})
+
+describe('formatExactBytes', () => {
+  it('renders the byte count in full', () => {
+    expect(formatExactBytes(8412)).toBe('8,412 B')
+  })
+})
+
+describe('formatCallCost', () => {
+  it('keeps six decimal places, so a small call does not print as zero', () => {
+    expect(formatCallCost(0.0000421, 'USD')).toBe('0.000042 USD')
+  })
+})
+
+describe('formatShare', () => {
+  it('renders a part of a whole as a percentage', () => {
+    expect(formatShare(1, 4)).toBe('25.0%')
+  })
+
+  it('renders a dash when there is no whole to take a share of', () => {
+    expect(formatShare(0, 0)).toBe('—')
   })
 })
 

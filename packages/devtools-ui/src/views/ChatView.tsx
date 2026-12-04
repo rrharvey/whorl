@@ -6,8 +6,8 @@
  * line that sums the run up.
  *
  * Three things open in place, so the reader never loses their spot. A tool
- * card opens to its arguments and result. A run line opens to its steps. A
- * fork marker opens to the other ways the conversation went. Anything deeper
+ * card opens to its arguments and result. A run line opens to a table of its
+ * model calls and tool calls. A fork marker opens to the other ways the conversation went. Anything deeper
  * goes to the side panel through "inspect", and from there to the event stream.
  *
  * Trouble is marked here and never left for a deeper level: a failed tool, a
@@ -35,11 +35,13 @@ import {
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
 import { Markdown } from '../components/Markdown.jsx'
-import { callUpTo, spendUpTo } from '../folds.js'
-import { formatMs, formatSpend, formatTokens } from '../format.js'
+import { spendUpTo } from '../folds.js'
+import { formatExactMs, formatSpend, formatTokens } from '../format.js'
 import type { BranchOption } from '../stream.js'
-import { HostRecordLine, Recorded, toolBadge, toolWord } from './Inspector.jsx'
+import { buildTrace } from '../trace.js'
+import { HostRecordLine, Recorded, toolBadge, toolWord } from './pieces.jsx'
 import { runElapsed } from './RunSections.jsx'
+import { RunTraceTable } from './RunTrace.jsx'
 
 type Node = ConversationTreeView['nodes'][number]
 type MessageItem = Extract<ChatItem<TimelineEvent>, { kind: 'message' }>
@@ -187,7 +189,7 @@ export function ChatView(props: {
           <span class="chat-tool-args mono">{argumentsLine(call().arguments)}</span>
           <Badge kind={toolBadge(call())}>{toolWord(call())}</Badge>
           <Show when={call().durationMs !== undefined}>
-            <span class="mono dim">{formatMs(call().durationMs)}</span>
+            <span class="mono dim">{formatExactMs(call().durationMs)}</span>
           </Show>
         </button>
         <Show when={opened().has(key)}>
@@ -245,13 +247,13 @@ export function ChatView(props: {
       const parts = [`${run().steps.length} ${run().steps.length === 1 ? 'step' : 'steps'}`]
       const found = recorded()
       const elapsed = found === undefined ? undefined : runElapsed(found)
-      if (elapsed !== undefined) parts.push(formatMs(elapsed))
+      if (elapsed !== undefined) parts.push(formatExactMs(elapsed))
       const counted = totals()
       if (counted !== undefined && counted.modelCalls > 0) {
-        parts.push(
-          `${formatTokens(counted.inputTokens)} tokens sent`,
-          `${formatTokens(counted.outputTokens)} back`,
-        )
+        // Everything the run's requests sent, cache reads and writes
+        // included, so the figure does not shrink when the cache is warm.
+        const sent = counted.inputTokens + counted.cachedTokens + counted.cacheWriteTokens
+        parts.push(`${formatTokens(sent)} in`, `${formatTokens(counted.outputTokens)} out`)
       }
       // The money comes from the server, which priced the run's own model
       // calls. A run inside this one, such as a compaction, has its own line.
@@ -293,55 +295,13 @@ export function ChatView(props: {
         </button>
         <Show when={opened().has(key)}>
           <div class="chat-steps">
-            <For each={run().steps}>
-              {(step) => {
-                const call = () => callUpTo(props.events, step.index)
-                const stepThing: Thing = {
-                  kind: 'call',
-                  runId: run().runId,
-                  stepIndex: step.stepIndex,
-                }
-                return (
-                  <button
-                    type="button"
-                    class="chat-step"
-                    classList={{ selected: isSelected(stepThing) }}
-                    onClick={() => props.onInspect(stepThing)}
-                  >
-                    <span class="mono">step {step.stepIndex}</span>
-                    <Show when={call()} keyed fallback={<span>no response recorded</span>}>
-                      {(one) => (
-                        <>
-                          <Show when={one.model}>
-                            <span>{one.model}</span>
-                          </Show>
-                          <Show when={one.tookMs !== undefined}>
-                            <span>{formatMs(one.tookMs)}</span>
-                          </Show>
-                          <Show when={one.inputTokens !== undefined}>
-                            <span>
-                              {formatTokens(one.inputTokens ?? 0)} sent ·{' '}
-                              {formatTokens(one.outputTokens ?? 0)} back
-                            </span>
-                          </Show>
-                        </>
-                      )}
-                    </Show>
-                    <span>
-                      {step.toolCalls === 0
-                        ? 'no tool calls'
-                        : `${step.toolCalls} ${step.toolCalls === 1 ? 'tool call' : 'tool calls'}`}
-                    </span>
-                    <Show when={step.failed}>
-                      <Badge kind="error">failed</Badge>
-                    </Show>
-                    <Show when={step.retries > 0}>
-                      <Badge kind="unavailable">sent again</Badge>
-                    </Show>
-                  </button>
-                )
-              }}
-            </For>
+            {/* Every model call and tool call of the run, each with what it
+                used and a bar for when it ran. A row opens that call. */}
+            <RunTraceTable
+              trace={buildTrace(props.events, run().runId, props.timeline.calls)}
+              selected={props.selected}
+              onInspect={props.onInspect}
+            />
             <For each={loose()}>
               {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
             </For>

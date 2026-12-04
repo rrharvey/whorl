@@ -59,6 +59,32 @@ describe('spendUpTo', () => {
     expect(spend.runId).toBe('r2')
   })
 
+  it('counts cache reads and cache writes apart from fresh input', () => {
+    const cached = [
+      event(1, 'model.request.started', { runId: 'r1' }),
+      event(
+        2,
+        'model.response.completed',
+        { runId: 'r1' },
+        {
+          usage: {
+            normalized: {
+              inputTokens: 100,
+              outputTokens: 20,
+              cacheReadTokens: 900,
+              cacheWriteTokens: 64,
+            },
+          },
+        },
+      ),
+    ]
+    expect(spendUpTo(cached, 1).conversation).toMatchObject({
+      inputTokens: 100,
+      cachedTokens: 900,
+      cacheWriteTokens: 64,
+    })
+  })
+
   it('times the model calls, and averages how long the first token took', () => {
     const timed = [
       event(1, 'model.request.started', { runId: 'r1' }),

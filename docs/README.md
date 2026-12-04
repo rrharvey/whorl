@@ -41,6 +41,7 @@ and the body explains the rest in plain language.
 | 34  | [`scaling.md`](./scaling.md)                                     | The ladder from one SQLite file to many nodes, and what swaps                  |
 | 35  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
 | 36  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
+| 37  | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing    |
 
 ## Removed documents
 

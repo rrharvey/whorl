@@ -104,6 +104,40 @@ describe('a place in a conversation', () => {
     expect(roundTrip({ lenses: ['tools'] })?.events).toBeUndefined()
   })
 
+  it('carries the thing open in the side panel, and its tab', () => {
+    const call = { kind: 'call', runId: 'run_3', stepIndex: 2 } as const
+    const back = roundTrip({ thing: call, tab: 'usage', max: true })
+    expect(back?.thing).toEqual(call)
+    expect(back?.tab).toBe('usage')
+    expect(back?.max).toBe(true)
+
+    expect(roundTrip({ thing: { kind: 'tool', toolCallId: 'call:1' } })?.thing).toEqual({
+      kind: 'tool',
+      toolCallId: 'call:1',
+    })
+    expect(roundTrip({ thing: { kind: 'run', runId: 'run_3' } })?.thing).toEqual({
+      kind: 'run',
+      runId: 'run_3',
+    })
+    expect(roundTrip({ thing: { kind: 'message', nodeId: 'n1' } })?.thing).toEqual({
+      kind: 'message',
+      nodeId: 'n1',
+    })
+  })
+
+  it('says nothing of a tab when no thing is open', () => {
+    expect(
+      routeHref({ view: 'conversation', conversationId: 'conv_1', place: place({ tab: 'usage' }) }),
+    ).toBe('#/c/conv_1')
+  })
+
+  it('drops a thing it cannot read', () => {
+    for (const sel of ['call:run_3', 'call:run_3:x', 'widget:1', 'tool:']) {
+      const route = parseRoute(`#/c/conv_1?sel=${sel}`)
+      expect(route).toEqual({ view: 'conversation', conversationId: 'conv_1' })
+    }
+  })
+
   it('keeps an id holding a separator whole', () => {
     const picks = new Map([['n:1,x', 'n&2=y']])
     expect(roundTrip({ picks })?.picks).toEqual(picks)

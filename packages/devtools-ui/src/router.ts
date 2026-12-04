@@ -1,6 +1,6 @@
 /**
- * Where a place in a conversation is named: which event is open, which way was
- * taken at each split, and which lenses are lit. It rides in the URL so a
+ * Where a place in a conversation is named: which event or which thing is
+ * open, which way was taken at each split, and which lenses are lit. It rides in the URL so a
  * reload lands back where it was and a link points at one row rather than at
  * the top of a stream.
  *
@@ -8,6 +8,17 @@
  * wrote it — never by how far down the list it sits, because choosing a
  * different way at a split rebuilds the list and every position in it.
  */
+/**
+ * The one thing open in the side panel, named the way the chat names it. The
+ * same shape as `Thing` in `chat.ts`, restated here so this file stays free of
+ * everything but the URL.
+ */
+export type PlaceThing =
+  | { readonly kind: 'message'; readonly nodeId: string }
+  | { readonly kind: 'tool'; readonly toolCallId: string }
+  | { readonly kind: 'call'; readonly runId: string; readonly stepIndex: number }
+  | { readonly kind: 'run'; readonly runId: string }
+
 export interface Place {
   /** The event the reader has open. */
   readonly at?: { readonly seq: number; readonly runId?: string }
@@ -23,6 +34,12 @@ export interface Place {
    * conversation opens.
    */
   readonly events?: boolean
+  /** What the side panel has open, so a link lands on one model call or one tool call. */
+  readonly thing?: PlaceThing
+  /** Which tab of that panel is open. Checked against the real tabs by whoever reads it. */
+  readonly tab?: string
+  /** The side panel has the full width. */
+  readonly max?: boolean
 }
 
 export type Route =
@@ -111,6 +128,9 @@ function parsePlace(query: string): Place | undefined {
     lenses,
     wide: params.get('wide') === '1',
     ...(params.get('view') === 'events' ? { events: true } : {}),
+    ...readThing(params.get('sel')),
+    ...readTab(params.get('tab')),
+    ...(params.get('max') === '1' ? { max: true } : {}),
   }
   // A query that said nothing about any of this is no place at all.
   return place.at === undefined &&
@@ -118,9 +138,44 @@ function parsePlace(query: string): Place | undefined {
     picks.size === 0 &&
     lenses.length === 0 &&
     !place.wide &&
-    place.events !== true
+    place.events !== true &&
+    place.thing === undefined
     ? undefined
     : place
+}
+
+/**
+ * The open thing, written as its kind and then its ids, with `:` between
+ * them. Each id is encoded, so an id holding a `:` cannot pass for a
+ * separator. A value that names no kind this build knows reads as nothing.
+ */
+function readThing(raw: string | undefined): Pick<Place, 'thing'> {
+  if (raw === undefined || raw === '') return {}
+  const [kind, first, second] = raw.split(':')
+  if (first === undefined || first === '') return {}
+  const id = decodeURIComponent(first)
+  if (kind === 'message') return { thing: { kind, nodeId: id } }
+  if (kind === 'tool') return { thing: { kind, toolCallId: id } }
+  if (kind === 'run') return { thing: { kind, runId: id } }
+  if (kind === 'call') {
+    const stepIndex = Number(second)
+    if (second === undefined || second === '' || !Number.isInteger(stepIndex) || stepIndex < 0) {
+      return {}
+    }
+    return { thing: { kind, runId: id, stepIndex } }
+  }
+  return {}
+}
+
+function readTab(raw: string | undefined): Pick<Place, 'tab'> {
+  return raw === undefined || !/^[a-z]+$/.test(raw) ? {} : { tab: raw }
+}
+
+function thingQuery(thing: PlaceThing): string {
+  if (thing.kind === 'message') return `message:${encodeURIComponent(thing.nodeId)}`
+  if (thing.kind === 'tool') return `tool:${encodeURIComponent(thing.toolCallId)}`
+  if (thing.kind === 'run') return `run:${encodeURIComponent(thing.runId)}`
+  return `call:${encodeURIComponent(thing.runId)}:${thing.stepIndex}`
 }
 
 function readAt(raw: string | undefined): Pick<Place, 'at'> {
@@ -155,5 +210,10 @@ function placeQuery(place: Place | undefined): string {
   if (place.lenses.length > 0) parts.push(`lens=${place.lenses.join(',')}`)
   if (place.wide) parts.push('wide=1')
   if (place.events === true) parts.push('view=events')
+  if (place.thing !== undefined) {
+    parts.push(`sel=${thingQuery(place.thing)}`)
+    if (place.tab !== undefined) parts.push(`tab=${place.tab}`)
+    if (place.max === true) parts.push('max=1')
+  }
   return parts.join('&')
 }

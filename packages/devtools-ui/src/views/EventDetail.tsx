@@ -93,7 +93,11 @@ export function EventDetail(props: {
         <For
           each={eventFacts(props.event.type, props.event.payload, (id) => describe(nodeById(), id))}
         >
-          {(fact) => <Fact label={fact.label}>{fact.value}</Fact>}
+          {(fact) => (
+            <Fact label={fact.label} hint={fact.hint}>
+              {fact.value}
+            </Fact>
+          )}
         </For>
         <Show when={messageNode(props.event, nodeById())} keyed>
           {(node) => <ContentParts parts={node.parts} />}
@@ -128,7 +132,13 @@ export function EventDetail(props: {
                   <span class="block-note bad"> · it broke</span>
                 </Show>
               </p>
-              <For each={callRows(one)}>{(row) => <Fact label={row.label}>{row.value}</Fact>}</For>
+              <For each={callRows(one)}>
+                {(row) => (
+                  <Fact label={row.label} hint={row.hint}>
+                    {row.value}
+                  </Fact>
+                )}
+              </For>
             </>
           )}
         </Show>

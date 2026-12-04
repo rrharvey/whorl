@@ -110,8 +110,9 @@ export function timelineOf(
   events: readonly TimelineEvent[],
   runs: readonly TimelineRun[] = [run('r1', 1)],
   spent: Partial<Metrics> = {},
+  calls: ConversationTimeline['calls'] = [],
 ): ConversationTimeline {
-  return { events, runs, metrics: metrics(spent) }
+  return { events, runs, metrics: metrics(spent), calls }
 }
 
 /**

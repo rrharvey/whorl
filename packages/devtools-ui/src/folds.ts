@@ -37,6 +37,8 @@ export interface Totals {
   readonly inputTokens: number
   readonly outputTokens: number
   readonly cachedTokens: number
+  /** Tokens the provider wrote to its cache for a later request to read. */
+  readonly cacheWriteTokens: number
   readonly modelCalls: number
   readonly toolCalls: number
   readonly messages: number
@@ -65,6 +67,7 @@ interface Tally {
   inputTokens: number
   outputTokens: number
   cachedTokens: number
+  cacheWriteTokens: number
   modelCalls: number
   toolCalls: number
   messages: number
@@ -83,6 +86,7 @@ function tally(): Tally {
     inputTokens: 0,
     outputTokens: 0,
     cachedTokens: 0,
+    cacheWriteTokens: 0,
     modelCalls: 0,
     toolCalls: 0,
     messages: 0,
@@ -118,6 +122,7 @@ function add(into: Tally, event: FoldEvent): void {
   into.inputTokens += usage.inputTokens ?? 0
   into.outputTokens += usage.outputTokens ?? 0
   into.cachedTokens += usage.cacheReadTokens ?? 0
+  into.cacheWriteTokens += usage.cacheWriteTokens ?? 0
 
   // The trace measures this from the request that opened the call.
   const took = event.durationMs ?? 0
@@ -138,6 +143,7 @@ function totals(from: Tally): Totals {
     inputTokens: from.inputTokens,
     outputTokens: from.outputTokens,
     cachedTokens: from.cachedTokens,
+    cacheWriteTokens: from.cacheWriteTokens,
     modelCalls: from.modelCalls,
     toolCalls: from.toolCalls,
     messages: from.messages,
@@ -160,6 +166,7 @@ function normalized(payload: unknown): {
   inputTokens: number | undefined
   outputTokens: number | undefined
   cacheReadTokens: number | undefined
+  cacheWriteTokens: number | undefined
 } {
   const usage = read(read(payload)['usage'])['normalized']
   const counts = read(usage)
@@ -169,6 +176,7 @@ function normalized(payload: unknown): {
     inputTokens: pick('inputTokens'),
     outputTokens: pick('outputTokens'),
     cacheReadTokens: pick('cacheReadTokens'),
+    cacheWriteTokens: pick('cacheWriteTokens'),
   }
 }
 
@@ -212,6 +220,7 @@ export interface ModelCall {
   readonly inputTokens?: number
   readonly outputTokens?: number
   readonly cachedTokens?: number
+  readonly cacheWriteTokens?: number
   readonly stopReason?: string
   readonly pieces?: number
   readonly failed: boolean
@@ -279,6 +288,7 @@ export function callUpTo(events: readonly FoldEvent[], index: number): ModelCall
     ...kept('inputTokens', usage.inputTokens),
     ...kept('outputTokens', usage.outputTokens),
     ...kept('cachedTokens', usage.cacheReadTokens),
+    ...kept('cacheWriteTokens', usage.cacheWriteTokens),
     ...kept('stopReason', text(payload['stopReason'])),
     ...kept('pieces', count(payload['deltaCount'])),
     failed: response.type === 'model.response.failed',

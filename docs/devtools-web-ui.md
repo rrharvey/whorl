@@ -22,7 +22,8 @@ Live text streams only for runs this server hosts, because streamed text never e
 the log.
 
 The side panel for a model call rebuilds what the model saw and shows the hash check
-beside it. [`devtools.md`](./devtools.md) covers the package, the server, and the CLI.
+beside it. [`devtools-inspector.md`](./devtools-inspector.md) covers the side panel.
+[`devtools.md`](./devtools.md) covers the package, the server, and the CLI.
 
 ## Four levels of detail
 
@@ -33,8 +34,8 @@ what the model said.
 | Level           | What it shows                                                        | How a reader gets there                       |
 | --------------- | -------------------------------------------------------------------- | --------------------------------------------- |
 | Chat            | Messages, tool calls as one-line cards, one summary line per run     | Opening a conversation                        |
-| Opened in place | A tool call's arguments and result, a run's steps, a fork's ways     | Clicking the card, the run line or the marker |
-| Side panel      | One message, tool call, model call or run, in sections               | "Inspect" on a thing, or clicking a step      |
+| Opened in place | A tool call's arguments and result, a run's calls, a fork's ways     | Clicking the card, the run line or the marker |
+| Side panel      | One message, tool call, model call or run, in full                   | "Inspect" on a thing, or clicking a call      |
 | Event stream    | Every event on the path, with run lanes, lenses and each raw payload | "Events" in the header, or "show events"      |
 
 **The chat draws replies as Markdown.** The UI parses a reply into plain objects and
@@ -54,7 +55,8 @@ the outcome, the step count, the wall clock time, the tokens sent and received, 
 the run cost. It also marks failed tool calls and retried model requests. A reader should
 never have to open a deeper level to learn that something went wrong. A run inside
 another run, such as a compaction, gets its own line that names the run it sits inside.
-Its cost sits on its own line and stays out of its parent's.
+Its cost sits on its own line and stays out of its parent's. An open run line lists the
+run's model calls and tool calls as a table, each with its tokens, cost and time.
 
 **The header shows what the whole conversation spent.** It counts every branch, because
 a branch nobody is looking at was still paid for. It also counts runs inside runs.
@@ -70,19 +72,9 @@ reads `unpriced` and the tokens still show.
 set prices. A figure that some calls could not be priced for names how many it left
 out.
 
-**The side panel has sections and no tabs.** Each kind of thing gets the sections that
-apply to it. A model call shows its timings and tokens, the context check for its step,
-and what the model saw: the system prompt, the tools offered and the messages. A run
-shows how it came out, the context check for every step, what it cost, how it scored, and
-the form that answers a waiting tool call. A tool call shows its events, arguments,
-result and host records. A message shows where it sits on the path. The old panel had six
-fixed tabs, and most were empty for any given row.
-
-The system prompt a model call shows is the one the model was sent. That includes the date
-line and the notice on reading slot content, which the policy adds after the agent's own
-prompt. The record keeps only the agent's prompt, so the server takes the rest from its
-rebuild of the request. A step whose request cannot be rebuilt shows the agent's prompt
-alone, marked "as configured."
+**The side panel shows one thing in full.** A model call and a tool call have tabs, and a
+run and a message have sections. Labels are the record's field names, and text shows
+exactly as recorded. [`devtools-inspector.md`](./devtools-inspector.md) covers each panel.
 
 **Only the event stream counts "as of this event".** The side panel for an event shows
 what had been spent, what was still waiting, and where the event sits on the path, all
@@ -214,38 +206,16 @@ the chat, a record shows as one line inside the card of the tool call it was mad
 side panel for a run adds what the host's records under that run cost as its own line
 under the money whorl priced, so the two sources never merge into one figure.
 
-The side panel for a model call shows what the model was offered, beside the system
-prompt and the messages. Each tool shows its name, its description, and its input schema
-behind a fold. A step whose record only points back at an earlier statement keeps the
-last list standing, the same way the prompt does.
-
-The side panel for a model call also shows what each slot put in front of the model. A
-slot is named state the agent shows the model outside the messages, such as a user's
-settings or a profile a hook loads each turn. Each member sits where the model read it:
-between the system prompt and the messages when the agent puts slots first, and after the
-messages otherwise. Each member shows inside the `<untrusted_data>` or `<context>` tag the
-policy wrapped it in, because the tag is part of what the model read. A `value` member's
-text comes from the record. A `ref` member's record
-holds only a pointer and the hash of its text, so the server asks the agent's own resolver
-for the text again and compares hashes. A match means the panel shows what the model saw.
-A mismatch shows the text with a "changed" mark, because the source has moved since that
-step. A server started without the agent shows the pointer and says why there is no text.
-`GET /runs/:id/slots` and `whorl runs slots` answer with the same report.
-
-Under that, the panel shows the request as sent. The record keeps only a hash of each
-request, so the server rebuilds the request with the agent's renderer and checks the hash.
-A match means the body on screen is byte for byte what the provider received. The body is laid out as JSON to read, and
-"exact bytes" shows it as sent. `GET /runs/:id/steps/:n/request` and `whorl runs request`
-answer with the same rebuild.
-
-The context inspector is the view worth building first, because no provider dashboard can
-offer it. It shows the exact bytes the model saw at any step, rebuilt from the record,
-with the hash check on screen saying the rebuild is real. A step with slots rebuilds only
-on a server that holds the agent's resolvers, because a `ref` member's record is its pin,
-never its text. `whorl-dev` holds them whenever it runs the agent. A step whose slot source
-has changed since reports the check as unavailable. It never reports it as a mismatch,
-because the record is not at fault. A step written by another version of the assembly
-policy or the renderer reports unavailable for the same reason.
+The side panel for a model call rebuilds the request the model was sent and checks its
+hash against the record. No provider dashboard can offer that view. A step with slots
+rebuilds only on a server that holds the agent's resolvers, because a `ref` member's record
+is its pointer and the hash of its text, never the text. `whorl-dev` holds them whenever it
+runs the agent. A step whose slot source has changed since reports the check as
+unavailable. It never reports it as a mismatch, because the record is not at fault. A step
+written by another version of the assembly policy or the renderer reports unavailable for
+the same reason. `GET /runs/:id/slots` and `whorl runs slots` report what each slot showed
+the model, and [`devtools-inspector.md`](./devtools-inspector.md#request) covers how the
+panel shows the request.
 
 ## Open issues
 

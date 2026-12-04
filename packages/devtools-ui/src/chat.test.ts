@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { argumentsLine, buildChat, firstEventOf, textOf } from './chat.js'
+import { argumentsLine, buildChat, firstEventOf, previousCall, textOf } from './chat.js'
 import { event, node } from './fixtures.test-support.js'
 import type { StreamItem } from './stream.js'
 import type { TimelineEvent } from '@rrharvey/whorl-devtools'
@@ -127,6 +127,31 @@ describe('firstEventOf', () => {
     expect(firstEventOf(turn, { kind: 'tool', toolCallId: 't1' })?.ts).toBe(160)
     expect(firstEventOf(turn, { kind: 'call', runId: 'r1', stepIndex: 1 })?.ts).toBe(200)
     expect(firstEventOf(turn, { kind: 'run', runId: 'r1' })?.ts).toBe(110)
+  })
+})
+
+describe('previousCall', () => {
+  // A second run of one step, after the turn above.
+  const later: readonly TimelineEvent[] = [
+    ...turn,
+    event(1, 300, 'run.started', { runId: 'r2' }),
+    event(2, 310, 'step.started', { runId: 'r2', stepIndex: 0 }),
+    event(3, 320, 'model.response.completed', { runId: 'r2', stepIndex: 0 }),
+    event(4, 330, 'run.completed', { runId: 'r2' }),
+  ]
+  const chat = buildChat(items(later), nodes)
+
+  it('is the step before, inside a run', () => {
+    expect(previousCall(chat, 'r1', 1)).toStrictEqual({ runId: 'r1', stepIndex: 0 })
+  })
+
+  it("is the last step of the run before, for a run's first step", () => {
+    expect(previousCall(chat, 'r2', 0)).toStrictEqual({ runId: 'r1', stepIndex: 1 })
+  })
+
+  it('is nothing for the first model call on the path, or a run the path does not hold', () => {
+    expect(previousCall(chat, 'r1', 0)).toBeUndefined()
+    expect(previousCall(chat, 'r9', 0)).toBeUndefined()
   })
 })
 
