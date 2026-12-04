@@ -1636,6 +1636,12 @@ button:disabled {
   resize: none;
   max-height: 240px;
   overflow-y: hidden;
+  /* The text wraps, so the box never needs to scroll sideways. A browser that
+     rounds the text a pixel wider than the box would still show a sideways
+     scrollbar, so the box hides it. A long word or link breaks onto the next
+     line, so nothing is hidden with it. */
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
 }
 
 .composer-text:focus {
