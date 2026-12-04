@@ -45,6 +45,9 @@ export interface TimelineBatch {
   readonly runs?: readonly TimelineRun[]
   /** What the whole conversation has spent so far. */
   readonly metrics?: ConversationTimeline['metrics']
+  /** Every model call priced on its own, as the server has them now. */
+  readonly calls?: ConversationTimeline['calls']
+  readonly priceSheet?: ConversationTimeline['priceSheet']
 }
 
 /**
@@ -62,10 +65,24 @@ export function mergeTimeline(
     batch.metrics === undefined || sameMetrics(current.metrics, batch.metrics)
       ? current.metrics
       : batch.metrics
-  if (events === current.events && runs === current.runs && metrics === current.metrics) {
+  // The calls arrive whole on every look, like the totals, so a later list
+  // replaces the held one. An unchanged list keeps the object it had.
+  const calls =
+    batch.calls === undefined || sameJson(current.calls, batch.calls) ? current.calls : batch.calls
+  const priceSheet =
+    batch.priceSheet === undefined || sameJson(current.priceSheet, batch.priceSheet)
+      ? current.priceSheet
+      : batch.priceSheet
+  if (
+    events === current.events &&
+    runs === current.runs &&
+    metrics === current.metrics &&
+    calls === current.calls &&
+    priceSheet === current.priceSheet
+  ) {
     return current
   }
-  return { events, runs, metrics }
+  return { events, runs, metrics, calls, ...(priceSheet === undefined ? {} : { priceSheet }) }
 }
 
 function mergeEvents(
@@ -123,5 +140,10 @@ function sameMetrics(
   a: ConversationTimeline['metrics'],
   b: ConversationTimeline['metrics'],
 ): boolean {
+  return sameJson(a, b)
+}
+
+/** Two values the server built the same way, compared by what they hold. */
+function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }

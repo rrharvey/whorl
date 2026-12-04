@@ -4,7 +4,8 @@
  *
  * There are four levels. The chat shows messages, tool calls and one line per
  * run. A card, a run line or a fork marker opens in place. The side panel
- * shows one selected thing in full. The event stream shows every recorded
+ * shows one selected thing in full, and can be dragged wider or given the
+ * whole screen. The event stream shows every recorded
  * event, and it is the only level where a single event is selected.
  *
  * The stream is built here, outside both views, because everything reads it.
@@ -41,6 +42,7 @@ import {
   resumeRun,
 } from '../api.js'
 import { formatSpend, formatTokens } from '../format.js'
+import { buildTrace } from '../trace.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
@@ -59,14 +61,16 @@ import { LENSES, lensCounts, litRows, type LensId } from '../lenses.js'
 import { placeRecords } from '../host-rows.js'
 import type { Place } from '../router.js'
 import { routeHref } from '../router.js'
-import { buildChat, firstEventOf, sameThing, type Thing } from '../chat.js'
+import { buildChat, firstEventOf, previousCall, sameThing, type Thing } from '../chat.js'
 import { buildStream, type StreamNode } from '../stream.js'
 import { BranchDetail } from './BranchDetail.jsx'
 import { ChatView } from './ChatView.jsx'
 import { EventDetail } from './EventDetail.jsx'
 import { EventStream } from './EventStream.jsx'
 import { HostRecordDetail } from './HostRecordDetail.jsx'
+import { CALL_TABS, type CallTab } from './CallPanel.jsx'
 import { Inspector } from './Inspector.jsx'
+import { TOOL_TABS, type ToolTab } from './ToolPanel.jsx'
 import type { RunAnswers } from './RunSections.jsx'
 import { TryThings } from './TryThings.jsx'
 
@@ -84,6 +88,24 @@ function knownLenses(names: readonly string[] | undefined): ReadonlySet<LensId> 
  * A fetch's answer, or nothing when it failed. Reading a failed fetch throws,
  * and one endpoint a server does not offer must not take the screen down.
  */
+/** The key the side panel's width is kept under, so a width chosen once holds for every conversation. */
+const RAIL_WIDTH_KEY = 'whorl.devtools.rail-width'
+
+/** The narrowest and widest the side panel may be dragged, as shares of the screen. */
+const RAIL_MIN = 25
+const RAIL_MAX = 80
+
+/** The side panel's width as last dragged, or half the screen. */
+function storedRailWidth(): number {
+  try {
+    const stored = Number(globalThis.localStorage.getItem(RAIL_WIDTH_KEY))
+    return stored >= RAIL_MIN && stored <= RAIL_MAX ? stored : 50
+  } catch {
+    // A browser that refuses storage still gets a panel, at half the screen.
+    return 50
+  }
+}
+
 function settled<T>(resource: { (): T | undefined; readonly error: unknown }): T | undefined {
   return resource.error === undefined ? resource() : undefined
 }
@@ -106,7 +128,20 @@ export function StreamWorkspace(props: {
   // The thing the side panel has open: a message, a tool call, a model call or
   // a run. It is apart from the cursor, which only ever stands on one event in
   // the stream. Setting either clears the other, so the panel has one subject.
-  const [thing, setThing] = createSignal<Thing | undefined>()
+  const [thing, setThing] = createSignal<Thing | undefined>(opening?.thing)
+  // Which tab each kind of panel has open. Held here, so moving from one model
+  // call to the next keeps the reader on the tab they were comparing.
+  const [callTab, setCallTab] = createSignal<CallTab>(
+    CALL_TABS.find((tab) => opening?.thing?.kind === 'call' && tab.id === opening.tab)?.id ??
+      'request',
+  )
+  const [toolTab, setToolTab] = createSignal<ToolTab>(
+    TOOL_TABS.find((tab) => opening?.thing?.kind === 'tool' && tab.id === opening.tab)?.id ??
+      'input',
+  )
+  // The side panel's share of the screen, and whether it has all of it.
+  const [railWidth, setRailWidth] = createSignal(storedRailWidth())
+  const [maximized, setMaximized] = createSignal(opening?.max === true)
   // Which lenses are lit, and whether they light one row per thing or the
   // whole family. Nothing lit means every row is.
   const [lenses, setLenses] = createSignal<ReadonlySet<LensId>>(knownLenses(opening?.lenses))
@@ -255,8 +290,9 @@ export function StreamWorkspace(props: {
   const conversationSpend = (): string => {
     const totals = props.timeline.metrics
     const parts = [
-      `${formatTokens(totals.inputTokens)} tokens sent`,
-      `${formatTokens(totals.outputTokens)} back`,
+      // Everything the requests sent, cache reads and writes included.
+      `${formatTokens(totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)} in`,
+      `${formatTokens(totals.outputTokens)} out`,
     ]
     const spend = formatSpend(totals)
     if (spend !== undefined) parts.push(spend)
@@ -319,6 +355,23 @@ export function StreamWorkspace(props: {
   const [request] = createResource(requestKey, (key) =>
     fetchStepRequest(key.scope, key.id, key.step),
   )
+  // The request before the open one, which the Diff tab compares with. It is
+  // a second whole payload, so it is asked for only while that tab is open.
+  const previousKey = createMemo(
+    () => {
+      const open = thing()
+      if (open?.kind !== 'call' || callTab() !== 'diff') return undefined
+      const before = previousCall(chatItems(), open.runId, open.stepIndex)
+      return before === undefined
+        ? undefined
+        : { scope: props.scope, id: before.runId, step: before.stepIndex }
+    },
+    undefined,
+    { equals: (a, b) => a?.id === b?.id && a?.step === b?.step && a?.scope === b?.scope },
+  )
+  const [previousRequest] = createResource(previousKey, (key) =>
+    fetchStepRequest(key.scope, key.id, key.step),
+  )
 
   // What the panel reads about the run. Each field is read only when the panel
   // draws it, and a fetch that failed reads as nothing. Reading a failed
@@ -349,6 +402,15 @@ export function StreamWorkspace(props: {
     },
     get requestError(): unknown {
       return request.error
+    },
+    get previous() {
+      return previousKey() === undefined ? undefined : settled(previousRequest)
+    },
+    get previousLoading() {
+      return previousRequest.loading
+    },
+    get previousError(): unknown {
+      return previousKey() === undefined ? undefined : previousRequest.error
     },
     get scores() {
       return settled(scores)
@@ -409,6 +471,18 @@ export function StreamWorkspace(props: {
     if (indexOfCursor(pathEvents(), wanted) >= 0) setCursor(wanted)
   })
 
+  /** The thing in the side panel, its tab and the panel's size, in the shape the URL takes. */
+  const openThing = (): Pick<Place, 'thing' | 'tab' | 'max'> => {
+    const open = thing()
+    if (open === undefined) return {}
+    const tab = open.kind === 'call' ? callTab() : open.kind === 'tool' ? toolTab() : undefined
+    return {
+      thing: open,
+      ...(tab === undefined ? {} : { tab }),
+      ...(maximized() ? { max: true } : {}),
+    }
+  }
+
   /** Everything about where the reader is standing, in the shape the URL takes. */
   const place = createMemo((): Place => {
     const at = cursor()
@@ -422,6 +496,7 @@ export function StreamWorkspace(props: {
       lenses: [...lenses()],
       wide: wide(),
       ...(mode() === 'events' ? { events: true } : {}),
+      ...openThing(),
     }
   })
 
@@ -478,10 +553,62 @@ export function StreamWorkspace(props: {
     following = last !== undefined && sameCursor(next, eventCursor(last))
   }
 
+  // The run whose calls `j` and `k` walk: the run open in the panel, or the
+  // run of the model call or tool call open in it.
+  const walkedRun = (): string | undefined => {
+    const open = thing()
+    if (open === undefined || open.kind === 'message') return undefined
+    if (open.kind !== 'tool') return open.runId
+    for (const item of chatItems()) {
+      if (item.kind === 'tool' && item.call.toolCallId === open.toolCallId) return item.call.runId
+    }
+    return undefined
+  }
+
+  // Moves the panel to the next or the previous call of the run, in the order
+  // the trace lists them. From the run itself, `j` opens its first call.
+  const walkCalls = (by: 1 | -1): boolean => {
+    const id = walkedRun()
+    if (id === undefined) return false
+    const rows = buildTrace(pathEvents(), id, props.timeline.calls).rows
+    const at = rows.findIndex((row) => sameThing(row.thing, thing()))
+    const next = rows[at < 0 ? (by === 1 ? 0 : rows.length - 1) : at + by]
+    if (next === undefined) return false
+    setThing(next.thing)
+    return true
+  }
+
+  // The number keys open the tabs of the panel in view, counting from 1.
+  const pickTab = (key: string): boolean => {
+    const open = thing()
+    const at = Number(key) - 1
+    if (open?.kind === 'call') {
+      const tab = CALL_TABS[at]
+      if (tab === undefined) return false
+      setCallTab(tab.id)
+      return true
+    }
+    if (open?.kind === 'tool') {
+      const tab = TOOL_TABS[at]
+      if (tab === undefined) return false
+      setToolTab(tab.id)
+      return true
+    }
+    return false
+  }
+
   // Arrow keys walk the stream, so a reader can hold one fold open and scrub.
   const onKey = (keyboard: KeyboardEvent): void => {
     const target = keyboard.target
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    ) {
+      return
+    }
+    // A key held with a modifier is the browser's or the system's shortcut.
+    if (keyboard.metaKey || keyboard.ctrlKey || keyboard.altKey) return
     // While the replay panel is open it owns the keyboard: Escape closes it,
     // and the arrow keys must not scrub the stream behind it.
     if (trying() !== undefined) {
@@ -495,7 +622,11 @@ export function StreamWorkspace(props: {
     if (walking && keyboard.key === 'ArrowDown') moveTo(stepCursor(stops(), cursor(), 1))
     else if (walking && keyboard.key === 'ArrowUp') moveTo(stepCursor(stops(), cursor(), -1))
     else if (keyboard.key === 'Escape') moveTo(undefined)
-    else return
+    else if (keyboard.key === 'j' && recordId() === undefined && walkCalls(1)) following = false
+    else if (keyboard.key === 'k' && recordId() === undefined && walkCalls(-1)) following = false
+    else if (/^[1-9]$/.test(keyboard.key) && recordId() === undefined && pickTab(keyboard.key)) {
+      // The tab changed. Nothing else to do.
+    } else return
     keyboard.preventDefault()
   }
   createEffect(() => {
@@ -545,6 +676,30 @@ export function StreamWorkspace(props: {
   const showChat = (): void => {
     setMode('chat')
     setCursor(undefined)
+  }
+
+  // Dragging the edge between the chat and the panel sets the panel's share of
+  // the screen. The share is kept, so the next conversation opens the same way.
+  let workspace: HTMLDivElement | undefined
+  const startResize = (down: PointerEvent): void => {
+    const box = workspace?.getBoundingClientRect()
+    if (box === undefined || box.width === 0) return
+    down.preventDefault()
+    const move = (at: PointerEvent): void => {
+      const share = ((box.right - at.clientX) / box.width) * 100
+      setRailWidth(Math.min(RAIL_MAX, Math.max(RAIL_MIN, Math.round(share))))
+    }
+    const stop = (): void => {
+      globalThis.removeEventListener('pointermove', move)
+      globalThis.removeEventListener('pointerup', stop)
+      try {
+        globalThis.localStorage.setItem(RAIL_WIDTH_KEY, String(railWidth()))
+      } catch {
+        // The width still holds for this visit.
+      }
+    }
+    globalThis.addEventListener('pointermove', move)
+    globalThis.addEventListener('pointerup', stop)
   }
 
   // A new subject starts at the top of the panel. Left alone, the panel would
@@ -630,7 +785,14 @@ export function StreamWorkspace(props: {
 
       <div
         class="convo-workspace"
-        classList={{ 'rail-shut': !somethingOpen() && mode() === 'chat' }}
+        classList={{
+          'rail-shut': !somethingOpen() && mode() === 'chat',
+          // Only a thing's panel can take the whole width. The stream's own
+          // panel describes the row beside it, so the two stay together.
+          'rail-max': maximized() && thing() !== undefined && recordId() === undefined,
+        }}
+        style={{ '--rail-width': `${railWidth()}%` }}
+        ref={(el) => (workspace = el)}
       >
         <div class="convo-left">
           <div class="canvas" ref={(el) => (canvas = el)}>
@@ -686,6 +848,13 @@ export function StreamWorkspace(props: {
         {/* In the chat the panel is there only while something is open, so
             the conversation has the full width until a reader asks for more. */}
         <Show when={somethingOpen() || mode() === 'events'}>
+          <div
+            class="rail-grip"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Drag to resize the side panel"
+            onPointerDown={startResize}
+          />
           <aside class="rail" ref={(el) => (rail = el)}>
             <Switch
               fallback={
@@ -718,7 +887,16 @@ export function StreamWorkspace(props: {
               <Match when={thing()} keyed>
                 {(open) => (
                   <Inspector
+                    conversationId={props.conversationId}
                     thing={open}
+                    tabs={{ call: callTab(), tool: toolTab() }}
+                    onCallTab={setCallTab}
+                    onToolTab={setToolTab}
+                    frame={{
+                      maximized: maximized(),
+                      onMaximize: () => setMaximized((was) => !was),
+                      onClose: () => setThing(undefined),
+                    }}
                     chat={chatItems()}
                     events={pathEvents()}
                     items={view().items}
@@ -744,7 +922,6 @@ export function StreamWorkspace(props: {
                     onInspect={inspect}
                     onShowEvents={showEvents}
                     onOpenRecord={openRecord}
-                    onClose={() => setThing(undefined)}
                   />
                 )}
               </Match>

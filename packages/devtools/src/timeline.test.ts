@@ -81,6 +81,31 @@ describe('conversationTimeline', () => {
     expect(messages[1]?.runId).toBeUndefined()
   })
 
+  it('stamps a message a run wrote with the step that wrote it', async () => {
+    const { registry } = clockTools()
+    await recordTurn(
+      driver,
+      scriptedModel([
+        { text: 'checking', toolCalls: [{ id: 'tc_1', name: 'clock', args: {} }] },
+        { text: 'it is noon' },
+      ]),
+      'what time is it',
+      { tools: registry },
+    )
+
+    const messages = (await conversationTimeline(driver, SCOPE)).events.filter(
+      (event) => event.type === 'message.appended',
+    )
+    // The person's message belongs to no step. The first reply and the tool's
+    // result came from step 0, and the final reply from step 1.
+    expect(messages.map((event) => [event.role, event.stepIndex])).toStrictEqual([
+      ['user', undefined],
+      ['assistant', 0],
+      ['tool', 0],
+      ['assistant', 1],
+    ])
+  })
+
   it('numbers the runs from 1, in the order they were recorded', async () => {
     const first = await recordTurn(driver, scriptedModel([{ text: 'one' }]), 'hello')
     const second = await recordTurn(driver, scriptedModel([{ text: 'two' }]), 'again')
@@ -129,5 +154,56 @@ describe('conversationTimeline', () => {
       expect(run?.metrics.cost?.amount).toBeGreaterThan(0)
     }
     expect(timeline.metrics).toEqual((await conversationCost(driver, SCOPE, { prices })).totals)
+  })
+
+  it('prices each model call on its own, with the rates the sheet used', async () => {
+    const { registry } = clockTools()
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        { text: 'checking', toolCalls: [{ id: 'tc_1', name: 'clock', args: {} }] },
+        { text: 'it is noon' },
+      ]),
+      'what time is it',
+      { tools: registry },
+    )
+    const rates = { inputPerMillion: 1, outputPerMillion: 2 }
+    const prices = staticPriceSheet({ version: 'test@1', prices: { 'fake/fake-model': rates } })
+
+    const timeline = await conversationTimeline(driver, SCOPE, { prices })
+    expect(timeline.priceSheet).toStrictEqual({ version: 'test@1', currency: 'USD' })
+    expect(timeline.calls).toHaveLength(2)
+    for (const call of timeline.calls) {
+      expect(call.runId).toBe(runId)
+      expect(call.usage).toStrictEqual({ inputTokens: 10, outputTokens: 5 })
+      expect(call.rates).toStrictEqual(rates)
+      expect(call.cost).toMatchObject({
+        state: 'priced',
+        priceSheetVersion: 'test@1',
+        breakdown: { input: 0.00001, output: 0.00001 },
+      })
+      // `runId` and `seq` name the event that closed the call.
+      const closed = timeline.events.find(
+        (event) => event.runId === call.runId && event.seq === call.seq,
+      )
+      expect(closed?.type).toBe('model.response.completed')
+    }
+    // The calls add up to what the run is reported to have cost.
+    const run = timeline.runs.find((each) => each.runId === runId)
+    const summed = timeline.calls.reduce(
+      (sum, call) => sum + (call.cost.state === 'priced' ? call.cost.amount : 0),
+      0,
+    )
+    expect(run?.metrics.cost?.amount).toBeCloseTo(summed, 12)
+  })
+
+  it('reports a call as unpriced, with no rates, when there is no price sheet', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const timeline = await conversationTimeline(driver, SCOPE)
+    expect(timeline.priceSheet).toBeUndefined()
+    expect(timeline.calls).toHaveLength(1)
+    expect(timeline.calls[0]?.cost).toStrictEqual({ state: 'unpriced', reason: 'no-price-sheet' })
+    expect(timeline.calls[0]?.rates).toBeUndefined()
   })
 })

@@ -35,7 +35,7 @@ describe('describeEvent', () => {
         stopReason: 'end',
         usage: { normalized: { inputTokens: 1800, outputTokens: 96 } },
       }),
-    ).toBe('end · 1.8k in, 96 out')
+    ).toBe('end · 1,800 in, 96 out')
     expect(describeEvent('tool.call.completed', { name: 'clock', isError: true })).toBe(
       'clock · error',
     )
@@ -51,160 +51,160 @@ describe('describeEvent', () => {
   })
 })
 
+/** The label and value of each fact, without the hover text. */
+const rows = (type: string, payload: unknown): { label: string; value: string }[] =>
+  eventFacts(type, payload, nameNode).map(({ label, value }) => ({ label, value }))
+
 describe('eventFacts', () => {
-  it('names a node id by the message it points at', () => {
-    expect(
-      eventFacts('context.assembled', { headNodeId: 'n1', model: 'fake-model' }, nameNode),
-    ).toEqual([
-      { label: 'built from', value: 'user · Plan two days in Kyoto' },
+  it('labels each line with the field it was read from', () => {
+    expect(rows('context.assembled', { headNodeId: 'n1', model: 'fake-model' })).toEqual([
+      { label: 'headNodeId', value: 'user · Plan two days in Kyoto' },
       { label: 'model', value: 'fake-model' },
     ])
   })
 
   it('falls back to the id when the node is not on the loaded tree', () => {
-    const facts = eventFacts('branch.created', { fromNodeId: 'n9', reason: 'edit' }, nameNode)
-    expect(facts).toEqual([
-      { label: 'why', value: 'edit' },
-      { label: 'splits after', value: 'n9' },
+    expect(rows('branch.created', { fromNodeId: 'n9', reason: 'edit' })).toEqual([
+      { label: 'reason', value: 'edit' },
+      { label: 'fromNodeId', value: 'n9' },
     ])
   })
 
-  it('says why the model stopped in words, and counts its tokens', () => {
+  it('shows the stop reason as recorded and the token counts in full', () => {
     expect(
-      eventFacts(
-        'model.response.completed',
-        {
-          stopReason: 'tool-use',
-          usage: { normalized: { inputTokens: 1800, outputTokens: 96 } },
-          deltaCount: 4,
+      rows('model.response.completed', {
+        stopReason: 'tool-use',
+        usage: {
+          normalized: {
+            inputTokens: 1800,
+            outputTokens: 96,
+            cacheReadTokens: 12_400,
+            cacheWriteTokens: 0,
+          },
         },
-        nameNode,
-      ),
+        deltaCount: 4,
+      }),
     ).toEqual([
-      { label: 'stopped because', value: 'it called a tool' },
-      { label: 'tokens sent', value: '1.8k' },
-      { label: 'tokens back', value: '96' },
-      { label: 'arrived in', value: '4 pieces' },
+      { label: 'stopReason', value: 'tool-use' },
+      { label: 'usage.normalized.inputTokens', value: '1,800' },
+      { label: 'usage.normalized.outputTokens', value: '96' },
+      { label: 'usage.normalized.cacheReadTokens', value: '12,400' },
+      { label: 'usage.normalized.cacheWriteTokens', value: '0' },
+      { label: 'deltaCount', value: '4' },
     ])
+  })
+
+  it('keeps the plain sentence for the hover', () => {
+    const [stop] = eventFacts('model.response.completed', { stopReason: 'tool-use' }, nameNode)
+    expect(stop?.hint).toBe('The model stopped because it called a tool.')
   })
 
   it('reads a tool result out of its content part', () => {
     expect(
-      eventFacts(
-        'tool.call.completed',
-        {
-          name: 'weather',
-          isError: false,
-          result: { kind: 'inline', data: '18C and clear', mediaType: 'text/plain', bytes: 13 },
-          fulfilledBy: { kind: 'tool' },
-        },
-        nameNode,
-      ),
+      rows('tool.call.completed', {
+        name: 'weather',
+        isError: false,
+        result: { kind: 'inline', data: '18C and clear', mediaType: 'text/plain', bytes: 13 },
+        durationMs: 1204,
+        fulfilledBy: { kind: 'tool' },
+      }),
     ).toEqual([
-      { label: 'tool', value: 'weather' },
-      { label: 'answered', value: '18C and clear' },
-      { label: 'ran by', value: 'tool' },
+      { label: 'name', value: 'weather' },
+      { label: 'isError', value: 'false' },
+      { label: 'result', value: '18C and clear' },
+      { label: 'durationMs', value: '1,204 ms' },
+      { label: 'fulfilledBy', value: 'tool' },
     ])
   })
 
   it('says where a restated field lives when the step only pointed at it', () => {
-    const pointed = eventFacts(
-      'context.assembled',
-      { model: 'm', systemPrompt: { hash: 'sha256:abc', seq: 4 }, toolSchemaVersions: [] },
-      nameNode,
-    )
+    const pointed = rows('context.assembled', {
+      model: 'm',
+      systemPrompt: { hash: 'sha256:abc', seq: 4 },
+      toolSchemaVersions: [],
+    })
     expect(pointed).toContainEqual({
-      label: 'system prompt',
+      label: 'systemPrompt',
       value: 'unchanged since an earlier step of this run',
     })
-    const blob = eventFacts(
-      'context.assembled',
-      { model: 'm', systemPrompt: { hash: 'sha256:abc', uri: 'blob:1' } },
-      nameNode,
-    )
+    const blob = rows('context.assembled', {
+      model: 'm',
+      systemPrompt: { hash: 'sha256:abc', uri: 'blob:1' },
+    })
     expect(blob).toContainEqual({
-      label: 'system prompt',
+      label: 'systemPrompt',
       value: 'kept outside the log, beside this event',
     })
   })
 
   it('reads a failure the same way wherever it was written', () => {
     expect(
-      eventFacts(
-        'step.failed',
-        { stepIndex: 2, code: 'stale-head', message: 'the head moved', retriable: true },
-        nameNode,
-      ),
+      rows('step.failed', {
+        stepIndex: 2,
+        code: 'stale-head',
+        message: 'the head moved',
+        retriable: true,
+      }),
     ).toEqual([
-      { label: 'step', value: '2' },
-      { label: 'what went wrong', value: 'the head moved' },
+      { label: 'stepIndex', value: '2' },
       { label: 'code', value: 'stale-head' },
-      { label: 'worth retrying', value: 'yes' },
+      { label: 'message', value: 'the head moved' },
+      { label: 'retriable', value: 'true' },
     ])
     expect(
-      eventFacts(
-        'tool.call.failed',
-        { name: 'weather', code: 'timeout', message: 'took too long' },
-        nameNode,
-      ),
+      rows('tool.call.failed', { name: 'weather', code: 'timeout', message: 'took too long' }),
     ).toEqual([
-      { label: 'tool', value: 'weather' },
-      { label: 'what went wrong', value: 'took too long' },
+      { label: 'name', value: 'weather' },
       { label: 'code', value: 'timeout' },
+      { label: 'message', value: 'took too long' },
     ])
   })
 
   it('leaves out anything the event did not record', () => {
-    expect(eventFacts('run.completed', {}, nameNode)).toEqual([])
-    expect(eventFacts('something.new', { anything: 1 }, nameNode)).toEqual([])
-    expect(eventFacts('run.started', undefined, nameNode)).toEqual([])
+    expect(rows('run.completed', {})).toEqual([])
+    expect(rows('something.new', { anything: 1 })).toEqual([])
+    expect(rows('run.started', undefined)).toEqual([])
   })
 
   it('says what a retry saw and how long it waited', () => {
     expect(
-      eventFacts(
-        'model.request.retried',
-        {
-          attempt: 1,
-          code: 'rate_limit_error',
-          message: 'rate limited',
-          status: 429,
-          retryAfterMs: 1200,
-          delayMs: 1200,
-        },
-        nameNode,
-      ),
+      rows('model.request.retried', {
+        attempt: 1,
+        code: 'rate_limit_error',
+        message: 'rate limited',
+        status: 429,
+        retryAfterMs: 1200,
+        delayMs: 1200,
+      }),
     ).toEqual([
+      { label: 'attempt', value: '1' },
       { label: 'code', value: 'rate_limit_error' },
-      { label: 'what went wrong', value: 'rate limited' },
-      { label: 'attempt that failed', value: '1' },
-      { label: 'http status', value: '429' },
-      { label: 'provider asked to wait', value: '1.2s' },
-      { label: 'waited', value: '1.2s' },
+      { label: 'message', value: 'rate limited' },
+      { label: 'status', value: '429' },
+      { label: 'retryAfterMs', value: '1,200 ms' },
+      { label: 'delayMs', value: '1,200 ms' },
     ])
-    // A connection error names no status and no asked-for wait, and neither
-    // line appears.
+    // A failure with no HTTP response has no status and no wait the provider
+    // asked for, so neither line appears.
     expect(
-      eventFacts(
-        'model.request.retried',
-        { attempt: 2, code: 'connection-error', message: 'connection lost', delayMs: 500 },
-        nameNode,
-      ),
+      rows('model.request.retried', {
+        attempt: 2,
+        code: 'connection-error',
+        message: 'connection lost',
+        delayMs: 500,
+      }),
     ).toEqual([
+      { label: 'attempt', value: '2' },
       { label: 'code', value: 'connection-error' },
-      { label: 'what went wrong', value: 'connection lost' },
-      { label: 'attempt that failed', value: '2' },
-      { label: 'waited', value: '500ms' },
+      { label: 'message', value: 'connection lost' },
+      { label: 'delayMs', value: '500 ms' },
     ])
   })
 
   it('counts the retries a response survived', () => {
-    const facts = eventFacts(
-      'model.response.completed',
-      { stopReason: 'end', deltaCount: 2, retries: 2 },
-      nameNode,
-    )
-    expect(facts).toContainEqual({ label: 'attempts retried first', value: '2' })
+    expect(
+      rows('model.response.completed', { stopReason: 'end', deltaCount: 2, retries: 2 }),
+    ).toContainEqual({ label: 'retries', value: '2' })
   })
 })
 

@@ -171,8 +171,11 @@ describe('the conversation screen', () => {
 
     const rail = container.querySelector('.rail')
     expect(rail?.textContent).toContain('tool call')
-    expect(rail?.textContent).toContain('tool.call.completed')
+    expect(rail?.textContent).toContain('toolCallId')
     expect(container.querySelector('.chat-card.selected')).not.toBeNull()
+    // The call's events are on its Timing tab, which is the third.
+    fireEvent.keyDown(document.body, { key: '3' })
+    expect(rail?.textContent).toContain('tool.call.completed')
   })
 
   it('goes from a tool call to its own rows in the event stream', () => {
@@ -203,6 +206,6 @@ describe('the conversation screen', () => {
     expect(container.querySelector('.rail')?.textContent).toContain('as of this event')
 
     fireEvent.click(button(container, 'run 1'))
-    expect(container.querySelector('.rail')?.textContent).toContain('how it came out')
+    expect(container.querySelector('.rail')?.textContent).toContain('context check')
   })
 })

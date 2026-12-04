@@ -12,8 +12,13 @@
 import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import { totalUp, type MetricsTotals } from '@rrharvey/whorl-metrics'
-import { CONTEXT_ASSEMBLED, readStream } from '@rrharvey/whorl-run'
+import {
+  totalUp,
+  type CostFigure,
+  type MetricsTotals,
+  type ModelPrice,
+} from '@rrharvey/whorl-metrics'
+import { CONTEXT_ASSEMBLED, readStream, type NormalizedUsage } from '@rrharvey/whorl-run'
 import { metricsOf, type CostOptions, type ReadStream } from './cost.js'
 import { listRuns, traceOf, type RunListing } from './runs.js'
 
@@ -35,6 +40,11 @@ export interface TimelineEvent {
    * Absent on anything a person did directly.
    */
   readonly causedByRunId?: RunId
+  /**
+   * The step a run event belongs to. A conversation event carries the step of
+   * the run event that caused it, so the reply a model call wrote can be found
+   * from that call.
+   */
   readonly stepIndex?: number
   readonly toolCallId?: string
   readonly name?: string
@@ -71,9 +81,43 @@ export interface TimelineRun extends RunListing {
   readonly metrics: MetricsTotals
 }
 
+/**
+ * What one model call spent, priced on its own.
+ *
+ * A call is named by the event that closed it: `seq` is that event's place in
+ * the run's stream, so `runId` and `seq` together find its row in `events`.
+ */
+export interface TimelineModelCall {
+  readonly runId: RunId
+  readonly seq: number
+  readonly providerId?: string
+  readonly model?: string
+  /** The token counts the provider reported. Absent when it reported none. */
+  readonly usage?: NormalizedUsage
+  /** The call's cost with a figure per usage field, or the reason it has no price. */
+  readonly cost: CostFigure
+  /**
+   * The price sheet's rates for this call's provider and model, per million
+   * tokens. Absent when no sheet was given or the sheet has no entry for them.
+   */
+  readonly rates?: ModelPrice
+  /** Request sent to response closed, retries and their waits included. */
+  readonly latencyMs?: number
+  readonly retryCount?: number
+  /** Time spent waiting between attempts. It sits inside `latencyMs`. */
+  readonly retryWaitMs?: number
+  /** The provider's time to its first token, measured on the last attempt. */
+  readonly ttftMs?: number
+  readonly outputTokensPerSecond?: number
+}
+
 export interface ConversationTimeline {
   readonly events: readonly TimelineEvent[]
   readonly runs: readonly TimelineRun[]
+  /** Every model call in the conversation, each priced on its own, in no promised order. */
+  readonly calls: readonly TimelineModelCall[]
+  /** The price sheet the figures came from. Absent when the server was given none. */
+  readonly priceSheet?: { readonly version: string; readonly currency: string }
   /** What the whole conversation spent, on every branch, runs inside runs included. */
   readonly metrics: MetricsTotals
 }
@@ -81,8 +125,8 @@ export interface ConversationTimeline {
 /**
  * The conversation's stream and every run's stream, merged and ordered by time.
  *
- * Each run carries what it cost, and so does the conversation. Both come from
- * the events this function reads anyway, so a screen that shows cost beside
+ * Each run carries what it cost, and so do the conversation and each model
+ * call. All three come from the events this function reads anyway, so a screen that shows cost beside
  * every run makes one request for all of them. Without `options.prices`, every
  * figure reads as unpriced and the tokens still count.
  */
@@ -104,6 +148,8 @@ export async function conversationTimeline(
   // Which run wrote each run event, so a conversation event that names one as
   // its cause can be traced back to the run behind it.
   const runOfEvent = new Map<string, RunId>()
+  // The step each run event was written in, for the same lookup.
+  const stepOfEvent = new Map<string, number>()
 
   const streams: ReadStream[] = [
     { stream: { scope: 'conversation', ...scope }, events: conversationEvents },
@@ -124,6 +170,7 @@ export async function conversationTimeline(
         headNodeId = (entry.payload as { readonly headNodeId?: string }).headNodeId
       }
       runOfEvent.set(entry.id, listing.runId)
+      if (entry.stepIndex !== undefined) stepOfEvent.set(entry.id, entry.stepIndex)
       events.push({ ...entry, runId: listing.runId })
     }
     runs.push({
@@ -141,19 +188,49 @@ export async function conversationTimeline(
     const cause =
       (event.causedBy === undefined ? undefined : runOfEvent.get(event.causedBy)) ??
       namedRun(event.payload, known)
+    const step = event.causedBy === undefined ? undefined : stepOfEvent.get(event.causedBy)
     events.push(
       Object.assign(
         { seq: event.seq, ts: event.ts, type: event.type, payload: event.payload },
         treeFields(event.type, event.payload),
         cause === undefined ? {} : { causedByRunId: cause },
+        step === undefined ? {} : { stepIndex: step },
       ),
     )
   }
 
   events.sort(byTime)
   const records = await metricsOf(driver, streams, options)
+  const calls: TimelineModelCall[] = []
+  for (const record of records) {
+    if (record.kind !== 'model-call' || record.runId === undefined) continue
+    const rates =
+      record.providerId === undefined || record.model === undefined
+        ? undefined
+        : options.prices?.priceFor(record.providerId, record.model)
+    calls.push({
+      runId: record.runId,
+      seq: record.seq,
+      ...(record.providerId === undefined ? {} : { providerId: record.providerId }),
+      ...(record.model === undefined ? {} : { model: record.model }),
+      ...(record.usage === undefined ? {} : { usage: record.usage }),
+      cost: record.cost,
+      ...(rates === undefined ? {} : { rates }),
+      ...(record.latencyMs === undefined ? {} : { latencyMs: record.latencyMs }),
+      ...(record.retryCount === undefined ? {} : { retryCount: record.retryCount }),
+      ...(record.retryWaitMs === undefined ? {} : { retryWaitMs: record.retryWaitMs }),
+      ...(record.ttftMs === undefined ? {} : { ttftMs: record.ttftMs }),
+      ...(record.outputTokensPerSecond === undefined
+        ? {}
+        : { outputTokensPerSecond: record.outputTokensPerSecond }),
+    })
+  }
   return {
     events,
+    calls,
+    ...(options.prices === undefined
+      ? {}
+      : { priceSheet: { version: options.prices.version, currency: options.prices.currency } }),
     runs: runs.map((run) =>
       Object.assign(run, {
         metrics: totalUp(records, { runId: run.runId, includeSubRuns: false }),

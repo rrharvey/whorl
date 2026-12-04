@@ -6,41 +6,68 @@
 
 import type { ModelCall, Totals } from './folds.js'
 import { stopPhrase } from './event-detail.js'
-import { formatMs, formatTokens } from './format.js'
+import { formatExactMs, formatTokens } from './format.js'
 import type { StreamEvent, StreamItem } from './stream.js'
 
 export interface Row {
   readonly label: string
   readonly value: string
+  /** A plain sentence on what the figure is, for the hover. */
+  readonly hint?: string
 }
 
 /**
  * A row is left out when neither column has anything to say. A conversation
  * with no tools should not carry three empty tool rows, and a provider that
  * never reports when the first token arrived should not imply it was instant.
+ *
+ * A token row is labelled with the usage field it sums. The other rows count
+ * events, and no field holds a count, so they are labelled in short plain words.
  */
 export const SPEND_ROWS: readonly {
   readonly label: string
+  readonly hint?: string
   readonly read: (totals: Totals) => string
   readonly has?: (totals: Totals) => boolean
 }[] = [
-  { label: 'tokens sent', read: (totals) => formatTokens(totals.inputTokens) },
-  { label: 'tokens back', read: (totals) => formatTokens(totals.outputTokens) },
   {
-    label: 'read from cache',
+    label: 'inputTokens',
+    hint: 'Tokens the requests sent, summed over the model calls.',
+    read: (totals) => formatTokens(totals.inputTokens),
+  },
+  {
+    label: 'outputTokens',
+    hint: 'Tokens the model wrote, summed over the model calls.',
+    read: (totals) => formatTokens(totals.outputTokens),
+  },
+  {
+    label: 'cacheReadTokens',
+    hint: 'Tokens the provider read from its cache and did not process again.',
     read: (totals) => formatTokens(totals.cachedTokens),
     has: (totals) => totals.cachedTokens > 0,
   },
-  { label: 'model calls', read: (totals) => String(totals.modelCalls) },
-  { label: 'time in the model', read: (totals) => formatMs(totals.modelMs) },
   {
-    label: 'slowest call',
-    read: (totals) => formatMs(totals.slowestModelMs),
+    label: 'cacheWriteTokens',
+    hint: 'Tokens the provider wrote to its cache for a later request to read.',
+    read: (totals) => formatTokens(totals.cacheWriteTokens),
+    has: (totals) => totals.cacheWriteTokens > 0,
+  },
+  { label: 'model calls', read: (totals) => String(totals.modelCalls) },
+  {
+    label: 'model time',
+    hint: 'Request sent to response recorded, summed over the model calls.',
+    read: (totals) => formatExactMs(totals.modelMs),
+  },
+  {
+    label: 'slowest model call',
+    read: (totals) => formatExactMs(totals.slowestModelMs),
     has: (totals) => totals.modelCalls > 1,
   },
   {
-    label: 'first token',
-    read: (totals) => (totals.firstTokenMs === undefined ? '—' : formatMs(totals.firstTokenMs)),
+    label: 'first token, mean',
+    hint: 'Request sent to firstTokenAt, averaged over the calls that recorded it.',
+    read: (totals) =>
+      totals.firstTokenMs === undefined ? '—' : formatExactMs(totals.firstTokenMs),
     has: (totals) => totals.firstTokenMs !== undefined,
   },
   {
@@ -49,17 +76,22 @@ export const SPEND_ROWS: readonly {
     has: (totals) => totals.toolCalls > 0,
   },
   {
-    label: 'time in tools',
-    read: (totals) => formatMs(totals.toolMs),
+    label: 'tool time',
+    hint: 'durationMs, summed over the tool calls.',
+    read: (totals) => formatExactMs(totals.toolMs),
     has: (totals) => totals.toolMs > 0,
   },
   {
-    label: 'slowest tool',
-    read: (totals) => formatMs(totals.slowestToolMs),
+    label: 'slowest tool call',
+    read: (totals) => formatExactMs(totals.slowestToolMs),
     has: (totals) => totals.toolCalls > 1,
   },
   { label: 'messages', read: (totals) => String(totals.messages) },
-  { label: 'wall clock', read: (totals) => formatMs(totals.elapsedMs) },
+  {
+    label: 'elapsed',
+    hint: 'First event counted to the last.',
+    read: (totals) => formatExactMs(totals.elapsedMs),
+  },
 ]
 
 /** True when either column has something to say on this row. */
@@ -72,33 +104,54 @@ export function shows(
 }
 
 /**
- * What one call has to say for itself. Time to the first token is the figure a
- * total cannot give. It says how long the reader waited before anything
- * appeared, as against how long the whole answer took.
+ * What one call has to say for itself, one row per recorded field.
+ *
+ * A row read straight off the record carries the field's name. A row worked
+ * out from two timestamps says which two in its hint, so the figure can be
+ * checked against the events.
  */
 export function callRows(call: ModelCall): readonly Row[] {
   const rows: Row[] = []
-  const add = (label: string, value: string | undefined): void => {
-    if (value !== undefined) rows.push({ label, value })
+  const add = (label: string, value: string | undefined, hint?: string): void => {
+    if (value !== undefined) rows.push({ label, value, ...(hint === undefined ? {} : { hint }) })
   }
   add('model', call.model)
-  add('took', call.tookMs === undefined ? undefined : formatMs(call.tookMs))
-  add('first token', call.firstTokenMs === undefined ? undefined : formatMs(call.firstTokenMs))
-  add('then streamed', call.streamedMs === undefined ? undefined : formatMs(call.streamedMs))
-  add('tokens sent', call.inputTokens === undefined ? undefined : formatTokens(call.inputTokens))
-  add('tokens back', call.outputTokens === undefined ? undefined : formatTokens(call.outputTokens))
   add(
-    'read from cache',
-    call.cachedTokens === undefined || call.cachedTokens === 0
-      ? undefined
-      : formatTokens(call.cachedTokens),
+    'latency',
+    call.tookMs === undefined ? undefined : formatExactMs(call.tookMs),
+    'model.request.started to the response event, retries and their waits included.',
   )
-  add('stopped because', call.stopReason === undefined ? undefined : stopPhrase(call.stopReason))
   add(
-    'arrived in',
-    call.pieces === undefined
+    'first token',
+    call.firstTokenMs === undefined ? undefined : formatExactMs(call.firstTokenMs),
+    'model.request.started to firstTokenAt.',
+  )
+  add(
+    'streaming',
+    call.streamedMs === undefined ? undefined : formatExactMs(call.streamedMs),
+    'firstTokenAt to lastTokenAt.',
+  )
+  add('inputTokens', call.inputTokens === undefined ? undefined : formatTokens(call.inputTokens))
+  add('outputTokens', call.outputTokens === undefined ? undefined : formatTokens(call.outputTokens))
+  add(
+    'cacheReadTokens',
+    call.cachedTokens === undefined ? undefined : formatTokens(call.cachedTokens),
+  )
+  add(
+    'cacheWriteTokens',
+    call.cacheWriteTokens === undefined ? undefined : formatTokens(call.cacheWriteTokens),
+  )
+  add(
+    'stopReason',
+    call.stopReason,
+    call.stopReason === undefined
       ? undefined
-      : `${call.pieces} ${call.pieces === 1 ? 'piece' : 'pieces'}`,
+      : `The model stopped because ${stopPhrase(call.stopReason)}.`,
+  )
+  add(
+    'deltaCount',
+    call.pieces === undefined ? undefined : String(call.pieces),
+    'How many pieces the answer arrived in.',
   )
   return rows
 }

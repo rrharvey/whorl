@@ -9,7 +9,7 @@ const said = (seq: number, ts: number, runId?: string): TimelineEvent =>
 const timeline = (
   events: readonly TimelineEvent[],
   runs: readonly TimelineRun[] = [],
-): ConversationTimeline => ({ events, runs, metrics: metrics() })
+): ConversationTimeline => ({ events, runs, metrics: metrics(), calls: [] })
 
 describe('mergeTimeline', () => {
   it('appends what is new', () => {
@@ -72,5 +72,18 @@ describe('mergeTimeline', () => {
   it('orders runs the way the server numbered them', () => {
     const merged = mergeTimeline(timeline([], [run('r2', 2)]), { runs: [run('r1', 1)] })
     expect(merged.runs.map((each) => each.runId)).toEqual(['r1', 'r2'])
+  })
+
+  it('takes the newer list of priced calls, and keeps the held one when nothing changed', () => {
+    const priced = {
+      runId: run('r1', 1).runId,
+      seq: 4,
+      cost: { state: 'unpriced', reason: 'no-price-sheet' },
+    } as const
+    const before = timeline([said(1, 100)])
+    const grown = mergeTimeline(before, { calls: [priced] })
+    expect(grown.calls).toEqual([priced])
+    // The same list again is old news, so the object on screen stays.
+    expect(mergeTimeline(grown, { calls: [{ ...priced }] })).toBe(grown)
   })
 })

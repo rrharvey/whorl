@@ -166,6 +166,39 @@ describe('runCli', () => {
     expect(parsed.hostRecords).toEqual([])
   })
 
+  it('runs trace --step keeps one step, and --tool-call keeps one call', async () => {
+    const runId = await seedSuspended()
+    const trace = (...flags: string[]) =>
+      runCli([
+        'runs',
+        'trace',
+        runId,
+        '--conversation',
+        String(SCOPE.conversationId),
+        '--db',
+        dbPath,
+        '--tenant',
+        TENANT,
+        ...flags,
+      ])
+
+    const whole = JSON.parse((await trace()).stdout)
+    const step = JSON.parse((await trace('--step', '0')).stdout)
+    expect(step.entries.length).toBeGreaterThan(0)
+    expect(step.entries.length).toBeLessThan(whole.entries.length)
+    expect(step.entries.every((entry: { stepIndex?: number }) => entry.stepIndex === 0)).toBe(true)
+    // The counts still describe the run, not the entries that were kept.
+    expect(step.modelCalls).toBe(whole.modelCalls)
+
+    const call = JSON.parse((await trace('--tool-call', 'call_approve')).stdout)
+    expect(call.entries.length).toBeGreaterThan(0)
+    expect(
+      call.entries.every((entry: { toolCallId?: string }) => entry.toolCallId === 'call_approve'),
+    ).toBe(true)
+
+    expect((await trace('--step', 'two')).exitCode).toBe(2)
+  })
+
   it('runs trace prints the host records beside the entries', async () => {
     await seed()
     const runs = JSON.parse(

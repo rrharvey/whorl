@@ -22,6 +22,7 @@ import { foldStream, pathTo } from '@rrharvey/whorl-conversation'
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
+  CHARS_4,
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
   hasValue,
@@ -30,9 +31,17 @@ import {
   renderedHash,
   resolveConfig,
   RUN_EVENT_VERSIONS,
+  unknownPart,
+  utf8Bytes,
+  type Block,
   type ContextAssembledPayload,
+  type OfferedTool,
+  type RecordedDeviation,
+  type RenderedPart,
   type Renderer,
   type Restated,
+  type SamplingParams,
+  type ToolChoice,
 } from '@rrharvey/whorl-run'
 import { resolveRestated } from './restated.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'
@@ -113,30 +122,126 @@ export async function verifyRun(
 }
 
 /**
+ * One part of a block, as the text the renderer was handed.
+ *
+ * `text` is the part's own text: a text or slot part as it stands, a tool
+ * call's arguments, or a tool result's content. `bytes` counts every string of
+ * the part that enters the request, which for a tool call includes its id and
+ * name. That is the same count the assembly policy budgets with.
+ */
+export interface RequestPart {
+  readonly kind: RenderedPart['kind']
+  readonly text: string
+  readonly bytes: number
+  /** The recorded estimator's figure for `bytes`. Absent when this build does not carry that estimator. */
+  readonly estimatedTokens?: number
+  /**
+   * On a part of the system section only. `config` means the text is the
+   * prompt the agent configured. `assembly` means assembly added it, which is
+   * the date line or the notice on reading slot content and tool results.
+   */
+  readonly origin?: 'config' | 'assembly'
+  /** On a tool call and on a tool result. */
+  readonly toolCallId?: string
+  /** On a tool call: the tool's name. */
+  readonly name?: string
+  /** On a tool result: whether the tool marked it as an error. */
+  readonly isError?: boolean
+  /** On a slot part: the member's key, or the slot's name. */
+  readonly source?: string
+  /** On a slot part: `external` or `host`. */
+  readonly trust?: string
+}
+
+/**
+ * One block of the request, in the order the renderer received it.
+ *
+ * `region` says which of the policy's three stretches the block belongs to:
+ * the system section, the slot block, or the transcript of messages.
+ */
+export interface RequestBlock {
+  readonly region: 'system' | 'slots' | 'transcript'
+  readonly role: Block['role']
+  /** The message this block was made from. Absent on the system section and the slot block. */
+  readonly nodeId?: string
+  /**
+   * Set on a tool result the policy wrote itself, because the conversation
+   * held a tool call that nothing had answered. No message stands behind it.
+   */
+  readonly synthesized?: true
+  readonly parts: readonly RequestPart[]
+  /** The sum of the parts, plus the model's stored reasoning when the block carries any. */
+  readonly bytes: number
+  readonly estimatedTokens?: number
+  /** Bytes of stored reasoning the block carries back to the provider that wrote it. */
+  readonly reasoningBytes?: number
+  /** The renderer was told to mark this block as the end of a stretch the provider may cache. */
+  readonly cacheBreakpoint?: true
+}
+
+/**
+ * What a step's `context.assembled` record states about the request, read
+ * straight off the record. A step that cannot be rebuilt still has these.
+ */
+export interface StepRecord {
+  readonly model: string
+  readonly providerId: string
+  readonly sampling: SamplingParams
+  /** Absent when the step set none, which sends no tool choice at all. */
+  readonly toolChoice?: ToolChoice
+  /** The assembly policy as `id@version`. */
+  readonly assemblyPolicy: string
+  readonly rendererVersion: string
+  readonly budgetEstimatorVersion: string
+  readonly systemPromptVersion?: string
+  readonly includeDate: boolean
+  /** False only when the agent switched the notice on reading slot content off. */
+  readonly dataNotice: boolean
+  readonly slotBlockPosition: 'before' | 'after'
+  readonly contextIntegrity: string
+  /** Where the record says the cache marker went. */
+  readonly cacheBreakpoint?: ContextAssembledPayload['cacheBreakpoint']
+  readonly headNodeId: string
+  readonly assembledAt: number
+  /** The hash of the bytes that were sent. */
+  readonly renderedHash: string
+  /** Everything assembly did that the conversation tree does not imply, as recorded. */
+  readonly deviations: readonly RecordedDeviation[]
+}
+
+/** The parts of a rebuilt request that a match and a mismatch both carry. */
+interface RebuiltRequest {
+  /** The rebuilt request body, as text. */
+  readonly body: string
+  /** The system section of the rebuild, one entry per part. See {@link RebuiltStep}. */
+  readonly system: readonly string[]
+  /** Every block the renderer was handed, in order. */
+  readonly blocks: readonly RequestBlock[]
+  /** The tools the request offered. */
+  readonly tools: readonly OfferedTool[]
+  readonly record: StepRecord
+}
+
+/**
  * One step's request, rebuilt from the record: the exact bytes the renderer
- * would send, as text. `status` says whether their hash is the recorded one.
+ * would send, as text, and the blocks they were rendered from. `status` says
+ * whether the bytes' hash is the recorded one.
  */
 export type StepRequest =
-  | {
+  | ({ readonly stepIndex: number; readonly status: 'match' } & RebuiltRequest)
+  | ({
       readonly stepIndex: number
-      readonly status: 'match'
-      readonly body: string
-      /** The system section of the rebuild, one entry per part. See {@link RebuiltStep}. */
-      readonly system: readonly string[]
-    }
-  | {
-      readonly stepIndex: number
+      /** The rebuild's hash is not the recorded one, so the model was sent something else. */
       readonly status: 'mismatch'
-      /** The rebuild. Its hash is not the recorded one, so the model was sent something else. */
-      readonly body: string
-      readonly system: readonly string[]
       readonly recordedHash: string
       readonly rebuiltHash: string
-    }
+    } & RebuiltRequest)
   | {
       readonly stepIndex: number
       readonly status: 'unavailable' | 'unsupported-version'
       readonly reason: string
+      /** What the record states. Absent when the record itself could not be read. */
+      readonly record?: StepRecord
     }
 
 /**
@@ -158,19 +263,25 @@ export async function stepRequest(
   if (step === undefined) {
     return { stepIndex, status: 'unavailable', reason: `the run has no step ${stepIndex}` }
   }
-  const { verification, body, system = [] } = step
+  const { verification, body, record } = step
   const text = body === undefined ? undefined : new TextDecoder().decode(body)
-  if (verification.status === 'match' && text !== undefined) {
-    return { stepIndex, status: 'match', body: text, system }
-  }
-  if (verification.status === 'mismatch' && text !== undefined) {
-    return {
-      stepIndex,
-      status: 'mismatch',
+  if (text !== undefined && record !== undefined) {
+    const request: RebuiltRequest = {
       body: text,
-      system,
-      recordedHash: verification.recordedHash,
-      rebuiltHash: verification.rebuiltHash,
+      system: step.system ?? [],
+      blocks: step.blocks ?? [],
+      tools: step.tools ?? [],
+      record,
+    }
+    if (verification.status === 'match') return { stepIndex, status: 'match', ...request }
+    if (verification.status === 'mismatch') {
+      return {
+        stepIndex,
+        status: 'mismatch',
+        recordedHash: verification.recordedHash,
+        rebuiltHash: verification.rebuiltHash,
+        ...request,
+      }
     }
   }
   if (verification.status === 'unsupported-version') {
@@ -184,6 +295,7 @@ export async function stepRequest(
     stepIndex,
     status: 'unavailable',
     reason: verification.status === 'unavailable' ? verification.reason : 'nothing was rebuilt',
+    ...(record === undefined ? {} : { record }),
   }
 }
 
@@ -201,6 +313,12 @@ interface RebuiltStep {
    * same at every provider, and each renderer joins them its own way.
    */
   readonly system?: readonly string[]
+  /** The blocks the policy handed the renderer, described for a reader. */
+  readonly blocks?: readonly RequestBlock[]
+  /** The tools the record states the request offered. */
+  readonly tools?: readonly OfferedTool[]
+  /** What the record states. Absent only when the record is a version this build cannot read. */
+  readonly record?: StepRecord
 }
 
 /**
@@ -253,8 +371,10 @@ async function rebuildStep(
   options: VerifyOptions,
   reader: SlotReader,
 ): Promise<RebuiltStep> {
+  const record = recordOf(recipe)
   const unavailable = (reason: string): RebuiltStep => ({
     verification: { stepIndex, status: 'unavailable', reason },
+    record,
   })
   // This build carries one version of the policy and one of the renderer. A
   // step written under another one is not wrong, and rebuilding it with these
@@ -347,6 +467,13 @@ async function rebuildStep(
   const system = blocks
     .filter((block) => block.role === 'system')
     .flatMap((block) => block.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])))
+  const described = {
+    body: rebuilt.body,
+    system,
+    blocks: describeBlocks(blocks, prompt, recipe.budgetEstimatorVersion),
+    tools: tools ?? [],
+    record,
+  }
   const hash = renderedHash(rebuilt.body)
   if (hash !== recipe.renderedHash) {
     return {
@@ -356,8 +483,7 @@ async function rebuildStep(
         recordedHash: recipe.renderedHash,
         rebuiltHash: hash,
       },
-      body: rebuilt.body,
-      system,
+      ...described,
     }
   }
   const how = [
@@ -369,8 +495,140 @@ async function rebuildStep(
     .join(', ')
   return {
     verification: { stepIndex, status: 'match', bytes: rebuilt.body.byteLength, how },
-    body: rebuilt.body,
-    system,
+    ...described,
+  }
+}
+
+/** The fields of a `context.assembled` record that say how the request was built. */
+function recordOf(recipe: ContextAssembledPayload): StepRecord {
+  return {
+    model: recipe.model,
+    providerId: recipe.providerId,
+    sampling: recipe.sampling,
+    ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
+    assemblyPolicy: `${recipe.assemblyPolicyId}@${recipe.assemblyPolicyVersion}`,
+    rendererVersion: recipe.rendererVersion,
+    budgetEstimatorVersion: recipe.budgetEstimatorVersion,
+    ...(recipe.systemPromptVersion === undefined
+      ? {}
+      : { systemPromptVersion: recipe.systemPromptVersion }),
+    includeDate: recipe.includeDate,
+    dataNotice: recipe.dataNotice !== false,
+    // Absent on a record written before slots could go first, which is the
+    // same as the old fixed place after the messages.
+    slotBlockPosition: recipe.slotBlockPosition ?? 'after',
+    contextIntegrity: recipe.contextIntegrity,
+    ...(recipe.cacheBreakpoint === undefined ? {} : { cacheBreakpoint: recipe.cacheBreakpoint }),
+    headNodeId: recipe.headNodeId,
+    assembledAt: recipe.assembledAt,
+    renderedHash: recipe.renderedHash,
+    deviations: recipe.deviations,
+  }
+}
+
+/**
+ * Describes the policy's blocks for a reader: which region each is in, what
+ * each part says, and what each weighs.
+ *
+ * The token figure is the recorded estimator's, and it is an estimate. This
+ * build carries one estimator. A step measured by another gets byte counts
+ * and no token figure, because a figure from the wrong estimator would not be
+ * the one the budget used.
+ */
+function describeBlocks(
+  blocks: readonly Block[],
+  configuredPrompt: string | undefined,
+  estimatorVersion: string,
+): readonly RequestBlock[] {
+  const measure =
+    estimatorVersion === CHARS_4.version
+      ? (bytes: number): number => CHARS_4.measure(bytes)
+      : undefined
+  return blocks.map((block): RequestBlock => {
+    const region = regionOf(block)
+    const parts = block.parts.map((part): RequestPart => {
+      const bytes = partBytes(part)
+      return {
+        ...describePart(part),
+        bytes,
+        ...(measure === undefined ? {} : { estimatedTokens: measure(bytes) }),
+        ...(region === 'system' && part.kind === 'text'
+          ? { origin: part.text === configuredPrompt ? ('config' as const) : ('assembly' as const) }
+          : {}),
+      }
+    })
+    const reasoningBytes = block.reasoning?.block.bytes
+    const bytes = parts.reduce((sum, part) => sum + part.bytes, 0) + (reasoningBytes ?? 0)
+    // The policy measures each part and the reasoning on their own and adds
+    // the results, so this adds the same way and lands on the same figure.
+    const estimatedTokens =
+      measure === undefined
+        ? undefined
+        : parts.reduce((sum, part) => sum + (part.estimatedTokens ?? 0), 0) +
+          (reasoningBytes === undefined ? 0 : measure(reasoningBytes))
+    return {
+      region,
+      role: block.role,
+      ...(block.nodeId === undefined ? {} : { nodeId: block.nodeId }),
+      ...(region === 'transcript' && block.nodeId === undefined
+        ? { synthesized: true as const }
+        : {}),
+      parts,
+      bytes,
+      ...(estimatedTokens === undefined ? {} : { estimatedTokens }),
+      ...(reasoningBytes === undefined ? {} : { reasoningBytes }),
+      ...(block.cacheBreakpoint === true ? { cacheBreakpoint: true as const } : {}),
+    }
+  })
+}
+
+/**
+ * The region a block belongs to. The system section is the only place a
+ * system block comes from, and the slot block is the only place a slot part
+ * comes from. Everything else is the transcript.
+ */
+function regionOf(block: Block): RequestBlock['region'] {
+  if (block.role === 'system') return 'system'
+  return block.parts.some((part) => part.kind === 'data') ? 'slots' : 'transcript'
+}
+
+function describePart(part: RenderedPart): Omit<RequestPart, 'bytes'> {
+  switch (part.kind) {
+    case 'text':
+      return { kind: 'text', text: part.text }
+    case 'tool-call':
+      return {
+        kind: 'tool-call',
+        text: part.arguments,
+        toolCallId: part.toolCallId,
+        name: part.name,
+      }
+    case 'tool-result':
+      return {
+        kind: 'tool-result',
+        text: part.content,
+        toolCallId: part.toolCallId,
+        isError: part.isError,
+      }
+    case 'data':
+      return { kind: 'data', text: part.text, source: part.source, trust: part.trust }
+    default:
+      return unknownPart(part)
+  }
+}
+
+/** Every string of a part that enters the request, in bytes. The policy's budget counts the same strings. */
+function partBytes(part: RenderedPart): number {
+  switch (part.kind) {
+    case 'text':
+    case 'data':
+      return utf8Bytes(part.text)
+    case 'tool-call':
+      return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
+    case 'tool-result':
+      return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+    default:
+      return unknownPart(part)
   }
 }
 

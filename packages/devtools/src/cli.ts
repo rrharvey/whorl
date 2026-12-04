@@ -227,7 +227,21 @@ async function dispatch(
         runTrace(driver, scope, toRunId(runId)),
         runHostRecords(driver, scope, toRunId(runId), deps.hostRecords),
       ])
-      return ok({ ...trace, hostRecords })
+      // `--step` keeps one step's events and `--tool-call` one call's, so a
+      // reader who wants one model call or one tool call does not page through
+      // the run. The counts above the entries still describe the whole run.
+      const stepFlag = args.flags.get('step')
+      const step = stepFlag === undefined ? undefined : Number(stepFlag)
+      if (step !== undefined && (!Number.isInteger(step) || step < 0)) {
+        throw new UsageError('--step must be a step index, counting from 0')
+      }
+      const toolCall = args.flags.get('tool-call')
+      const entries = trace.entries.filter(
+        (entry) =>
+          (step === undefined || entry.stepIndex === step) &&
+          (toolCall === undefined || entry.toolCallId === toolCall),
+      )
+      return ok({ ...trace, entries, hostRecords })
     }
     if (args.sub === 'cost') {
       const runId = requirePositional(args, 0, 'runId')

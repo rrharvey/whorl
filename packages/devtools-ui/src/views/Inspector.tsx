@@ -2,10 +2,10 @@
  * The side panel for one thing picked in the chat: a message, a tool call, a
  * model call, or a run.
  *
- * Each kind of thing gets the sections that apply to it and no others. A model
- * call shows what the model was sent. A run shows how it came out and what it
- * cost. Nothing here is a tab, so a reader scrolls one panel and never has to
- * guess where an answer is kept.
+ * A model call and a tool call each get a panel with tabs, in `CallPanel` and
+ * `ToolPanel`. A run and a message have less to say, so each is one panel a
+ * reader scrolls. Whichever is open, labels are the names of the recorded
+ * fields and values are the recorded values.
  *
  * Every panel ends with the ways further in and back out: the run a call
  * belongs to, the model call that asked for a tool, and the thing's own rows
@@ -18,339 +18,51 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   HostRecord,
-  SlotMemberView,
-  StepRequest,
-  StepSlots,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
+import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
-import { asJson, textOf, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
-import { isNotConfigured } from '../api.js'
-import { Badge, outcomeKind } from '../components/Badge.jsx'
-import { CopyButton } from '../components/CopyButton.jsx'
-import { errorMessage } from '../components/Notice.jsx'
-import { callPreview, ContentParts, nodePreview, partPreview } from '../components/ContentParts.jsx'
-import { JsonView } from '../components/JsonView.jsx'
-import { branchReason, callRows, forksAhead } from '../detail-rows.js'
-import { clockTime } from '../event-detail.js'
-import { callUpTo, contextUpTo, positionUpTo, spendUpTo, type Context } from '../folds.js'
-import { formatBytes, formatCost, formatMs } from '../format.js'
+import { callDetail } from '../call.js'
+import { previousCall, textOf, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
+import { ContentParts } from '../components/ContentParts.jsx'
+import { branchReason, forksAhead } from '../detail-rows.js'
+import { positionUpTo, spendUpTo } from '../folds.js'
+import {
+  formatCost,
+  formatExactBytes,
+  formatExactMs,
+  formatInt,
+  formatShare,
+  formatTokens,
+} from '../format.js'
 import type { StreamItem } from '../stream.js'
-import { Fact, RunSections, Section, type OnResume, type RunAnswers } from './RunSections.jsx'
+import { buildTrace, type RunTrace } from '../trace.js'
+import { CallPanel, type CallTab } from './CallPanel.jsx'
+import type { StepRef } from './DiffTab.jsx'
+import {
+  CliFoot,
+  Exact,
+  PanelHead,
+  Recorded,
+  Strip,
+  type PanelFrame,
+  type StripCell,
+} from './pieces.jsx'
+import {
+  Fact,
+  RunSections,
+  runElapsed,
+  Section,
+  type OnResume,
+  type RunAnswers,
+} from './RunSections.jsx'
+import { RunTraceTable } from './RunTrace.jsx'
+import { ToolPanel, type ToolTab } from './ToolPanel.jsx'
 
-type Node = ConversationTreeView['nodes'][number]
-
-/** A tool call's arguments or result: a tree when it is JSON, the parts as recorded otherwise. */
-export function Recorded(props: {
-  readonly parts: Node['parts']
-  readonly label: string
-}): JSX.Element {
-  const json = createMemo(() => {
-    const [only] = props.parts
-    if (props.parts.length !== 1 || only === undefined || only.kind !== 'inline') return undefined
-    return asJson(only.text)
-  })
-  return (
-    <Show
-      when={json() !== undefined}
-      fallback={
-        <>
-          <p class="micro-label">{props.label}</p>
-          <ContentParts parts={props.parts} />
-        </>
-      }
-    >
-      <JsonView value={json()} label={props.label} />
-    </Show>
-  )
-}
-
-/** One line for a host record: what it was, how it came out and what it cost. */
-export function HostRecordLine(props: {
-  readonly record: HostRecord
-  readonly onOpen: (id: string) => void
-}) {
-  return (
-    <button type="button" class="host-line" onClick={() => props.onOpen(props.record.id)}>
-      <span class="mono host-line-kind">{props.record.kind}</span>
-      <span class="host-line-label">{props.record.label}</span>
-      <Show when={props.record.outcome} keyed>
-        {(outcome) => (
-          <Badge kind={outcome === 'running' ? 'muted' : outcomeKind(outcome)}>{outcome}</Badge>
-        )}
-      </Show>
-      <Show when={props.record.costUsd !== undefined}>
-        <span class="mono dim">
-          {formatCost({ currency: 'USD', amount: props.record.costUsd ?? 0 })}
-        </span>
-      </Show>
-    </button>
-  )
-}
-
-/** What a slot member's pin says it is: the thing a `ref` points at, or that the value is on the record. */
-function memberPin(view: SlotMemberView): string {
-  if (view.member.kind === 'value') return 'value on the record'
-  return `ref ${view.member.ref} @ ${shortVersion(view.member.versionId)}`
-}
-
-/** A long version id, such as a content hash, cut to something a reader can scan. */
-function shortVersion(versionId: string): string {
-  return versionId.length > 20 ? `${versionId.slice(0, 20)}…` : versionId
-}
-
-/**
- * One slot member as the model was shown it. The text sits where a message's
- * would, and a line under it says how the text was found, because a `ref`
- * member's text is read again from its source and the source may have moved.
- */
-function SlotMember(props: { readonly slot: string; readonly view: SlotMemberView }) {
-  const shown = () => props.view.shown
-  return (
-    <div class="ctx-msg">
-      <span class="ctx-role micro-label">slot</span>
-      <div class="ctx-body">
-        <p class="ctx-text mono">
-          {props.slot}
-          <Show when={props.view.key}>{(key) => ` · ${key()}`}</Show>
-        </p>
-        <Show
-          when={shown().status !== 'unavailable' ? shown() : undefined}
-          keyed
-          fallback={<p class="rail-hint">{unavailableReason(shown())}</p>}
-        >
-          {(found) => (
-            <>
-              <Show when={found.status === 'drifted'}>
-                <p class="rail-hint">
-                  <Badge kind="unavailable">changed</Badge> The source has changed since this step.
-                  This is what it says now, not what the model saw.
-                </p>
-              </Show>
-              <p class="ctx-text ctx-prompt">{'text' in found ? found.text : ''}</p>
-            </>
-          )}
-        </Show>
-        <p class="rail-hint mono">{memberPin(props.view)}</p>
-      </div>
-    </div>
-  )
-}
-
-function unavailableReason(shown: SlotMemberView['shown']): string {
-  return shown.status === 'unavailable' ? `Text not shown: ${shown.reason}.` : ''
-}
-
-/** Every member of every slot one step showed the model, in the order they went out. */
-function SlotBlock(props: { readonly step: Extract<StepSlots, { slots: unknown }> }) {
-  return (
-    <For each={props.step.slots}>
-      {(slot) => (
-        <For each={slot.members}>{(view) => <SlotMember slot={slot.slot} view={view} />}</For>
-      )}
-    </For>
-  )
-}
-
-/** How many slot members a step showed, for the line over the context. */
-function slotMemberCount(step: StepSlots | undefined): number {
-  if (step === undefined || !('slots' in step)) return 0
-  return step.slots.reduce((sum, slot) => sum + slot.members.length, 0)
-}
-
-/** The system prompt, the tools offered, the slots and the messages, as one model call was sent them. */
-function WhatTheModelSaw(props: {
-  readonly context: Context
-  /** This step's slots. Undefined while they load, when the step had none, or when the ask failed. */
-  readonly slots: StepSlots | undefined
-  /** This step's rebuilt request, whose system section is what the model was sent. */
-  readonly request: StepRequest | undefined
-}) {
-  // The record keeps only the prompt the agent configured. The date line and
-  // the notice on reading slot content are added when the request is built, so
-  // only a rebuild whose hash matches can show the system section as sent.
-  const sentSystem = () => {
-    const request = props.request
-    return request?.status === 'match' ? request.system : undefined
-  }
-  const shown = () => {
-    const step = props.slots
-    return step !== undefined && 'slots' in step ? step : undefined
-  }
-  const before = () => (shown()?.position === 'before' ? shown() : undefined)
-  const after = () => (shown()?.position === 'after' ? shown() : undefined)
-  return (
-    <>
-      <p class="rail-hint mono">
-        {props.context.messages.length}{' '}
-        {props.context.messages.length === 1 ? 'message' : 'messages'}
-        <Show when={props.context.tools} keyed>
-          {(tools) => ` · ${tools.length} ${tools.length === 1 ? 'tool' : 'tools'} offered`}
-        </Show>
-        <Show when={slotMemberCount(props.slots) > 0}>
-          {` · ${slotMemberCount(props.slots)} slot ${slotMemberCount(props.slots) === 1 ? 'member' : 'members'}`}
-        </Show>
-      </p>
-      <Show
-        when={props.slots !== undefined && 'unavailable' in props.slots ? props.slots : undefined}
-        keyed
-      >
-        {(step) => (
-          <p class="rail-hint">Slots not shown: {'unavailable' in step ? step.unavailable : ''}.</p>
-        )}
-      </Show>
-      <Show
-        when={sentSystem()}
-        keyed
-        fallback={
-          <Show when={props.context.systemPrompt} keyed>
-            {(prompt) => (
-              <details class="ctx-fold">
-                <summary class="micro-label">system prompt · as configured</summary>
-                <p class="rail-hint">
-                  The request has not been rebuilt, so this is the prompt alone. A date line or the
-                  notice on reading slot content would follow it.
-                </p>
-                <p class="ctx-text ctx-prompt">{prompt}</p>
-              </details>
-            )}
-          </Show>
-        }
-      >
-        {(parts) => (
-          <Show when={parts.length > 0}>
-            <details class="ctx-fold">
-              <summary class="micro-label">system prompt</summary>
-              <For each={parts}>{(part) => <p class="ctx-text ctx-prompt">{part}</p>}</For>
-            </details>
-          </Show>
-        )}
-      </Show>
-      <Show when={(props.context.tools?.length ?? 0) > 0}>
-        <details class="ctx-fold">
-          <summary class="micro-label">tools offered</summary>
-          <For each={props.context.tools}>
-            {(tool) => (
-              <div class="ctx-msg">
-                <span class="ctx-role micro-label">tool</span>
-                <div class="ctx-body">
-                  <p class="ctx-text mono">{tool.name}</p>
-                  <Show when={tool.description}>
-                    <p class="ctx-text">{tool.description}</p>
-                  </Show>
-                  <details class="ctx-schema">
-                    <summary class="micro-label">input schema</summary>
-                    <JsonView value={tool.inputSchema} label="input schema" />
-                  </details>
-                </div>
-              </div>
-            )}
-          </For>
-        </details>
-      </Show>
-      <Show when={before()} keyed>
-        {(step) => <SlotBlock step={step} />}
-      </Show>
-      <For
-        each={props.context.messages}
-        fallback={<p class="rail-hint">Nothing had been said yet.</p>}
-      >
-        {(message) => (
-          <div class="ctx-msg">
-            <span class="ctx-role micro-label">{message.role}</span>
-            <div class="ctx-body">
-              <Show when={message.node.parts.length > 0 || message.node.toolCalls === undefined}>
-                <p class="ctx-text">{partPreview(message.node.parts)}</p>
-              </Show>
-              <For each={message.node.toolCalls}>
-                {(asked) => <p class="ctx-text mono">{callPreview(asked)}</p>}
-              </For>
-            </div>
-          </div>
-        )}
-      </For>
-      <Show when={after()} keyed>
-        {(step) => <SlotBlock step={step} />}
-      </Show>
-    </>
-  )
-}
-
-/** A request body as JSON laid out to read, or as it stands when it is not JSON. */
-function readable(body: string): string {
-  try {
-    return JSON.stringify(JSON.parse(body), undefined, 2)
-  } catch {
-    return body
-  }
-}
-
-/**
- * The request one model call sent, rebuilt from the record. The record keeps
- * only the request's hash, so the badge says whether the rebuild has that
- * hash. When it does, these are the bytes the provider received, in the
- * provider's own shape.
- */
-function RequestAsSent(props: {
-  readonly request: StepRequest | undefined
-  readonly loading: boolean
-  readonly error: unknown
-}) {
-  const [exact, setExact] = createSignal(false)
-  const body = () => {
-    const request = props.request
-    return request !== undefined && 'body' in request ? request.body : undefined
-  }
-  return (
-    <Show
-      when={props.request}
-      keyed
-      fallback={
-        <p class="rail-hint">
-          {props.loading
-            ? 'Rebuilding…'
-            : props.error === undefined
-              ? ''
-              : isNotConfigured(props.error)
-                ? 'The server has no renderer, so it cannot rebuild the request.'
-                : `The request could not be rebuilt: ${errorMessage(props.error)}`}
-        </p>
-      }
-    >
-      {(request) => (
-        <>
-          <Fact label="rebuilt">
-            <Badge kind={request.status}>{request.status}</Badge>
-          </Fact>
-          <Show when={'reason' in request ? request.reason : undefined}>
-            {(reason) => <p class="rail-hint">{reason()}.</p>}
-          </Show>
-          <Show when={request.status === 'mismatch'}>
-            <p class="rail-hint">
-              This rebuild does not have the recorded hash, so the model was sent something else.
-            </p>
-          </Show>
-          <Show when={body()}>
-            {(text) => (
-              <details class="ctx-fold">
-                <summary class="micro-label">
-                  request body · {formatBytes(new TextEncoder().encode(text()).byteLength)}
-                </summary>
-                <div class="ctx-request-bar">
-                  <button type="button" class="link-button" onClick={() => setExact((was) => !was)}>
-                    {exact() ? 'laid out' : 'exact bytes'}
-                  </button>
-                  <CopyButton text={text()} label="Copy the request body" />
-                </div>
-                <pre class="ctx-request mono">{exact() ? text() : readable(text())}</pre>
-              </details>
-            )}
-          </Show>
-        </>
-      )}
-    </Show>
-  )
+/** Which tab each kind of panel has open. The workspace holds it, so it outlives the panel. */
+export interface PanelTabs {
+  readonly call: CallTab
+  readonly tool: ToolTab
 }
 
 /** The row of links at the foot of a panel: further in, and back out. */
@@ -358,7 +70,83 @@ function Deeper(props: { readonly children: JSX.Element }) {
   return <div class="insp-sec insp-deeper">{props.children}</div>
 }
 
+function fields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return {}
+  const found: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value)) found[key] = entry
+  return found
+}
+
+/** One thing assembly did in one step that the conversation tree does not imply. */
+interface StepDeviation {
+  readonly stepIndex: number | undefined
+  readonly kind: string
+  readonly rest: string
+}
+
+/** Every deviation the run's `context.assembled` events recorded, step by step. */
+function deviationsOf(events: readonly TimelineEvent[], runId: string): readonly StepDeviation[] {
+  const found: StepDeviation[] = []
+  for (const event of events) {
+    if (event.runId !== runId || event.type !== 'context.assembled') continue
+    const recorded = fields(event.payload)['deviations']
+    if (!Array.isArray(recorded)) continue
+    for (const deviation of recorded) {
+      const { kind, ...rest } = fields(deviation)
+      found.push({
+        stepIndex: event.stepIndex,
+        kind: typeof kind === 'string' ? kind : 'unknown',
+        rest: Object.keys(rest).length === 0 ? '' : JSON.stringify(rest),
+      })
+    }
+  }
+  return found
+}
+
+/** Where a run's wall clock went: inside model calls, inside tool calls, and the rest. */
+function timeSplit(trace: RunTrace): readonly { label: string; hint: string; ms: number }[] {
+  let model = 0
+  let tool = 0
+  for (const row of trace.rows) {
+    if (row.kind === 'model') model += row.tookMs ?? 0
+    else tool += row.tookMs ?? 0
+  }
+  const elapsed = trace.endTs - trace.startTs
+  return [
+    {
+      label: 'model calls',
+      hint: 'Request sent to response recorded, summed over the model calls.',
+      ms: model,
+    },
+    { label: 'tool calls', hint: 'durationMs, summed over the tool calls.', ms: tool },
+    {
+      label: 'everything else',
+      hint: "The run's elapsed time less the two rows above: assembly, writing events, and waiting on a client. Tool calls that ran side by side can make this read low.",
+      ms: Math.max(0, elapsed - model - tool),
+    },
+  ]
+}
+
+/** What the run's priced calls cost, summed per usage field. */
+function costByField(trace: RunTrace): readonly { field: string; tokens: number; cost: number }[] {
+  const sums = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }
+  for (const row of trace.rows) {
+    if (row.cost?.state !== 'priced') continue
+    sums.input += row.cost.breakdown.input
+    sums.cacheRead += row.cost.breakdown.cacheRead ?? 0
+    sums.cacheWrite += row.cost.breakdown.cacheWrite ?? 0
+    sums.output += row.cost.breakdown.output
+  }
+  return [
+    { field: 'inputTokens', tokens: trace.totals.inputTokens, cost: sums.input },
+    { field: 'cacheReadTokens', tokens: trace.totals.cacheReadTokens, cost: sums.cacheRead },
+    { field: 'cacheWriteTokens', tokens: trace.totals.cacheWriteTokens, cost: sums.cacheWrite },
+    { field: 'outputTokens', tokens: trace.totals.outputTokens, cost: sums.output },
+  ]
+}
+
 export function Inspector(props: {
+  readonly conversationId: string
   readonly thing: Thing
   readonly chat: readonly ChatItem<TimelineEvent>[]
   /** The events of the path on screen. Every fold here runs over these. */
@@ -368,6 +156,10 @@ export function Inspector(props: {
   readonly timeline: ConversationTimeline
   readonly answers: RunAnswers
   readonly hostRecords: readonly HostRecord[]
+  readonly tabs: PanelTabs
+  readonly onCallTab: (tab: CallTab) => void
+  readonly onToolTab: (tab: ToolTab) => void
+  readonly frame: PanelFrame
   readonly onResume: OnResume
   readonly onTry: (runId: string) => void
   /** Start a reply that forks from this message. */
@@ -376,7 +168,6 @@ export function Inspector(props: {
   /** Open the event stream on this thing's first row. */
   readonly onShowEvents: (thing: Thing) => void
   readonly onOpenRecord: (id: string) => void
-  readonly onClose: () => void
 }) {
   const runOf = (runId: string | undefined) =>
     runId === undefined ? undefined : props.timeline.runs.find((run) => String(run.runId) === runId)
@@ -390,14 +181,21 @@ export function Inspector(props: {
     return undefined
   }
 
-  // Each of these narrows the selection to one kind and finds it in the chat.
+  // Each of these narrows the selection to one kind and finds it on the path.
   // A thing that is no longer on the path, because another way was taken at a
   // fork, reads as undefined and the panel says so.
   const call = createMemo(() => {
     const thing = props.thing
     if (thing.kind !== 'call') return undefined
-    const step = chatRun(thing.runId)?.steps.find((each) => each.stepIndex === thing.stepIndex)
-    return step === undefined ? undefined : { thing, step }
+    return callDetail(props.events, thing.runId, thing.stepIndex, props.timeline.calls)
+  })
+  const previous = createMemo((): StepRef | undefined => {
+    const thing = props.thing
+    if (thing.kind !== 'call') return undefined
+    const found = previousCall(props.chat, thing.runId, thing.stepIndex)
+    return found === undefined
+      ? undefined
+      : { ...found, label: `${runLabel(found.runId)} · step ${found.stepIndex}` }
   })
   const run = createMemo(() => {
     const thing = props.thing
@@ -422,31 +220,12 @@ export function Inspector(props: {
     return undefined
   })
 
-  const Head = (head: {
-    readonly kind: string
-    readonly title: string
-    readonly hint?: string
-  }) => (
-    <header class="insp-head">
-      <div class="insp-title">
-        <p class="micro-label">{head.kind}</p>
-        <p class="detail-type mono">{head.title}</p>
-        <Show when={head.hint}>
-          <p class="rail-hint mono">{head.hint}</p>
-        </Show>
-      </div>
-      <button type="button" class="ghost-button" onClick={() => props.onClose()}>
-        close
-      </button>
-    </header>
-  )
-
   return (
     <section class="rail-section insp">
       <Switch
         fallback={
           <>
-            <Head kind={props.thing.kind} title="not on this path" />
+            <PanelHead kind={props.thing.kind} title="not on this path" frame={props.frame} />
             <p class="rail-hint">
               This is down a way the chat is not following. Pick that way at the fork to see it.
             </p>
@@ -454,90 +233,214 @@ export function Inspector(props: {
         }
       >
         <Match when={call()} keyed>
+          {(found) => (
+            <CallPanel
+              conversationId={props.conversationId}
+              call={found}
+              runLabel={runLabel(found.runId)}
+              events={props.events}
+              tree={props.tree}
+              timeline={props.timeline}
+              answers={props.answers}
+              tab={props.tabs.call}
+              onTab={props.onCallTab}
+              previous={previous()}
+              frame={props.frame}
+              onInspect={props.onInspect}
+              onShowEvents={props.onShowEvents}
+            />
+          )}
+        </Match>
+
+        <Match when={run()} keyed>
           {(found) => {
-            const one = () => callUpTo(props.events, found.step.index)
-            const context = () => contextBefore(props.events, found.step.index, props.tree.nodes)
-            const check = () =>
-              props.answers.verification?.steps.find(
-                (step) => step.stepIndex === found.thing.stepIndex,
-              )
+            const trace = createMemo(() =>
+              buildTrace(props.events, found.thing.runId, props.timeline.calls),
+            )
+            const totals = () =>
+              found.chat === undefined
+                ? undefined
+                : spendUpTo(props.events, found.chat.lastIndex).run
+            const deviations = createMemo(() => deviationsOf(props.events, found.thing.runId))
+            const split = createMemo(() => timeSplit(trace()))
+            const elapsed = () => trace().endTs - trace().startTs
+            const strip = (): readonly StripCell[] => {
+              const cells: StripCell[] = [
+                {
+                  label: 'outcome',
+                  value: found.recorded.outcome,
+                  bad:
+                    found.recorded.outcome === 'failed' || found.recorded.outcome === 'cancelled',
+                },
+                { label: 'steps', value: String(found.recorded.stepCount) },
+                { label: 'model calls', value: String(found.recorded.modelCalls) },
+                { label: 'tool calls', value: String(found.recorded.toolCalls) },
+              ]
+              const counted = totals()
+              if (counted !== undefined && counted.modelCalls > 0) {
+                cells.push(
+                  {
+                    label: 'request tokens',
+                    value: formatTokens(
+                      counted.inputTokens + counted.cachedTokens + counted.cacheWriteTokens,
+                    ),
+                    hint: 'inputTokens + cacheReadTokens + cacheWriteTokens, summed over the model calls.',
+                  },
+                  { label: 'outputTokens', value: formatTokens(counted.outputTokens) },
+                )
+              }
+              if (found.recorded.metrics.modelCalls > 0) {
+                cells.push({
+                  label: 'cost',
+                  value: formatCost(found.recorded.metrics.cost),
+                  hint: "The run's own model calls, priced by the server's price sheet.",
+                })
+              }
+              const wall = runElapsed(found.recorded)
+              if (wall !== undefined) {
+                cells.push({
+                  label: 'elapsed',
+                  value: formatExactMs(wall),
+                  hint: "The run's first event to its last.",
+                })
+              }
+              return cells
+            }
             return (
               <>
-                <Head
-                  kind="model call"
-                  title={one()?.model ?? 'model call'}
-                  hint={`${runLabel(found.thing.runId)} · step ${found.thing.stepIndex}`}
+                <PanelHead
+                  kind="run"
+                  title={`run ${found.recorded.sequence}`}
+                  hint={[
+                    String(found.recorded.runId),
+                    found.recorded.parentRunId === undefined
+                      ? ''
+                      : `inside ${runLabel(String(found.recorded.parentRunId))}`,
+                  ]
+                    .filter((part) => part !== '')
+                    .join(' · ')}
+                  frame={props.frame}
                 />
-                <Section title="this call">
-                  <Show
-                    when={one()}
-                    keyed
-                    fallback={<p class="rail-hint">No response was recorded for this step.</p>}
-                  >
-                    {(recorded) => (
-                      <>
-                        <Show when={recorded.failed}>
-                          <Fact label="outcome">
-                            <Badge kind="error">failed</Badge>
-                          </Fact>
-                        </Show>
-                        <For each={callRows(recorded)}>
-                          {(row) => <Fact label={row.label}>{row.value}</Fact>}
+                <Strip cells={strip()} />
+                <Show when={trace().rows.length > 0}>
+                  <Section title="trace">
+                    <RunTraceTable
+                      trace={trace()}
+                      selected={undefined}
+                      onInspect={props.onInspect}
+                    />
+                  </Section>
+                  <Section title="time">
+                    <div class="phasebar" aria-hidden="true">
+                      <For each={split()}>
+                        {(part, at) => (
+                          <span
+                            class={`phase phase-split-${at()}`}
+                            style={{ 'flex-grow': String(Math.max(part.ms, 1)) }}
+                            title={`${part.label} · ${formatExactMs(part.ms)}`}
+                          />
+                        )}
+                      </For>
+                    </div>
+                    <table class="ptable">
+                      <tbody>
+                        <For each={split()}>
+                          {(part, at) => (
+                            <tr title={part.hint}>
+                              <td>
+                                <span class={`phase-dot phase-split-${at()}`} />
+                                {part.label}
+                              </td>
+                              <td class="num mono">{formatExactMs(part.ms)}</td>
+                              <td class="num mono">{formatShare(part.ms, elapsed())}</td>
+                            </tr>
+                          )}
                         </For>
-                      </>
-                    )}
-                  </Show>
-                  <Show when={found.step.retries > 0}>
-                    <Fact label="sent again">
-                      {found.step.retries} {found.step.retries === 1 ? 'time' : 'times'}
-                    </Fact>
-                  </Show>
-                </Section>
-                <Section title="did the context check out">
+                      </tbody>
+                    </table>
+                  </Section>
+                </Show>
+                <Show when={trace().totals.cost} keyed>
+                  {(cost) => (
+                    <Section title="cost by usage field">
+                      <table class="ptable">
+                        <thead>
+                          <tr>
+                            <th>usage.normalized</th>
+                            <th class="num">tokens</th>
+                            <th class="num">cost · {cost.currency}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <For each={costByField(trace())}>
+                            {(line) => (
+                              <tr>
+                                <td class="mono">{line.field}</td>
+                                <td class="num mono">{formatInt(line.tokens)}</td>
+                                <td class="num mono">{line.cost.toFixed(6)}</td>
+                              </tr>
+                            )}
+                          </For>
+                        </tbody>
+                        <tfoot>
+                          <tr>
+                            <td>total</td>
+                            <td />
+                            <td class="num mono">{cost.amount.toFixed(6)}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                      <Show when={props.timeline.priceSheet} keyed>
+                        {(sheet) => <Fact label="priceSheetVersion">{sheet.version}</Fact>}
+                      </Show>
+                    </Section>
+                  )}
+                </Show>
+                <Section title="deviations">
                   <Show
-                    when={check()}
-                    keyed
+                    when={deviations().length > 0}
                     fallback={
                       <p class="rail-hint">
-                        {props.answers.verifyLoading
-                          ? 'Checking…'
-                          : props.answers.verifyError === undefined
-                            ? 'No check was recorded for this step.'
-                            : 'The check could not run. The run panel says why.'}
+                        None. Assembly did nothing in this run that the conversation tree does not
+                        imply.
                       </p>
                     }
                   >
-                    {(step) => (
-                      <Fact label="rebuilt">
-                        <Badge kind={step.status}>{step.status}</Badge>
-                      </Fact>
-                    )}
+                    <For each={deviations()}>
+                      {(deviation) => (
+                        <p class="req-deviation mono">
+                          <Show when={deviation.stepIndex !== undefined}>
+                            <button
+                              type="button"
+                              class="link-button mono"
+                              onClick={() =>
+                                props.onInspect({
+                                  kind: 'call',
+                                  runId: found.thing.runId,
+                                  stepIndex: deviation.stepIndex ?? 0,
+                                })
+                              }
+                            >
+                              step {deviation.stepIndex}
+                            </button>{' '}
+                          </Show>
+                          <span class="mark mark-dev">{deviation.kind}</span> {deviation.rest}
+                        </p>
+                      )}
+                    </For>
                   </Show>
                 </Section>
-                <Section title="what the model saw">
-                  <WhatTheModelSaw
-                    context={context()}
-                    slots={props.answers.slots?.steps.find(
-                      (step) => step.stepIndex === found.thing.stepIndex,
-                    )}
-                    request={props.answers.request}
-                  />
-                </Section>
-                <Section title="the request as sent">
-                  <RequestAsSent
-                    request={props.answers.request}
-                    loading={props.answers.requestLoading}
-                    error={props.answers.requestError}
-                  />
-                </Section>
+                <RunSections
+                  run={found.recorded}
+                  answers={props.answers}
+                  hostRecords={props.hostRecords}
+                  onResume={props.onResume}
+                  onTry={props.onTry}
+                />
+                <CliFoot
+                  command={`whorl runs trace ${found.thing.runId} --conversation ${props.conversationId}`}
+                />
                 <Deeper>
-                  <button
-                    type="button"
-                    class="link-button"
-                    onClick={() => props.onInspect({ kind: 'run', runId: found.thing.runId })}
-                  >
-                    {runLabel(found.thing.runId)}
-                  </button>
                   <button
                     type="button"
                     class="link-button"
@@ -551,147 +454,21 @@ export function Inspector(props: {
           }}
         </Match>
 
-        <Match when={run()} keyed>
-          {(found) => (
-            <>
-              <Head
-                kind="run"
-                title={`run ${found.recorded.sequence}`}
-                hint={String(found.recorded.runId)}
-              />
-              <RunSections
-                run={found.recorded}
-                totals={
-                  found.chat === undefined
-                    ? undefined
-                    : spendUpTo(props.events, found.chat.lastIndex).run
-                }
-                answers={props.answers}
-                hostRecords={props.hostRecords}
-                onResume={props.onResume}
-                onTry={props.onTry}
-              />
-              <Show when={(found.chat?.steps.length ?? 0) > 0}>
-                <Section title="its steps">
-                  <For each={found.chat?.steps}>
-                    {(step) => (
-                      <button
-                        type="button"
-                        class="link-button"
-                        onClick={() =>
-                          props.onInspect({
-                            kind: 'call',
-                            runId: found.thing.runId,
-                            stepIndex: step.stepIndex,
-                          })
-                        }
-                      >
-                        step {step.stepIndex}
-                      </button>
-                    )}
-                  </For>
-                </Section>
-              </Show>
-              <Deeper>
-                <button
-                  type="button"
-                  class="link-button"
-                  onClick={() => props.onShowEvents(found.thing)}
-                >
-                  show events
-                </button>
-              </Deeper>
-            </>
-          )}
-        </Match>
-
         <Match when={tool()} keyed>
-          {(found) => {
-            const records = () =>
-              props.hostRecords.filter((record) => record.toolCallId === found.toolCallId)
-            return (
-              <>
-                <Head
-                  kind="tool call"
-                  title={found.name}
-                  hint={[
-                    runLabel(found.runId),
-                    found.stepIndex === undefined ? '' : `step ${found.stepIndex}`,
-                  ]
-                    .filter((part) => part !== '')
-                    .join(' · ')}
-                />
-                <Section title="this call">
-                  <Fact label="id">
-                    <span class="mono">{found.toolCallId}</span>
-                  </Fact>
-                  <Fact label="outcome">
-                    <Badge kind={toolBadge(found)}>{toolWord(found)}</Badge>
-                  </Fact>
-                  <Show when={found.durationMs !== undefined}>
-                    <Fact label="took">{formatMs(found.durationMs)}</Fact>
-                  </Show>
-                  <Show when={found.problem} keyed>
-                    {(problem) => <Fact label="what went wrong">{problem}</Fact>}
-                  </Show>
-                  <For each={found.events}>
-                    {(event) => (
-                      <Fact label={clockTime(event.ts)}>
-                        <span class="mono">{event.type}</span>
-                      </Fact>
-                    )}
-                  </For>
-                </Section>
-                <Show when={found.arguments} keyed>
-                  {(asked) => (
-                    <div class="insp-sec">
-                      <Recorded parts={[asked]} label="arguments" />
-                    </div>
-                  )}
-                </Show>
-                <Show when={found.result} keyed>
-                  {(result) => (
-                    <div class="insp-sec">
-                      <Recorded parts={result.parts} label="result" />
-                    </div>
-                  )}
-                </Show>
-                <Show when={records().length > 0}>
-                  <Section title="host records">
-                    <For each={records()}>
-                      {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
-                    </For>
-                  </Section>
-                </Show>
-                <Deeper>
-                  <Show when={found.runId !== undefined && found.stepIndex !== undefined}>
-                    <button
-                      type="button"
-                      class="link-button"
-                      onClick={() =>
-                        props.onInspect({
-                          kind: 'call',
-                          runId: found.runId ?? '',
-                          stepIndex: found.stepIndex ?? 0,
-                        })
-                      }
-                    >
-                      the model call that asked for it
-                    </button>
-                  </Show>
-                  <button
-                    type="button"
-                    class="link-button"
-                    onClick={() =>
-                      props.onShowEvents({ kind: 'tool', toolCallId: found.toolCallId })
-                    }
-                  >
-                    show events
-                  </button>
-                </Deeper>
-              </>
-            )
-          }}
+          {(found) => (
+            <ToolPanel
+              conversationId={props.conversationId}
+              call={found}
+              runLabel={runLabel(found.runId)}
+              hostRecords={props.hostRecords}
+              tab={props.tabs.tool}
+              onTab={props.onToolTab}
+              frame={props.frame}
+              onInspect={props.onInspect}
+              onShowEvents={props.onShowEvents}
+              onOpenRecord={props.onOpenRecord}
+            />
+          )}
         </Match>
 
         <Match when={message()} keyed>
@@ -707,41 +484,93 @@ export function Inspector(props: {
                 at === undefined ? 0 : forksAhead(props.items, at),
               )
             }
+            const bytes = () => found.node.parts.reduce((sum, part) => sum + part.bytes, 0)
             return (
               <>
-                <Head
+                <PanelHead
                   kind="message"
                   title={found.node.role}
                   hint={[
-                    found.node.ts === undefined ? '' : clockTime(found.node.ts),
                     runLabel(found.runId),
+                    found.stepIndex === undefined ? '' : `step ${found.stepIndex}`,
                   ]
                     .filter((part) => part !== '')
                     .join(' · ')}
+                  frame={props.frame}
                 />
-                <Section title="this message">
-                  <Fact label="node">
-                    <span class="mono">{found.node.nodeId}</span>
-                  </Fact>
+                <Section title="message.appended">
+                  <Fact label="nodeId">{found.node.nodeId}</Fact>
+                  <Show when={found.node.parentNodeId} keyed>
+                    {(parent) => (
+                      <Fact label="parentNodeId" hint="The message this one follows.">
+                        <button
+                          type="button"
+                          class="link-button mono"
+                          onClick={() => props.onInspect({ kind: 'message', nodeId: parent })}
+                        >
+                          {parent}
+                        </button>
+                      </Fact>
+                    )}
+                  </Show>
+                  <Fact label="role">{found.node.role}</Fact>
+                  <Show when={found.node.ts !== undefined}>
+                    <Fact label="ts">{new Date(found.node.ts ?? 0).toISOString()}</Fact>
+                  </Show>
                   <Show when={found.node.interrupted}>
-                    <Fact label="cut off">yes, mid-answer</Fact>
+                    <Fact label="interrupted" hint="The message was cut off part-way.">
+                      true
+                    </Fact>
                   </Show>
-                  <Show
-                    when={textOf(found.node) === undefined && found.node.parts.length > 0}
-                    fallback={<p class="ctx-text insp-quote">{nodePreview(found.node)}</p>}
-                  >
-                    <ContentParts parts={found.node.parts} />
-                  </Show>
-                </Section>
-                <Section title="where it sits">
-                  <Fact label="branch">{position().branchReason ?? 'the original line'}</Fact>
-                  <Fact label="messages by here">
-                    {position().messagesSoFar} of {position().messagesOnPath} on this path
+                  <Fact label="bytes" hint="The size of the message's parts, summed.">
+                    {formatExactBytes(bytes())}
                   </Fact>
-                  <Fact label="splits ahead">
-                    {position().forksAhead === 0
-                      ? 'none, this path runs to the end'
-                      : position().forksAhead}
+                </Section>
+                <Section title="text, exactly as recorded">
+                  <Show
+                    when={found.node.parts.length > 0}
+                    fallback={<p class="rail-hint">The message has no content parts.</p>}
+                  >
+                    <Show
+                      when={textOf(found.node)}
+                      keyed
+                      fallback={<ContentParts parts={found.node.parts} />}
+                    >
+                      {(words) => <Exact text={words} />}
+                    </Show>
+                  </Show>
+                  <For each={found.node.toolCalls}>
+                    {(asked) => (
+                      <div class="blk-part">
+                        <p class="blk-part-meta mono">
+                          tool call · {asked.name} ·{' '}
+                          <button
+                            type="button"
+                            class="link-button mono"
+                            onClick={() =>
+                              props.onInspect({ kind: 'tool', toolCallId: asked.toolCallId })
+                            }
+                          >
+                            {asked.toolCallId}
+                          </button>
+                        </p>
+                        <Recorded parts={[asked.arguments]} label="arguments" />
+                      </div>
+                    )}
+                  </For>
+                </Section>
+                <Section title="position on this path">
+                  <Fact label="branch" hint="Why the branch this message sits on was cut.">
+                    {position().branchReason ?? 'the original line'}
+                  </Fact>
+                  <Fact label="message">
+                    {position().messagesSoFar} of {position().messagesOnPath}
+                  </Fact>
+                  <Fact
+                    label="forks ahead"
+                    hint="Places further down this path where the conversation splits."
+                  >
+                    {position().forksAhead}
                   </Fact>
                 </Section>
                 <Deeper>
@@ -784,40 +613,4 @@ export function Inspector(props: {
       </Switch>
     </section>
   )
-}
-
-/**
- * What one model call was sent. The context is read as of the step's response,
- * and the reply that response produced is left off the end, because the model
- * wrote that message and never read it.
- */
-function contextBefore(
-  events: readonly TimelineEvent[],
-  index: number,
-  nodes: ConversationTreeView['nodes'],
-): Context {
-  // The request that opened this step is the last moment before the answer.
-  const response = events[index]
-  let at = index
-  for (let back = index; back >= 0; back -= 1) {
-    const event = events[back]
-    if (event === undefined) continue
-    if (event.runId !== response?.runId || event.stepIndex !== response?.stepIndex) continue
-    if (event.type === 'model.request.started' || event.type === 'context.assembled') {
-      at = back
-      break
-    }
-  }
-  return contextUpTo(events, at, nodes)
-}
-
-export function toolWord(call: ChatToolCall): string {
-  if (call.status === 'open') return 'waiting'
-  if (call.status === 'completed') return call.isError ? 'error result' : 'ok'
-  return call.status
-}
-
-export function toolBadge(call: ChatToolCall): string {
-  if (call.status === 'open') return 'muted'
-  return call.status === 'completed' && !call.isError ? 'ok' : 'error'
 }

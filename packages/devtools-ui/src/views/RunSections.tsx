@@ -21,11 +21,10 @@ import { createSignal, For, Show } from 'solid-js'
 import type { JSX } from 'solid-js'
 import type { ScoreRecord } from '../api.js'
 import { isNotConfigured } from '../api.js'
-import { Badge, outcomeKind } from '../components/Badge.jsx'
+import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { errorMessage } from '../components/Notice.jsx'
-import type { Totals } from '../folds.js'
-import { formatCost, formatMs, formatTokens } from '../format.js'
+import { formatCost } from '../format.js'
 
 /** One titled block of the side panel. */
 export function Section(props: { readonly title: string; readonly children: JSX.Element }) {
@@ -37,10 +36,19 @@ export function Section(props: { readonly title: string; readonly children: JSX.
   )
 }
 
-export function Fact(props: { readonly label: string; readonly children: JSX.Element }) {
+/**
+ * One recorded field and its value. The label is the field's own name, set as
+ * written and not in capitals, because a name in capitals is no longer the
+ * name in the record. `hint` is a plain sentence for the hover.
+ */
+export function Fact(props: {
+  readonly label: string
+  readonly hint?: string | undefined
+  readonly children: JSX.Element
+}) {
   return (
-    <div class="fact">
-      <span class="fact-label micro-label">{props.label}</span>
+    <div class="fact" title={props.hint}>
+      <span class="fact-label mono">{props.label}</span>
       <span class="fact-value">{props.children}</span>
     </div>
   )
@@ -59,6 +67,13 @@ export interface RunAnswers {
   readonly request: StepRequest | undefined
   readonly requestLoading: boolean
   readonly requestError: unknown
+  /**
+   * The request of the model call before the open one, for the Diff tab.
+   * Undefined until that tab asks for it.
+   */
+  readonly previous: StepRequest | undefined
+  readonly previousLoading: boolean
+  readonly previousError: unknown
   readonly scores: readonly ScoreRecord[] | undefined
   /** What the run is waiting on, if it is suspended. */
   readonly suspended: SuspendedCallView | undefined
@@ -79,8 +94,6 @@ export type OnResume = (
 
 export function RunSections(props: {
   readonly run: TimelineRun
-  /** Tokens and time counted over the run's events on this path. */
-  readonly totals: Totals | undefined
   readonly answers: RunAnswers
   /** The host's own records for the conversation. Only this run's are totalled. */
   readonly hostRecords: readonly HostRecord[]
@@ -110,19 +123,11 @@ export function RunSections(props: {
         )}
       </Show>
 
-      <Section title="how it came out">
-        <Fact label="outcome">
-          <Badge kind={outcomeKind(props.run.outcome)}>{props.run.outcome}</Badge>
-        </Fact>
-        <For each={runRows(props.run, props.totals)}>
-          {(row) => <Fact label={row.label}>{row.value}</Fact>}
-        </For>
-        <Show when={props.answers.suspendedLoading}>
-          <p class="rail-hint">Checking whether the run is waiting on anything…</p>
-        </Show>
-      </Section>
+      <Show when={props.answers.suspendedLoading}>
+        <p class="rail-hint">Checking whether the run is waiting on anything…</p>
+      </Show>
 
-      <Section title="did the context check out">
+      <Section title="context check">
         <Show
           when={props.answers.verifyError === undefined}
           fallback={
@@ -140,7 +145,10 @@ export function RunSections(props: {
           >
             {(report) => (
               <>
-                <Fact label="rebuilt">
+                <Fact
+                  label="status"
+                  hint="clean: every step's rebuilt request has its recorded hash. diverged: one does not. incomplete: a step could not be rebuilt."
+                >
                   <Badge kind={report.status === 'clean' ? 'ok' : 'error'}>{report.status}</Badge>
                 </Fact>
                 <For each={report.steps}>
@@ -161,18 +169,24 @@ export function RunSections(props: {
       {/* The host's records get their own line, so what whorl priced and what
           the host says it spent never blur into one figure. */}
       <Show when={props.run.metrics.modelCalls > 0 || hostSpend().records > 0}>
-        <Section title="what it cost">
+        <Section title="cost">
           <Show when={props.run.metrics.modelCalls > 0}>
-            <Fact label="money">
+            <Fact
+              label="cost"
+              hint="The run's own model calls, priced by the server's price sheet."
+            >
               <span class="mono">{formatCost(props.run.metrics.cost)}</span>
             </Fact>
             <Show when={props.run.metrics.unpriced > 0}>
-              <Fact label="calls with no price">
+              <Fact label="unpriced" hint="Model calls that used tokens no price covered.">
                 <span class="mono">{props.run.metrics.unpriced}</span>
               </Fact>
             </Show>
             <Show when={props.run.metrics.unmetered > 0}>
-              <Fact label="calls never metered">
+              <Fact
+                label="unmetered"
+                hint="Requests whose process died before any usage was reported. Each may have been billed."
+              >
                 <span class="mono">{props.run.metrics.unmetered}</span>
               </Fact>
             </Show>
@@ -193,7 +207,7 @@ export function RunSections(props: {
 
       <Show when={props.answers.scores} keyed>
         {(rows) => (
-          <Section title="how it scored">
+          <Section title="scores">
             <Show
               when={rows.length > 0}
               fallback={<p class="rail-hint">Nothing has scored this run.</p>}
@@ -201,7 +215,7 @@ export function RunSections(props: {
               <For each={rows}>
                 {(score) => (
                   <div class="fact">
-                    <span class="fact-label micro-label mono">{score.scorerId}</span>
+                    <span class="fact-label mono">{score.scorerId}</span>
                     <span class="fact-value">
                       {score.outcome.state === 'scored'
                         ? score.outcome.value
@@ -295,36 +309,6 @@ function ResumePanel(props: {
       </form>
     </>
   )
-}
-
-/**
- * The run's own totals, counted over the whole run. The counts come with the
- * timeline. The tokens come from the run's events on the path on screen.
- */
-function runRows(
-  run: TimelineRun,
-  totals: Totals | undefined,
-): readonly { label: string; value: string }[] {
-  const rows = [
-    { label: 'steps', value: String(run.stepCount) },
-    { label: 'model calls', value: String(run.modelCalls) },
-  ]
-  if (run.toolCalls > 0) rows.push({ label: 'tool calls', value: String(run.toolCalls) })
-  if (totals !== undefined && totals.modelCalls > 0) {
-    rows.push(
-      { label: 'tokens sent', value: formatTokens(totals.inputTokens) },
-      { label: 'tokens back', value: formatTokens(totals.outputTokens) },
-      { label: 'time in the model', value: formatMs(totals.modelMs) },
-    )
-  }
-  const elapsed = runElapsed(run)
-  if (elapsed !== undefined) rows.push({ label: 'wall clock', value: formatMs(elapsed) })
-  if (run.parentRunId !== undefined) {
-    // A compaction or a judge. Another run set this work going. The
-    // conversation did not ask for it directly.
-    rows.push({ label: 'run inside', value: String(run.parentRunId) })
-  }
-  return rows
 }
 
 /** How long the run took end to end, where both ends were recorded. */

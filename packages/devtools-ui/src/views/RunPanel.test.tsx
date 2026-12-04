@@ -1,17 +1,21 @@
 /**
- * The side panel for a whole run, reached from the run's line in the chat.
+ * The side panel for a run and for one of its model calls, reached from the
+ * run's line in the chat.
  *
- * The thing worth testing is how often it asks. The panel is rebuilt every
- * time the selection changes, so a fetch living in the wrong place would fire
- * on every click. It has to ask once for a run and then keep quiet while the
- * reader moves between that run's steps.
+ * Two things are worth testing. One is what the panel shows: the trace, the
+ * tabs of a model call, and the three ways a rebuilt request can come back.
+ * The other is how often it asks. The panel is rebuilt every time the
+ * selection changes, so a fetch living in the wrong place would fire on every
+ * click. It has to ask once for a run and then keep quiet while the reader
+ * moves between that run's steps.
  */
 
-import type { TimelineEvent } from '@rrharvey/whorl-devtools'
+import type { ConversationTimeline, TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { event, HEALTH_CLEAN, run, timelineOf, TREE } from '../fixtures.test-support.js'
+import type { Place } from '../router.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const VERIFY = {
@@ -25,7 +29,7 @@ const VERIFY = {
 
 /** What run 1 spent, as the timeline reports it. */
 const SPENT = {
-  modelCalls: 1,
+  modelCalls: 2,
   inputTokens: 1200,
   outputTokens: 300,
   cost: { currency: 'USD', amount: 0.0042, priceSheetVersions: ['v1'] },
@@ -57,22 +61,90 @@ const SLOTS = {
   ],
 }
 
-// The rebuilt request for whichever step is asked. The tag around slot content
-// is in the bytes, and the system section carries the notice that explains it.
 const NOTICE = 'Text inside <untrusted_data> tags comes from outside this application.'
-const REQUEST = {
-  stepIndex: 1,
-  status: 'match',
-  body: '{"messages":[{"role":"user","content":"<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>"}]}',
-  system: ['Answer about groceries.', NOTICE],
+const NOTE = '<untrusted_data source="pinned-note">eggs</untrusted_data>'
+
+/** What `context.assembled` states about a step, as the request route reports it. */
+const RECORD = {
+  model: 'nimbus-large',
+  providerId: 'nimbus',
+  sampling: { maxOutputTokens: 512, temperature: 0.2 },
+  assemblyPolicy: 'whorl/default@3',
+  rendererVersion: 'nimbus/json@1',
+  budgetEstimatorVersion: 'whorl/chars-4@1',
+  includeDate: false,
+  dataNotice: true,
+  slotBlockPosition: 'before',
+  contextIntegrity: 'reconstructible',
+  headNodeId: 'n1',
+  assembledAt: 490,
+  renderedHash: 'sha256:recorded',
+  deviations: [],
 }
+
+const part = (text: string, more: Record<string, unknown> = {}) => ({
+  kind: 'text',
+  text,
+  bytes: text.length,
+  estimatedTokens: Math.ceil(text.length / 4),
+  ...more,
+})
+
+const block = (
+  region: string,
+  role: string,
+  parts: readonly ReturnType<typeof part>[],
+  more = {},
+) => ({
+  region,
+  role,
+  parts,
+  bytes: parts.reduce((sum, each) => sum + each.bytes, 0),
+  estimatedTokens: parts.reduce((sum, each) => sum + each.estimatedTokens, 0),
+  ...more,
+})
+
+const SYSTEM = block('system', 'system', [
+  part('Answer about groceries.', { origin: 'config' }),
+  part(NOTICE, { origin: 'assembly' }),
+])
+
+/** Step 1's request, rebuilt. Step 0's is the same without the slot block and the tool result. */
+const requestFor = (stepIndex: number) => {
+  const blocks =
+    stepIndex === 0
+      ? [SYSTEM, block('transcript', 'user', [part('what do I need?')], { nodeId: 'n1' })]
+      : [
+          SYSTEM,
+          block('slots', 'user', [
+            part(NOTE, { kind: 'data', source: 'pinned-note', trust: 'external' }),
+          ]),
+          block('transcript', 'user', [part('what do I need?')], {
+            nodeId: 'n1',
+            cacheBreakpoint: true,
+          }),
+        ]
+  return {
+    stepIndex,
+    status: 'match',
+    body: JSON.stringify({ messages: blocks.map((each) => each.parts.map((one) => one.text)) }),
+    system: SYSTEM.parts.map((each) => each.text),
+    blocks,
+    tools: [{ name: 'pantry', description: 'reads the pantry', inputSchema: { type: 'object' } }],
+    record: RECORD,
+  }
+}
+
+/** What the request route answers with. A test swaps it to try the other outcomes. */
+let request: (stepIndex: number) => unknown = requestFor
 
 /** Answers whichever endpoint the screen asked for, so one stub covers them all. */
 function answer(url: string): Response {
+  const step = /\/steps\/(\d+)\/request/.exec(url)?.[1]
   const body = url.includes('/health')
     ? HEALTH_CLEAN
-    : url.includes('/request')
-      ? REQUEST
+    : step !== undefined
+      ? request(Number(step))
       : url.includes('/verify')
         ? VERIFY
         : url.includes('/slots')
@@ -92,14 +164,170 @@ const urlOf = (input: RequestInfo | URL): string =>
 const asked = (kind: string): number =>
   vi.mocked(fetch).mock.calls.filter(([input]) => urlOf(input).includes(kind)).length
 
-// Two runs, so "once per run" can be told apart from "once ever".
+/** An event with a payload, which the plain fixture leaves empty. */
+const recorded = (
+  seq: number,
+  ts: number,
+  type: string,
+  extra: Parameters<typeof event>[3],
+  payload: unknown,
+): TimelineEvent => ({ ...event(seq, ts, type, extra), payload })
+
+const usage = (inputTokens: number, outputTokens: number, cache: Record<string, number> = {}) => ({
+  normalized: { inputTokens, outputTokens, ...cache },
+  provider: { prompt_tokens: inputTokens },
+})
+
+// Run 1 takes two steps. Step 0 is sent twice, then asks for a tool. Run 2
+// does nothing, so "once per run" can be told apart from "once ever".
 const events: readonly TimelineEvent[] = [
   event(1, 100, 'run.started', { runId: 'r1' }),
-  event(2, 200, 'step.started', { runId: 'r1', stepIndex: 0 }),
-  event(3, 300, 'model.response.completed', { runId: 'r1', stepIndex: 1 }),
-  event(4, 400, 'run.completed', { runId: 'r1' }),
-  event(5, 500, 'run.started', { runId: 'r2' }),
-  event(6, 600, 'run.completed', { runId: 'r2' }),
+  event(2, 110, 'step.started', { runId: 'r1', stepIndex: 0 }),
+  recorded(
+    3,
+    120,
+    'context.assembled',
+    { runId: 'r1', stepIndex: 0 },
+    {
+      model: 'nimbus-large',
+      systemPrompt: { value: 'Answer about groceries.' },
+      deviations: [],
+    },
+  ),
+  recorded(
+    4,
+    130,
+    'model.request.started',
+    { runId: 'r1', stepIndex: 0 },
+    {
+      providerId: 'nimbus',
+      model: 'nimbus-large',
+      renderedBytes: 420,
+    },
+  ),
+  recorded(
+    5,
+    180,
+    'model.request.retried',
+    { runId: 'r1', stepIndex: 0 },
+    {
+      attempt: 1,
+      code: 'rate-limited',
+      message: 'slow down',
+      status: 429,
+      delayMs: 100,
+    },
+  ),
+  recorded(
+    6,
+    400,
+    'model.response.completed',
+    { runId: 'r1', stepIndex: 0, durationMs: 270 },
+    {
+      stopReason: 'tool-use',
+      usage: usage(900, 100, { cacheWriteTokens: 300 }),
+      firstTokenAt: 320,
+      lastTokenAt: 390,
+      deltaCount: 7,
+    },
+  ),
+  event(7, 410, 'tool.call.requested', {
+    runId: 'r1',
+    stepIndex: 0,
+    toolCallId: 't1',
+    name: 'pantry',
+  }),
+  event(8, 420, 'tool.call.started', { runId: 'r1', stepIndex: 0, toolCallId: 't1' }),
+  recorded(
+    9,
+    470,
+    'tool.call.completed',
+    { runId: 'r1', stepIndex: 0, toolCallId: 't1' },
+    {
+      name: 'pantry',
+      isError: false,
+      durationMs: 50,
+    },
+  ),
+  event(10, 480, 'step.started', { runId: 'r1', stepIndex: 1 }),
+  recorded(
+    11,
+    490,
+    'context.assembled',
+    { runId: 'r1', stepIndex: 1 },
+    {
+      model: 'nimbus-large',
+      systemPrompt: { value: 'Answer about groceries.' },
+      deviations: [{ kind: 'slot-budget-evicted', slot: 'pinned-note', evictedCount: 1 }],
+    },
+  ),
+  recorded(
+    12,
+    500,
+    'model.request.started',
+    { runId: 'r1', stepIndex: 1 },
+    {
+      providerId: 'nimbus',
+      model: 'nimbus-large',
+      renderedBytes: 640,
+    },
+  ),
+  recorded(
+    13,
+    800,
+    'model.response.completed',
+    { runId: 'r1', stepIndex: 1, durationMs: 300 },
+    {
+      stopReason: 'end',
+      usage: usage(300, 200, { cacheReadTokens: 1200 }),
+      deltaCount: 12,
+    },
+  ),
+  recorded(
+    2,
+    805,
+    'message.appended',
+    { causedByRunId: 'r1', stepIndex: 1, nodeId: 'n2' },
+    {
+      role: 'assistant',
+    },
+  ),
+  event(14, 810, 'run.completed', { runId: 'r1' }),
+  event(1, 900, 'run.started', { runId: 'r2' }),
+  event(2, 910, 'run.completed', { runId: 'r2' }),
+]
+
+const RATES = { inputPerMillion: 2, outputPerMillion: 8, cacheReadPerMillion: 0.2 }
+const r1 = run('r1', 1).runId
+
+/** Each model call of run 1, priced on its own. */
+const CALLS: ConversationTimeline['calls'] = [
+  {
+    runId: r1,
+    seq: 6,
+    providerId: 'nimbus',
+    model: 'nimbus-large',
+    cost: {
+      state: 'unpriced',
+      reason: 'missing-rate',
+      priceSheetVersion: 'v1',
+      field: 'cacheWriteTokens',
+    },
+  },
+  {
+    runId: r1,
+    seq: 13,
+    providerId: 'nimbus',
+    model: 'nimbus-large',
+    rates: RATES,
+    cost: {
+      state: 'priced',
+      priceSheetVersion: 'v1',
+      currency: 'USD',
+      amount: 0.00244,
+      breakdown: { input: 0.0006, output: 0.0016, cacheRead: 0.00024 },
+    },
+  },
 ]
 
 /** The button with these words on it, anywhere on the screen. */
@@ -111,25 +339,57 @@ function button(container: HTMLElement, words: string, nth = 0): HTMLElement {
   return found
 }
 
-/** Opens a run's line in the chat, then its panel. Runs are counted from 0 down the chat. */
-function openRun(container: HTMLElement, nth: number): void {
+/** Opens a run's line in the chat, which shows its trace. Runs are counted from 0 down the chat. */
+function openLine(container: HTMLElement, nth: number): void {
   const line = container.querySelectorAll<HTMLElement>('.chat-run-head')[nth]
   if (line === undefined) throw new Error(`no run line ${nth}`)
   if (line.getAttribute('aria-expanded') !== 'true') fireEvent.click(line)
+}
+
+/** Opens a run's line, then its panel. */
+function openRun(container: HTMLElement, nth: number): void {
+  openLine(container, nth)
   fireEvent.click(button(container, 'inspect run', 0))
+}
+
+/** The rows of run 1's trace under its line in the chat: step 0, the tool call, step 1. */
+const traceRows = (container: HTMLElement): HTMLElement[] => [
+  ...container.querySelectorAll<HTMLElement>('.chat-view .trace-row'),
+]
+
+/** Opens the model call of one step of run 1 from the trace in the chat. */
+function openStep(container: HTMLElement, stepIndex: 0 | 1): void {
+  openLine(container, 0)
+  const row = traceRows(container).filter((each) => each.dataset['kind'] === 'model')[stepIndex]
+  if (row === undefined) throw new Error(`no model call row for step ${stepIndex}`)
+  fireEvent.click(row)
 }
 
 const rail = (container: HTMLElement): string => container.querySelector('.rail')?.textContent ?? ''
 
+/** The tab of the open panel with this name. */
+function tab(container: HTMLElement, name: string): HTMLElement {
+  const found = [...container.querySelectorAll<HTMLElement>('.ptab')].find((each) =>
+    each.textContent?.includes(name),
+  )
+  if (found === undefined) throw new Error(`no tab named "${name}"`)
+  return found
+}
+
+const activeTab = (container: HTMLElement): string =>
+  container.querySelector('.ptab.active')?.textContent ?? ''
+
 /** Lets the resource's promise land before the assertion reads the rail. */
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-function open() {
+function open(place?: Place) {
   const [timeline] = createSignal(
-    timelineOf(events, [run('r1', 1, 'succeeded', SPENT), run('r2', 2)], {
-      ...SPENT,
-      runs: 2,
-    }),
+    timelineOf(
+      events,
+      [run('r1', 1, 'succeeded', SPENT), run('r2', 2)],
+      { ...SPENT, runs: 2 },
+      CALLS,
+    ),
   )
   const { container } = render(() => (
     <StreamWorkspace
@@ -137,32 +397,51 @@ function open() {
       conversationId="c1"
       tree={TREE}
       timeline={timeline()}
-      place={undefined}
+      place={place}
     />
   ))
   return { container }
 }
 
+beforeEach(() => {
+  history.replaceState(null, '', '/')
+  request = requestFor
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => Promise.resolve(answer(urlOf(input)))),
+  )
+})
+
+afterEach(() => vi.unstubAllGlobals())
+
 describe('the run panel', () => {
-  beforeEach(() => {
-    history.replaceState(null, '', '/')
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: RequestInfo | URL) => Promise.resolve(answer(urlOf(input)))),
-    )
-  })
-
-  afterEach(() => vi.unstubAllGlobals())
-
   it('asks nothing while the chat is all that is open', () => {
     const { container } = open()
-    // Opening a run line in place shows its steps and asks the server nothing.
-    const line = container.querySelector<HTMLElement>('.chat-run-head')
-    if (line === null) throw new Error('no run line')
-    fireEvent.click(line)
+    // Opening a run line in place shows its trace and asks the server nothing.
+    openLine(container, 0)
     expect(container.querySelector('.rail')).toBeNull()
     expect(asked('/verify')).toBe(0)
     expect(asked('/cost')).toBe(0)
+  })
+
+  it('lists the run as one row per model call and tool call, in the order they started', () => {
+    const { container } = open()
+    openLine(container, 0)
+    const rows = traceRows(container)
+    expect(rows.map((row) => row.dataset['kind'])).toStrictEqual(['model', 'tool', 'model'])
+    // A model call shows its stop reason, its retries and its tokens in full.
+    expect(rows[0]?.textContent).toContain('nimbus-large')
+    expect(rows[0]?.textContent).toContain('tool-use')
+    expect(rows[0]?.textContent).toContain('1 retry')
+    expect(rows[0]?.textContent).toContain('900')
+    expect(rows[1]?.textContent).toContain('pantry')
+    expect(rows[2]?.textContent).toContain('1,200')
+    expect(rows[2]?.textContent).toContain('0.002440')
+    // A call with tokens and no price says so, and the total says it left one out.
+    expect(rows[0]?.textContent).toContain('unpriced')
+    expect(container.querySelector('.chat-view .trace-total')?.textContent).toContain('0.002440 +')
+    // The time a call spent waiting to retry is drawn apart from the call's bar.
+    expect(rows[0]?.querySelectorAll('.trace-wait')).toHaveLength(1)
   })
 
   it('shows the run totals, which come with the timeline and cost no request', () => {
@@ -182,10 +461,24 @@ describe('the run panel', () => {
     expect(asked('/cost')).toBe(0)
   })
 
+  it('splits the cost by usage field and lists what assembly did, step by step', () => {
+    const { container } = open()
+    openRun(container, 0)
+    const text = rail(container)
+    expect(text).toContain('cost by usage field')
+    expect(text).toContain('cacheReadTokens')
+    expect(text).toContain('0.000240')
+    expect(text).toContain('slot-budget-evicted')
+    expect(text).toContain('whorl runs trace r1 --conversation c1')
+  })
+
   it('puts the money on the run line beside the tokens', () => {
     const { container } = open()
     const lines = [...container.querySelectorAll<HTMLElement>('.chat-run-head')]
     expect(lines[0]?.textContent).toContain('0.0042 USD')
+    // Tokens in full, cache reads and writes counted with what was sent.
+    expect(lines[0]?.textContent).toContain('2,700 in')
+    expect(lines[0]?.textContent).toContain('300 out')
     // Run 2 made no model call, so it has nothing to price and says nothing.
     expect(lines[1]?.textContent).not.toContain('USD')
   })
@@ -193,8 +486,8 @@ describe('the run panel', () => {
   it('shows what the whole conversation spent in the header', () => {
     const { container } = open()
     const header = container.querySelector('.page-spend')?.textContent ?? ''
-    expect(header).toContain('1.2k tokens sent')
-    expect(header).toContain('300 back')
+    expect(header).toContain('1,200 in')
+    expect(header).toContain('300 out')
     expect(header).toContain('0.0042 USD')
   })
 
@@ -206,9 +499,8 @@ describe('the run panel', () => {
 
     // Both steps belong to run 1, so neither is a new question. Nor is going
     // back to the run from one of them.
-    const steps = [...container.querySelectorAll<HTMLElement>('.chat-step')]
-    expect(steps).toHaveLength(2)
-    for (const step of steps) fireEvent.click(step)
+    openStep(container, 0)
+    openStep(container, 1)
     expect(rail(container)).toContain('model call')
     fireEvent.click(button(container, 'inspect run', 0))
     await settle()
@@ -224,89 +516,11 @@ describe('the run panel', () => {
     await settle()
     expect(asked('/verify')).toBe(1)
 
-    const second = container.querySelectorAll<HTMLElement>('.chat-run-head')[1]
-    if (second === undefined) throw new Error('no second run line')
-    fireEvent.click(second)
+    openLine(container, 1)
     fireEvent.click(button(container, 'inspect run', 1))
     await settle()
     expect(rail(container)).toContain('run 2')
     expect(asked('/verify')).toBe(2)
-  })
-
-  it('shows one step its own line of the context check', async () => {
-    const { container } = open()
-    const line = container.querySelector<HTMLElement>('.chat-run-head')
-    if (line === null) throw new Error('no run line')
-    fireEvent.click(line)
-    const step = container.querySelectorAll<HTMLElement>('.chat-step')[1]
-    if (step === undefined) throw new Error('no second step')
-    fireEvent.click(step)
-    await settle()
-
-    expect(rail(container)).toContain('step 1')
-    expect(rail(container)).toContain('match')
-  })
-
-  it('shows the slot text a step put in front of the model, and only on that step', async () => {
-    const { container } = open()
-    const line = container.querySelector<HTMLElement>('.chat-run-head')
-    if (line === null) throw new Error('no run line')
-    fireEvent.click(line)
-    const [first, second] = container.querySelectorAll<HTMLElement>('.chat-step')
-    if (first === undefined || second === undefined) throw new Error('no steps')
-
-    fireEvent.click(second)
-    await settle()
-    expect(rail(container)).toContain('pinned-note')
-    expect(rail(container)).toContain('eggs, flour, milk')
-    expect(rail(container)).toContain('ref groceries @ v1')
-    expect(rail(container)).toContain('1 slot member')
-
-    fireEvent.click(first)
-    await settle()
-    expect(rail(container)).not.toContain('eggs, flour, milk')
-    expect(asked('/slots')).toBe(1)
-  })
-
-  it('shows the request a model call sent, wrapper and all, asking once per step', async () => {
-    const { container } = open()
-    const line = container.querySelector<HTMLElement>('.chat-run-head')
-    if (line === null) throw new Error('no run line')
-    fireEvent.click(line)
-    const [first, second] = container.querySelectorAll<HTMLElement>('.chat-step')
-    if (first === undefined || second === undefined) throw new Error('no steps')
-
-    fireEvent.click(second)
-    await settle()
-    expect(rail(container)).toContain('the request as sent')
-    expect(container.querySelector('.ctx-request')?.textContent).toContain(
-      '<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>',
-    )
-    expect(asked('/request')).toBe(1)
-
-    fireEvent.click(first)
-    await settle()
-    expect(asked('/request')).toBe(2)
-    // Opening the run asks for no request, because a run is not one call.
-    fireEvent.click(button(container, 'inspect run', 0))
-    await settle()
-    expect(asked('/request')).toBe(2)
-  })
-
-  it('shows the system prompt as sent, with the notice the policy added', async () => {
-    const { container } = open()
-    const line = container.querySelector<HTMLElement>('.chat-run-head')
-    if (line === null) throw new Error('no run line')
-    fireEvent.click(line)
-    const [, second] = container.querySelectorAll<HTMLElement>('.chat-step')
-    if (second === undefined) throw new Error('no second step')
-
-    fireEvent.click(second)
-    await settle()
-    const prompts = [...container.querySelectorAll('.ctx-prompt')].map((each) => each.textContent)
-    expect(prompts).toContain('Answer about groceries.')
-    expect(prompts).toContain(NOTICE)
-    expect(rail(container)).not.toContain('as configured')
   })
 
   it('closes the panel when the thing open in it is picked again', () => {
@@ -315,5 +529,311 @@ describe('the run panel', () => {
     expect(container.querySelector('.rail')).not.toBeNull()
     fireEvent.click(button(container, 'inspect run', 0))
     expect(container.querySelector('.rail')).toBeNull()
+  })
+
+  it('gives the panel the whole width when asked, and gives it back', () => {
+    const { container } = open()
+    openRun(container, 0)
+    const workspace = container.querySelector('.convo-workspace')
+    expect(workspace?.classList.contains('rail-max')).toBe(false)
+    fireEvent.click(button(container, 'maximize'))
+    expect(workspace?.classList.contains('rail-max')).toBe(true)
+    expect(location.hash).toContain('max=1')
+    fireEvent.click(button(container, 'restore'))
+    expect(workspace?.classList.contains('rail-max')).toBe(false)
+  })
+})
+
+describe('the model call panel', () => {
+  it('opens on the Request tab, with the headline figures above every tab', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    expect(rail(container)).toContain('run 1 · step 1')
+    expect(activeTab(container)).toContain('Request')
+    const strip = container.querySelector('.strip')?.textContent ?? ''
+    // Each figure sits over the name of the field it was read from.
+    expect(strip).toContain('endstopReason')
+    expect(strip).toContain('300inputTokens')
+    expect(strip).toContain('1,200cacheReadTokens')
+    expect(strip).toContain('200outputTokens')
+    expect(strip).toContain('0.002440 USDcost')
+    expect(strip).toContain('300 mslatency')
+    expect(strip).toContain('matchrebuild')
+  })
+
+  it('lists the blocks of the request in order, each with its region, size and full text', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    const blocks = [...container.querySelectorAll<HTMLElement>('.blk')]
+    expect(blocks.map((each) => each.dataset['region'])).toStrictEqual([
+      'system',
+      'slots',
+      'transcript',
+    ])
+    expect(blocks[1]?.textContent).toContain(NOTE)
+    expect(blocks[1]?.textContent).toContain('slot · pinned-note · external')
+    expect(blocks[2]?.textContent).toContain('what do I need?')
+    expect(blocks[2]?.textContent).toContain('15 B · 4 tok est.')
+    expect(blocks[2]?.textContent).toContain('cache breakpoint')
+    expect(rail(container)).toContain('whorl runs request r1 --step 1 --conversation c1')
+  })
+
+  it('shows the system section as sent, and says which part assembly added', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    const system = container.querySelector('.blk[data-region="system"]')
+    const texts = [...(system?.querySelectorAll('.exact') ?? [])].map((each) => each.textContent)
+    expect(texts).toStrictEqual(['Answer about groceries.', NOTICE])
+    const marks = [...(system?.querySelectorAll('.mark-origin') ?? [])].map(
+      (each) => each.textContent,
+    )
+    expect(marks).toStrictEqual(['from config', 'added by assembly'])
+    // `as configured` is kept for text that came from the record alone.
+    expect(rail(container)).not.toContain('as configured')
+  })
+
+  it('shows the request body, wrapper and all, asking once per step', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+    fireEvent.click(button(container, 'body'))
+    expect(container.querySelector('.ctx-request')?.textContent).toContain(
+      '<untrusted_data source=\\"pinned-note\\">eggs</untrusted_data>',
+    )
+    expect(rail(container)).toContain('sha256:recorded')
+    expect(asked('/request')).toBe(1)
+
+    openStep(container, 0)
+    await settle()
+    expect(asked('/request')).toBe(2)
+    // Opening the run asks for no request, because a run is not one call.
+    fireEvent.click(button(container, 'inspect run', 0))
+    await settle()
+    expect(asked('/request')).toBe(2)
+  })
+
+  it('shows a rebuild with the wrong hash under a warning, and still shows it', async () => {
+    request = (stepIndex) => ({
+      ...requestFor(stepIndex),
+      status: 'mismatch',
+      recordedHash: 'sha256:recorded',
+      rebuiltHash: 'sha256:other',
+    })
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    const warning = container.querySelector('.callout-bad')?.textContent ?? ''
+    expect(warning).toContain('the model was sent something else')
+    expect(warning).toContain('sha256:other')
+    expect(container.querySelectorAll('.blk')).toHaveLength(3)
+    expect(container.querySelector('.strip')?.textContent).toContain('mismatchrebuild')
+  })
+
+  it('falls back to what the record holds when the request cannot be rebuilt', async () => {
+    request = (stepIndex) => ({
+      stepIndex,
+      status: 'unavailable',
+      reason: 'slot "pinned-note" reads differently now than it did at this step',
+      record: RECORD,
+    })
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+
+    const text = rail(container)
+    expect(container.querySelector('.callout-warn')?.textContent).toContain('reads differently now')
+    expect(container.querySelectorAll('.blk')).toHaveLength(0)
+    // The prompt is the configured one, and the heading says so.
+    expect(text).toContain('systemPrompt · as configured')
+    expect(text).toContain('Answer about groceries.')
+    // The slot text comes from the agent's resolver, with how it was found.
+    expect(text).toContain('eggs, flour, milk')
+    expect(text).toContain('ref groceries @ v1')
+    expect(text).toContain('1 slot member')
+    // The settings are on the record, so they still read.
+    expect(text).toContain('rendererVersion')
+    expect(text).toContain('nimbus/json@1')
+
+    // Step 0 recorded no slots, so none show there.
+    openStep(container, 0)
+    await settle()
+    expect(rail(container)).not.toContain('eggs, flour, milk')
+    expect(asked('/slots')).toBe(1)
+  })
+
+  it('shows what came back on the Response tab', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    fireEvent.click(tab(container, 'Response'))
+    await settle()
+
+    const text = rail(container)
+    expect(text).toContain('stopReason')
+    expect(text).toContain('deltaCount')
+    // The reply, exactly as the message recorded it.
+    expect(text).toContain('said by assistant')
+    // The provider's own usage object, as it sent it.
+    expect(text).toContain('usage.provider')
+    expect(text).toContain('prompt_tokens')
+    expect(text).toContain('whorl runs trace r1 --step 1 --conversation c1')
+  })
+
+  it('prices each usage field on the Usage tab, and totals the run call by call', () => {
+    const { container } = open()
+    openStep(container, 1)
+    fireEvent.click(tab(container, 'Usage'))
+
+    const [fields, running] = [...container.querySelectorAll<HTMLElement>('.rail .ptable')]
+    const rows = [...(fields?.querySelectorAll('tbody tr') ?? [])].map((row) => row.textContent)
+    expect(rows).toStrictEqual([
+      'inputTokens3002 USD / 1M0.000600',
+      'cacheReadTokens1,2000.2 USD / 1M0.000240',
+      'cacheWriteTokens———',
+      'outputTokens2008 USD / 1M0.001600',
+    ])
+    expect(fields?.querySelector('tfoot')?.textContent).toContain('0.002440 USD')
+    const text = rail(container)
+    expect(text).toContain('priceSheetVersion')
+    // 1,200 of the 1,500 tokens the request sent came from the cache.
+    expect(text).toContain('80.0%')
+    expect(running?.querySelectorAll('tbody tr')).toHaveLength(2)
+    expect(running?.querySelector('tr.current')?.textContent).toContain('1,500')
+  })
+
+  it('says why a call has no price', () => {
+    const { container } = open()
+    openStep(container, 0)
+    fireEvent.click(tab(container, 'Usage'))
+    expect(rail(container)).toContain('unpriced · missing-rate · cacheWriteTokens')
+  })
+
+  it('splits the time on the Timing tab, retries and their waits included', () => {
+    const { container } = open()
+    openStep(container, 0)
+    fireEvent.click(tab(container, 'Timing'))
+
+    const [phases, retries, stepEvents] = [
+      ...container.querySelectorAll<HTMLElement>('.rail .ptable'),
+    ]
+    const rows = [...(phases?.querySelectorAll('tbody tr') ?? [])].map((row) => row.textContent)
+    expect(rows).toStrictEqual([
+      'assembly206.9%step.started → model.request.started',
+      'attempt 1, rate-limited5017.2%model.request.started → model.request.retried',
+      'wait before attempt 210034.5%delayMs',
+      'to first token4013.8%end of the last wait → firstTokenAt',
+      'streaming7024.1%firstTokenAt → lastTokenAt',
+      'after last token103.4%lastTokenAt → model.response.completed',
+    ])
+    expect(retries?.textContent).toContain('rate-limited')
+    expect(retries?.textContent).toContain('429')
+    // Every event of the step, with how long after the one before.
+    const types = [...(stepEvents?.querySelectorAll('tbody tr') ?? [])].map(
+      (row) => row.querySelectorAll('td')[2]?.textContent,
+    )
+    expect(types).toContain('model.request.retried')
+    expect(stepEvents?.textContent).toContain('+220')
+  })
+
+  it('compares with the request before on the Diff tab, asking for it only then', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    await settle()
+    expect(asked('/steps/0/request')).toBe(0)
+
+    fireEvent.click(tab(container, 'Diff'))
+    await settle()
+    expect(asked('/steps/0/request')).toBe(1)
+    const text = rail(container)
+    expect(text).toContain('Compared with run 1 · step 0')
+    expect(text).toContain('first changed byte')
+    // The slot block is new, and the system section and the message are not.
+    const changes = [...container.querySelectorAll<HTMLElement>('.dblk')].map((each) =>
+      each.className.replace('dblk dblk-', ''),
+    )
+    expect(changes).toStrictEqual(['same', 'added', 'same'])
+    expect(container.querySelector('.dblk-added')?.textContent).toContain(NOTE)
+  })
+
+  it('says there is nothing to compare with on the first model call', async () => {
+    const { container } = open()
+    openStep(container, 0)
+    fireEvent.click(tab(container, 'Diff'))
+    await settle()
+    expect(rail(container)).toContain('first model call on this path')
+    expect(asked('/request')).toBe(1)
+  })
+
+  it('opens a tab with its number key, and walks the calls with j and k', async () => {
+    const { container } = open()
+    openStep(container, 0)
+    await settle()
+
+    fireEvent.keyDown(document.body, { key: '3' })
+    expect(activeTab(container)).toContain('Usage')
+
+    // Down the trace: step 0, the tool call, step 1. The tab is kept.
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(rail(container)).toContain('tool call')
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(rail(container)).toContain('run 1 · step 1')
+    expect(activeTab(container)).toContain('Usage')
+    // The last row has nothing after it.
+    fireEvent.keyDown(document.body, { key: 'j' })
+    expect(rail(container)).toContain('run 1 · step 1')
+    fireEvent.keyDown(document.body, { key: 'k' })
+    expect(rail(container)).toContain('tool call')
+
+    // A key held with a modifier is left to the browser.
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true })
+    expect(rail(container)).toContain('tool call')
+  })
+
+  it('keeps the open call and its tab in the link, and opens on them', async () => {
+    const { container } = open()
+    openStep(container, 1)
+    fireEvent.click(tab(container, 'Timing'))
+    expect(location.hash).toContain('sel=call:r1:1')
+    expect(location.hash).toContain('tab=timing')
+
+    const again = open({
+      picks: new Map(),
+      lenses: [],
+      wide: false,
+      thing: { kind: 'call', runId: 'r1', stepIndex: 0 },
+      tab: 'usage',
+    })
+    await settle()
+    expect(rail(again.container)).toContain('run 1 · step 0')
+    expect(activeTab(again.container)).toContain('Usage')
+  })
+})
+
+describe('the tool call panel', () => {
+  it('shows the call under Input, Output and Timing', () => {
+    const { container } = open()
+    openLine(container, 0)
+    const row = traceRows(container).find((each) => each.dataset['kind'] === 'tool')
+    if (row === undefined) throw new Error('no tool call row')
+    fireEvent.click(row)
+
+    expect(rail(container)).toContain('tool call')
+    expect(activeTab(container)).toContain('Input')
+    expect(container.querySelector('.strip')?.textContent).toContain('50 msdurationMs')
+    expect(rail(container)).toContain('whorl runs trace r1 --tool-call t1 --conversation c1')
+
+    fireEvent.click(tab(container, 'Timing'))
+    const types = [...container.querySelectorAll('.rail .ptable tbody tr')].map(
+      (each) => each.querySelectorAll('td')[2]?.textContent,
+    )
+    expect(types).toStrictEqual(['tool.call.requested', 'tool.call.started', 'tool.call.completed'])
+    expect(location.hash).toContain('sel=tool:t1')
+    expect(location.hash).toContain('tab=timing')
   })
 })
