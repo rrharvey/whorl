@@ -4,6 +4,7 @@ import {
   formatCost,
   formatMs,
   formatRelative,
+  formatSpend,
   formatTimestamp,
   formatTokens,
 } from './format.js'
@@ -53,6 +54,30 @@ describe('formatCost', () => {
 
   it('renders an amount with its currency', () => {
     expect(formatCost({ currency: 'USD', amount: 0.1234567 })).toBe('0.1235 USD')
+  })
+})
+
+describe('formatSpend', () => {
+  const usd = { currency: 'USD', amount: 0.0042 }
+
+  it('says nothing when nothing was spent', () => {
+    expect(formatSpend({ unpriced: 0, unmetered: 0 })).toBeUndefined()
+  })
+
+  it('says unpriced when tokens were spent and no price covered them', () => {
+    expect(formatSpend({ unpriced: 2, unmetered: 0 })).toBe('unpriced')
+  })
+
+  it('shows the money a price sheet covered', () => {
+    expect(formatSpend({ cost: usd, unpriced: 0, unmetered: 0 })).toBe('0.0042 USD')
+  })
+
+  it('names the calls a total leaves out', () => {
+    expect(formatSpend({ cost: usd, unpriced: 1, unmetered: 0 })).toBe('0.0042 USD + 1 unpriced')
+  })
+
+  it('reads as a floor when a request was never metered', () => {
+    expect(formatSpend({ cost: usd, unpriced: 0, unmetered: 1 })).toBe('at least 0.0042 USD')
   })
 })
 

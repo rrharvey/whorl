@@ -256,7 +256,8 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         tenantId: tenant,
         conversationId: conversationId(conversationEventsMatch[1]),
       }
-      writeJson(res, 200, await conversationTimeline(driver, scope))
+      const costOptions = options.prices === undefined ? {} : { prices: options.prices }
+      writeJson(res, 200, await conversationTimeline(driver, scope, costOptions))
       return true
     }
 

@@ -20,6 +20,27 @@ export function formatCost(cost: { currency: string; amount: number } | undefine
   return `${cost.amount.toFixed(4)} ${cost.currency}`
 }
 
+/** What `formatSpend` reads: the money a price sheet covered and the calls it did not. */
+export interface SpendFigures {
+  readonly cost?: { readonly currency: string; readonly amount: number } | undefined
+  /** Calls that spent tokens no price covered. */
+  readonly unpriced: number
+  /** Requests whose process died before any usage was reported. Each may have been billed. */
+  readonly unmetered: number
+}
+
+/**
+ * What a run or a conversation cost, in a few words, or `undefined` when
+ * nothing was spent. A figure with calls left out says so, because a total
+ * that quietly dropped them would read as the whole bill.
+ */
+export function formatSpend(figures: SpendFigures): string | undefined {
+  if (figures.cost === undefined) return figures.unpriced > 0 ? 'unpriced' : undefined
+  const money = formatCost(figures.cost)
+  const floor = figures.unmetered > 0 ? `at least ${money}` : money
+  return figures.unpriced > 0 ? `${floor} + ${figures.unpriced} unpriced` : floor
+}
+
 export function formatTimestamp(ts: number | undefined): string {
   if (ts === undefined) return '—'
   return new Date(ts).toISOString()

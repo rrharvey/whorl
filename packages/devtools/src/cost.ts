@@ -7,16 +7,21 @@
  * every figure reads `unpriced` and tokens still show.
  */
 
-import type { RunId } from '@rrharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { DurableEvent, RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import { StreamHub } from '@rrharvey/whorl-log'
 import {
+  createMetricsFold,
   createMetricsProjection,
   MemoryMetricsStore,
+  type MetricsRecord,
   type MetricsTotals,
   type PriceSheet,
 } from '@rrharvey/whorl-metrics'
 import { withScratchCheckpoints } from './scratch.js'
+
+/** The reader name these ad hoc rows carry. Nothing stores them, so no checkpoint uses it. */
+const COST_READER = 'devtools-cost'
 
 export interface CostOptions {
   readonly prices?: PriceSheet
@@ -51,6 +56,46 @@ export async function runCost(
   return { totals }
 }
 
+/** One stream's events, already read by the caller. */
+export interface ReadStream {
+  readonly stream: StreamId
+  readonly events: readonly DurableEvent[]
+}
+
+/**
+ * The metrics rows for streams the caller has already read.
+ *
+ * It runs the same fold the metrics projection runs, so its figures match
+ * {@link conversationCost} and {@link runCost} row for row. The timeline uses it
+ * because it reads every stream anyway, and a second pass through the
+ * projection would read them all again on every refresh. Add the rows up with
+ * `totalUp` from `@rrharvey/whorl-metrics`.
+ */
+export async function metricsOf(
+  driver: StorageDriver,
+  streams: readonly ReadStream[],
+  options: CostOptions = {},
+): Promise<readonly MetricsRecord[]> {
+  const signal = new AbortController().signal
+  const records: MetricsRecord[] = []
+  for (const { stream, events } of streams) {
+    // A run's fold looks one record into its stream before it starts, to learn
+    // whether the run is still open. That is one short read per stream.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const fold = await createMetricsFold(
+      // Checkpoint 0 tells the fold it has read nothing, so it folds every event.
+      { stream, checkpointSeq: 0, driver, signal },
+      {
+        reader: COST_READER,
+        ...(options.prices === undefined ? {} : { prices: options.prices }),
+      },
+    )
+    const from = fold.fromSeq ?? 1
+    for (const event of events) if (event.seq >= from) records.push(...fold.fold(event))
+  }
+  return records
+}
+
 async function withMetrics<T>(
   driver: StorageDriver,
   scope: ConversationScope,
@@ -66,7 +111,7 @@ async function withMetrics<T>(
     driver: scratch,
     hub,
     store,
-    reader: 'devtools-cost',
+    reader: COST_READER,
     ...(options.prices === undefined ? {} : { prices: options.prices }),
   })
   try {

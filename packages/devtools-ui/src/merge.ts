@@ -43,6 +43,8 @@ function byTime(a: TimelineEvent, b: TimelineEvent): number {
 export interface TimelineBatch {
   readonly events?: readonly TimelineEvent[]
   readonly runs?: readonly TimelineRun[]
+  /** What the whole conversation has spent so far. */
+  readonly metrics?: ConversationTimeline['metrics']
 }
 
 /**
@@ -56,8 +58,14 @@ export function mergeTimeline(
 ): ConversationTimeline {
   const events = mergeEvents(current.events, batch.events ?? [])
   const runs = mergeRuns(current.runs, batch.runs ?? [])
-  if (events === current.events && runs === current.runs) return current
-  return { events, runs }
+  const metrics =
+    batch.metrics === undefined || sameMetrics(current.metrics, batch.metrics)
+      ? current.metrics
+      : batch.metrics
+  if (events === current.events && runs === current.runs && metrics === current.metrics) {
+    return current
+  }
+  return { events, runs, metrics }
 }
 
 function mergeEvents(
@@ -95,13 +103,25 @@ function mergeRuns(
   return [...byId.values()].toSorted((a, b) => a.sequence - b.sequence)
 }
 
-/** Shallow enough: every field of a run listing is a string or a number. */
+/**
+ * Field by field. Every field of a run listing is a string or a number except
+ * `metrics`, which arrives as a new object on every look and is compared by
+ * what it holds.
+ */
 function same(a: TimelineRun, b: TimelineRun): boolean {
-  const left: Record<string, unknown> = { ...a }
-  const right: Record<string, unknown> = { ...b }
+  const left: Record<string, unknown> = { ...a, metrics: undefined }
+  const right: Record<string, unknown> = { ...b, metrics: undefined }
   const keys = new Set([...Object.keys(left), ...Object.keys(right)])
   for (const key of keys) {
     if (left[key] !== right[key]) return false
   }
-  return true
+  return sameMetrics(a.metrics, b.metrics)
+}
+
+/** The server builds these totals the same way every time, so equal totals write out equal. */
+function sameMetrics(
+  a: ConversationTimeline['metrics'],
+  b: ConversationTimeline['metrics'],
+): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
 }

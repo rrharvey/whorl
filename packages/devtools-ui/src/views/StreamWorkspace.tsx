@@ -33,7 +33,6 @@ import type { Scope } from '../api.js'
 import {
   fetchConversationHostRecords,
   fetchHealth,
-  fetchRunCost,
   fetchRunScore,
   fetchRunSlots,
   fetchStepRequest,
@@ -41,6 +40,7 @@ import {
   fetchSuspendedCall,
   resumeRun,
 } from '../api.js'
+import { formatSpend, formatTokens } from '../format.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
@@ -247,6 +247,22 @@ export function StreamWorkspace(props: {
   // The run being tried again, if the reader opened the panel. Held here so it
   // outlives the rail, and so the cursor can move underneath it.
   const [trying, setTrying] = createSignal<string | undefined>()
+  /**
+   * The header's total: every token the conversation sent and got back, and
+   * what that cost. It counts every branch, because a branch nobody is looking
+   * at was still paid for.
+   */
+  const conversationSpend = (): string => {
+    const totals = props.timeline.metrics
+    const parts = [
+      `${formatTokens(totals.inputTokens)} tokens sent`,
+      `${formatTokens(totals.outputTokens)} back`,
+    ]
+    const spend = formatSpend(totals)
+    if (spend !== undefined) parts.push(spend)
+    return parts.join(' · ')
+  }
+
   /** "run 3" where the run is one of this conversation's, the raw id otherwise. */
   const runLabelOf = (id: string): string =>
     String(props.timeline.runs.find((run) => String(run.runId) === id)?.sequence ?? id)
@@ -256,7 +272,6 @@ export function StreamWorkspace(props: {
     return id === undefined ? undefined : { scope: props.scope, id }
   })
   const [verification] = createResource(runKey, (key) => fetchRunVerify(key.scope, key.id))
-  const [cost] = createResource(runKey, (key) => fetchRunCost(key.scope, key.id))
   const [scores] = createResource(
     runKey,
     async (key) => (await fetchRunScore(key.scope, key.id)).scores,
@@ -319,9 +334,6 @@ export function StreamWorkspace(props: {
     },
     get verifyError(): unknown {
       return verification.error
-    },
-    get cost() {
-      return settled(cost)
     },
     get slots() {
       return settled(slots)
@@ -569,6 +581,14 @@ export function StreamWorkspace(props: {
           <CopyButton text={props.conversationId} label="Copy conversation id" />
           <Show when={props.tree.deleted}>
             <Badge kind="error">deleted</Badge>
+          </Show>
+          <Show when={props.timeline.metrics.modelCalls > 0}>
+            <span
+              class="page-spend mono"
+              title="Every run in this conversation, on every branch, including runs inside runs such as compactions"
+            >
+              {conversationSpend()}
+            </span>
           </Show>
           <div class="mode-switch" role="tablist" aria-label="Level of detail">
             <button

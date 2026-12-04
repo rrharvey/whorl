@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ModelAdapter, Renderer } from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentServeConfig, createAgent, defineAgent } from './index.js'
+import { agentServeConfig, createAgent, defineAgent, staticPriceSheet } from './index.js'
 import { tool } from './tool.js'
 
 const RENDERER: Renderer = {
@@ -131,6 +131,22 @@ describe('createAgent', () => {
       db,
     })
     expect(second.hostOptions.secretHashKey.id).toBe(first.hostOptions.secretHashKey.id)
+  })
+
+  it('hands whorl-dev the price sheet, and leaves it out without one', () => {
+    const prices = staticPriceSheet({
+      version: 'notes-prices@1',
+      prices: { 'fake/fake-model': { inputPerMillion: 1, outputPerMillion: 2 } },
+    })
+    const base = {
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'p',
+      db,
+    }
+    expect(createAgent({ ...base, prices }).prices).toBe(prices)
+    expect('prices' in createAgent(base)).toBe(false)
   })
 
   it('places a definition in whorl-dev the same way createAgent does', () => {
