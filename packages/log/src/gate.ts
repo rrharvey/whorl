@@ -33,6 +33,7 @@ import type { ConversationScope, StreamId } from './stream.js'
  */
 export type ReaderState = 'gating' | 'catching-up'
 
+/** A reader a deletion waits for, by the name it saves its position under. */
 export interface ReaderRegistration {
   /** The same name the reader saves its checkpoints under. */
   readonly reader: string
@@ -60,6 +61,7 @@ export interface ReaderBehind {
   readonly tailSeq: number
 }
 
+/** Whether a marked conversation may be destroyed yet, and how far each of its streams reached. */
 export interface DeletionGate {
   /** True when every gating reader has folded every stream to its end. */
   readonly open: boolean
@@ -73,6 +75,7 @@ export interface DeletionGate {
   readonly behind: readonly ReaderBehind[]
 }
 
+/** How many records to read at a time while checking the gate. */
 export interface DeletionGateOptions {
   /** Records per read while walking a stream to its end. Defaults to 256. */
   readonly batchSize?: number

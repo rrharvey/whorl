@@ -91,6 +91,10 @@ export class ReplayError extends Error {
 /** The eval fields a caller sets, minus the two the driver knows itself. */
 type EvalFields = Omit<RunSourcedEval, 'sourceRunId' | 'sourceConversationId'>
 
+/**
+ * What replaying a recorded run needs: the run, where the new run goes, and the
+ * configuration under test.
+ */
 export interface ReplayRequest {
   readonly driver: StorageDriver
   /** The recorded run, and the conversation whose streams and blobs hold it. */
@@ -165,6 +169,10 @@ export interface ReplayRequest {
   readonly signal?: AbortSignal
 }
 
+/**
+ * What a replay produced: the turn's result, where the replayed run is, and the
+ * recorded calls it answered from.
+ */
 export interface ReplayResult {
   /** What the turn did, exactly as a live turn reports it. */
   readonly result: TurnResult

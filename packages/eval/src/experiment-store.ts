@@ -31,6 +31,7 @@ import {
   type ExperimentInput,
 } from './experiment.js'
 
+/** Where experiment declarations and their executions are kept. */
 export interface ExperimentStore {
   /**
    * Checks a declaration and stores it, as version 1 or as the next version of
@@ -56,7 +57,7 @@ export interface ExperimentStore {
  * Fills in the two defaults and checks the rest.
  *
  * `trials` and `failFastAfter` land on the stored row as numbers, so the runner
- * reads what was declared instead of knowing what the default used to be.
+ * reads what was declared and never depends on what the default is today.
  */
 export function resolveExperiment(input: ExperimentInput, version: number): ExperimentDeclaration {
   const issues = checkExperiment(input)

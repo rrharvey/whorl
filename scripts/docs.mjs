@@ -3,6 +3,7 @@
 //
 //   node scripts/docs.mjs check            run every check, exit 1 on any failure
 //   node scripts/docs.mjs version 1.9.0    rewrite "Whorl x.y.z" in the docs
+//   node scripts/docs.mjs generate         rebuild the generated sections
 //
 // `pnpm lint` runs the check, so a doc that drifts from the code fails the
 // build the way a type error does. Each failure names the file, the line, and
@@ -20,6 +21,9 @@
 //   fails the docs that still use the old name.
 // - Version text. "Whorl 1.8.0" in a doc matches the packages' version.
 //   `pnpm packages:version` rewrites it.
+// - Generated sections. A table built from the code, such as the list of event
+//   types, matches what its generator builds now. `pnpm docs:generate`
+//   rebuilds them. scripts/docs-generated.mjs has the generators.
 // - History phrases. Pages describe what the code does today. Phrases like
 //   "used to" or "no longer" tell the story of how it got here, and that story
 //   belongs in a decision record under docs/decisions/.
@@ -30,6 +34,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { generatedSections, regenerate, sameTable } from './docs-generated.mjs'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const VERSION_TEXT = /\bWhorl (\d+\.\d+\.\d+)\b/g
@@ -48,6 +53,22 @@ const HISTORY_PHRASES = [
   'stage [0-9]',
 ]
 const HISTORY = new RegExp(`\\b(${HISTORY_PHRASES.join('|')})\\b`, 'i')
+// Code comments describe the program at run time, where "an earlier step" and
+// "no longer matches" are facts, not history. The API pages built from those
+// comments are checked against the phrases that only ever tell a story.
+const API_HISTORY_PHRASES = [
+  'earlier version',
+  'once called',
+  'we rejected',
+  'we settled',
+  'we chose',
+  'when it lands',
+  'for now',
+  'stage [0-9]',
+  'design doc',
+  'used to be',
+]
+const API_HISTORY = new RegExp(`\\b(${API_HISTORY_PHRASES.join('|')})\\b`, 'i')
 const SETUP_START = '<!-- docs-check setup'
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'coverage', '.claude'])
 
@@ -78,6 +99,13 @@ function markdownFiles() {
 
 function isDecisionRecord(file) {
   return relative(ROOT, file).startsWith(join('docs', 'decisions'))
+}
+
+// tools/api-docs writes these pages from the code's TSDoc comments. Their code
+// blocks are type signatures, not examples, and every name in them comes from
+// the code, so only the link and history checks apply.
+function isApiReference(file) {
+  return relative(ROOT, file).startsWith(join('docs', 'reference', 'api'))
 }
 
 /**
@@ -167,7 +195,8 @@ function slug(heading) {
 }
 
 const anchorCache = new Map()
-function anchorsOf(file) {
+/** The anchors GitHub gives the headings of a markdown file. */
+export function anchorsOf(file) {
   let anchors = anchorCache.get(file)
   if (anchors !== undefined) return anchors
   anchors = new Set()
@@ -234,9 +263,9 @@ function checkLinks(file, prose, problems) {
   }
 }
 
-function checkHistory(file, prose, problems) {
+function checkHistory(file, prose, problems, phrases = HISTORY) {
   for (const { text, line } of prose) {
-    const match = HISTORY.exec(codeSpans(text).rest)
+    const match = phrases.exec(codeSpans(text).rest)
     if (match === null) continue
     problems.push({
       file,
@@ -412,7 +441,45 @@ function packagesVersion() {
   return JSON.parse(readFileSync(join(ROOT, 'packages', 'events', 'package.json'), 'utf8')).version
 }
 
-function check() {
+async function checkGenerated(file) {
+  const problems = []
+  for (const section of await generatedSections(ROOT, readFileSync(file, 'utf8'))) {
+    if (section.error !== undefined) {
+      problems.push({
+        file,
+        line: section.startLine,
+        message: section.error,
+        fix: 'fix the markers',
+      })
+    } else if (!sameTable(section.current, section.wanted)) {
+      problems.push({
+        file,
+        line: section.startLine,
+        message: `the generated section "${section.name}" no longer matches the code`,
+        fix: 'run pnpm docs:generate, and never edit a generated section by hand',
+      })
+    }
+  }
+  return problems
+}
+
+async function generate() {
+  const formatter = join(ROOT, 'node_modules', '.bin', 'oxfmt')
+  const files = markdownFiles().filter((file) =>
+    readFileSync(file, 'utf8').includes('<!-- generated: '),
+  )
+  const before = files.map((file) => readFileSync(file, 'utf8'))
+  const rebuilt = await Promise.all(before.map((text) => regenerate(ROOT, text)))
+  let changed = 0
+  files.forEach((file, index) => {
+    writeFileSync(file, rebuilt[index])
+    spawnSync(formatter, [file], { encoding: 'utf8' })
+    if (readFileSync(file, 'utf8') !== before[index]) changed += 1
+  })
+  console.log(`rebuilt the generated sections, ${changed} files changed`)
+}
+
+async function check() {
   const version = packagesVersion()
   const corpus = sourceCorpus()
   const problems = []
@@ -422,6 +489,10 @@ function check() {
     const { prose, blocks } = parse(file)
     checkLinks(file, prose, problems)
     if (isDecisionRecord(file)) continue
+    if (isApiReference(file)) {
+      checkHistory(file, prose, problems, API_HISTORY)
+      continue
+    }
     checkVersion(file, prose, version, problems)
     checkNames(file, prose, blocks, corpus, problems)
     if (relative(ROOT, file).startsWith('docs')) checkHistory(file, prose, problems)
@@ -431,6 +502,8 @@ function check() {
     }
   }
   checkExamples(examples, problems)
+  const generated = await Promise.all(markdownFiles().map((file) => checkGenerated(file)))
+  problems.push(...generated.flat())
 
   for (const { file, line, message, fix } of problems) {
     console.error(`${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)
@@ -464,11 +537,13 @@ if (
 ) {
   const [command, ...rest] = process.argv.slice(2)
   if (command === 'check') {
-    check()
+    await check()
+  } else if (command === 'generate') {
+    await generate()
   } else if (command === 'version' && rest[0] !== undefined) {
     console.log(`set the version text in ${setDocsVersion(rest[0])} docs to ${rest[0]}`)
   } else {
-    console.error('usage: node scripts/docs.mjs check | version <x.y.z>')
+    console.error('usage: node scripts/docs.mjs check | generate | version <x.y.z>')
     process.exit(1)
   }
 }

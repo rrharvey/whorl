@@ -28,8 +28,10 @@ import {
 } from './records.js'
 import { prepareStoreSchema } from './schema.js'
 
+/** Filters for reading audit records back from a {@link PostgresAuditStore}. */
 export type AuditQuery = RecordQuery
 
+/** Keeps audit records in a Postgres database. */
 export class PostgresAuditStore implements AuditStore {
   /**
    * Set, because {@link PostgresAuditStore.append} writes the checkpoint row

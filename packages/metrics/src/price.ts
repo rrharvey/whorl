@@ -31,6 +31,7 @@ export interface ModelPrice {
   readonly cacheWritePerMillion?: number
 }
 
+/** Turns token counts and other quantities into money, for each provider and model. */
 export interface PriceSheet {
   /**
    * Stamped on every figure priced under it. Required rather than defaulted,
@@ -72,6 +73,7 @@ export interface MeteredSpend {
   readonly quantity: number
 }
 
+/** The prices a static price sheet holds, with the version stamped on every figure it prices. */
 export interface PriceSheetSpec {
   readonly version: string
   /** Defaults to `USD`. */

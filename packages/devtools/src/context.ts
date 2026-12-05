@@ -48,6 +48,10 @@ import {
 import { resolveRestated } from './restated.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'
 
+/**
+ * What rebuilding a run's requests needs: the renderer, and the agent's slots
+ * and tools when it has them.
+ */
 export interface VerifyOptions {
   readonly renderer: Renderer
   /**
@@ -74,6 +78,7 @@ export interface VerifyOptions {
 
 const DEFAULT_BUDGET_LIMIT = 10_000_000
 
+/** Whether one step's request could be rebuilt to the same bytes, and if not, why. */
 export type StepVerification =
   | {
       readonly stepIndex: number
@@ -107,6 +112,7 @@ export type StepVerification =
  */
 export type VerificationStatus = 'clean' | 'diverged' | 'incomplete'
 
+/** Whether each step of a run can be rebuilt from the log to the same bytes it sent. */
 export interface RunVerification {
   readonly runId: RunId
   readonly steps: readonly StepVerification[]

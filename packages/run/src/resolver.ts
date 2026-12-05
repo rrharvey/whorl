@@ -12,6 +12,10 @@
 
 import type { ContentPart } from '@rrharvey/whorl-events'
 
+/**
+ * Turns a reference stored in a slot into the content the model sees. A host
+ * registers one resolver for each kind of reference it stores.
+ */
 export interface Resolver {
   /** Matches a slot declaration's `resolver` field. */
   readonly id: string

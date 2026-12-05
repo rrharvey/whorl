@@ -1,0 +1,23 @@
+{
+  // TypeDoc reads the package sources through this file with TypeScript 6. It
+  // emits nothing. The paths entry points each package name at its source, so
+  // TypeDoc sees the comments as written and links across packages.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "types": ["node"],
+    "rootDir": "../..",
+    "paths": {
+      "@rrharvey/whorl-*": ["../../packages/*/src/index.ts"]
+    }
+  },
+  "include": ["../../packages/*/src/**/*.ts"],
+  "exclude": [
+    "../../packages/*/src/**/*.test.ts",
+    "../../packages/*/src/**/*.test-support.ts",
+    "../../packages/devtools-ui/**"
+  ]
+}

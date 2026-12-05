@@ -51,6 +51,10 @@ import { traceRecord } from './trace.js'
 const DEFAULT_DISCOVERY_INTERVAL_MS = 1000
 const READER_NAME = 'diagnostics'
 
+/**
+ * What the diagnostics reader needs: the driver, the shared hub, the sink, and
+ * an optional sampler.
+ */
 export interface DiagnosticsReaderConfig {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -63,6 +67,10 @@ export interface DiagnosticsReaderConfig {
   readonly now?: () => number
 }
 
+/**
+ * The diagnostics reader. It follows streams through the shared hub and hands
+ * trace records to the sink.
+ */
 export interface DiagnosticsReader {
   /** Starts reading one stream. Resolves once everything it will replay has been handed over. */
   follow(stream: StreamId): Promise<void>
@@ -114,6 +122,10 @@ interface Followed {
   loop: Promise<void>
 }
 
+/**
+ * Creates the diagnostics reader. It keeps no store and saves no position, so a
+ * host must never list it as a reader a deletion waits for.
+ */
 export function createDiagnosticsReader(config: DiagnosticsReaderConfig): DiagnosticsReader {
   const sink = safeSink(config.sink)
   const sample = config.sample ?? SAMPLE_ALL

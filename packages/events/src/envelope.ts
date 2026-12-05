@@ -177,10 +177,12 @@ export type TransientEvent<
     readonly payload: TPayload
   }
 
+/** An event the log keeps, on a run's stream or a conversation's. */
 export type DurableEvent<TType extends string = string, TPayload = unknown> =
   | RunScopedEvent<TType, TPayload>
   | ConversationScopedEvent<TType, TPayload>
 
+/** Any event, durable or transient. */
 export type WhorlEvent<TType extends string = string, TPayload = unknown> =
   | DurableEvent<TType, TPayload>
   | TransientEvent<TType, TPayload>

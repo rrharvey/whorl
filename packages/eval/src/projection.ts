@@ -38,10 +38,19 @@ import type { AnyScorer } from './scorer.js'
 import { DEFAULT_SCORERS } from './scorers.js'
 import type { EvalStore } from './store.js'
 
+/** The reader name the scoring reader saves its position under, unless given another. */
 export const DEFAULT_SCORING_READER = 'scores'
 
+/**
+ * The scoring reader: it scores each run as it finishes and writes the scores
+ * to the eval store.
+ */
 export type ScoringProjection = Projection
 
+/**
+ * What the scoring reader needs: the driver, the shared hub, the eval store,
+ * and the scorers to run.
+ */
 export interface ScoringProjectionConfig {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -67,6 +76,10 @@ export interface ScoringProjectionConfig {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
+/**
+ * Creates the scoring reader. It follows each conversation's streams and writes
+ * one score row per scorer for every run that ends.
+ */
 export function createScoringProjection(config: ScoringProjectionConfig): ScoringProjection {
   const reader = config.reader ?? DEFAULT_SCORING_READER
   const scorers = config.scorers ?? DEFAULT_SCORERS

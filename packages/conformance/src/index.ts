@@ -13,6 +13,8 @@
  * `runCrashConformance` kills a child process partway through writing and
  * checks what survived, so it runs only against a driver whose storage
  * outlives a process.
+ *
+ * @packageDocumentation
  */
 
 export { runCrashConformance, type CrashTarget } from './crash.js'

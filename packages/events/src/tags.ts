@@ -38,6 +38,7 @@ export const CONTENT_TAGS = [
  */
 export type ContentTag = (typeof CONTENT_TAGS)[number]
 
+/** Whether a string is one of Whorl's content tags. */
 export function isContentTag(value: string): value is ContentTag {
   return (CONTENT_TAGS as readonly string[]).includes(value)
 }

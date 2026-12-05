@@ -10,6 +10,10 @@
 
 import type { ContentPart } from '@rrharvey/whorl-events'
 
+/**
+ * A content part as the dev tools show it: inline text, a stored reference, or
+ * a dropped secret.
+ */
 export type ContentSummary =
   | {
       readonly kind: 'inline'
@@ -32,6 +36,7 @@ export type ContentSummary =
       readonly tags: readonly string[]
     }
 
+/** Turns a content part into what the dev tools show. */
 export function summarizeContent(part: ContentPart): ContentSummary {
   if (part.kind === 'inline') {
     return { kind: 'inline', mediaType: part.mediaType, bytes: part.bytes, text: part.data }

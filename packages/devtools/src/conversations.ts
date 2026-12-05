@@ -22,6 +22,10 @@ import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { readStream } from '@rrharvey/whorl-run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
+/**
+ * One conversation in a list: its counts, when it was last active, and a
+ * preview of its first message.
+ */
 export interface ConversationListing {
   readonly conversationId: ConversationId
   /** Every stream this conversation holds — its own, and one per run it ever opened. */
@@ -48,6 +52,7 @@ export interface ConversationListing {
 /** How many characters of a message a listing's `preview` keeps. */
 export const PREVIEW_LENGTH = 120
 
+/** Filters, order and paging for listing conversations. */
 export interface ListConversationsOptions {
   readonly principal?: string
   readonly limit?: number
@@ -122,6 +127,7 @@ function previewOf(tree: ConversationTree): string | undefined {
   return undefined
 }
 
+/** One message node as the dev tools show it, with content summarized. */
 export interface ConversationNodeView {
   readonly nodeId: string
   readonly parentNodeId?: string
@@ -148,6 +154,7 @@ export interface ConversationNodeView {
   readonly ts?: number
 }
 
+/** A conversation's tree as the dev tools show it. */
 export interface ConversationTreeView {
   readonly head?: string
   readonly deleted: boolean

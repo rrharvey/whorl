@@ -21,6 +21,7 @@ export type StreamEndReason =
   | { readonly kind: 'closed' }
   | { readonly kind: 'failed'; readonly error: unknown }
 
+/** Where a subscriber starts, and the callbacks that receive records and errors. */
 export interface SubscribeOptions {
   /** First seq wanted, inclusive. Values below 1 are clamped to 1. */
   readonly fromSeq: number
@@ -35,11 +36,13 @@ export interface SubscribeOptions {
   readonly onEnd?: (reason: StreamEndReason) => void
 }
 
+/** One subscriber's hold on a stream. Close it to stop delivery. */
 export interface StreamSubscription {
   /** Stops delivery and drops this subscriber's hold on the shared tail. */
   close(): void
 }
 
+/** How the hub batches reads and how often it polls as a backstop. */
 export interface StreamHubOptions {
   /** Records per read. Defaults to 256. */
   readonly batchSize?: number
@@ -113,6 +116,10 @@ const POLL_CAP_MS = 2000
 const DEFAULT_MAX_READ_ATTEMPTS = 5
 const DEFAULT_RETRY_BASE_MS = 100
 
+/**
+ * Follows streams for many subscribers at once. It reads each stream once,
+ * however many subscribers it has, and wakes when a writer saves.
+ */
 export class StreamHub {
   readonly #driver: StorageDriver
   readonly #options: StreamHubOptions

@@ -79,6 +79,10 @@ export interface HostRecordStore {
   erase(scope: ConversationScope): Promise<number>
 }
 
+/**
+ * Records the work a tool does inside its call, such as a paid outside call,
+ * keyed by the run and tool call.
+ */
 export interface HostRecorder {
   /**
    * Times `work`, records how it ended, and hands back its answer. A throw is
@@ -106,6 +110,7 @@ export interface HostRecorder {
   readonly canBind: boolean
 }
 
+/** Where a host recorder writes, its clock, and whether it keeps request bodies. */
 export interface HostRecorderOptions {
   /** Where rows go. Without one, they stay in memory until `bind` gives the recorder a store. */
   readonly store?: HostRecordStore
@@ -152,6 +157,7 @@ function scopeKey(scope: ConversationScope): string {
   return JSON.stringify([scope.tenantId, scope.conversationId])
 }
 
+/** Creates a host recorder. Without a store, rows stay in memory until the dev tools bind one. */
 export function createHostRecorder(options: HostRecorderOptions = {}): HostRecorder {
   const now = options.now ?? Date.now
   const onError = options.onError ?? reportToConsole

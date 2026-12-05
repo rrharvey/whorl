@@ -68,6 +68,10 @@ import { createReplayFulfiller } from './fulfiller.js'
 import type { FixtureSet } from './fixtures.js'
 import { copyPath, ReplayError, specsFor, type RunAddress } from './replay.js'
 
+/**
+ * What replaying a case needs: the case, where the new run goes, and the
+ * configuration under test.
+ */
 export interface ReplayCaseRequest {
   readonly driver: StorageDriver
   readonly store: DatasetStore
@@ -127,6 +131,10 @@ export interface ReplayCaseRequest {
   readonly signal?: AbortSignal
 }
 
+/**
+ * What replaying a case produced: the turn's result, where the new run is, and
+ * the case it came from.
+ */
 export interface ReplayCaseResult {
   /** What the turn did, exactly as a live turn reports it. */
   readonly result: TurnResult

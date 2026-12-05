@@ -36,10 +36,16 @@ import { endsRun, type NormalizedUsage } from '@rrharvey/whorl-run'
 import type { MetricsRecord } from './record.js'
 import type { MetricsStore } from './store.js'
 
+/** The reader name the metrics reader saves its position under, unless given another. */
 export const DEFAULT_METRICS_READER = 'metrics'
 
+/** The metrics reader: it turns model calls, tool calls, steps and runs into metrics rows. */
 export type MetricsProjection = Projection
 
+/**
+ * What the metrics reader needs: the driver, the shared hub, the store, and an
+ * optional price sheet.
+ */
 export interface MetricsProjectionConfig {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -68,6 +74,10 @@ export interface MetricsProjectionConfig {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
+/**
+ * Creates the metrics reader. It follows each conversation's streams and writes
+ * one row per closed span.
+ */
 export function createMetricsProjection(config: MetricsProjectionConfig): MetricsProjection {
   const reader = config.reader ?? DEFAULT_METRICS_READER
   return createProjection<MetricsRecord>({

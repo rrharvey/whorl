@@ -30,6 +30,7 @@ import {
 import type { FixtureSet } from './fixtures.js'
 import { createFixturePool, REPLAY_TIERS } from './match.js'
 
+/** What the replay fulfiller needs to answer tool calls from a recording. */
 export interface ReplayFulfillerOptions {
   /** Reads the source conversation's blobs, for a result the recording kept in one. */
   readonly driver: StorageDriver

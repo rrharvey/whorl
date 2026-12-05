@@ -2,12 +2,11 @@
  * What an assembly policy is, and what the framework's own one is configured
  * with.
  *
- * The policy has three methods rather than the two `default-assembly-policy.md`
- * names. `decide` and `render` are that document's two passes. `replay` is the
- * third: it applies deviations that were already recorded, without running the
- * estimator, and it is how reconstruction gets back to the same blocks. Without
- * it, reconstruction would have to re-decide — which is the exact drift
- * `deviations[]` exists to prevent.
+ * A policy has three methods. `decide` picks the blocks for a step, and
+ * `render` turns them into the request. `replay` applies deviations that were
+ * already recorded, without running the token estimator. Rebuilding a past
+ * request uses `replay`, so it gets back the same blocks. Deciding again could
+ * pick different blocks, and `deviations[]` is recorded to prevent that.
  */
 
 import type { MessageNode } from '@rrharvey/whorl-conversation'
@@ -56,6 +55,7 @@ export const CHARS_4: Estimator = {
   },
 }
 
+/** The system prompt text, with a version that is recorded on each `context.assembled` event. */
 export interface SystemPrompt {
   readonly text: string
   /** Lands on `context.assembled` as `systemPromptVersion`. */
@@ -88,7 +88,7 @@ export const RESTATEMENT_STEPS = 20
  */
 export const MAX_STEPS = 20
 
-/** Everything a host can set. See the config table in `default-assembly-policy.md`. */
+/** Everything a host can set on the default assembly policy. */
 export interface AssemblyConfig {
   readonly systemPrompt?: SystemPrompt
   /**
@@ -193,6 +193,10 @@ export interface ResolvedConfig {
   readonly skills: readonly SkillCatalogEntry[]
 }
 
+/**
+ * Checks an {@link AssemblyConfig}, fills in its defaults, and throws a
+ * `TypeError` on a value out of range.
+ */
 export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   if (!Number.isFinite(config.budgetLimit) || config.budgetLimit <= 0) {
     throw new TypeError(`budgetLimit must be a positive number, got ${config.budgetLimit}`)
@@ -319,6 +323,10 @@ export type PolicyRecipe = Omit<
   'rendererVersion' | 'renderedHash' | 'toolChoice'
 >
 
+/**
+ * What an {@link AssemblyPolicy} chose for one step: the blocks to send, the
+ * rules it bent, and how it got there.
+ */
 export interface Decision {
   readonly blocks: readonly Block[]
   readonly deviations: readonly Deviation[]
@@ -351,6 +359,10 @@ export class AssemblyError extends Error {
   }
 }
 
+/**
+ * Decides which blocks go into the model's context on each step, and in what
+ * order. The run loop calls `decide` once per step.
+ */
 export interface AssemblyPolicy {
   /** Which policy ran. Lands on `context.assembled` as `assemblyPolicyId`. */
   readonly id: string

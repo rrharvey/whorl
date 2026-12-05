@@ -43,6 +43,7 @@ export interface SuspensionWait {
   readonly stepIndex: number
 }
 
+/** What expiring a suspended tool call needs: the driver and a writer the caller already holds. */
 export interface ExpireRequest {
   readonly driver: StorageDriver
   /**
@@ -104,6 +105,7 @@ export function measureSuspension(
   }
 }
 
+/** Which conversation to look in for suspended tool calls past their timeout. */
 export interface ExpiredSuspensionQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope

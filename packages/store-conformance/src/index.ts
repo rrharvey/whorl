@@ -12,6 +12,8 @@
  *
  * It is its own package for the same reason the driver kit is: it knows the
  * projections and the record shapes, and nothing about any one database.
+ *
+ * @packageDocumentation
  */
 
 export type {

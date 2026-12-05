@@ -63,6 +63,7 @@ export interface SlotBudgetEviction {
   readonly evictedCount: number
 }
 
+/** One slot with its members resolved to content, ready to render into the model's context. */
 export interface ResolvedSlot {
   readonly slot: string
   /** In render order. Empty means the slot has nothing in it right now. */

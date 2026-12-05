@@ -80,6 +80,7 @@ export interface VariantDistribution {
   readonly perCase: readonly CaseDistribution[]
 }
 
+/** Which scores to summarize: by reader, scorer and variant. */
 export interface DistributionQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string

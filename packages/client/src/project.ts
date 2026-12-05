@@ -14,15 +14,13 @@
  * `guardrail.evaluated` never reaches the client either. It holds the text a
  * guardrail withheld and the host's reasons, and the client only ever sees the
  * text the guardrail let through, on the assistant message.
- * `context.state.*`, `approval.*`, and `config.changed` are left out for now
- * because nothing in this codebase emits them yet. They get a client shape
- * once a real emitter exists to design one against, not before.
+ * `context.state.*` events never reach the client either. They hold the slot
+ * state the model sees, which is internal to the agent.
  *
  * **The `switch` below defaults to dropping, not forwarding.** Every other
  * reader in this codebase treats a type or field it does not recognize as
- * safe to keep — that is the must-ignore contract in
- * `packages/events/README.md`, and it is what lets the framework grow without
- * breaking consumers. A redaction boundary has to read backwards: a type this
+ * safe to keep. That is what lets the framework add event types without
+ * breaking older readers. A redaction boundary has to read backwards: a type this
  * build has never heard of must be *excluded*, not passed through unredacted,
  * because forwarding an unrecognized type by default is exactly how something
  * sensitive would reach the client the moment the event vocabulary grows.
@@ -97,6 +95,7 @@ export interface ClientEvent {
   readonly payload: unknown
 }
 
+/** Which content tags a client may see. */
 export interface ClientProjectionOptions {
   /** Defaults to {@link DEFAULT_REVEAL_TAGS}. */
   readonly revealTags?: ReadonlySet<ContentTag>
@@ -118,10 +117,12 @@ function envelope(event: WhorlEvent, payload: unknown): ClientEvent {
   }
 }
 
+/** What a client receives in `run.started`. */
 export interface ClientRunStartedPayload {
   readonly runKind: RunStartedPayload['runKind']
 }
 
+/** What a client receives in `run.cancelled`. */
 export interface ClientRunCancelledPayload {
   readonly parts: readonly ClientContent[]
   readonly deltaCount: number
@@ -130,6 +131,7 @@ export interface ClientRunCancelledPayload {
   readonly lastTokenAt?: number
 }
 
+/** What a client receives in `model.response.completed`. */
 export interface ClientModelResponseCompletedPayload {
   readonly stopReason: ModelResponseCompletedPayload['stopReason']
   readonly usage: NormalizedUsage
@@ -146,16 +148,19 @@ export interface ClientModelResponseFailedPayload extends Failure {
   readonly lastTokenAt?: number
 }
 
+/** What a client receives in `tool.call.requested`. */
 export interface ClientToolCallRequestedPayload {
   readonly name: string
   readonly arguments: ClientContent
   readonly candidateIds?: readonly string[]
 }
 
+/** What a client receives in `tool.call.started`. */
 export interface ClientToolCallStartedPayload {
   readonly name: string
 }
 
+/** What a client receives in `tool.call.completed`. */
 export interface ClientToolCallCompletedPayload {
   readonly name: string
   readonly result: ClientContent

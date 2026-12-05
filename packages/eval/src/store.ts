@@ -26,11 +26,13 @@ import type { ProjectionBatch, ProjectionStore } from '@rrharvey/whorl-log'
 import type { RunKind } from '@rrharvey/whorl-run'
 import type { ScoreRecord } from './record.js'
 
+/** The score rows one batch of events produced, written together with the reader's new position. */
 export type ScoreBatch = ProjectionBatch<ScoreRecord>
 
 /** Keyed by record id and reader name, so folding the same event twice leaves one row. */
 export type EvalStore = ProjectionStore<ScoreRecord>
 
+/** Which score rows to read: by reader, scorer, conversation, run kind or experiment. */
 export interface ScoreQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string

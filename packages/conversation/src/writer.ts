@@ -74,6 +74,7 @@ import { secretHasher, type SecretHasher, type SecretHashKey } from './content.j
 import { applyEvent, foldStream, type ConversationTree } from './fold.js'
 import type { MessageNode } from './node.js'
 
+/** Settings for a {@link ConversationWriter}. */
 export interface ConversationWriterOptions {
   /**
    * Keys the hash left behind when a secret is dropped. Required, because the
@@ -133,6 +134,10 @@ function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): Messa
   }
 }
 
+/**
+ * The one writer for a conversation's own stream. It appends messages, branches
+ * and path moves, and refuses a command whose expected head is stale.
+ */
 export class ConversationWriter {
   readonly scope: ConversationScope
   readonly #log: LogWriter

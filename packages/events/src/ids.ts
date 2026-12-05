@@ -76,34 +76,42 @@ function checkedId<T extends string>(field: string, value: unknown): T {
   return value as T
 }
 
+/** Checks a string and returns it as an event id. */
 export function eventId(value: string): EventId {
   return checkedId('eventId', value)
 }
 
+/** Checks a string and returns it as a conversation id. */
 export function conversationId(value: string): ConversationId {
   return checkedId('conversationId', value)
 }
 
+/** Checks a string and returns it as a run id. */
 export function runId(value: string): RunId {
   return checkedId('runId', value)
 }
 
+/** Checks a string and returns it as a trace id. */
 export function traceId(value: string): TraceId {
   return checkedId('traceId', value)
 }
 
+/** Checks a string and returns it as a step id. */
 export function stepId(value: string): StepId {
   return checkedId('stepId', value)
 }
 
+/** Checks a string and returns it as a tool call id. */
 export function toolCallId(value: string): ToolCallId {
   return checkedId('toolCallId', value)
 }
 
+/** Checks a string and returns it as a message node id. */
 export function nodeId(value: string): NodeId {
   return checkedId('nodeId', value)
 }
 
+/** Checks a string and returns it as a tenant id. */
 export function tenantId(value: string): TenantId {
   return checkedId('tenantId', value)
 }

@@ -19,6 +19,8 @@
  * The dataset, experiment, execution and host record stores are not
  * projections and keep no checkpoint. None of them is ever registered with the
  * deletion gate.
+ *
+ * @packageDocumentation
  */
 
 export { PostgresAuditStore, type AuditQuery } from './audit.js'

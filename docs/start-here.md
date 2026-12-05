@@ -14,7 +14,7 @@ The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-dev`. One `crea
 call turns a system prompt, a model, and your tools into a running agent with a web UI, a
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
-Status: Whorl 1.8.0. The packages are published privately to GitHub Packages,
+Status: Whorl 1.9.0. The packages are published privately to GitHub Packages,
 and never to the public npm registry. Every package is built and tested. "Built" means the pieces exist and do what the design says. It does not mean
 finished, and the section at the bottom says what is not built.
 

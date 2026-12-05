@@ -215,6 +215,10 @@ async function pinnedPayload(
   }
 }
 
+/**
+ * Whether a slot operation was applied, and where its event landed in the log.
+ * A rejected operation is written too, with the reason.
+ */
 export type AppendSlotOperationResult =
   | { readonly ok: true; readonly seq: number; readonly eventId: EventId }
   | { readonly ok: false; readonly reason: string; readonly seq: number; readonly eventId: EventId }

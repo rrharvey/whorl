@@ -92,6 +92,7 @@ import {
 /** The payload a given type carries, read straight off the event union. */
 export type RunPayload<TType extends RunEventType> = Extract<RunEvent, { type: TType }>['payload']
 
+/** Every run event type that is saved to the log. Transient deltas are left out. */
 export type DurableStageType = Exclude<RunEventType, TransientRunEventType>
 
 /**
@@ -151,6 +152,7 @@ const DELTA_TYPE = {
   'tool-arguments': TOOL_ARGUMENTS_DELTA,
 } as const
 
+/** The kinds of streaming delta a run writes: text, reasoning, and tool call arguments. */
 export type DeltaKind = keyof typeof DELTA_TYPE
 
 /** Correlation the caller has to supply, because the writer cannot guess it. */
@@ -159,6 +161,7 @@ export interface StageRefs {
   readonly toolCallId?: ToolCallId
 }
 
+/** An event the {@link RunWriter} has given a place in the log, with that place as `seq`. */
 export interface Staged {
   readonly seq: number
   readonly event: RunScopedEvent
@@ -173,6 +176,7 @@ export interface Staged {
  */
 export type TransientSink = (event: TransientRunEvent) => void
 
+/** Settings for a {@link RunWriter}. */
 export interface RunWriterOptions {
   /** Minted when absent. Supplied by a resumed run, or by a test that wants a fixed id. */
   readonly runId?: RunId
@@ -195,6 +199,10 @@ export type RunConversation = Pick<
   'scope' | 'appendMessage' | 'recordEvent' | 'dropIfSecret'
 >
 
+/**
+ * Writes the events of one run to the log. It assigns each event its place in
+ * order and sends deltas to the live stream without saving them.
+ */
 export class RunWriter {
   readonly runId: RunId
   readonly tenantId: TenantId

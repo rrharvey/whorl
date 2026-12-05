@@ -127,4 +127,5 @@ export interface MeasurementRecord extends RecordBase {
   readonly source: 'client' | 'host'
 }
 
+/** Any record diagnostics hands to a sink. */
 export type DiagnosticRecord = TraceRecord | DeltaRecord | FaultRecord | MeasurementRecord

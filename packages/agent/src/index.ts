@@ -37,6 +37,8 @@
  * The host supplies `renderer` and `adapter`. This package does not import
  * `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
  * without a model SDK or an API key.
+ *
+ * @packageDocumentation
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'

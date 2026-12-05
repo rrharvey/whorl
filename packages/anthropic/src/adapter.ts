@@ -200,6 +200,7 @@ export interface MessagesClient {
   }
 }
 
+/** Settings for {@link anthropicAdapter}. */
 export interface AnthropicAdapterOptions {
   /** Bring your own, for a base URL or a test double. */
   readonly client?: MessagesClient
@@ -226,6 +227,10 @@ type AttemptOutcome =
       readonly sawStream: boolean
     }
 
+/**
+ * A model adapter that sends requests to Anthropic's Messages API, streams the
+ * answer, and retries errors the API marks as retriable.
+ */
 export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAdapter {
   const client =
     options.client ?? new Anthropic(options.apiKey === undefined ? {} : { apiKey: options.apiKey })
@@ -238,10 +243,10 @@ export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAd
     providerId: PROVIDER_ID,
 
     /**
-     * Retries live here, not in the SDK. The SDK used to retry on its own,
-     * silently, and the wait landed inside the response time with nothing in
-     * the log to explain it. Now each attempt passes `maxRetries: 0` down, and
-     * every retry this loop chooses goes out through `onRetry` first.
+     * Retries live here, not in the SDK. A retry inside the SDK is silent:
+     * its wait lands inside the response time with nothing in the log to
+     * explain it. So each attempt passes `maxRetries: 0` down, and every retry
+     * this loop chooses goes out through `onRetry` first.
      */
     async send(request: ProviderRequest, sendOptions: SendOptions): Promise<ModelResponse> {
       const params = paramsOf(request)

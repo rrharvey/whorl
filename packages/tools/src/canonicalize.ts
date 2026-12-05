@@ -52,8 +52,7 @@ export function canonicalize(value: unknown): string {
  * The arguments as the `exact` tier sees them, with `incidentalFields` removed.
  *
  * Stripping is top-level only. A spec names its own argument list, and reaching
- * into nested objects would need a path syntax that no design document has
- * asked for.
+ * into nested objects would need a path syntax, and no tool needs one.
  */
 export function canonicalArguments(
   spec: ToolEvalSpec,

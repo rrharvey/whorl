@@ -8,7 +8,7 @@
  *
  * Every stream lives in one database, not split into separate files per
  * conversation. That choice comes from needing cross-conversation reads:
- * stage 6 metrics and stage 7 scorers both query across conversations, and
+ * metrics and eval scorers both query across conversations, and
  * keeping everything in one file lets those queries be plain SQL instead of
  * scanning many files. The `tenant`, `conversation`, and `run` columns on
  * `streams` exist for exactly those queries. This does not reverse per-run
@@ -53,6 +53,7 @@ import {
 /** Where a host's log lives unless it says otherwise. */
 export const DEFAULT_DATABASE_PATH = 'data/whorl.db'
 
+/** Settings for {@link SqliteDriver}. */
 export interface SqliteDriverOptions {
   /** A file path, or `:memory:` for tests. Defaults to {@link DEFAULT_DATABASE_PATH}. */
   readonly path?: string

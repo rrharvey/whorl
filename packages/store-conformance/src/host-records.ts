@@ -17,6 +17,10 @@ import type { ConversationScope } from '@rrharvey/whorl-log'
 import type { HostRecord, HostRecordStore } from '@rrharvey/whorl-metrics'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
+/**
+ * What a host record store hands the shared tests: a way to open fresh storage
+ * and a store on top of it.
+ */
 export interface HostRecordStoreFamily<TStorage> {
   /**
    * Starts a case on storage nothing else has touched, and returns a function
@@ -62,6 +66,10 @@ function byId(records: readonly HostRecord[]): HostRecord[] {
   return records.toSorted((a, b) => a.id.localeCompare(b.id))
 }
 
+/**
+ * Registers the shared vitest cases that every host record store must pass.
+ * Call it from a test file, once per store.
+ */
 export function runHostRecordStoreConformance<TStorage>(
   name: string,
   family: HostRecordStoreFamily<TStorage>,

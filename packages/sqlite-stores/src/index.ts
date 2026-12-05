@@ -29,6 +29,8 @@
  * from inside a tool handler, and the host erases a conversation's rows itself.
  *
  * Scope, the same as the driver underneath it: single-user development and test.
+ *
+ * @packageDocumentation
  */
 
 export { SqliteAuditStore, type AuditQuery } from './audit.js'

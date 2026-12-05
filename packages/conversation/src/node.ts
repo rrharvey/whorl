@@ -56,6 +56,7 @@ export interface ProviderReasoning {
   readonly block: ContentPart
 }
 
+/** One message in the conversation tree, with a link to its parent message. */
 export interface MessageNode {
   readonly nodeId: NodeId
   /** Absent on a root — the first message in the conversation, or the first on a fork. */

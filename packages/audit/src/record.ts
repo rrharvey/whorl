@@ -55,6 +55,7 @@ export interface AuditActor {
   readonly principal: PrincipalId
 }
 
+/** What an audit record keeps from `tool.call.requested`. */
 export interface ToolCallRequestedDetails {
   readonly kind: 'tool.call.requested'
   readonly name: string
@@ -62,6 +63,7 @@ export interface ToolCallRequestedDetails {
   readonly candidateIds?: readonly string[]
 }
 
+/** What an audit record keeps from `tool.call.authorized`. */
 export interface ToolCallAuthorizedDetails {
   readonly kind: 'tool.call.authorized'
   readonly decidedBy: 'policy' | 'human'
@@ -71,6 +73,7 @@ export interface ToolCallDeniedDetails extends Failure {
   readonly kind: 'tool.call.denied'
 }
 
+/** What an audit record keeps from `tool.call.started`. */
 export interface ToolCallStartedDetails {
   readonly kind: 'tool.call.started'
   readonly name: string
@@ -80,6 +83,7 @@ export interface ToolCallStartedDetails {
   readonly honorsIdempotencyKey: boolean
 }
 
+/** What an audit record keeps from `tool.call.completed`. */
 export interface ToolCallCompletedDetails {
   readonly kind: 'tool.call.completed'
   readonly name: string
@@ -98,6 +102,7 @@ export interface ToolCallFailedDetails extends Failure {
   readonly durationMs: number
 }
 
+/** What an audit record keeps from `tool.call.expired`. */
 export interface ToolCallExpiredDetails {
   readonly kind: 'tool.call.expired'
   readonly name: string
@@ -144,6 +149,7 @@ export type AuditDetails =
   | ToolCallExpiredDetails
   | ConversationDeletionMarkedDetails
 
+/** One audit record: who did what, and when, for one event the filter kept. */
 export interface AuditRecord {
   /**
    * The id of the event this came from.

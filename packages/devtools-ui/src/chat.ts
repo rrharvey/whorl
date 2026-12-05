@@ -15,6 +15,7 @@
  */
 
 import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
+import { isEventType, type EventType } from '@rrharvey/whorl-events'
 import type { FoldEvent } from './folds.js'
 import type { BranchOption, StreamEvent, StreamItem } from './stream.js'
 
@@ -163,12 +164,13 @@ interface RunDraft {
   retries: number
 }
 
-const ENDINGS: Readonly<Record<string, ToolStatus>> = {
+// Keyed by the events package's list of types, so a type that list does not
+// have fails the build here.
+const ENDINGS: Readonly<Partial<Record<EventType, ToolStatus>>> = {
   'tool.call.completed': 'completed',
   'tool.call.failed': 'failed',
   'tool.call.denied': 'denied',
   'tool.call.expired': 'expired',
-  'tool.call.cancelled': 'cancelled',
 }
 
 function fields(value: unknown): Record<string, unknown> {
@@ -296,7 +298,7 @@ export function buildChat<E extends ChatEvent>(
       if (runId !== undefined) call.runId = runId
       if (event.stepIndex !== undefined) call.stepIndex ??= event.stepIndex
       if (event.type === 'tool.call.requested' && step !== undefined) step.toolCalls += 1
-      const ending = ENDINGS[event.type]
+      const ending = isEventType(event.type) ? ENDINGS[event.type] : undefined
       if (ending !== undefined) {
         const payload = fields(event.payload)
         call.status = ending

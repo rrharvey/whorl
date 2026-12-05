@@ -37,6 +37,10 @@ import type { Fixture } from './fixtures.js'
  */
 export const REPLAY_TIERS = ['exact', 'identity'] as const satisfies readonly MatchTier[]
 
+/**
+ * A way a replay may match a live tool call to a recorded one: exactly by
+ * arguments, or by the call's identity.
+ */
 export type ReplayTier = (typeof REPLAY_TIERS)[number]
 
 /** A recorded call chosen to answer a live one, and how closely it matched. */

@@ -165,6 +165,10 @@ export type HostSpendAnswer =
   | { readonly proceed: true }
   | { readonly proceed: false; readonly spent: string }
 
+/**
+ * What running an experiment needs: the stores, the declaration, the baseline
+ * configuration and the spend ceiling.
+ */
 export interface ExperimentRunRequest {
   readonly driver: StorageDriver
   readonly datasets: DatasetStore

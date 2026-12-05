@@ -70,6 +70,7 @@ export function newNodeId(atMs?: number): NodeId {
   return nodeId(atMs === undefined ? ulid() : ulid(atMs))
 }
 
+/** Whether a string is a well-formed ULID: 26 characters of Crockford base 32. */
 export function isUlid(value: string): boolean {
   if (value.length !== ULID_LENGTH) {
     return false

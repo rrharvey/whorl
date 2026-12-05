@@ -78,6 +78,7 @@ export type ScoreOutcome =
       readonly message: string
     }
 
+/** One score: which scorer gave it, to which run, its value and whether it passed. */
 export interface ScoreRecord {
   /**
    * The dedupe key, within a reader.

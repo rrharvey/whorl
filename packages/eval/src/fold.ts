@@ -83,6 +83,7 @@ import { createBlobReader, resolveToolCalls, type HeldToolCall } from './tool-co
 
 const TERMINAL = new Set<string>([RUN_COMPLETED, RUN_FAILED, RUN_CANCELLED])
 
+/** The reader name and the scorers the scoring fold runs on each finished run. */
 export interface ScoringFoldOptions {
   readonly reader: string
   readonly scorers: readonly AnyScorer[]

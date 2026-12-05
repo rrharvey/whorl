@@ -52,11 +52,9 @@ export interface SamplingParams {
 /**
  * One part of a block, after the decide pass has resolved it.
  *
- * Text only for now. `default-assembly-policy.md` says binary `ref` content is
- * handed to the renderer rather than inlined, which is a second variant — and
- * resolving a `ref` at all needs the resolver machinery that arrives with
- * slots. Until then, a `ref` part fails the step instead of being rendered as
- * something that only looks like the content.
+ * This variant holds text. A `ref` part that no resolver turned into content
+ * fails the step. Rendering it as a placeholder would send the model something
+ * that only looks like the content.
  */
 export interface RenderedText {
   readonly kind: 'text'
@@ -109,6 +107,7 @@ export interface RenderedData {
   readonly text: string
 }
 
+/** One piece of a rendered block: text, a tool call, a tool result, or structured data. */
 export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult | RenderedData
 
 /**
@@ -123,6 +122,7 @@ export function unknownPart(part: never): never {
   throw new TypeError(`unknown rendered part: ${JSON.stringify(part)}`)
 }
 
+/** Who a block speaks as in the request sent to the model. */
 export type BlockRole = 'system' | 'user' | 'assistant' | 'tool'
 
 /**
@@ -213,6 +213,10 @@ export interface RenderInput {
   readonly tools: readonly OfferedTool[]
 }
 
+/**
+ * The finished request for one model call: the exact bytes sent, plus the model
+ * and settings they were built for.
+ */
 export interface ProviderRequest {
   readonly providerId: string
   readonly model: string

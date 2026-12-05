@@ -6,6 +6,8 @@
  * the log, never a store that also emits events — see `fold.ts`. Everything an
  * edit, a regeneration, a retry, or a fork does is the same write: a node under
  * an older parent, and a head that now points at it.
+ *
+ * @packageDocumentation
  */
 
 export type { BranchReason, MessageNode, MessageRole, ProviderReasoning, ToolCall } from './node.js'

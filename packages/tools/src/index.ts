@@ -1,11 +1,11 @@
 /**
- * The tool declaration: what a tool is, and — separately, and only if a host
- * asks for it — how a replay matches its calls.
+ * Tools: what a tool is, how a host's handler runs a call, and, only if a host
+ * asks for it, how a replay matches its calls.
  *
- * Nothing here calls a tool. Tools execute in stage 4 and replay arrives in
- * stage 7. This package exists ahead of both because the declaration is
- * host-authored surface. The eval spec is the opt-in half: a tool that never
- * registers one still replays, just at the strictest settings.
+ * The eval spec is the opt-in half. A tool that never registers one still
+ * replays, at the strictest settings.
+ *
+ * @packageDocumentation
  */
 
 export {

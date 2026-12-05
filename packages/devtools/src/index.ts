@@ -10,6 +10,8 @@
  * `compareRuns` are the "try things" verbs, and the two that run anything
  * live take a `HostOptions` — this package imports no provider package of its
  * own, the same posture `createHttpHost` already takes.
+ *
+ * @packageDocumentation
  */
 
 export { resolveDatabasePath, openDriver, type DatabaseOptions } from './db.js'

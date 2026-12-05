@@ -28,6 +28,7 @@
 import type { ConversationId, NodeId, RunId, TenantId } from '@rrharvey/whorl-events'
 import type { CaseId, CaseTombstone, DatasetId, EvalCase } from './case.js'
 
+/** A named, versioned set of cases in one tenant. */
 export interface Dataset {
   readonly datasetId: DatasetId
   readonly tenantId: TenantId
@@ -57,6 +58,7 @@ export type AddCaseOutcome =
   | { readonly ok: false; readonly reason: 'duplicate'; readonly case: EvalCase }
   | { readonly ok: false; readonly reason: 'unknown-dataset' | 'case-exists' | 'wrong-tenant' }
 
+/** What creating a dataset needs. */
 export interface DatasetInput {
   readonly datasetId: DatasetId
   readonly tenantId: TenantId
@@ -64,6 +66,7 @@ export interface DatasetInput {
   readonly createdAt: number
 }
 
+/** Where datasets, their cases and the cases' copied content are kept. */
 export interface DatasetStore {
   /**
    * Makes a dataset, or returns the one already under that id.

@@ -6,6 +6,8 @@
  * one SQLite file cannot give: many processes on many machines writing the same
  * log, and `watch`, which tells a reader in one process about an append made in
  * another.
+ *
+ * @packageDocumentation
  */
 
 export { PostgresDriver, saveCheckpointWith, type PostgresDriverOptions } from './driver.js'

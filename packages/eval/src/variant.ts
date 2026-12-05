@@ -127,6 +127,7 @@ export interface VariantDelta {
   readonly stepSettingsId?: string
 }
 
+/** One change to test in an experiment, written as a change over the baseline configuration. */
 export interface Variant {
   /** Unique within an experiment, and written onto every run this variant produces. */
   readonly variantId: string

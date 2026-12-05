@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-log",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "The durable event log: the storage driver interface, and the writer that owns buffering and seq",
   "repository": {
     "type": "git",

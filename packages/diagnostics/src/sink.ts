@@ -21,6 +21,7 @@
 
 import type { DiagnosticRecord } from './record.js'
 
+/** Where diagnostic records go. The host supplies it. */
 export interface DiagnosticSink {
   /** Never awaited, allowed to drop everything, and must not throw — see {@link safeSink}. */
   emit(record: DiagnosticRecord): void

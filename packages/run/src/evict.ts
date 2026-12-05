@@ -18,8 +18,7 @@ import type { Block } from './render.js'
  * A unit of eviction: everything that has to leave together.
  *
  * A tool result without its call is a transcript that lies about what happened,
- * so an assistant node and the tool nodes under it are one group. In stage 3
- * every group is one block, because nothing makes tool nodes yet.
+ * so an assistant node and the tool result blocks after it are one group.
  */
 export interface Group {
   readonly blocks: readonly Block[]
@@ -33,6 +32,7 @@ export interface Group {
   readonly pinned: boolean
 }
 
+/** What dropping old turns to fit the budget kept and dropped. */
 export interface EvictionResult {
   readonly kept: readonly Group[]
   readonly dropped: readonly Group[]

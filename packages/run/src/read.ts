@@ -1,14 +1,9 @@
 /**
  * Reading a stream back.
  *
- * The stage-3 client is this plus the transient sink: print the deltas as they
- * arrive, then read the run stream and print what actually became durable. That
- * is enough to see whether the recorded `context.assembled` is something a
- * future reconstructor could use, which is the whole question the stage exists
- * to answer.
- *
- * No projection, no checkpoint, no redaction, no transport. Those are stage 6,
- * and a projection built now would be built against one reader.
+ * This reads every durable event on one stream, in order, and decodes it. It
+ * keeps no projection, no checkpoint, and does no redaction. Readers that need
+ * those use the log package's projections and the client package.
  */
 
 import { decodeEvent, type DurableEvent } from '@rrharvey/whorl-events'

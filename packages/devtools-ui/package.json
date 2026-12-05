@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-devtools-ui",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "The web UI skin for @rrharvey/whorl-devtools — static files served by its uiDir option",
   "repository": {
     "type": "git",
@@ -25,6 +25,7 @@
     "@fontsource/ibm-plex-sans": "^5.2.7",
     "@fontsource/jetbrains-mono": "^5.2.8",
     "@rrharvey/whorl-devtools": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
     "@solidjs/testing-library": "^0.8.10",
     "@tabler/icons-solidjs": "^3.46.0",
     "jsdom": "^28.0.1",

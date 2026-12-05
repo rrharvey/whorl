@@ -18,19 +18,23 @@
 import type { SlotShape } from './declaration.js'
 import type { SlotMember, SlotOperation } from './operation.js'
 
+/** The contents of a register slot, which holds one value at a time. */
 export interface RegisterState {
   readonly shape: 'register'
   readonly value: SlotMember | undefined
 }
 
+/** The contents of a set slot, which holds many values, each under its own key. */
 export interface SetState {
   readonly shape: 'set'
   /** Insertion order, since that is what a `Map` already preserves for `insertion` ordering. */
   readonly members: ReadonlyMap<string, SlotMember>
 }
 
+/** The current contents of one slot, built by replaying its operations in order. */
 export type FoldedSlotState = RegisterState | SetState
 
+/** Returns the contents of a slot that no operation has touched yet. */
 export function emptySlotState(shape: SlotShape): FoldedSlotState {
   return shape === 'register'
     ? { shape: 'register', value: undefined }

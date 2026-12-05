@@ -36,6 +36,7 @@ import {
 } from '@rrharvey/whorl-run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
+/** One run in a list: when it started and ended, its kind, agent and outcome. */
 export interface RunListing extends RecordedRun {
   readonly startedAt?: number
   readonly endedAt?: number
@@ -115,6 +116,7 @@ export interface TraceEntry {
   readonly payload: unknown
 }
 
+/** Everything a run did, in order, with counts of steps, model calls and tool calls. */
 export interface RunTrace {
   readonly runId: RunId
   readonly outcome: RunOutcome
@@ -192,6 +194,7 @@ export function traceOf(runId: RunId, events: readonly DurableEvent[]): RunTrace
   }
 }
 
+/** A client-side tool call a run is waiting on. */
 export interface SuspendedCallView {
   readonly toolCallId: ToolCallId
   readonly name: string

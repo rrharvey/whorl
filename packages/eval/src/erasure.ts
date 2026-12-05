@@ -76,6 +76,7 @@ export interface SweptCase {
   readonly outcome: 'tombstoned' | 'kept'
 }
 
+/** What an erasure sweep found: the conversations it read and the cases it took out of use. */
 export interface ErasureSweep {
   /**
    * The source conversations the sweep read the log for.
@@ -90,6 +91,10 @@ export interface ErasureSweep {
   readonly cases: readonly SweptCase[]
 }
 
+/**
+ * What an erasure sweep needs: the driver, the dataset store, the tenant, and
+ * optionally which source conversations to check.
+ */
 export interface ErasureSweepRequest {
   readonly driver: StorageDriver
   readonly store: DatasetStore

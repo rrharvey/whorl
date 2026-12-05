@@ -30,6 +30,8 @@
  * variants times trials, one replay at a time, stopping at the declared spend
  * ceiling and giving up on a variant whose first runs all fail — and the query
  * that reads back what it produced as distributions rather than as a verdict.
+ *
+ * @packageDocumentation
  */
 
 export { loadFixtures, type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'

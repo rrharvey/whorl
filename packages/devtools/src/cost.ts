@@ -2,9 +2,9 @@
  * What a conversation, or one run inside it, cost — the metrics projection,
  * run ad hoc against one stream and torn down once it has caught up.
  *
- * A price sheet is host policy `metrics.md` deliberately ships none
- * of, so `CostOptions.prices` is how a caller supplies its own; left out,
- * every figure reads `unpriced` and tokens still show.
+ * Prices are the host's business, so Whorl ships no price sheet. A caller
+ * passes its own in `CostOptions.prices`. Without one, every figure reads
+ * `unpriced` and the token counts still show.
  */
 
 import type { DurableEvent, RunId } from '@rrharvey/whorl-events'
@@ -23,10 +23,12 @@ import { withScratchCheckpoints } from './scratch.js'
 /** The reader name these ad hoc rows carry. Nothing stores them, so no checkpoint uses it. */
 const COST_READER = 'devtools-cost'
 
+/** The price sheet to turn token counts into money. Without one, every cost reads as unpriced. */
 export interface CostOptions {
   readonly prices?: PriceSheet
 }
 
+/** What a conversation or run spent. */
 export interface CostReport {
   readonly totals: MetricsTotals
 }

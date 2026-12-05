@@ -40,6 +40,7 @@ export interface NormalizedUsage {
   readonly cacheWriteTokens?: number
 }
 
+/** The usage a model call reported, normalized for Whorl, plus the provider's own object. */
 export interface ModelUsage {
   readonly normalized: NormalizedUsage
   /** The provider's own object, verbatim. The framework never reads it. */
@@ -75,6 +76,7 @@ export interface ModelRetryNotice {
   readonly delayMs: number
 }
 
+/** Callbacks for streamed output and retries, and a signal to cancel the call. */
 export interface SendOptions {
   /** Called as bytes arrive, never awaited. A slow consumer must not skew timing. */
   readonly onDelta?: (delta: ModelDelta) => void

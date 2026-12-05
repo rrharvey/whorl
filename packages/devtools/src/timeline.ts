@@ -33,6 +33,7 @@ import {
 } from './report.js'
 import { inStartOrder, listRuns, traceOf, type RunListing } from './runs.js'
 
+/** One event on a conversation's timeline. */
 export interface TimelineEvent {
   /** Its position in its own stream. Unique with `runId`, not on its own. */
   readonly seq: number
@@ -127,6 +128,10 @@ export interface TimelineModelCall {
   readonly outputTokensPerSecond?: number
 }
 
+/**
+ * Everything that happened in a conversation, in order: its events, its runs
+ * and each model call's cost.
+ */
 export interface ConversationTimeline {
   readonly events: readonly TimelineEvent[]
   readonly runs: readonly TimelineRun[]

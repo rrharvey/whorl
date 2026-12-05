@@ -30,11 +30,16 @@ import type { ConversationId, RunId } from '@rrharvey/whorl-events'
 import type { ProjectionBatch, ProjectionStore } from '@rrharvey/whorl-log'
 import type { MetricsRecord } from './record.js'
 
+/**
+ * The metrics rows one batch of events produced, written together with the
+ * reader's new position.
+ */
 export type MetricsBatch = ProjectionBatch<MetricsRecord>
 
 /** Keyed by record id and reader name, so folding the same event twice leaves one row. */
 export type MetricsStore = ProjectionStore<MetricsRecord>
 
+/** Which metrics rows to sum: by reader, conversation or run, with or without the runs beneath. */
 export interface TotalsQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -48,6 +53,7 @@ export interface TotalsQuery {
   readonly agent?: string
 }
 
+/** Counts, tokens, time and cost summed over a set of metrics rows. */
 export interface MetricsTotals {
   readonly modelCalls: number
   readonly toolCalls: number

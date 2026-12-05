@@ -18,6 +18,10 @@ import type { ContentHash } from '@rrharvey/whorl-events'
  */
 const MIN_KEY_BYTES = 32
 
+/**
+ * The key Whorl uses to hash a dropped secret, so the hash can be checked later
+ * without keeping the secret.
+ */
 export interface SecretHashKey {
   /**
    * Names which key produced a hash, so tombstones written before a rotation

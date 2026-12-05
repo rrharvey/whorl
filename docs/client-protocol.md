@@ -113,14 +113,35 @@ transient event has no `seq`, may be dropped or merged, and repeats something a 
 durable event says. `runId` says which stream a durable event counts on. A durable event
 with a `runId` counts on that run's stream, and one without counts on the conversation's.
 
-| Group       | Types                                                                                   |
-| ----------- | --------------------------------------------------------------------------------------- |
-| The tree    | `message.appended`, `branch.created`, `path.moved`                                      |
-| Run markers | `run.status.changed`, `tool.call.expired` (both on the conversation stream)             |
-| A run       | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`             |
-| A step      | `step.started`, `step.completed`, `step.failed`, `context.compacted`                    |
-| The model   | `model.response.completed`, `model.response.failed`, and transient `model.output.delta` |
-| Tools       | `tool.call.requested`, `.authorized`, `.denied`, `.started`, `.completed`, `.failed`    |
+<!-- generated: client-events. Run pnpm docs:generate to update it, never edit it by hand. -->
+
+| Event                      | Stream                 | Payload fields                                                                                                                           |
+| -------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `message.appended`         | conversation           | `nodeId`, `role`, `parts`, and optional `parentNodeId`, `interrupted`, `reasoning`, `toolCalls`, `toolCallId`, `isError`, `fromToolCall` |
+| `branch.created`           | conversation           | `fromNodeId`, `reason`                                                                                                                   |
+| `path.moved`               | conversation           | `toNodeId`, and optional `fromNodeId`                                                                                                    |
+| `run.status.changed`       | conversation           | `runId`, `status`, and optional `toolCallId`                                                                                             |
+| `tool.call.expired`        | conversation           | `name`, `runId`, `waitedMs`, `timeoutMs`                                                                                                 |
+| `run.started`              | run                    | `runKind`                                                                                                                                |
+| `run.completed`            | run                    | `stepCount`, and optional `endedBy`                                                                                                      |
+| `run.failed`               | run                    | `code`, `message`, and optional `retriable`                                                                                              |
+| `run.cancelled`            | run                    | `parts`, `deltaCount`, and optional `usage`, `firstTokenAt`, `lastTokenAt`                                                               |
+| `run.paused`               | run, in a step         | `stepIndex`, `head`                                                                                                                      |
+| `step.started`             | run, in a step         | `stepIndex`                                                                                                                              |
+| `step.completed`           | run, in a step         | `stepIndex`                                                                                                                              |
+| `step.failed`              | run                    | `code`, `message`, `stepIndex`, and optional `retriable`                                                                                 |
+| `context.compacted`        | run                    | `substitutions`, `runId`                                                                                                                 |
+| `model.response.completed` | run, in a step         | `stopReason`, `usage`, `deltaCount`, and optional `firstTokenAt`, `lastTokenAt`                                                          |
+| `model.response.failed`    | run, in a step         | `code`, `message`, `parts`, `deltaCount`, and optional `retriable`, `usage`, `firstTokenAt`, `lastTokenAt`                               |
+| `model.output.delta`       | none, sent live only   | `anchorId`, `deltaIndex`, `text`                                                                                                         |
+| `tool.call.requested`      | run, for one tool call | `name`, `arguments`, and optional `candidateIds`                                                                                         |
+| `tool.call.authorized`     | run, for one tool call | `decidedBy`                                                                                                                              |
+| `tool.call.denied`         | run, for one tool call | `code`, `message`, and optional `retriable`                                                                                              |
+| `tool.call.started`        | run, for one tool call | `name`                                                                                                                                   |
+| `tool.call.completed`      | run, for one tool call | `name`, `result`, `isError`, `durationMs`, `fulfilledBy`, and optional `endTurn`                                                         |
+| `tool.call.failed`         | run, for one tool call | `code`, `message`, `name`, `durationMs`, and optional `retriable`, `fulfilledBy`                                                         |
+
+<!-- end generated -->
 
 `tool.call.expired` names its call in `toolCallId`, so a client drops that pending call
 when the event arrives. Events in older logs carry no `toolCallId`.
@@ -244,15 +265,19 @@ host sends no echoes today.
 
 ## Writing, and the head guard
 
-| Route                               | Success                                   | Head guard |
-| ----------------------------------- | ----------------------------------------- | ---------- |
-| `POST /conversations/{id}/messages` | 202 `{runId, head, seq}`                  | yes        |
-| `POST /conversations/{id}/branches` | 200 `{head, seq}`                         | yes        |
-| `POST /conversations/{id}/path`     | 200 `{head, seq}`                         | yes        |
-| `POST /conversations/{id}/deletion` | 200 `{seq}`                               | no         |
-| `POST /runs/{runId}/tool-result`    | 202 `{runId}`                             | no         |
-| `POST /runs/{runId}/cancel`         | 202 `{runId}`                             | no         |
-| `GET /runs/{runId}?conversationId=` | 200 `{runId, finished, pausedToolCallId}` | no         |
+<!-- generated: client-routes. Run pnpm docs:generate to update it, never edit it by hand. -->
+
+| Route                                   | Request fields                                       | Success                                     | Head guard |
+| --------------------------------------- | ---------------------------------------------------- | ------------------------------------------- | ---------- |
+| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`   | 202 `runId`, `head`, `seq`                  | yes        |
+| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason` | 200 `head`, `seq`                           | yes        |
+| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                     | 200 `head`, `seq`                           | yes        |
+| `POST /conversations/{id}/deletion`     | `reason`                                             | 200 `seq`                                   | no         |
+| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`             | 202 `runId`                                 | no         |
+| `POST /runs/{runId}/cancel`             | none                                                 | 202 `runId`                                 | no         |
+| `GET /runs/{runId}?conversationId={id}` | none                                                 | 200 `runId`, `finished`, `pausedToolCallId` | no         |
+
+<!-- end generated -->
 
 Every route that moves the head takes `expectedHeadNodeId`: the head the client believes
 is current, or `null` to claim the conversation is empty. The key is required either way.

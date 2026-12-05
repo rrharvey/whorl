@@ -82,6 +82,7 @@ export type TaintCause =
   /** The framework refused a call at this step that it did not refuse in the recording. */
   | 'denial'
 
+/** Whether one step of a replay departed from the recording, and what departed. */
 export interface StepTaint {
   readonly stepIndex: number
   /** True at the first step that departed and at every step after it. */
@@ -90,6 +91,7 @@ export interface StepTaint {
   readonly causes: readonly TaintCause[]
 }
 
+/** Where a replay departed from the run it replayed, step by step. */
 export interface RunTaint {
   /** Which rules produced this. See {@link TAINT_VERSION}. */
   readonly version: number

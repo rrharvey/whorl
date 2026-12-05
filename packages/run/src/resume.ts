@@ -69,6 +69,10 @@ export interface DanglingCall {
   readonly reconciliation: Reconciliation
 }
 
+/**
+ * How far a run got, read back from its log. A resumed run uses it to pick up
+ * where the old one stopped.
+ */
 export interface RunState {
   readonly runId: RunId
   /** True once `run.completed`, `run.failed`, or `run.cancelled` has landed. */

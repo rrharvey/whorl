@@ -69,6 +69,10 @@ import { entryNodeOf, recipesIn, slotsChangedMidRun } from './entry.js'
 import { loadFixtures, type Fixture } from './fixtures.js'
 import type { RunAddress } from './replay.js'
 
+/**
+ * What capturing a recorded run as a case needs: the run, the dataset, and the
+ * basis for keeping its content.
+ */
 export interface CaptureRequest {
   readonly driver: StorageDriver
   readonly store: DatasetStore
@@ -120,11 +124,12 @@ export type CaptureRefusal =
   | 'unreadable-slots'
   | 'store-refused'
 
+/** Whether a run was captured as a case, and if not, why. */
 export type CaptureOutcome =
   | {
       readonly ok: true
       readonly case: EvalCase
-      /** The dataset's version now. It went up by one exactly when {@link written} is true. */
+      /** The dataset's version now. It went up by one exactly when `written` is true. */
       readonly datasetVersion: number
       /**
        * False when this exchange had already been captured into this dataset

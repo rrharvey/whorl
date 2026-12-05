@@ -82,6 +82,7 @@ export interface ProposalHookContext {
   readonly compact?: (request: CompactionRangeRequest) => Promise<CompactionOutcome>
 }
 
+/** A hook: host code that runs before each step and may propose changes to slots. */
 export interface ProposalHook {
   /** Stable across versions. Identifies this hook on `context.assembled.proposalHookVersions`. */
   readonly id: string
@@ -96,6 +97,7 @@ export interface ProposalHook {
   run(ctx: ProposalHookContext): Promise<void>
 }
 
+/** The hooks an agent runs, in order. */
 export interface ProposalHookRegistry {
   readonly hooks: readonly ProposalHook[]
 }
@@ -127,6 +129,7 @@ export interface ProposalHookInvocation {
   readonly emittedEventIds: readonly EventId[]
 }
 
+/** Gives each hook its context for one step, and writes the slot changes it proposes. */
 export interface ProposalEmitter {
   /** Builds the context for one hook's turn, sharing this step's local slot-state cache. */
   invocation(
@@ -136,6 +139,7 @@ export interface ProposalEmitter {
   ): ProposalHookInvocation
 }
 
+/** What the hook runner needs: the driver, the writers, the slot declarations and the resolvers. */
 export interface ProposalEmitterOptions {
   readonly driver: StorageDriver
   readonly conversation: ConversationWriter

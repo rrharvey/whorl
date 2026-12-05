@@ -5,6 +5,8 @@
  * Nothing here emits or stores events. This package holds the parts that have
  * to be settled before the first event is written, because events are never
  * edited afterwards.
+ *
+ * @packageDocumentation
  */
 
 export type {
@@ -57,3 +59,12 @@ export type {
 export { parseEnvelope, type ParseFailure, type ParseResult, type ParseSuccess } from './parse.js'
 
 export { decodeEvent, encodeEvent } from './codec.js'
+
+export {
+  EVENT_TYPES,
+  isEventType,
+  type EventDurability,
+  type EventStream,
+  type EventType,
+  type EventTypeInfo,
+} from './event-types.js'

@@ -237,6 +237,7 @@ export interface MultiAgentHostOptions extends HttpHostSharedOptions {
   readonly defaultAgent: string
 }
 
+/** Settings for {@link createHttpHost}: one agent, or several served side by side. */
 export type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions
 
 /** The body cap a host gets when `maxBodyBytes` is unset: 1 MiB. */
@@ -745,6 +746,7 @@ function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
   }
 }
 
+/** Builds an HTTP host that serves one or more agents over the client protocol. */
 export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
   const served = servedAgents(options)

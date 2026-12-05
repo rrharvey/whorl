@@ -1,0 +1,27 @@
+# Whorl API reference
+
+## Modules
+
+- [@rrharvey/whorl-agent](@rrharvey/whorl-agent.md)
+- [@rrharvey/whorl-anthropic](@rrharvey/whorl-anthropic.md)
+- [@rrharvey/whorl-audit](@rrharvey/whorl-audit.md)
+- [@rrharvey/whorl-browser](@rrharvey/whorl-browser.md)
+- [@rrharvey/whorl-client](@rrharvey/whorl-client.md)
+- [@rrharvey/whorl-conformance](@rrharvey/whorl-conformance.md)
+- [@rrharvey/whorl-conversation](@rrharvey/whorl-conversation.md)
+- [@rrharvey/whorl-devtools](@rrharvey/whorl-devtools.md)
+- [@rrharvey/whorl-diagnostics](@rrharvey/whorl-diagnostics.md)
+- [@rrharvey/whorl-eval](@rrharvey/whorl-eval.md)
+- [@rrharvey/whorl-events](@rrharvey/whorl-events.md)
+- [@rrharvey/whorl-http](@rrharvey/whorl-http.md)
+- [@rrharvey/whorl-log](@rrharvey/whorl-log.md)
+- [@rrharvey/whorl-memory](@rrharvey/whorl-memory.md)
+- [@rrharvey/whorl-metrics](@rrharvey/whorl-metrics.md)
+- [@rrharvey/whorl-postgres-stores](@rrharvey/whorl-postgres-stores.md)
+- [@rrharvey/whorl-postgres](@rrharvey/whorl-postgres.md)
+- [@rrharvey/whorl-run](@rrharvey/whorl-run.md)
+- [@rrharvey/whorl-slots](@rrharvey/whorl-slots.md)
+- [@rrharvey/whorl-sqlite-stores](@rrharvey/whorl-sqlite-stores.md)
+- [@rrharvey/whorl-sqlite](@rrharvey/whorl-sqlite.md)
+- [@rrharvey/whorl-store-conformance](@rrharvey/whorl-store-conformance.md)
+- [@rrharvey/whorl-tools](@rrharvey/whorl-tools.md)

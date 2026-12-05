@@ -13,6 +13,7 @@ import { contentShapes } from './content.js'
 import type { FailureDetail, TraceRecord } from './record.js'
 import { severityOf } from './severity.js'
 
+/** An event, the stream it came from, and when diagnostics saw it. */
 export interface TraceRecordInput {
   readonly event: DurableEvent
   readonly stream: StreamId
@@ -20,6 +21,7 @@ export interface TraceRecordInput {
   readonly at: number
 }
 
+/** Turns a durable event into a trace record, with its severity and the shape of any content. */
 export function traceRecord(input: TraceRecordInput): TraceRecord {
   const { event, stream, at } = input
   const failure = failureOf(event.payload)
