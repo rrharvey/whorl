@@ -134,8 +134,8 @@ export const notesAgent = defineAgent({
 the same text for the same `ref` and `versionId` every time, because a later rebuild of
 the prompt relies on that. So a reference names a version of the note, and the resolver
 reads that version. A hook reads `context.scope` to learn whose turn it is, because one
-hook serves every conversation. `addBy` lists who may write a slot, and a hook writes as
-`system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
+hook serves every conversation. `addBy` lists who may write a slot. A hook writes as
+`system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
 **The log keeps a reference's hash, never its text.** For a `ref` member, the step's
@@ -160,6 +160,53 @@ goes out in an `<untrusted_data>` tag.
 [`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice that
 explains them.
 
+### A tool that writes a slot
+
+A hook fills a slot from the host's records before each step. A tool fills one from what
+the model asked for. Say the notes app keeps a `draft` slot for the note the model is
+writing. The model may set it and clear it:
+
+```js
+{
+  name: 'draft',
+  shape: 'register',
+  member: 'value',
+  scope: 'conversation',
+  addBy: ['model'],
+  removeBy: ['model'],
+  onRemoved: 'silent',
+}
+```
+
+A `save_draft` tool returns the change on its result, in `slots`, and the run writes it
+once the result is on the conversation:
+
+```js
+const saveDraft = tool({
+  name: 'save_draft',
+  description: 'Saves the note being written, so it stays in view',
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } } },
+  run: async ({ text }) => ({
+    content: 'Draft saved.',
+    slots: [{ op: 'state.set', slot: 'draft', member: { kind: 'value', value: inlineText(text) } }],
+  }),
+})
+```
+
+The run writes each change as the model, because the model chose the arguments that led
+to it. So the slot's `addBy` must list `model` for the tool to set it, and `removeBy` must
+list it for the tool to clear it. A write the slot does not allow is recorded as refused,
+and the model still gets the result. So is a write to a slot the agent does not declare,
+and a `ref` member whose resolver fails. The change shows from the next step. A tool that
+also ends the turn still writes, and the next turn shows the change.
+
+`defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`. So a slot a
+tool fills always reaches the model in an `<untrusted_data>` tag. To show content the
+host vouches for, the tool stores it and a hook writes it into a host slot.
+
+A client-side tool cannot write slots. The client answers for the model, and the slot's
+permissions have no place for that.
+
 ## Where the slots go
 
 The slot block goes after the conversation by default. `slotBlockPosition: 'before'` puts
@@ -171,6 +218,20 @@ With `before`, the slot block and the whole conversation are, and the conversati
 written to the cache again. So an agent whose slots change on most steps should keep
 `after`. [`provider-caching.md`](./provider-caching.md) explains where the cache markers
 go.
+
+An agent with one slot that holds still and one that changes can have both. A slot's own
+`position` overrides `slotBlockPosition` for that slot. A notes app puts the user's
+profile in front and the open note after:
+
+```js
+slots: [
+  { name: 'profile', position: 'before' /* ...the rest of the declaration */ },
+  { name: 'open-note' /* no position, so slotBlockPosition decides: after */ },
+]
+```
+
+The profile then caches with the conversation, and a change to the note re-sends only the
+note.
 
 ## Keeping a tool's results
 
@@ -287,6 +348,26 @@ looks whole and is not.
 reprices every run, old ones included, the next time `whorl-dev` starts. To change a
 price, edit the table, change `version`, and restart. [`metrics.md`](./metrics.md)
 explains why the log records tokens and never money.
+
+### Showing the host's own records
+
+A tool or a reply check can make calls whorl never sees, such as a weather tool's call to
+a paid forecast API. Whorl records only what the run itself observes, so those calls are
+not in the log. A host that keeps its own table of them, keyed by run id and tool call
+id, can show them in `whorl-dev` with a `hostRecords` provider:
+
+```js
+export default agentServeConfig(notesAgent, {
+  renderer,
+  adapter,
+  db: 'data/notes.db',
+  prices,
+  hostRecords: (scope, runIds) => readForecastCalls(scope, runIds), // the host's own query
+})
+```
+
+`whorl-dev` draws each record beside its run and adds its cost to the run's. The provider
+only reads. [`devtools.md`](./devtools.md) describes the record's fields.
 
 ## Running it as a service
 

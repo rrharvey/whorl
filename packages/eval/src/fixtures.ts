@@ -45,7 +45,7 @@ import {
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
 } from '@rrharvey/whorl-run'
-import { parseArguments, type ToolArguments } from '@rrharvey/whorl-tools'
+import { parseArguments, type ToolArguments, type ToolSlotWrite } from '@rrharvey/whorl-tools'
 
 /** A stream holding one run's events. */
 type RunStream = Extract<StreamId, { scope: 'run' }>
@@ -65,6 +65,8 @@ export type FixtureOutcome =
       readonly isError: boolean
       /** The answer the recorded result offered to end the turn with, when it offered one. */
       readonly endTurn?: ContentPart
+      /** The slot writes the recorded result carried, when it carried any. */
+      readonly slots?: readonly ToolSlotWrite[]
     }
   | { readonly kind: 'failure'; readonly failure: Failure }
 
@@ -214,6 +216,7 @@ function fixturesIn(sourceRunId: RunId, events: readonly DurableEvent[]): readon
           result: payload.result,
           isError: payload.isError,
           ...(payload.endTurn === undefined ? {} : { endTurn: payload.endTurn }),
+          ...(payload.slots === undefined ? {} : { slots: payload.slots }),
         },
       })
       continue

@@ -14,12 +14,18 @@
 
 import type { ContentPart } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import type { FixtureProvenance, Fulfilment, ToolFulfiller } from '@rrharvey/whorl-run'
+import {
+  inlineText,
+  type FixtureProvenance,
+  type Fulfilment,
+  type ToolFulfiller,
+} from '@rrharvey/whorl-run'
 import {
   defaultEvalSpec,
   type ToolDeclaration,
   type ToolEvalSpec,
   type ToolResult,
+  type ToolSlotWrite,
 } from '@rrharvey/whorl-tools'
 import type { FixtureSet } from './fixtures.js'
 import { createFixturePool, REPLAY_TIERS } from './match.js'
@@ -100,12 +106,27 @@ export function createReplayFulfiller(options: ReplayFulfillerOptions): ToolFulf
           `the recorded answer for ${name} could not be read from the source conversation`,
         )
       }
+      // The slot writes the recording made come back too, so the replayed run
+      // changes its slots the same way. A value that cannot be read is a miss,
+      // for the same reason an unreadable result is.
+      const slots =
+        outcome.slots === undefined
+          ? undefined
+          : await readSlotWrites(driver, fixtures.scope, outcome.slots)
+      if (slots === 'unreadable') {
+        return missed(
+          spec,
+          declaration,
+          `a slot value the recorded ${name} call wrote could not be read from the source conversation`,
+        )
+      }
       return {
         kind: 'result',
         result: {
           content,
           isError: outcome.isError,
           ...(endTurn === undefined ? {} : { endTurn: { text: endTurn } }),
+          ...(slots === undefined ? {} : { slots }),
         },
         fixture,
       }
@@ -127,6 +148,33 @@ export function createReplayFulfiller(options: ReplayFulfillerOptions): ToolFulf
  * the whole run down with no event to show for it. A failed call that says
  * which content could not be read is a better answer than that.
  */
+/**
+ * The recorded slot writes, with each value read back as inline text. A value
+ * the recording kept in a blob is read from the source conversation, because
+ * the replayed run writes to a conversation of its own.
+ */
+async function readSlotWrites(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  writes: readonly ToolSlotWrite[],
+): Promise<readonly ToolSlotWrite[] | 'unreadable'> {
+  const out: ToolSlotWrite[] = []
+  for (const write of writes) {
+    if ((write.op !== 'state.set' && write.op !== 'state.add') || write.member.kind !== 'value') {
+      out.push(write)
+      continue
+    }
+    const part = write.member.value
+    // Each value is read in turn, so the writes keep their order.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const text = await contentOf(driver, scope, part)
+    if (text === undefined) return 'unreadable'
+    const tags = part.kind === 'dropped' ? [] : part.tags
+    out.push({ ...write, member: { kind: 'value', value: inlineText(text, tags, part.mediaType) } })
+  }
+  return out
+}
+
 async function contentOf(
   driver: StorageDriver,
   scope: ConversationScope,

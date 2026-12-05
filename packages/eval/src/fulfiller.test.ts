@@ -132,6 +132,79 @@ describe('the replay shim', () => {
     })
   })
 
+  it('hands back the slot writes a recording made, with a value kept in a blob read back as text', async () => {
+    const text = 'a note too long to inline'
+    const uri = await driver.putBlob(SCOPE, {
+      hash: 'sha256:note',
+      bytes: new TextEncoder().encode(text),
+    })
+    const ref: ContentPart = {
+      kind: 'ref',
+      mediaType: 'text/plain',
+      bytes: text.length,
+      hash: 'sha256:note',
+      tags: [],
+      uri,
+    }
+    const recorded = fixture(
+      'notes',
+      {},
+      {
+        kind: 'result',
+        result: inline('opened'),
+        isError: false,
+        slots: [
+          { op: 'state.set', slot: 'open-note', member: { kind: 'value', value: ref } },
+          { op: 'state.remove', slot: 'pinned', key: 'n1' },
+        ],
+      },
+    )
+    const shim = createReplayFulfiller({ driver, fixtures: set([recorded]) })
+
+    const fulfilment = await shim.fulfil(call(readOnly('notes'), {}))
+
+    expect(fulfilment).toMatchObject({
+      kind: 'result',
+      result: {
+        content: 'opened',
+        slots: [
+          {
+            op: 'state.set',
+            slot: 'open-note',
+            member: { kind: 'value', value: { kind: 'inline', data: text } },
+          },
+          { op: 'state.remove', slot: 'pinned', key: 'n1' },
+        ],
+      },
+    })
+  })
+
+  it('misses when a slot value the recording wrote cannot be read', async () => {
+    const missing: ContentPart = {
+      kind: 'ref',
+      mediaType: 'text/plain',
+      bytes: 4,
+      hash: 'sha256:gone',
+      tags: [],
+      uri: blobUri('sha256:gone'),
+    }
+    const recorded = fixture(
+      'notes',
+      {},
+      {
+        kind: 'result',
+        result: inline('opened'),
+        isError: false,
+        slots: [{ op: 'state.set', slot: 'open-note', member: { kind: 'value', value: missing } }],
+      },
+    )
+    const shim = createReplayFulfiller({ driver, fixtures: set([recorded]) })
+
+    const fulfilment = await shim.fulfil(call(readOnly('notes'), {}))
+
+    expect(fulfilment.kind).toBe('failure')
+  })
+
   it('replays a recorded failure as a failure', async () => {
     const recorded = fixture(
       'fetch',

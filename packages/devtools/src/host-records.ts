@@ -15,39 +15,12 @@
 
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl-metrics'
 import { listRuns } from './runs.js'
 
-/** One thing a host recorded under a run, such as a paid call a tool made. */
-export interface HostRecord {
-  /** The host's own id. Unique within one answer. */
-  readonly id: string
-  /** When it started, in milliseconds since the epoch, on the same clock as an event's `ts`. */
-  readonly ts: number
-  readonly endedTs?: number
-  readonly runId: RunId
-  /** The tool call it was made in, when there was one. */
-  readonly toolCallId?: string
-  /** A short word the host picks, such as `model` or `search`. */
-  readonly kind: string
-  /** One line for the row, such as `forecast-summary · small-model`. */
-  readonly label: string
-  readonly outcome?: 'running' | 'completed' | 'failed'
-  readonly costUsd?: number
-  readonly facts?: Readonly<Record<string, string | number | boolean>>
-  /** Shown as JSON, for example a model call's request and response. */
-  readonly payload?: unknown
-}
-
-/**
- * Answers with every record the host holds for these runs, in any order.
- *
- * The provider is a reader. It must not write, and the dev tools never call it
- * with a writer open on its behalf.
- */
-export type HostRecordsProvider = (
-  scope: ConversationScope,
-  runIds: readonly RunId[],
-) => Promise<readonly HostRecord[]>
+// The types live in the metrics package, so a host's agent config can name a
+// provider without depending on the dev tools.
+export type { HostRecord, HostRecordsProvider }
 
 /**
  * The host's records for a run and every run beneath it, such as a sub-agent

@@ -19,7 +19,14 @@ export {
   type OfflineMissPolicy,
 } from './matching.js'
 
-export type { EffectfulTool, ReadOnlyTool, ToolDeclaration, ToolResult } from './declaration.js'
+export type {
+  EffectfulTool,
+  ReadOnlyTool,
+  ToolDeclaration,
+  ToolResult,
+  ToolSlotMember,
+  ToolSlotWrite,
+} from './declaration.js'
 
 export {
   allowsTier,

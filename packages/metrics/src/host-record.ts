@@ -1,0 +1,47 @@
+/**
+ * Records a host keeps of the work its tools and checks did, asked for by run.
+ *
+ * Whorl hands every tool its run id and tool call id. A host that keeps its own
+ * table of what a handler did, such as each paid call it made, keys that table
+ * on those ids. A `HostRecordsProvider` is how a reader, such as the dev tools,
+ * asks the host for those rows. The host owns the rows and their schema.
+ *
+ * The types live here, beside the price sheet, because both describe what a
+ * run cost. An agent config can then carry a provider without depending on
+ * the dev tools package.
+ */
+
+import type { RunId } from '@rrharvey/whorl-events'
+import type { ConversationScope } from '@rrharvey/whorl-log'
+
+/** One thing a host recorded under a run, such as a paid call a tool made. */
+export interface HostRecord {
+  /** The host's own id. Unique within one answer. */
+  readonly id: string
+  /** When it started, in milliseconds since the epoch, on the same clock as an event's `ts`. */
+  readonly ts: number
+  readonly endedTs?: number
+  readonly runId: RunId
+  /** The tool call it was made in, when there was one. */
+  readonly toolCallId?: string
+  /** A short word the host picks, such as `model` or `search`. */
+  readonly kind: string
+  /** One line for the row, such as `forecast-summary · small-model`. */
+  readonly label: string
+  readonly outcome?: 'running' | 'completed' | 'failed'
+  readonly costUsd?: number
+  readonly facts?: Readonly<Record<string, string | number | boolean>>
+  /** Shown as JSON, for example a model call's request and response. */
+  readonly payload?: unknown
+}
+
+/**
+ * Answers with every record the host holds for these runs, in any order.
+ *
+ * The provider is a reader. It must not write, and the dev tools never call it
+ * with a writer open on its behalf.
+ */
+export type HostRecordsProvider = (
+  scope: ConversationScope,
+  runIds: readonly RunId[],
+) => Promise<readonly HostRecord[]>

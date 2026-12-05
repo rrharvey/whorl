@@ -8,7 +8,7 @@
  * field `whorl-dev` would not use stops it at startup, with the field named.
  */
 
-import type { PriceSheet } from '@rrharvey/whorl-metrics'
+import type { HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { HostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
@@ -25,6 +25,12 @@ export interface ServeConfig {
    * table. Without it, every cost reads as unpriced.
    */
   readonly prices?: PriceSheet
+  /**
+   * Reads the records the host keeps of work its tools and checks did, such
+   * as a model call a tool made. The screen shows each one beside its run.
+   * Without it, no host records show.
+   */
+  readonly hostRecords?: HostRecordsProvider
 }
 
 // `satisfies` makes the compiler list every field of each type here, so a new
@@ -37,6 +43,7 @@ const SERVE_CONFIG_FIELDS = {
   diagnosticsFile: true,
   hostOptions: true,
   prices: true,
+  hostRecords: true,
 } as const satisfies Record<keyof ServeConfig, true>
 
 const HOST_OPTION_FIELDS = {
@@ -113,6 +120,9 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
     issues.push(
       'prices must be a price sheet, such as one staticPriceSheet() in @rrharvey/whorl-metrics builds',
     )
+  }
+  if (value['hostRecords'] !== undefined && typeof value['hostRecords'] !== 'function') {
+    issues.push('hostRecords must be a function that answers with the records for a set of runs')
   }
   if (issues.length > 0) fail(source, issues, HINT)
   // Every field was checked against the type's own field list just above.

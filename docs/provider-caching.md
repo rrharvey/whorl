@@ -30,8 +30,8 @@ payload that the next step should render identically. The renderer writes the pr
 cache marking at each marked block. The policy only names the positions, because only the
 policy that laid out the payload knows what is stable.
 
-Two things decide where the prefix ends: where the slot block went, and whether anything
-was dropped this step. With `slotBlockPosition: after` and nothing dropped, the next
+Two things decide where the prefix ends: where the slots went, and whether anything was
+dropped this step. With `slotBlockPosition: after` and nothing dropped, the next
 step's payload is this one with new nodes on the end, so everything through the last
 transcript block is stable, and the cut goes there. The slot block after it is the only
 part sent at full price. Dropping anything moves the cut to the system prompt, because
@@ -47,6 +47,12 @@ marker on the slot block still lets it find the system prompt. On Anthropic a ca
 costs a quarter more than plain input, so a host whose slots change on most steps should
 keep `after`. Eviction leaves only the slot block marked, because the transcript behind it
 is not stable.
+
+An agent can split its slots. Each slot may declare a `position` of its own, so the slots
+that hold still go in front and the ones that change go after. The policy marks the slot
+block in front and the last transcript block, as above, and never the block after. A
+change to a slot after the transcript then costs only that block, and a step whose front
+slots held still reads everything else from the cache.
 
 We considered marking the transcript only when the slots matched the previous step, and
 did not build it. A run starts with no record of the previous turn's slots, so the check

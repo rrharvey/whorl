@@ -134,6 +134,12 @@ Notes on the types that need them:
   three fields are optional, so no version moved, and a record without them is a run a
   model's answer ended
   ([`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md)).
+- **A tool's result can change slots.** `tool.call.completed` carries `slots`, the
+  writes the result asked for, so a replay can ask for them again. Each write then has
+  its own `context.state.appended` or `context.state.denied`, written as `model`. On the
+  run stream it carries the call's `toolCallId`. On the conversation stream its
+  `causedBy` is the `tool.call.completed` event. A write to a slot the agent does not
+  declare is denied on the run stream. The field is optional, so no version moved.
 - **Older logs hold fields and a run kind nothing writes now.** Whorl 0.1 to 0.4 wrote
   `spend` on `tool.call.completed` and `tool.call.failed`. Whorl 0.3 and 0.4 wrote runs
   of kind `call`, and `request` on a tool's own `model.request.started`. Whorl 0.4 wrote

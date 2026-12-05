@@ -35,7 +35,7 @@ import {
   type RecordedSlotMember,
 } from './events.js'
 import type { ResolverRegistry } from './resolver.js'
-import type { RunWriter } from './writer.js'
+import type { RunWriter, StageRefs } from './writer.js'
 
 /**
  * `Omit` on its own merges a union's fields before dropping one, which loses
@@ -284,6 +284,9 @@ export async function appendSlotOperation(
  * because it names who the *event* is attributed to — the loop stages
  * everything a hook proposes as `system`, whatever the operation itself
  * says about who may add or remove.
+ *
+ * `refs` ties the event to the step and the tool call that asked for it, when
+ * a tool did. A hook's write leaves them out.
  */
 export async function appendSlotOperationToRun(
   run: RunWriter,
@@ -293,6 +296,7 @@ export async function appendSlotOperationToRun(
   initiator: Initiator,
   anchor: NodeId | undefined,
   resolvers: ResolverRegistry,
+  refs: StageRefs = {},
 ): Promise<AppendSlotOperationResult> {
   // The check reads which kind of member this is and nothing inside it, so
   // dropping first cannot change the answer.
@@ -308,6 +312,7 @@ export async function appendSlotOperationToRun(
       CONTEXT_STATE_DENIED_VERSION,
       initiator,
       payload,
+      refs,
     )
     return { ok: false, reason: check.reason, seq: staged.seq, eventId: staged.event.id }
   }
@@ -317,6 +322,7 @@ export async function appendSlotOperationToRun(
     CONTEXT_STATE_APPENDED_VERSION,
     initiator,
     payload,
+    refs,
   )
   return { ok: true, seq: staged.seq, eventId: staged.event.id }
 }

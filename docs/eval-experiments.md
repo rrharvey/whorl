@@ -32,7 +32,8 @@ Cases come from [`eval-datasets.md`](./eval-datasets.md), each trial's replay is
 `systemPromptVersion`, the assembly policy and its version, `toolSchemaVersions`,
 `placementPolicy`, the slot block position, the restatement cadence. A variant is a
 delta over the baseline in those terms, so the eval run's own record documents most of
-what the variant changed.
+what the variant changed. A variant that moves the slot block leaves a slot that declares
+its own `position` where it is, because the declaration is not a variant axis.
 
 Two promises that sentence makes are broken today, named here instead of left to be
 found. `guardrailPolicyId` is read by nothing. A guardrail is host code passed with the
