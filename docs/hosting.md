@@ -210,9 +210,8 @@ through the delta broadcaster (`DeltaBus`), keyed by conversation, and may be dr
 merged. Everything they carry reappears in a durable event.
 
 Reconnecting is resume, never replay-from-zero. The client sends its last-seen position
-per stream, and the server sends only what is newer. The details, including how eager
-echoes and dropped deltas reconcile, are in
-[`event-log.md`](./event-log.md#reconnecting-mid-run).
+per stream, and the server sends only what is newer. The details are in
+[`event-log.md`](./event-log.md#reconnecting-after-a-dropped-connection).
 
 A client written in another language builds against
 [`client-protocol.md`](./client-protocol.md). It covers the frames, the resume rules, the

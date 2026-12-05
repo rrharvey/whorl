@@ -10,8 +10,7 @@
  * The default scope is tool calls, authorization decisions both ways, human
  * approvals, and configuration changes.
  *
- * One widening from `docs/event-log.md`, which says "mutating tool calls": this
- * takes every tool call, not only the ones that change something. Whether a
+ * The scope takes every tool call, not only the ones that change something. Whether a
  * call was effectful is recorded on `tool.call.started` and nowhere else, so
  * narrowing the other tool events to match would mean remembering, per call,
  * what its start said — state that has to survive a restart, and a restart that

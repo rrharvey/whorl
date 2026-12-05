@@ -29,8 +29,9 @@ the destination.
 | **The streaming channel** | Token deltas and partial tool arguments                    | Transient events never enter the log, by design    |
 | **Faults**                | A rejected write, an undecodable record, a sink that threw | These are not events and never will be — see below |
 
-Its row in the table in [`event-log.md`](./event-log.md): sampled, short retention,
-metadata only, best effort.
+Diagnostics is one of the five readers of the log described in
+[`event-log.md`](./event-log.md). It samples, keeps records for a short time, describes
+content by its shape only, and makes a best effort.
 
 ### The durable log, sampled
 

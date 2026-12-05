@@ -95,10 +95,16 @@ style.
 - Use tables for lookups, never for explanations. A table cell holds a phrase.
   Anything that needs two sentences becomes a short heading with bullets under
   it.
-- Docs describe what the code does and the decisions behind it. Open questions,
-  unbuilt features, to-dos, and known bugs go in GitHub issues, never in a doc,
-  because a doc that tracks them goes stale. A doc may end with an "Open issues"
-  section that links each issue with a few words and nothing more.
+- Docs describe what the code does today. The full reasons for a choice, the
+  options that lost, and how the design got here go in a decision record in
+  `docs/decisions/`, because a reader learning how Whorl works should not wade
+  through its history. A doc keeps a one-sentence reason beside each rule and
+  links the records behind it. Decision records are the one exception to the
+  summary rule above. `docs/decisions/README.md` gives their format.
+- Open questions, unbuilt features, to-dos, and known bugs go in GitHub issues,
+  never in a doc, because a doc that tracks them goes stale. A doc may end with
+  an "Open issues" section that links each issue with a few words and nothing
+  more.
 - An issue whose work changes what a doc says names that doc under
   **Docs to update**. The PR that settles the issue updates the doc and removes
   its line from "Open issues".
