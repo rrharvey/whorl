@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toolRegistry } from '@rrharvey/whorl-tools'
 import { stepRequest, verifyRun } from './context.js'
 import {
+  CLOCK,
   clockTools,
   jsonRenderer,
   recordTurn,
@@ -91,6 +92,49 @@ describe('verifyRun', () => {
     const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
     expect(report.status).toBe('clean')
     expect(report.steps.map((step) => step.status)).toStrictEqual(['match', 'match'])
+  })
+
+  it('rebuilds a step that offered a strict tool, and shows the tool as strict', async () => {
+    // A renderer that writes each offered tool in full, `strict` included, the
+    // way a provider's renderer does. Only `strict: true` is written.
+    const toolsRenderer: Renderer = {
+      ...jsonRenderer,
+      version: 'fake/tools@1',
+      render(input: RenderInput): ProviderRequest {
+        const body = new TextEncoder().encode(
+          JSON.stringify(
+            input.tools.map((tool) => ({
+              name: tool.name,
+              schema: tool.inputSchema,
+              ...(tool.strict === true ? { strict: true } : {}),
+            })),
+          ),
+        )
+        return { ...jsonRenderer.render(input), body, rendererVersion: 'fake/tools@1' }
+      },
+    }
+    const strictClock = {
+      ...CLOCK,
+      strict: true,
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    }
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'noon' }]), 'what time is it?', {
+      tools: toolRegistry([{ declaration: strictClock, run: () => ({ content: 'noon' }) }]),
+      renderer: toolsRenderer,
+    })
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: toolsRenderer })
+    expect(report.status).toBe('clean')
+    const request = await stepRequest(driver, SCOPE, runId, 0, { renderer: toolsRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.tools).toStrictEqual([
+      {
+        name: 'clock',
+        description: 'reads the time',
+        inputSchema: strictClock.inputSchema,
+        strict: true,
+      },
+    ])
   })
 
   it('rebuilds each step with the system prompt its record names', async () => {

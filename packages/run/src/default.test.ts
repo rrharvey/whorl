@@ -1224,6 +1224,28 @@ describe('restating the tools', () => {
     expect(recipe.toolSchemaVersions).toStrictEqual(['read_file@1'])
   })
 
+  it('states `strict` only on a tool that asked for it', () => {
+    // A tool that never set it, or set it false, states the same bytes as
+    // before tools could be strict, so the hash does not move for it.
+    expect(recipeAt(0, undefined, { ...TOOL, strict: false }).tools).toStrictEqual({
+      value: OFFERED,
+      hash: HASH,
+    })
+    const strictOffered: readonly OfferedTool[] = [
+      {
+        name: 'read_file',
+        description: 'Read a file from disk',
+        inputSchema: { type: 'object' },
+        strict: true,
+      },
+    ]
+    expect(recipeAt(0, undefined, { ...TOOL, strict: true }).tools).toStrictEqual({
+      value: strictOffered,
+      hash: toolsHash(strictOffered),
+    })
+    expect(toolsHash(strictOffered)).not.toBe(HASH)
+  })
+
   it('writes no `tools` field at all for a run with no tools', () => {
     const recipe = DEFAULT_POLICY.decide(input([node('n1', 'user', 'hello')]), config()).recipe
     expect('tools' in recipe).toBe(false)

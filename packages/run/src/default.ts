@@ -820,7 +820,14 @@ function promptFields(input: AssemblyInput, config: ResolvedConfig): Partial<Pol
 function toolFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
   if (config.tools.length === 0) return {}
   const offered = config.tools.map(
-    ({ name, description, inputSchema }): OfferedTool => ({ name, description, inputSchema }),
+    ({ name, description, inputSchema, strict }): OfferedTool => ({
+      name,
+      description,
+      inputSchema,
+      // Only when true. A record written before tools could be strict then
+      // hashes the same as one written now for the same tools.
+      ...(strict === true ? { strict: true } : {}),
+    }),
   )
   return {
     tools: restated(

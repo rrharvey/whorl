@@ -360,6 +360,18 @@ describe('tools', () => {
     ])
   })
 
+  it('writes `strict: true` after the schema on a strict tool, and nothing otherwise', () => {
+    const strict = { ...clock, strict: true }
+    const loose = { ...clock, name: 'loose', strict: false }
+    const body = new TextDecoder().decode(
+      anthropicRenderer.render(input([text('user', 'n1', 'hi')], { tools: [strict, loose] })).body,
+    )
+    expect(body).toContain(
+      '"input_schema":{"type":"object","properties":{"zone":{"type":"string"}}},"strict":true}',
+    )
+    expect(body.split('"strict"')).toHaveLength(2)
+  })
+
   it('renders a call as tool_use with a parsed input object', () => {
     const body = decode(
       input([

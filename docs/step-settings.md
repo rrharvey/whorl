@@ -54,7 +54,11 @@ Anthropic's Messages API refuses a forced call (`any` or `tool`) while extended 
 the model's visible reasoning before it answers, is on. The
 Anthropic [renderer](./glossary.md#renderer) therefore sends a forcing step with thinking turned off, and every
 other step keeps the model deciding how much to think. Some newer models refuse forced
-calls outright. On those, use `auto` with an instruction in the system prompt.
+calls outright. On those, use `auto` with an instruction in the system prompt, and set
+`requireToolCall` on the step, as the next section shows. Mark the tool `strict` as well,
+and the provider makes its arguments match the schema, which a forced call also
+promised. [`configuring-an-agent.md`](./configuring-an-agent.md#strict-tool-arguments)
+shows how.
 
 ## When the model answers in words
 

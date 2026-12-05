@@ -186,6 +186,11 @@ What else to set depends on what the tool does:
   gets too long for the model, Whorl drops the oldest turns from the request, and tool
   results go with them. Set `keepNewestResults` to a number, and Whorl keeps that many of
   this tool's newest results even after their turns are dropped.
+- **Its arguments must match the schema**, like a booking tool that breaks on a missing
+  field. Set `strict: true`, and the provider makes every call's arguments match
+  `inputSchema`. Every object in the schema must then set `additionalProperties: false`.
+  [`configuring-an-agent.md`](./configuring-an-agent.md#strict-tool-arguments) explains
+  the rules.
 
 Sometimes a tool's result is the whole answer, and another call to the model would add
 nothing. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) shows how to end

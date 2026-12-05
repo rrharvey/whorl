@@ -94,6 +94,30 @@ describe('parseToolDeclaration', () => {
     expect(issuesOf(readOnly({ efectful: false }))).toContain('unknown field: efectful')
   })
 
+  it('accepts a strict tool whose objects are all closed', () => {
+    const schema = {
+      type: 'object',
+      properties: { city: { type: 'string' } },
+      required: ['city'],
+      additionalProperties: false,
+    }
+    expect(parseToolDeclaration(readOnly({ strict: true, inputSchema: schema })).ok).toBe(true)
+  })
+
+  it('refuses a strict tool with an open object, because the provider would refuse it', () => {
+    expect(issuesOf(readOnly({ strict: true, inputSchema: { type: 'object' } }))).toStrictEqual([
+      'inputSchema is an object without additionalProperties: false',
+    ])
+  })
+
+  it('leaves the schema alone on a tool that is not strict', () => {
+    expect(parseToolDeclaration(readOnly({ strict: false })).ok).toBe(true)
+  })
+
+  it('rejects a strict that is not a boolean', () => {
+    expect(issuesOf(readOnly({ strict: 'yes' }))).toContain('strict must be a boolean when present')
+  })
+
   it('rejects the eval fields, which now belong to the eval spec', () => {
     expect(issuesOf(readOnly({ identityFields: ['path'] }))).toContain(
       'unknown field: identityFields',

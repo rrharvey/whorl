@@ -2,8 +2,8 @@
  * The tool declaration — host-authored, and the thing that has to exist before
  * the first tool does.
  *
- * Everything here is read at run time. `name`, `description`, and `inputSchema`
- * go out in every request; `effectful` and `honorsIdempotencyKey` decide where
+ * Everything here is read at run time. `name`, `description`, `inputSchema` and
+ * `strict` go out in every request; `effectful` and `honorsIdempotencyKey` decide where
  * the intent barrier goes and what resume does with a dangling record.
  *
  * {@link ToolResult} is here too, because what a tool answers with is part of
@@ -29,14 +29,33 @@ interface ToolDeclarationBase {
   /**
    * JSON Schema for the arguments, handed to the provider unchanged.
    *
-   * Opaque here. The framework never validates against it — that is the
-   * provider's job and then the tool's — but it does hash it, because it goes
-   * into the payload and so into `renderedHash`.
+   * The framework never validates a call's arguments against it. That is the
+   * provider's job and then the tool's. It does hash the schema, because the
+   * schema goes into the payload and so into `renderedHash`. On a
+   * {@link strict} tool, `toolRegistry` also checks that every object in the
+   * schema is closed.
    */
   readonly inputSchema: Readonly<Record<string, unknown>>
 
   /**
-   * Which version of {@link description} and {@link inputSchema} this is.
+   * Asks the provider to guarantee that every call's arguments match
+   * {@link inputSchema}. Left out, the model's arguments are only as good as
+   * the model.
+   *
+   * Providers that offer this need every object in the schema to set
+   * `additionalProperties: false`. `toolRegistry` and `parseToolDeclaration`
+   * refuse a strict tool whose schema has an object without it. Providers also
+   * do not support some keywords in strict mode, such as `minimum` or
+   * `maxLength`. Whorl does not check those, so leave them out of a strict
+   * schema.
+   *
+   * It goes out in the request, so changing it moves `schemaVersion`.
+   */
+  readonly strict?: boolean
+
+  /**
+   * Which version of {@link description}, {@link inputSchema} and
+   * {@link strict} this is.
    *
    * Lands on `context.assembled` as part of `toolSchemaVersions`, as
    * `name@schemaVersion`. Bump it whenever either field changes, for the same
