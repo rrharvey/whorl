@@ -109,8 +109,8 @@ Notes on the types that need them:
   already saw, the count of streamed deltas, and whatever partial usage the provider
   reported. A number the provider never sent stays absent, and the metrics projection
   labels any estimate as an estimate. The event never fakes a fact.
-  [`surviving-a-crash.md`](./surviving-a-crash.md) covers what happens to the partial
-  text.
+  [`streaming-and-interruption.md`](./streaming-and-interruption.md) covers what happens
+  to the partial text.
 - **`tool.call.started` is the intent record, written before the tool runs.** For an
   effectful tool the loop flushes it to disk and waits, so an effect can never happen
   without a durable record that it was attempted. Every `tool.call.started` carries an

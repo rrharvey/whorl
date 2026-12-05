@@ -53,20 +53,21 @@ Test a change against recorded conversations before it ships.
 
 How whorl works inside. Read these to change whorl or to debug below the API.
 
-| Document                                                       | What it covers                                                                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`start-here.md`](./start-here.md)                             | What whorl is, the package map, the five-minute path, where the project stands |
-| [`how-a-turn-runs.md`](./how-a-turn-runs.md)                   | One message in, one answer out, with every event it writes                     |
-| [`event-log.md`](./event-log.md)                               | The log, the projections, redaction, and auditing                              |
-| [`conversation.md`](./conversation.md)                         | The message tree, slots, and how state is computed by replay                   |
-| [`context-assembly.md`](./context-assembly.md)                 | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
-| [`default-assembly-policy.md`](./default-assembly-policy.md)   | The framework's own assembly policy, rule by rule                              |
-| [`provider-caching.md`](./provider-caching.md)                 | Where the policy marks the cached front of the request, and why                |
-| [`slot-content-trust.md`](./slot-content-trust.md)             | How slot content is tagged as data, and the notice that explains the tags      |
-| [`surviving-a-crash.md`](./surviving-a-crash.md)               | Durability tiers, resume, stalled writers, and races on the head               |
-| [`storage.md`](./storage.md)                                   | The driver interface a host implements, and the SQLite and memory drivers      |
-| [`storage-queries.md`](./storage-queries.md)                   | Listing streams, conversations, and tenants, and watching a stream             |
-| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) | Reader bookmarks, the deletion gate, and rebuilding a projection               |
+| Document                                                           | What it covers                                                                 |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [`start-here.md`](./start-here.md)                                 | What whorl is, the package map, the five-minute path, where the project stands |
+| [`how-a-turn-runs.md`](./how-a-turn-runs.md)                       | One message in, one answer out, with every event it writes                     |
+| [`event-log.md`](./event-log.md)                                   | The log, the projections, redaction, and auditing                              |
+| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                   |
+| [`context-assembly.md`](./context-assembly.md)                     | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
+| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                              |
+| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why                |
+| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags      |
+| [`surviving-a-crash.md`](./surviving-a-crash.md)                   | Durability tiers, resume, stalled writers, and races on the head               |
+| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped                 |
+| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers      |
+| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream             |
+| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection               |
 
 ## Reference
 
@@ -88,8 +89,9 @@ Seven documents left `docs/` during the reorganization, and git history keeps th
 - `event-taxonomy.md` was split into four pages, so each topic could be read on its own:
   [`events-reference.md`](./events-reference.md),
   [`content-parts.md`](./content-parts.md), [`context-record.md`](./context-record.md),
-  and [`surviving-a-crash.md`](./surviving-a-crash.md). Read the final text with
-  `git show 75dc80a:docs/event-taxonomy.md`.
+  and [`surviving-a-crash.md`](./surviving-a-crash.md). The streaming part of the last
+  page later moved to [`streaming-and-interruption.md`](./streaming-and-interruption.md).
+  Read the final text with `git show 75dc80a:docs/event-taxonomy.md`.
 - `storage-driver.md` was split into [`storage.md`](./storage.md) and
   [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md). Read the final text
   with `git show 75dc80a:docs/storage-driver.md`.

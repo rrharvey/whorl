@@ -9,14 +9,13 @@ the record and the code have drifted apart, which is the failure that would othe
 unnoticed. The `/verify` walkthrough in [`how-a-turn-runs.md`](./how-a-turn-runs.md)
 shows this check in action.
 
-Rebuilding has a third outcome besides match and mismatch: inputs unavailable, for when a
-deletion removed content the rebuild needs, or a record predates what the current code
-can replay. Tooling reports that as "can't try," never as tampering.
+Rebuilding has a third outcome besides match and mismatch: inputs unavailable. The
+rebuild reports it when a blob or a pointed-to statement is missing, when a slot
+reference cannot be resolved, or when a policy or renderer version the current code does
+not carry wrote the step. Tooling reports that as "can't try," never as tampering.
 
-Two shapes keep the record affordable. Decisions the assembler made that the tree does
-not imply get recorded once, as deviations, and a rebuild replays each one instead of
-re-deciding it. Fields too big to write on every step, meaning the system prompt, the
-tool declarations, and the slot membership, get written in full periodically, with a
+Two shapes keep the record affordable. Decisions the assembler made that the tree does not imply get recorded as deviations, and a rebuild replays each one instead of
+re-deciding it. Fields too big to write on every step, meaning the system prompt, the tool declarations, the slot membership and the skill catalog, get written in full periodically, with a
 hash-plus-position pointer in between.
 
 This page is the field-by-field reference for the record, and for the rules that make a
@@ -26,33 +25,33 @@ rebuild trustworthy.
 
 Identity plus proof, never the payload itself:
 
-| Field                                                                                              | Notes                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `headNodeId`                                                                                       | The leaf the transcript ended on. Walk parents to recover the path                                                                                                                                                                           |
-| `substitutions[]`                                                                                  | Which summaries stood in for which ranges: ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                  |
-| `deviations[]`                                                                                     | What the assembler did that the tree does not imply — see below                                                                                                                                                                              |
-| `slots`                                                                                            | Active slot members with pins and hashes. A restated field, like the two below. (A slot is named state shown to the model outside the transcript)                                                                                            |
-| `model`, `providerId`                                                                              | Which model, at which provider, on this step. Stated outright because one renderer serves every model a provider offers, so `rendererVersion` cannot answer this. A turn's step settings may pick a different model per step                 |
-| `toolChoice?`                                                                                      | What this step let the model do with the tools: `auto`, `any`, a named `tool`, or `none`. The loop writes it, because it changes the request and never the blocks. Absent when the host set none, which renders with no tool-choice field    |
-| `systemPrompt`                                                                                     | The prompt text this step was assembled with: stated in full (text plus hash) on a run's first step, on every change, and on a set cadence; a `{hash, seq}` pointer in between. A step whose settings name their own prompt records that one |
-| `tools`                                                                                            | The offered tools, restated the same way — for each one, exactly the request-facing slice: name, description, input schema                                                                                                                   |
-| `skills?`                                                                                          | The skill catalog the system region listed, one name and description per skill, restated on the `systemPrompt` cadence. Absent when the agent declares no skills                                                                             |
-| `systemPromptVersion`, `toolSchemaVersions`, `guardrailPolicyId`, sampling params                  | Which template and which schema revisions produced the values, present on every record so "did this run use Tuesday's prompt" needs no pointer-following                                                                                     |
-| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                                      | Which assembly policy ran, and under which reducers (the code that folds events into state). The id names the policy; the version names how it behaved                                                                                       |
-| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion?`                                 | Any other code whose output enters the payload. `budgetEstimatorVersion` is required whenever the size budget is estimated                                                                                                                   |
-| `memberRendererVersions[]?`                                                                        | `id@version` per renderer that turned a slot member into text this step                                                                                                                                                                      |
-| `placementPolicy`, `slotOrderingVersions`, `restatementSteps`, `slotBlockPosition?`, `dataNotice?` | Declared configuration that changes the rendered bytes or the record's shape. `restatementSteps` carries one cadence per restated field. A slot on the other side of the transcript from `slotBlockPosition` carries its own `position`      |
-| `rngSeed?`                                                                                         | The only randomness assembly may read. A policy that samples takes its seed from here, so a rebuild makes the same selection                                                                                                                 |
-| `proposalHookVersions[]?`                                                                          | Which proposal-phase hooks ran, and which hook emitted each recorded operation                                                                                                                                                               |
-| `assembledAt`                                                                                      | The clock value assembly used. If the date or time enters the prompt in any form, it comes from this field, because reading the wall clock inside assembly would break rebuilding                                                            |
-| `cacheBreakpoint?`                                                                                 | Where the policy said the payload stops being identical next step, so the renderer can tell the provider what to cache. A region plus a node id, never a block number                                                                        |
-| `renderedHash`                                                                                     | The hash of the exact provider payload sent                                                                                                                                                                                                  |
-| `contextIntegrity`                                                                                 | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                         |
+| Field                                                                                                                                   | Notes                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `headNodeId`                                                                                                                            | The leaf the transcript ended on. Walk parents to recover the path                                                                                                                                                                                                                                |
+| `substitutions[]`                                                                                                                       | Which summaries stood in for which ranges: ordered, non-overlapping `{fromNodeId, toNodeId, summaryNodeId}`                                                                                                                                                                                       |
+| `deviations[]`                                                                                                                          | What the assembler did that the tree does not imply — see below                                                                                                                                                                                                                                   |
+| `slots`                                                                                                                                 | Active slot members with pins and hashes. A restated field, like the two below. (A slot is named state shown to the model outside the transcript)                                                                                                                                                 |
+| `model`, `providerId`                                                                                                                   | Which model, at which provider, on this step. Stated outright because one renderer serves every model a provider offers, so `rendererVersion` cannot answer this. A turn's step settings may pick a different model per step                                                                      |
+| `toolChoice?`                                                                                                                           | What this step let the model do with the tools: `auto`, `any`, a named `tool`, or `none`. The loop writes it, because it changes the request and never the blocks. Absent when the host set none, which renders with no tool-choice field                                                         |
+| `systemPrompt`                                                                                                                          | The prompt text this step was assembled with: stated in full (text plus hash) on a run's first step, on every change, and on a set cadence; a `{hash, seq}` pointer in between. A step whose settings name their own prompt records that one                                                      |
+| `tools`                                                                                                                                 | The offered tools, restated the same way — for each one, exactly the request-facing slice: name, description, input schema                                                                                                                                                                        |
+| `skills?`                                                                                                                               | The skill catalog the system region listed, one name and description per skill, restated on the `systemPrompt` cadence. Absent when the agent declares no skills                                                                                                                                  |
+| `systemPromptVersion?`, `toolSchemaVersions`, sampling params                                                                           | Which template and which schema revisions produced the values, so "did this run use Tuesday's prompt" needs no pointer-following. `systemPromptVersion` is absent when no prompt is configured                                                                                                    |
+| `assemblyPolicyId`, `assemblyPolicyVersion`, `reducerVersion`                                                                           | Which assembly policy ran, and under which reducers (the code that folds events into state). The id names the policy; the version names how it behaved                                                                                                                                            |
+| `rendererVersion`, `resolverVersions[]`, `budgetEstimatorVersion`                                                                       | Any other code whose output enters the payload. `budgetEstimatorVersion` is always written, because the budget is always estimated by size                                                                                                                                                        |
+| `memberRendererVersions[]?`                                                                                                             | `id@version` per renderer that turned a slot member into text this step                                                                                                                                                                                                                           |
+| `placementPolicy`, `slotOrderingVersions`, `restatementSteps`, `slotBlockPosition?`, `dataNotice?`, `includeDate`, `includeInterrupted` | Declared configuration that changes the rendered bytes or the record's shape. `restatementSteps` carries one cadence per restated field. A slot on the other side of the transcript from `slotBlockPosition` carries its own `position`. No code reads `placementPolicy` yet. It is only recorded |
+| `rngSeed?`                                                                                                                              | Reserved. No policy samples, and nothing writes or reads this field                                                                                                                                                                                                                               |
+| `proposalHookVersions[]?`                                                                                                               | Which proposal-phase hooks ran, and which hook emitted each recorded operation                                                                                                                                                                                                                    |
+| `assembledAt`                                                                                                                           | The clock value assembly used. If the date or time enters the prompt in any form, it comes from this field, because reading the wall clock inside assembly would break rebuilding                                                                                                                 |
+| `cacheBreakpoint?`                                                                                                                      | Where the policy said the payload stops being identical next step, so the renderer can tell the provider what to cache. A region plus a node id, never a block number                                                                                                                             |
+| `renderedHash`                                                                                                                          | The hash of the exact provider payload sent                                                                                                                                                                                                                                                       |
+| `contextIntegrity`                                                                                                                      | `reconstructible` \| `snapshot-only`                                                                                                                                                                                                                                                              |
 
 Every field on that list obeys the one payload rule from
 [`events-reference.md`](./events-reference.md): nothing grows with the length of the run.
 `deviations[]` and `substitutions[]` are bounded by how much the assembler diverged and
-how much summarizing happened, and the three restated fields are bounded by their own
+how much summarizing happened, and the four restated fields are bounded by their own
 size within one event and by their cadence across a session.
 
 Each step's record holds the prompt that step was assembled with. A turn whose steps run
@@ -68,16 +67,16 @@ the fact.
 ## Deviations: decide first, render second
 
 A deviation is anything the assembler did that the tree does not imply: a dropped
-message, a truncation, injected retrieval, a slot budget eviction, or one of the two ways
-to resolve a tool call whose result never arrived (synthesize an error result, or drop
-the call).
+message, a slot budget eviction, a skipped hook, or one of the two ways to resolve a tool
+call whose result never arrived (synthesize an error result, or drop the call).
 
 `deviations[]` forces the assembly into two phases. Live assembly and rebuilding have to
 produce identical bytes, and computing the payload in one pass is a classic source of
-silent divergence between them. So a decision phase records the deviations first, and a
-render phase builds the payload from what was recorded. A rebuild runs that same render
-phase over the same records. One render path, shared, so "what we did" and "what we say
-we did" cannot drift.
+silent divergence between them. So the policy's `decide` returns the blocks together with the deviations that explain
+them, and the renderer turns the blocks into bytes. A rebuild calls the policy's `replay`
+instead. It builds the blocks from the recorded deviations, with the same builder
+functions `decide` uses, and then calls the same renderer. The shared builders keep "what
+we did" and "what we say we did" from drifting.
 
 Every deviation names its `kind`. The kinds the framework's own policies write:
 
@@ -89,14 +88,17 @@ Every deviation names its `kind`. The kinds the framework's own policies write:
 | `slot-member-drifted`            | `slot`, `key?`, `pinnedHash`, `observedHash` |
 | `slot-budget-evicted`            | `slot`, `evictedCount`, `maxMembers`         |
 | `kept-through-compaction`        | `nodeIds[]` kept after a summary             |
+| `proposal-hook-skipped`          | `hookId`, `hookVersion`, `reason`            |
 
-The vocabulary grows, and a host's own assembly policy may add to it. So a reader that
-meets a kind it does not recognize keeps the deviation. Dropping one would turn "the
-assembler did something the tree does not imply" into "nothing happened," which is the
-one reading that is never safe. A reader that cannot act on a kind can still count it,
-show it, and refuse to claim the context was reconstructible. The one thing an unknown
-kind forbids is replaying it: a rebuild that meets a kind it cannot apply reports inputs
-unavailable, and never re-decides the question itself.
+The loop writes `proposal-hook-skipped`, never the policy. A skipped hook does not change
+how the blocks are decided, so `replay` passes over it.
+
+The vocabulary can grow. A reader that meets a kind it does not recognize keeps the
+deviation, and the Inspector shows it. Dropping one would turn "the assembler did
+something the tree does not imply" into "nothing happened," which is the one reading that
+is never safe. The one thing an unknown kind forbids is replaying it. The default
+policy's `replay` throws `unknown-deviation` on a kind it does not know, and never
+re-decides the question itself.
 
 Not everything a policy does is a deviation. A rule that always fires the same way on the
 same tree is implied by the recipe, so it goes unrecorded: excluding `interrupted` nodes
@@ -173,36 +175,27 @@ changes which nodes survive stays out, because those decisions already land in
 
 One consequence is worth saying plainly: a recorded prompt is a durable copy of whatever
 is in it. A credential or personal data templated into a prompt now lives on a stream
-with its own retention, and gets carried into any eval fixture exported from it. The
-`secret` tag and its fixed marker ([`content-parts.md`](./content-parts.md)) answer this
-the same way they answer it for message content. A host that redacts a prompt after the
-fact has falsified `reconstructible`, and tooling reads that as inputs unavailable, never
-as tampering.
+with its own retention, and gets carried into any eval fixture exported from it. The `secret` tag ([`content-parts.md`](./content-parts.md)) applies only to content
+parts, so it cannot protect a prompt. Keep credentials and personal data out of prompt
+templates. Whorl has no way to redact a recorded prompt. If a host edited one in the log,
+the rebuild would report a mismatch.
 
 ## What a rebuild promises
 
-`contextIntegrity: reconstructible` describes write time, and a later deletion can
-falsify it. That is why inputs unavailable exists as an outcome.
+`contextIntegrity: reconstructible` describes write time. A blob can go missing later,
+or a resolver's source can change, and then the step can no longer be rebuilt. That is
+why inputs unavailable exists as an outcome.
 
-Rebuilding is promised for a support window, never forever. Every historical assembly
-policy, reducer, resolver, and renderer version has to stay runnable, and that costs real
-maintenance. Beyond the window, the escape hatch below is the fallback. Two inputs are
-off that list on purpose. The system prompt came off it when the text moved into the
-record: it is data now, aging with the stream's retention instead of with the support
-window. The budget estimator was never on it, because evictions are recorded in
+The development tools rebuild only steps written by the default policy and renderer
+versions the current build carries. A step written by any other version reports inputs
+unavailable. How long older versions should stay runnable is an open question
+([#25](https://github.com/rrharvey/whorl/issues/25)). Two inputs never need an old version kept runnable. The system prompt is one, because its text is in the record. It is data now, and it ages with the stream's retention. The budget estimator is the other, because evictions are recorded in
 `deviations[]` and a rebuild replays the decision, so nobody has to keep an old tokenizer
 runnable. `budgetEstimatorVersion` answers "why did it drop that message," which is a
 debugging question.
 
 `budgetLimit` itself stays outside the record entirely: a rebuild applies the recorded
 decisions and runs no size estimator, so the limit cannot reach the rebuilt bytes.
-
-**The escape hatch.** Full request capture stays available for regulated actions and
-error cases. It is sampled, never universal. It is stored as a blob
-reference, never inline, and deduplicated at message level, because each full snapshot is a strictly longer string
-than the last, so payload-level deduplication does nothing. A prompt large enough that
-recording it inline is the wrong trade takes the same road: stored as a reference. That
-path needs the resolver machinery, so it is not settled here.
 
 ## Open issues
 

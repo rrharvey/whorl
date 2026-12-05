@@ -30,12 +30,12 @@ block switching models mid-thread.
 
 **One deliberate dent: provider-bound reasoning.** Some providers require an assistant
 turn's signed reasoning blocks to be sent back word for word when the conversation
-continues, most critically across tool use. For those providers, reasoning is
-conversation state, so assistant nodes carry one provider-labeled part holding the
-provider's own block, stored untouched as a blob reference and tagged `internal`. It
-cannot be rebuilt from streamed deltas, because the signature would be missing. Renderers
-for a different provider omit the part, so switching models mid-thread still works. What
-you cannot do is resume a suspended turn on a different model, which was always true.
+continues, most critically across tool use. For those providers, reasoning is conversation state. An assistant node carries it in its
+own `reasoning` field, apart from `parts`. The field names the provider and holds the
+provider's block, stored inline and tagged `internal`. It cannot be rebuilt from streamed
+deltas, because the signature would be missing. The default assembly policy leaves the
+block out when the request goes to a different provider, so switching models mid-thread
+still works.
 
 **Interrupted output becomes a tree node**, marked `interrupted`, because "continue where
 you stopped" is a normal user move and content that lives only on an event cannot be
@@ -52,17 +52,17 @@ optional host policy. The schema decision is the scoping, never the cipher.
 
 ## Summaries are derived, and they cost real money
 
-Summarizing old history is a context-assembly concern, never a storage one. A summary is
-a new node referencing the range it replaced, and the originals remain, so storage is
-never lossy on the model's behalf.
+Summarizing old history is a context-assembly concern, never a storage one. A summary is a new assistant node, and the originals remain, so storage is never lossy
+on the model's behalf. The `context.compacted` event records which range the summary
+replaces.
 
 The record of it, `context.compacted`, carries a list of ranged substitutions instead of
 a single node id, because a long session gets summarized repeatedly, partially, and in
 layers, and one id could only describe one summary standing in for one prefix.
 
 Summarization is a model call, so it runs as one: a sub-run with its own `run.started`,
-normal `model.*` events, metered usage, and failures recorded instead of swallowed. The
-summary node pins the producing run's id. Nothing about it is unaudited spend.
+normal `model.*` events, metered usage, and failures recorded instead of swallowed. `context.compacted` names the run that produced the summary. Nothing about it is
+unaudited spend.
 
 ## State is computed by replay
 
@@ -77,16 +77,15 @@ leaks state onto a path the user never took. For the same reason, removal is an
 operation, never a deletion: deleting the record of an addition would break the branch
 where the item was legitimately present.
 
-**The replay takes a viewpoint as well as a node.** The real signature is
-`state(node, viewpoint)`: the path is filtered by which scopes are still alive from where
-the caller stands. A run-scoped operation physically stays on the path after its run
-ends, so applying everything naively would leak an expired run's state into the next run.
+**Run-scoped state lives on the run's own stream.** Conversation-scoped operations are
+written to the conversation's stream and replayed along the path. Run- and local-scoped
+operations are written to the run's own stream, and a step reads only its current run's
+stream. An expired run's state therefore never reaches the next run.
 
-**Snapshots are a cache, never a requirement.** Replay cost grows with operations on the
-path, not with messages, and most nodes carry no operations at all. Four properties hold
-from day one so a snapshot cache can be added without changing any contract: the
-replay functions are pure, nodes are immutable, state is serializable, and
-`reducerVersion` is recorded. Because nodes are immutable, a snapshot at a node is valid
+**Snapshots would be a cache, never a requirement.** Whorl has no snapshot cache. Each
+step reads the conversation's whole stream and replays the operations on the path. Four
+properties hold so a snapshot cache can be added without changing any contract: the
+replay functions are pure, nodes are immutable, state is serializable, and `reducerVersion` is recorded on every `context.assembled` event. Because nodes are immutable, a snapshot at a node is valid
 forever and shared by every branch descending from it.
 
 ## The operation set
@@ -110,7 +109,9 @@ would serve ([#26](https://github.com/rrharvey/whorl/issues/26)).
 
 ## Slot declarations
 
-All domain specificity lives in host-supplied declarations, never host-supplied code:
+All domain specificity lives in host-supplied declarations. The reducers stay framework
+code. A declaration may also name host code for rendering members, and resolvers are host
+code:
 
 ```
 slot "<name>" {
@@ -127,8 +128,9 @@ slot "<name>" {
 ```
 
 Because the framework understands shape without understanding meaning, budget
-enforcement, eviction, permission checks, removal markers, replay inspection, and uniform
-audit records all work for slots the framework has never heard of.
+enforcement, eviction, permission checks, replay inspection, and uniform audit records
+all work for slots the framework has never heard of. Assembly does not read `onRemoved`
+and renders no removal marker ([#61](https://github.com/rrharvey/whorl/issues/61)).
 
 **Ordering is declared, never smuggled.** Position in a prompt matters: a file list wants
 newest first, retrieved documents want relevance order. A resolver cannot carry the
@@ -152,17 +154,13 @@ to say about it.
 **Reducers belong to the framework, never the host.** (A reducer is the code that applies
 one operation to the running state.) If hosts supplied reducer functions, purity would be
 an honor system, and the rebuild guarantee would die the first time someone read a clock
-inside one. With a closed shape set, the framework owns the reducers and purity is true
-by ownership. Custom reducers stay available as an escape hatch: declared, versioned, and
-downgrading `contextIntegrity` ([`context-assembly.md`](./context-assembly.md)).
+inside one. With a closed shape set, the framework owns the reducers and purity is true by ownership.
+There is one reducer, `whorl/reducer@1`, and no host can supply another.
 
 ## Scoping
 
-Every operation declares a scope at write time: `conversation`, `run`, or `local`. A
-sub-agent replays its parent's conversation-scoped state at the fork point, writes freely
-to `local`, and affects the parent only by emitting an operation onto the parent's path.
-Without scoping, sub-agents either see nothing, which breaks delegation, or share mutable
-state with the parent, which breaks isolation and forking. Backfilling a scope onto
+Every operation declares a scope at write time: `conversation`, `run`, or `local`. Whorl has no sub-agents, and the `local` scope is reserved for them. Without scoping, sub-agents would either see nothing, which breaks delegation, or share mutable state with
+the parent, which breaks isolation and forking. Backfilling a scope onto
 existing operations later would be guesswork, which is why the field exists from day one.
 
 **Choosing a scope.** A slot's declaration fixes its scope, and the framework refuses a
@@ -176,19 +174,18 @@ write that names a different one. Pick it by how long the state stays true:
 - `local` is for a sub-agent's own working state, which its parent never sees. Today the
   framework stores and replays it exactly like `run`, on the run's own stream.
 
-A run-scope write stays on the conversation path after its run ends. The replay skips them
-because it reads the path from a viewpoint, as
+A run-scope write lives on the run's own stream, so the next run never reads it, as
 [the section on replay](#state-is-computed-by-replay) explains.
 
 ## Who may write, and through what
 
 Two independent axes: who initiated an operation, and where it executes.
 
-|                    | Initiator | Execution  | Run lifecycle            |
-| ------------------ | --------- | ---------- | ------------------------ |
-| Server-side tool   | model     | in-process | continues                |
-| Client-side tool   | model     | remote     | suspends, resumes        |
-| Direct user action | user      | remote     | idle, or arrives mid-run |
+|                    | Initiator | Execution  | Run lifecycle     |
+| ------------------ | --------- | ---------- | ----------------- |
+| Server-side tool   | model     | in-process | continues         |
+| Client-side tool   | model     | remote     | suspends, resumes |
+| Direct user action | user      | remote     | idle              |
 
 **There is no separate extension point for proposing state.** Every one of these,
 including the pre-assembly hook in [`context-assembly.md`](./context-assembly.md), emits
@@ -202,27 +199,17 @@ to be the host. It writes them after the result node, anchored there, so a fork 
 drops the result also drops the write. A conversation-scope write names the call's
 `tool.call.completed` event as its cause. A run-scope write carries the call's id.
 
-**A client-fulfilled result carries identifiers only, never content.** The framework
-looks the identifiers up, pins, and hashes server-side. Returning content would hand the
-client write access to the prompt. Where the model constructed the candidate set, the
-candidate ids are recorded on `tool.call.requested`, and any result outside the set is
-rejected.
+**A client-fulfilled result cannot write slots.** Its content becomes the tool's result
+message, but a result that carries `slots` is refused. A client that could write slots
+would have write access to the prompt.
 
 ## When an operation lands
 
-- **Run idle.** The operation appends at the head and takes effect immediately.
-- **Run in flight.** The context for the current step has already been sent and cannot be
-  recalled, so the operation is recorded with its true arrival time and applied at the
-  next step boundary. Recorded-when and applied-where are separate fields, which keeps
-  the audit trail honest about arrival, keeps the replay deterministic, and lets the UI
-  show the change immediately without lying.
-
-**A pending operation does not survive a fork.** A mid-flight operation waits for a step
-boundary that is a node not yet created. If the user forks from an earlier node first,
-the operation stays recorded but never enters the new branch's replay. Carrying it over
-would detach operations from paths, which is the side-table leak the replay design
-exists to prevent. The UI should say the change did not carry over, because the user
-likely assumes it did.
+- **Run idle.** `appendSlotOperation` anchors the operation at the head, and the next
+  replay picks it up.
+- **Inside a run.** A hook or a tool anchors its write at the head when it writes. A
+  hook's write lands before assembly, so the same step sees it. A tool's write lands
+  after its result message, so the next step sees it.
 
 ## Open issues
 

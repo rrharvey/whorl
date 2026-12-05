@@ -185,8 +185,11 @@ What else to set depends on what the tool does:
   Also set `honorsIdempotencyKey`, which answers one question: if the server crashes in
   the middle of the call, is it safe to call the tool again? Each call gets an
   `idempotencyKey` in its context. Set the field to `true` if your tool makes sure the same
-  key only ever takes effect once. Whorl then retries the call after a crash. With
-  `false`, Whorl never retries. It records that the outcome is unknown and stops.
+  key only ever takes effect once. Whorl records both fields on the call. After a
+  crash, `reconcile` labels each unfinished call. With `true`, the label is `retry`,
+  which means it is safe to call the tool again with the same key. With `false`, the
+  label is `unknown-outcome`. Whorl never calls the tool again itself. Your host decides
+  what to do with the label.
 - **Its result must stay visible**, like a document the model opened. When a conversation
   gets too long for the model, Whorl drops the oldest turns from the request, and tool
   results go with them. Set `keepNewestResults` to a number, and Whorl keeps that many of

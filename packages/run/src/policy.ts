@@ -107,7 +107,7 @@ export interface AssemblyConfig {
    *
    * The middle of the three layers in `@rrharvey/whorl-tools`: a tool's own
    * `suspensionTimeoutMs` wins over this, and the framework's constant is
-   * underneath both. Nothing reads it until suspension ships.
+   * underneath both. `findExpiredSuspensions` reads it to measure each wait.
    */
   readonly defaultSuspensionTimeoutMs?: number
   /**
