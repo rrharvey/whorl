@@ -19,7 +19,7 @@
  *   export is a `HostOptions` value.
  * - `--config <path>` (default: `./devtools.local.mjs`, loaded only if it
  *   exists) dynamically `import()`s a file whose default export is a
- *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`
+ *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`
  *   alongside `hostOptions`, so one gitignored file holds everything a
  *   local run needs. Both files are checked when they load, and any field
  *   `whorl-dev` would not use stops it with the field named. CLI flags win over the config file when both are
@@ -125,6 +125,7 @@ async function main(): Promise<void> {
     ...(diagnosticsFile === undefined ? {} : { diagnosticsFile }),
     ...(hostOptions === undefined ? {} : { host: hostOptions }),
     ...(config.prices === undefined ? {} : { prices: config.prices }),
+    ...(config.hostRecords === undefined ? {} : { hostRecords: config.hostRecords }),
   })
   await server.listen(port, host)
   console.log(

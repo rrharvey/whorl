@@ -195,8 +195,8 @@ local loop, where `whorl-dev` is the only thing writing.
 Whorl hands every tool its run id and its tool call id. A host that records a tool's own
 work, such as a weather tool's call to a paid forecast API, keys its table on those ids.
 So the join between the run and the host's rows already exists. The dev tools take an
-optional `hostRecords` provider, on both `createDevtoolsServer` and `runCli`, that asks
-for those rows by run:
+optional `hostRecords` provider that asks for those rows by run. `createDevtoolsServer`
+and `runCli` take it as an option, and `whorl-dev` takes it from its config file:
 
 ```ts
 hostRecords?: (scope: ConversationScope, runIds: readonly RunId[]) => Promise<readonly HostRecord[]>
@@ -211,6 +211,11 @@ This reversed an earlier decision. The dev tools used to leave a host's records 
 host's own screen. That meant a host script printing JSON was the only way to read them
 beside a run, and a coding agent reading `whorl runs trace` never saw them. The host still
 owns the records and their schema. Whorl only asks for them by run and lays them out.
+
+**A record need not name a tool call.** A host that checks each reply with a model call
+of its own has no tool call to key it on. It records the run and leaves the call out. The
+screen lists such a record in its run's card, and the event stream places it under the
+last event its run wrote before the record started.
 
 **A record is never an event.** An event's `seq` is unique only within its own stream, and
 the screen's folds and keyboard cursor run over events. So a record keeps its own id,

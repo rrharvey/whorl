@@ -32,15 +32,30 @@ const summary = {
   payload: { request: { city: 'Oslo' } },
 }
 
+// A record made outside any tool call, such as a check the host ran on the
+// reply. It has a run and no call.
+const replyCheck = {
+  id: 'check_1',
+  ts: 450,
+  runId: 'r1',
+  kind: 'model',
+  label: 'reply-check · small-model',
+  outcome: 'completed',
+  costUsd: 0.0004,
+}
+
+let records: readonly object[] = [summary]
+
 function answer(url: string): Response {
   if (url.includes('/host-records')) {
-    return new Response(JSON.stringify({ hostRecords: [summary] }), { status: 200 })
+    return new Response(JSON.stringify({ hostRecords: records }), { status: 200 })
   }
   return new Response(JSON.stringify({ error: 'not-found' }), { status: 404 })
 }
 
 describe('host records on the conversation screen', () => {
   beforeEach(() => {
+    records = [summary]
     history.replaceState(null, '', '/')
     vi.stubGlobal(
       'fetch',
@@ -82,5 +97,31 @@ describe('host records on the conversation screen', () => {
     fireEvent.keyDown(globalThis.window, { key: 'ArrowDown' })
     expect(container.querySelector('.ev-host.selected')).toBeNull()
     expect(container.querySelector('.ev.selected')?.textContent).toContain('message.appended')
+  })
+
+  it('draws a record with no tool call under the last event its run wrote before it', async () => {
+    records = [replyCheck]
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timelineOf(events)}
+        place={ON_EVENTS}
+      />
+    ))
+
+    await waitFor(() => expect(container.querySelector('.ev-host')).not.toBeNull())
+    const rows = [...container.querySelectorAll<HTMLElement>('.ev')]
+    const at = rows.findIndex((row) => row.classList.contains('ev-host'))
+    expect(rows[at - 1]?.textContent).toContain('tool.call.completed')
+    expect(rows[at]?.textContent).toContain('reply-check · small-model')
+
+    const record = rows[at]
+    if (record === undefined) throw new Error('no record row')
+    fireEvent.click(record)
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('host record · model')
+    expect(rail?.textContent).not.toContain('made in')
   })
 })

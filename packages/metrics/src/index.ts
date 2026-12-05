@@ -56,3 +56,5 @@ export {
   type MetricsTotals,
   type TotalsQuery,
 } from './store.js'
+
+export type { HostRecord, HostRecordsProvider } from './host-record.js'

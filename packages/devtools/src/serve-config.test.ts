@@ -46,6 +46,14 @@ describe('checking what whorl-dev loads', () => {
     )
   })
 
+  it('takes a host records provider, and refuses anything that is not a function', () => {
+    const config = { db: 'data/agent.db', hostRecords: async () => [] }
+    expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
+    expect(() => checkServeConfig({ hostRecords: [] }, 'devtools.local.mjs')).toThrow(
+      /hostRecords must be a function/,
+    )
+  })
+
   it('names each required host field that is missing', () => {
     const { model: _, secretHashKey: __, ...partial } = HOST
     expect(() => checkHostOptions(partial, 'host.mjs')).toThrow(

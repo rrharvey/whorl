@@ -40,7 +40,7 @@
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import type { PriceSheet } from '@rrharvey/whorl-metrics'
+import type { HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AgentRunConfig } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
@@ -61,7 +61,13 @@ export {
 } from './definition.js'
 // Re-exported so a `devtools.local.mjs` can write its price sheet without
 // installing the metrics package itself.
-export { staticPriceSheet, type ModelPrice, type PriceSheet } from '@rrharvey/whorl-metrics'
+export {
+  staticPriceSheet,
+  type HostRecord,
+  type HostRecordsProvider,
+  type ModelPrice,
+  type PriceSheet,
+} from '@rrharvey/whorl-metrics'
 export { DEFAULT_SKILL_LIMIT, skillTools, type Skill, type SkillFile } from './skills.js'
 export {
   tool,
@@ -85,6 +91,12 @@ export interface AgentServeOptions extends AgentProvider {
    * cost reads as unpriced and only tokens show.
    */
   readonly prices?: PriceSheet
+  /**
+   * Reads the records the host keeps of work its tools and checks did, such
+   * as a model call a tool made, so `whorl-dev` shows each one beside its run
+   * and adds its cost to the run's.
+   */
+  readonly hostRecords?: HostRecordsProvider
 }
 
 /**
@@ -98,12 +110,13 @@ export interface AgentHostOptions extends AgentRunConfig {
 
 /**
  * The shape `whorl-dev --config` loads: a database path, a host to run turns
- * with and, when given, the price sheet.
+ * with and, when given, the price sheet and the host records provider.
  */
 export interface AgentConfig {
   readonly db: string
   readonly hostOptions: AgentHostOptions
   readonly prices?: PriceSheet
+  readonly hostRecords?: HostRecordsProvider
 }
 
 /**
@@ -124,6 +137,7 @@ export function agentServeConfig(
       secretHashKey: loadOrCreateSecretHashKey(db),
     },
     ...(options.prices === undefined ? {} : { prices: options.prices }),
+    ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
   }
 }
 

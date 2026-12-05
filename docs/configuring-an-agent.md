@@ -274,6 +274,26 @@ reprices every run, old ones included, the next time `whorl-dev` starts. To chan
 price, edit the table, change `version`, and restart. [`metrics.md`](./metrics.md)
 explains why the log records tokens and never money.
 
+### Showing the host's own records
+
+A tool or a reply check can make calls whorl never sees, such as a weather tool's call to
+a paid forecast API. Whorl records only what the run itself observes, so those calls are
+not in the log. A host that keeps its own table of them, keyed by run id and tool call
+id, can show them in `whorl-dev` with a `hostRecords` provider:
+
+```js
+export default agentServeConfig(notesAgent, {
+  renderer,
+  adapter,
+  db: 'data/notes.db',
+  prices,
+  hostRecords: (scope, runIds) => readForecastCalls(scope, runIds), // the host's own query
+})
+```
+
+`whorl-dev` draws each record beside its run and adds its cost to the run's. The provider
+only reads. [`devtools.md`](./devtools.md) describes the record's fields.
+
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it

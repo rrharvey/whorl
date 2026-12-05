@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ModelAdapter, Renderer } from '@rrharvey/whorl-run'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentServeConfig, createAgent, defineAgent, staticPriceSheet } from './index.js'
+import {
+  agentServeConfig,
+  createAgent,
+  defineAgent,
+  staticPriceSheet,
+  type HostRecordsProvider,
+} from './index.js'
 import { tool } from './tool.js'
 
 const RENDERER: Renderer = {
@@ -147,6 +153,19 @@ describe('createAgent', () => {
     }
     expect(createAgent({ ...base, prices }).prices).toBe(prices)
     expect('prices' in createAgent(base)).toBe(false)
+  })
+
+  it('carries a host records provider into what whorl-dev loads, and leaves it out when none is given', () => {
+    const hostRecords = vi.fn<HostRecordsProvider>(async () => [])
+    const base = {
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'p',
+      db,
+    }
+    expect(createAgent({ ...base, hostRecords }).hostRecords).toBe(hostRecords)
+    expect('hostRecords' in createAgent(base)).toBe(false)
   })
 
   it('places a definition in whorl-dev the same way createAgent does', () => {
