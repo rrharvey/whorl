@@ -195,3 +195,12 @@ panel: a row for each root run, the cost and its parts, and the three breakdowns
 opens its run. A host records provider that throws does not fail the timeline. The
 reports then hold no records, and the header shows a badge that says the records were not
 read.
+
+## Open issues
+
+- Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
+- Time for each hook and resolver ([#162](https://github.com/rrharvey/whorl/issues/162))
+- A run id for slot resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
+- Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))
+- The tool call that started a run beneath ([#165](https://github.com/rrharvey/whorl/issues/165))
+- Two runs side by side ([#166](https://github.com/rrharvey/whorl/issues/166))
