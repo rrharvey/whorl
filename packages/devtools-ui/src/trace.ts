@@ -86,6 +86,17 @@ export interface TraceRow {
   readonly ownMs?: number
   /** On a host record: it carries a cost and a run beneath ran inside it, so it may count that run twice. */
   readonly overlapsSubRun?: boolean
+  /** On a tool call that ran at the same time as others of its step: where it sits in that batch. */
+  readonly batch?: TraceBatch
+}
+
+/** A tool call's place in the batch of calls it ran beside. */
+export interface TraceBatch {
+  /** Where the call sits, counting from 0, in the order the model asked. */
+  readonly index: number
+  readonly size: number
+  /** How many of the batch could run at once. */
+  readonly concurrency: number
 }
 
 export interface RunTrace {
@@ -279,6 +290,7 @@ function addNode(
         ...spanCells(node.span),
         outsideMs: node.outsideMs,
         ...(node.ownMs === undefined ? {} : { ownMs: node.ownMs }),
+        ...batchCell(node),
       })
       under(node.children)
       return
@@ -373,4 +385,14 @@ function retryOutcome(
   if (verdict !== 'retry' || retry === undefined) return verdict
   if (retry.outcome === 'retried') return 'retry · asked again'
   return `retry · fell back to ${retry.applied ?? '?'}`
+}
+
+/** A tool row's place in its batch, when it ran in one. */
+function batchCell(node: Extract<ReportNode, { kind: 'tool-call' }>): Pick<TraceRow, 'batch'> {
+  if (node.batch === undefined) return {}
+  const index = node.batch.toolCallIds.indexOf(node.toolCallId)
+  if (index < 0) return {}
+  return {
+    batch: { index, size: node.batch.toolCallIds.length, concurrency: node.batch.concurrency },
+  }
 }

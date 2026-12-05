@@ -105,6 +105,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `TimelineOptions`: The price sheet to turn token counts into money.
 - interface `TimelineRun`: One run in a list: when it started and ended, its kind, agent and outcome.
 - interface `TimeSplit`: Where a run's time went: elapsed, active, and each kind of work.
+- interface `ToolBatchNote`: The calls of one step that ran at the same time, as `tool.call.started` states them.
 - interface `TraceEntry`: One entry in a run's trace, in the order it was written.
 - type `VerificationStatus`: The one-word answer a caller gates on.
 - interface `VerifyOptions`: What rebuilding a run's requests needs: the renderer, and the agent's slots and tools when it has them.

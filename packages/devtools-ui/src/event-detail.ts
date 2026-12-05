@@ -98,9 +98,13 @@ export function describeEvent(type: string, payload: unknown): string {
       if (input === undefined || output === undefined) return stop
       return `${stop} · ${formatTokens(input)} in, ${formatTokens(output)} out`
     }
-    case 'tool.call.requested':
-    case 'tool.call.started': {
+    case 'tool.call.requested': {
       return text(fields['name']) ?? ''
+    }
+    case 'tool.call.started': {
+      const name = text(fields['name']) ?? ''
+      const ids = read(fields['batch'])['toolCallIds']
+      return Array.isArray(ids) ? `${name} · with ${ids.length - 1} more` : name
     }
     case 'tool.call.completed': {
       const name = text(fields['name']) ?? ''
@@ -412,6 +416,20 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
         fields['honorsIdempotencyKey'],
         'Whether the tool is safe to run twice with the same key.',
       )
+      const batch = read(fields['batch'])
+      const ids = batch['toolCallIds']
+      if (Array.isArray(ids)) {
+        add(
+          'batch',
+          ids.filter((id) => typeof id === 'string').join(', '),
+          'The calls that ran at the same time as this one, in the order the model asked.',
+        )
+        add(
+          'concurrency',
+          count(batch['concurrency'])?.toString(),
+          'How many of the batch could run at once.',
+        )
+      }
       break
     }
     case 'tool.call.completed': {

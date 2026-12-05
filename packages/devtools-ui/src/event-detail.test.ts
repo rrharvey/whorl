@@ -59,6 +59,20 @@ const rows = (type: string, payload: unknown): { label: string; value: string }[
   eventFacts(type, payload, nameNode).map(({ label, value }) => ({ label, value }))
 
 describe('eventFacts', () => {
+  it('names the calls a started call ran beside, and how many could run at once', () => {
+    const payload = {
+      name: 'forecast',
+      effectful: false,
+      honorsIdempotencyKey: false,
+      batch: { toolCallIds: ['call_1', 'call_2'], concurrency: 4 },
+    }
+    expect(describeEvent('tool.call.started', payload)).toBe('forecast · with 1 more')
+    expect(rows('tool.call.started', payload).slice(-2)).toEqual([
+      { label: 'batch', value: 'call_1, call_2' },
+      { label: 'concurrency', value: '4' },
+    ])
+  })
+
   it('labels each line with the field it was read from', () => {
     expect(rows('context.assembled', { headNodeId: 'n1', model: 'fake-model' })).toEqual([
       { label: 'headNodeId', value: 'user · Plan two days in Kyoto' },

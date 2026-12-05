@@ -178,6 +178,8 @@ export type ReportNode =
       readonly fulfilledBy?: 'tool' | 'client' | 'system'
       /** On a call a replay answered: the recorded call that stood in for it. */
       readonly fixture?: { readonly sourceRunId: string; readonly sourceToolCallId: string }
+      /** Set when the call ran at the same time as other calls of its step. */
+      readonly batch?: ToolBatchNote
       /** Time its host records cover inside the call, overlaps counted once. */
       readonly outsideMs: number
       /** The handler's own time: the call's time less its records and any run beneath it. */
@@ -204,6 +206,14 @@ export type ReportNode =
       readonly usage?: NormalizedUsage
       readonly cost: CostFigure
     }
+
+/** The calls of one step that ran at the same time, as `tool.call.started` states them. */
+export interface ToolBatchNote {
+  /** Every call in the batch, in the order the model asked for them. */
+  readonly toolCallIds: readonly string[]
+  /** How many of them could run at once. */
+  readonly concurrency: number
+}
 
 /** Time spent on one kind of work, and how much of it a host record covers. */
 export interface TimeBucket {
@@ -264,6 +274,18 @@ export interface RunSignals {
    * and answered with the guardrail's fallback.
    */
   readonly guardrailRetries: { readonly retried: number; readonly fallbacks: number }
+  /**
+   * The calls that ran at the same time as others of their step. Absent when
+   * every call ran alone.
+   */
+  readonly toolBatches?: {
+    readonly batches: number
+    readonly calls: number
+    /** The time the batches took, start of the first call to end of the last. */
+    readonly wallMs: number
+    /** The calls' own times added up, less `wallMs`: what running them one by one would have added. */
+    readonly savedMs: number
+  }
   readonly deviations: Readonly<Record<string, number>>
   readonly compactions: number
   readonly outputTokensPerSecond?: number
@@ -761,6 +783,7 @@ interface ToolBuild {
   isError?: boolean
   fulfilledBy?: 'tool' | 'client' | 'system'
   fixture?: { readonly sourceRunId: string; readonly sourceToolCallId: string }
+  batch?: ToolBatchNote
   readonly records: HostRecord[]
   readonly subRuns: RunReport[]
 }
@@ -950,6 +973,8 @@ function buildOne(
         if (tool === undefined) break
         tool.startedTs = event.ts
         tool.start = event.ts
+        const batch = batchOf(fieldOf(payload, 'batch'))
+        if (batch !== undefined) tool.batch = batch
         break
       }
       case TOOL_CALL_COMPLETED:
@@ -957,11 +982,19 @@ function buildOne(
         const tool = event.toolCallId === undefined ? undefined : tools.get(event.toolCallId)
         if (tool === undefined) break
         const duration = numberField(payload, 'durationMs')
-        tool.end = event.ts
-        // The call's own duration, measured where it ran. The started event
-        // can be stamped well before the handler began, so the window is the
-        // closing event less the duration.
-        tool.start = duration === undefined ? tool.start : event.ts - duration
+        if (tool.batch !== undefined && tool.startedTs !== undefined && duration !== undefined) {
+          // A batched call's outcome is written once every call of the batch
+          // has finished, so its closing event can be stamped well after it
+          // ended. Its started event is stamped as its handler began.
+          tool.start = tool.startedTs
+          tool.end = tool.startedTs + duration
+        } else {
+          tool.end = event.ts
+          // The call's own duration, measured where it ran. The started event
+          // can be stamped well before the handler began, so the window is the
+          // closing event less the duration.
+          tool.start = duration === undefined ? tool.start : event.ts - duration
+        }
         tool.outcome = event.type === TOOL_CALL_COMPLETED ? 'completed' : 'failed'
         if (event.type === TOOL_CALL_COMPLETED) tool.isError = fieldOf(payload, 'isError') === true
         const fulfilled = fieldOf(payload, 'fulfilledBy')
@@ -1040,7 +1073,11 @@ function buildOne(
       runEnd,
       (item) => item.kind === 'tool-call' || item.kind === 'before-request',
     )
-    if (holder !== undefined && holder.kind !== 'model-call') holder.subRuns.push(child)
+    // Calls that ran at the same time all hold the run's start, and nothing on
+    // the run names the call that started it, so it stays loose.
+    const shared =
+      holder?.kind === 'tool-call' && toolCallsHolding(steps, child.span.startTs, runEnd) > 1
+    if (holder !== undefined && holder.kind !== 'model-call' && !shared) holder.subRuns.push(child)
     else loose.push({ kind: 'sub-run', report: child })
   }
 
@@ -1057,7 +1094,13 @@ function buildOne(
       step === undefined
         ? undefined
         : innermostHolding([step], record.ts, runEnd, (item) => item.kind !== 'model-call')
-    if (holder !== undefined && holder.kind !== 'model-call') holder.records.push(record)
+    // A record that names no call, made while calls ran at the same time, could
+    // belong to any of them, so it stays loose.
+    const shared =
+      step !== undefined &&
+      holder?.kind === 'tool-call' &&
+      toolCallsHolding([step], record.ts, runEnd) > 1
+    if (holder !== undefined && holder.kind !== 'model-call' && !shared) holder.records.push(record)
     else loose.push(recordNode(record, sheet, runEnd, []))
   }
 
@@ -1177,6 +1220,17 @@ function innermostHolding(
   return found
 }
 
+/** How many tool calls of these steps held `ts`. More than one means they ran at the same time. */
+function toolCallsHolding(steps: readonly StepBuild[], ts: number, runEnd: number): number {
+  let count = 0
+  for (const step of steps) {
+    for (const item of step.items) {
+      if (item.kind === 'tool-call' && item.start <= ts && ts <= (item.end ?? runEnd)) count += 1
+    }
+  }
+  return count
+}
+
 function span(start: number, end: number | undefined): Span {
   return end === undefined
     ? { startTs: start }
@@ -1284,6 +1338,7 @@ function nodeOf(
         ...(item.isError === undefined ? {} : { isError: item.isError }),
         ...(item.fulfilledBy === undefined ? {} : { fulfilledBy: item.fulfilledBy }),
         ...(item.fixture === undefined ? {} : { fixture: item.fixture }),
+        ...(item.batch === undefined ? {} : { batch: item.batch }),
         outsideMs: times.outsideMs,
         ...(tookSpan.tookMs === undefined ? {} : { ownMs: times.ownMs }),
         cost: rollup(
@@ -1703,6 +1758,7 @@ function signalsOf(input: {
     tools,
     guardrailVerdicts: input.verdicts,
     guardrailRetries: retriesOf(input.steps),
+    ...batchesOf(input.toolNodes),
     deviations: input.deviationKinds,
     compactions: input.compactions,
     ...(generatingSeconds === 0 ? {} : { outputTokensPerSecond: outputTokens / generatingSeconds }),
@@ -1871,6 +1927,52 @@ function retryNoteOf(value: unknown): GuardrailRetryNote | undefined {
 }
 
 /** How many guardrail retries the run's steps ran, and how many fell back. */
+/** The batch a `tool.call.started` names, read defensively, or `undefined`. */
+function batchOf(value: unknown): ToolBatchNote | undefined {
+  const ids = fieldOf(value, 'toolCallIds')
+  const concurrency = numberField(value, 'concurrency')
+  if (!Array.isArray(ids) || concurrency === undefined) return undefined
+  const toolCallIds = ids.filter((id): id is string => typeof id === 'string')
+  return toolCallIds.length > 1 ? { toolCallIds, concurrency } : undefined
+}
+
+/**
+ * How much the batches of this run saved, by step and first call. A batch's
+ * wall time runs from its first call's start to its last call's end.
+ */
+function batchesOf(
+  toolNodes: readonly Extract<ReportNode, { kind: 'tool-call' }>[],
+): Pick<RunSignals, 'toolBatches'> {
+  const batches = new Map<string, { start: number; end: number; ownMs: number; calls: number }>()
+  for (const tool of toolNodes) {
+    const key = tool.batch?.toolCallIds[0]
+    const took = tool.span.tookMs
+    if (key === undefined || took === undefined) continue
+    const end = tool.span.startTs + took
+    const batch = batches.get(key)
+    if (batch === undefined) {
+      batches.set(key, { start: tool.span.startTs, end, ownMs: took, calls: 1 })
+      continue
+    }
+    batch.start = Math.min(batch.start, tool.span.startTs)
+    batch.end = Math.max(batch.end, end)
+    batch.ownMs += took
+    batch.calls += 1
+  }
+  if (batches.size === 0) return {}
+  let calls = 0
+  let wallMs = 0
+  let ownMs = 0
+  for (const batch of batches.values()) {
+    calls += batch.calls
+    wallMs += batch.end - batch.start
+    ownMs += batch.ownMs
+  }
+  return {
+    toolBatches: { batches: batches.size, calls, wallMs, savedMs: Math.max(0, ownMs - wallMs) },
+  }
+}
+
 function retriesOf(steps: readonly ReportStep[]): RunSignals['guardrailRetries'] {
   let retried = 0
   let fallbacks = 0

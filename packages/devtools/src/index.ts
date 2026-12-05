@@ -104,6 +104,7 @@ export {
   type Span,
   type TimeBucket,
   type TimeSplit,
+  type ToolBatchNote,
 } from './report.js'
 
 export { scoreRun, type ScoreOptions } from './score.js'

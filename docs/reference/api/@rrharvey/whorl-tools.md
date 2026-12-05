@@ -365,6 +365,14 @@ waits an hour for a client, the other should fail loudly at the call site.
 
 `ToolDeclarationBase.clientSide`
 
+##### concurrent?
+
+```ts
+readonly concurrent?: undefined;
+```
+
+Only a read-only tool may run beside other calls.
+
 ##### description
 
 ```ts
@@ -677,6 +685,29 @@ waits an hour for a client, the other should fail loudly at the call site.
 
 `ToolDeclarationBase.clientSide`
 
+##### concurrent?
+
+```ts
+readonly concurrent?: boolean;
+```
+
+Whether this tool's calls may run at the same time as other calls in the
+same step. Left out, each call runs alone, after the one before it
+finished.
+
+When the model asks for several calls in a row whose tools all set this,
+the loop starts them together, up to the run's `toolConcurrency`. Each
+handler then reads the path from before the first of them, so it does not
+see the results of the calls beside it. The results still reach the
+conversation in the order the model asked for them.
+
+Set it only on a tool that is safe to overlap with itself and with other
+tools that set it. A read-only tool can still be unsafe to overlap, such
+as one that calls a service with a tight rate limit or shares one
+connection.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
 ##### description
 
 ```ts
@@ -907,7 +938,9 @@ readonly path: readonly ToolPathMessage[];
 The conversation from its first message down to the head, oldest first,
 as it stands when this call starts. It ends at the assistant message that
 asked for the call, or at the result of the call before it in the same
-step. The user message the turn answers is the last `user` entry.
+step. A call that runs at the same time as others reads the path from
+before all of them, so it ends at the assistant message. The user message
+the turn answers is the last `user` entry.
 
 ##### principal
 

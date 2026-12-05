@@ -276,6 +276,14 @@ Use `strict` with `requireToolCall` on models that refuse a forced call.
 [Record 0044](./decisions/0044-a-strict-tools-schema-is-checked-for-closed-objects.md)
 explains why Whorl checks only closed objects.
 
+## Calls that run at the same time
+
+A model that asks for three forecasts in one step waits for each in turn. Set
+`concurrent: true` on a read-only tool whose calls are safe to overlap, and the step runs
+them together, at most `toolConcurrency` at once, 4 unless the agent sets it.
+[Running tool calls at the same time](./running-tools-at-once.md) covers what a handler
+then sees.
+
 ## Skills
 
 A skill is a named set of instructions the model loads only when a task needs them. The

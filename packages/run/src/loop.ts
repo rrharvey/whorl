@@ -117,6 +117,7 @@ import {
   type Failure,
   type FulfilledBy,
   type ProposalHookVersion,
+  type ToolCallBatch,
   type Restated,
   GUARDRAIL_EVALUATED,
 } from './events.js'
@@ -932,43 +933,59 @@ export async function runSteps(
     // transcript needs a result for each.
     let ending: TurnEnding | undefined
 
-    // One tool at a time, in the order the model asked. Parallel execution is
-    // a real want and a separate decision: it changes what a crash mid-step
-    // leaves behind, and nothing has argued for it yet.
-    for (const call of calls) {
-      // Counted as the call is requested, which is when `tool.call.requested`
-      // is staged. That is the event `resumeTurn` counts, so the two agree on
-      // a step whose calls a suspension cut short.
-      toolCalls.push(call.name)
-      const outcome = await runCall(run, registry, call, {
-        refs,
-        stepIndex,
-        now,
-        tools: config.tools,
-        ...(step.named ? { offered: step.tools } : {}),
-        head,
-        conversation: request.conversation,
-        principal: request.context.principal,
-        ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
-        ...(request.signal === undefined ? {} : { signal: request.signal }),
-        endingChecked: checksEndings(guardrails),
-      })
-      if (outcome === undefined) {
-        return await fail(
-          'intent-not-durable',
-          `the intent record for tool call ${call.toolCallId} could not be made durable, so it was not run`,
-          head,
-        )
+    const callOptions = {
+      refs,
+      stepIndex,
+      now,
+      tools: config.tools,
+      ...(step.named ? { offered: step.tools } : {}),
+      conversation: request.conversation,
+      principal: request.context.principal,
+      ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
+      endingChecked: checksEndings(guardrails),
+    }
+    // In the order the model asked. Calls in a row whose tools set
+    // `concurrent` run together, and every other call runs alone, after the
+    // one before it finished. Either way the results reach the conversation in
+    // the model's order, so the transcript reads the same.
+    const groups = groupCalls(run.runId, registry, calls, callOptions, config.toolConcurrency)
+    for (const group of groups) {
+      const settled: (readonly [ToolCall, CallOutcome])[] = []
+      if ('batch' in group) {
+        for (const member of group.batch) toolCalls.push(member.call.name)
+        const outcomes = await runBatch(run, group.batch, callOptions, config.toolConcurrency)
+        for (const [index, member] of group.batch.entries()) {
+          const outcome = outcomes[index]
+          if (outcome !== undefined) settled.push([member.call, outcome])
+        }
+      } else {
+        const { alone: call } = group
+        // Counted as the call is requested, which is when `tool.call.requested`
+        // is staged. That is the event `resumeTurn` counts, so the two agree on
+        // a step whose calls a suspension cut short.
+        toolCalls.push(call.name)
+        const outcome = await runCall(run, registry, call, { ...callOptions, head })
+        if (outcome === undefined) {
+          return await fail(
+            'intent-not-durable',
+            `the intent record for tool call ${call.toolCallId} could not be made durable, so it was not run`,
+            head,
+          )
+        }
+        if ('suspended' in outcome) {
+          return { ok: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
+        }
+        settled.push([call, outcome])
       }
-      if ('suspended' in outcome) {
-        return { ok: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
-      }
-      const committed = await commitCall(run, request, refs, call.toolCallId, outcome, head)
-      if (!committed.ok) return await fail(committed.code, committed.message, committed.head)
-      head = committed.head
-      seq = committed.seq
-      if (ending === undefined && outcome.endTurn !== undefined) {
-        ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
+      for (const [call, outcome] of settled) {
+        const committed = await commitCall(run, request, refs, call.toolCallId, outcome, head)
+        if (!committed.ok) return await fail(committed.code, committed.message, committed.head)
+        head = committed.head
+        seq = committed.seq
+        if (ending === undefined && outcome.endTurn !== undefined) {
+          ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
+        }
       }
     }
 
@@ -1662,7 +1679,8 @@ async function executeCall(
   handler: ToolHandler,
   call: ToolCall,
   resolved: ResolvedCall,
-  options: CallOptions,
+  options: Omit<CallOptions, 'head'>,
+  path?: readonly ToolPathMessage[],
 ): Promise<Executed> {
   const at = options.now()
   let outcome: Executed['outcome']
@@ -1671,7 +1689,7 @@ async function executeCall(
       toolCallId: call.toolCallId,
       idempotencyKey: resolved.key,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
-      ...whoseCall(runId, options),
+      ...whoseCall(runId, options, path),
     })
     outcome = { result }
   } catch (error) {
@@ -1714,6 +1732,137 @@ function settleCall(
         fulfilledBy ?? { kind: 'tool' },
         endingChecked,
       )
+}
+
+/** A call in a batch: resolved, with the handler that will run it. */
+interface BatchMember {
+  readonly call: ToolCall
+  readonly resolved: ResolvedCall
+  readonly handler: ToolHandler
+}
+
+/** One call that runs alone, or two or more that run together. */
+type CallGroup = { readonly alone: ToolCall } | { readonly batch: readonly BatchMember[] }
+
+/**
+ * Splits a step's calls into the groups they run in, in the model's order.
+ *
+ * Calls in a row join one batch when each of them would reach a handler that
+ * declares `effectful: false` and `concurrent: true`. A call the framework
+ * would deny, a client-side call, an effectful call, and a call to a tool
+ * without `concurrent` each run alone and end the batch before them. A batch
+ * of one is a call that runs alone. Under a fulfiller nothing is batched,
+ * because a replay answers from a record and has nothing to gain. A
+ * `concurrency` of 1 batches nothing either.
+ */
+function groupCalls(
+  runId: RunId,
+  registry: ToolRegistry,
+  calls: readonly ToolCall[],
+  options: Pick<CallOptions, 'tools' | 'offered' | 'stepIndex' | 'fulfiller'>,
+  concurrency: number,
+): CallGroup[] {
+  if (options.fulfiller !== undefined || concurrency < 2) {
+    return calls.map((call) => ({ alone: call }))
+  }
+  const groups: CallGroup[] = []
+  let pending: BatchMember[] = []
+  const close = (): void => {
+    const [only] = pending
+    if (pending.length > 1) groups.push({ batch: pending })
+    else if (only !== undefined) groups.push({ alone: only.call })
+    pending = []
+  }
+  for (const call of calls) {
+    const resolved = resolveCall(runId, registry, call, options)
+    const member = 'denied' in resolved ? undefined : batchMember(call, resolved)
+    if (member === undefined) {
+      close()
+      groups.push({ alone: call })
+    } else {
+      pending.push(member)
+    }
+  }
+  close()
+  return groups
+}
+
+/** The call as a batch member, or `undefined` when its tool may not run beside others. */
+function batchMember(call: ToolCall, resolved: ResolvedCall): BatchMember | undefined {
+  const { declared, handler } = resolved
+  if (handler === undefined || declared.effectful || declared.clientSide === true) return undefined
+  if (declared.concurrent !== true) return undefined
+  return { call, resolved, handler }
+}
+
+/**
+ * Runs a batch of read-only calls at the same time, at most `concurrency` at
+ * once, and settles them in the model's order.
+ *
+ * Every `tool.call.requested` is staged first. Each call then stages its
+ * `tool.call.started` when it gets a place, so a call that waited is timed from
+ * when its handler began. Every handler reads the path from before the batch.
+ * The outcomes are staged once every handler has finished, in the order the
+ * model asked, so a call that finished early is still written after the calls
+ * before it. A read-only call needs no flush before it runs, so nothing here
+ * waits on the disk.
+ */
+async function runBatch(
+  run: RunWriter,
+  members: readonly BatchMember[],
+  options: Omit<CallOptions, 'head'>,
+  concurrency: number,
+): Promise<CallOutcome[]> {
+  const batch: ToolCallBatch = {
+    toolCallIds: members.map((member) => member.call.toolCallId),
+    concurrency,
+  }
+  const refsOf = (member: BatchMember): StageRefs => ({
+    ...options.refs,
+    toolCallId: member.call.toolCallId,
+  })
+  for (const member of members) {
+    run.stage(
+      TOOL_CALL_REQUESTED,
+      { name: member.call.name, arguments: member.call.arguments },
+      refsOf(member),
+    )
+  }
+  const path = currentPath(options.conversation.tree).map(toPathMessage)
+  const executed: Executed[] = []
+  let taken = 0
+  // Each worker takes the next call in the model's order, so the calls start
+  // in that order too, and a worker that finishes picks up the next waiting one.
+  const work = async (): Promise<void> => {
+    while (taken < members.length) {
+      const index = taken
+      taken += 1
+      const member = members[index]
+      if (member === undefined) return
+      const { resolved } = member
+      stageStarted(run, refsOf(member), resolved.declared, resolved.key, batch)
+      executed[index] = await executeCall(
+        run.runId,
+        member.handler,
+        member.call,
+        resolved,
+        options,
+        path,
+      )
+    }
+  }
+  // `executeCall` turns a handler's throw into a failure, so a rejection here
+  // is the framework's own. Every worker is awaited before it is thrown, so no
+  // handler is still running once the run has failed.
+  const workers = Array.from({ length: Math.min(concurrency, members.length) }, work)
+  for (const result of await Promise.allSettled(workers)) {
+    if (result.status === 'rejected') throw result.reason
+  }
+  return members.map((member, index) => {
+    const done = executed[index]
+    if (done === undefined) throw new Error(`tool call ${member.call.toolCallId} never ran`)
+    return settleCall(run, refsOf(member), member.call.name, done, options.endingChecked)
+  })
 }
 
 /** A commit that could not finish, with the head the run fails at. */
@@ -1786,12 +1935,15 @@ async function commitCall(
  * Built fresh for every call that reaches a handler. The scope is copied so a
  * handler holds plain values. The path is copied node by node, so a handler
  * that writes to what it was given cannot change the tree the next step is
- * assembled from. Read at the moment the call starts, after the calls before
- * it in the step appended their results, so the path ends at the newest node.
+ * assembled from. A call that runs alone reads the path when it starts, after
+ * the calls before it in the step appended their results. A call in a batch is
+ * handed the path from before the batch, because the results of the calls
+ * beside it are not in the conversation yet.
  */
 function whoseCall(
   runId: RunId,
-  options: CallOptions,
+  options: Omit<CallOptions, 'head'>,
+  path?: readonly ToolPathMessage[],
 ): Pick<ToolContext, 'scope' | 'runId' | 'stepIndex' | 'principal' | 'path'> {
   const { tenantId, conversationId } = options.conversation.scope
   return {
@@ -1799,7 +1951,7 @@ function whoseCall(
     runId,
     stepIndex: options.stepIndex,
     principal: options.principal,
-    path: currentPath(options.conversation.tree).map(toPathMessage),
+    path: path ?? currentPath(options.conversation.tree).map(toPathMessage),
   }
 }
 
@@ -1828,6 +1980,7 @@ function stageStarted(
   refs: StageRefs,
   declaration: ToolDeclaration,
   key: string,
+  batch?: ToolCallBatch,
 ): Staged {
   const effectful = declaration.effectful
   return run.stage(
@@ -1837,6 +1990,7 @@ function stageStarted(
       idempotencyKey: key,
       effectful,
       honorsIdempotencyKey: effectful ? declaration.honorsIdempotencyKey : false,
+      ...(batch === undefined ? {} : { batch }),
     },
     refs,
   )

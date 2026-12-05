@@ -118,7 +118,9 @@ export interface ToolContext {
    * The conversation from its first message down to the head, oldest first,
    * as it stands when this call starts. It ends at the assistant message that
    * asked for the call, or at the result of the call before it in the same
-   * step. The user message the turn answers is the last `user` entry.
+   * step. A call that runs at the same time as others reads the path from
+   * before all of them, so it ends at the assistant message. The user message
+   * the turn answers is the last `user` entry.
    */
   readonly path: readonly ToolPathMessage[]
 }

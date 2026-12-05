@@ -152,6 +152,132 @@ describe('runReport', () => {
     expect(run.signals.stopReasons).toStrictEqual({ 'tool-use': 1, end: 1 })
   })
 
+  it('times batched calls from their own starts, and counts the time the batch saved', async () => {
+    const clock = steppingClock(3_000_000)
+    let arrived = 0
+    let release: (() => void) | undefined
+    const together = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tools = toolRegistry([
+      {
+        declaration: { ...CLOCK, concurrent: true },
+        run: async (): Promise<ToolResult> => {
+          arrived += 1
+          if (arrived === 3) release?.()
+          await together
+          clock.skip(30)
+          return { content: 'noon' }
+        },
+      },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        {
+          text: '',
+          toolCalls: [
+            { id: 'call_1', name: 'clock', args: {} },
+            { id: 'call_2', name: 'clock', args: {} },
+            { id: 'call_3', name: 'clock', args: {} },
+          ],
+        },
+      ]),
+      'what time is it in three places?',
+      { now: clock.now, tools },
+    )
+
+    const { report: run } = await report(driver, runId)
+    const calls = children(run).filter((node) => node.kind === 'tool-call')
+    expect(calls.map((node) => node.kind === 'tool-call' && node.batch)).toStrictEqual(
+      Array.from({ length: 3 }, () => ({
+        toolCallIds: ['call_1', 'call_2', 'call_3'],
+        concurrency: 4,
+      })),
+    )
+    // Every call started before the first one ended.
+    const firstEnd = Math.min(...calls.map((node) => node.span.endTs ?? Infinity))
+    expect(calls.every((node) => node.span.startTs < firstEnd)).toBe(true)
+    expect(run.signals.toolBatches).toMatchObject({ batches: 1, calls: 3 })
+    expect(run.signals.toolBatches?.savedMs).toBeGreaterThan(50)
+    expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+    expect(run.time.buckets.tools.ms).toBeLessThan(
+      calls.reduce((total, node) => total + (node.span.tookMs ?? 0), 0),
+    )
+  })
+
+  it('files a record inside a batch under its call only when it names one', async () => {
+    const clock = steppingClock(4_000_000)
+    let arrived = 0
+    let release: (() => void) | undefined
+    const together = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tools = toolRegistry([
+      {
+        declaration: { ...CLOCK, concurrent: true },
+        run: async (): Promise<ToolResult> => {
+          arrived += 1
+          if (arrived === 2) release?.()
+          await together
+          clock.skip(30)
+          return { content: 'noon' }
+        },
+      },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        {
+          text: '',
+          toolCalls: [
+            { id: 'call_1', name: 'clock', args: {} },
+            { id: 'call_2', name: 'clock', args: {} },
+          ],
+        },
+      ]),
+      'what time is it in two places?',
+      { now: clock.now, tools },
+    )
+    const first = await report(driver, runId)
+    const during = Math.max(
+      ...children(first.report).flatMap((node) =>
+        node.kind === 'tool-call' ? [node.span.startTs] : [],
+      ),
+    )
+    const named: HostRecord = {
+      id: 'named',
+      ts: during,
+      runId,
+      stepIndex: 0,
+      toolCallId: toToolCallId('call_2'),
+      kind: 'lookup',
+      label: 'named',
+    }
+    const unnamed: HostRecord = {
+      id: 'unnamed',
+      ts: during,
+      runId,
+      stepIndex: 0,
+      kind: 'lookup',
+      label: 'unnamed',
+    }
+
+    // oxlint-disable-next-line typescript/require-await -- the provider returns a promise
+    const { report: run } = await report(driver, runId, {
+      hostRecords: async () => [named, unnamed],
+    })
+    const second = children(run).find(
+      (node) => node.kind === 'tool-call' && node.toolCallId === 'call_2',
+    )
+    expect(second?.kind === 'tool-call' && second.children.map((node) => node.kind)).toStrictEqual([
+      'host-record',
+    ])
+    expect(
+      run.loose.map((node) => (node.kind === 'host-record' ? node.record.id : node.kind)),
+    ).toStrictEqual(['unnamed'])
+  })
+
   it('times the reply check from the duration its event states', async () => {
     const clock = steppingClock(2_000_000)
     const runId = await recordTurn(driver, scriptedModel([{ text: 'sunny' }]), 'forecast?', {

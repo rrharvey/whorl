@@ -55,6 +55,18 @@ function fieldOf(call: Call, type: string, name: string): unknown {
   return fields(event?.payload)[name]
 }
 
+/** The batch the call ran in, as its `tool.call.started` states it. */
+export function batchOf(
+  call: Call,
+): { readonly toolCallIds: readonly string[]; readonly concurrency: number } | undefined {
+  const batch = fields(fieldOf(call, 'tool.call.started', 'batch'))
+  const ids = batch['toolCallIds']
+  const concurrency = batch['concurrency']
+  if (!Array.isArray(ids) || typeof concurrency !== 'number') return undefined
+  const toolCallIds = ids.filter((id): id is string => typeof id === 'string')
+  return toolCallIds.length > 1 ? { toolCallIds, concurrency } : undefined
+}
+
 function stripOf(call: Call, node: ToolCallNode | undefined): readonly StripCell[] {
   const cells: StripCell[] = [
     {
@@ -74,6 +86,14 @@ function stripOf(call: Call, node: ToolCallNode | undefined): readonly StripCell
   const fulfilled = fields(fieldOf(call, 'tool.call.completed', 'fulfilledBy'))['kind']
   if (typeof fulfilled === 'string') {
     cells.push({ label: 'fulfilledBy', value: fulfilled, hint: 'What produced the answer.' })
+  }
+  const batch = batchOf(call)
+  if (batch !== undefined) {
+    cells.push({
+      label: 'batch',
+      value: `${batch.toolCallIds.indexOf(call.toolCallId) + 1} of ${batch.toolCallIds.length}`,
+      hint: `Ran at the same time as the other calls of its batch, at most ${batch.concurrency} at once.`,
+    })
   }
   const effectful = fieldOf(call, 'tool.call.started', 'effectful')
   if (typeof effectful === 'boolean') {
@@ -265,6 +285,30 @@ export function ToolPanel(props: {
               <Fact label="durationMs" hint="How long the tool ran, by its own measure.">
                 {formatExactMs(props.call.durationMs)}
               </Fact>
+            </Show>
+            <Show when={batchOf(props.call)} keyed>
+              {(batch) => (
+                <div class="req-group">
+                  <p class="mono req-group-title">
+                    ran alongside · at most {batch.concurrency} at once
+                  </p>
+                  <p class="rail-hint">
+                    Its handler read the conversation from before the batch. Its outcome was written
+                    once every call of the batch finished, in the order the model asked.
+                  </p>
+                  <For each={batch.toolCallIds.filter((id) => id !== props.call.toolCallId)}>
+                    {(id) => (
+                      <button
+                        type="button"
+                        class="link-button mono"
+                        onClick={() => props.onInspect({ kind: 'tool', toolCallId: id })}
+                      >
+                        {id}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              )}
             </Show>
             <table class="ptable">
               <thead>

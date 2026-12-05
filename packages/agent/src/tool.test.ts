@@ -1,7 +1,7 @@
 import { conversationId, principalId, runId, tenantId } from '@rrharvey/whorl-events'
 import type { ToolContext } from '@rrharvey/whorl-tools'
 import { describe, expect, it } from 'vitest'
-import { tool } from './tool.js'
+import { tool, type ToolSpec } from './tool.js'
 
 const CONTEXT: ToolContext = {
   toolCallId: 'call_1',
@@ -93,6 +93,38 @@ describe('tool', () => {
       run: () => 'sunny',
     })
     expect('strict' in loose.declaration).toBe(false)
+  })
+
+  it('carries concurrent onto the declaration only when it is true', () => {
+    const forecast = tool({
+      name: 'forecast',
+      description: 'the weather for a city',
+      inputSchema: { type: 'object' },
+      concurrent: true,
+      run: () => 'sunny',
+    })
+    expect(forecast.declaration).toMatchObject({ effectful: false, concurrent: true })
+    const alone = tool({
+      name: 'alone',
+      description: 'the weather, one city at a time',
+      inputSchema: { type: 'object' },
+      run: () => 'sunny',
+    })
+    expect('concurrent' in alone.declaration).toBe(false)
+  })
+
+  it('throws on concurrent beside effectful, which a plain JavaScript config can still pass', () => {
+    const spec = {
+      name: 'save_note',
+      description: 'saves a note',
+      inputSchema: { type: 'object' },
+      effectful: true,
+      honorsIdempotencyKey: true,
+      concurrent: true,
+      run: () => 'saved',
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what an untyped config passes
+    expect(() => tool(spec as unknown as ToolSpec)).toThrow(/concurrent must be absent/)
   })
 
   it('awaits an async run function', async () => {

@@ -1110,6 +1110,16 @@ afterthought — at the cost of most of that caching.
 readonly systemPrompt?: SystemPrompt;
 ```
 
+##### toolConcurrency?
+
+```ts
+readonly toolConcurrency?: number;
+```
+
+How many calls of one step may run at the same time, when their tools set
+`concurrent`. Defaults to [TOOL\_CONCURRENCY](#tool_concurrency). `1` runs every call
+alone, whatever its tool declares.
+
 ##### tools?
 
 ```ts
@@ -4308,6 +4318,12 @@ readonly slotBlockPosition: SlotBlockPosition;
 readonly systemPrompt: SystemPrompt | undefined;
 ```
 
+##### toolConcurrency
+
+```ts
+readonly toolConcurrency: number;
+```
+
 ##### tools
 
 ```ts
@@ -5915,6 +5931,33 @@ readonly decidedBy: "policy" | "human";
 
 ***
 
+### ToolCallBatch
+
+The calls of one step that the loop ran at the same time, because each of
+their tools set `concurrent`.
+
+#### Properties
+
+##### concurrency
+
+```ts
+readonly concurrency: number;
+```
+
+How many of them could run at once. With fewer than there are calls, a
+call waited for a place, and its `tool.call.started` is written when it
+got one.
+
+##### toolCallIds
+
+```ts
+readonly toolCallIds: readonly ToolCallId[];
+```
+
+Every call in the batch, this one included, in the order the model asked for them.
+
+***
+
 ### ToolCallCompletedPayload
 
 The tool answered. `isError` covers the answer being "no".
@@ -6163,6 +6206,15 @@ a resumed process has to reconcile with, months later, with no memory and
 possibly a changed declaration.
 
 #### Properties
+
+##### batch?
+
+```ts
+readonly batch?: ToolCallBatch;
+```
+
+Set when this call ran at the same time as other calls of its step. Absent
+on a call that ran alone.
 
 ##### effectful
 
@@ -8511,6 +8563,21 @@ const TOOL_CALL_STARTED: "tool.call.started" = 'tool.call.started';
 ```
 
 The `tool.call.started` event type.
+
+***
+
+### TOOL\_CONCURRENCY
+
+```ts
+const TOOL_CONCURRENCY: 4 = 4;
+```
+
+How many calls of one step may run at the same time when their tools set
+`concurrent`.
+
+Four lets a model that asks for a handful of lookups get them in about the
+time of the slowest, without letting one step open dozens of requests to the
+services behind its tools.
 
 ***
 

@@ -76,6 +76,12 @@ export interface AgentDefinitionOptions {
   readonly stepSettings?: StepSettingsFunction
   /** How many steps one turn may take. Leave it out for the run loop's own ceiling. */
   readonly maxSteps?: number
+  /**
+   * How many calls of one step may run at the same time, when their tools set
+   * `concurrent`. Leave it out for the run loop's default of 4. `1` runs every
+   * call alone.
+   */
+  readonly toolConcurrency?: number
   /** In the context estimator's units. Defaults to 200,000. */
   readonly budgetLimit?: number
   /**
@@ -158,6 +164,7 @@ export interface AgentDefinition {
   readonly sampling: SamplingParams
   readonly stepSettings?: StepSettingsFunction
   readonly maxSteps?: number
+  readonly toolConcurrency?: number
   readonly budgetLimit: number
   readonly slots: readonly SlotDeclaration[]
   readonly slotBlockPosition: SlotBlockPosition
@@ -250,6 +257,14 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   ) {
     throw new RangeError(`maxSteps must be a whole number of at least 1, got ${options.maxSteps}`)
   }
+  if (
+    options.toolConcurrency !== undefined &&
+    !(Number.isInteger(options.toolConcurrency) && options.toolConcurrency >= 1)
+  ) {
+    throw new RangeError(
+      `toolConcurrency must be a whole number of at least 1, got ${options.toolConcurrency}`,
+    )
+  }
   const slotBlockPosition = options.slotBlockPosition ?? 'after'
   // Checked here because a definition often comes from a plain JavaScript
   // config file, and a misspelled value would otherwise reach the run loop.
@@ -274,6 +289,7 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     sampling: options.sampling ?? DEFAULT_SAMPLING,
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
+    ...(options.toolConcurrency === undefined ? {} : { toolConcurrency: options.toolConcurrency }),
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
     slots,
     slotBlockPosition,
@@ -314,6 +330,9 @@ export function agentRunOptions(
       budgetLimit: definition.budgetLimit,
       systemPrompt: { text: definition.systemPrompt, version: definition.systemPromptVersion },
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
+      ...(definition.toolConcurrency === undefined
+        ? {}
+        : { toolConcurrency: definition.toolConcurrency }),
       slotBlockPosition: definition.slotBlockPosition,
       dataNotice: definition.dataNotice,
       ...(definition.skills.length === 0 ? {} : { skills: skillCatalogEntries(definition.skills) }),

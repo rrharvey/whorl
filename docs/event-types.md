@@ -134,7 +134,9 @@ Notes on the types that need them:
   `idempotencyKey`, which Whorl passes to the tool. A tool that declares
   `honorsIdempotencyKey` is retried after a crash, because the outside system drops the
   duplicate. For any other effectful tool, resume records the outcome as unknown and
-  leaves it to a status-check [hook](./glossary.md#hook) or a person.
+  leaves it to a status-check [hook](./glossary.md#hook) or a person. A call that ran
+  at the same time as others carries `batch`, which lists them
+  ([`running-tools-at-once.md`](./running-tools-at-once.md#what-the-log-holds)).
 - **`tool.call.completed` carries what the harness saw of the call**: the tool's name,
   the `result` the model read, `isError`, `durationMs`, and `fulfilledBy`. Nothing the
   handler did inside the call is on it. A host keeps its own record of that, keyed by

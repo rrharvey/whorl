@@ -118,6 +118,22 @@ describe('parseToolDeclaration', () => {
     expect(issuesOf(readOnly({ strict: 'yes' }))).toContain('strict must be a boolean when present')
   })
 
+  it('accepts concurrent on a read-only tool', () => {
+    expect(parseToolDeclaration(readOnly({ concurrent: true })).ok).toBe(true)
+  })
+
+  it('refuses concurrent on an effectful or a client-side tool, which always runs alone', () => {
+    expect(issuesOf(effectful({ concurrent: true }))).toContain(
+      'concurrent must be absent on an effectful tool',
+    )
+    expect(issuesOf(readOnly({ concurrent: true, clientSide: true }))).toContain(
+      'concurrent must be absent on a client-side tool',
+    )
+    expect(issuesOf(readOnly({ concurrent: 1 }))).toContain(
+      'concurrent must be a boolean when present',
+    )
+  })
+
   it('rejects the eval fields, which now belong to the eval spec', () => {
     expect(issuesOf(readOnly({ identityFields: ['path'] }))).toContain(
       'unknown field: identityFields',

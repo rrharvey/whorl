@@ -23,7 +23,7 @@ import { For, Show } from 'solid-js'
 import { sameThing, type Thing } from '../chat.js'
 import { formatCallCost, formatExactMs, formatInt } from '../format.js'
 import { costGaps } from '../run-report.js'
-import { spanOn, type RowCost, type RunTrace, type TraceRow } from '../trace.js'
+import { spanOn, type RowCost, type RunTrace, type TraceBatch, type TraceRow } from '../trace.js'
 
 /** A token cell: the count in full, or a dash when the row holds none. */
 function tokens(count: number | undefined): string {
@@ -105,6 +105,15 @@ function barHint(row: TraceRow, trace: RunTrace): string {
     parts.push(`${formatInt(row.outsideMs)} ms in the host's outside calls`)
   }
   return parts.join(', ')
+}
+
+/** What the batch chip says on hover. */
+export function batchHint(batch: TraceBatch): string {
+  const cap =
+    batch.concurrency < batch.size
+      ? ` At most ${batch.concurrency} ran at once, so a call waited for a place.`
+      : ''
+  return `These ${batch.size} calls ran at the same time, because each tool sets concurrent. Their results reached the conversation in the order the model asked.${cap}`
 }
 
 function totalCost(trace: RunTrace): string {
@@ -198,6 +207,9 @@ export function RunTraceTable(props: {
                 bad: row.bad,
                 tool: row.kind === 'tool',
                 quiet: row.kind === 'before' || row.kind === 'guardrail',
+                batched: row.batch !== undefined,
+                'batch-first': row.batch?.index === 0,
+                'batch-last': row.batch !== undefined && row.batch.index === row.batch.size - 1,
               }}
               data-kind={row.kind}
               data-depth={row.depth}
@@ -214,6 +226,15 @@ export function RunTraceTable(props: {
                 {row.name}
                 <Show when={row.kind === 'model' && row.stepIndex !== undefined}>
                   <span class="dim"> · step {row.stepIndex}</span>
+                </Show>
+                <Show when={row.batch}>
+                  {(batch) => (
+                    <Show when={batch().index === 0}>
+                      <span class="trace-batch" title={batchHint(batch())}>
+                        {batch().size} together
+                      </span>
+                    </Show>
+                  )}
                 </Show>
                 <Show when={row.overlapsSubRun === true}>
                   <span

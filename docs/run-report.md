@@ -46,7 +46,7 @@ children in the order they ran:
 | `before-request`  | Hooks, slot resolvers, step settings and assembly, up to the request going out        |
 | `model-call`      | The request to the closing response, with usage, cost, rates, retries and first token |
 | `guardrail`       | A reply or ending check, timed by its `durationMs`, with what became of a retry       |
-| `tool-call`       | The call's window, its outcome, who answered it, and its own cost rollup              |
+| `tool-call`       | The call's window, its outcome, who answered it, its batch, and its own cost rollup   |
 | `host-record`     | One outside call the host recorded, with its priced cost                              |
 | `sub-run`         | A whole `RunReport` for a run beneath this one                                        |
 | `cancelled-spend` | What a cancelled run had spent on the request it interrupted                          |
@@ -97,14 +97,18 @@ client, then the time before the request. The fixed order keeps the sum exact.
 | `other`         | Event writes and anything no span covered                     |
 
 `activeMs` is the elapsed time less the wait on a client, because a paused run is not a
-slow agent. A tool call's `outsideMs` is the time its own records cover, and `ownMs` is
+slow agent. Calls that ran at the same time count once in `tools`, for the time any of
+them held. A batched call's window runs from its own `tool.call.started` for its
+`durationMs`, because its outcome is written after the whole batch. A tool call's `outsideMs` is the time its own records cover, and `ownMs` is
 the rest of the call less any run beneath it.
 
 ## Where records and runs beneath go
 
 A host record goes under the tool call it names. A record with no tool call goes under
 the innermost node of its `stepIndex` whose window holds its start, such as the reply
-check that made it. Anything else goes in `loose`. A record that carries a cost and
+check that made it. Anything else goes in `loose`. Calls that ran at the same time share
+their windows, so a record with no tool call, or a run beneath, that started inside a
+batch goes in `loose` too. A record that carries a cost and
 overlaps a run beneath is flagged `overlapsSubRun`, because whorl already counts that
 run's model calls.
 
@@ -118,7 +122,9 @@ event.
 cache-read share of request tokens, request size step by step, stop reasons, missed tool
 calls, retries, tool errors, failures, denials and expiries, calls no handler ran, reply
 check verdicts, reply check retries and fallbacks (`guardrailRetries`), assembly [deviations](./glossary.md#deviation), compactions, output speed, and the slowest model or
-tool call. A wait on a client is never the slowest tool call.
+tool call. A wait on a client is never the slowest tool call. `toolBatches` appears when
+calls ran at the same time. It counts the batches and their calls, their `wallMs`, and
+`savedMs`, the calls' own times added up less `wallMs`.
 
 `breakdown` adds up the run and every run beneath it by model, by tool, and by the kind
 of host record. A model row says whether whorl or the host made the call.

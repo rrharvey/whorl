@@ -209,6 +209,24 @@ describe('buildTrace', () => {
     ).rows
     expect(rows[0]?.outcome).toBe('not run')
   })
+
+  it('places each call of a batch in it, and leaves a call that ran alone without one', () => {
+    const batch = { toolCallIds: ['t1', 't2'], concurrency: 4 }
+    const rows = buildTrace(
+      report('r5', 0, 100, [
+        [
+          toolNode('t1', 'forecast', 10, 40, { batch }),
+          toolNode('t2', 'forecast', 10, 25, { batch }),
+          toolNode('t3', 'tides', 45, 50),
+        ],
+      ]),
+    ).rows
+    expect(rows.map((row) => row.batch)).toStrictEqual([
+      { index: 0, size: 2, concurrency: 4 },
+      { index: 1, size: 2, concurrency: 4 },
+      undefined,
+    ])
+  })
 })
 
 describe('spanOn', () => {

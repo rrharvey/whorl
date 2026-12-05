@@ -188,6 +188,12 @@ readonly systemPrompt: string;
 readonly systemPromptVersion: string;
 ```
 
+##### toolConcurrency?
+
+```ts
+readonly toolConcurrency?: number;
+```
+
 ##### tools
 
 ```ts
@@ -376,6 +382,16 @@ readonly systemPromptVersion?: string;
 ```
 
 Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+
+##### toolConcurrency?
+
+```ts
+readonly toolConcurrency?: number;
+```
+
+How many calls of one step may run at the same time, when their tools set
+`concurrent`. Leave it out for the run loop's default of 4. `1` runs every
+call alone.
 
 ##### tools?
 
@@ -995,6 +1011,20 @@ Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`systemPromptVersion`](#systempromptversion-1)
 
+##### toolConcurrency?
+
+```ts
+readonly toolConcurrency?: number;
+```
+
+How many calls of one step may run at the same time, when their tools set
+`concurrent`. Leave it out for the run loop's default of 4. `1` runs every
+call alone.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`toolConcurrency`](#toolconcurrency-1)
+
 ##### tools?
 
 ```ts
@@ -1016,6 +1046,14 @@ A tool that changes something outside the conversation, such as sending an email
 - `ToolSpecBase`
 
 #### Properties
+
+##### concurrent?
+
+```ts
+readonly concurrent?: undefined;
+```
+
+An effectful call always runs alone.
 
 ##### description
 
@@ -1129,6 +1167,18 @@ A tool that only reads, such as a clock or a search.
 - `ToolSpecBase`
 
 #### Properties
+
+##### concurrent?
+
+```ts
+readonly concurrent?: boolean;
+```
+
+Lets this tool's calls run at the same time as other calls in the step
+whose tools also set it, up to the agent's `toolConcurrency`. Each such
+call reads the conversation as it stood before the first of them, so it
+does not see the others' results. Set it only on a tool that is safe to
+run beside itself and the others.
 
 ##### description
 

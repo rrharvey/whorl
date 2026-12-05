@@ -64,8 +64,11 @@ its hover names what it left out.
 
 The last column is a time axis. The run's first event is the left edge and its last event
 is the right edge. Each row draws a bar where it ran. The [turn](./glossary.md#turn) loop runs one tool call at
-a time, so the tool bars of a step never overlap. A [host](./glossary.md#host) record's bar sits inside its tool
-call's.
+a time unless the tools set `concurrent`, so the tool bars of a step overlap only for a
+batch. A batch's rows share a bracket down the left of their names, and the first row
+says how many ran together. A [host](./glossary.md#host) record's bar sits inside its tool
+call's. [Running tool calls at the same time](./running-tools-at-once.md#in-the-dev-tools)
+covers the batch's panel.
 
 ## The model call panel
 
