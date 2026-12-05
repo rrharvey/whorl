@@ -77,3 +77,4 @@ read it yet," never as "does not care."
 ## Open issues
 
 - Erasure and stand-in-ID audit records ([#31](https://github.com/rrharvey/whorl/issues/31))
+- The destroy step calling erasers ([#167](https://github.com/rrharvey/whorl/issues/167))

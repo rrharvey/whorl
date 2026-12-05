@@ -191,3 +191,9 @@ const removed = await recorder.erase(scope)
 
 `erase` removes every record of that conversation and answers with how many it removed.
 [`deleting-a-conversation.md`](./deleting-a-conversation.md) covers the destroy step.
+
+## Open issues
+
+- Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
+- A run id for slot resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
+- The destroy step calling erasers ([#167](https://github.com/rrharvey/whorl/issues/167))
