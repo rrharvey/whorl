@@ -63,8 +63,12 @@ export {
 // installing the metrics package itself.
 export {
   staticPriceSheet,
+  type HostCost,
+  type HostModelUsage,
   type HostRecord,
   type HostRecordsProvider,
+  type MeteredSpend,
+  type MeterPrice,
   type ModelPrice,
   type PriceSheet,
 } from '@rrharvey/whorl-metrics'

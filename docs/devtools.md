@@ -205,7 +205,11 @@ hostRecords?: (scope: ConversationScope, runIds: readonly RunId[]) => Promise<re
 A `HostRecord` carries the host's own id, a start time on the same clock as an event's
 `ts`, an optional end time, its run id, an optional tool call id, a short `kind` such as
 `model` or `search`, a one-line `label`, and optionally an outcome, a cost in US dollars,
-a few named facts, and a payload shown as JSON.
+a few named facts, and a payload shown as JSON. A record can also name the step it was
+made in (`stepIndex`), the token counts of a model call the host made (`modelUsage`), and
+quantities of named meters such as one paid search query (`spend`). Those last two are
+facts. `priceHostRecord` in `whorl-metrics` prices them with the price sheet, as
+[`metrics.md`](./metrics.md) describes.
 
 This reversed an earlier decision. The dev tools used to leave a host's records to the
 host's own screen. That meant a host script printing JSON was the only way to read them

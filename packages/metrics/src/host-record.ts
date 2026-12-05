@@ -13,6 +13,15 @@
 
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope } from '@rrharvey/whorl-log'
+import type { NormalizedUsage } from '@rrharvey/whorl-run'
+import type { MeteredSpend } from './price.js'
+
+/** The token counts of a model call the host made, and which model made it. */
+export interface HostModelUsage {
+  readonly providerId: string
+  readonly model: string
+  readonly usage: NormalizedUsage
+}
 
 /** One thing a host recorded under a run, such as a paid call a tool made. */
 export interface HostRecord {
@@ -29,7 +38,20 @@ export interface HostRecord {
   /** One line for the row, such as `forecast-summary · small-model`. */
   readonly label: string
   readonly outcome?: 'running' | 'completed' | 'failed'
+  /**
+   * An amount in US dollars the host already knows. The price sheet wins over
+   * it when the sheet can price the record's `modelUsage` and `spend`.
+   */
   readonly costUsd?: number
+  /** The step it was made in, counting from 0. A record with no tool call sits under this step. */
+  readonly stepIndex?: number
+  /** Token counts of a model call the host made. A reader prices them with its own price sheet. */
+  readonly modelUsage?: HostModelUsage
+  /**
+   * Quantities that are not tokens, such as one paid search query, named the
+   * way the price sheet names its meters.
+   */
+  readonly spend?: readonly MeteredSpend[]
   readonly facts?: Readonly<Record<string, string | number | boolean>>
   /** Shown as JSON, for example a model call's request and response. */
   readonly payload?: unknown
