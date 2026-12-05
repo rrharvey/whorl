@@ -165,7 +165,7 @@ export function ChatView(props: {
                 <button
                   type="button"
                   class="link-button"
-                  title={`${checked.checks.map((check) => `${check.guardrailId}: ${check.verdict}`).join('\n')}\nOpen the model call to see the checks.`}
+                  title={`${checked.checks.map((check) => `${check.guardrailId}${check.ending === true ? ' (a tool’s ending)' : ''}: ${check.verdict}`).join('\n')}\nOpen the model call to see the checks.`}
                   onClick={() => {
                     if (call !== undefined) props.onInspect(call)
                   }}

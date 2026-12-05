@@ -873,6 +873,13 @@ export interface GuardrailEvaluatedPayload {
   readonly note?: ContentPart
   /** What became of a retry. Present only on the verdict `retry`. */
   readonly retry?: GuardrailRetryOutcome
+  /**
+   * `ending` when the check judged the text a tool's result offered to end
+   * the turn with. Absent when it judged the model's reply.
+   */
+  readonly subject?: 'ending'
+  /** On an ending: the tool call whose result offered the text. */
+  readonly fromToolCall?: ToolCallId
   /** The last node of the path the check read. The step's reply is appended under it. */
   readonly headNodeId?: NodeId
   /** The calls the model asked for beside the text. Absent when there were none. */

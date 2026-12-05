@@ -271,6 +271,18 @@ describe('a guardrail check in the chat', () => {
     expect(guardrailBadge('retry').word).toBe('held back, asked again')
   })
 
+  it('marks a check of a tool’s ending apart from a reply check', () => {
+    const ending: TimelineEvent = {
+      ...event(9, 215, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1 }),
+      payload: { guardrailId: 'no-links', verdict: 'allow', subject: 'ending', fromToolCall: 't1' },
+    }
+    const chat = buildChat(items(withCheck(ending)), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail?.checks : undefined).toStrictEqual([
+      { guardrailId: 'no-links', verdict: 'allow', reasons: [], ending: true },
+    ])
+  })
+
   it('gives each verdict a badge', () => {
     expect(guardrailBadge('allow')).toStrictEqual({ kind: 'muted', word: 'checked' })
     expect(guardrailBadge('replace').word).toBe('replaced')

@@ -3398,6 +3398,7 @@ type ReportNode =
 }
   | {
   children: readonly ReportNode[];
+  fromToolCall?: string;
   guardrailId: string;
   kind: "guardrail";
   retry?: GuardrailRetryNote;
@@ -3608,6 +3609,7 @@ readonly usage?: NormalizedUsage;
 ```ts
 {
   children: readonly ReportNode[];
+  fromToolCall?: string;
   guardrailId: string;
   kind: "guardrail";
   retry?: GuardrailRetryNote;
@@ -3621,6 +3623,14 @@ readonly usage?: NormalizedUsage;
 ```ts
 readonly children: readonly ReportNode[];
 ```
+
+###### fromToolCall?
+
+```ts
+readonly fromToolCall?: string;
+```
+
+Set when the check judged the text a tool's result offered to end the turn with.
 
 ###### guardrailId
 

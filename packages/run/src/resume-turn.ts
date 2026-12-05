@@ -14,8 +14,15 @@
  * a zombie.
  */
 
-import type { MessageNode } from '@rrharvey/whorl-conversation'
-import type { DurableEvent, NodeId, RunId, StepId, ToolCallId } from '@rrharvey/whorl-events'
+import { currentPath, type MessageNode } from '@rrharvey/whorl-conversation'
+import {
+  stepId as toStepId,
+  type DurableEvent,
+  type NodeId,
+  type RunId,
+  type StepId,
+  type ToolCallId,
+} from '@rrharvey/whorl-events'
 import type { StreamId } from '@rrharvey/whorl-log'
 import type { ToolResult } from '@rrharvey/whorl-tools'
 import { inlineText } from './content.js'
@@ -35,9 +42,15 @@ import {
   CONVERSATION_DELETED,
   OTHER_AGENT,
   servesConversation,
+  checkEnding,
+  checksEndings,
+  endingTags,
   endTurn,
+  errorMessage,
   failRun,
+  GuardrailThrew,
   runSteps,
+  type EndingOutcome,
   type TurnFailed,
   type TurnRequest,
   type TurnEnding,
@@ -45,8 +58,8 @@ import {
 } from './loop.js'
 import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
-import { resolveGuardrails } from './guardrail.js'
-import type { GuardrailNote } from './guardrail-note.js'
+import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
+import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
@@ -241,7 +254,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   })
   // Checked here, before the run is touched, so a bad list fails the call and
   // leaves the run as it was.
-  resolveGuardrails(request)
+  const guardrails = resolveGuardrails(request)
   const now = request.now ?? Date.now
 
   const fail = (code: string, message: string): TurnFailed => ({
@@ -345,7 +358,12 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
         fulfilledBy: { kind: 'client' },
         ...(request.result.endTurn === undefined
           ? {}
-          : { endTurn: inlineText(request.result.endTurn.text, ['model-output']) }),
+          : {
+              endTurn: inlineText(
+                request.result.endTurn.text,
+                endingTags(checksEndings(guardrails)),
+              ),
+            }),
       },
       refs,
     )
@@ -382,34 +400,68 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       (request.result.endTurn === undefined
         ? undefined
         : { toolCallId: request.toolCallId, text: request.result.endTurn.text })
+    const retries = guardrailRetriesFrom(events)
+    const used = new Map(retries.used)
+    const notes = new Map(retries.notes.map((note) => [note.guardrailId, note]))
     if (ending !== undefined) {
-      return await endTurn(
-        run,
-        state.lastStepIndex,
-        refs,
-        appended.head,
-        ending,
-        pausedResponse(
-          events,
-          state.pausedStepId,
-          request.conversation.tree.nodes,
-          state.pausedHead,
-          request.toolCallId,
-        ),
+      const response = pausedResponse(
+        events,
+        state.pausedStepId,
+        request.conversation.tree.nodes,
+        state.pausedHead,
+        request.toolCallId,
       )
+      let checked: EndingOutcome
+      try {
+        checked = await checkEnding(
+          run,
+          guardrails,
+          ending,
+          response,
+          refs,
+          {
+            scope: request.conversation.scope,
+            runId: run.runId,
+            // A log written before steps had ids names none. The check still
+            // runs, because the ending must not go out unchecked.
+            stepId: state.pausedStepId ?? toStepId('step_unknown'),
+            stepIndex: state.lastStepIndex,
+            path: currentPath(request.conversation.tree),
+          },
+          { used, stepLeft: state.lastStepIndex + 1 < config.maxSteps },
+          now,
+        )
+      } catch (error) {
+        if (!(error instanceof GuardrailThrew)) throw error
+        return await failRun(
+          run,
+          state.lastStepIndex,
+          GUARDRAIL_FAILED,
+          `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
+          appended.head,
+        )
+      }
+      if ('end' in checked) {
+        return await endTurn(run, state.lastStepIndex, refs, appended.head, checked.end, response)
+      }
+      // The checks dropped the ending, so the model answers on the next step.
+      if (checked.retry !== undefined) {
+        const { guardrailId, note } = checked.retry
+        used.set(guardrailId, (used.get(guardrailId) ?? 0) + 1)
+        notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
+      }
     }
 
     run.stage(STEP_COMPLETED, { stepIndex: state.lastStepIndex }, refs)
 
-    const retries = guardrailRetriesFrom(events)
     return await runSteps(run, request, config, policy, registry, now, {
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
       head: appended.head,
       seq: appended.seq,
       toolCalls: toolCallsFrom(events),
-      guardrailRetries: retries.used,
-      guardrailNotes: retries.notes,
+      guardrailRetries: used,
+      guardrailNotes: [...notes.values()],
     })
   } finally {
     await run.close()

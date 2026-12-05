@@ -84,6 +84,8 @@ export interface ChatGuardrailCheck {
    * place. Absent on every other check.
    */
   readonly fallback?: string
+  /** Set when the check judged a tool's ending, not the model's reply. */
+  readonly ending?: true
 }
 
 /**
@@ -392,6 +394,7 @@ export function buildChat<E extends ChatEvent>(
             verdict,
             reasons,
             ...(fallback === undefined ? {} : { fallback }),
+            ...(payload['subject'] === 'ending' ? { ending: true as const } : {}),
           }),
         )
       }

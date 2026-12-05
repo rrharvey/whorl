@@ -240,6 +240,42 @@ describe('runReport', () => {
     expect(run.signals.guardrailRetries).toStrictEqual({ retried: 1, fallbacks: 1 })
   })
 
+  it('marks a check of a tool’s ending with the call that offered it', async () => {
+    const tools = toolRegistry([
+      {
+        declaration: CLOCK,
+        // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
+        run: async (): Promise<ToolResult> => ({
+          content: 'noon',
+          endTurn: { text: 'It is noon.' },
+        }),
+      },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([{ text: '', toolCalls: [{ id: 'call_1', name: 'clock', args: {} }] }]),
+      'what time is it?',
+      {
+        tools,
+        guardrails: [
+          {
+            id: 'no-links',
+            version: '1',
+            checksEndTurn: true,
+            check: () => ({ verdict: 'allow' }),
+          },
+        ],
+      },
+    )
+    const { report: run } = await report(driver, runId)
+    const checks = run.steps.flatMap((step) =>
+      step.children.flatMap((node) => (node.kind === 'guardrail' ? [node] : [])),
+    )
+    expect(checks.map((node) => [node.verdict, node.fromToolCall])).toStrictEqual([
+      ['allow', 'call_1'],
+    ])
+  })
+
   it('nests three host records under one tool call, sums their cost, and counts overlaps once', async () => {
     const clock = steppingClock(3_000_000)
     const tools = toolRegistry([

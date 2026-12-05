@@ -2309,6 +2309,24 @@ through, replaces it, or edits it.
 
 #### Properties
 
+##### checksEndTurn?
+
+```ts
+readonly checksEndTurn?: boolean;
+```
+
+Also check the text a tool's result offers to end the turn with. Off by
+default, because the tool's own code wrote that text.
+
+When any guardrail sets this, the text stays off the client until the
+checks pass: `tool.call.completed` carries it tagged `internal`, and the
+client reads the answer on the assistant message alone. The verdicts work
+as they do on a reply, with two differences. A replace or an edit that
+leaves no text drops the ending, and the model writes the answer on a
+step of its own. A retry drops the ending too, and that step's request
+carries the note. `covers` is not asked, because an ending is not a step
+the model takes.
+
 ##### covers?
 
 ```ts
@@ -2416,6 +2434,14 @@ readonly durationMs?: number;
 
 How long `check` took, in milliseconds, including any call the host made inside it.
 
+##### fromToolCall?
+
+```ts
+readonly fromToolCall?: ToolCallId;
+```
+
+On an ending: the tool call whose result offered the text.
+
 ##### guardrailId
 
 ```ts
@@ -2469,6 +2495,15 @@ What became of a retry. Present only on the verdict `retry`.
 readonly stepIndex: number;
 ```
 
+##### subject?
+
+```ts
+readonly subject?: "ending";
+```
+
+`ending` when the check judged the text a tool's result offered to end
+the turn with. Absent when it judged the model's reply.
+
 ##### toolCallIds?
 
 ```ts
@@ -2505,6 +2540,14 @@ Never on an allow, which passes that text on unchanged.
 What a check is told about the text it judges.
 
 #### Properties
+
+##### fromToolCall?
+
+```ts
+readonly fromToolCall?: ToolCallId;
+```
+
+On an ending: the tool call whose result offered the text.
 
 ##### path
 
@@ -2557,13 +2600,27 @@ by this and `runId`.
 readonly stepIndex: number;
 ```
 
+##### subject?
+
+```ts
+readonly subject?: "ending" | "reply";
+```
+
+What the text is. `reply` is the model's own text on a step. `ending` is
+the text a tool's result offered to end the turn with, which only a
+guardrail with `checksEndTurn` is asked about. The loop always sets it. It
+is optional so that code that builds an input by hand still compiles.
+Read a missing value as `reply`.
+
 ##### text
 
 ```ts
 readonly text: string;
 ```
 
-The model's text on this step, every inline part joined in order.
+The text to judge. On a reply, the model's text on this step, every inline
+part joined in order. On an ending, the text a tool result offered to end
+the turn with.
 
 ##### toolCalls
 
@@ -2571,7 +2628,7 @@ The model's text on this step, every inline part joined in order.
 readonly toolCalls: readonly ToolCall[];
 ```
 
-The calls the model asked for beside the text. Empty on a step that answers.
+The calls the model asked for beside the text. Empty on a step that answers, and on an ending.
 
 ***
 

@@ -30,6 +30,7 @@ import {
   CONTEXT_ASSEMBLED,
   GUARDRAIL_EVALUATED,
   MODEL_OUTPUT_DELTA,
+  TOOL_CALL_COMPLETED,
   type ContextAssembledPayload,
   MODEL_RESPONSE_FAILED,
   type GuardrailEvaluatedPayload,
@@ -782,5 +783,229 @@ describe('a retry', () => {
     expect(() =>
       resolveGuardrails({ guardrails: [{ ...guardrail(ALLOW), maxRetries: 1.5 }] }),
     ).toThrow(TypeError)
+  })
+})
+
+/** A forecast tool whose result offers to end the turn with the text given. */
+function endingForecast(text: string): Pick<TurnRequest, 'tools'> {
+  return {
+    tools: toolRegistry([
+      {
+        declaration: {
+          name: 'forecast',
+          description: 'the weather for a city',
+          inputSchema: { type: 'object' },
+          schemaVersion: '1',
+          effectful: false,
+        },
+        run: () => Promise.resolve({ content: 'rain at 11', endTurn: { text } }),
+      },
+    ]),
+  }
+}
+
+const ASKS_FORECAST = { ...SAY(''), toolCalls: [FORECAST_CALL] }
+
+/** A guardrail that checks endings, refusing any text with a link. */
+function endingCheck(
+  verdict: (text: string) => GuardrailVerdict,
+  seen: GuardrailInput[] = [],
+  extra: Partial<Guardrail> = {},
+): Guardrail {
+  return {
+    id: 'no-links',
+    version: '1',
+    checksEndTurn: true,
+    check: (input) => {
+      seen.push(input)
+      return /example\.com/.test(input.text) ? verdict(input.text) : { verdict: 'allow' }
+    },
+    ...extra,
+  }
+}
+
+async function completedEnding(store: StorageDriver, run: RunId): Promise<ContentPart | undefined> {
+  const completed = (await runEvents(store, run)).find(
+    (event) => event.type === TOOL_CALL_COMPLETED,
+  )
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the event's own payload
+  return (completed?.payload as { endTurn?: ContentPart } | undefined)?.endTurn
+}
+
+describe('checking a tool’s ending', () => {
+  it('leaves an ending alone when no guardrail checks endings', async () => {
+    const seen: GuardrailInput[] = []
+    const { result, store } = await take(
+      ASKS_FORECAST,
+      guardrail((input) => {
+        seen.push(input)
+        return { verdict: 'allow' }
+      }),
+      endingForecast('See example.com.'),
+    )
+    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(seen).toStrictEqual([])
+    expect(await evaluations(store, result.runId)).toStrictEqual([])
+    expect((await completedEnding(store, result.runId))?.tags).toStrictEqual(['model-output'])
+  })
+
+  it('asks a check that opts in, keeps the text internal on the event, and ends with an allowed text', async () => {
+    const seen: GuardrailInput[] = []
+    const { result, store } = await take(
+      ASKS_FORECAST,
+      // `covers` is never asked about an ending, so it cannot leave one unchecked.
+      endingCheck(() => ({ verdict: 'allow' }), seen, { covers: () => false }),
+      endingForecast('Rain by noon.'),
+    )
+    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect(seen.map((input) => [input.subject, input.fromToolCall, input.text])).toStrictEqual([
+      ['ending', FORECAST_CALL.toolCallId, 'Rain by noon.'],
+    ])
+    // The check reads the tool's result on the path.
+    expect(seen[0]?.path.some((node) => node.role === 'tool')).toBe(true)
+    expect(await evaluations(store, result.runId)).toMatchObject([
+      { verdict: 'allow', subject: 'ending', fromToolCall: FORECAST_CALL.toolCallId },
+    ])
+    expect((await completedEnding(store, result.runId))?.tags).toStrictEqual(['internal'])
+    expect(await answers(store)).toContainEqual({ text: 'Rain by noon.', initiator: 'system' })
+  })
+
+  it('ends with the host’s text on a replace', async () => {
+    const { result, store } = await take(
+      ASKS_FORECAST,
+      endingCheck(() => ({ verdict: 'replace', text: 'Rain is likely.', reasons: ['link'] })),
+      endingForecast('See example.com.'),
+    )
+    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect((await answers(store)).at(-1)).toStrictEqual({
+      text: 'Rain is likely.',
+      initiator: 'system',
+    })
+    expect((await evaluations(store, result.runId))[0]?.withheld).toMatchObject({
+      data: 'See example.com.',
+      tags: ['internal'],
+    })
+  })
+
+  it('drops the ending on an empty replace, and the model answers on its own step', async () => {
+    const { result, store } = await take(
+      [ASKS_FORECAST, SAY('Rain by noon.')],
+      endingCheck(() => ({ verdict: 'replace', text: '' })),
+      endingForecast('See example.com.'),
+    )
+    expect(result.ok).toBe(true)
+    expect(result).not.toHaveProperty('endedBy')
+    expect((await answers(store)).at(-1)).toStrictEqual({
+      text: 'Rain by noon.',
+      initiator: 'model',
+    })
+  })
+
+  it('drops the ending on a retry, and the model’s step carries the note', async () => {
+    const { renderer: seen, requests } = recording()
+    const { result, store } = await take(
+      [ASKS_FORECAST, SAY('Rain by noon.')],
+      endingCheck(() => ({
+        verdict: 'retry',
+        note: TONE_NOTE,
+        fallback: { verdict: 'replace', text: 'Rain is likely.' },
+      })),
+      { ...endingForecast('See example.com.'), renderer: seen },
+    )
+    expect(result.ok).toBe(true)
+    expect(lastBlockText(requests.at(-1))).toBe(guardrailNoteText('no-links', TONE_NOTE))
+    const [retried] = await evaluations(store, result.runId)
+    expect(retried).toMatchObject({
+      verdict: 'retry',
+      subject: 'ending',
+      retry: { outcome: 'retried', retriesUsed: 0 },
+    })
+    expect((await answers(store)).at(-1)).toStrictEqual({
+      text: 'Rain by noon.',
+      initiator: 'model',
+    })
+  })
+
+  it('applies the fallback to an ending when the run has no step left', async () => {
+    const { result, store } = await take(
+      ASKS_FORECAST,
+      endingCheck(() => ({
+        verdict: 'retry',
+        note: TONE_NOTE,
+        fallback: { verdict: 'replace', text: 'Rain is likely.' },
+      })),
+      { ...endingForecast('See example.com.'), assembly: { budgetLimit: 100_000, maxSteps: 1 } },
+    )
+    expect(result).toMatchObject({ ok: true, endedBy: FORECAST_CALL.toolCallId })
+    expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
+      outcome: 'fallback',
+      fallbackReason: 'max-steps',
+    })
+    expect((await answers(store)).at(-1)?.text).toBe('Rain is likely.')
+  })
+
+  it('fails the run when a check of an ending throws, and writes no answer', async () => {
+    const { result, store } = await take(
+      ASKS_FORECAST,
+      endingCheck(() => {
+        throw new Error('the rules did not load')
+      }),
+      endingForecast('See example.com.'),
+    )
+    expect(result).toMatchObject({
+      ok: false,
+      code: GUARDRAIL_FAILED,
+      message: 'the guardrail no-links threw: the rules did not load',
+    })
+    expect((await answers(store)).map((answer) => answer.text)).not.toContain('See example.com.')
+  })
+
+  it('checks an ending a client-side tool’s result offers on resume', async () => {
+    const APPROVE: ToolDeclaration = {
+      name: 'approve',
+      description: 'Waits for a person to approve the forecast',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: true,
+      honorsIdempotencyKey: false,
+      clientSide: true,
+    }
+    const approveCall = {
+      toolCallId: toolCallId('call_approve'),
+      name: 'approve',
+      arguments: inlineText('{}', ['tool-io'], 'application/json'),
+    }
+    const check = endingCheck(() => ({ verdict: 'replace', text: 'Approved.' }))
+    const assembly = { budgetLimit: 100_000, tools: [APPROVE] }
+    const {
+      result: paused,
+      store,
+      conversation,
+    } = await take({ ...SAY(''), toolCalls: [approveCall] }, check, { assembly })
+    if (paused.ok !== 'suspended') throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
+
+    const resumed = await resumeTurn({
+      driver: store,
+      conversation,
+      context: { ...USER, initiator: 'system' },
+      renderer,
+      adapter: fakeModel(),
+      model: 'fake-1',
+      sampling: { maxOutputTokens: 64 },
+      assembly,
+      guardrails: [check],
+      runId: paused.runId,
+      toolCallId: paused.toolCallId,
+      result: { content: 'approved', endTurn: { text: 'Approved, see example.com.' } },
+      now: () => NOW + 1_000,
+    })
+    expect(resumed).toMatchObject({ ok: true, endedBy: approveCall.toolCallId })
+    expect((await completedEnding(store, paused.runId))?.tags).toStrictEqual(['internal'])
+    expect((await evaluations(store, paused.runId)).at(-1)).toMatchObject({
+      verdict: 'replace',
+      subject: 'ending',
+      fromToolCall: approveCall.toolCallId,
+    })
+    expect((await answers(store)).at(-1)).toStrictEqual({ text: 'Approved.', initiator: 'system' })
   })
 })

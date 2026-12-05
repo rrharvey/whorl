@@ -244,7 +244,7 @@ function addNode(
         depth,
         runId,
         ...stepCall,
-        name: `reply check · ${node.guardrailId}`,
+        name: `${node.fromToolCall === undefined ? 'reply' : 'ending'} check · ${node.guardrailId}`,
         ...step,
         outcome: retryOutcome(node.verdict, node.retry),
         bad: node.verdict === 'error',
