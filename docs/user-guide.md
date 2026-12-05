@@ -302,6 +302,7 @@ import type { Guardrail } from '@rrharvey/whorl-run'
 const noLinks: Guardrail = {
   id: 'no-links',
   version: '1', // bump when the rules change
+  covers: (step) => step.toolCalls.length > 0, // check only steps after a tool has run
   check(input) {
     if (!/https?:\/\//.test(input.text)) return { verdict: 'allow' }
     return { verdict: 'replace', text: 'I can’t share links here.', reasons: ['link'] }
@@ -314,14 +315,31 @@ const noLinks: Guardrail = {
 Four things to know:
 
 - **Checked replies don't stream.** The user gets the reply all at once after the check,
-  never word by word. Use `covers` to choose which steps get checked, and the rest keep
-  streaming.
+  never word by word. To keep some replies streaming, choose which steps get checked with
+  `covers`. The next section shows how.
 - **An error blocks the reply.** If `check` throws, the step fails and the user sees none
   of what the model wrote. A broken guardrail never lets an unchecked reply through.
 - **Every check is recorded.** Whorl writes a `guardrail.evaluated` event for each one,
   including the ones that allow the reply and the ones that throw.
 - **A tool's own answer is not checked.** When a tool ends the turn with its result, your
   code wrote that text, so the guardrail does not run.
+
+### Choosing which steps get checked: `covers`
+
+Without `covers`, Whorl checks every step, and no reply streams. Add a `covers` function
+when you want some steps to stream. Whorl calls your function once before each step. When
+it returns `true`, Whorl checks that step. When it returns `false`, the step streams to
+the user word by word and the guardrail never sees it.
+
+Your function receives the step's details:
+
+- `stepIndex`: which step of the turn this is, counting from 0.
+- `toolCalls`: the names of the tools the model has called so far in this turn.
+- `path`: the conversation messages the step is built from, oldest first.
+
+The example above checks only the steps that come after a tool call. A web page that a
+tool fetched could lead the model to write a link. Before any tool has run, no such page
+exists, so those steps stream.
 
 Read next: [`checking-a-reply.md`](./checking-a-reply.md).
 
