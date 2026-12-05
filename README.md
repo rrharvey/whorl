@@ -72,6 +72,10 @@ and `/audit` read the two projections that follow the same log, each keeping its
 the same file. `/diag` reads the third reader, which is the one that is not a projection: it
 writes to a file that rotates, keeps no place at all, and so can never hold up a deletion.
 
+[`examples/recorded-tool`](./examples/recorded-tool) runs a weather tool in `whorl-dev` with a
+scripted model and no API key. The tool records its three outside calls with the host recorder,
+and the run report prices them and nests them under the tool call.
+
 [`docs/start-here.md`](./docs/start-here.md#where-the-project-stands) tracks what is
 built and what is not.
 

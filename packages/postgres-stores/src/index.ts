@@ -1,6 +1,6 @@
 /**
- * Durable audit, metrics, eval, dataset, experiment and execution stores, in
- * the Postgres database the log already lives in.
+ * Durable audit, metrics, eval, dataset, experiment, execution and host record
+ * stores, in the Postgres database the log already lives in.
  *
  * The Postgres counterpart to `@rrharvey/whorl-sqlite-stores`. Each store keeps
  * its rows in the Postgres driver's own schema, so a Postgres deployment has
@@ -16,8 +16,9 @@
  * Both families pass `@rrharvey/whorl-store-conformance`, one body of cases, so
  * the two cannot drift apart.
  *
- * The dataset, experiment and execution stores are not projections and keep no
- * checkpoint. None of them is ever registered with the deletion gate.
+ * The dataset, experiment, execution and host record stores are not
+ * projections and keep no checkpoint. None of them is ever registered with the
+ * deletion gate.
  */
 
 export { PostgresAuditStore, type AuditQuery } from './audit.js'

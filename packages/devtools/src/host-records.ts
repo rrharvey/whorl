@@ -6,7 +6,9 @@
  * table of what a handler did, such as each paid call it made, keys that table
  * on those ids. A `HostRecordsProvider` is how the dev tools ask the host for
  * those rows. The host owns the rows and their schema. Whorl only asks for
- * them by run and lays them out.
+ * them by run and lays them out. A host with no table of its own uses the
+ * recorder in `whorl-metrics`, and {@link hostRecordsFrom} binds that recorder
+ * to the dev tools' database and reads its rows the same way.
  *
  * A record is never an event. It has no `seq` and no place in a stream, so it
  * never enters a fold. It attaches to its run, and to its tool call when it

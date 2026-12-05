@@ -7,6 +7,9 @@
  * `whorl-sqlite-stores` and `whorl-postgres-stores` both run it, so the two
  * families share one body of tests and cannot drift apart.
  *
+ * `runHostRecordStoreConformance` takes one host record store and registers
+ * its cases. The memory, SQLite and Postgres stores all run it.
+ *
  * It is its own package for the same reason the driver kit is: it knows the
  * projections and the record shapes, and nothing about any one database.
  */

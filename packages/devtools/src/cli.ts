@@ -198,11 +198,20 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
     return fail(error)
   }
 
+  // A recorder is bound to the database only when a command asks for records.
+  // Binding creates the recorder's table, and a command such as `tenants`
+  // should leave the file as it found it.
+  const recorded: HostRecordsProvider | undefined =
+    withConfig.hostRecords ??
+    (withConfig.hostRecorder === undefined
+      ? undefined
+      : (scope, runIds) =>
+          hostRecordsFrom(withConfig, driver)?.(scope, runIds) ?? Promise.resolve([]))
+
   try {
-    const hostRecords = hostRecordsFrom(withConfig, driver)
     return await dispatch(driver, args, {
       ...withConfig,
-      ...(hostRecords === undefined ? {} : { hostRecords }),
+      ...(recorded === undefined ? {} : { hostRecords: recorded }),
     })
   } catch (error) {
     return fail(error)

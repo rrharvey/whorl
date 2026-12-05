@@ -1,14 +1,21 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ModelAdapter, Renderer } from '@rrharvey/whorl-run'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type {
+  GuardrailInput,
+  ModelAdapter,
+  ProposalHookContext,
+  Renderer,
+} from '@rrharvey/whorl-run'
+import type { ToolContext } from '@rrharvey/whorl-tools'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   agentServeConfig,
   createAgent,
   createHostRecorder,
   defineAgent,
   staticPriceSheet,
+  type HostRecordContext,
   type HostRecordsProvider,
 } from './index.js'
 import { tool } from './tool.js'
@@ -167,6 +174,12 @@ describe('createAgent', () => {
     }
     expect(createAgent({ ...base, hostRecords }).hostRecords).toBe(hostRecords)
     expect('hostRecords' in createAgent(base)).toBe(false)
+  })
+
+  it("takes a tool's, a reply check's and a hook's context as a recorder's context", () => {
+    expectTypeOf<ToolContext>().toExtend<HostRecordContext>()
+    expectTypeOf<GuardrailInput>().toExtend<HostRecordContext>()
+    expectTypeOf<ProposalHookContext>().toExtend<HostRecordContext>()
   })
 
   it('carries a host recorder into what whorl-dev loads, and leaves it out when none is given', () => {
