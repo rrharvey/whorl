@@ -4,11 +4,11 @@
  *
  * ## This writes, and writing is not what dev tools usually do
  *
- * Everything else here reads. `docs/devtools.md` sets the rule that the dev
- * tools never open a writer on a conversation some other host has live, and
+ * Everything else here reads. The dev tools follow the rule that they never
+ * open a writer on a conversation some other host has live, and
  * this is the one place that rule has to be stated rather than followed for
- * free — because opening a writer bumps the conversation's epoch, which fences
- * whatever writer was open before. If you point `whorl-dev` at a database a
+ * free — because opening a writer bumps the conversation's epoch, so the new
+ * writer takes over and the old writer's next write is rejected. If you point `whorl-dev` at a database a
  * running application owns and send a message, that application's next write
  * fails. That is not a bug to fix here; it is what fencing is for.
  *

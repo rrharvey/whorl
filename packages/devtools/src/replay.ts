@@ -5,8 +5,8 @@
  * are the whole mechanism, including the safety property that makes handing
  * this to a coding agent sane: an effectful tool never runs live under a
  * replay, control flow rather than a setting to get wrong. What this module
- * adds is `editPrompt`, the one-delta convenience `docs/devtools-web-ui.md` calls
- * "edit a prompt and rerun" — a variant is a delta over a baseline, and the
+ * adds is `editPrompt`, a shortcut for "edit a prompt and rerun" — a variant is
+ * a delta over a baseline, and the
  * prompt is the delta most worth a shortcut.
  */
 

@@ -156,7 +156,8 @@ a rollback. So a hint never names records that are not yet durable.
   or go back to the pool still listening.
 - **Fan-out happens in the process.** The listener hands each notification to whichever
   local watchers want that stream. A host runs one driver per process, so this is the
-  one listening connection per process that [`scaling.md`](./scaling.md) describes.
+  one listening connection per process that
+  [`running-on-several-machines.md`](./running-on-several-machines.md) describes.
 - **A lost listener is replaced.** A server restart or a network fault ends the
   connection. The driver opens a new one after a second, doubling the wait to a
   thirty-second cap while tries keep failing. Notifications sent in the gap are gone, so

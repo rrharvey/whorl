@@ -1,198 +1,132 @@
 # Diagnostics
 
-Diagnostics (`whorl-diagnostics`) is where the framework reports what it saw, what it
-dropped, and what broke. It reads three things. It reads the durable log, sampled by
-trace, to produce readable end-to-end traces of runs. It reads the streaming channel,
-because token deltas are the only record of how far a broken stream got. And it carries
-faults: failures that are not facts about any conversation, like a write rejected because
-the writer was replaced, or a record nothing could decode. The fault channel is the
-reason diagnostics is its own subsystem, because those failures structurally cannot be
-log events, and today most frameworks catch them, handle them, and tell nobody.
+Diagnostics tells you what went wrong, so you can debug it. The package,
+`@rrharvey/whorl-diagnostics`, sends records to a destination you choose, such as a log
+file or your tracing service. It reports three kinds of thing:
 
-Three postures keep it safe. Diagnostics keeps nothing: it hands every record to a
-host-supplied destination and forgets it, so it has no store, no checkpoint, and must
-never be listed in the register that gates deletion. It forwards the shape of content and
-never the content: media type, size, hash, and tags, never the bytes, because its
-destination is often another company's tracing service. And it can never stall a run:
-emitting returns nothing, is never awaited, and a destination that throws has its error
-swallowed.
+- **Traces of runs.** A run is the work Whorl does to answer one user message. A trace
+  shows which steps ran, which model and tool calls they made, how long each took, and
+  how each ended. You read one trace end to end to see where a run went wrong.
+- **Streamed text.** The small pieces of a reply that stream in as the model writes it.
+  When a stream breaks, they are the only record of how far it got.
+- **Faults.** Failures that are not facts about any conversation, so the log cannot hold
+  them. A write rejected because a newer writer took over is one. A record nothing could
+  decode is another.
 
-The framework decides what is worth reporting. The host decides where it goes. What this
-page does not cover: dashboards, alerting, and wire formats like OTLP, which belong to
-the destination.
+Three rules keep diagnostics safe to turn on:
 
-## The three inputs
+- **It never slows a run.** Sending a record returns nothing and is never waited on. A
+  destination that throws has its error swallowed.
+- **It keeps nothing.** It hands each record to your destination and forgets it. So it
+  never holds up the deletion of a conversation.
+- **It never sends content.** A piece of content reaches the destination as its type,
+  size, hash and tags, never its bytes. The destination is often another company's
+  service.
 
-| Input                     | What it is                                                 | Why the log alone will not do                      |
-| ------------------------- | ---------------------------------------------------------- | -------------------------------------------------- |
-| **The durable log**       | Sampled traces of runs — steps, model calls, tool calls    | Nothing; this part really is a reader              |
-| **The streaming channel** | Token deltas and partial tool arguments                    | Transient events never enter the log, by design    |
-| **Faults**                | A rejected write, an undecodable record, a sink that threw | These are not events and never will be — see below |
+Whorl decides what is worth reporting. You decide where it goes.
 
-Diagnostics is one of the five readers of the log described in
-[`event-log.md`](./event-log.md). It samples, keeps records for a short time, describes
-content by its shape only, and makes a best effort.
+## Words this page uses
 
-### The durable log, sampled
+- **Event:** a record of one fact, such as "a tool call finished". The log is the ordered
+  list of events Whorl keeps on disk.
+- **Trace:** every event that shares one `traceId`. A sub-run, such as a compaction,
+  shares its parent's `traceId`, so one trace covers a whole tree of runs.
+- **Sink:** a destination for records. `DiagnosticSink` is the interface you implement.
 
-An ordinary reader of the log, with one difference: it does not read all of it. What it
-produces per trace is the run's shape: which steps ran, which model and tool calls they
-made, how long each took, and each one's outcome. Every one of those is derivable from
-durable events, exactly as for metrics. The difference is what happens next: metrics adds
-them up, diagnostics keeps them in order so someone can read one trace end to end and see
-where it went wrong.
+## Setting it up
 
-### The streaming channel
+`createDiagnosticsReader` follows the log and turns events into trace records. You pass
+it the storage driver, the shared `StreamHub`, a sink and, optionally, a sampler. It
+joins each conversation stream at its end, because past conversation history is not
+what anyone is debugging. It reads each run stream from the start, so a trace is never
+cut in half. `unfollowConversation` stops following one conversation.
 
-Deltas are the only place some things are ever visible. When a model streams for forty
-seconds and the connection breaks, the deltas are the record of what arrived. The durable
-log gets `model.response.failed` with whatever partial usage the provider surfaced, which
-says the call broke and never where it got to.
+To report streamed text, send the writer's transient events through `deltaSink`. A run
+writer has one `sink` option, so use `tee` to send transient events to both your client
+and diagnostics.
 
-**Diagnostics subscribes at the writer, never at the client broadcaster.** `DeltaBus` in
-`packages/http` delivers deltas to connected clients, keyed by conversation. Diagnostics
-is not a client, and it has to work in a process with no HTTP host at all: a batch job,
-an eval run, a summarization. The writer's own `sink` is the only place every transient
-event passes regardless of who is listening.
+`watchReaderLag` reports readers that fall behind the log. A reader that has died holds
+every deletion behind it, so somebody needs to hear about it. `findStalledRuns` lists
+runs whose last record leaves a model call open. It is a query you run, never a record
+anyone keeps.
 
-**The writer keeps one sink, and a `tee` helper combines two.** `RunWriterOptions.sink`
-is singular, and a host that wants both a client and diagnostics wires both through the
-helper. Growing the field to a list looks like the smaller change and is not: the writer
-swallows what a sink throws, so a list would make the writer answer "one of them threw,
-do the rest still run," which is combination logic living in the wrong place. The helper
-answers it once, where a reader can see the answer.
+`measurementReporter` takes numbers a client measured, such as time to first token as
+the user saw it. The destination labels them client-measured. They never become events,
+because Whorl did not see them happen.
 
-### Faults that never become events
+## Where records go
 
-The list of things that go wrong with nowhere else to be reported, all real today:
+Whorl ships three sinks:
 
-- **A write rejected because the writer was replaced.** The driver rejects a stalled old
-  writer's append, and [`storage.md`](./storage.md) says the old writer halts "and
-  diagnostics can say what happened." This channel is what makes that sentence true. The
-  epoch is deliberately kept out of every event, so this cannot become one.
-- **A record nothing could decode.** `UnreadableRecordError` stops a projection where it
-  stands. The projections surface it through an `onError` callback, and without a
-  standard destination each host invents one or drops it.
-- **A writer poisoned by a failed flush.** After a failed append, the buffer's standing
-  against the disk is unknown, so the writer refuses everything after it. Callers see the
-  original error thrown again. That the writer is now permanently refusing needs
-  somewhere to be said.
-- **A transient sink that threw.** The writer swallows it on purpose, because a sink
-  taking the model call down with it would be worse. Swallowed must not mean swallowed
-  into nothing.
-- **A reader falling behind.** `readerLag` computes the number, and this is where
-  `watchReaderLag` publishes it. A projection that died for good holds every deletion
-  behind it, and the whole point of the number is that somebody is told.
+| Sink                   | What it does                                         |
+| ---------------------- | ---------------------------------------------------- |
+| `JsonlDiagnosticSink`  | Writes one record per line to a file, and rotates it |
+| `callbackSink`         | Hands each record to a function, such as your logger |
+| `MemoryDiagnosticSink` | Keeps records in memory, for tests                   |
 
-None of these can become log events, and that is not an oversight. A stale-writer
-rejection is a storage fact, and storage concerns stay out of the permanent envelope. A
-record nothing can decode cannot be written about in the log it failed to be read from. A
-poisoned writer is a writer that cannot write. The fault channel exists because the log
-structurally cannot carry these.
+`safeSink` wraps any sink so a throw is swallowed. `NO_DIAGNOSTICS` turns diagnostics
+off.
 
-## Sampling, shape, and severity
+Whorl writes to no logger of its own. If you want framework faults in the same file as
+your application logs, pass a `callbackSink` that forwards to your logger.
 
-Which traces are kept, how content is described, and how severity is worked out are on
-[`diagnostics-sampling.md`](./diagnostics-sampling.md).
+## Sampling
 
-## No store, no checkpoint, never in the deletion register
+A sampler keeps or drops whole traces, never single events. `sampleRate(rate)` hashes
+each record's `traceId` and keeps the trace when the hash falls under the rate. Every
+process reaches the same answer about the same trace, with nothing shared or recorded.
 
-Audit keeps records because somebody will ask months later. Metrics keeps records because
-a bill is a query over them. Diagnostics hands everything to a destination and forgets
-it. Three things follow, and the third is a rule, never a guarantee:
+- **The default keeps everything.** A trace you dropped is gone at the moment you need
+  it. A large bill is something you can see and fix.
+- **Faults are always kept,** whatever the rate. A fault from a dropped trace arrives
+  alone, with none of the steps that led to it.
+- **A trace from outside is honored.** `packages/http` reads the `traceparent` header on
+  the routes that write, and uses its trace id. Both systems then hash the same id and
+  agree. A missing or malformed header gets a fresh id.
 
-1. No store means no checkpoint, because there is nothing whose durability a checkpoint
-   would be claiming.
-2. No checkpoint means it is not a `Projection`. `createProjection` is built around
-   output-then-checkpoint, which is a rule about a store. Diagnostics is a `StreamHub`
-   subscriber that starts at the tail.
-3. Not a projection means **it must never be listed in the deletion register**
-   ([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)).
+## What a record says about content
 
-The register is host configuration, and nothing can detect the mistake. A registered
-reader with no checkpoint row counts as position 0 and holds everything, so listing
-diagnostics is the worst entry the register can hold. It freezes the destruction of every
-conversation in the tenant, quietly, and the gate cannot tell it from a real reader that
-never got started. The failure surfaces through `readerLag`, and only if somebody looks.
+A content part reaches the sink as its `mediaType`, `bytes`, `hash` and `tags`.
+`contentShape` produces this. The bytes, a resolved reference and the `preview` never
+leave. If you truly need content in your diagnostics, write a sink that reads the log
+itself, where a security review can see it. Whorl offers no setting to send content.
 
-**Starting at the tail is the same decision seen from the other side.** A restarted
-diagnostics reader has a gap where it was down, which is correct for this sink and would
-be wrong for the others: short retention and best-effort delivery mean the gap is already
-inside what was promised. One refinement came from building it: the rule splits by
-stream. A conversation stream joins at the end, because it is long-lived and its history
-is not what anyone is debugging. A run stream starts at 1, because a stream discovery
-just found has almost nothing in it, and joining part-way would keep the second half of a
-trace, the exact thing sampling by trace avoids
-([`diagnostics-sampling.md`](./diagnostics-sampling.md)). Finding the tail costs nothing,
-because the shared hub already reports the moment a subscriber has everything the log
-held when it joined.
+## Severity
 
-A host lets go of one conversation with `unfollowConversation`, which stops looking for
-its new runs and closes its streams. Following it again starts fresh. Each run stream
-starts over at seq 1, so a destination can see a past run's trace a second time, just as
-it can after a restart.
+`severityOf` works out a record's severity from its event type:
 
-## Two things that come from outside the log
+| Event type ends in | Severity |
+| ------------------ | -------- |
+| `.failed`          | `error`  |
+| `.expired`         | `warn`   |
+| `.retried`         | `warn`   |
+| `.denied`          | `info`   |
+| `.cancelled`       | `info`   |
+| anything else      | `info`   |
 
-**Client-measured time to first token.** [`metrics.md`](./metrics.md) fixes its own
-number as provider-measured at the adapter, and says the client's number is a different
-measurement taken in a different place. This is where it arrives: a client measures it,
-reports it, and it is labeled client-measured at the destination. It never becomes a log
-event, because the framework did not witness it, and an event is a record of something
-the framework saw.
+Events carry no severity field. The mapping lives in the diagnostics package, where it
+can change in a point release.
 
-**Stalled runs are a query, never a record.** A run whose stream ends at
-`model.request.started` is either a slow model or a process that died, and nothing in
-the log tells the two apart. A host that has just started knows which, and its recovery
-closes the request so metrics can count it. Until then the case surfaces as a question
-asked of the log on demand: list the streams, look at each one's last record. That needs `listStreams` and a read, and no store, no state at all. Going and looking
-wins wherever it works, because it holds nothing and so can never be stale or hold a
-deletion.
+## Things to know
 
-## Framework logic, host destination
+- **Never list diagnostics as a deletion reader.** The host configures which readers a
+  deletion waits for. Diagnostics keeps no saved place in the log, so a deletion would
+  wait for it forever. Nothing can detect the mistake, and it freezes every deletion in
+  the tenant.
+- **Deleting a conversation cannot reach your destination.** Whorl cannot erase records
+  from another company's tracing service. Sending no content and keeping records for a
+  short time are what protect users there. Retention is your policy.
+- **A restart leaves a gap.** A diagnostics reader that was down misses what happened
+  meanwhile. That fits a best-effort view with short retention.
 
-The framework decides what is worth reporting: which events form a trace, how severity is
-derived, what a fault record contains, what sampling keeps. The host decides where it
-goes, behind a small interface, and the framework ships an in-process default.
+## Decisions behind this page
 
-The interface is best-effort in its type, never merely in its documentation: emitting
-returns nothing, is never awaited, and a destination that throws has its error swallowed
-the way a transient sink's already is. A diagnostics destination that can stall a run
-will one day take production down, and the only reliable prevention is giving the caller
-nothing to wait on.
-
-**Where diagnostics stops and a logger starts.** The framework does not own the logger.
-The line between them: faults are diagnostics' input, and a logger is one possible
-destination. A host that wants framework faults in the same file as its application logs
-writes a destination that forwards to its logger.
-
-**The shipped destination writes a file, one record per line, and rotates it.** A table
-in the log's own database was the obvious choice and the wrong one twice over. The
-reference driver is `node:sqlite`, which is synchronous, so writing there inside `emit`
-would put disk latency in the middle of a model call, the exact thing an unawaitable sink
-exists to prevent. And rows sitting next to the audit and metrics rows invite the one
-mistake this subsystem can make: being added to the deletion register because it looks
-like its neighbors. A file buffers in memory, returns immediately, and ages out by
-deleting itself.
-
-One consequence said out loud: **a deletion cannot reach a host's diagnostics
-destination.** Destroying a conversation removes its events, content, and blobs, and has
-no reach into another company's tracing service. What keeps the promise there is that
-diagnostics forwards no content and keeps retention short. The first is the framework's
-to enforce and does most of the work. The second is host policy this page can only
-describe.
-
-## Nothing here needed a new permanent field
-
-Permanent fields go in early even when nothing reads them, and anything that only reads
-can trail. Diagnostics is the reading kind, input by input. The log rows are events already written
-for other reasons. Sampling derives from `traceId`, which every event already carries.
-Transient events were never permanent. Faults structurally cannot be events. Severity
-derives from type. Client timing is a measurement, never an event.
-Sampling is the row that could have gone the other way: recording the decision as a
-`sampled` flag on `run.started` is the obvious design, and it would have put a permanent
-field on a permanent event for the benefit of a short-retention best-effort view.
-Deriving it costs a hash.
+- [0018](./decisions/0018-diagnostics-keeps-nothing.md): diagnostics keeps nothing, and
+  never holds up a deletion.
+- [0019](./decisions/0019-sample-by-trace-and-keep-every-fault.md): sample by trace, and
+  keep every fault.
+- [0020](./decisions/0020-diagnostics-sends-shape-never-content.md): diagnostics sends
+  the shape of content, never the content.
 
 ## Open issues
 

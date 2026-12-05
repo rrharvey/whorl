@@ -435,7 +435,7 @@ of code, which is the server above written less plainly.
 the case recorded into the eval conversation before the turn starts, so it runs no hooks.
 It still reads the slot declarations from the definition. A declaration is configuration,
 and configuration is what an experiment's variants change.
-[`eval-replay.md`](./eval-replay.md) covers the rest.
+[`evals.md`](./evals.md) covers the rest.
 
 ## Open issues
 

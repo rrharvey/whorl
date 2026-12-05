@@ -3,8 +3,8 @@
  * alone, and check the rebuild's hash against the one that was recorded.
  *
  * This is `examples/chat`'s `/verify` command, generalized: parameterized on
- * the renderer instead of hardcoding `@rrharvey/whorl-anthropic` — see
- * `docs/devtools.md`, "inject the renderer/adapter" — and reading the
+ * the renderer instead of hardcoding `@rrharvey/whorl-anthropic`, because the
+ * dev tools import no provider package — and reading the
  * conversation tree straight off the log with `foldStream` rather than through
  * a live `ConversationWriter`, so a read-only inspection needs no secret hash
  * key and opens no writer on anything.

@@ -4,8 +4,9 @@
  *
  * A near-copy of `packages/http/src/sse.ts`, which does not export it. Twenty
  * lines duplicated is the cheaper of the two prices: the alternative is the
- * dev tools depending on the application host they exist to look at, and
- * `docs/devtools.md` keeps those apart on purpose.
+ * dev tools depending on the application host they exist to look at. The two
+ * servers stay apart on purpose: they serve different readers at different
+ * levels of trust.
  */
 
 import type { ServerResponse } from 'node:http'

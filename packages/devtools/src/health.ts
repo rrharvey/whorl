@@ -1,7 +1,7 @@
 /**
  * What is quietly holding a deletion, and what died without an event: the
- * questions in `docs/devtools.md`'s health view, answered by going and
- * looking rather than by keeping anything.
+ * questions the dev tools' health strip answers, by going and looking rather
+ * than by keeping anything.
  */
 
 import {

@@ -102,4 +102,4 @@ limit, and a tool bounds its own outside calls.
 An experiment's ceiling in `whorl-eval` follows the same split. The runner reads harness
 spend from the metrics projection. Before each trial it hands that total to the host's
 `beforeTrial` hook, and the host adds its own records and says whether to go on
-([`eval-experiments.md`](./eval-experiments.md#the-ceiling)).
+([`evals.md`](./evals.md#the-spend-ceiling)).

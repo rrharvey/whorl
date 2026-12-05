@@ -49,7 +49,7 @@ with the actual head in the body, and the client refreshes instead of landing a 
 on an abandoned branch. The two write routes also read a `traceparent` header, adopting
 an inbound trace id unchanged after strict validation, so a host's own request tracing
 and whorl's sampling agree about which trace a request belongs to
-([`diagnostics-sampling.md`](./diagnostics-sampling.md)).
+([`diagnostics.md`](./diagnostics.md#sampling)).
 
 ## Mounting the routes
 
@@ -105,8 +105,7 @@ records, so it must be a stand-in ID the host issued, never a name or an email. 
 that returns an email-shaped principal gets a 500. The caller sent nothing wrong, and the
 bug is the host's.
 
-Tenant isolation comes from the storage keys. Every stream key carries the tenant id
-([`scaling.md`](./scaling.md)), and the host builds each key from the resolved tenant
+Tenant isolation comes from the storage keys. Every stream key carries the tenant id, and the host builds each key from the resolved tenant
 alone. Tenant A naming tenant B's conversation id reaches an empty conversation of A's own
 and never B's. The runs this process has in flight are keyed by tenant too, so A cannot
 cancel B's run, and a tool result sent for a run the caller's tenant does not have answers 404.
@@ -219,11 +218,11 @@ head guard, and what a client may assume. It also points at a JSON Schema for ev
 and HTTP body, and at recorded fixtures a client can replay to prove it matches
 `whorl-browser`.
 
-Inside the server, one `StreamHub` per process follows the streams
-([`scaling.md`](./scaling.md)), and a writer pool holds each conversation's writer while
-requests for it keep arriving. A writer held forever is memory that grows with every
-conversation the node has ever seen, so the pool closes idle ones, and reopening costs a
-replay of the stream.
+Inside the server, one process holds each conversation's writer while requests for it
+keep arriving. With `idleWriterSweepMs` set, the host closes writers nobody has used for
+that long, to save memory. Reopening one costs a replay of its stream. Running the host
+on several machines, and routing each conversation to one of them, is covered in
+[`running-on-several-machines.md`](./running-on-several-machines.md).
 
 A projection the host runs has the same shape of cost. Each conversation passed to
 `followConversation` keeps a discovery loop and subscriptions to its streams until the

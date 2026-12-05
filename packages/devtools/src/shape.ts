@@ -1,8 +1,9 @@
 /**
  * How a `ContentPart` shows up in a dev tools view.
  *
- * Content shows here, unlike diagnostics — see `docs/devtools.md`, "content
- * shows, and that is the deliberate opposite of the diagnostics rule." What is
+ * Content shows here, unlike diagnostics. Diagnostics sends records to another
+ * company's machine, so it shows shape only. The dev tools show the operator's
+ * own database on the operator's own screen. What is
  * never shown is what was never written: a `dropped` part stays a shape, and
  * inline text is what it is.
  */
