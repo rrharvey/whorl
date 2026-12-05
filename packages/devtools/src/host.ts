@@ -2,9 +2,8 @@
  * What a caller supplies to run anything live: the provider seam and the
  * secret hash key every conversation write needs.
  *
- * Nothing in this package imports `@rrharvey/whorl-anthropic` — see
- * `docs/devtools.md`, "inject the renderer/adapter; never import
- * `packages/anthropic`." A caller that wants live turns or replays passes its
+ * Nothing in this package imports `@rrharvey/whorl-anthropic` or any other
+ * provider package. A caller that wants live turns or replays passes its
  * own renderer and adapter, the same shape `createHttpHost` already takes
  * them in.
  */

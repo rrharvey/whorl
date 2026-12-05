@@ -111,7 +111,7 @@ export interface TraceEntry {
   /** The tool name, filled in from that call's own `tool.call.requested`. */
   readonly name?: string
   readonly durationMs?: number
-  /** The event's own payload, verbatim. Content parts show as recorded — see `docs/devtools.md`. */
+  /** The event's own payload, verbatim. Content parts show as recorded. */
   readonly payload: unknown
 }
 

@@ -4,8 +4,8 @@
  *
  * Mirrors `createHttpHost`'s shape: a plain options object in, a
  * `RequestListener` and a `close()` out, so an application mounts both
- * servers side by side. See `docs/devtools.md` for why this is a second
- * server rather than more routes on `packages/http`: different trust level,
+ * servers side by side. This is a second server rather than more routes on
+ * `packages/http` for these reasons: different trust level,
  * different audience, content shown rather than redacted because the
  * destination is the operator's own screen.
  */
@@ -101,8 +101,8 @@ export interface DevtoolsServerOptions {
 export interface DevtoolsServer {
   readonly requestListener: RequestListener
   /**
-   * Binds `127.0.0.1` unless told otherwise — the loopback-by-default
-   * `docs/devtools.md` commits to. A caller that wants the request listener
+   * Binds `127.0.0.1` unless told otherwise, so exposing the dev tools takes
+   * a deliberate act. A caller that wants the request listener
    * on its own server, or behind its own tunnel, uses `requestListener`
    * directly and never calls this.
    */

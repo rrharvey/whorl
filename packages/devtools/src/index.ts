@@ -1,6 +1,7 @@
 /**
  * The dev tools surface: one function library, an HTTP server, and the
- * `whorl` CLI — see `docs/devtools.md`.
+ * `whorl` CLI. The server and the CLI both call these functions and compute
+ * nothing of their own, so they cannot disagree.
  *
  * Almost everything here is a reader. `resolveTenant`, `listConversations`,
  * `conversationTree`, `listRuns`, `runTrace`, `conversationCost`/`runCost`,

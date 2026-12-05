@@ -22,7 +22,7 @@ A step that cannot be rebuilt still shows its system section exactly. The rest s
 recorded, marked `as configured`.
 
 The panel takes half the screen, resizes by its edge, and can take the whole width.
-[`devtools-web-ui.md`](./devtools-web-ui.md) covers the rest of the screen.
+[`devtools.md`](./devtools.md) covers the rest of the screen.
 
 ## The record's own words
 
