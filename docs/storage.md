@@ -1,5 +1,7 @@
 # Storage
 
+<!-- covers: packages/log/src/driver.ts packages/sqlite/src/** packages/memory/src/** -->
+
 Whorl keeps every [event](./glossary.md#event) in a [log](./glossary.md#log), and the log lives in storage the [host](./glossary.md#host) picks. The host
 picks it by choosing a storage driver: an object that implements Whorl's
 `StorageDriver` interface. Whorl does everything else itself. It buffers events, numbers

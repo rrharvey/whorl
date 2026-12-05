@@ -1,5 +1,7 @@
 # Caching the front of the request
 
+<!-- covers: packages/run/src/default.ts packages/anthropic/src/render.ts -->
+
 Providers charge less for the front of a request when it matches the front of the
 previous one. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`, marks where that stable front
 ends on each [step](./glossary.md#step), and each provider's [renderer](./glossary.md#renderer) turns the marks into that provider's own

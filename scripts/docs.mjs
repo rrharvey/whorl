@@ -27,9 +27,16 @@
 // - History phrases. Pages describe what the code does today. Phrases like
 //   "used to" or "no longer" tell the story of how it got here, and that story
 //   belongs in a decision record under docs/decisions/.
+// - Covered code. Every page in docs/ names the code it describes in a
+//   `<!-- covers: ... -->` comment under its title, and every path or glob in it
+//   matches a file. `node scripts/docs.mjs affected` lists the pages whose code
+//   a branch changed.
+// - Style. CLAUDE.md's banned words fail the check. Its punctuation and phrasing
+//   rules, such as no semicolons in prose, print as warnings.
 //
-// Decision records are skipped by the last three checks, because they record
-// names and choices as they stood when the record was written.
+// Decision records are skipped by the version, name, history and covers
+// checks, because they record names and choices as they stood when the record
+// was written.
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -70,6 +77,38 @@ const API_HISTORY_PHRASES = [
 ]
 const API_HISTORY = new RegExp(`\\b(${API_HISTORY_PHRASES.join('|')})\\b`, 'i')
 const SETUP_START = '<!-- docs-check setup'
+const COVERS = /<!--\s*covers:\s*(.*?)\s*-->/
+// Pages that describe no code of their own: the index and the glossary.
+const NO_COVERS = new Set(['README.md', 'glossary.md'])
+// CLAUDE.md bans these words outright, in every page and in the API pages
+// built from code comments. Each one has a plain replacement.
+const BANNED_WORDS = [
+  {
+    pattern: /\bpseudonym(ous|s)?\b/i,
+    fix: 'say the record stores a stand-in id, and only the host maps it to a person',
+  },
+  {
+    pattern: /\bfenc(e|ed|es|ing)\b/i,
+    fix: "say the new writer takes over and the old writer's next write is rejected",
+  },
+  { pattern: /\bTL;DR\b/i, fix: 'let the summary under the title carry the key points' },
+]
+// CLAUDE.md's sentence rules. They warn and never fail, because a table cell or
+// a quoted name can break one for a good reason.
+const STYLE_WARNINGS = [
+  { pattern: /[a-z)]; [a-z]/, rule: 'a semicolon in prose', fix: 'write two sentences' },
+  { pattern: / — /, rule: 'an em-dash aside', fix: 'give the clause its own sentence' },
+  {
+    pattern: /\brather than\b/i,
+    rule: '"rather than"',
+    fix: 'give the rejected option its own sentence',
+  },
+  {
+    pattern: /\bisn't just\b|\bnot only\b/i,
+    rule: 'a "not only X but Y" contrast',
+    fix: 'say each half plainly',
+  },
+]
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'coverage', '.claude'])
 
 /** Every file under `dir` whose name passes `keep`, skipping build output. */
@@ -479,15 +518,135 @@ async function generate() {
   console.log(`rebuilt the generated sections, ${changed} files changed`)
 }
 
+/** The page's `covers:` globs, or undefined when it has none. */
+function coversOf(file) {
+  const match = COVERS.exec(readFileSync(file, 'utf8'))
+  return match === null ? undefined : match[1].split(/\s+/).filter((glob) => glob !== '')
+}
+
+/** A glob as a regular expression: `**` spans folders, `*` stays inside one. */
+function globPattern(glob) {
+  const body = glob
+    .split(/(\*\*\/?|\*)/)
+    .map((part) => {
+      if (part === '**/') return '(?:.*/)?'
+      if (part === '**') return '.*'
+      if (part === '*') return '[^/]*'
+      return part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    })
+    .join('')
+  return new RegExp(`^${body}$`)
+}
+
+/** Every file git knows about, as repo-relative paths. */
+function trackedFiles() {
+  const result = spawnSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  return result.stdout.split('\n').filter((line) => line !== '')
+}
+
+/** The pages in docs/ that must name the code they cover. */
+function coveredPages() {
+  return markdownFiles().filter(
+    (file) =>
+      dirname(relative(ROOT, file)) === 'docs' &&
+      !NO_COVERS.has(relative(join(ROOT, 'docs'), file)),
+  )
+}
+
+function checkCovers(files, problems) {
+  for (const file of coveredPages()) {
+    const globs = coversOf(file)
+    if (globs === undefined || globs.length === 0) {
+      problems.push({
+        file,
+        line: 1,
+        message: 'the page names no code it covers',
+        fix: 'add `<!-- covers: packages/<name>/src/<file>.ts ... -->` under the title',
+      })
+      continue
+    }
+    for (const glob of globs) {
+      const pattern = globPattern(glob)
+      if (!files.some((path) => pattern.test(path))) {
+        problems.push({
+          file,
+          line: 1,
+          message: `covers: ${glob} matches no file`,
+          fix: 'point it at the code the page describes now',
+        })
+      }
+    }
+  }
+}
+
+function checkStyle(file, prose, problems, warnings) {
+  for (const { text, line } of prose) {
+    const { rest } = codeSpans(text)
+    for (const { pattern, fix } of BANNED_WORDS) {
+      const match = pattern.exec(rest)
+      if (match !== null)
+        problems.push({ file, line, message: `"${match[0]}" is a banned word`, fix })
+    }
+    if (isApiReference(file) || rest.trimStart().startsWith('|')) continue
+    for (const { pattern, rule, fix } of STYLE_WARNINGS) {
+      if (pattern.test(rest)) warnings.push({ file, line, message: rule, fix })
+    }
+  }
+}
+
+/** The pages whose covered code changed between `base` and the working tree. */
+function affected(base) {
+  const merge = spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' })
+  if (merge.status !== 0) {
+    console.error(
+      `no merge base with ${base}. Pass another base: node scripts/docs.mjs affected <ref>`,
+    )
+    process.exit(2)
+  }
+  const diff = spawnSync('git', ['diff', '--name-only', merge.stdout.trim()], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  const untracked = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  const changed = [...diff.stdout.split('\n'), ...untracked.stdout.split('\n')].filter(
+    (line) => line !== '' && !line.startsWith('docs/') && !/\.test(-support)?\.tsx?$/.test(line),
+  )
+  const pages = []
+  for (const file of coveredPages()) {
+    const patterns = (coversOf(file) ?? []).map(globPattern)
+    const hits = changed.filter((path) => patterns.some((pattern) => pattern.test(path)))
+    if (hits.length > 0) pages.push({ page: relative(ROOT, file), hits })
+  }
+  if (pages.length === 0) {
+    console.log(`no docs page covers the ${changed.length} files changed since ${base}`)
+    return
+  }
+  console.log(`read these pages, because this branch changed code they describe:\n`)
+  for (const { page, hits } of pages) {
+    console.log(`${page}`)
+    for (const hit of hits.slice(0, 5)) console.log(`  ${hit}`)
+    if (hits.length > 5) console.log(`  and ${hits.length - 5} more`)
+  }
+}
+
 async function check() {
   const version = packagesVersion()
   const corpus = sourceCorpus()
   const problems = []
+  const warnings = []
   const examples = []
   let partial = 0
+  checkCovers(trackedFiles(), problems)
   for (const file of markdownFiles()) {
     const { prose, blocks } = parse(file)
     checkLinks(file, prose, problems)
+    if (file !== join(ROOT, 'CLAUDE.md')) checkStyle(file, prose, problems, warnings)
     if (isDecisionRecord(file)) continue
     if (isApiReference(file)) {
       checkHistory(file, prose, problems, API_HISTORY)
@@ -508,7 +667,13 @@ async function check() {
   for (const { file, line, message, fix } of problems) {
     console.error(`${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)
   }
-  const summary = `${examples.length} ts examples compiled, ${partial} marked partial`
+  const verbose = process.argv.includes('--warnings')
+  if (verbose) {
+    for (const { file, line, message, fix } of warnings) {
+      console.warn(`warning ${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)
+    }
+  }
+  const summary = `${examples.length} ts examples compiled, ${partial} marked partial, ${warnings.length} style warnings${verbose || warnings.length === 0 ? '' : ' (list them with --warnings)'}`
   if (problems.length > 0) {
     console.error(`\ndocs check failed: ${problems.length} problems (${summary})`)
     process.exit(1)
@@ -540,10 +705,14 @@ if (
     await check()
   } else if (command === 'generate') {
     await generate()
+  } else if (command === 'affected') {
+    affected(rest[0] ?? 'origin/main')
   } else if (command === 'version' && rest[0] !== undefined) {
     console.log(`set the version text in ${setDocsVersion(rest[0])} docs to ${rest[0]}`)
   } else {
-    console.error('usage: node scripts/docs.mjs check | generate | version <x.y.z>')
+    console.error(
+      'usage: node scripts/docs.mjs check [--warnings] | affected [base] | generate | version <x.y.z>',
+    )
     process.exit(1)
   }
 }

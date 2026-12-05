@@ -1,5 +1,7 @@
 # The inspector
 
+<!-- covers: packages/devtools-ui/src/** packages/devtools/src/context.ts packages/devtools/src/timeline.ts -->
+
 The inspector is the side panel of the dev tools web UI, and the table of calls under each
 run line. It answers three questions fast: what exactly did we send to the model, what did
 each call use and cost, and where did the time go.

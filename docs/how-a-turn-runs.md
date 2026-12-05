@@ -1,5 +1,7 @@
 # How a turn runs
 
+<!-- covers: packages/run/src/loop.ts packages/run/src/writer.ts packages/conversation/src/writer.ts examples/chat/** -->
+
 A [turn](./glossary.md#turn) is what happens between a user sending one message and the agent finishing its
 answer. This page follows one turn from start to end, and names every [event](./glossary.md#event) Whorl writes
 to the [log](./glossary.md#log) along the way. It uses [`examples/chat`](../examples/chat), a terminal chat

@@ -717,7 +717,7 @@ export function runDriverConformance(name: string, factory: DriverFactory): void
       })
     })
 
-    describe('the fencing epoch', () => {
+    describe('the writer epoch', () => {
       it('rejects a write from a superseded writer', async () => {
         const stream = runStream('conv_1', 'run_1')
         const zombie = await driver.open(stream)

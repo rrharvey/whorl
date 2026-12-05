@@ -1,5 +1,7 @@
 # Recording a tool's outside calls
 
+<!-- covers: packages/metrics/src/host-record.ts packages/metrics/src/host-recorder.ts packages/metrics/src/host-cost.ts packages/sqlite-stores/src/host-records.ts packages/postgres-stores/src/host-records.ts -->
+
 A tool handler often calls services whorl never sees, such as a paid forecast search, an
 embedding API or a small model that writes a summary. Whorl records only what the [run](./glossary.md#run)
 observes, so those calls stay out of the [log](./glossary.md#log). A [host](./glossary.md#host) that keeps its own table of them

@@ -1,5 +1,7 @@
 # Finding and watching streams
 
+<!-- covers: packages/log/src/driver.ts packages/log/src/hub.ts -->
+
 A storage driver answers two kinds of question beyond reading and writing a [stream](./glossary.md#stream). A
 stream is one ordered list of [events](./glossary.md#event). Each [conversation](./glossary.md#conversation) has one, and each [run](./glossary.md#run) inside it
 has its own. A run is everything the agent does to answer one message.

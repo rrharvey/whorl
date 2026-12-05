@@ -1,5 +1,7 @@
 # Ending a turn from a tool
 
+<!-- covers: packages/run/src/loop.ts packages/tools/src/** -->
+
 A [run](./glossary.md#run) normally ends when the model answers with no tool call. So after a [step](./glossary.md#step)'s tools
 run, the loop always asks the model again. A [host](./glossary.md#host) that already knows what to say once a
 tool has run still pays for that model call. Take a notes app whose search finds

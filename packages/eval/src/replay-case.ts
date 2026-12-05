@@ -23,7 +23,7 @@
  * **Seeded slots are conversation-scope, and a declaration that says otherwise
  * is refused.** A run- or local-scope slot folds from the run's own stream, and
  * that stream does not exist until the turn opens it — opening it early to
- * write into it would fence the writer and put `run.started` somewhere other
+ * write into it would take over from the writer and put `run.started` somewhere other
  * than the first event. Nothing inside the run can tell the difference: the
  * recipe records no scope, so the prompt and the recipe come out the same
  * either way.

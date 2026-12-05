@@ -27,6 +27,7 @@
     "packages:check": "node scripts/packages.mjs check",
     "docs:check": "node scripts/docs.mjs check",
     "docs:generate": "node scripts/docs.mjs generate",
+    "docs:affected": "node scripts/docs.mjs affected",
     "docs:api": "node tools/api-docs/api-docs.mjs write",
     "docs:api:check": "node tools/api-docs/api-docs.mjs check",
     "packages:version": "node scripts/packages.mjs version",

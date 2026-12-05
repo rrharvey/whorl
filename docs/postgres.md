@@ -1,5 +1,7 @@
 # The Postgres driver
 
+<!-- covers: packages/postgres/src/** packages/postgres-stores/src/** -->
+
 `whorl-postgres` is a storage driver for a [host](./glossary.md#host) that already runs Postgres. A storage
 driver is the object that stores Whorl's log, the ordered list of every [event](./glossary.md#event). Use this
 driver when several processes must share one [log](./glossary.md#log), or when you want the log in the same

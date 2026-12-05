@@ -10,7 +10,7 @@
  * Order matters. Validation — is this run paused, on this call, still within
  * its timeout — happens before `openRun`, so a resume attempt that turns out
  * to be wrong (a stale toolCallId, an already-expired call) never bumps the
- * run stream's epoch. Only a resume that is actually going to proceed fences
+ * run stream's epoch. Only a resume that is actually going to proceed takes over
  * a zombie.
  */
 
@@ -268,7 +268,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     return fail('expired', expiryMessage(wait))
   }
 
-  // Validated. From here, resuming fences a zombie the way any resumed writer
+  // Validated. From here, resuming takes over from a stalled writer the way any resumed writer
   // does — a fresh epoch on the run stream, so a stalled process that wakes
   // up later fails its next write instead of racing this one.
   const run = await openRun(request.driver, request.conversation, request.context, {

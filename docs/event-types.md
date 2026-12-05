@@ -1,5 +1,7 @@
 # Event types
 
+<!-- covers: packages/events/src/** packages/run/src/events.ts packages/conversation/src/events.ts -->
+
 Whorl writes a fixed set of [event](./glossary.md#event) types, grouped here by the thing each one describes:
 runs, steps, context, model calls, messages, the [conversation](./glossary.md#conversation) tree, the conversation
 itself, tools, and [guardrails](./glossary.md#guardrail). A few transient types carry streamed text as it arrives

@@ -11,7 +11,7 @@
  * because the reader in question may be gone.
  *
  * The end of the stream is found by reading forward, not by opening it.
- * `open` mints a fresh epoch, so using it to peek would fence whichever writer
+ * `open` mints a fresh epoch, so using it to peek would take over from whichever writer
  * currently holds the stream.
  *
  * The cost grows with the lag, which is backwards from what you want: a reader

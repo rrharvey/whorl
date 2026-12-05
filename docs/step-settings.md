@@ -1,5 +1,7 @@
 # Choosing settings per step
 
+<!-- covers: packages/run/src/step-settings.ts packages/run/src/loop.ts packages/anthropic/src/render.ts -->
+
 A [turn](./glossary.md#turn) names one model and one set of sampling options, and by default every [step](./glossary.md#step) of the
 turn uses them. A step is one model call plus the tool calls that follow it. Some turns
 need a fixed shape. Take a support agent: its first step must call one routing tool on a

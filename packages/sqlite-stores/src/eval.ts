@@ -22,7 +22,7 @@
  * Destroying a conversation does not remove these rows. `destroyConversation`
  * takes the log records and the checkpoints for the streams it names and knows
  * nothing about this table, so what is left afterwards is a set of scores under
- * a pseudonym with no conversation to go with them. A host that has decided how
+ * a stand-in id with no conversation to go with them. A host that has decided how
  * long scores live sweeps this table itself.
  *
  * Scope, the same as the driver underneath it: single-user development and test.
@@ -84,10 +84,10 @@ export class SqliteEvalStore implements EvalStore {
    * connection opened on the same path would sit behind the driver's write lock
    * with no busy timeout to wait it out.
    *
-   * Writing through the driver's connection skips epoch fencing, which is why
-   * the driver warns against it. Nothing written here is fenced: these are this
-   * package's own tables, plus the `checkpoints` row, and a reader's position
-   * never was fenced — it does not own the stream.
+   * Writing through the driver's connection skips the epoch check, which is why
+   * the driver warns against it. Nothing written here needs the check: these are
+   * this package's own tables, plus the `checkpoints` row, and a reader does not
+   * own the stream its position is on.
    */
   constructor(driver: SqliteDriver) {
     this.#database = driver.database

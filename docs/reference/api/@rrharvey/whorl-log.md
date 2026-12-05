@@ -1866,7 +1866,7 @@ without folding the log first.
 
 Kept the first time a stream is opened and never overwritten, so resuming a
 conversation does not rewrite who started it. Always a host-issued
-pseudonym, never a raw identity.
+stand-in id, never a raw identity.
 
 ***
 
@@ -2676,7 +2676,7 @@ order. A short batch means the stream ended, so callers loop until they get
 one.
 
 Unfenced, taking no epoch and no handle. A projection reading the log does
-not own the stream, and fencing exists to stop two writers.
+not own the stream, and the epoch exists to stop two writers.
 
 ###### Parameters
 
@@ -3139,7 +3139,7 @@ without folding the log first.
 
 Kept the first time a stream is opened and never overwritten, so resuming a
 conversation does not rewrite who started it. Always a host-issued
-pseudonym, never a raw identity.
+stand-in id, never a raw identity.
 
 ###### Inherited from
 
@@ -3517,7 +3517,7 @@ function streamTail(
 ```
 
 The highest `seq` a stream holds, found by reading forward rather than by
-opening it. `open` mints a fresh epoch, so peeking that way would fence
+opening it. `open` mints a fresh epoch, so peeking that way would take over from
 whichever writer holds the stream.
 
 #### Parameters

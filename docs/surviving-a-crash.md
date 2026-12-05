@@ -1,5 +1,7 @@
 # What is stored, and how it survives a crash
 
+<!-- covers: packages/run/src/resume.ts packages/run/src/resume-turn.ts packages/run/src/abandon.ts packages/run/src/expire.ts packages/log/src/writer.ts packages/conversation/src/writer.ts -->
+
 This is the fourth page of the reading path in [`start-here.md`](./start-here.md). Read it
 to learn what Whorl writes to disk, when, and what a crash can and cannot lose. Whorl
 records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept on disk. An event is one

@@ -1,5 +1,7 @@
 # Testing a change with evals
 
+<!-- covers: packages/eval/src/** -->
+
 Evals let you try a change to your agent against conversations it already had, before
 the change ships. You can try a new system prompt, a different model, or an agent with a
 tool taken away, and compare the result with what really happened. The eval package,

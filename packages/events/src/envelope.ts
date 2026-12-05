@@ -92,7 +92,7 @@ interface EnvelopeCommon<TType extends string> {
   readonly initiator: Initiator
   /**
    * The specific actor. On model-initiated events this is the root of the
-   * chain: the identity the run acts for. Always a host-issued pseudonym.
+   * chain: the identity the run acts for. Always a stand-in id the host issued.
    */
   readonly principal: PrincipalId
   /**

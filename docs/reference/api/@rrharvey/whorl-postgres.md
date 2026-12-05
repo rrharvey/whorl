@@ -388,7 +388,7 @@ order. A short batch means the stream ended, so callers loop until they get
 one.
 
 Unfenced, taking no epoch and no handle. A projection reading the log does
-not own the stream, and fencing exists to stop two writers.
+not own the stream, and the epoch exists to stop two writers.
 
 ###### Parameters
 

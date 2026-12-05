@@ -1,5 +1,7 @@
 # The protocol version
 
+<!-- covers: packages/client/src/protocol.ts packages/http/src/host.ts packages/browser/src/transport.ts -->
+
 The client protocol in [`client-protocol.md`](./client-protocol.md) has a version
 number, so a [host](./glossary.md#host) knows which protocol each client speaks. The
 number is a plain whole number, and today it is 1. A client names it on every request and

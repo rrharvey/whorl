@@ -4,7 +4,7 @@
  *
  * **A run never opens its own handle on the conversation stream.** This is not
  * a style preference. `SqliteDriver.open` runs `epoch = epoch + 1` and `append`
- * refuses a stale epoch, so a second `openWriter` on a live conversation fences
+ * refuses a stale epoch, so a second `openWriter` on a live conversation takes over from
  * the writer already holding it, and the next user message throws
  * `StaleEpochError`. The run borrows the {@link ConversationWriter} the host
  * already has.

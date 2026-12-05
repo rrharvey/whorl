@@ -1,5 +1,7 @@
 # Streaming and interruption
 
+<!-- covers: packages/run/src/loop.ts packages/run/src/model.ts packages/http/src/run-bus.ts -->
+
 Read this page if you build a client that shows a reply as the model writes it. Whorl sends two kinds
 of [events](./glossary.md#event). Durable events go into the [log](./glossary.md#log), the ordered list of events Whorl keeps on
 disk. Transient events go only to clients connected right now. They are [deltas](./glossary.md#delta), the small

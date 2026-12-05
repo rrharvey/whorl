@@ -1,5 +1,7 @@
 # Serving several agents
 
+<!-- covers: packages/conversation/src/agents.ts packages/http/src/host.ts packages/agent/src/definition.ts -->
+
 A [host](./glossary.md#host) can run more than one agent over one database, such as a `notes` agent beside a
 `weather` agent under the same [tenant](./glossary.md#tenant). Each agent has a name, and the name goes in three
 places. `run.started` records which agent ran,

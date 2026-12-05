@@ -48,8 +48,8 @@ export type TenantId = Branded<'TenantId'>
 /**
  * Which actor — a specific user, service account, or API key.
  *
- * Always a host-issued pseudonym like `usr_8f3k2`, never a raw identity. The
- * map from pseudonym to person lives outside the event system. So erasing
+ * Always a stand-in id the host issued, like `usr_8f3k2`, never a raw identity. The
+ * map from stand-in id to person lives outside the event system. So erasing
  * someone starts with deleting a row in that map, not editing permanent records.
  *
  * It does not finish there. Payload content in retained events can identify a
@@ -119,17 +119,17 @@ export function tenantId(value: string): TenantId {
 /**
  * Rejects anything with an `@` in it. That catches the most common way a raw
  * identity reaches a permanent record: an email address. The check is crude on
- * purpose. Pseudonyms never contain `@`, so it costs nothing and needs no upkeep.
+ * purpose. Stand-in ids never contain `@`, so it costs nothing and needs no upkeep.
  *
  * It catches that one mistake, not the rule. A bare username has no `@` and
- * passes this check too, but it still isn't a valid pseudonym — a pseudonym
+ * passes this check too, but it still isn't a valid stand-in id — a stand-in id
  * has to be host-issued, like `usr_8f3k2`, not a human-recognizable name.
- * Passing this check is not evidence that a value is a pseudonym.
+ * Passing this check is not evidence that a value is a stand-in id.
  */
 export function principalId(value: string): PrincipalId {
   if (value.includes('@')) {
     throw new TypeError(
-      'principalId must be a host-issued pseudonym, not a raw identity — got a value containing "@"',
+      'principalId must be a stand-in id the host issued, not a raw identity — got a value containing "@"',
     )
   }
   return checkedId('principalId', value)

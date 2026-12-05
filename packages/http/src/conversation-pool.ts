@@ -1,8 +1,8 @@
 /**
  * One open `ConversationWriter` per conversation, handed out under a lease.
  *
- * `openConversation` bumps the stream's epoch, fencing any writer already
- * open on it. Calling it fresh per request would fence the host's own
+ * `openConversation` bumps the stream's epoch, so any writer already open
+ * on it has its next write rejected. Calling it fresh per request would do that to the host's own
  * previous request out on the second call. Keeping one writer per
  * conversation and handing back the cached one is the only way a host can
  * safely serve more than one request against the same conversation.
@@ -40,7 +40,7 @@
  * and a host that sets no interval keeps every writer, as before.
  *
  * There is one other eviction path: `evict`, for a writer another process has
- * fenced. Without it, the first time a second host opens the same
+ * rejected. Without it, the first time a second host opens the same
  * conversation, this host's cached writer fails every request forever.
  */
 
@@ -131,11 +131,11 @@ export class ConversationPool {
 
   /**
    * Drops the cached writer so the next `lease` opens a fresh one. For a writer
-   * another process has fenced — the fenced handle is closed in the
+   * another process has taken over. The old handle is closed in the
    * background, and whatever its close throws is swallowed, because a dead
    * writer's cleanup must not take a live request down.
    *
-   * Leases are ignored on purpose. A fenced writer is already useless to
+   * Leases are ignored on purpose. A writer that was taken over is already useless to
    * whoever holds it, and the caller evicting it is about to take a lease on
    * its replacement.
    */
@@ -147,7 +147,7 @@ export class ConversationPool {
     void entry.opening
       .then((opened) => opened.close())
       .catch(() => {
-        // Already fenced or already closed — either way, gone.
+        // Already taken over or already closed — either way, gone.
       })
   }
 

@@ -1,5 +1,7 @@
 # Content parts
 
+<!-- covers: packages/events/src/** packages/conversation/src/content.ts packages/run/src/content.ts -->
+
 Everywhere content appears in an [event](./glossary.md#event), one type carries it: `ContentPart`. A message
 body, a tool's arguments and a tool's result are all lists of parts. Read this page to
 learn how content is stored, what the [tags](./glossary.md#tag) on it mean, and how a secret stays out of the

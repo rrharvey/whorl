@@ -231,7 +231,7 @@ function checkBalancedRange(
  * the summary and records the substitution.
  *
  * The child **borrows** `turn.conversation`, the same writer the parent
- * already has — never a second handle, which would fence the parent (see
+ * already has — never a second handle, which would take over from the parent (see
  * the note at the top of `writer.ts`). Because compaction only ever runs
  * from inside a pre-assembly hook, before the current step's context has
  * been sent, the conversation's head genuinely is at-or-past `toNodeId`, so

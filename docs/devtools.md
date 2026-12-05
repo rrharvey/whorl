@@ -1,5 +1,7 @@
 # The dev tools
 
+<!-- covers: packages/devtools/src/** packages/devtools-ui/src/** -->
+
 The dev tools let you see everything Whorl recorded, and talk to your agent while you
 build it. They come in one package, `@rrharvey/whorl-devtools`, and you reach them three
 ways:

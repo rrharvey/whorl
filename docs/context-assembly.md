@@ -1,5 +1,7 @@
 # How the prompt is built
 
+<!-- covers: packages/run/src/policy.ts packages/run/src/render.ts packages/run/src/hook.ts packages/run/src/resolver.ts packages/run/src/read.ts -->
+
 This is the third page of the reading path in [`start-here.md`](./start-here.md). Read it
 to learn what Whorl sends the model on each [step](./glossary.md#step), where each part comes from, and how
 Whorl can later prove what it sent. It also matters if you write a [hook](./glossary.md#hook), a [resolver](./glossary.md#resolver) or

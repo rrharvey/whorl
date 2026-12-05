@@ -28,7 +28,7 @@ import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './n
 export interface CommandContext {
   readonly traceId: TraceId
   readonly initiator: Initiator
-  /** Always a host-issued pseudonym, never a raw identity. */
+  /** Always a stand-in id the host issued, never a raw identity. */
   readonly principal: PrincipalId
   /** The event that triggered this command, when there is one. */
   readonly causedBy?: EventId

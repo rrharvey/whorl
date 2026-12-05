@@ -1,5 +1,7 @@
 # The context record
 
+<!-- covers: packages/run/src/events.ts packages/run/src/statement.ts packages/run/src/policy.ts -->
+
 Every [step](./glossary.md#step) writes one `context.assembled` [event](./glossary.md#event): the record of everything that decided
 what the model saw. Read this page when you need to know what that record holds, or why
 a rebuild of a past request matched, failed, or could not run.

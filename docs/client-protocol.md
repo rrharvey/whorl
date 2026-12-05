@@ -1,5 +1,7 @@
 # The client protocol
 
+<!-- covers: packages/browser/** packages/client/src/** -->
+
 A whorl host talks to its clients over one [stream](./glossary.md#stream) per [conversation](./glossary.md#conversation) and a handful of
 HTTP routes. This page is the contract for a client written in any language. It says
 what goes over the wire, how a client rebuilds the conversation from it, how it resumes

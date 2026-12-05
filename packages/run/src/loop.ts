@@ -160,7 +160,7 @@ import {
  */
 export interface TurnRequest {
   readonly driver: StorageDriver
-  /** Borrowed, never opened here. Opening a second handle would fence it. */
+  /** Borrowed, never opened here. Opening a second handle would take over from it. */
   readonly conversation: ConversationWriter
   /** `causedBy` is where the chain starts — for a normal turn, the user's message. */
   readonly context: CommandContext

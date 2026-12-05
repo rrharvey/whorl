@@ -139,7 +139,7 @@ export interface MetricsRecordCommon {
   /** Set on a sub-agent run. This is the link that rolls a compaction into its parent's bill. */
   readonly parentRunId?: RunId
   readonly stepId?: StepId
-  /** Always a host-issued pseudonym. This is what answers "which customer spent this". */
+  /** Always a stand-in id the host issued. This is what answers "which customer spent this". */
   readonly principal: PrincipalId
 
   /** From `run.started` at seq 1 of this stream. Absent on a conversation-scoped row. */

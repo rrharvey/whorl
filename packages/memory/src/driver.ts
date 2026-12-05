@@ -264,7 +264,7 @@ export class MemoryDriver implements StorageDriver {
     for (const [key, state] of live) {
       state.records = []
       state.destroyed = true
-      // The principal goes with the content. It is a pseudonym rather than a
+      // The principal goes with the content. It is a stand-in id, not a
       // name, but a tombstone that keeps it still links a person to a
       // conversation that was erased, and nothing left here needs it.
       state.principal = undefined

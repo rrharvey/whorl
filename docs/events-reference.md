@@ -1,5 +1,7 @@
 # Events reference
 
+<!-- covers: packages/events/src/** -->
+
 Every [event](./glossary.md#event) Whorl writes is an envelope plus a payload. The envelope answers, years
 later, who did this, in which conversation, and in what order. The payload carries the
 fact itself. Events are never edited after they are written, so a field that cannot be
