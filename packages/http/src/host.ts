@@ -803,8 +803,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
 
   /**
    * Runs a command against a leased writer, retrying once when another process
-   * has fenced it — the fresh open re-fences and the command gets a clean try.
-   * Fenced twice in a row means the other process is actively writing right
+   * has taken it over. The fresh open takes it back and the command gets a clean try.
+   * Taken over twice in a row means the other process is actively writing right
    * now, so give up with a 503 and let the client retry.
    *
    * The lease comes back with the result rather than being released here,
@@ -920,8 +920,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       runsInFlight.add(run)
       void run
         .catch((error: unknown) => {
-          // Another host fenced our writer mid-run. The run stays failed —
-          // that is fencing doing its job — but the pooled writer is dead and
+          // Another host took over our writer mid-run. The run stays failed —
+          // that is the epoch doing its job — but the pooled writer is dead and
           // must not be handed to the next request.
           if (error instanceof StaleEpochError) pool.evict(scope)
           // Nowhere left to report this to — the stream and `GET /runs/:id` are

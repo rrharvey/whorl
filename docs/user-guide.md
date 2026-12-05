@@ -1,5 +1,7 @@
 # Building an agent with Whorl
 
+<!-- covers: packages/agent/src/** packages/slots/src/** packages/tools/src/** packages/run/src/hook.ts -->
+
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
 written against Whorl 1.9.0.

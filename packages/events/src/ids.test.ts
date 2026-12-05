@@ -22,12 +22,12 @@ describe('identifier constructors', () => {
 })
 
 describe('principalId', () => {
-  it('accepts a pseudonym', () => {
+  it('accepts a stand-in id', () => {
     expect(principalId('usr_8f3k2')).toBe('usr_8f3k2')
   })
 
   it('rejects a raw identity', () => {
     // An email address written into a permanent event can never be taken back.
-    expect(() => principalId('ryan@example.com')).toThrow(/pseudonym/)
+    expect(() => principalId('ryan@example.com')).toThrow(/stand-in id/)
   })
 })

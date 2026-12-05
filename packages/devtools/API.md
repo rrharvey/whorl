@@ -1,0 +1,111 @@
+# @rrharvey/whorl-devtools API
+
+Every export of this package, with its signature and the first sentence of its comment.
+`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
+date. Do not edit it by hand.
+The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has the full comments.
+
+- interface `Breakdown`: Where the money and time went, by model, by tool and by kind of host record.
+- function `buildRunReports(input: ReportInput): ReadonlyMap<string, RunReport>`: Builds a report for every run given, keyed by run id.
+- interface `CliDeps`: What the `whorl` CLI needs from outside: how to open the log, and the host's config.
+- interface `CliResult`: What a CLI command produced: its exit code and the text for standard output.
+- function `compareRuns(driver: StorageDriver, replay: RunAddress, source: RunAddress): Promise<RunTaint>`: Where a replay stopped being comparable to the recording it came from.
+- type `ContentSummary`: A content part as the dev tools show it: inline text, a stored reference, or a dropped secret.
+- function `conversationCost(driver: StorageDriver, scope: ConversationScope, options: CostOptions): Promise<CostReport>`: Everything a conversation has spent, sub-runs included.
+- function `conversationHostRecords(driver: StorageDriver, scope: ConversationScope, provider: HostRecordsProvider | undefined): Promise<readonly HostRecord[]>`: The host's records for every run in a conversation, oldest first.
+- interface `ConversationListing`: One conversation in a list: its counts, when it was last active, and a preview of its first message.
+- interface `ConversationNodeView`: One message node as the dev tools show it, with content summarized.
+- function `conversationReport(driver: StorageDriver, scope: ConversationScope, options: RunReportOptions): Promise<ConversationReport>`: Reads every run in a conversation, asks the host for their records, and adds the conversation up.
+- interface `ConversationReport`: The whole conversation added up, from the reports of the runs no other run started.
+- interface `ConversationRunRow`: One row of the conversation report: a run no other run started, with everything beneath it.
+- function `conversationTimeline(driver: StorageDriver, scope: ConversationScope, options: TimelineOptions): Promise<ConversationTimeline>`: The conversation's stream and every run's stream, merged and ordered by time.
+- interface `ConversationTimeline`: Everything that happened in a conversation, in order: its events, its runs and each model call's cost.
+- function `conversationTree(driver: StorageDriver, scope: ConversationScope): Promise<ConversationTreeView>`: The whole tree, every node marked with whether the live head still reaches it, and stamped with when its `message.appended` event was written.
+- interface `ConversationTreeView`: A conversation's tree as the dev tools show it.
+- class `ConversationWriters`: The writers this server has open, one per conversation, kept for the life of the process.
+- interface `CostOptions`: The price sheet to turn token counts into money.
+- interface `CostReport`: What a conversation or run spent.
+- interface `CostRollup`: What a run, a tool call or a conversation cost, with the parts that add up to it and the gaps that keep it from being a bill.
+- function `createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer`: Creates the dev tools HTTP server.
+- interface `DatabaseOptions`: Which SQLite database the dev tools open.
+- interface `DevtoolsServer`: The dev tools HTTP server: a request listener, and a way to start listening.
+- interface `DevtoolsServerOptions`: What the dev tools server reads and runs: the driver, and the host's agent when it should send, replay or rebuild.
+- function `editPrompt(driver: StorageDriver, host: HostOptions, source: RunAddress, into: ConversationScope, context: Omit<CommandContext, "causedBy">, prompt: { text: string; version: string }): Promise<ReplayResult>`: The one-delta shortcut: replay a recorded run with the system prompt's text swapped for `prompt`, everything else held as the host's own configuration.
+- interface `HealthOptions`: Which readers to report on, and when a run counts as stalled.
+- function `healthReport(driver: StorageDriver, scope: ConversationScope, options: HealthOptions): Promise<HealthReport>`: Reader lag on the conversation's own stream, stalled runs, suspensions past their deadline, and — when told where to look — the fault channel's own tail.
+- interface `HealthReport`: How far behind each reader is, which runs look stalled, and which suspended tool calls have expired.
+- interface `HostOptions`: The agent's run options, plus the key every conversation write needs.
+- re-export `HostRecord`
+- re-export `HostRecordsProvider`
+- type `HostRecordsState`: Whether the host's records were read, so a missing figure never looks like a zero.
+- function `lastActivityOf(driver: StorageDriver, scope: ConversationScope): Promise<number | undefined>`: The newest event's timestamp in a conversation's own stream, or `undefined` for a conversation that has none.
+- function `listConversations(driver: StorageDriver, tenantId: TenantId, options: ListConversationsOptions): Promise<readonly ConversationListing[]>`: Most recently active first, unless `order: 'id'` asks for a page instead.
+- interface `ListConversationsOptions`: Filters, order and paging for listing conversations.
+- function `listRuns(driver: StorageDriver, scope: ConversationScope): Promise<readonly RunListing[]>`: Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
+- function `listTenants(driver: StorageDriver, options: ListTenantsOptions): Promise<readonly TenantListing[]>`: Every tenant the driver holds a stream for, in the driver's order (by id), each with its label from the host and when it was last active.
+- interface `ListTenantsOptions`: How to label each tenant.
+- function `openDriver(options: DatabaseOptions): SqliteDriver`: Opens the reference driver on the resolved path.
+- const `PREVIEW_LENGTH: 120`: How many characters of a message a listing's `preview` keeps.
+- function `readHostRecords(provider: HostRecordsProvider | undefined, scope: ConversationScope, runIds: readonly RunId[]): Promise<{ records: readonly HostRecord[]; state: HostRecordsState }>`: Asks the host for the records of the runs named, and says whether it could.
+- type `ReplayInput`: Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`.
+- re-export `ReplayResult`
+- interface `ReportInput`: Everything a run report is built from: the runs' events, the conversation's events, the metrics rows and the host's records.
+- type `ReportNode`: One line in a step of a run report: the time before the request, a model call, a tool call, or a run beneath it.
+- interface `ReportRunInput`: One run's stream, already read, beside its listing.
+- interface `ReportStep`: One step of a run report, with its time and the lines inside it.
+- interface `RequestBlock`: One block of the request, in the order the renderer received it.
+- interface `RequestPart`: One part of a block, as the text the renderer was handed.
+- function `resolveDatabasePath(options: DatabaseOptions): string`: `--db` (as `path`), then `WHORL_DB`, then the reference driver's own default.
+- function `resolveTenant(driver: StorageDriver, explicit?: string): Promise<TenantId>`: An explicit tenant wins.
+- function `resumeSuspendedCall(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, target: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<TurnResult>`: Submits a client's result for a run suspended on a client-side tool call, and continues it if there is more to do.
+- function `rootReports(runs: readonly ReportRunInput[], reports: ReadonlyMap<string, RunReport>): readonly RunReport[]`: The reports of the runs no other run in the conversation started, in the order given.
+- re-export `RunAddress`
+- function `runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult>`: Runs one `whorl` command and returns its exit code and output.
+- function `runCost(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: CostOptions): Promise<CostReport>`: What one run cost, not following sub-runs — a compaction or a judge is its own row.
+- function `runHostRecords(driver: StorageDriver, scope: ConversationScope, runId: RunId, provider: HostRecordsProvider | undefined): Promise<readonly HostRecord[]>`: The host's records for a run and every run beneath it, such as a sub-agent the run set going, oldest first.
+- interface `RunListing`: One run in a list: when it started and ended, its kind, agent and outcome.
+- function `runReplay(driver: StorageDriver, host: HostOptions, input: ReplayInput): Promise<ReplayResult>`: Replays a recorded run with the host's agent and records the result as a new eval run.
+- function `runReport(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: RunReportOptions): Promise<RunReportAnswer | undefined>`: Reads a run and every run beneath it, asks the host for their records, and builds the run's report.
+- interface `RunReport`: One run's time and cost, with its steps and every run beneath it.
+- interface `RunReportAnswer`: What `GET /runs/:id/report` and `whorl runs report` answer with.
+- interface `RunReportOptions`: The price sheet and the host's records to include in a run report.
+- interface `RunSignals`: Counts over this run's own events, not the runs beneath it.
+- function `runSlots(driver: StorageDriver, scope: ConversationScope, runId: RunId, source?: { declarations: readonly SlotDeclaration[]; resolvers?: ResolverRegistry }): Promise<RunSlots>`: Reads every step's slots, and the text of each member where it can be found.
+- interface `RunSlots`: Every slot each step of a run recorded.
+- re-export `RunTaint`
+- function `runTrace(driver: StorageDriver, scope: ConversationScope, runId: RunId): Promise<RunTrace>`: A run's stream, folded into an ordered trace with a duration on every call that has one.
+- interface `RunTrace`: Everything a run did, in order, with counts of steps, model calls and tool calls.
+- interface `RunVerification`: Whether each step of a run can be rebuilt from the log to the same bytes it sent.
+- interface `ScoreOptions`: The scorers to run.
+- function `scoreRun(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: ScoreOptions): Promise<readonly ScoreRecord[]>`: Every row this run's own set of scorers wrote for it.
+- function `sendMessage(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, input: SendMessageInput): Promise<SendMessageOutcome>`: Appends the message — or, with `fork`, cuts a branch at an older node and appends there — and starts a run, then answers without waiting for it.
+- interface `SendMessageInput`: A message to send from the dev tools, with the head it follows.
+- type `SendMessageOutcome`: Whether the message was written, and if not, why.
+- type `SlotMemberText`: How a member's text was found.
+- interface `SlotMemberView`: One member of a slot, with its text when it can be found.
+- type `SlotSource`: The agent's slot declarations and the resolvers their `ref` members need.
+- interface `SlotView`: One slot as a step recorded it, with its members.
+- interface `Span`: When something started and ended.
+- interface `StalledRunView`: A run stream that stopped mid-request, with its last event type and how long ago it was written.
+- interface `StepRecord`: What a step's `context.assembled` record states about the request, read straight off the record.
+- function `stepRequest(driver: StorageDriver, scope: ConversationScope, runId: RunId, stepIndex: number, options: VerifyOptions): Promise<StepRequest>`: Rebuilds one step's request and hands back its bytes as text.
+- type `StepRequest`: One step's request, rebuilt from the record: the exact bytes the renderer would send, as text, and the blocks they were rendered from.
+- type `StepSlots`: The slots one step recorded, or why they cannot be shown.
+- type `StepVerification`: Whether one step's request could be rebuilt to the same bytes, and if not, why.
+- function `summarizeContent(part: ContentPart): ContentSummary`: Turns a content part into what the dev tools show.
+- function `summarizeConversation(input: { conversationEvents: readonly DurableEvent[]; hostRecords: HostRecordsState; prices?: PriceSheet; roots: readonly RunReport[]; runs: readonly ReportRunInput[] }): ConversationReport`: Adds up the reports of the runs no other run started.
+- function `suspendedCall(driver: StorageDriver, scope: ConversationScope, runId: RunId): Promise<SuspendedCallView | undefined>`: What a run is waiting on right now, or `undefined` if it is not suspended.
+- interface `SuspendedCallView`: A client-side tool call a run is waiting on.
+- type `TenantLabeler`: Names a tenant for a person reading the dev tools.
+- interface `TenantListing`: One tenant in a list, with the host's label and when it was last active.
+- class `TenantResolutionError`: No tenant is findable, or more than one exists and none was named.
+- interface `TimeBucket`: Time spent on one kind of work, and how much of it a host record covers.
+- interface `TimelineEvent`: One event on a conversation's timeline.
+- interface `TimelineModelCall`: What one model call spent, priced on its own.
+- interface `TimelineOptions`: The price sheet to turn token counts into money.
+- interface `TimelineRun`: One run in a list: when it started and ended, its kind, agent and outcome.
+- interface `TimeSplit`: Where a run's time went: elapsed, active, and each kind of work.
+- interface `TraceEntry`: One entry in a run's trace, in the order it was written.
+- type `VerificationStatus`: The one-word answer a caller gates on.
+- interface `VerifyOptions`: What rebuilding a run's requests needs: the renderer, and the agent's slots and tools when it has them.
+- function `verifyRun(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: VerifyOptions): Promise<RunVerification>`: Rebuilds every step of a run from the record, and checks each one's hash.

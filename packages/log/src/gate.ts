@@ -110,7 +110,7 @@ export async function walkTail(
 
 /**
  * The highest `seq` a stream holds, found by reading forward rather than by
- * opening it. `open` mints a fresh epoch, so peeking that way would fence
+ * opening it. `open` mints a fresh epoch, so peeking that way would take over from
  * whichever writer holds the stream.
  */
 export function streamTail(

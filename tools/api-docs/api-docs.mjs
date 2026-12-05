@@ -1,8 +1,11 @@
 // Writes the API reference pages in docs/reference/api from the TSDoc comments
-// in packages/*/src, and checks that they match the code.
+// in packages/*/src, and checks that they match the code. It also writes each
+// package's API.md: one line per export with its signature and the first
+// sentence of its comment. A change to a package's public surface then shows up
+// as a small diff in review.
 //
-//   node tools/api-docs/api-docs.mjs write   rewrite docs/reference/api
-//   node tools/api-docs/api-docs.mjs check   fail on a stale page or an export with no comment
+//   node tools/api-docs/api-docs.mjs write   rewrite docs/reference/api and every API.md
+//   node tools/api-docs/api-docs.mjs check   fail on a stale page or summary, or an export with no comment
 //
 // TypeDoc reads the sources with the TypeScript 6 copy this package depends on,
 // because TypeScript 7 has no JavaScript API for it to call. Nothing here
@@ -134,6 +137,98 @@ function undocumented(project) {
   return missing
 }
 
+const KIND_WORDS = new Map([
+  [ReflectionKind.Function, 'function'],
+  [ReflectionKind.Class, 'class'],
+  [ReflectionKind.Interface, 'interface'],
+  [ReflectionKind.TypeAlias, 'type'],
+  [ReflectionKind.Variable, 'const'],
+  [ReflectionKind.Enum, 'enum'],
+  [ReflectionKind.Namespace, 'namespace'],
+])
+
+/** The first sentence of a reflection's comment, as plain text on one line. */
+function firstSentence(reflection) {
+  const comment = reflection.comment ?? reflection.signatures?.[0]?.comment
+  const text = (comment?.summary ?? [])
+    .map((part) => part.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const end = text.search(/[.!?](\s|$)/)
+  return end === -1 ? text : text.slice(0, end + 1)
+}
+
+/** A one-line signature: parameters and return type for a function, the type for a const. */
+function signatureOf(reflection) {
+  const signature = reflection.signatures?.[0]
+  if (signature !== undefined) {
+    const params = (signature.parameters ?? [])
+      .map(
+        (param) =>
+          `${param.name}${param.flags.isOptional ? '?' : ''}: ${param.type?.toString() ?? 'unknown'}`,
+      )
+      .join(', ')
+    const extra =
+      (reflection.signatures?.length ?? 1) > 1
+        ? ` (+${reflection.signatures.length - 1} overloads)`
+        : ''
+    return `${reflection.name}(${params}): ${signature.type?.toString() ?? 'void'}${extra}`
+  }
+  if (reflection.kind === ReflectionKind.Variable && reflection.type !== undefined) {
+    const type = reflection.type.toString()
+    return type.length > 120 ? reflection.name : `${reflection.name}: ${type}`
+  }
+  return reflection.name
+}
+
+/** Each package's API.md text, keyed by the package's folder name. */
+function summaries(project) {
+  const byName = new Map([...workspacePackages().values()].map((pkg) => [pkg.name, pkg.dir]))
+  const out = new Map()
+  for (const module of project.children ?? []) {
+    const dir = byName.get(module.name)
+    if (dir === undefined) continue
+    const lines = [
+      `# ${module.name} API`,
+      '',
+      'Every export of this package, with its signature and the first sentence of its comment.',
+      '`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of',
+      'date. Do not edit it by hand.',
+      `The [reference page](../../docs/reference/api/${module.name}.md) has the full comments.`,
+      '',
+    ]
+    const children = (module.children ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
+    for (const child of children) {
+      if (child.kind === ReflectionKind.Reference) {
+        lines.push(`- re-export \`${child.name}\``)
+        continue
+      }
+      const kind =
+        KIND_WORDS.get(child.kind) ?? ReflectionKind.singularString(child.kind).toLowerCase()
+      const sentence = firstSentence(child)
+      lines.push(`- ${kind} \`${signatureOf(child)}\`${sentence === '' ? '' : `: ${sentence}`}`)
+    }
+    out.set(dir, `${lines.join('\n')}\n`)
+  }
+  return out
+}
+
+function summaryPath(dir) {
+  return join(ROOT, 'packages', dir, 'API.md')
+}
+
+function staleSummaries(fresh) {
+  const problems = []
+  for (const [dir, text] of fresh) {
+    const path = summaryPath(dir)
+    if (!existsSync(path)) problems.push(`packages/${dir}/API.md: missing`)
+    else if (readFileSync(path, 'utf8') !== text)
+      problems.push(`packages/${dir}/API.md: out of date`)
+  }
+  return problems
+}
+
 function filesUnder(dir) {
   if (!existsSync(dir)) return new Map()
   const files = new Map()
@@ -161,6 +256,9 @@ async function write() {
   rmSync(OUT, { recursive: true, force: true })
   const project = await render(OUT)
   console.log(`api docs: wrote ${filesUnder(OUT).size} pages to docs/reference/api`)
+  const written = summaries(project)
+  for (const [dir, text] of written) writeFileSync(summaryPath(dir), text)
+  console.log(`api docs: wrote ${written.size} package API.md summaries`)
   const missing = undocumented(project)
   if (missing.length > 0) {
     console.log(`api docs: ${missing.length} exports have no comment:\n  ${missing.join('\n  ')}`)
@@ -172,9 +270,10 @@ async function check() {
   try {
     const project = await render(scratch)
     const problems = [
-      ...stalePages(filesUnder(scratch), filesUnder(OUT)).map(
-        (problem) => `${problem}\n  fix: run pnpm docs:api`,
-      ),
+      ...[
+        ...stalePages(filesUnder(scratch), filesUnder(OUT)),
+        ...staleSummaries(summaries(project)),
+      ].map((problem) => `${problem}\n  fix: run pnpm docs:api`),
       ...undocumented(project).map(
         (name) => `${name} has no comment\n  fix: add a TSDoc comment where it is declared`,
       ),
@@ -183,7 +282,7 @@ async function check() {
       for (const problem of problems) console.error(problem)
       process.exit(1)
     }
-    console.log(`api docs ok: ${filesUnder(OUT).size} pages match the code`)
+    console.log(`api docs ok: ${filesUnder(OUT).size} pages and every API.md match the code`)
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }

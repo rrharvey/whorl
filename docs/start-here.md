@@ -1,5 +1,7 @@
 # Start here: what Whorl is
 
+<!-- covers: packages/agent/src/** packages/devtools/src/serve.ts examples/chat/** -->
+
 Whorl is a framework for building AI agents. An agent is a program that sends a
 conversation to a language model, runs the tools the model asks for, and repeats until
 the model gives an answer. Whorl runs that loop for you, and it writes down every fact

@@ -2061,7 +2061,7 @@ readonly context: CommandContext;
 readonly conversation: ConversationWriter;
 ```
 
-A writer the caller already holds. Never opened here: opening one fences
+A writer the caller already holds. Never opened here: opening one takes over from
 whoever has it, and a host sweeping its own conversations is the most
 likely holder.
 
@@ -4441,7 +4441,7 @@ readonly context: CommandContext;
 readonly conversation: ConversationWriter;
 ```
 
-Borrowed, never opened here. Opening a second handle would fence it.
+Borrowed, never opened here. Opening a second handle would take over from it.
 
 ###### Inherited from
 
@@ -6036,7 +6036,7 @@ readonly context: CommandContext;
 readonly conversation: ConversationWriter;
 ```
 
-Borrowed, never opened here. Opening a second handle would fence it.
+Borrowed, never opened here. Opening a second handle would take over from it.
 
 ##### driver
 
@@ -8371,7 +8371,7 @@ through `runTurn`, asking the model to summarize the range, then appends
 the summary and records the substitution.
 
 The child **borrows** `turn.conversation`, the same writer the parent
-already has — never a second handle, which would fence the parent (see
+already has — never a second handle, which would take over from the parent (see
 the note at the top of `writer.ts`). Because compaction only ever runs
 from inside a pre-assembly hook, before the current step's context has
 been sent, the conversation's head genuinely is at-or-past `toNodeId`, so
@@ -8654,10 +8654,10 @@ costs visibility and never correctness.
 
 Opening the run stream here is deliberate, and it is the one place this
 differs from `resumeTurn`'s rule that validation opens nothing. That rule
-protects a resume that turns out to be *wrong* from fencing a process that
+protects a resume that turns out to be *wrong* from taking over from a process that
 was in the right. An expiry is not that: it is a decision that the run is
 over, and a stalled process waking up to continue an expired call is exactly
-what should be fenced.
+what should have its next write rejected.
 
 #### Parameters
 
@@ -8727,7 +8727,7 @@ deadline.
 
 This is the half a sweep needs that resume never did: nothing arrives to
 prompt it, so somebody has to go and look. It only reads — no writer is
-opened and nothing is fenced — so it is safe to ask from anywhere, and
+opened and no writer is taken over — so it is safe to ask from anywhere, and
 [expireSuspension](#expiresuspension) does the writing through a writer the caller already
 holds. Same split as the deletion gate, and for the same reason.
 

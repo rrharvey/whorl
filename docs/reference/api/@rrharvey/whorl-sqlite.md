@@ -46,7 +46,7 @@ readonly database: DatabaseSync;
 The open database.
 
 Exposed so a reader can query across conversations, which is why one
-database was chosen. Writing through it bypasses epoch fencing, so don't.
+database was chosen. Writing through it bypasses the epoch check, so don't.
 
 #### Methods
 
@@ -395,7 +395,7 @@ order. A short batch means the stream ended, so callers loop until they get
 one.
 
 Unfenced, taking no epoch and no handle. A projection reading the log does
-not own the stream, and fencing exists to stop two writers.
+not own the stream, and the epoch exists to stop two writers.
 
 ###### Parameters
 

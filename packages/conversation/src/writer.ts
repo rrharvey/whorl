@@ -5,7 +5,7 @@
  * Four rules hold it together.
  *
  * - **Open the log writer first, then fold.** `openWriter` mints the epoch,
- *   which fences any other writer. Folding first leaves a window where someone
+ *   so any other writer's next write is rejected. Folding first leaves a window where someone
  *   else appends and the tree is born stale.
  * - **The tree is updated by the same `applyEvent` a cold reader uses.** Never
  *   by a second mutation path. The tree is a reader of the log from its first
@@ -455,7 +455,7 @@ export class ConversationWriter {
  * Opens a conversation for writing and folds its tree.
  *
  * The order matters and is not an implementation detail. `openWriter` mints the
- * epoch first, fencing any other writer, so nothing can append between the fold
+ * epoch first, so any other writer's next write is rejected, so nothing can append between the fold
  * and the first command.
  */
 export async function openConversation(

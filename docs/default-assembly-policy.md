@@ -1,5 +1,7 @@
 # The default assembly policy
 
+<!-- covers: packages/run/src/default.ts packages/run/src/evict.ts packages/run/src/compaction.ts packages/run/src/slot-assembly.ts -->
+
 Whorl ships one [assembly policy](./glossary.md#assembly-policy), `whorl/default`, so an agent works without any assembly
 code of its own. An assembly policy decides what goes into each request to the model and
 in what order. This page lists what the default policy does, rule by rule. Read

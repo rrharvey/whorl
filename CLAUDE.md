@@ -9,7 +9,8 @@ pnpm typecheck      # per-package `tsc --project tsconfig.test.json` (sources *a
 pnpm lint           # oxlint + oxfmt --check + package manifests + the docs check
 pnpm docs:check     # links, names, ts examples, version text and history phrases in the docs
 pnpm docs:generate  # rebuild the generated tables in event-types.md and client-protocol.md
-pnpm docs:api       # rewrite docs/reference/api from the TSDoc comments
+pnpm docs:api       # rewrite docs/reference/api and each package's API.md from the TSDoc comments
+pnpm docs:affected  # list the docs pages whose code this branch changed — run before calling work done
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
@@ -112,8 +113,9 @@ style.
   **Docs to update**. The PR that settles the issue updates the doc and removes
   its line from "Open issues".
 - `pnpm docs:check` fails on a broken link, a backticked name the source lacks, a
-  `ts` example that does not compile, stale "Whorl x.y.z" text, and history phrases
-  such as "used to". Setup an example needs but a reader does not goes in a
+  `ts` example that does not compile, stale "Whorl x.y.z" text, history phrases
+  such as "used to", and a page in `docs/` with no `<!-- covers: ... -->` comment
+  naming the code it describes. Setup an example needs but a reader does not goes in a
   `<!-- docs-check setup ... -->` comment right above it. Mark a deliberately
   incomplete example `ts partial`.
 - The pages in `docs/reference/api/` and the tables between
@@ -121,6 +123,11 @@ style.
   code. Change the code or its TSDoc, then run `pnpm docs:api` or
   `pnpm docs:generate`. `pnpm check` fails when they are stale, and on an
   exported symbol with no TSDoc comment.
+- Before calling a change done, run `pnpm docs:affected`. It lists every page whose
+  covered code your branch changed. Read each one and fix what the change made
+  wrong. A new page names its code in a `covers` comment under its title.
+- Each package's `API.md` lists its exports. `pnpm docs:api` writes it, and a
+  changed line there is a change to the package's public surface.
 - A TSDoc comment says what the symbol does today. It never names a docs page,
   because the API pages are read without them, and never tells how the design
   got here.
@@ -128,72 +135,11 @@ style.
   `[#51](https://github.com/rrharvey/whorl/issues/51)`. A bare `#51` does not
   link inside a rendered file.
 
-**Sentences.**
-
-- Keep sentences short. Break a long sentence into two before reaching for
-  punctuation to hold it together.
-- No semicolons in prose. Write two sentences.
-- Use a colon only to introduce a list, a code block, or a short definition.
-  Never use one to splice two clauses that could stand as sentences.
-- No em-dash asides. If a clause is worth saying, it gets its own sentence. An
-  em-dash may survive only inside a table cell.
-- Banned constructions, by name: "isn't just X, it's Y" and its variants ("not
-  X — Y", "not only X but Y"), and "rather than". If the contrast matters, give
-  the rejected option its own sentence.
-- Name who acts: the actual class, package, service, person, or the reader.
-  "The `LogWriter` assigns `seq` numbers," never "seq assignment happens in one
-  place."
-- Never make an option or a code value the subject of a sentence about what
-  happens. "With `run`, the value is cleared when the turn ends," never "`run`
-  drops it."
-- Use normal word order: who acts, what they do, then why. Don't hang the point
-  off a trailing "so a ... that ..." clause.
-- Don't compress. Each sentence must make sense to someone who reads only that
-  section. If it leans on a term or an idea from earlier, give the context
-  again. Short sentences are the goal, and clipped fragments are not.
-- Verbs over noun phrases. "Validates," never "performs validation."
-- State decisions in plain past tense with the reason flat. "We use Postgres.
-  We picked it because the tenant isolation story was simpler."
-
-**Words.**
-
-- No jargon. Replace every term of art with plain English, or introduce it with
-  one familiar analogy on first use. Before finishing any piece of writing, do a
-  full pass hunting every term a working developer wouldn't use in everyday
-  speech, and define or replace it.
-- Define a word the first time a page uses it, even a word Whorl uses
-  everywhere, such as turn, step, slot, or hook. A reader may land on any page
-  first.
-- "Projection" is the one term the docs deliberately teach, via the git analogy.
-  A projection is a view derived from the log the way a checked-out working tree
-  is a convenient copy you can delete and rebuild from the commit history. The
-  log wins every disagreement.
-- Two words are banned outright. "Pseudonymous": say instead that records store
-  stand-in IDs, never names or emails, and only the host holds the mapping to a
-  person. "Fence"/"fenced": say instead that the new writer takes over and the
-  old writer's next write is rejected. The second writer wins.
-- Never assert what the law requires. Docs describe what the system does. The
-  one allowed framing is "needs legal review, not an engineering decision."
-
-**An example.** This text, from an early user guide, breaks most of the rules
-above:
-
-> `conversation` keeps a member until something changes it. `run` drops it when
-> the turn ends, so a hook that writes on step 0 shows the source as it stood
-> when each turn began. `local` is for sub-agents.
-
-It uses words it never defines ("member", "step 0", "source"). It makes option
-names the subjects. It buries the reason in a trailing clause, and it never says
-when to pick which. The rewrite leads with what each option does for the reader:
-
-> **How long the value lasts: `scope`**
->
-> - `conversation`: the value stays until a hook or tool changes it. Use it for
->   things like a user's settings.
-> - `run`: the value is cleared when the turn ends. Use it for anything that
->   goes stale. If your hook fills the slot on the first step of each turn, the
->   model always sees a fresh copy, never last turn's.
-> - `local`: private state for a sub-agent. The parent agent never sees it.
+**Voice.** [`docs/writing.md`](docs/writing.md) is the guide: five targets and one
+example per kind of page. Read it before writing a page. The docs check enforces the
+mechanical rules. It fails on the two banned words, "pseudonymous" and "fence", and
+warns on semicolons in prose, em-dash asides and `rather than`
+(`node scripts/docs.mjs check --warnings` lists each one).
 
 **Code comments** must stand alone. Explain the fact in plain terms right there.
 Don't make the reader go read a design doc or another file to understand what

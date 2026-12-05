@@ -1104,7 +1104,7 @@ Set on a sub-agent run. This is the link that rolls a compaction into its parent
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. This is what answers "which customer spent this".
+Always a stand-in id the host issued. This is what answers "which customer spent this".
 
 ##### reader
 
@@ -1415,7 +1415,7 @@ Set on a sub-agent run. This is the link that rolls a compaction into its parent
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. This is what answers "which customer spent this".
+Always a stand-in id the host issued. This is what answers "which customer spent this".
 
 ###### Inherited from
 
@@ -1872,7 +1872,7 @@ Set on a sub-agent run. This is the link that rolls a compaction into its parent
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. This is what answers "which customer spent this".
+Always a stand-in id the host issued. This is what answers "which customer spent this".
 
 ###### Inherited from
 
@@ -2120,7 +2120,7 @@ Set on a sub-agent run. This is the link that rolls a compaction into its parent
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. This is what answers "which customer spent this".
+Always a stand-in id the host issued. This is what answers "which customer spent this".
 
 ###### Inherited from
 
@@ -2402,7 +2402,7 @@ Set on a sub-agent run. This is the link that rolls a compaction into its parent
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. This is what answers "which customer spent this".
+Always a stand-in id the host issued. This is what answers "which customer spent this".
 
 ###### Inherited from
 

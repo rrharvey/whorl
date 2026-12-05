@@ -1,5 +1,7 @@
 # Metrics and cost
 
+<!-- covers: packages/metrics/src/** -->
+
 The metrics [projection](./glossary.md#projection), `whorl-metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
 wants to watch: latency per model call and per tool call, steps per [run](./glossary.md#run), token counts,
 cache hits, failure rates and time to first token. A projection is a view built from the

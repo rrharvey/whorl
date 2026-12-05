@@ -123,7 +123,7 @@ export interface OpenOptions {
    *
    * Kept the first time a stream is opened and never overwritten, so resuming a
    * conversation does not rewrite who started it. Always a host-issued
-   * pseudonym, never a raw identity.
+   * stand-in id, never a raw identity.
    */
   readonly principal?: PrincipalId
 }
@@ -211,7 +211,7 @@ export interface StorageDriver {
    * one.
    *
    * Unfenced, taking no epoch and no handle. A projection reading the log does
-   * not own the stream, and fencing exists to stop two writers.
+   * not own the stream, and the epoch exists to stop two writers.
    */
   read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
 

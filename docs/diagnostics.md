@@ -1,5 +1,7 @@
 # Diagnostics
 
+<!-- covers: packages/diagnostics/src/** -->
+
 Diagnostics tells you what went wrong, so you can debug it. The package,
 `@rrharvey/whorl-diagnostics`, sends records to a destination you choose, such as a [log](./glossary.md#log)
 file or your tracing service. It reports three kinds of thing:

@@ -1,5 +1,7 @@
 # Marking slot content as data
 
+<!-- covers: packages/run/src/data-marking.ts packages/run/src/slot-assembly.ts -->
+
 [Slot](./glossary.md#slot) content reaches the model beside the [conversation](./glossary.md#conversation), and much of it comes from places
 the [host](./glossary.md#host) does not control. A slot is a named piece of host state the model sees, such as
 an open file. A file, a web page or a ticket can hold text that tries to give the model

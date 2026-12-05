@@ -1,5 +1,7 @@
 # Configuring an agent
 
+<!-- covers: packages/agent/src/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
+
 `defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
 definition holds the model, the system prompt and its version, sampling, per-step
 settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the

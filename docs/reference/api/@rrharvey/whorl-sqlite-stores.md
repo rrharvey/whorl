@@ -54,10 +54,10 @@ already holds. SQLite allows a single writer per file, and a second
 connection opened on the same path would sit behind the driver's write lock
 with no busy timeout to wait it out.
 
-Writing through the driver's connection skips epoch fencing, which is why
-the driver warns against it. Nothing written here is fenced: these are this
-package's own tables, plus the `checkpoints` row, and a reader's position
-never was fenced — it does not own the stream.
+Writing through the driver's connection skips the epoch check, which is why
+the driver warns against it. Nothing written here needs the check: these are
+this package's own tables, plus the `checkpoints` row, and a reader does not
+own the stream its position is on.
 
 ###### Parameters
 
@@ -532,10 +532,10 @@ already holds. SQLite allows a single writer per file, and a second
 connection opened on the same path would sit behind the driver's write lock
 with no busy timeout to wait it out.
 
-Writing through the driver's connection skips epoch fencing, which is why
-the driver warns against it. Nothing written here is fenced: these are this
-package's own tables, plus the `checkpoints` row, and a reader's position
-never was fenced — it does not own the stream.
+Writing through the driver's connection skips the epoch check, which is why
+the driver warns against it. Nothing written here needs the check: these are
+this package's own tables, plus the `checkpoints` row, and a reader does not
+own the stream its position is on.
 
 ###### Parameters
 
@@ -1045,10 +1045,10 @@ already holds. SQLite allows a single writer per file, and a second
 connection opened on the same path would sit behind the driver's write lock
 with no busy timeout to wait it out.
 
-Writing through the driver's connection skips epoch fencing, which is why
-the driver warns against it. Nothing written here is fenced: these are this
-package's own tables, plus the `checkpoints` row, and a reader's position
-never was fenced — it does not own the stream.
+Writing through the driver's connection skips the epoch check, which is why
+the driver warns against it. Nothing written here needs the check: these are
+this package's own tables, plus the `checkpoints` row, and a reader does not
+own the stream its position is on.
 
 ###### Parameters
 

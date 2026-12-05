@@ -17,7 +17,7 @@
  * `ConversationQuery.order` now.
  *
  * Nothing here opens a stream. The fold and the gate both read, so a live
- * writer somewhere else is never fenced by asking whether destruction may
+ * writer somewhere else never has its next write rejected by asking whether destruction may
  * proceed — and if it may, the driver's own tombstones are what stop that
  * writer afterwards.
  *

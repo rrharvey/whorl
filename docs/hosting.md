@@ -1,5 +1,7 @@
 # Hosting
 
+<!-- covers: packages/http/src/** packages/browser/src/** packages/agent/src/index.ts -->
+
 Three packages put whorl in front of real users. `whorl-http` is the runtime server: it
 turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into eight HTTP routes, streams [events](./glossary.md#event)
 to connected clients, and redacts everything on the way out through `whorl-client`, so

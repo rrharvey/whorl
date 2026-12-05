@@ -1,0 +1,14 @@
+# @rrharvey/whorl-anthropic API
+
+Every export of this package, with its signature and the first sentence of its comment.
+`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
+date. Do not edit it by hand.
+The [reference page](../../docs/reference/api/@rrharvey/whorl-anthropic.md) has the full comments.
+
+- function `anthropicAdapter(options: AnthropicAdapterOptions): ModelAdapter`: A model adapter that sends requests to Anthropic's Messages API, streams the answer, and retries errors the API marks as retriable.
+- interface `AnthropicAdapterOptions`: Settings for anthropicAdapter.
+- const `anthropicRenderer: Renderer`: Turns the blocks an assembly policy chose into a request body for Anthropic's Messages API.
+- const `DEFAULT_MODEL: "claude-sonnet-5"`: What the model is called when the caller does not say.
+- interface `MessagesClient`: The whole of the SDK this adapter uses.
+- const `PROVIDER_ID: "anthropic"`: The provider id this package writes on every request and response it handles.
+- const `RENDERER_VERSION: "anthropic/messages@5"`: Lands on `context.assembled` as `rendererVersion`.

@@ -11,5 +11,11 @@
   "arrowParens": "always",
   "bracketSameLine": false,
   "bracketSpacing": true,
-  "ignorePatterns": ["**/dist", "**/coverage", "pnpm-lock.yaml", "docs/reference/api"]
+  "ignorePatterns": [
+    "**/dist",
+    "**/coverage",
+    "pnpm-lock.yaml",
+    "docs/reference/api",
+    "packages/*/API.md"
+  ]
 }

@@ -258,7 +258,7 @@ export {
 // Finding suspended calls nobody answered, and giving up on them. Two halves
 // on purpose: the search only reads, so it is safe from anywhere, and the write
 // goes through a conversation writer the caller already holds rather than
-// opening one and fencing whoever has it.
+// opening one and taking over from whoever has it.
 export {
   expireSuspension,
   expiryMessage,

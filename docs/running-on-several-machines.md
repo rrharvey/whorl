@@ -1,5 +1,7 @@
 # Running on several machines
 
+<!-- covers: packages/http/src/conversation-pool.ts packages/log/src/notifier.ts packages/postgres/src/** -->
+
 Read this page when one process is not enough for your Whorl host, or before you
 put it behind a load balancer. It says what you change, what stays the same, and how to
 route requests.

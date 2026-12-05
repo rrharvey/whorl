@@ -10,7 +10,7 @@
  * free — because opening a writer bumps the conversation's epoch, so the new
  * writer takes over and the old writer's next write is rejected. If you point `whorl-dev` at a database a
  * running application owns and send a message, that application's next write
- * fails. That is not a bug to fix here; it is what fencing is for.
+ * fails. That is not a bug to fix here; it is what the epoch is for.
  *
  * So this is for the local loop, where `whorl-dev` is the only thing writing:
  * open a conversation, say something, watch the run answer. It needs a host to
@@ -18,7 +18,7 @@
  *
  * ## One writer per conversation
  *
- * Opening a fresh writer per request would fence the request before it — the
+ * Opening a fresh writer per request would make the request before it lose its writer — the
  * second message sent would kill the run started by the first. So writers are
  * opened once per conversation and kept. Two messages sent at once are safe
  * without any locking of our own: a writer serializes its own commands, and

@@ -1,5 +1,7 @@
 # What Whorl records
 
+<!-- covers: packages/tools/src/** packages/metrics/src/price.ts packages/metrics/src/host-recorder.ts -->
+
 Whorl stores what the harness observes, and nothing a tool or host has to hand it. The
 turn loop sees the messages, the context it assembled for each [step](./glossary.md#step), its own model calls,
 and each tool call from the outside: the arguments, the result the model read, the

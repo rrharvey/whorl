@@ -1,0 +1,295 @@
+# @rrharvey/whorl-run API
+
+Every export of this package, with its signature and the first sentence of its comment.
+`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
+date. Do not edit it by hand.
+The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the full comments.
+
+- interface `AbandonedRequest`: One request a run stream started and nothing ever answered.
+- interface `AbandonedRequestQuery`: Where `findAbandonedRequests` looks: one conversation in one storage driver.
+- function `abandonRequest(options: AbandonRequestOptions): Promise<void>`: Closes one abandoned request and ends the run it was in.
+- interface `AbandonRequestOptions`: Settings for `abandonRequest`.
+- type `AgentRunConfig`: The part of a turn that describes the agent: who it is, what it calls, what it may do, and what it sees beside the transcript.
+- function `appendSlotOperation(conversation: ConversationWriter, declaration: SlotDeclaration, state: FoldedSlotState, attempted: SlotOperation, context: CommandContext, resolvers: ResolverRegistry): Promise<AppendSlotOperationResult>`: Checks one operation against the slot's declaration and its current state, then writes the result either way: a `context.state.appended` event if it's allowed, or a `context.state.denied` event with the reason if it's not.
+- type `AppendSlotOperationResult`: Whether a slot operation was applied, and where its event landed in the log.
+- function `appendSlotOperationToRun(run: RunWriter, declaration: SlotDeclaration, state: FoldedSlotState, attempted: SlotOperation, initiator: Initiator, anchor: NodeId | undefined, resolvers: ResolverRegistry, refs: StageRefs): Promise<AppendSlotOperationResult>`: The same check-then-write as appendSlotOperation, for a slot operation that happens mid-run rather than while idle.
+- interface `AssemblyConfig`: Everything a host can set on the default assembly policy.
+- class `AssemblyError`: Something about the input assembly cannot honestly render.
+- interface `AssemblyInput`: Everything assembly is allowed to read.
+- interface `AssemblyPolicy`: Decides which blocks go into the model's context on each step, and in what order.
+- type `AttemptedSlotMember`: A member before it's been resolved: no `contentHash` yet.
+- interface `Block`: What the decide pass hands the render pass.
+- type `BlockRole`: Who a block speaks as in the request sent to the model.
+- type `CacheBreakpoint`: Where the payload stops being the same as it will be next step, which is where a provider may cut its cache.
+- interface `CaseSourcedEval`: An eval run built from a written-out case, with no recorded run behind it.
+- const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
+- type `CompactionOutcome`: Whether a compaction wrote its summary, and the summary's node and run when it did.
+- interface `CompactionRangeRequest`: Which messages to summarize, and what to ask the summarizing model.
+- function `compactRange(parentRun: RunWriter, request: CompactionRangeRequest, turn: Omit<TurnRequest, "runId" | "parentRunId" | "eval" | "fulfiller" | "policy" | "tools" | "slots" | "hooks">): Promise<CompactionOutcome>`: Triggers compaction of `[request.fromNodeId..request.toNodeId]`: drives a whole child turn — a real sub-run, `run.started` with `parentRunId` set — through `runTurn`, asking the model to summarize the range, then appends the summary and records the substitution.
+- const `CONTEXT_ASSEMBLED: "context.assembled"`: The `context.assembled` event type.
+- const `CONTEXT_COMPACTED: "context.compacted"`: The `context.compacted` event type.
+- const `CONTEXT_COMPACTED_VERSION: 1`: The payload version of `context.compacted`.
+- const `CONTEXT_STATE_APPENDED: "context.state.appended"`: The `context.state.appended` event type.
+- const `CONTEXT_STATE_APPENDED_VERSION: 1`: Separate from RUN_EVENT_VERSIONS, for the same reason TOOL_CALL_EXPIRED_VERSION is.
+- const `CONTEXT_STATE_DENIED: "context.state.denied"`: The `context.state.denied` event type.
+- const `CONTEXT_STATE_DENIED_VERSION: 1`: The payload version of `context.state.denied`.
+- type `ContextAssembled`: The `context.assembled` event.
+- interface `ContextAssembledPayload`: The recipe: everything whose output entered the payload, and nothing that would let a reader skip re-deriving it.
+- type `ContextCompacted`: The `context.compacted` event.
+- interface `ContextCompactedPayload`: What one compaction produced: an ordered, non-overlapping list of ranges a summary now stands in for.
+- type `ContextIntegrity`: Whether a step's prompt can be rebuilt from the log to the same bytes, or only its recorded snapshot remains.
+- type `ContextStateAppended`: The `context.state.appended` event.
+- type `ContextStateAppendedPayload`: A slot operation that was allowed and recorded.
+- type `ContextStateDenied`: The `context.state.denied` event.
+- type `ContextStateDeniedPayload`: Same four shapes as ContextStateAppendedPayload, plus a `reason`.
+- const `CONVERSATION_DELETED: "conversation-deleted"`: Stable code for every refusal that comes from the conversation being deleted.
+- function `createProposalEmitter(options: ProposalEmitterOptions): Promise<ProposalEmitter>`: Seeds one step's local slot-state cache and returns something that can build a `ProposalHookContext` for each hook in turn, all of them sharing that cache.
+- interface `DanglingCall`: One call the log started and never finished.
+- function `dataNotice(kinds: DataNoticeKinds): string | undefined`: The notice that tells the model how to read slot content and tool results, or `undefined` when there is nothing for it to explain.
+- interface `DataNoticeKinds`: Which kinds of content the payload may hold, and so which sentences the notice needs.
+- interface `Decision`: What an AssemblyPolicy chose for one step: the blocks to send, the rules it bent, and how it got there.
+- const `DEFAULT_POLICY: AssemblyPolicy`: Whorl's own assembly policy.
+- const `DEFAULT_POLICY_ID: "whorl/default"`: The id the default policy records on every `context.assembled`.
+- const `DEFAULT_POLICY_VERSION: 8`: The default policy's version.
+- type `DeltaKind`: The kinds of streaming delta a run writes: text, reasoning, and tool call arguments.
+- type `Deviation`: The kinds this build writes.
+- type `DroppedToolCallDeviation`: Assembly dropped a tool call that had no result.
+- type `DurableRunEvent`: Any durable event a run writes.
+- type `DurableRunEventType`: The type name of any durable event a run writes.
+- type `DurableStageType`: Every run event type that is saved to the log.
+- type `Effort`: How much thinking to spend, named the same way at every provider.
+- function `endsRun(event: { type: string }): boolean`: Whether this event ends the run whose stream it is on.
+- function `escapeDataTags(text: string): string`: Rewrites the `<` that would start either data tag, or either skill tag, as `&lt;`, and leaves every other character as it was.
+- function `escapeSkillTags(text: string): string`: Rewrites the `<` that would start either skill tag as `&lt;`, and leaves every other character as it was.
+- interface `Estimator`: How the policy measures.
+- type `EvalProvenance`: Where an eval run came from, so a score can be traced back to the thing that produced it.
+- function `evict(groups: readonly Group[], fixedCost: number, target: number): EvictionResult`: Drops whole groups, oldest first, until the total fits under `target`.
+- type `EvictedDeviation`: The deviation payloads, written as type aliases rather than interfaces on purpose: only an alias picks up an implicit index signature, and that is what lets one of these be passed where a RecordedDeviation is wanted.
+- interface `EvictionResult`: What dropping old turns to fit the budget kept and dropped.
+- function `evictionTarget(budgetLimit: number, headroom: number): number`: `floor(budgetLimit * (1 - headroom))`.
+- interface `ExpiredSuspensionQuery`: Which conversation to look in for suspended tool calls past their timeout.
+- interface `ExpireRequest`: What expiring a suspended tool call needs: the driver and a writer the caller already holds.
+- function `expireSuspension(request: ExpireRequest): Promise<void>`: Records that a suspended call gave up, and ends the run it was holding.
+- function `expiryMessage(expired: SuspensionWait): string`: The message both paths report, so one wording describes one situation.
+- interface `Failure`: What a `*.failed` payload carries, everywhere.
+- function `findAbandonedRequests(query: AbandonedRequestQuery): Promise<readonly AbandonedRequest[]>`: Every request under one conversation that went out and was never answered, in a run that never ended.
+- function `findExpiredSuspensions(query: ExpiredSuspensionQuery): Promise<readonly SuspensionWait[]>`: Every suspended call under one conversation that has waited past its deadline.
+- interface `FixtureProvenance`: The recorded call that answered a replayed one.
+- function `foldConversationSlotState(tree: ConversationTree, viewpoint: NodeId | undefined, declaration: SlotDeclaration, events: readonly DurableEvent[]): FoldedSlotState`: Folds a slot's state from a conversation's raw event stream, at `viewpoint`.
+- function `foldRunSlotState(tree: ConversationTree, viewpoint: NodeId | undefined, declaration: SlotDeclaration, runEvents: readonly DurableEvent[]): FoldedSlotState`: Folds a `scope: 'run'` or `scope: 'local'` slot's state from a run's own event stream, at `viewpoint` (still a conversation node — a run-scope operation still anchors to whatever the conversation head was when it was written, the same as a conversation-scope one).
+- const `FRAMEWORK_REDUCER_VERSION: "whorl/reducer@1"`: No custom reducer is declared, so the recipe records the framework's.
+- interface `FulfilledBy`: Where a result came from.
+- type `Fulfilment`: How a call was answered.
+- interface `FulfilmentRequest`: What the loop tells a fulfiller about the call it is about to answer.
+- interface `Group`: A unit of eviction: everything that has to leave together.
+- function `groupBlocks(blocks: readonly Block[], cost: (block: Block) => number, kept: ReadonlySet<NodeId>): readonly Group[]`: Groups the transcript blocks, oldest first.
+- interface `Guardrail`: A reply check: it reads a step's text before the client sees it, and lets it through, replaces it, or edits it.
+- const `GUARDRAIL_EVALUATED: "guardrail.evaluated"`: The `guardrail.evaluated` event type.
+- const `GUARDRAIL_FAILED: "guardrail-failed"`: The failure code for a check that threw.
+- type `GuardrailEvaluated`: The `guardrail.evaluated` event.
+- interface `GuardrailEvaluatedPayload`: A host's guardrail checked a step's final text before it was sent or stored.
+- interface `GuardrailInput`: What a check is told about the text it judges.
+- type `GuardrailVerdict`: What the check decided.
+- function `hasValue(field: Restated<T>): field is RestatedValue<T>`: True when the value is right here, with nothing to fetch and no hop to follow.
+- const `HOST_DATA_TAG: "context"`: The tag around content the host wrote and vouches for.
+- function `inlineText(text: string, tags: readonly ("user-content" | "model-output" | "internal" | "tool-io" | "secret")[], mediaType: string): InlineContent`: An inline text part, measured and hashed.
+- function `isExpired(wait: SuspensionWait): boolean`: Whether a wait is over its deadline.
+- function `isStated(field: Restated<T>): field is RestatedBlob | RestatedValue<T>`: True when the field states its value rather than pointing back at a step that did — whether the value is in the event or in a blob beside it.
+- function `keptNodes(nodes: readonly MessageNode[], keep: ReadonlyMap<string, number>): ReadonlySet<NodeId>`: The nodes no trimming may drop, because a tool asked to keep its newest results with `keepNewestResults`.
+- type `KeptThroughCompactionDeviation`: A compaction summarized a stretch of the conversation, and the policy kept some nodes from that stretch anyway, right after the summary.
+- const `LOAD_SKILL_TOOL: "load_skill"`: The tool the model calls to read a skill's full text.
+- function `markData(source: string, text: string, trust: SlotTrust): string`: One member's text, wrapped in the tag its trust calls for.
+- function `markSkill(name: string, version: string, text: string): string`: A skill's instructions, wrapped in the tag the notice explains.
+- const `MAX_STEPS: 20`: How many steps one turn may take before the loop gives up.
+- function `measureSuspension(runId: RunId, events: readonly DurableEvent[], tools: readonly ToolDeclaration[], defaultSuspensionTimeoutMs: number | undefined, now: () => number): SuspensionWait | undefined`: What a run is waiting on right now, from its own stream, or nothing when it is not suspended.
+- const `MODEL_OUTPUT_DELTA: "model.output.delta"`: The `model.output.delta` event type.
+- const `MODEL_REASONING_DELTA: "model.reasoning.delta"`: The `model.reasoning.delta` event type.
+- const `MODEL_REQUEST_ABANDONED: "model.request.abandoned"`: The `model.request.abandoned` event type.
+- const `MODEL_REQUEST_RETRIED: "model.request.retried"`: The `model.request.retried` event type.
+- const `MODEL_REQUEST_STARTED: "model.request.started"`: The `model.request.started` event type.
+- const `MODEL_RESPONSE_COMPLETED: "model.response.completed"`: The `model.response.completed` event type.
+- const `MODEL_RESPONSE_FAILED: "model.response.failed"`: The `model.response.failed` event type.
+- interface `ModelAdapter`: A callback plus a promise, not an async iterable.
+- interface `ModelDelta`: One piece of output as it arrived.
+- interface `ModelDeltaPayload`: One piece of streamed output.
+- type `ModelOutputDelta`: The `model.output.delta` event.
+- type `ModelReasoningDelta`: The `model.reasoning.delta` event.
+- type `ModelRequestAbandoned`: The `model.request.abandoned` event.
+- type `ModelRequestAbandonedPayload`: A request whose process ended before any response was recorded, closed by recovery in a later process.
+- type `ModelRequestRetried`: The `model.request.retried` event.
+- interface `ModelRequestRetriedPayload`: One attempt failed with a service-level error and the adapter is trying again.
+- type `ModelRequestStarted`: The `model.request.started` event.
+- interface `ModelRequestStartedPayload`: The request left.
+- interface `ModelResponse`: A whole answer.
+- type `ModelResponseCompleted`: The `model.response.completed` event.
+- interface `ModelResponseCompletedPayload`: Timing and usage for one response, never cumulative.
+- type `ModelResponseFailed`: The `model.response.failed` event.
+- interface `ModelResponseFailedPayload`: The stream broke.
+- interface `ModelRetryNotice`: One failed attempt the adapter chose to retry.
+- class `ModelStreamError`: Thrown when the stream breaks part-way, carrying what had arrived.
+- interface `ModelUsage`: The usage a model call reported, normalized for Whorl, plus the provider's own object.
+- const `NO_HOOKS: ProposalHookRegistry`: For a run that declares no pre-assembly hooks.
+- const `NO_RESOLVERS: ResolverRegistry`: For a run with no `ref` slots, which needs no resolvers.
+- interface `NormalizedUsage`: Token counts every provider is expected to report, normalized to one shape so cost and metrics code never has to branch per provider.
+- interface `OfferedTool`: The slice of a tool declaration that enters the request.
+- function `openRequest(runId: RunId, events: readonly DurableEvent[]): AbandonedRequest | undefined`: The open request on one run's events, if the run never ended.
+- function `openRun(driver: StorageDriver, conversation: ConversationWriter, context: CommandContext, options: RunWriterOptions): Promise<RunWriter>`: Opens a run's own stream and returns a writer for it.
+- const `OTHER_AGENT: "other-agent"`: The failure code for a run whose conversation is bound to another agent.
+- interface `PartialResponse`: What arrived before the stream broke.
+- type `PlacementPolicy`: How a new slot member takes the place of an old one: in the same position, or at the end.
+- type `PolicyRecipe`: The recipe fields the policy knows.
+- interface `PriorStatement`: What a pointer needs to point back at an earlier full statement.
+- interface `PriorStatements`: One entry per restated field, keyed the way the recipe keys them.
+- interface `ProposalEmitter`: Gives each hook its context for one step, and writes the slot changes it proposes.
+- interface `ProposalEmitterOptions`: What the hook runner needs: the driver, the writers, the slot declarations and the resolvers.
+- interface `ProposalHook`: A hook: host code that runs before each step and may propose changes to slots.
+- interface `ProposalHookContext`: Everything a hook invocation sees and can do.
+- interface `ProposalHookInvocation`: One hook's turn at the emitter: its context, and what it emitted through that context.
+- function `proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHookRegistry`: Builds a registry.
+- interface `ProposalHookRegistry`: The hooks an agent runs, in order.
+- type `ProposalHookSkippedDeviation`: A `bestEffort` pre-assembly hook threw, or was skipped, and the step went on without it rather than failing.
+- interface `ProposalHookVersion`: Which pre-assembly hooks ran this step, and which event(s) each one produced.
+- interface `ProviderRequest`: The finished request for one model call: the exact bytes sent, plus the model and settings they were built for.
+- const `READ_SKILL_FILE_TOOL: "read_skill_file"`: The tool the model calls to read one of a skill's reference files.
+- function `readStatement(driver: StorageDriver, scope: ConversationScope, statement: RestatedBlob | RestatedValue<T>): Promise<T | undefined>`: The value of one full statement, fetching it when it went to a blob.
+- function `readStream(driver: StorageDriver, stream: StreamId, through: number, batchSize: number): Promise<readonly DurableEvent[]>`: Reads a stream from `fromSeq` and decodes it, stopping after `through`.
+- function `reconcile(runId: RunId, events: readonly DurableEvent[]): RunState`: Folds a run's own events into what resume needs to know.
+- function `reconcileRun(driver: StorageDriver, stream: StreamId & { runId: RunId }): Promise<RunState>`: Reads a run's stream and reconciles it.
+- type `Reconciliation`: What resume should do about one dangling intent.
+- type `RecordedDeviation`: A deviation as it comes back off the log, where the kind may be one this build has never heard of and the fields beside it are whatever a newer producer wrote.
+- type `RecordedSlotMember`: What kind of member a recorded slot operation carried: either a reference to something else, or a value included directly.
+- function `recoverAbandonedRequests(request: RecoverRequest): Promise<readonly AbandonedRequest[]>`: Finds every abandoned request under the conversation and closes each one.
+- interface `RecoverRequest`: Settings for `recoverAbandonedRequests`.
+- interface `RenderedData`: Slot content, already wrapped in the tag that marks it as data.
+- function `renderedHash(body: Uint8Array): `${string}:${string}``: The hash of the exact provider payload, which is what `renderedHash` on `context.assembled` promises.
+- type `RenderedPart`: One piece of a rendered block: text, a tool call, a tool result, or structured data.
+- interface `RenderedSlot`: One declared slot's active members at assembly time.
+- interface `RenderedSlotMember`: One member of a slot, as it was pinned, in the order it was rendered.
+- interface `RenderedText`: One part of a block, after the decide pass has resolved it.
+- interface `RenderedToolCall`: A call the assistant asked for, on its way back out to the provider.
+- interface `RenderedToolResult`: A tool's answer, paired back to the call it answers.
+- interface `Renderer`: Pure, and it stays pure.
+- interface `RenderInput`: Everything a renderer needs, and nothing that would let it call anyone.
+- const `REQUEST_ABANDONED: "request-abandoned"`: The code an abandoned request, and the step and run it ends, carry.
+- function `resolveActiveSubstitutions(driver: StorageDriver, scope: ConversationScope, tree: ConversationTree, viewpoint: NodeId | undefined): Promise<readonly Substitution[]>`: Every substitution still active at `viewpoint`: read from every `context.compacted` event on every run stream this conversation has ever opened, kept only where `toNodeId` is still on the path to `viewpoint`.
+- function `resolveConfig(config: AssemblyConfig): ResolvedConfig`: Checks an AssemblyConfig, fills in its defaults, and throws a `TypeError` on a value out of range.
+- interface `ResolvedConfig`: The same config with every default filled in and no optional keys.
+- interface `ResolvedSlot`: One slot with its members resolved to content, ready to render into the model's context.
+- interface `ResolvedSlotMember`: One member of a slot, ready to render.
+- interface `Resolver`: Turns a reference stored in a slot into the content the model sees.
+- function `resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry`: Builds a registry.
+- interface `ResolverRegistry`: Looks a resolver up by the id a slot declaration names.
+- function `resolveTurnSlots(declarations: readonly SlotDeclaration[], resolvers: ResolverRegistry, driver: StorageDriver, conversation: ConversationWriter, run?: RunWriter): Promise<readonly ResolvedSlot[]>`: Resolves every declared slot for the conversation `conversation` is open on, at its current head.
+- type `Restated`: A recipe field as one step records it: its value, a blob holding it, or a pointer to the step that last stated it.
+- interface `RestatedBlob`: A full statement whose value went to the conversation's blob store instead of into the event.
+- interface `RestatedPointer`: Points back at the event on this stream that last stated the value in full.
+- interface `RestatedValue`: A recipe field too big to write on every step.
+- const `RESTATEMENT_STEPS: 20`: How often a restated field is stated in full on steps where it has not changed, when the host does not set its own cadence for that field.
+- interface `RestatementSteps`: How often each restated field is stated in full on steps where it has not changed.
+- function `resumeTurn(request: ResumeTurnRequest): Promise<TurnResult>`: Submits a client's result for a suspended call and, if the run has more to do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+- interface `ResumeTurnRequest`: Everything `runTurn` takes, minus the two fields resuming makes required or meaningless: `runId` (there is no "mint one" case here) and `eval` (what the run is an eval of was written down when it started, and `run.started` is not written again).
+- const `RUN_CANCELLED: "run.cancelled"`: The `run.cancelled` event type.
+- const `RUN_COMPLETED: "run.completed"`: The `run.completed` event type.
+- const `RUN_EVENT_VERSIONS: Record<RunEventType, number>`: The `v` each type writes: its payload's schema version, not the envelope's and not the stream's.
+- const `RUN_FAILED: "run.failed"`: The `run.failed` event type.
+- const `RUN_PAUSED: "run.paused"`: The `run.paused` event type.
+- const `RUN_STARTED: "run.started"`: The `run.started` event type.
+- const `RUN_STATUS_CHANGED: "run.status.changed"`: The `run.status.changed` event type.
+- const `RUN_STATUS_CHANGED_VERSION: 1`: `run.status.changed`'s payload version.
+- type `RunCancelled`: The `run.cancelled` event.
+- interface `RunCancelledPayload`: Cancelled part-way.
+- type `RunCompleted`: The `run.completed` event.
+- interface `RunCompletedPayload`: What a `run.completed` event carries.
+- type `RunEvent`: Any event a run writes, durable or transient.
+- type `RunEventType`: The type name of any event a run writes.
+- type `RunFailed`: The `run.failed` event.
+- type `RunKind`: What kind of work this run is.
+- type `RunPaused`: The `run.paused` event.
+- interface `RunPausedPayload`: The run stopped and the process may exit, waiting on a client-side tool.
+- type `RunPayload`: The payload a given type carries, read straight off the event union.
+- interface `RunSourcedEval`: An eval run that re-ran a recorded run.
+- type `RunStarted`: The `run.started` event.
+- interface `RunStartedPayload`: What a `run.started` event carries.
+- interface `RunState`: How far a run got, read back from its log.
+- type `RunStatusChanged`: The `run.status.changed` event.
+- interface `RunStatusChangedPayload`: A run started, paused, or finished — mirrored onto the conversation stream.
+- function `runTurn(request: TurnRequest): Promise<TurnResult>`: Runs steps until the model stops asking for tools.
+- class `RunWriter`: Writes the events of one run to the log.
+- interface `RunWriterOptions`: Settings for a RunWriter.
+- interface `SamplingParams`: Sampling knobs, recorded on `context.assembled` as explainability inputs and carried into the request body.
+- function `secretTombstone(part: ContentPart): string`: The fixed tombstone that stands where a secret was.
+- interface `SendOptions`: Callbacks for streamed output and retries, and a signal to cancel the call.
+- function `servesConversation(agent: string | undefined, conversation: { agent: string | undefined }): boolean`: Whether a run of `agent` may write to this conversation.
+- function `sha256(bytes: Uint8Array): `${string}:${string}``: `sha256:<hex>` — an unkeyed hash, so it identifies content by its value and lets anyone verify it wasn't changed, without needing a secret key.
+- const `SKILL_CATALOG_TAG: "skills"`: The tag around the catalog in the system part.
+- const `SKILL_TAG: "skill"`: The tag around a loaded skill's instructions.
+- function `skillCatalog(entries: readonly SkillCatalogEntry[]): string | undefined`: The catalog the policy adds to the system part, or `undefined` when the agent declares no skills.
+- interface `SkillCatalogEntry`: One line of the catalog: what the model reads to decide whether to load a skill.
+- function `skillOpening(name: string, version: string): string`: The opening tag markSkill writes, which is how a reader finds an earlier load of the same skill.
+- function `skillsHash(entries: readonly SkillCatalogEntry[]): `${string}:${string}``: The hash a restated `skills` carries, over exactly what the record states.
+- type `SlotBlockPosition`: Whether the slot block renders after the transcript or in front of it.
+- type `SlotBudgetEvictedDeviation`: A slot held more members than its declared budget renders, so the oldest ones stayed out of this step's prompt.
+- interface `SlotBudgetEviction`: What a slot's declared budget kept out of this step's prompt.
+- interface `SlotMemberDrift`: The resolver's fresh output didn't match what was pinned when the member was written.
+- type `SlotMemberDriftedDeviation`: A resolver's fresh output didn't match the hash pinned when the member was written.
+- function `slotMemberText(member: RenderableMember, renderer: MemberRenderer | undefined): string`: The text for one slot member: the slot's own renderer if it declares one and the member is one the renderer gets, otherwise the member's content as it stands.
+- interface `Staged`: An event the RunWriter has given a place in the log, with that place as `seq`.
+- interface `StageRefs`: Correlation the caller has to supply, because the writer cannot guess it.
+- const `STEP_COMPLETED: "step.completed"`: The `step.completed` event type.
+- const `STEP_FAILED: "step.failed"`: The `step.failed` event type.
+- const `STEP_STARTED: "step.started"`: The `step.started` event type.
+- type `StepCompleted`: The `step.completed` event.
+- interface `StepContext`: What the function is told about the step it is choosing for.
+- type `StepFailed`: The `step.failed` event.
+- interface `StepFailedPayload`: What a `*.failed` payload carries, everywhere.
+- interface `StepSettings`: What a step may set.
+- type `StepSettingsFunction`: Called once per step, after the step's pre-assembly hooks and before its assembly.
+- type `StepStarted`: The `step.started` event.
+- interface `StepStartedPayload`: What a `step.started` event carries.
+- type `StopReason`: Why the model stopped.
+- interface `Substitution`: A summary that stood in for a range of the transcript.
+- const `SUSPENSION_EXPIRED: "suspension-expired"`: The code a run's failure carries when its suspension ran out.
+- interface `SuspensionWait`: A suspended call, how long it has waited, and the deadline it is measured against.
+- type `SynthesizedToolCallDeviation`: Assembly added an error result for a tool call that had none.
+- interface `SystemPrompt`: The system prompt text, with a version that is recorded on each `context.assembled` event.
+- function `systemPromptHash(text: string): `${string}:${string}``: The hash a restated `systemPrompt` carries, over the configured text and nothing else.
+- function `systemRegion(input: SystemRegionInput, config: ResolvedConfig): readonly Block[]`: The system prompt, the skill catalog, the date line, and the notice, in that order.
+- interface `SystemRegionInput`: What the system region reads from a step's input: the clock for the date line, and each declared slot's trust for the notice.
+- const `TOOL_ARGUMENTS_DELTA: "tool.arguments.delta"`: The `tool.arguments.delta` event type.
+- const `TOOL_CALL_AUTHORIZED: "tool.call.authorized"`: The `tool.call.authorized` event type.
+- const `TOOL_CALL_COMPLETED: "tool.call.completed"`: The `tool.call.completed` event type.
+- const `TOOL_CALL_DENIED: "tool.call.denied"`: The `tool.call.denied` event type.
+- const `TOOL_CALL_EXPIRED: "tool.call.expired"`: The `tool.call.expired` event type.
+- const `TOOL_CALL_EXPIRED_VERSION: 1`: `tool.call.expired`'s payload version.
+- const `TOOL_CALL_FAILED: "tool.call.failed"`: The `tool.call.failed` event type.
+- const `TOOL_CALL_REQUESTED: "tool.call.requested"`: The `tool.call.requested` event type.
+- const `TOOL_CALL_STARTED: "tool.call.started"`: The `tool.call.started` event type.
+- type `ToolArgumentsDelta`: Tool arguments, as the model streams them.
+- type `ToolCallAuthorized`: The `tool.call.authorized` event.
+- interface `ToolCallAuthorizedPayload`: The framework acted on an approval decision and the call may run.
+- type `ToolCallCompleted`: The `tool.call.completed` event.
+- interface `ToolCallCompletedPayload`: The tool answered.
+- type `ToolCallDenied`: The call will not run, and nothing was attempted.
+- type `ToolCallExpired`: The `tool.call.expired` event.
+- interface `ToolCallExpiredPayload`: A suspended call waited past its timeout.
+- type `ToolCallFailed`: The `tool.call.failed` event.
+- interface `ToolCallFailedPayload`: The tool threw, timed out, or was cancelled.
+- type `ToolCallRequested`: The `tool.call.requested` event.
+- interface `ToolCallRequestedPayload`: The model asked for a call.
+- type `ToolCallStarted`: The `tool.call.started` event.
+- interface `ToolCallStartedPayload`: The record that a tool call is about to run, written to disk before it actually runs.
+- type `ToolChoice`: Whether the model may, must, or must not call a tool on this step.
+- interface `ToolFulfiller`: Answers tool calls instead of the registry.
+- function `toolsHash(tools: readonly OfferedTool[]): `${string}:${string}``: The hash a restated `tools` carries, over exactly what the record states.
+- type `TransientRunEvent`: Any transient event a run writes.
+- type `TransientRunEventType`: The type name of any transient event a run writes.
+- type `TransientSink`: Where transient events go.
+- interface `TurnFailed`: A turn that ended without an answer, with the failure code.
+- interface `TurnRequest`: What running a turn needs: the driver, the conversation writer, the model, the renderer and the agent's settings.
+- type `TurnResult`: How a turn ended: with an answer, with a failure, or paused for a client-side tool.
+- interface `TurnSucceeded`: A turn that ended with an answer at the conversation's new head.
+- interface `TurnSuspended`: The run is waiting on a client-side tool.
+- const `UNANSWERED_TOOL_RESULT: "[no result: this call was never answered]"`: The result that stands where an unanswered call's answer should be.
+- function `unknownPart(part: never): never`: The `default` arm of a switch over RenderedPart.
+- const `UNTRUSTED_DATA_TAG: "untrusted_data"`: The tag around content the host cannot vouch for.
+- function `utf8Bytes(text: string): number`: Byte length as UTF-8, which is what `ContentPart.bytes` means.

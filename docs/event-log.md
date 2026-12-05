@@ -1,5 +1,7 @@
 # The event log
 
+<!-- covers: packages/log/src/** packages/client/src/** packages/audit/src/** -->
+
 Whorl keeps one record of everything that happens: the [event](./glossary.md#event) log.
 The [log](./glossary.md#log) is the ordered list of events, each a short record of one
 fact, kept on disk. Every other record Whorl keeps is

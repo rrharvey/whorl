@@ -3,7 +3,7 @@
  *
  * Node 24 ships it built in, so the framework keeps its zero-dependency
  * posture. It also gives real transactions and an atomic compare-and-set for
- * the fencing epoch, so gapless-prefix and stale-epoch rejection lean on
+ * the writer epoch, so gapless-prefix and stale-epoch rejection lean on
  * SQLite's durability rather than on hand-rolled framing.
  *
  * Every stream lives in one database, not split into separate files per
@@ -150,7 +150,7 @@ export class SqliteDriver implements StorageDriver {
    * The open database.
    *
    * Exposed so a reader can query across conversations, which is why one
-   * database was chosen. Writing through it bypasses epoch fencing, so don't.
+   * database was chosen. Writing through it bypasses the epoch check, so don't.
    */
   readonly database: DatabaseSync
   // `watch` is deliberately not implemented. SQLite's change hooks only fire
@@ -458,7 +458,7 @@ export class SqliteDriver implements StorageDriver {
       const removeCheckpoints = this.database.prepare(
         'DELETE FROM checkpoints WHERE stream_key = ?',
       )
-      // The principal goes with the content. It is a pseudonym rather than a
+      // The principal goes with the content. It is a stand-in id, not a
       // name, but a tombstone that keeps it still links a person to a
       // conversation that was erased, and nothing left here needs it.
       const tombstone = this.database.prepare(

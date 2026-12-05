@@ -1,5 +1,7 @@
 # The conversation
 
+<!-- covers: packages/conversation/src/** packages/slots/src/** packages/run/src/state-reader.ts packages/run/src/state-writer.ts -->
+
 A Whorl conversation is a tree of messages, and nothing in it is ever edited or removed.
 Editing a message, regenerating an answer, retrying a failed turn and starting a
 sub-agent all work the same way: Whorl adds a new branch and moves the pointer to the

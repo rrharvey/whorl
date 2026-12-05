@@ -1,5 +1,7 @@
 # Checking a reply before it is sent
 
+<!-- covers: packages/run/src/guardrail.ts -->
+
 A [guardrail](./glossary.md#guardrail) is host code that checks a [step](./glossary.md#step)'s final text before the client sees it or the
 conversation stores it. A weather app might refuse any reply that holds a link, because a
 forecast page in a tool result could talk the model into writing one. The [host](./glossary.md#host) passes a

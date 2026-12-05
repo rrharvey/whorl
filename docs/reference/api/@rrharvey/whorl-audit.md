@@ -380,7 +380,7 @@ Set on a sub-agent run. This is the link that makes "acting on behalf of" readab
 readonly principal: PrincipalId;
 ```
 
-Always a host-issued pseudonym. The mapping to a person lives outside the log.
+Always a stand-in id the host issued. The mapping to a person lives outside the log.
 
 ##### reader
 

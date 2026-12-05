@@ -1,0 +1,48 @@
+# @rrharvey/whorl-agent API
+
+Every export of this package, with its signature and the first sentence of its comment.
+`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
+date. Do not edit it by hand.
+The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the full comments.
+
+- interface `AgentConfig`: The shape `whorl-dev --config` loads: a database path, a host to run turns with and, when given, the price sheet, the host records provider and the recorder.
+- interface `AgentDefinition`: A definition with every default filled in.
+- interface `AgentDefinitionOptions`: Everything an agent definition holds.
+- interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options, plus the key the keyed hashes need.
+- interface `AgentProvider`: The model provider a run talks to.
+- function `agentRunOptions(definition: AgentDefinition, provider: AgentProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
+- type `AgentRunOptions`: The agent's share of a run's arguments.
+- function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
+- interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
+- function `createAgent(options: CreateAgentOptions): AgentConfig`: Defines an agent and places it in `whorl-dev`, in one call.
+- interface `CreateAgentOptions`: Everything an agent definition holds.
+- re-export `createHostRecorder`
+- const `DEFAULT_SKILL_LIMIT: 4`: How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
+- function `defineAgent(options: AgentDefinitionOptions): AgentDefinition`: Fills in the defaults and checks the tools, slots, resolvers and hooks.
+- interface `EffectfulToolSpec`: A tool that changes something outside the conversation, such as sending an email.
+- re-export `HostCost`
+- re-export `HostModelUsage`
+- re-export `HostRecord`
+- re-export `HostRecordContext`
+- re-export `HostRecorder`
+- re-export `HostRecorderOptions`
+- re-export `HostRecordItem`
+- re-export `HostRecordsProvider`
+- re-export `HostRecordStart`
+- re-export `HostRecordStore`
+- re-export `MemoryHostRecordStore`
+- re-export `MeteredSpend`
+- re-export `MeterPrice`
+- re-export `ModelPrice`
+- re-export `PriceSheet`
+- interface `ReadOnlyToolSpec`: A tool that only reads, such as a clock or a search.
+- interface `Skill`: One skill, as a host declares it on `defineAgent`.
+- interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
+- function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
+- re-export `staticPriceSheet`
+- function `tool(spec: ToolSpec): ToolHandler`: Builds a tool the model can call from a name, a description, a JSON schema and a function.
+- type `ToolOutcome`: What `run` may answer with.
+- re-export `ToolResult`
+- re-export `ToolSlotMember`
+- re-export `ToolSlotWrite`
+- type `ToolSpec`: What `tool` needs to build a tool: its name, description, input schema and `run` function.

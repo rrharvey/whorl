@@ -47,7 +47,7 @@ export interface SuspensionWait {
 export interface ExpireRequest {
   readonly driver: StorageDriver
   /**
-   * A writer the caller already holds. Never opened here: opening one fences
+   * A writer the caller already holds. Never opened here: opening one takes over from
    * whoever has it, and a host sweeping its own conversations is the most
    * likely holder.
    */
@@ -122,7 +122,7 @@ export interface ExpiredSuspensionQuery {
  *
  * This is the half a sweep needs that resume never did: nothing arrives to
  * prompt it, so somebody has to go and look. It only reads — no writer is
- * opened and nothing is fenced — so it is safe to ask from anywhere, and
+ * opened and no writer is taken over — so it is safe to ask from anywhere, and
  * {@link expireSuspension} does the writing through a writer the caller already
  * holds. Same split as the deletion gate, and for the same reason.
  *
@@ -189,10 +189,10 @@ export const SUSPENSION_EXPIRED = 'suspension-expired'
  *
  * Opening the run stream here is deliberate, and it is the one place this
  * differs from `resumeTurn`'s rule that validation opens nothing. That rule
- * protects a resume that turns out to be *wrong* from fencing a process that
+ * protects a resume that turns out to be *wrong* from taking over from a process that
  * was in the right. An expiry is not that: it is a decision that the run is
  * over, and a stalled process waking up to continue an expired call is exactly
- * what should be fenced.
+ * what should have its next write rejected.
  */
 export async function expireSuspension(request: ExpireRequest): Promise<void> {
   const payload: ToolCallExpiredPayload = {

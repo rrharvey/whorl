@@ -1,5 +1,7 @@
 # Checkpoints and rebuilds
 
+<!-- covers: packages/log/src/projection.ts packages/log/src/gate.ts packages/log/src/lag.ts -->
+
 Read this page if you write a [projection](./glossary.md#projection), run one in production, or need to know why a
 deletion is waiting. Whorl records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept
 on disk. A projection is a view built from the log, the way a checked-out working tree in

@@ -2,7 +2,7 @@
  * One audit record: what happened, and on whose authority.
  *
  * A record keeps the whole chain of actors the envelope already carries — the
- * kind of actor, the pseudonym it acted for, the run and the run above it —
+ * kind of actor, the stand-in id it acted for, the run and the run above it —
  * because a tool call is never one person's doing. The chain runs from a user,
  * through an agent, maybe through a sub-agent, to a tool and then to something
  * outside. Recording only the user at the end of it is what fails a security
@@ -183,7 +183,7 @@ export interface AuditRecord {
   readonly toolCallId?: ToolCallId
 
   readonly initiator: Initiator
-  /** Always a host-issued pseudonym. The mapping to a person lives outside the log. */
+  /** Always a stand-in id the host issued. The mapping to a person lives outside the log. */
   readonly principal: PrincipalId
   readonly fulfilledBy?: AuditActor
   readonly causedBy?: EventId

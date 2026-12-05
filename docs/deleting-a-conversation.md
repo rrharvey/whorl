@@ -1,5 +1,7 @@
 # Deleting a conversation
 
+<!-- covers: packages/conversation/src/destroy.ts packages/log/src/gate.ts packages/eval/src/erasure.ts -->
+
 Deletion is where "the [log](./glossary.md#log) is forever" collides with "someone asked us to erase their
 data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
 mark hides the [conversation](./glossary.md#conversation) immediately, which keeps the promise the person actually
