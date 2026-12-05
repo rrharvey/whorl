@@ -103,10 +103,16 @@ ticket reference into ticket text is domain knowledge. So they carry by contract
 discipline reducers get by ownership.
 
 A resolver reads only its pinned, hashed input. No clock, no network, no config, no live
-filesystem. A source without stable versions is handled by the pinning rule: snapshot the
-content to the blob store at write time and pin that. Output is deterministic per
-version, an output change requires a version bump, and a rebuild runs the recorded
-version. A resolver that must call a live service declares itself non-reconstructible and
+filesystem. Output is deterministic per version, an output change requires a version
+bump, and a rebuild runs the recorded version.
+
+**The log holds a resolver's hash, never its output.** A rebuild works only while the host
+can still produce the pinned version. A source without stable versions, such as a file
+edited in place, needs one of two fixes. The host can copy each version into its own
+store when the hook pins it, and the resolver reads that copy. Or the hook can render the
+content itself and write a `value` member, which the log records in full. Whorl gives a
+hook no way to write to the conversation's blob store, so the copy lives in the host's
+store. A resolver that must call a live service declares itself non-reconstructible and
 downgrades `contextIntegrity`.
 
 **Slot members carry an immutable version id plus a hash of the rendered form.**
