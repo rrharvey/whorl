@@ -121,7 +121,7 @@ Notes on the types that need them:
 - **`model.request.abandoned` is written by recovery, never by the loop.** A host that
   starts finds requests still open in runs that never ended and closes each one, with
   `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
-  follow with the same code. [`metrics.md`](./metrics.md#suspended-cancelled-and-abandoned-runs)
+  follow with the same code. [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs)
   covers how it is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,

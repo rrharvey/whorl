@@ -78,7 +78,7 @@ The loop flushes and waits at each of these events:
   now holds work the log must know about.
 - `model.request.started`, before the request goes out. The provider may bill a request
   nobody reads, and a host's recovery must be able to find it.
-  [`metrics.md`](./metrics.md#suspended-cancelled-and-abandoned-runs) covers recovery.
+  [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs) covers recovery.
 - `message.appended` for a completed model response. The user has read it, so a crash
   must not let resume write a different answer.
 - Everything through `run.paused`, before the process may exit.

@@ -86,4 +86,4 @@ is a fact.
 
 The arguments behind all of this live in [`docs/`](../../docs). The envelope, the scopes, and
 the versioning rules are in [`events-reference.md`](../../docs/events-reference.md), whose
-[consumer contract](../../docs/events-reference.md#the-consumer-contract) section is this contract's reasoning.
+[consumer contract](../../docs/events-reference.md#reader-rules) section is this contract's reasoning.

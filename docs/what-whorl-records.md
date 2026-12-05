@@ -1,4 +1,4 @@
-# What whorl records
+# What Whorl records
 
 Whorl stores what the harness observes, and nothing a tool or host has to hand it. The
 turn loop sees the messages, the context it assembled for each step, its own model calls,
@@ -10,12 +10,12 @@ so the host stores them.
 
 A tool handler receives the ids that tie its work to the log: `runId`, `toolCallId`,
 `scope`, `principal` and `idempotencyKey`. A host keeps its own table of outside calls
-keyed by them, and a report on one turn reads the run's events from whorl and the rows
+keyed by them, and a report on one turn reads the run's events from Whorl and the rows
 with the same run id from that table. Whorl's erasure removes a conversation's streams
 and blobs and cannot reach a host's table, so a host that deletes a conversation deletes
 its own rows too.
 
-A spend cap is host policy. The metrics projection reports what whorl's own steps cost.
+A spend cap is host policy. The metrics projection reports what Whorl's own steps cost.
 The host adds what its own records say the tools spent, prices those calls with
 `priceUsage` and `priceSpend` from `whorl-metrics` against the same price sheet, and
 decides. An experiment's ceiling in `whorl-eval` counts harness spend, and asks the host
@@ -30,7 +30,7 @@ The turn loop observes these, and the log holds them:
   `ref` member is recorded as its reference, its version id and a hash of the text its
   resolver produced, and the text itself is left out.
 - Its own model calls, with the request record, usage, latency, retries and failures. A
-  compaction is one of these, because it is whorl's own model call on the conversation.
+  compaction is one of these, because it is Whorl's own model call on the conversation.
 - Each tool call's arguments, the result handed back to the model, its outcome, and how
   long it took.
 - Each guardrail check's verdict, the ids of what it was given, and how long it took.
@@ -42,7 +42,7 @@ Only a tool or the host observes these, so the host stores them:
 - Every call a tool makes to an outside service, such as a model, a search engine or an
   embedding API, with its bodies, usage, cost and timing.
 - Why a tool answered as it did, such as the options it weighed and the ones it dropped.
-- Timings inside a tool, beyond the end-to-end time whorl already records.
+- Timings inside a tool, beyond the end-to-end time Whorl already records.
 - Every model call the host makes outside a turn, such as a background job.
 - Every model call a guardrail's check makes. The check is host code, so the host keys
   its record by the `runId` and `stepId` the check receives.
@@ -50,10 +50,10 @@ Only a tool or the host observes these, so the host stores them:
   the text, so the host's copy of that version is the only one. A host that overwrites or
   deletes it cannot rebuild any step that read it.
 
-We removed the parts of whorl that asked a host to hand these over: a spend meter on the
-tool context, a `detail` on a tool's result, and a record of model calls made outside any
-turn. Each stored a fact the harness never saw, and the host's store already kept such
-facts under its own retention and erasure rules.
+Whorl has no way for a host to hand these facts over, because each would be a fact the
+harness never saw, and the host's store already keeps such facts under its own retention
+and erasure rules. [Record 0040](./decisions/0040-the-host-records-what-a-tool-spends.md)
+covers the choice.
 
 A host with no store of its own can use the recorder in `whorl-metrics`. The rule above
 still holds, because the recorder writes nothing to the log. Its rows go in a table
@@ -78,11 +78,11 @@ A host keeps its own table keyed by these. Take a weather tool that calls a paid
 service. Before the call, the handler writes a row to the host's own table of outside calls. The row
 holds the run id, the tool call id, the tenant id, the conversation id, the provider and
 the request. When the call returns, it fills in the response, the usage and the cost. A report
-on one turn reads the run's events from whorl and the rows with the same run id from
+on one turn reads the run's events from Whorl and the rows with the same run id from
 the host's table. A call made outside any turn goes in the same table with the run and
 tool call columns empty.
 
-**Erasure reaches only what whorl holds.** Destroying a conversation removes its streams
+**Erasure reaches only what Whorl holds.** Destroying a conversation removes its streams
 and blobs ([`deleting-a-conversation.md`](./deleting-a-conversation.md)), and it cannot
 reach a host's table. A host that deletes a conversation deletes its own rows for that
 conversation too.
@@ -90,7 +90,7 @@ conversation too.
 ## A spend cap is host policy
 
 Who pays, how much, over what window, and what an unpriced call counts as are product
-decisions, so the host enforces a cap. The metrics projection reports what whorl's own
+decisions, so the host enforces a cap. The metrics projection reports what Whorl's own
 steps cost ([`metrics.md`](./metrics.md)). The host adds what its own records say the
 tools spent, and decides. `priceUsage` and `priceSpend` from `whorl-metrics` price the
 host's calls against the same price sheet, so both halves share one currency.

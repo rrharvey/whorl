@@ -68,3 +68,11 @@ below. Link the record from the page that describes the behavior.
 | [0032](./0032-the-record-holds-the-prompt-and-tools-in-full.md)  | The context record holds the prompt and the tools in full                   |
 | [0033](./0033-assembly-decides-then-renders.md)                  | Assembly decides first, renders second, and records its choices             |
 | [0034](./0034-the-cache-mark-follows-this-steps-layout.md)       | The cache mark follows only this step's layout                              |
+| [0035](./0035-events-have-two-scopes.md)                         | Events have two scopes, and no stand-in session run                         |
+| [0036](./0036-event-names-use-a-closed-set-of-verbs.md)          | Event names end in a verb from a closed set                                 |
+| [0037](./0037-records-hold-stand-in-ids.md)                      | Records hold stand-in ids, and erasure deletes the host's mapping           |
+| [0038](./0038-untagged-content-is-sensitive.md)                  | Untagged content is sensitive, and tags say what content is                 |
+| [0039](./0039-cost-is-derived-from-tokens.md)                    | Events record tokens, and cost is worked out from a price sheet             |
+| [0040](./0040-the-host-records-what-a-tool-spends.md)            | The host records what a tool spends                                         |
+| [0041](./0041-the-host-closes-abandoned-requests.md)             | The host closes requests left open by a dead process                        |
+| [0042](./0042-the-host-owns-retention-and-rollups.md)            | The host decides retention and summaries for metrics                        |
