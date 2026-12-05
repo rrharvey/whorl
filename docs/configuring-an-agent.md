@@ -432,3 +432,7 @@ the case recorded into the eval conversation before the turn starts, so it runs 
 It still reads the slot declarations from the definition. A declaration is configuration,
 and configuration is what an experiment's variants change.
 [`eval-replay.md`](./eval-replay.md) covers the rest.
+
+## Open issues
+
+- The secret key file does not follow the database path ([#154](https://github.com/rrharvey/whorl/issues/154))
