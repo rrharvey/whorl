@@ -10,7 +10,16 @@
 
 import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, HEALTH_CLEAN, run, timelineOf, TREE, ON_EVENTS } from '../fixtures.test-support.js'
+import {
+  event,
+  HEALTH_CLEAN,
+  report,
+  rollup,
+  run,
+  timelineOf,
+  TREE,
+  ON_EVENTS,
+} from '../fixtures.test-support.js'
 import { ConversationView } from './ConversationView.jsx'
 
 const opening = [
@@ -20,6 +29,9 @@ const opening = [
 
 /** What the server would answer right now. A test moves it on. */
 let events = opening
+
+/** What the run's report says it cost right now. A test moves it on. */
+let spent: number | undefined
 
 /** Writes a line into the open stream, as the server would. */
 let push: ((frame: string) => void) | undefined
@@ -57,6 +69,7 @@ describe('ConversationView while watching', () => {
     push = undefined
     streamStatus = 200
     failNextEvents = false
+    spent = undefined
     vi.useFakeTimers()
     vi.stubGlobal(
       'fetch',
@@ -68,7 +81,16 @@ describe('ConversationView while watching', () => {
             failNextEvents = false
             return Promise.reject(new Error('the network dropped it'))
           }
-          return Promise.resolve(answer(timelineOf(events, [run('r1', 1)])))
+          return Promise.resolve(
+            answer(
+              spent === undefined
+                ? timelineOf(events, [run('r1', 1)])
+                : timelineOf(events, [run('r1', 1)], { modelCalls: 1 }, [], {
+                    reports: [report('r1', 100, 200, [], { cost: rollup({ amount: spent }) })],
+                    hostRecords: { state: 'read', records: 0 },
+                  }),
+            ),
+          )
         }
         return Promise.resolve(answer(TREE))
       }),
@@ -146,6 +168,26 @@ describe('ConversationView while watching', () => {
 
     await vi.waitFor(() => {
       expect(container.querySelectorAll('.ev')).toHaveLength(3)
+    })
+  })
+
+  it('takes a changed report on a live look, even when no event is new', async () => {
+    spent = 0.5
+    const { container } = render(() => (
+      <ConversationView scope={{ conversationId: 'c1' }} place={undefined} />
+    ))
+    await vi.waitFor(() => {
+      expect(container.querySelector('.page-spend')?.textContent).toContain('0.5000 USD')
+    })
+    await vi.waitFor(() => {
+      expect(push).toBeDefined()
+    })
+
+    // A host record finished and the run's cost moved, with no new event.
+    spent = 0.75
+    push?.('event: changed\ndata: {}\n\n')
+    await vi.waitFor(() => {
+      expect(container.querySelector('.page-spend')?.textContent).toContain('0.7500 USD')
     })
   })
 

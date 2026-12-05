@@ -1,8 +1,14 @@
-import { staticPriceSheet } from '@rrharvey/whorl-metrics'
+import type { RunId } from '@rrharvey/whorl-events'
+import {
+  staticPriceSheet,
+  type HostRecord,
+  type HostRecordsProvider,
+} from '@rrharvey/whorl-metrics'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clockTools, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { conversationCost, runCost } from './cost.js'
+import { runReport } from './report.js'
 import { conversationTimeline } from './timeline.js'
 
 describe('conversationTimeline', () => {
@@ -205,5 +211,135 @@ describe('conversationTimeline', () => {
     expect(timeline.calls).toHaveLength(1)
     expect(timeline.calls[0]?.cost).toStrictEqual({ state: 'unpriced', reason: 'no-price-sheet' })
     expect(timeline.calls[0]?.rates).toBeUndefined()
+  })
+})
+
+describe('conversationTimeline reports', () => {
+  let driver: SqliteDriver
+
+  beforeEach(() => {
+    driver = new SqliteDriver({ path: ':memory:' })
+  })
+
+  afterEach(async () => {
+    await driver.close()
+  })
+
+  const prices = staticPriceSheet({
+    version: 'test@1',
+    prices: { 'fake/fake-model': { inputPerMillion: 1_000, outputPerMillion: 2_000 } },
+    meters: { 'forecast-query': { perUnit: 0.01 } },
+  })
+
+  /**
+   * Two runs no other run started, one of them with a run beneath it, and a
+   * provider that answers only for the runs it is asked about.
+   */
+  async function threeRuns(): Promise<{
+    readonly parent: RunId
+    readonly child: RunId
+    readonly other: RunId
+    readonly provider: HostRecordsProvider
+  }> {
+    const { registry } = clockTools()
+    const parent = await recordTurn(
+      driver,
+      scriptedModel([
+        { text: '', toolCalls: [{ id: 'tc_1', name: 'clock', args: {} }] },
+        { text: 'noon' },
+      ]),
+      'what time is it',
+      { tools: registry },
+    )
+    const child = await recordTurn(driver, scriptedModel([{ text: 'summary' }]), 'summarize', {
+      parentRunId: parent,
+    })
+    const other = await recordTurn(driver, scriptedModel([{ text: 'two' }]), 'again')
+    const at = Date.now()
+    const records: HostRecord[] = [
+      {
+        id: 'stated',
+        runId: parent,
+        toolCallId: 'tc_1',
+        kind: 'search',
+        label: 'map tile',
+        ts: at,
+        endedTs: at + 1,
+        costUsd: 0.5,
+      },
+      {
+        id: 'metered',
+        runId: other,
+        kind: 'search',
+        label: 'forecast search',
+        ts: at,
+        endedTs: at + 1,
+        spend: [{ meter: 'forecast-query', quantity: 3 }],
+      },
+    ]
+    // oxlint-disable-next-line typescript/require-await -- the provider returns a promise
+    const provider: HostRecordsProvider = async (_scope, runIds) =>
+      records.filter((record) => runIds.map(String).includes(String(record.runId)))
+    return { parent, child, other, provider }
+  }
+
+  it('answers with one report per run no other run started', async () => {
+    const { parent, child, other, provider } = await threeRuns()
+    const timeline = await conversationTimeline(driver, SCOPE, { prices, hostRecords: provider })
+
+    expect(timeline.reports?.map((report) => report.runId)).toStrictEqual([parent, other])
+    expect(timeline.hostRecords).toStrictEqual({ state: 'read', records: 2 })
+    const nested = timeline.reports?.[0]?.loose.find((node) => node.kind === 'sub-run')
+    expect(nested?.kind === 'sub-run' ? nested.report.runId : undefined).toBe(child)
+  })
+
+  it('adds the root reports up to every model call plus the host records', async () => {
+    const { provider } = await threeRuns()
+    const timeline = await conversationTimeline(driver, SCOPE, { prices, hostRecords: provider })
+
+    const roots = (timeline.reports ?? []).reduce(
+      (sum, report) => sum + (report.cost.total?.amount ?? 0),
+      0,
+    )
+    const models = (await conversationCost(driver, SCOPE, { prices })).totals.cost?.amount ?? 0
+    // The stated half dollar, and three forecast queries at a cent each.
+    expect(roots).toBeCloseTo(models + 0.5 + 0.03, 12)
+    expect(timeline.reports?.every((report) => report.cost.complete)).toBe(true)
+  })
+
+  it('carries the same report the run route answers with', async () => {
+    const { parent, other, provider } = await threeRuns()
+    const timeline = await conversationTimeline(driver, SCOPE, { prices, hostRecords: provider })
+
+    for (const [index, runId] of [parent, other].entries()) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- two runs, read in turn
+      const answer = await runReport(driver, SCOPE, runId, { prices, hostRecords: provider })
+      expect(timeline.reports?.[index]).toStrictEqual(answer?.report)
+    }
+  })
+
+  it('still answers, without records, when the provider throws', async () => {
+    await threeRuns()
+    const timeline = await conversationTimeline(driver, SCOPE, {
+      prices,
+      // oxlint-disable-next-line typescript/require-await -- the provider returns a promise
+      hostRecords: async () => {
+        throw new Error('records table is gone')
+      },
+    })
+
+    expect(timeline.hostRecords).toStrictEqual({
+      state: 'failed',
+      message: 'records table is gone',
+    })
+    expect(timeline.reports).toHaveLength(2)
+    expect(timeline.reports?.every((report) => report.cost.hostRecords.stated === 0)).toBe(true)
+  })
+
+  it('says no records were asked for when there is no provider', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi' }]), 'hello')
+    const timeline = await conversationTimeline(driver, SCOPE)
+    expect(timeline.hostRecords).toStrictEqual({ state: 'none' })
+    expect(timeline.reports).toHaveLength(1)
   })
 })

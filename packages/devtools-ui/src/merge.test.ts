@@ -1,6 +1,6 @@
 import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { event, metrics, run } from './fixtures.test-support.js'
+import { event, metrics, report, rollup, run } from './fixtures.test-support.js'
 import { mergeTimeline } from './merge.js'
 
 const said = (seq: number, ts: number, runId?: string): TimelineEvent =>
@@ -85,5 +85,43 @@ describe('mergeTimeline', () => {
     expect(grown.calls).toEqual([priced])
     // The same list again is old news, so the object on screen stays.
     expect(mergeTimeline(grown, { calls: [{ ...priced }] })).toBe(grown)
+  })
+
+  it('keeps the reports when a batch brings new events and the same reports', () => {
+    const reports = [report('r1', 0, 10, [], { cost: rollup({ amount: 0.5 }) })]
+    const before: ConversationTimeline = { ...timeline([said(1, 100)]), reports }
+    const merged = mergeTimeline(before, {
+      events: [said(1, 100), said(2, 200)],
+      reports: [report('r1', 0, 10, [], { cost: rollup({ amount: 0.5 }) })],
+      hostRecords: { state: 'read', records: 0 },
+    })
+    expect(merged.events).toHaveLength(2)
+    expect(merged.reports).toBe(reports)
+    expect(merged.hostRecords).toStrictEqual({ state: 'read', records: 0 })
+  })
+
+  it('takes a changed report even when no event is new', () => {
+    const before: ConversationTimeline = {
+      ...timeline([said(1, 100)]),
+      reports: [report('r1', 0, 10, [], { cost: rollup({ amount: 0.5 }) })],
+    }
+    const changed = [report('r1', 0, 10, [], { cost: rollup({ amount: 0.75 }) })]
+    const merged = mergeTimeline(before, { events: [said(1, 100)], reports: changed })
+    expect(merged).not.toBe(before)
+    expect(merged.reports).toBe(changed)
+  })
+
+  it('changes nothing when the reports and the read state are the same', () => {
+    const before: ConversationTimeline = {
+      ...timeline([said(1, 100)]),
+      reports: [report('r1', 0, 10, [])],
+      hostRecords: { state: 'none' },
+    }
+    const merged = mergeTimeline(before, {
+      events: [said(1, 100)],
+      reports: [report('r1', 0, 10, [])],
+      hostRecords: { state: 'none' },
+    })
+    expect(merged).toBe(before)
   })
 })

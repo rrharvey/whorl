@@ -2,6 +2,10 @@
  * The side panel for one tool call: what the model asked for, what came back,
  * and how the time went between the call's events.
  *
+ * Its strip also shows what the call's report says: how much of the call's
+ * time went to the host's outside calls, how much was the handler's own, and
+ * what everything under the call cost.
+ *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
@@ -10,7 +14,8 @@ import { For, Match, Show, Switch } from 'solid-js'
 import { stepEventLines } from '../call.js'
 import type { ChatToolCall, Thing } from '../chat.js'
 import { describeEvent } from '../event-detail.js'
-import { formatExactBytes, formatExactMs, formatInt } from '../format.js'
+import { formatExactBytes, formatExactMs, formatInt, formatRollup } from '../format.js'
+import { costGaps, type ToolCallNode } from '../run-report.js'
 import {
   Callout,
   CliFoot,
@@ -50,7 +55,7 @@ function fieldOf(call: Call, type: string, name: string): unknown {
   return fields(event?.payload)[name]
 }
 
-function stripOf(call: Call): readonly StripCell[] {
+function stripOf(call: Call, node: ToolCallNode | undefined): readonly StripCell[] {
   const cells: StripCell[] = [
     {
       label: 'outcome',
@@ -78,6 +83,35 @@ function stripOf(call: Call): readonly StripCell[] {
       hint: 'Whether the tool changes something.',
     })
   }
+  if (node !== undefined) {
+    if (node.outsideMs > 0) {
+      cells.push({
+        label: 'outside',
+        value: formatExactMs(node.outsideMs),
+        hint: "Time the host's records of outside calls cover inside this call, overlaps counted once.",
+      })
+    }
+    if (node.ownMs !== undefined && (node.outsideMs > 0 || node.ownMs !== node.span.tookMs)) {
+      cells.push({
+        label: 'own',
+        value: formatExactMs(node.ownMs),
+        hint: "The handler's own time: the call's time less its outside calls and any run beneath it.",
+      })
+    }
+    const spent = formatRollup(node.cost)
+    if (spent !== undefined) {
+      const gaps = costGaps(node.cost)
+      cells.push({
+        label: 'cost',
+        value: spent,
+        hint:
+          gaps.length === 0
+            ? "The host's records under this call and any run beneath it, added up."
+            : `A floor, not the bill. Left out: ${gaps.join(', ')}.`,
+        bad: !node.cost.complete,
+      })
+    }
+  }
   if (call.arguments !== undefined) {
     cells.push({ label: 'arguments', value: formatExactBytes(call.arguments.bytes) })
   }
@@ -104,6 +138,8 @@ export function ToolPanel(props: {
   /** "run 2", in the conversation's own numbering. Empty when the call names no run. */
   readonly runLabel: string
   readonly hostRecords: readonly HostRecord[]
+  /** The call's node in its run's report. Absent until the server has built one. */
+  readonly node?: ToolCallNode | undefined
   readonly tab: ToolTab
   readonly onTab: (tab: ToolTab) => void
   readonly frame: PanelFrame
@@ -128,7 +164,7 @@ export function ToolPanel(props: {
           .join(' · ')}
         frame={props.frame}
       />
-      <Strip cells={stripOf(props.call)} />
+      <Strip cells={stripOf(props.call, props.node)} />
       <PanelTabs tabs={TOOL_TABS} active={props.tab} onSelect={props.onTab} />
       <Switch>
         <Match when={props.tab === 'input'}>

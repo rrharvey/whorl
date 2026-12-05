@@ -738,6 +738,20 @@ ships at once. Where the code differs from this section:
 
 ### Stage 4: the web UI shows the complete turn
 
+Status: done. Where the code differs from the design:
+
+- `readHostRecords` and `rootReports` in `report.ts` are shared by the run route and the
+  timeline, so a failing provider reads the same in both.
+- The walk over reports lives in `devtools-ui/src/run-report.ts`. `trace.ts` flattens one
+  report into rows with a depth.
+- `host-rows.ts` keeps `placeRecords` whole. The event stream places a record among
+  event rows, and the report places it among report nodes, so the two answer different
+  questions. Both key on `toolCallId` first.
+- The retry wait is no longer drawn as a hatched stretch. It moved to the bar's hover,
+  because the report gives the planned wait and not when it happened.
+- `j` and `k` walk the run's own model calls and tool calls. The rows before a request,
+  reply checks, host records and runs beneath are not stops.
+
 - Server: `conversationTimeline` takes the provider and answers with `reports` and a
   `HostRecordsState`.
 - UI: `api.ts`, `trace.ts`, `views/RunTrace.tsx`, `views/Inspector.tsx`,

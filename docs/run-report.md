@@ -2,7 +2,8 @@
 
 The run report answers two questions about one turn: how long it took, and what it cost
 in full. The dev tools server builds it, and `GET /runs/:id/report` and
-`whorl runs report` print the same object.
+`whorl runs report` print the same object. The web UI draws it too, because the
+conversation's timeline carries the report of every run.
 
 The report joins three sources. The run's own stream says when each step, model call,
 reply check and tool call started and ended. The metrics rows say what each model call
@@ -134,3 +135,21 @@ config file's own directory, and `--db` wins over it. The config's `hostOptions`
 unused, so `verify` and `replay` still need a bin that passes a host. A bin that embeds
 `runCli` and passes its own options keeps them, and the config fills only what is
 missing. Without `--config` the report still prints, unpriced and without records.
+
+## Reading it in the web UI
+
+`GET /conversations/:id/events` answers with the conversation's timeline. The timeline
+carries `reports`, one report for each run that no other run started, and `hostRecords`,
+which says whether the host's records were read. A run beneath another sits inside its
+parent's report. So the screen draws every run line, trace, tool panel and run panel from
+one request, and makes no request per run.
+
+The server builds these reports with the same function as `GET /runs/:id/report`, from the
+streams the timeline already reads. A test checks that the two answer with the same report
+for the same run. We put the reports on the timeline because the screen already asks for
+it every time the conversation grows. A second route would have meant a second request on
+every change.
+
+The header adds up only the root reports, because each one already holds the runs beneath
+it. A host records provider that throws does not fail the timeline. The reports then hold
+no records, and the header shows a badge that says the records were not read.

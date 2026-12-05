@@ -32,7 +32,6 @@ import {
 } from 'solid-js'
 import type { Scope } from '../api.js'
 import {
-  fetchConversationHostRecords,
   fetchHealth,
   fetchRunScore,
   fetchRunSlots,
@@ -41,7 +40,8 @@ import {
   fetchSuspendedCall,
   resumeRun,
 } from '../api.js'
-import { formatSpend, formatTokens } from '../format.js'
+import { formatCost, formatExactMs, formatSpend, formatTokens } from '../format.js'
+import { conversationCost, findReport, recordsOf } from '../run-report.js'
 import { buildTrace } from '../trace.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
@@ -204,26 +204,11 @@ export function StreamWorkspace(props: {
   /** The same path as the chat shows it: messages, tool calls and run lines. */
   const chatItems = createMemo(() => buildChat(view().items, nodeById()))
 
-  // The host's own records of its runs' work, asked for again each time the
-  // timeline changes. So a record still running when it was fetched is brought
-  // up to date by the next whorl event, which at the latest is the end of the
-  // tool call it was made in. A failed look leaves the last answer standing:
-  // the records are extra, and the screen is worth more than the warning.
-  const recordsKey = createMemo(() => ({
-    scope: props.scope,
-    events: props.timeline.events.length,
-  }))
-  const [hostRecords] = createResource(
-    recordsKey,
-    async (key, { value }): Promise<readonly HostRecord[]> => {
-      try {
-        return await fetchConversationHostRecords(key.scope)
-      } catch {
-        return value ?? []
-      }
-    },
-  )
-  const records = (): readonly HostRecord[] => hostRecords.latest ?? []
+  // The host's own records of its runs' work, read out of the run reports the
+  // timeline carries. The server reads them again each time it answers, so a
+  // record still running at one look is brought up to date by the next whorl
+  // event, which at the latest is the end of the tool call it was made in.
+  const records = createMemo((): readonly HostRecord[] => recordsOf(props.timeline.reports))
   const placed = createMemo(() => placeRecords(view().items, records()))
 
   // A record is selected by its own id, apart from the cursor. A record is not
@@ -294,8 +279,23 @@ export function StreamWorkspace(props: {
       `${formatTokens(totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)} in`,
       `${formatTokens(totals.outputTokens)} out`,
     ]
-    const spend = formatSpend(totals)
-    if (spend !== undefined) parts.push(spend)
+    const reports = props.timeline.reports
+    if (reports === undefined) {
+      const spend = formatSpend(totals)
+      if (spend !== undefined) parts.push(spend)
+      return parts.join(' · ')
+    }
+    // Only the runs no other run started are added. Each of their figures
+    // already holds the runs beneath it and the host's records.
+    const cost = conversationCost(reports)
+    if (cost !== undefined) {
+      const money = formatCost(cost)
+      parts.push(cost.complete ? money : `at least ${money}`)
+    } else if (reports.some((report) => !report.cost.complete)) {
+      parts.push('unpriced')
+    }
+    const ran = reports.reduce((sum, report) => sum + report.time.elapsedMs, 0)
+    if (ran > 0) parts.push(formatExactMs(ran))
     return parts.join(' · ')
   }
 
@@ -570,7 +570,13 @@ export function StreamWorkspace(props: {
   const walkCalls = (by: 1 | -1): boolean => {
     const id = walkedRun()
     if (id === undefined) return false
-    const rows = buildTrace(pathEvents(), id, props.timeline.calls).rows
+    const report = findReport(props.timeline.reports, id)
+    // The run's own calls, in the order the trace lists them. The work around
+    // a request, host records and runs beneath are rows to look at, not stops.
+    const rows = (report === undefined ? [] : buildTrace(report).rows).filter(
+      (row): row is typeof row & { readonly thing: Thing } =>
+        row.depth === 0 && (row.kind === 'model' || row.kind === 'tool') && row.thing !== undefined,
+    )
     const at = rows.findIndex((row) => sameThing(row.thing, thing()))
     const next = rows[at < 0 ? (by === 1 ? 0 : rows.length - 1) : at + by]
     if (next === undefined) return false
@@ -737,13 +743,29 @@ export function StreamWorkspace(props: {
           <Show when={props.tree.deleted}>
             <Badge kind="error">deleted</Badge>
           </Show>
-          <Show when={props.timeline.metrics.modelCalls > 0}>
+          <Show when={props.timeline.metrics.modelCalls > 0 || records().length > 0}>
             <span
               class="page-spend mono"
-              title="Every run in this conversation, on every branch, including runs inside runs such as compactions"
+              title="Every run in this conversation, on every branch, including runs inside runs such as compactions and the host's records of outside calls. The time is each run's first event to its last, added up."
             >
               {conversationSpend()}
             </span>
+          </Show>
+          <Show
+            when={
+              props.timeline.hostRecords?.state === 'failed'
+                ? props.timeline.hostRecords.message
+                : undefined
+            }
+            keyed
+          >
+            {(message) => (
+              <span
+                title={`The server could not read the host's records, so every cost leaves them out: ${message}`}
+              >
+                <Badge kind="error">host records unread</Badge>
+              </span>
+            )}
           </Show>
           <div class="mode-switch" role="tablist" aria-label="Level of detail">
             <button

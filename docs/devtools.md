@@ -74,9 +74,8 @@ place then shows as "not started" in the strip, separate from "behind".
 
 **The honest gaps.** Model output deltas do not appear for runs hosted elsewhere, because
 transient events never cross a process boundary
-([#34](https://github.com/rrharvey/whorl/issues/34)). The cost view does not nest
-sub-runs, the deviations, experiment and dataset views have no reader, and promote-to-case
-and annotate are unwired ([#72](https://github.com/rrharvey/whorl/issues/72)). The fault
+([#34](https://github.com/rrharvey/whorl/issues/34)). The deviations, experiment and
+dataset views have no reader, and promote-to-case and annotate are unwired ([#72](https://github.com/rrharvey/whorl/issues/72)). The fault
 tail is withheld on purpose, because a fault record commonly names no conversation, so
 showing every fault under one conversation's heading would be worse than showing none.
 
@@ -228,14 +227,16 @@ last event its run wrote before the record started.
 
 **A record is never an event.** An event's `seq` is unique only within its own stream, and
 the screen's folds and keyboard cursor run over events. So a record keeps its own id,
-attaches to its run and tool call, and never enters a fold. Every count in the side panel
-reads exactly what it reads without a provider.
+attaches to its run and tool call, and never enters a fold. The counts that come from
+the log read the same with or without a provider. A run's cost and time take the records
+in, through the run report ([`run-report.md`](./run-report.md)).
 
 **The provider is a reader.** It must not write, and the dev tools never call it with a
 writer open on its behalf. `GET /runs/:id/host-records` asks for the run and every run
 beneath it, following `parentRunId` down. `GET /conversations/:id/host-records` asks once
-for every run in the conversation, which is what the screen uses. Both answer with an
-empty list when no provider was given. `whorl runs trace` and `GET /runs/:id/trace` both
+for every run in the conversation. Both answer with an empty list when no provider was
+given. The screen uses neither. It reads the records from the run reports the timeline
+carries. `whorl runs trace` and `GET /runs/:id/trace` both
 add a `hostRecords` array beside `entries`, filled the same way as the run route.
 
 **A record still running catches up late.** The live screen asks for the timeline again

@@ -1,7 +1,7 @@
 import type { TimelineModelCall } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
 import { callDetail, guardrailCheck, inputTotal, stepEventLines, usageLines } from './call.js'
-import type { TraceEvent } from './trace.js'
+import type { TraceEvent } from './call.js'
 
 const event = (
   seq: number,

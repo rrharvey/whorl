@@ -312,6 +312,16 @@ describe('createDevtoolsServer', () => {
       )
       expect(forRun.body).toEqual(listed.body)
 
+      // The timeline carries the same records inside its run reports.
+      const timeline = await getFrom(
+        keepingPort,
+        `/conversations/${SCOPE.conversationId}/events?tenant=${TENANT}`,
+      )
+      expect(timeline.body).toMatchObject({
+        hostRecords: { state: 'read', records: 1 },
+        reports: [{ cost: { hostRecords: { stated: 1 } } }],
+      })
+
       // The trace route answers what `whorl runs trace` prints, records and all.
       const traced = await getFrom(
         keepingPort,

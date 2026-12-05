@@ -1,159 +1,213 @@
-import type { TimelineModelCall } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { buildTrace, spanOn, type TraceEvent } from './trace.js'
+import { modelNode, recordNode, report, rollup, tokens, toolNode } from './fixtures.test-support.js'
+import { buildTrace, spanOn } from './trace.js'
 
-const event = (
-  seq: number,
-  ts: number,
-  type: string,
-  extra: Partial<TraceEvent> = {},
-  payload: unknown = {},
-): TraceEvent => ({ seq, ts, type, payload, ...extra })
-
-const usage = (normalized: Record<string, number>) => ({ usage: { normalized } })
-
-// One run of two steps. Step 0 is sent twice and asks for two tools that run
-// side by side. Step 1 answers.
-const events: readonly TraceEvent[] = [
-  event(1, 100, 'run.started', { runId: 'r1' }),
-  event(2, 110, 'step.started', { runId: 'r1', stepIndex: 0 }),
-  event(3, 120, 'model.request.started', { runId: 'r1', stepIndex: 0 }, { model: 'nimbus-large' }),
-  event(4, 150, 'model.request.retried', { runId: 'r1', stepIndex: 0 }, { delayMs: 40 }),
-  event(
-    5,
-    300,
-    'model.response.completed',
-    { runId: 'r1', stepIndex: 0 },
-    {
-      stopReason: 'tool-use',
-      ...usage({ inputTokens: 900, outputTokens: 40, cacheWriteTokens: 600 }),
-    },
-  ),
-  event(6, 301, 'tool.call.requested', {
-    runId: 'r1',
-    stepIndex: 0,
-    toolCallId: 't1',
-    name: 'forecast',
-  }),
-  event(7, 301, 'tool.call.requested', {
-    runId: 'r1',
-    stepIndex: 0,
-    toolCallId: 't2',
-    name: 'tides',
-  }),
-  event(8, 310, 'tool.call.started', { runId: 'r1', stepIndex: 0, toolCallId: 't1' }),
-  event(9, 312, 'tool.call.started', { runId: 'r1', stepIndex: 0, toolCallId: 't2' }),
-  event(
-    10,
-    340,
-    'tool.call.completed',
-    { runId: 'r1', stepIndex: 0, toolCallId: 't2' },
-    { durationMs: 27, isError: true },
-  ),
-  event(11, 360, 'tool.call.completed', { runId: 'r1', stepIndex: 0, toolCallId: 't1' }),
-  event(12, 370, 'model.request.started', { runId: 'r1', stepIndex: 1 }, { model: 'nimbus-large' }),
-  event(
-    13,
-    500,
-    'model.response.completed',
-    { runId: 'r1', stepIndex: 1 },
-    { stopReason: 'end', ...usage({ inputTokens: 100, outputTokens: 60, cacheReadTokens: 1500 }) },
-  ),
-  event(14, 510, 'run.completed', { runId: 'r1' }),
-  // Another run's call, which the trace of r1 leaves out.
-  event(3, 900, 'model.request.started', { runId: 'r2', stepIndex: 0 }, { model: 'nimbus-small' }),
-]
-
-const priced = (seq: number, amount: number): TimelineModelCall => ({
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a run id is a branded string the browser never mints
-  runId: 'r1' as TimelineModelCall['runId'],
-  seq,
-  cost: {
-    state: 'priced',
-    priceSheetVersion: 'sheet-1',
-    currency: 'USD',
-    amount,
-    breakdown: { input: amount / 2, output: amount / 2 },
-  },
+// A run of two steps. Step 0 sends its request twice and asks for a forecast.
+// The forecast tool makes two outside calls the host recorded, and starts a
+// run beneath it. Step 1 answers.
+const child = report('r1-child', 330, 350, [[modelNode(332, 348, { amount: 0.0005 })]], {
+  cost: rollup({ amount: 0.0005 }),
+  tokens: { modelCalls: tokens({ inputTokens: 100, outputTokens: 10 }), hostRecords: tokens() },
 })
 
-describe('buildTrace', () => {
-  const trace = buildTrace(events, 'r1', [priced(5, 0.002)])
+const run = report(
+  'r1',
+  100,
+  510,
+  [
+    [
+      {
+        kind: 'before-request',
+        span: { startTs: 100, endTs: 120, tookMs: 20 },
+        deviations: 1,
+        children: [],
+      },
+      modelNode(120, 300, {
+        amount: 0.002,
+        stopReason: 'tool-use',
+        retryCount: 1,
+        retryWaitMs: 40,
+        usage: { inputTokens: 900, outputTokens: 40, cacheWriteTokens: 600 },
+      }),
+      toolNode('t1', 'forecast', 310, 360, {
+        outsideMs: 15,
+        ownMs: 15,
+        cost: rollup({
+          amount: 0.0045,
+          parts: { modelCalls: 0, hostRecords: 0.002, hostStated: 0.002, subRuns: 0.0005 },
+        }),
+        children: [
+          recordNode(
+            {
+              id: 'rec-search',
+              runId: 'r1',
+              toolCallId: 't1',
+              label: 'forecast search',
+              ts: 312,
+              endedTs: 322,
+            },
+            {
+              basis: 'priced',
+              figure: {
+                state: 'priced',
+                currency: 'USD',
+                amount: 0.002,
+                priceSheetVersion: 'test@1',
+                breakdown: { input: 0, output: 0 },
+              },
+            },
+          ),
+          recordNode(
+            {
+              id: 'rec-tile',
+              runId: 'r1',
+              toolCallId: 't1',
+              label: 'map tile',
+              ts: 324,
+              endedTs: 329,
+            },
+            { basis: 'stated', currency: 'USD', amount: 0.002 },
+          ),
+          { kind: 'sub-run', report: child },
+        ],
+      }),
+    ],
+    [
+      modelNode(370, 500, {
+        amount: 0.001,
+        usage: { inputTokens: 100, outputTokens: 60, cacheReadTokens: 1500 },
+      }),
+      {
+        kind: 'guardrail',
+        span: { startTs: 500, endTs: 505, tookMs: 5 },
+        guardrailId: 'tone',
+        verdict: 'allow',
+        children: [],
+      },
+    ],
+  ],
+  {
+    cost: rollup({
+      amount: 0.0075,
+      parts: { modelCalls: 0.003, hostRecords: 0.002, hostStated: 0.002, subRuns: 0.0005 },
+    }),
+    tokens: {
+      modelCalls: tokens({
+        inputTokens: 1100,
+        outputTokens: 110,
+        cacheReadTokens: 1500,
+        cacheWriteTokens: 600,
+      }),
+      hostRecords: tokens(),
+    },
+  },
+)
 
-  it('lists model calls and tool calls in the order they started', () => {
-    expect(trace.rows.map((row) => `${row.kind} ${row.name} ${row.startTs}`)).toStrictEqual([
-      'model nimbus-large 120',
-      'tool forecast 310',
-      'tool tides 312',
-      'model nimbus-large 370',
+describe('buildTrace', () => {
+  const trace = buildTrace(run)
+
+  it('lays the report out as rows, each nested where it ran', () => {
+    expect(
+      trace.rows.map((row) => `${'  '.repeat(row.depth)}${row.kind} ${row.name}`),
+    ).toStrictEqual([
+      'before before request',
+      'model nimbus-large',
+      'tool forecast',
+      '  record forecast search',
+      '  record map tile',
+      '  run run beneath',
+      '    model nimbus-large',
+      'model nimbus-large',
+      'guardrail reply check · tone',
     ])
   })
 
-  it('takes the ends of the time axis from the run, not from its calls', () => {
+  it('opens each row on its call, its tool call or its run, and a record by its id', () => {
+    expect(trace.rows.map((row) => row.thing ?? row.recordId)).toStrictEqual([
+      { kind: 'call', runId: 'r1', stepIndex: 0 },
+      { kind: 'call', runId: 'r1', stepIndex: 0 },
+      { kind: 'tool', toolCallId: 't1' },
+      'rec-search',
+      'rec-tile',
+      { kind: 'run', runId: 'r1-child' },
+      { kind: 'call', runId: 'r1-child', stepIndex: 0 },
+      { kind: 'call', runId: 'r1', stepIndex: 1 },
+      { kind: 'call', runId: 'r1', stepIndex: 1 },
+    ])
+  })
+
+  it('takes the ends of the time axis from the run', () => {
     expect([trace.startTs, trace.endTs]).toStrictEqual([100, 510])
   })
 
   it("shows each row's outcome in the record's own word", () => {
-    expect(trace.rows.map((row) => [row.outcome, row.bad])).toStrictEqual([
-      ['tool-use', false],
-      ['ok', false],
-      ['error result', true],
-      ['end', false],
+    expect(trace.rows.map((row) => row.outcome)).toStrictEqual([
+      '1 deviation',
+      'tool-use',
+      'ok',
+      'completed',
+      'completed',
+      'succeeded',
+      'end',
+      'end',
+      'allow',
     ])
   })
 
-  it('counts a retry and marks the wait that followed it', () => {
-    const first = trace.rows[0]
-    expect(first?.retries).toBe(1)
-    expect(first?.waits).toStrictEqual([{ startTs: 150, endTs: 190 }])
-    expect(first?.tookMs).toBe(180)
+  it('carries the retries and the wait the adapter planned', () => {
+    const first = trace.rows[1]
+    expect([first?.retries, first?.retryWaitMs, first?.tookMs]).toStrictEqual([1, 40, 180])
   })
 
-  it("prefers a tool call's own durationMs over the gap between its events", () => {
-    expect(trace.rows.map((row) => row.tookMs)).toStrictEqual([180, 50, 27, 130])
+  it('gives a tool call its outside time, its own time and everything under it', () => {
+    const tool = trace.rows[2]
+    expect([tool?.outsideMs, tool?.ownMs]).toStrictEqual([15, 15])
+    expect(tool?.cost?.kind === 'rollup' ? tool.cost.cost.total?.amount : undefined).toBe(0.0045)
   })
 
-  it('adds up every usage field, and counts the calls that have no price', () => {
-    expect(trace.totals).toStrictEqual({
-      inputTokens: 1000,
+  it("totals the run's complete cost and every token, runs beneath included", () => {
+    expect(trace.cost.total?.amount).toBe(0.0075)
+    expect(trace.tokens).toStrictEqual({
+      inputTokens: 1100,
+      outputTokens: 110,
       cacheReadTokens: 1500,
       cacheWriteTokens: 600,
-      outputTokens: 100,
-      cost: { amount: 0.002, currency: 'USD' },
-      unpriced: 1,
     })
   })
 
-  it('leaves a call that has not ended open, with no end and no duration', () => {
-    const open = buildTrace(events, 'r2').rows
-    expect(open).toHaveLength(1)
-    expect(open[0]?.outcome).toBe('open')
-    expect(open[0]?.endTs).toBeUndefined()
-    expect(open[0]?.tookMs).toBeUndefined()
+  it('leaves an open run open, stretching its axis to the last thing seen', () => {
+    const open = buildTrace(
+      report('r2', 900, undefined, [
+        [modelNode(910, 950, { outcome: 'open', span: { startTs: 910 } })],
+      ]),
+    )
+    expect(open.rows[0]?.outcome).toBe('open')
+    expect(open.rows[0]?.endTs).toBeUndefined()
+    expect(open.endTs).toBe(910)
   })
 
-  it('marks a failed call and a denied tool call as bad', () => {
+  it('marks a failed call, an error result and a denied call as bad', () => {
     const rows = buildTrace(
-      [
-        event(1, 10, 'model.request.started', { runId: 'r3', stepIndex: 0 }),
-        event(2, 20, 'model.response.failed', { runId: 'r3', stepIndex: 0 }),
-        event(3, 30, 'tool.call.requested', { runId: 'r3', toolCallId: 't9', name: 'send' }),
-        event(4, 40, 'tool.call.denied', { runId: 'r3', toolCallId: 't9' }),
-      ],
-      'r3',
+      report('r3', 0, 100, [
+        [
+          modelNode(10, 20, { outcome: 'failed' }),
+          toolNode('t8', 'tides', 30, 40, { isError: true }),
+          toolNode('t9', 'send', 50, 60, { outcome: 'denied' }),
+        ],
+      ]),
     ).rows
     expect(rows.map((row) => [row.name, row.outcome, row.bad])).toStrictEqual([
-      ['model call', 'failed', true],
+      ['nimbus-large', 'failed', true],
+      ['tides', 'error result', true],
       ['send', 'denied', true],
     ])
   })
 
-  it('gives a response whose request is off the path the length the trace measured', () => {
+  it('says a tool call a replay answered ran no handler', () => {
     const rows = buildTrace(
-      [event(5, 400, 'model.response.completed', { runId: 'r4', stepIndex: 2, durationMs: 150 })],
-      'r4',
+      report('r4', 0, 100, [[toolNode('t1', 'forecast', 10, 20, { fulfilledBy: 'system' })]]),
     ).rows
-    expect([rows[0]?.startTs, rows[0]?.endTs, rows[0]?.tookMs]).toStrictEqual([250, 400, 150])
+    expect(rows[0]?.outcome).toBe('not run')
   })
 })
 

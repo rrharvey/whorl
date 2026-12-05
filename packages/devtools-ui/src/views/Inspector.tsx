@@ -18,6 +18,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   HostRecord,
+  RunReport,
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
@@ -26,17 +27,17 @@ import { callDetail } from '../call.js'
 import { previousCall, textOf, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'
 import { ContentParts } from '../components/ContentParts.jsx'
 import { branchReason, forksAhead } from '../detail-rows.js'
-import { positionUpTo, spendUpTo } from '../folds.js'
+import { positionUpTo } from '../folds.js'
 import {
-  formatCost,
   formatExactBytes,
   formatExactMs,
-  formatInt,
+  formatRollup,
   formatShare,
   formatTokens,
 } from '../format.js'
+import { costGaps, findReport, findToolCall } from '../run-report.js'
 import type { StreamItem } from '../stream.js'
-import { buildTrace, type RunTrace } from '../trace.js'
+import { buildTrace } from '../trace.js'
 import { CallPanel, type CallTab } from './CallPanel.jsx'
 import type { StepRef } from './DiffTab.jsx'
 import {
@@ -103,46 +104,77 @@ function deviationsOf(events: readonly TimelineEvent[], runId: string): readonly
   return found
 }
 
-/** Where a run's wall clock went: inside model calls, inside tool calls, and the rest. */
-function timeSplit(trace: RunTrace): readonly { label: string; hint: string; ms: number }[] {
-  let model = 0
-  let tool = 0
-  for (const row of trace.rows) {
-    if (row.kind === 'model') model += row.tookMs ?? 0
-    else tool += row.tookMs ?? 0
-  }
-  const elapsed = trace.endTs - trace.startTs
-  return [
-    {
-      label: 'model calls',
-      hint: 'Request sent to response recorded, summed over the model calls.',
-      ms: model,
-    },
-    { label: 'tool calls', hint: 'durationMs, summed over the tool calls.', ms: tool },
-    {
-      label: 'everything else',
-      hint: "The run's elapsed time less the two rows above: assembly, writing events, and waiting on a client. Tool calls that ran side by side can make this read low.",
-      ms: Math.max(0, elapsed - model - tool),
-    },
-  ]
+/** One line of the run's time split, as the server measured it. */
+interface TimeLine {
+  readonly key: string
+  readonly label: string
+  readonly hint: string
+  readonly ms: number
 }
 
-/** What the run's priced calls cost, summed per usage field. */
-function costByField(trace: RunTrace): readonly { field: string; tokens: number; cost: number }[] {
-  const sums = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }
-  for (const row of trace.rows) {
-    if (row.cost?.state !== 'priced') continue
-    sums.input += row.cost.breakdown.input
-    sums.cacheRead += row.cost.breakdown.cacheRead ?? 0
-    sums.cacheWrite += row.cost.breakdown.cacheWrite ?? 0
-    sums.output += row.cost.breakdown.output
-  }
-  return [
-    { field: 'inputTokens', tokens: trace.totals.inputTokens, cost: sums.input },
-    { field: 'cacheReadTokens', tokens: trace.totals.cacheReadTokens, cost: sums.cacheRead },
-    { field: 'cacheWriteTokens', tokens: trace.totals.cacheWriteTokens, cost: sums.cacheWrite },
-    { field: 'outputTokens', tokens: trace.totals.outputTokens, cost: sums.output },
+/** The part of a bucket the host's outside calls covered, as a sentence, or nothing. */
+function outside(ms: number | undefined): string {
+  return ms === undefined || ms === 0
+    ? ''
+    : ` ${formatExactMs(ms)} of it in the host's outside calls.`
+}
+
+/**
+ * Where a run's wall clock went, from the server's split. Each millisecond
+ * went to the innermost thing that held it, so the lines add up to the run's
+ * elapsed time exactly. A line with nothing in it is left out.
+ */
+function timeLines(time: RunReport['time']): readonly TimeLine[] {
+  const { buckets } = time
+  const lines: TimeLine[] = [
+    {
+      key: 'before',
+      label: 'before request',
+      hint: 'Hooks, slot resolvers, step settings and assembly, before each request went out.',
+      ms: buckets.beforeRequest.ms,
+    },
+    {
+      key: 'model',
+      label: 'model calls',
+      hint: `Request sent to response recorded.${
+        buckets.modelCalls.retryWaitMs > 0
+          ? ` ${formatExactMs(buckets.modelCalls.retryWaitMs)} of it planned as waits between retries.`
+          : ''
+      }`,
+      ms: buckets.modelCalls.ms,
+    },
+    {
+      key: 'guardrail',
+      label: 'reply checks',
+      hint: 'The host checking each step’s final text.',
+      ms: buckets.guardrail.ms,
+    },
+    {
+      key: 'tools',
+      label: 'tool calls',
+      hint: `Handlers the host ran, less any run beneath them.${outside(buckets.tools.hostRecordMs)}`,
+      ms: buckets.tools.ms,
+    },
+    {
+      key: 'client',
+      label: 'waiting on a client',
+      hint: 'Paused on a client-side tool. This is not counted as active time.',
+      ms: buckets.clientWait.ms,
+    },
+    {
+      key: 'subruns',
+      label: 'runs beneath',
+      hint: 'Runs this run started, such as a compaction or a sub-agent.',
+      ms: buckets.subRuns.ms,
+    },
+    {
+      key: 'other',
+      label: 'everything else',
+      hint: 'Writing events, and any stretch no call covered.',
+      ms: buckets.other.ms,
+    },
   ]
+  return lines.filter((line) => line.ms > 0)
 }
 
 export function Inspector(props: {
@@ -254,16 +286,17 @@ export function Inspector(props: {
 
         <Match when={run()} keyed>
           {(found) => {
-            const trace = createMemo(() =>
-              buildTrace(props.events, found.thing.runId, props.timeline.calls),
-            )
-            const totals = () =>
-              found.chat === undefined
-                ? undefined
-                : spendUpTo(props.events, found.chat.lastIndex).run
+            const report = createMemo(() => findReport(props.timeline.reports, found.thing.runId))
+            const trace = createMemo(() => {
+              const built = report()
+              return built === undefined ? undefined : buildTrace(built)
+            })
             const deviations = createMemo(() => deviationsOf(props.events, found.thing.runId))
-            const split = createMemo(() => timeSplit(trace()))
-            const elapsed = () => trace().endTs - trace().startTs
+            const split = createMemo(() => {
+              const built = report()
+              return built === undefined ? [] : timeLines(built.time)
+            })
+            const elapsed = () => report()?.time.elapsedMs ?? 0
             const strip = (): readonly StripCell[] => {
               const cells: StripCell[] = [
                 {
@@ -276,32 +309,54 @@ export function Inspector(props: {
                 { label: 'model calls', value: String(found.recorded.modelCalls) },
                 { label: 'tool calls', value: String(found.recorded.toolCalls) },
               ]
-              const counted = totals()
-              if (counted !== undefined && counted.modelCalls > 0) {
+              const built = report()
+              if (built === undefined) {
+                const wall = runElapsed(found.recorded)
+                if (wall !== undefined) {
+                  cells.push({
+                    label: 'elapsed',
+                    value: formatExactMs(wall),
+                    hint: "The run's first event to its last.",
+                  })
+                }
+                return cells
+              }
+              const counted = trace()?.tokens
+              if (counted !== undefined && counted.inputTokens + counted.outputTokens > 0) {
                 cells.push(
                   {
                     label: 'request tokens',
                     value: formatTokens(
-                      counted.inputTokens + counted.cachedTokens + counted.cacheWriteTokens,
+                      counted.inputTokens + counted.cacheReadTokens + counted.cacheWriteTokens,
                     ),
-                    hint: 'inputTokens + cacheReadTokens + cacheWriteTokens, summed over the model calls.',
+                    hint: 'inputTokens + cacheReadTokens + cacheWriteTokens, over the run, the runs beneath it and the model calls the host recorded.',
                   },
                   { label: 'outputTokens', value: formatTokens(counted.outputTokens) },
                 )
               }
-              if (found.recorded.metrics.modelCalls > 0) {
+              const spent = formatRollup(built.cost)
+              if (spent !== undefined) {
+                const gaps = costGaps(built.cost)
                 cells.push({
                   label: 'cost',
-                  value: formatCost(found.recorded.metrics.cost),
-                  hint: "The run's own model calls, priced by the server's price sheet.",
+                  value: spent,
+                  hint:
+                    gaps.length === 0
+                      ? "The whole run: its model calls, the host's records and every run beneath, priced by the server's price sheet."
+                      : `A floor, not the bill. Left out: ${gaps.join(', ')}.`,
+                  bad: !built.cost.complete,
                 })
               }
-              const wall = runElapsed(found.recorded)
-              if (wall !== undefined) {
+              cells.push({
+                label: 'elapsed',
+                value: formatExactMs(built.time.elapsedMs),
+                hint: "The run's first event to its last.",
+              })
+              if (built.time.activeMs !== built.time.elapsedMs) {
                 cells.push({
-                  label: 'elapsed',
-                  value: formatExactMs(wall),
-                  hint: "The run's first event to its last.",
+                  label: 'active',
+                  value: formatExactMs(built.time.activeMs),
+                  hint: 'Elapsed time less the wait on a client-side tool.',
                 })
               }
               return cells
@@ -322,20 +377,27 @@ export function Inspector(props: {
                   frame={props.frame}
                 />
                 <Strip cells={strip()} />
-                <Show when={trace().rows.length > 0}>
-                  <Section title="trace">
-                    <RunTraceTable
-                      trace={trace()}
-                      selected={undefined}
-                      onInspect={props.onInspect}
-                    />
-                  </Section>
+                <Show when={trace()} keyed>
+                  {(built) => (
+                    <Show when={built.rows.length > 0}>
+                      <Section title="trace">
+                        <RunTraceTable
+                          trace={built}
+                          selected={undefined}
+                          onInspect={props.onInspect}
+                          onOpenRecord={props.onOpenRecord}
+                        />
+                      </Section>
+                    </Show>
+                  )}
+                </Show>
+                <Show when={split().length > 0}>
                   <Section title="time">
                     <div class="phasebar" aria-hidden="true">
                       <For each={split()}>
-                        {(part, at) => (
+                        {(part) => (
                           <span
-                            class={`phase phase-split-${at()}`}
+                            class={`phase phase-bucket-${part.key}`}
                             style={{ 'flex-grow': String(Math.max(part.ms, 1)) }}
                             title={`${part.label} · ${formatExactMs(part.ms)}`}
                           />
@@ -345,10 +407,10 @@ export function Inspector(props: {
                     <table class="ptable">
                       <tbody>
                         <For each={split()}>
-                          {(part, at) => (
+                          {(part) => (
                             <tr title={part.hint}>
                               <td>
-                                <span class={`phase-dot phase-split-${at()}`} />
+                                <span class={`phase-dot phase-bucket-${part.key}`} />
                                 {part.label}
                               </td>
                               <td class="num mono">{formatExactMs(part.ms)}</td>
@@ -358,43 +420,12 @@ export function Inspector(props: {
                         </For>
                       </tbody>
                     </table>
+                    <Show when={report()?.time.open === true}>
+                      <p class="rail-hint">
+                        The run has not ended. Its open calls are not timed against the clock yet.
+                      </p>
+                    </Show>
                   </Section>
-                </Show>
-                <Show when={trace().totals.cost} keyed>
-                  {(cost) => (
-                    <Section title="cost by usage field">
-                      <table class="ptable">
-                        <thead>
-                          <tr>
-                            <th>usage.normalized</th>
-                            <th class="num">tokens</th>
-                            <th class="num">cost · {cost.currency}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <For each={costByField(trace())}>
-                            {(line) => (
-                              <tr>
-                                <td class="mono">{line.field}</td>
-                                <td class="num mono">{formatInt(line.tokens)}</td>
-                                <td class="num mono">{line.cost.toFixed(6)}</td>
-                              </tr>
-                            )}
-                          </For>
-                        </tbody>
-                        <tfoot>
-                          <tr>
-                            <td>total</td>
-                            <td />
-                            <td class="num mono">{cost.amount.toFixed(6)}</td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                      <Show when={props.timeline.priceSheet} keyed>
-                        {(sheet) => <Fact label="priceSheetVersion">{sheet.version}</Fact>}
-                      </Show>
-                    </Section>
-                  )}
                 </Show>
                 <Section title="deviations">
                   <Show
@@ -432,8 +463,10 @@ export function Inspector(props: {
                 </Section>
                 <RunSections
                   run={found.recorded}
+                  report={report()}
+                  hostRecordsState={props.timeline.hostRecords}
+                  priceSheet={props.timeline.priceSheet}
                   answers={props.answers}
-                  hostRecords={props.hostRecords}
                   onResume={props.onResume}
                   onTry={props.onTry}
                 />
@@ -461,6 +494,7 @@ export function Inspector(props: {
               call={found}
               runLabel={runLabel(found.runId)}
               hostRecords={props.hostRecords}
+              node={findToolCall(props.timeline.reports, found.toolCallId)}
               tab={props.tabs.tool}
               onTab={props.onToolTab}
               frame={props.frame}

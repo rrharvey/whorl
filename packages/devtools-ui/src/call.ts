@@ -9,7 +9,10 @@
  */
 
 import type { TimelineModelCall } from '@rrharvey/whorl-devtools'
-import type { TraceEvent } from './trace.js'
+import type { FoldEvent } from './folds.js'
+
+/** What reading a call needs off an event: the fold fields, and its place in its stream. */
+export type TraceEvent = FoldEvent & { readonly seq: number }
 
 function fields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return {}

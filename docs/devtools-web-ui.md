@@ -58,18 +58,26 @@ its cards alone.
 
 **A run line sums up one run.** It sits under the last thing the run produced and shows
 the outcome, the step count, the wall clock time, the tokens sent and received, and what
-the run cost. It also marks failed tool calls and retried model requests. A reader should
-never have to open a deeper level to learn that something went wrong. A run inside
-another run, such as a compaction, gets its own line that names the run it sits inside.
-Its cost sits on its own line and stays out of its parent's. An open run line lists the
-run's model calls and tool calls as a table, each with its tokens, cost and time.
+the run cost in full. That cost holds the run's own model calls, the host's records of
+outside calls, and every run inside it. A cost that leaves something out reads "at
+least", because it is a floor and not the bill. The line also marks failed tool calls and
+retried model requests. A reader should never have to open a deeper level to learn that
+something went wrong. A run inside another run, such as a compaction, gets its own line
+that names the run it sits inside. Its cost also counts in its parent's. An open run line
+lists everything the run did as a table, with each tool call's host records and each run
+inside it nested where they ran.
 
 **The header shows what the whole conversation spent.** It counts every branch, because
-a branch nobody is looking at was still paid for. It also counts runs inside runs.
+a branch nobody is looking at was still paid for. It adds up the runs that no other run
+started. Each of those figures already holds the runs inside it and the host's records,
+so adding only those counts every run once. The header also shows the time those runs
+took, added up. When the server could not read the host's records, the header says so
+with a badge, so a missing figure never reads as a zero.
 
 **Cost arrives with the timeline.** The timeline route already reads every run's events.
-So the server prices each run from those same events and returns the figure with the
-run. One request then covers every run line, the header and the side panel. We used to
+So the server builds each run's report from those same events and returns the reports
+with the timeline. One request then covers every run line, the header and the side
+panel. [`run-report.md`](./run-report.md) describes the report. We used to
 fetch a run's cost only when its side panel opened. Showing cost on every line that way
 would have taken one request per run, and each request read the run's events again.
 Money shows only when the host gives `whorl-dev` a price sheet. Without one, the cost
@@ -208,9 +216,17 @@ names no call. It is drawn in the run's lane, smaller and fainter than an event,
 host's `kind` where an event shows its type. A click opens it in the side panel: its
 label, the tool call it was made in, its outcome, cost and facts, and its payload as JSON.
 The arrow keys pass over it, because it is not an event and has no place in any fold. In
-the chat, a record shows as one line inside the card of the tool call it was made in. The
-side panel for a run adds what the host's records under that run cost as its own line
-under the money whorl priced, so the two sources never merge into one figure.
+the chat, a record shows as one line inside the card of the tool call it was made in,
+and as a row under that call in the run's table.
+
+The run's cost counts the host's records. We used to keep the host's figure on a line of
+its own under the money whorl priced, so the two never merged. We merged them once the
+server could price a record's tokens and meters with the same price sheet as whorl's own
+calls, and could name every record it could not price. The run panel lists the parts that
+add up to the total, so a reader still sees what came from the host.
+
+The screen reads the records out of the run reports on the timeline. It no longer asks
+`GET /conversations/:id/host-records`, which stays for other readers.
 
 The side panel for a model call rebuilds the request the model was sent and checks its
 hash against the record. No provider dashboard can offer that view. A step with slots

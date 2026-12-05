@@ -8,8 +8,8 @@ Every label is the record's own field name, and every value is the recorded valu
 count shows in full, a duration shows in whole milliseconds, and text shows character for
 character. The panel shows nothing the record does not hold.
 
-A run opens as a trace. The trace has a row for each model call and each tool call, with
-tokens, cost, time taken and a bar on a shared time axis.
+A run opens as a trace with a row for everything it did, nested where it ran. Each row
+has tokens, cost, time taken and a bar on a shared time axis.
 
 The model call panel has five tabs. Request shows the request block by block, or as the
 body the provider received. Response shows the answer. Usage prices each token count.
@@ -48,21 +48,30 @@ does not have.
 
 ## The run trace
 
-Opening a run line in the chat shows the run as a table. Each model call and each tool
-call is a row, in the order they started. A row shows the model or the tool's name, how the
-call came out, its four token counts, its cost and how long it took.
+Opening a run line in the chat shows the run as a table, read from the run's report
+([`run-report.md`](./run-report.md)). Each step gives a row for the work before its
+request, one for its model call, one for its reply check, and one for each tool call. A
+tool call's host records sit one level in, under the call. A run the run started sits
+under the tool call or step it ran in, with its own rows one level further in. A row shows
+the name, how it came out, its four token counts, its cost and how long it took.
+
+A tool call's cost and a run beneath's cost are everything under them, added up. The total
+row is the run's complete cost. A total that leaves something out ends in a plus sign, and
+its hover names what it left out.
 
 The last column is a time axis. The run's first event is the left edge and its last event
-is the right edge. Each row draws a bar where the call ran, so two tool calls that ran side
-by side show as overlapping bars. A model call that was sent again shows the wait before
-the next attempt as a hatched stretch inside its bar.
+is the right edge. Each row draws a bar where it ran. The turn loop runs one tool call at
+a time, so the tool bars of a step never overlap. A host record's bar sits inside its tool
+call's. The hover of a model call's bar gives the wait the adapter planned between
+retries. The report never draws that wait as a measured stretch, because it is a plan and
+not a measurement.
 
 The table reads its own width. In a narrow column it drops the cache columns, then the
 time axis and the cost, then the outcome. The same table sits at the top of the run panel.
 
-Per-call cost arrives with the conversation's events. That route already priced each run
-from its events, so it now returns each model call's own figure and the rates behind it in
-the same answer.
+The reports arrive with the conversation's events. That route already read every run's
+events, so it builds each run's report from them and returns the reports in the same
+answer.
 
 ## The model call panel
 
@@ -178,11 +187,16 @@ explains its cache read. The browser fetches the earlier request only when the t
 **A tool call** has three tabs. Input shows the arguments as the model wrote them. Output
 shows the result the model read, and the host's records for the call. Timing shows the
 call's events with the gaps between them. The strip shows the outcome, `durationMs`, who
-fulfilled the call and whether the tool is effectful.
+fulfilled the call and whether the tool is effectful. It also shows the time the host's
+outside calls took, the handler's own time, and what everything under the call cost.
 
-**A run** shows its trace, where its time went between model calls and tool calls, its
-cost by usage field, every deviation across its steps, the context check, its scores, and
-the form that answers a waiting tool call.
+**A run** shows its trace and where its time went, in the server's buckets: before each
+request, model calls, reply checks, tool calls, the wait on a client, runs beneath, and
+everything else. The buckets add up to the run's elapsed time. The wait on a client is
+also left out of active time, because a paused run is not a slow agent. The panel then
+shows the run's full cost, the parts that add up to it and what it leaves out, every
+deviation across its steps, the context check, its scores, and the form that answers a
+waiting tool call.
 
 **A message** shows its `message.appended` fields, its text exactly as recorded, and where
 it sits on the path.

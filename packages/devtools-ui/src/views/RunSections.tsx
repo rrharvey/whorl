@@ -9,7 +9,8 @@
  */
 
 import type {
-  HostRecord,
+  HostRecordsState,
+  RunReport,
   RunSlots,
   RunVerification,
   StepRequest,
@@ -24,7 +25,8 @@ import { isNotConfigured } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { errorMessage } from '../components/Notice.jsx'
-import { formatCost } from '../format.js'
+import { formatRollup } from '../format.js'
+import { costGaps } from '../run-report.js'
 
 /** One titled block of the side panel. */
 export function Section(props: { readonly title: string; readonly children: JSX.Element }) {
@@ -94,25 +96,16 @@ export type OnResume = (
 
 export function RunSections(props: {
   readonly run: TimelineRun
+  /** The run's report, from the timeline. Absent from a server that sends none. */
+  readonly report: RunReport | undefined
+  /** Whether the server could read the host's records into the reports. */
+  readonly hostRecordsState: HostRecordsState | undefined
+  readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
   readonly answers: RunAnswers
-  /** The host's own records for the conversation. Only this run's are totalled. */
-  readonly hostRecords: readonly HostRecord[]
   readonly onResume: OnResume
   /** Open the panel that replays this run under a changed prompt. */
   readonly onTry: (runId: string) => void
 }) {
-  /** What the host's records under this run say it spent, and how many carry a cost. */
-  const hostSpend = (): { readonly usd: number; readonly records: number } => {
-    let usd = 0
-    let records = 0
-    for (const record of props.hostRecords) {
-      if (String(record.runId) !== String(props.run.runId) || record.costUsd === undefined) continue
-      usd += record.costUsd
-      records += 1
-    }
-    return { usd, records }
-  }
-
   return (
     <>
       <Show when={props.answers.suspended} keyed>
@@ -166,43 +159,14 @@ export function RunSections(props: {
         </Show>
       </Section>
 
-      {/* The host's records get their own line, so what whorl priced and what
-          the host says it spent never blur into one figure. */}
-      <Show when={props.run.metrics.modelCalls > 0 || hostSpend().records > 0}>
-        <Section title="cost">
-          <Show when={props.run.metrics.modelCalls > 0}>
-            <Fact
-              label="cost"
-              hint="The run's own model calls, priced by the server's price sheet."
-            >
-              <span class="mono">{formatCost(props.run.metrics.cost)}</span>
-            </Fact>
-            <Show when={props.run.metrics.unpriced > 0}>
-              <Fact label="unpriced" hint="Model calls that used tokens no price covered.">
-                <span class="mono">{props.run.metrics.unpriced}</span>
-              </Fact>
-            </Show>
-            <Show when={props.run.metrics.unmetered > 0}>
-              <Fact
-                label="unmetered"
-                hint="Requests whose process died before any usage was reported. Each may have been billed."
-              >
-                <span class="mono">{props.run.metrics.unmetered}</span>
-              </Fact>
-            </Show>
-          </Show>
-          <Show when={hostSpend().records > 0}>
-            <Fact label="host records">
-              <span class="mono">
-                {formatCost({ currency: 'USD', amount: hostSpend().usd })}
-                <span class="dim">
-                  {' '}
-                  · {hostSpend().records} {hostSpend().records === 1 ? 'record' : 'records'}
-                </span>
-              </span>
-            </Fact>
-          </Show>
-        </Section>
+      <Show when={props.report} keyed>
+        {(report) => (
+          <CostSection
+            cost={report.cost}
+            hostRecordsState={props.hostRecordsState}
+            priceSheet={props.priceSheet}
+          />
+        )}
       </Show>
 
       <Show when={props.answers.scores} keyed>
@@ -233,6 +197,114 @@ export function RunSections(props: {
         try this run again
       </button>
     </>
+  )
+}
+
+/**
+ * What the run cost in full, and the parts that add up to it.
+ *
+ * The total holds the run's own model calls, the host's records of outside
+ * calls, and every run beneath it. The parts add up to the total. Whatever the
+ * total leaves out is listed under it, because a total with gaps is a floor
+ * and not the bill. A failed read of the host's records is said out loud, so
+ * a missing figure never reads as a zero.
+ */
+function CostSection(props: {
+  readonly cost: RunReport['cost']
+  readonly hostRecordsState: HostRecordsState | undefined
+  readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
+}) {
+  const money = (amount: number): string =>
+    `${amount.toFixed(6)} ${props.cost.total?.currency ?? ''}`.trim()
+  const parts = () =>
+    [
+      {
+        label: 'model calls',
+        hint: "This run's own model calls, priced by the server's price sheet.",
+        amount: props.cost.parts.modelCalls,
+      },
+      {
+        label: 'host records',
+        hint: 'Outside calls the host recorded and the price sheet priced, from their tokens or meters.',
+        amount: props.cost.parts.hostRecords,
+      },
+      {
+        label: 'host stated',
+        hint: 'Amounts the host stated for its outside calls, in US dollars.',
+        amount: props.cost.parts.hostStated,
+      },
+      {
+        label: 'runs beneath',
+        hint: 'Every run this run started, their host records included.',
+        amount: props.cost.parts.subRuns,
+      },
+    ].filter((part) => part.amount > 0)
+  const records = () => props.cost.hostRecords
+  const recordCount = () =>
+    records().priced + records().stated + records().unpriced + records().uncosted
+  const failed = () =>
+    props.hostRecordsState?.state === 'failed' ? props.hostRecordsState.message : undefined
+  const spent = () => formatRollup(props.cost)
+  return (
+    <Show when={spent() !== undefined || recordCount() > 0 || failed() !== undefined}>
+      <Section title="cost">
+        <Fact
+          label="total"
+          hint="The whole run: its model calls, the host's records and every run beneath."
+        >
+          <span class="mono" classList={{ 'cost-floor': !props.cost.complete }}>
+            {spent() ?? '—'}
+          </span>
+        </Fact>
+        <For each={parts()}>
+          {(part) => (
+            <Fact label={part.label} hint={part.hint}>
+              <span class="mono">{money(part.amount)}</span>
+            </Fact>
+          )}
+        </For>
+        <Show when={recordCount() > 0}>
+          <Fact
+            label="records"
+            hint="The host's records under this run and the runs beneath, by how each was costed."
+          >
+            <span class="mono">
+              {[
+                `${records().priced} priced`,
+                `${records().stated} stated`,
+                records().unpriced > 0 ? `${records().unpriced} unpriced` : '',
+                records().uncosted > 0 ? `${records().uncosted} with no cost` : '',
+              ]
+                .filter((word) => word !== '')
+                .join(' · ')}
+            </span>
+          </Fact>
+        </Show>
+        <For each={costGaps(props.cost)}>
+          {(gap) => (
+            <Fact label="left out" hint="The total does not count this, so it is a floor.">
+              <span class="cost-floor">{gap}</span>
+            </Fact>
+          )}
+        </For>
+        <Show when={failed()} keyed>
+          {(message) => (
+            <Fact
+              label="host records"
+              hint="The server asked the host for its records and the host's reader failed. The total leaves them out."
+            >
+              <span class="cost-floor">could not be read: {message}</span>
+            </Fact>
+          )}
+        </Show>
+        <Show
+          when={props.cost.total?.priceSheetVersions.join(', ') ?? props.priceSheet?.version}
+          keyed
+        >
+          {(versions) => <Fact label="priceSheetVersion">{versions}</Fact>}
+        </Show>
+      </Section>
+    </Show>
   )
 }
 

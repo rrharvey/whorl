@@ -39,7 +39,8 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts, nodePreview } from '../components/ContentParts.jsx'
 import { Markdown } from '../components/Markdown.jsx'
 import { spendUpTo } from '../folds.js'
-import { formatExactMs, formatSpend, formatTokens } from '../format.js'
+import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
+import { findReport } from '../run-report.js'
 import type { BranchOption } from '../stream.js'
 import { buildTrace } from '../trace.js'
 import { HostRecordLine, Recorded, toolBadge, toolWord } from './pieces.jsx'
@@ -257,6 +258,11 @@ export function ChatView(props: {
     const thing: Thing = { kind: 'run', runId: item.run.runId }
     const recorded = () => runOf(run().runId)
     const totals = () => spendUpTo(props.events, run().lastIndex).run
+    const report = () => findReport(props.timeline.reports, run().runId)
+    const trace = createMemo(() => {
+      const found = report()
+      return found === undefined ? undefined : buildTrace(found)
+    })
     // Checks that changed or blocked a reply. An allow is already on the reply.
     const intervened = () =>
       run().steps.filter(
@@ -272,18 +278,35 @@ export function ChatView(props: {
     const summary = (): string => {
       const parts = [`${run().steps.length} ${run().steps.length === 1 ? 'step' : 'steps'}`]
       const found = recorded()
-      const elapsed = found === undefined ? undefined : runElapsed(found)
+      const built = report()
+      const elapsed =
+        built === undefined
+          ? found === undefined
+            ? undefined
+            : runElapsed(found)
+          : built.time.elapsedMs
       if (elapsed !== undefined) parts.push(formatExactMs(elapsed))
+      // Everything the run's requests sent, cache reads and writes included,
+      // so the figure does not shrink when the cache is warm. The report's
+      // counts take in the runs beneath and the model calls the host recorded.
+      const tokens = trace()?.tokens
       const counted = totals()
-      if (counted !== undefined && counted.modelCalls > 0) {
-        // Everything the run's requests sent, cache reads and writes
-        // included, so the figure does not shrink when the cache is warm.
+      if (tokens !== undefined && tokens.inputTokens + tokens.outputTokens > 0) {
+        const sent = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens
+        parts.push(`${formatTokens(sent)} in`, `${formatTokens(tokens.outputTokens)} out`)
+      } else if (tokens === undefined && counted !== undefined && counted.modelCalls > 0) {
         const sent = counted.inputTokens + counted.cachedTokens + counted.cacheWriteTokens
         parts.push(`${formatTokens(sent)} in`, `${formatTokens(counted.outputTokens)} out`)
       }
-      // The money comes from the server, which priced the run's own model
-      // calls. A run inside this one, such as a compaction, has its own line.
-      const spend = found === undefined ? undefined : formatSpend(found.metrics)
+      // The money comes from the server. The report's figure is the whole
+      // run: its model calls, the host's records and every run beneath. A
+      // figure that leaves something out reads "at least".
+      const spend =
+        built === undefined
+          ? found === undefined
+            ? undefined
+            : formatSpend(found.metrics)
+          : formatRollup(built.cost)
       if (spend !== undefined) parts.push(spend)
       return parts.join(' · ')
     }
@@ -330,12 +353,18 @@ export function ChatView(props: {
           <div class="chat-steps">
             {/* Every model call and tool call of the run, each with what it
                 used and a bar for when it ran. A row opens that call. */}
-            <RunTraceTable
-              trace={buildTrace(props.events, run().runId, props.timeline.calls)}
-              selected={props.selected}
-              onInspect={props.onInspect}
-            />
-            <For each={loose()}>
+            <Show when={trace()} keyed>
+              {(built) => (
+                <RunTraceTable
+                  trace={built}
+                  selected={props.selected}
+                  onInspect={props.onInspect}
+                  onOpenRecord={props.onOpenRecord}
+                />
+              )}
+            </Show>
+            {/* With a report, the table already holds these records. */}
+            <For each={trace() === undefined ? loose() : []}>
               {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
             </For>
             <div class="chat-links">

@@ -12,6 +12,9 @@ import type { Place } from './router.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
+  CostRollup,
+  HostRecord,
+  RunReport,
   TimelineEvent,
   TimelineRun,
 } from '@rrharvey/whorl-devtools'
@@ -111,8 +114,178 @@ export function timelineOf(
   runs: readonly TimelineRun[] = [run('r1', 1)],
   spent: Partial<Metrics> = {},
   calls: ConversationTimeline['calls'] = [],
+  /** The reports and the state of the host's records, when a test needs them. */
+  extra: Pick<ConversationTimeline, 'reports' | 'hostRecords' | 'priceSheet'> = {},
 ): ConversationTimeline {
-  return { events, runs, metrics: metrics(spent), calls }
+  return { events, runs, metrics: metrics(spent), calls, ...extra }
+}
+
+type Tokens = RunReport['tokens']['modelCalls']
+
+/** Four token counts, zero unless given. */
+export function tokens(counts: Partial<Tokens> = {}): Tokens {
+  return { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, ...counts }
+}
+
+/**
+ * A cost rollup. With `amount` it is a complete total in US dollars under
+ * sheet `test@1`, all of it from model calls unless `parts` says otherwise.
+ */
+export function rollup(
+  spent: { readonly amount?: number } & Partial<Omit<CostRollup, 'total'>> = {},
+): CostRollup {
+  const { amount, ...rest } = spent
+  return {
+    ...(amount === undefined
+      ? {}
+      : { total: { currency: 'USD', amount, priceSheetVersions: ['test@1'] } }),
+    parts: { modelCalls: amount ?? 0, hostRecords: 0, hostStated: 0, subRuns: 0 },
+    apart: [],
+    unpricedModelCalls: 0,
+    unmeteredModelCalls: 0,
+    hostRecords: { priced: 0, stated: 0, unpriced: 0, uncosted: 0 },
+    complete: true,
+    ...rest,
+  }
+}
+
+type Node = RunReport['steps'][number]['children'][number]
+
+/** A completed model call of `model`, priced at `amount` when given. */
+export function modelNode(
+  startTs: number,
+  endTs: number,
+  extra: { readonly amount?: number; readonly model?: string } & Partial<
+    Omit<Extract<Node, { kind: 'model-call' }>, 'kind'>
+  > = {},
+): Node {
+  const { amount, model = 'nimbus-large', ...rest } = extra
+  return {
+    kind: 'model-call',
+    span: { startTs, endTs, tookMs: endTs - startTs },
+    model,
+    outcome: 'completed',
+    stopReason: 'end',
+    usage: { inputTokens: 100, outputTokens: 10 },
+    cost:
+      amount === undefined
+        ? { state: 'unpriced', reason: 'no-price-sheet' }
+        : {
+            state: 'priced',
+            currency: 'USD',
+            amount,
+            priceSheetVersion: 'test@1',
+            breakdown: { input: amount, output: 0 },
+          },
+    ...rest,
+  }
+}
+
+/** A tool call that completed, with what sits under it. */
+export function toolNode(
+  toolCallId: string,
+  name: string,
+  startTs: number,
+  endTs: number,
+  extra: Partial<Omit<Extract<Node, { kind: 'tool-call' }>, 'kind' | 'toolCallId' | 'name'>> = {},
+): Node {
+  return {
+    kind: 'tool-call',
+    toolCallId,
+    name,
+    span: { startTs, endTs, tookMs: endTs - startTs },
+    outcome: 'completed',
+    fulfilledBy: 'tool',
+    outsideMs: 0,
+    ownMs: endTs - startTs,
+    cost: rollup(),
+    children: [],
+    ...extra,
+  }
+}
+
+/** A host record of an outside call, with the cost the server gave it. */
+export function recordNode(
+  record: Partial<Omit<HostRecord, 'runId'>> & { readonly id: string; readonly runId: string },
+  cost: Extract<Node, { kind: 'host-record' }>['cost'] = { basis: 'none' },
+): Node {
+  const { runId, ...rest } = record
+  const full: HostRecord = {
+    ts: 0,
+    endedTs: 1,
+    kind: 'search',
+    label: record.id,
+    outcome: 'completed',
+    ...rest,
+    runId: id(runId),
+  }
+  return {
+    kind: 'host-record',
+    record: full,
+    span: {
+      startTs: full.ts,
+      ...(full.endedTs === undefined
+        ? {}
+        : { endTs: full.endedTs, tookMs: full.endedTs - full.ts }),
+    },
+    cost,
+  }
+}
+
+/**
+ * A run's report. Each entry of `steps` is one step's nodes. The time split
+ * puts the whole run in "everything else" unless `time` says otherwise.
+ */
+export function report(
+  runId: string,
+  startTs: number,
+  endTs: number | undefined,
+  steps: readonly (readonly Node[])[],
+  extra: Partial<Omit<RunReport, 'runId' | 'steps'>> = {},
+): RunReport {
+  const elapsedMs = (endTs ?? startTs) - startTs
+  return {
+    runId: id(runId),
+    outcome: id(endTs === undefined ? 'running' : 'succeeded'),
+    span: { startTs, ...(endTs === undefined ? {} : { endTs, tookMs: elapsedMs }) },
+    cost: rollup(),
+    tokens: { modelCalls: tokens(), hostRecords: tokens() },
+    time: {
+      elapsedMs,
+      activeMs: elapsedMs,
+      open: endTs === undefined,
+      buckets: {
+        beforeRequest: { ms: 0 },
+        modelCalls: { ms: 0, retryWaitMs: 0 },
+        guardrail: { ms: 0 },
+        tools: { ms: 0 },
+        clientWait: { ms: 0 },
+        subRuns: { ms: 0 },
+        other: { ms: elapsedMs },
+      },
+    },
+    signals: {
+      steps: steps.length,
+      requestBytesByStep: [],
+      stopReasons: {},
+      missedToolCalls: 0,
+      retries: 0,
+      retryWaitMs: 0,
+      tools: { errors: 0, failed: 0, denied: 0, expired: 0, notRun: 0 },
+      guardrailVerdicts: {},
+      deviations: {},
+      compactions: 0,
+    },
+    breakdown: { byModel: [], byTool: [], byHostRecordKind: [] },
+    steps: steps.map((children, stepIndex) => ({
+      stepIndex,
+      span: { startTs, ...(endTs === undefined ? {} : { endTs }) },
+      outcome: endTs === undefined ? 'open' : 'completed',
+      children,
+    })),
+    loose: [],
+    ...extra,
+  }
 }
 
 /**

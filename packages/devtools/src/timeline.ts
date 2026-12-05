@@ -15,11 +15,20 @@ import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import {
   totalUp,
   type CostFigure,
+  type HostRecordsProvider,
   type MetricsTotals,
   type ModelPrice,
 } from '@rrharvey/whorl-metrics'
 import { CONTEXT_ASSEMBLED, readStream, type NormalizedUsage } from '@rrharvey/whorl-run'
 import { metricsOf, type CostOptions, type ReadStream } from './cost.js'
+import {
+  buildRunReports,
+  readHostRecords,
+  rootReports,
+  type HostRecordsState,
+  type ReportRunInput,
+  type RunReport,
+} from './report.js'
 import { listRuns, traceOf, type RunListing } from './runs.js'
 
 export interface TimelineEvent {
@@ -125,6 +134,20 @@ export interface ConversationTimeline {
   readonly priceSheet?: { readonly version: string; readonly currency: string }
   /** What the whole conversation spent, on every branch, runs inside runs included. */
   readonly metrics: MetricsTotals
+  /**
+   * One report for each run that no other run started, in the order the runs
+   * started. A run beneath another, such as a compaction, sits inside its
+   * parent's report. Each is the same report `GET /runs/:id/report` answers
+   * with, so the web UI reads complete cost and time without a request per run.
+   */
+  readonly reports?: readonly RunReport[]
+  /** Whether the host's records were read into the reports. */
+  readonly hostRecords?: HostRecordsState
+}
+
+export interface TimelineOptions extends CostOptions {
+  /** Where the host's records come from. Without one the reports hold none. */
+  readonly hostRecords?: HostRecordsProvider
 }
 
 /**
@@ -134,11 +157,16 @@ export interface ConversationTimeline {
  * call. All three come from the events this function reads anyway, so a screen that shows cost beside
  * every run makes one request for all of them. Without `options.prices`, every
  * figure reads as unpriced and the tokens still count.
+ *
+ * It also builds the report of every run no other run started, from the same
+ * streams and rows, with the host's records from `options.hostRecords`. A
+ * provider that throws does not fail the timeline. The reports then hold no
+ * records, and `hostRecords` says the read failed.
  */
 export async function conversationTimeline(
   driver: StorageDriver,
   scope: ConversationScope,
-  options: CostOptions = {},
+  options: TimelineOptions = {},
 ): Promise<ConversationTimeline> {
   const [conversationEvents, listings] = await Promise.all([
     readStream(driver, { scope: 'conversation', ...scope }),
@@ -160,6 +188,7 @@ export async function conversationTimeline(
     { stream: { scope: 'conversation', ...scope }, events: conversationEvents },
   ]
   const runs: Omit<TimelineRun, 'metrics'>[] = []
+  const reportInputs: ReportRunInput[] = []
   for (const [index, listing] of ordered.entries()) {
     const stream = { scope: 'run', ...scope, runId: listing.runId } as const
     // One run at a time, the same reason `listRuns` gives for its own walk:
@@ -167,6 +196,7 @@ export async function conversationTimeline(
     // oxlint-disable-next-line eslint/no-await-in-loop
     const runEvents = await readStream(driver, stream)
     streams.push({ stream, events: runEvents })
+    reportInputs.push({ listing, events: runEvents })
     const trace = traceOf(listing.runId, runEvents)
     let headNodeId: string | undefined
     for (const entry of trace.entries) {
@@ -205,7 +235,25 @@ export async function conversationTimeline(
   }
 
   events.sort(byTime)
-  const records = await metricsOf(driver, streams, options)
+  const prices = options.prices === undefined ? {} : { prices: options.prices }
+  const [records, host] = await Promise.all([
+    metricsOf(driver, streams, prices),
+    readHostRecords(
+      options.hostRecords,
+      scope,
+      ordered.map((listing) => listing.runId),
+    ),
+  ])
+  const reports = rootReports(
+    reportInputs,
+    buildRunReports({
+      runs: reportInputs,
+      conversationEvents,
+      metrics: records,
+      hostRecords: host.records,
+      ...prices,
+    }),
+  )
   const calls: TimelineModelCall[] = []
   for (const record of records) {
     if (record.kind !== 'model-call' || record.runId === undefined) continue
@@ -242,6 +290,8 @@ export async function conversationTimeline(
       }),
     ),
     metrics: totalUp(records),
+    reports,
+    hostRecords: host.state,
   }
 }
 
