@@ -1,246 +1,162 @@
 # Storage
 
-The framework owns the event log's logic, and the host supplies storage behind a small
-interface called the storage driver. The framework keeps buffering, ordering, `seq`
-assignment, flush discipline, and the epoch rule that stops two writers sharing a stream.
-A host never reimplements any of that, because a subtle bug there silently breaks crash
-recovery. The driver's whole job: open a stream for appending, read a stream forward,
-answer "what streams and conversations do you hold," store a reader's saved position,
-hold blobs, and destroy a conversation when asked.
+Whorl keeps every event in a log, and the log lives in storage the host picks. The host
+picks it by choosing a storage driver: an object that implements Whorl's
+`StorageDriver` interface. Whorl does everything else itself. It buffers events, numbers
+them in order, decides when to write them to disk, and makes sure only one writer adds to
+a stream at a time. A host never rebuilds any of that, because a small mistake there
+breaks crash recovery without any visible sign.
 
-Four packages back the interface. `whorl-sqlite` is the reference driver, built on
-`node:sqlite`, which ships inside Node 24 and so adds no dependency. Most hosts never
-write their own. `whorl-postgres` lets many processes share one log in a host's own
-Postgres. `whorl-memory` holds everything in memory, which proves the contract is
-portable and gives tests a fast backend. `whorl-conformance` is the test kit that
-qualifies every driver, including a crash suite that kills a process mid-write.
+The driver has a short list of jobs. It opens a stream for writing, reads a stream
+forward, lists the streams and conversations it holds, saves each reader's position,
+stores large content, and destroys a conversation when asked.
 
-One honest limit: no test can prove a driver truthful about durability. A driver that
-claims a flush completed while still buffering, or hardware that lies about reaching the
-disk, passes every test and fails in a real power loss. The framework's guarantee is
-conditional on a truthful driver, which is the caveat every database ships with.
+Four packages implement or test the interface:
 
-This page covers the interface and the SQLite and memory drivers. The methods that list
-streams and watch them for changes are on [`storage-queries.md`](./storage-queries.md).
-[`postgres.md`](./postgres.md) covers Postgres. The reader-side machinery, saved
-positions and rebuilds, lives in
-[`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md).
+- `whorl-sqlite` is the reference driver. It uses `node:sqlite`, which ships inside Node
+  24, so it adds no dependency. Most hosts never write their own driver.
+- `whorl-postgres` lets several processes share one log in the host's own Postgres.
+- `whorl-memory` keeps everything in memory, for fast tests.
+- `whorl-conformance` is the test kit every driver must pass. It includes crash tests
+  that kill a process in the middle of a write.
 
-## Append is durable, and the driver holds no buffer
+No test can prove that a driver tells the truth about durability. A driver that reports
+a write as finished while the bytes still sit in a buffer passes every test, and loses
+data in a power cut. Whorl's crash guarantees hold only for a truthful driver, which is
+true of every database.
 
-The framework buffers events and hands the driver batches. When `append` returns, the
-records are on disk. There is no separate "now make it durable" call.
+This page covers the interface and the SQLite and memory drivers.
+[`storage-queries.md`](./storage-queries.md) covers listing and watching streams,
+[`postgres.md`](./postgres.md) covers Postgres, and
+[`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) covers saved reader
+positions.
 
-The two steps are one call. Two calls would mean two buffers: a
-driver that accepts records without persisting them is holding unflushed records itself,
-and the no-holes property would then depend on two buffers both being right. The
-framework owns buffering, so the driver gets none.
+## Words on this page
 
-The SQLite driver gains from this directly. "Accepted but not durable" would be an open
-transaction, held open for a whole step and blocking every other writer on the file.
-Under one call it is `BEGIN`, insert the batch, `COMMIT`, open for microseconds. The speed
-argument for splitting fails too: N inserts cost microseconds against a millisecond of
-fsync (the call that puts buffered bytes on the physical disk).
+- **Stream:** one ordered list of events. Each conversation has one stream, and each run
+  inside it has its own. A run is everything the agent does to answer one message.
+- **`seq`:** an event's position in its stream, counting up from 1.
+- **Epoch:** a number the driver hands each new writer of a stream. It lets the driver
+  reject writes from an older writer.
+- **Blob:** content too large to sit inside an event, stored beside the log.
 
 ## The interface
 
-<!-- docs-check setup
-import type { ContentHash, ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
-import type { ConversationQuery, ConversationScope } from '@rrharvey/whorl-log'
--->
+The full interface, with a comment on every method, is
+[`StorageDriver`](./reference/api/@rrharvey/whorl-log.md#storagedriver) in the API
+reference. The rules below are the ones a driver author must get right.
 
-```ts
-export type StreamId =
-  | { scope: 'conversation'; tenantId: TenantId; conversationId: ConversationId }
-  | { scope: 'run'; tenantId: TenantId; conversationId: ConversationId; runId: RunId }
+### A write is durable when `append` returns
 
-export interface LogRecord {
-  seq: number
-  bytes: Uint8Array
-}
+Whorl buffers events and hands the driver a batch. When `append` returns, the batch is on
+disk. The driver keeps no buffer of its own, and there is no separate "flush" call.
+Whorl keeps all buffering in one place, so the guarantee that a crash never leaves a gap
+depends on one buffer. [Record 0023](./decisions/0023-append-is-durable-in-one-call.md)
+has the reasoning.
 
-export interface AppendHandle {
-  epoch: number
-  append(records: readonly LogRecord[]): Promise<void> // returns when durable
-  close(): Promise<void>
-}
+### The driver stores bytes and never decodes them
 
-export interface Checkpoint {
-  reader: string
-  stream: StreamId
-  seq: number
-}
+A record is a `seq` and a byte array. Whorl encodes every event itself, so there is one
+encoder in the system. Nothing queries the log by event type or time. Readers read
+forward from a saved position and build what they need as they go.
 
-export interface VerifiedTail {
-  stream: StreamId
-  tailSeq: number
-}
+### The stream key carries the tenant
 
-export interface BlobRecord {
-  hash: ContentHash
-  bytes: Uint8Array
-}
+Every `StreamId` names its tenant, its conversation and, for a run stream, its run. A
+driver can send each tenant to its own database or disk without reading a record.
 
-export interface StorageDriver {
-  open(stream: StreamId): Promise<{ handle: AppendHandle; tailSeq: number }>
-  read(stream: StreamId, fromSeq: number, limit: number): Promise<readonly LogRecord[]>
-  listStreams(
-    scope: ConversationScope,
-    options?: { after?: StreamId },
-  ): Promise<readonly StreamId[]>
-  listConversations(query: ConversationQuery): Promise<readonly ConversationId[]>
-  listTenants(): Promise<readonly TenantId[]>
-  loadCheckpoint(reader: string, stream: StreamId): Promise<number>
-  saveCheckpoint(reader: string, stream: StreamId, seq: number): Promise<void>
-  listCheckpoints(stream: StreamId): Promise<readonly Checkpoint[]>
-  putBlob(scope: ConversationScope, blob: BlobRecord): Promise<string>
-  readBlob(scope: ConversationScope, uri: string): Promise<Uint8Array | undefined>
-  destroyConversation(scope: ConversationScope, verified: readonly VerifiedTail[]): Promise<void>
-  watch?(stream: StreamId, onAppend: (tailSeq: number) => void, signal: AbortSignal): Promise<void>
-  close(): Promise<void>
-}
-```
+## Only one writer per stream
 
-The surface is small on purpose: the smaller it is, the less a driver author can get
-wrong. It is also per-stream, one stream per run plus one per conversation, so a
-synchronous write in one stream never waits on another.
+Opening a stream gives the caller a handle and the stream's current tail, the highest
+`seq` already stored. The driver bumps the stream's epoch and reads the tail in one step,
+so a resumed writer always starts from a consistent pair.
 
-**The stream key carries `tenantId`**, so a driver can route a tenant to its own database
-or disk without decoding a single record. Adding the field later would break every driver
-written before then.
+The handle carries the epoch, so `append` takes no epoch argument and no caller can pass
+the wrong one. The driver checks the epoch in the same transaction as the insert. If
+another writer has opened the stream since, the driver rolls the write back and throws
+`StaleEpochError`, which carries the current epoch. The new writer takes over and the old
+writer's next write is rejected. [Record 0002](./decisions/0002-one-writer-per-stream.md)
+explains why the driver enforces this.
 
-**A record is a `seq` and bytes the driver never decodes.** The framework encodes, so
-exactly one encoder exists in the system. A SQL driver could index `type` or `ts` if it
-received structured fields, but nothing here queries the log that way: projections read
-forward from a saved position and build their state as they go.
+A few rules follow from that design:
 
-## Epochs
-
-[`surviving-a-crash.md`](./surviving-a-crash.md) explains why streams have epochs: a
-stalled old writer must not be able to append after a new writer takes over. This section
-is the driver's half of that rule.
-
-**The handle carries the epoch**, so `append` takes no epoch argument and no call site
-can pass the wrong one. **The driver enforces staleness, never the framework**, and the
-check is atomic with the append: in SQLite and Postgres, the epoch comparison and the
-inserts sit in one transaction, and a mismatch rolls the whole thing back. A rejected
-write throws a distinguishable error carrying the current epoch, so the old writer halts
-and diagnostics can say what happened.
-
-The epoch is a number, never an opaque token. A token would let a driver backed by etcd
-or S3 return its own native lease id, but then only that driver would know what "stale"
-means, and the conformance kit could never test the ordering that makes the rule work.
-
-The kit asserts `epoch === current`, never `epoch >= current`. That makes
-restore-from-backup fail loudly: a writer from before the restore holds an epoch the
-restored stream has never issued, instead of a smaller one that a `>=` check might
-accept.
-
-**The epoch never enters an event.** It is stream metadata, recorded durably beside the
-records. The envelope is frozen and events are permanent, so a storage-layer concern must
-not land in one.
-
-**Reads take no epoch and no handle.** A projection reading the log does not own the
-stream, and the epoch exists to stop two writers, never to stop a reader. Reads are
-batched under a limit, and the caller loops until a short batch comes back.
-
-**`open()` returns the tail together with the epoch**, because resume needs both and
-needs them consistent. Bumping the epoch and reading the tail in one transaction removes
-the race between them.
-
-## Finding and watching streams
-
-The listing methods and `watch` have their own page,
-[`storage-queries.md`](./storage-queries.md).
+- The epoch is a plain number, and the driver accepts a write only when the handle's
+  epoch equals the current one. A stream restored from a backup then rejects every old
+  writer. [Record 0024](./decisions/0024-the-epoch-is-a-number-checked-for-equality.md)
+  covers the options that lost.
+- The epoch never goes into an event. It is stored beside the stream's records, because
+  events are permanent and the epoch is a storage detail.
+- Reads take no epoch and no handle. A reader does not own the stream, so the epoch has
+  nothing to protect. `read` returns at most `limit` records, and the caller loops until
+  it gets a short batch.
 
 ## Blobs
 
-Content too large to sit inside an event lives beside the log, and the event references
-it ([`content-parts.md`](./content-parts.md) covers the shape). The driver holds those
-bytes because of one fact: content half-erased is not erased, so removing a
-conversation's blobs has to be atomic with removing its records, and only the thing
-removing the records can promise that. A driver that keeps its blobs somewhere else is
-free to. It is then one driver composed of two systems, and making the erasure hold is
-its own job.
+Content too large for an event goes to `putBlob`, and the event holds the address it
+returns. [`content-parts.md`](./content-parts.md) shows how an event refers to a blob.
+The driver stores blobs because erasing a conversation must remove its records and its
+blobs together, and only the code that removes the records can promise that.
 
-**`putBlob` writes, `readBlob` reads, and the address is the content hash.** Writing the
-same content twice stores one copy and returns one address. The caller supplies the hash,
-so no driver has to agree with the framework about how content gets hashed. The address
-format, `blob:` plus the hash, is defined once in `@rrharvey/whorl-log` and never per
-driver, so a conversation moved between two drivers still resolves its references.
-
-**Blob addresses are scoped to a conversation, which is the unit of deletion.** Three
-things follow. Nothing outside a conversation can reference into it, so cleanup needs no
-reference scan and no reference counting. Removing all of a conversation's blobs at
-destroy time is the whole cleanup, so there is no sweep to schedule. And storing one copy
-of duplicate content cannot tell a reader that the content exists somewhere it cannot
-see, which a shared address space would.
-
-**`putBlob` refuses a destroyed conversation**, because its blobs are already gone and
-nothing will clean up twice, so a blob accepted late would outlive the erasure meant to
-take it. A read of a missing blob answers `undefined`: an orphan, another conversation's
-address, a destroyed conversation, and an address this driver never issued all look the
-same from the driver's side, and what a miss means is the caller's to decide.
-
-One open edge: destroying a single message's content while the conversation lives would
-need "does anything else here still reference this blob," because two nodes inside one
-conversation can share a blob. That feature is future work, and the settled shape for it
-is a per-conversation reference index built from the conversation's own streams.
+- **The address is the content hash.** Storing the same content twice keeps one copy and
+  returns one address. The caller supplies the hash. The address format is `blob:` plus
+  the hash, defined once in `@rrharvey/whorl-log`, so a conversation moved to another
+  driver still resolves.
+- **Each blob belongs to one conversation.** Nothing outside a conversation can refer to
+  its blobs, so destroying a conversation removes them all and no cleanup job is needed.
+  [Record 0007](./decisions/0007-blobs-live-and-die-with-their-conversation.md) has the
+  reasoning.
+- **`putBlob` refuses a destroyed conversation.** Its blobs are already gone, and a late
+  blob would outlive the erasure.
+- **`readBlob` answers `undefined` for anything it cannot find.** A missing blob, an
+  address from another conversation, and an address this driver never issued all look
+  the same. The caller decides what a miss means.
 
 ## Destroying a conversation
 
-[`deleting-a-conversation.md`](./deleting-a-conversation.md) has the lifecycle, and
-[`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) has the gate that decides
-when destruction may run. The driver's part is one call with three properties.
+[`deleting-a-conversation.md`](./deleting-a-conversation.md) explains the whole deletion
+process. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) explains the
+check that decides when destruction may run. The driver's part is one required call,
+`destroyConversation`, with three rules.
 
-**`destroyConversation` takes the tails the caller verified, and refuses if any stream
-has moved.** The gate reads reader positions, then destruction removes records, and
-something can be appended in between. A run already in flight when the deletion mark
-landed is the ordinary case, since it holds its own stream and only notices when its next
-conversation write is refused. So the caller passes what it checked, every stream under
-the conversation must appear in that list, and a stream that has grown since, or appeared
-after the check, fails the whole call. The caller re-runs the gate. It is the same
-check-then-apply-atomically move the epoch uses, pointed at a different race.
+- **It takes the tails the caller checked, and refuses if any stream moved.** The caller
+  first confirms that every reader has finished each stream. A run that was already
+  writing can add an event after that check. So the caller passes the tail it checked
+  for every stream, and the driver throws `DestroyRacedError` if any stream grew or a
+  new one appeared. The caller then checks again.
+- **It leaves a marker, never a hole.** The driver removes the records and keeps a row
+  that says the stream was destroyed, with its last epoch. `open` on that stream throws
+  `StreamDestroyedError`, `read` returns nothing, and the listings leave it out. Without
+  the marker, a stalled writer could append and bring the conversation back.
+- **It removes the saved reader positions too.** A saved position on a stream with no
+  records would read as a reader that is fully caught up.
 
-**Destruction leaves a marker row, never a hole.** The stream row survives, holding its
-final epoch and the fact of destruction. Its records go. `open` on a destroyed stream
-fails, `read` returns nothing, and the listings do not name it. Without the surviving
-row, a writer stalled since before the deletion would append, find no stream, and
-recreate the conversation from whatever it still held. That `read` returns nothing is a
-contract readers rely on, and the conformance kit holds every driver to it. The deletion
-mark itself is a record like any other, so it goes too, which means a reader outside the
-log cannot ask a destroyed conversation whether it was deleted. An empty read is the only
-answer, and anything that needs proof has to bring its own.
+The deletion mark is an event in the conversation stream, so it is destroyed with
+everything else. After destruction, an empty read is the only answer a driver gives
+about that conversation.
 
-**The checkpoint rows for a destroyed stream go with it**, because a saved position on a
-stream that does not exist reads as a reader fully caught up on data nobody can
-produce. By the time destruction runs, the gate has already read those rows and decided.
+## The SQLite driver
 
-`destroyConversation` is required, never optional. A driver that cannot remove bytes
-cannot host a conversation someone may ask to have deleted. It landed while two drivers
-exist and the conformance kit can qualify both.
+`SqliteDriver` stores every stream in one file, `data/whorl.db` by default. Tests pass
+`:memory:` as the path. The driver keys records by stream and `seq`. It turns on SQLite's
+write-ahead log and `synchronous=FULL`, so each commit waits for the disk.
 
-## The reference driver uses one database
+One file holds every conversation because metrics and evals read across conversations,
+and one file makes those reads plain SQL. Each run still has its own stream, its own
+`seq` numbers and its own epoch. Only the disk sync is shared. Ten sub-agents committing
+at once wait about ten milliseconds in total, inside steps that already waited seconds
+for a model. [Record 0025](./decisions/0025-the-sqlite-driver-keeps-one-file.md) covers
+the file-per-conversation option.
 
-`data/whorl.db` holds every stream, keyed by `(stream_key, seq)`, in WAL mode (SQLite's
-mode where commits append to a side file instead of rewriting pages) with
-`synchronous=FULL`, so a commit is a real fsync. The path is a constructor option, so
-tests open `:memory:`.
+The SQLite driver is meant for development, tests and a single user. Two limits follow
+from the single file:
 
-The alternative was one database file per conversation, and cross-conversation reads
-decided against it. Metrics and eval scoring both read across conversations, and under
-file-per-conversation each would need to attach every file or keep a separate aggregate
-store. One database makes them plain SQL.
+- A corrupt file loses every conversation.
+- Deleting a conversation runs a `DELETE` over its rows. No file is removed.
 
-This does not reverse the per-run streams. Sequence spaces, epochs, and flush discipline
-all stay per run. Only the physical fsync is shared. SQLite allows one writer at a time
-per file, so sharing that fsync is a real cost, and a small one: ten concurrent
-sub-agents committing at once costs roughly ten milliseconds, inside steps that already
-waited seconds for a model. `node:sqlite` is also synchronous, so a single JS thread
-blocks on an fsync whichever file it targets, and splitting files never bought the
-independence it appeared to.
+A host that needs a different layout writes another driver, or uses Postgres.
 
-Two costs are accepted, not solved. One corrupt file loses every conversation. And
-deleting a conversation is a `DELETE` sweep instead of removing a file. Both are scoped
-to a reference driver aimed at single-user development and test. A host that needs a
-different blast radius writes a different driver, which is what the interface is for.
+## The memory driver
+
+`MemoryDriver` in `whorl-memory` keeps streams, positions and blobs in maps. It passes
+the same conformance kit as the SQLite driver, except the crash tests, which need a real
+disk. Use it in tests that need a fast log and nothing on disk.

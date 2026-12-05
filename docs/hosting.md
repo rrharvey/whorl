@@ -239,7 +239,7 @@ host lets go of it. Calling `followConversation` on every request is safe, becau
 conversation already followed starts nothing new. A host calls `unfollowConversation`
 when a conversation goes quiet, on an idle timer of its own, and the checkpoints it
 leaves let the next follow resume
-([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#letting-go-of-a-conversation)).
+([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#following-and-letting-go-of-a-conversation)).
 The diagnostics reader from `createDiagnosticsReader` has the same pair of methods.
 
 ## The browser client

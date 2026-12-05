@@ -607,7 +607,7 @@ export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Pr
    * One look for new streams in a conversation.
    *
    * It asks the driver only for streams created after the cursor, which sits
-   * {@link DISCOVERY_OVERLAP} streams behind the newest one seen. Two streams
+   * {@link DISCOVERY_WINDOW} streams back from the newest one seen. Two streams
    * opened at the same moment may commit in the other order, so a stream can
    * appear in the log after a newer one already has. The overlap lists the last
    * few again so a late one is still found, and the window skips the ones

@@ -1,132 +1,118 @@
 # Finding and watching streams
 
-A storage driver answers two kinds of question beyond reading and writing a stream. The
-first is "what do you hold." `listStreams` returns a conversation's streams,
-`listConversations` returns a person's conversations, and `listTenants` returns every
-tenant. The second is "has anything changed." The optional `watch` method tells a reader
-that a stream grew.
+A storage driver answers two kinds of question beyond reading and writing a stream. A
+stream is one ordered list of events. Each conversation has one, and each run inside it
+has its own. A run is everything the agent does to answer one message.
 
-The listing methods exist because of a circle. Everything else in whorl is learned by
-reading the log. Which streams exist cannot be learned that way, because a reader would
-have to read the streams to find them. The driver already knows, so the driver answers.
+The first question is "what do you hold". `listStreams` returns a conversation's
+streams, `listConversations` returns a person's conversations, and `listTenants` returns
+every tenant. Whorl learns everything else by reading the log. It cannot learn which
+streams exist that way, because it needs to know a stream before it can read it. The
+driver already knows, so the driver answers.
 
-Every list is ordered by a counter in the store that only goes up, never by a clock,
-because clocks skew and run backwards after a restore. Lists that a reader walks page by
-page take a cursor, a bookmark naming where the last page ended. A listing that could
-silently skip a row refuses the request instead.
+The second question is "has anything changed". The optional `watch` method tells a
+reader that a stream grew. It sends a hint, never data. The reader still fetches the
+records with `read`. A late, repeated or lost hint costs the reader some waiting and
+nothing else, because live readers also poll slowly as a backstop. So a driver may leave
+`watch` out, and the SQLite driver does.
 
-`watch` sends hints, never data. A driver that hears about an append calls back with how
-far the stream now reaches, and the reader still fetches the records with `read`. A late,
-repeated, or lost hint costs the reader some waiting and nothing else, because live
-readers keep a slow poll as a backstop. That makes the method safe to leave out, and the
-SQLite driver does.
+Every list is ordered by a counter in the store that only goes up, never by a clock.
+Clocks drift between machines and jump backwards after a restore. A list that a reader
+walks page by page takes a cursor, a bookmark naming where the last page ended. A
+listing that could silently skip a row refuses the request instead.
 
-The interface as a whole, and the SQLite and memory drivers, are on
+The rest of the interface, and the SQLite and memory drivers, are on
 [`storage.md`](./storage.md).
 
-## Finding things
+## Finding a conversation's runs: `listStreams`
 
-**`listStreams` returns a conversation's streams**: the conversation's own stream plus
-one per run that has ever opened. It is the only way to find a conversation's runs, and
-the reason is a circle. Everything else in the system is learned by reading the log, but
-"which streams exist" cannot be, because a reader would need to read the streams to
-discover them. Something outside the log has to break the circle, and the driver already
-knows.
+`listStreams` returns the conversation's own stream and one stream for every run that
+ever opened, oldest first. It is the only way to find a conversation's runs. It also
+reports a run that opened its stream and crashed before writing anything, which no event
+can announce.
 
-The split stays clean. The driver answers "what streams do you hold." The log answers
-"what happened, and how do these runs relate," with sub-runs found by `parentRunId`. The
-driver never becomes a second source of truth, because it never decodes a record. One
-thing only `listStreams` can report: a stream that was opened and never written, which is
-the run that crashed before its first append. No event announces those. (A
-conversation-scoped `run.started` was considered for that job and rejected, because
-`run.*` is run-scoped only, and a parallel event type for the same fact is vocabulary
-duplication.)
+The driver only answers which streams exist. How runs relate, such as which run started
+a sub-run, comes from the log, through each run's `parentRunId`. The driver never
+decodes a record, so it never becomes a second source of truth.
 
-**`listStreams` lists streams oldest first, and `after` asks only for the newer ones.** A
-reader that keeps asking for new runs would otherwise read a list that grows with every
-run the conversation ever had, and a long conversation gains a run stream every turn and
-every compaction. The cursor is a stream, and the driver returns the streams created
-after it. A cursor the driver does not hold live, because it never existed or was
-destroyed, gets the whole list, since the reader cannot know what it missed. A driver
-that ignored `after` would still return correct streams, and would make every reader
-start everything again on every pass. Each driver indexes a conversation's streams by creation, so the cursor is a range
-walk and not a read of every stream. The conformance kit checks the order and the cursor
-for each driver.
+Pass `after` with a stream to get only the streams created after it. A long conversation
+gains a run stream every turn, and a reader that checks for new runs would otherwise
+read the whole list each time. A driver given a cursor it does not hold, because the
+stream never existed or was destroyed, returns the whole list. The conformance kit
+checks the order and the cursor on every driver.
 
 Two streams opened at the same moment can commit in the other order, so a stream can
-appear after a newer one has. A reader that moves its cursor to the newest stream it saw
-would miss that one for good. So a projection keeps its cursor sixteen streams behind
-the newest, lists those again each pass, and skips the ones it already started.
+appear after a newer one. A projection, a view built by reading the log, keeps the 17
+newest streams it has seen. It passes the oldest of them as `after`, lists the rest
+again on each pass, and skips the ones it already started.
 
-**`listConversations` finds a person's conversations.** It takes a tenant and an optional
-principal (the stand-in id for a user, from
-[`events-reference.md`](./events-reference.md)), and returns conversations most recently
-active first. Opening a stream may name the principal doing it, and the driver records
-that on the stream. Everywhere else the driver stores bytes and knows nothing about them.
-Here it holds one fact with meaning. We put it in the driver because conversation history
-is a primary read path, and the tidier home, a projection over the log, would mean
-replaying every conversation on every cold start to draw a screen people open all day.
+## Finding a person's conversations: `listConversations`
 
-Three rules bound it. A conversation matches a principal when any of its streams was
-opened by them, so a conversation handed from one person to another is findable by both.
-The principal is kept from the first open of a stream and never overwritten, so resuming
-a conversation does not rewrite who started it. And the log stays the truth: every event
-carries `principal`, so this index can be rebuilt or replaced without touching a stored
-event. Its limit follows from its source: someone who only read a conversation, or who
-acted under a stream another person opened, will not match here. When that matters, the
-answer is a projection over the log, and this stays the fast path.
+`listConversations` takes a tenant and an optional principal, and returns that
+principal's conversations. A principal is the stand-in id for a user that the host
+issues. Records store stand-in ids, never names or emails, and only the host holds the
+mapping to a person. [`events-reference.md`](./events-reference.md) has more on ids.
 
-**Two orderings exist because activity moves and an id does not.** `order: 'activity'`,
-the default, is what a person's history list reads, and it cannot be paged safely. While
-a walk is running, a conversation on a page already read can get touched, jump to the
-front, and push an unread one back onto ground the walk has covered. That conversation is
-never seen, and nothing warns, because a listing that skipped a row looks exactly like a
-listing of a tenant that never had it. So `order: 'id'` sorts by conversation id and
-takes an `after` cursor (a bookmark naming where the last page ended), and passing
-`after` without `order: 'id'` is a `RangeError` instead of a page that silently drops
-rows.
+When a caller opens a stream, it may name the principal doing it, and the driver stores
+that on the stream. This is the one fact with meaning that a driver holds. It lives in
+the driver because a person's conversation list is read all day, and building it from
+the log would mean replaying every conversation on every cold start.
 
-**Ordering comes from a counter, never a clock.** Each stream records a `created` tick
-and an `updated` tick from a counter in the store that only goes up. Whorl does not use the
-wall clock, for the reason `seq` exists: clocks skew and go backwards across a restore, and
-time orders nothing in this design. A display that wants a real date reads it from the
-log.
+- A conversation matches a principal when any of its streams was opened by them. A
+  conversation handed from one person to another is found by both.
+- The driver keeps the principal from the first open of a stream and never overwrites
+  it. Resuming a conversation does not change who started it.
+- Every event also carries its principal, so the log stays the truth. A host can rebuild
+  this index, or replace it with a projection, without touching a stored event.
+- A person who only read a conversation, or who acted on a stream someone else opened,
+  does not match. A host that needs that answer builds a projection over the log.
 
-**`listTenants` returns every tenant the driver holds a stream for.** It is the entry
-point for a cold start, because every other query takes a tenant as an argument. It takes
-no limit, unlike `listConversations`, because skipping a tenant during a rebuild does not
-give a smaller answer. It gives a wrong one.
+### Two orders
 
-## Watching a stream
+- `order: 'activity'`, the default, lists the most recently active conversations first.
+  Use it for a person's history list. It cannot be paged safely: while a walk runs, a
+  conversation can jump to the front and push an unread one back onto a page already
+  read.
+- `order: 'id'` sorts by conversation id and takes an `after` cursor. Use it to walk a
+  whole tenant. An id never changes, so no conversation is skipped.
 
-`watch` is the one optional method, and a notification from it is a hint, never data. A
-driver that can hear about appends, from this process or another, calls `onAppend` with
-how far the stream now reaches. Records still come only from `read`. A hint that is late,
-wrong, repeated, or lost costs a reader some waiting and nothing else, because live
-readers keep a slow poll as a backstop. That is what makes the method safe to leave out,
-safe to build on whatever change feed a backing store happens to have, and safe to
-implement sloppily. Its consumer is the shared stream tail, `StreamHub` in
-`packages/log`, which folds these hints into the same wake path the in-process writer
-already pokes.
-[`running-on-several-machines.md`](./running-on-several-machines.md) has the full picture.
+Passing `after` without `order: 'id'` throws a `RangeError`. A page that silently drops
+rows looks exactly like a tenant that never had them.
 
-This does not reopen the rejected opaque epoch token. That rejection was about moving a
-core concept, what a stale writer means, inside one driver where the kit could not test
-it. `watch` is the opposite shape: a skippable speed-up over a mechanism the framework
-fully owns and fully tests. Correctness never depends on it. A driver without it is just
-slower to deliver.
+The default `limit` is 100.
 
-The conformance kit proves delivery, never the absence of misses. Its watch tests assert
-a hint arrives after an append, hints reach the tail, streams stay isolated, watching a
-stream that does not exist yet works, and nothing fires after abort. No test can prove a
-driver never drops a notification, and none needs to, because a dropped one costs waiting
-only.
+## Starting from nothing: `listTenants`
 
-The reference SQLite driver leaves `watch` out on purpose: `node:sqlite`'s change hooks
-only fire for writes on the same connection, so a SQLite `watch` would repeat what the
-in-process poke already said and reveal nothing about another process. The in-memory and
-Postgres drivers implement it, so the conformance run shows both the skip and the pass.
-The Postgres driver builds it on `LISTEN/NOTIFY`, and its hints cross processes.
+`listTenants` returns every tenant the driver holds a stream for. A cold start begins
+here, because every other query takes a tenant. It takes no limit. Skipping a tenant
+during a rebuild gives a wrong answer, never a smaller one.
+
+## Watching a stream: `watch`
+
+A driver that can hear about appends, from this process or another, calls `onAppend`
+with the stream's new tail. The consumer is `StreamHub` in `@rrharvey/whorl-log`, the
+shared reader that wakes live readers when a stream grows.
+[`running-on-several-machines.md`](./running-on-several-machines.md) explains how it
+fits together across processes.
+
+- Correctness never depends on `watch`. A driver without it delivers more slowly.
+- A driver can build it on whatever change feed its store has, because a wrong hint
+  does no harm.
+- The conformance kit checks that a hint arrives after an append, that hints reach the
+  tail, that streams stay separate, that watching a stream before it exists works, and
+  that nothing fires after the caller aborts. It cannot prove a driver never misses a
+  hint, and it does not need to.
+
+Support in the built drivers:
+
+| Driver   | `watch`                                                           |
+| -------- | ----------------------------------------------------------------- |
+| SQLite   | Left out. `node:sqlite` only reports writes on its own connection |
+| Memory   | Built                                                             |
+| Postgres | Built on `LISTEN/NOTIFY`, so hints cross processes                |
+
+[Record 0021](./decisions/0021-a-wake-is-a-hint-never-data.md) explains why a wake is
+only a hint.
 
 ## Open issues
 
