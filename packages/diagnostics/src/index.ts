@@ -10,6 +10,8 @@
  * hub and hands each record on. A reader with no saved position counts as
  * position 0, so a host must never list diagnostics in the deletion register.
  * Listing it would hold back every deletion in the tenant.
+ *
+ * @packageDocumentation
  */
 
 export type { ContentShape } from './content.js'

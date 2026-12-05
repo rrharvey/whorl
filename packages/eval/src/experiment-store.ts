@@ -57,7 +57,7 @@ export interface ExperimentStore {
  * Fills in the two defaults and checks the rest.
  *
  * `trials` and `failFastAfter` land on the stored row as numbers, so the runner
- * reads what was declared instead of knowing what the default used to be.
+ * reads what was declared and never depends on what the default is today.
  */
 export function resolveExperiment(input: ExperimentInput, version: number): ExperimentDeclaration {
   const issues = checkExperiment(input)

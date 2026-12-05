@@ -8,10 +8,11 @@ import * as run from './index.js'
  * its name is upper case and its value looks like `entity.lifecycle`.
  */
 function typeConstants(module: Record<string, unknown>): string[] {
-  return Object.entries(module)
-    .filter(([name, value]) => /^[A-Z_]+$/.test(name) && typeof value === 'string')
-    .map(([, value]) => value as string)
-    .filter((value) => /^[a-z]+(\.[a-z]+)+$/.test(value))
+  return Object.entries(module).flatMap(([name, value]) =>
+    /^[A-Z_]+$/.test(name) && typeof value === 'string' && /^[a-z]+(\.[a-z]+)+$/.test(value)
+      ? [value]
+      : [],
+  )
 }
 
 describe('EVENT_TYPES', () => {

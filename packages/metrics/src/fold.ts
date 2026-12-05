@@ -96,6 +96,7 @@ export interface UsageEstimateInput {
   readonly renderedBytes?: number
 }
 
+/** Settings for `createMetricsFold`. */
 export interface MetricsFoldOptions {
   readonly reader: string
   /** No sheet means every figure reads `unpriced`. Tokens and timings land regardless. */

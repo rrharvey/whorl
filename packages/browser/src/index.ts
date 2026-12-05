@@ -6,6 +6,8 @@
  * list, reconciled tool-call/streaming-text progress, and a few plain
  * methods. No UI framework assumptions — a React/Vue/Svelte adapter is a
  * thin layer on top of this, not part of this package.
+ *
+ * @packageDocumentation
  */
 
 export {

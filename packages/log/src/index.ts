@@ -11,6 +11,8 @@
  * the one exception, and it reads an event only far enough to hand it to
  * somebody else's fold — see `projection.ts` for why that belongs here rather
  * than in each reader.
+ *
+ * @packageDocumentation
  */
 
 export type { ConversationScope, StreamId } from './stream.js'

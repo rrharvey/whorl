@@ -5,6 +5,8 @@
  * They are two exports rather than one object on purpose. Rebuilding a
  * historical request to check its `renderedHash` needs the renderer and
  * nothing else — no API key, no network, no client.
+ *
+ * @packageDocumentation
  */
 
 export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from './render.js'

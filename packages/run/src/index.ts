@@ -9,6 +9,8 @@
  *
  * Nothing here knows what a provider is. `ModelAdapter` and `Renderer` are the
  * two seams; `@rrharvey/whorl-anthropic` is one implementation of them.
+ *
+ * @packageDocumentation
  */
 
 // Closing model requests whose process died before the answer came back, so

@@ -26,6 +26,10 @@ import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
 import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
+/**
+ * Filters for reading audit records back from a {@link SqliteAuditStore}. Every
+ * field is optional, and each one narrows the result.
+ */
 export interface AuditQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -37,6 +41,7 @@ export interface AuditQuery {
   readonly limit?: number
 }
 
+/** Keeps audit records in a SQLite database. */
 export class SqliteAuditStore implements AuditStore {
   /**
    * Set, because {@link SqliteAuditStore.append} writes the checkpoint row

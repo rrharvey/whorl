@@ -53,6 +53,7 @@ export const CONFIG_CHANGED = 'config.changed'
 /** Every approval event starts with this. The rest of the name is not settled yet. */
 export const APPROVAL_PREFIX = 'approval.'
 
+/** Decides which events become audit records. */
 export interface AuditFilter {
   /**
    * Stamped on every record this filter admits.
@@ -66,6 +67,7 @@ export interface AuditFilter {
   includes(event: DurableEvent): boolean
 }
 
+/** The settings `createAuditFilter` builds an {@link AuditFilter} from. */
 export interface AuditFilterSpec {
   readonly version: number
   /** Exact event types in scope. */
@@ -101,6 +103,7 @@ export const DEFAULT_AUDIT_TYPES: readonly string[] = [
   CONVERSATION_DELETION_MARKED,
 ]
 
+/** The audit filter a host gets when it names none. */
 export const DEFAULT_AUDIT_FILTER: AuditFilter = createAuditFilter({
   version: AUDIT_FILTER_VERSION,
   types: DEFAULT_AUDIT_TYPES,

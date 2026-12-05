@@ -8,6 +8,7 @@
 
 import { DEFAULT_DATABASE_PATH, SqliteDriver } from '@rrharvey/whorl-sqlite'
 
+/** Which SQLite database the dev tools open. */
 export interface DatabaseOptions {
   /** Wins over the environment. */
   readonly path?: string

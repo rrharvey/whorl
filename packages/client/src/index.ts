@@ -6,6 +6,8 @@
  * entirely. No transport, no persistence, no checkpoint: this package decides
  * what a client may see, not how an event reaches one. See `project.ts` for
  * the reasoning.
+ *
+ * @packageDocumentation
  */
 
 export {

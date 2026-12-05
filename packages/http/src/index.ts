@@ -7,6 +7,8 @@
  * package is the shell a real server wires up: bring a `StorageDriver`, a
  * `Renderer`/`ModelAdapter` pair, and get back the routes as a Web-standard
  * `fetch` handler and as a `node:http` `RequestListener`.
+ *
+ * @packageDocumentation
  */
 
 export {

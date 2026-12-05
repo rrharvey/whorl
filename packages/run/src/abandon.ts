@@ -132,6 +132,7 @@ export function openRequest(
   return open
 }
 
+/** Where `findAbandonedRequests` looks: one conversation in one storage driver. */
 export interface AbandonedRequestQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope
@@ -161,6 +162,7 @@ export async function findAbandonedRequests(
   return found
 }
 
+/** Settings for `abandonRequest`. */
 export interface AbandonRequestOptions {
   readonly driver: StorageDriver
   /** A writer the caller already holds. Never opened here, so nobody else's is taken over. */
@@ -214,6 +216,7 @@ export async function abandonRequest(options: AbandonRequestOptions): Promise<vo
   }
 }
 
+/** Settings for `recoverAbandonedRequests`. */
 export interface RecoverRequest {
   readonly driver: StorageDriver
   /** The conversation's writer, which the starting host has just opened. */

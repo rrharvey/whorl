@@ -14,6 +14,8 @@
  * Diagnostics is a different system with different retention and different
  * failure behaviour. Audit answers "what did it do"; diagnostics answers "why
  * is it broken". Collapsing them is a mistake people make often.
+ *
+ * @packageDocumentation
  */
 
 export {

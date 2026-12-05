@@ -49,6 +49,7 @@ export interface RedactedContent extends ClientContentBase {
   readonly kind: 'redacted'
 }
 
+/** One content part as a client sees it: shown in full, shown as a reference, or redacted. */
 export type ClientContent = VisibleInlineContent | VisibleRefContent | RedactedContent
 
 /**

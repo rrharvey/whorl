@@ -7,6 +7,8 @@
  * a stored event, are done elsewhere — in the conversation and run packages
  * — the same way the tools package describes a tool without knowing how one
  * actually gets called.
+ *
+ * @packageDocumentation
  */
 
 export type {

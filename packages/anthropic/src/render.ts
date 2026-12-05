@@ -32,6 +32,7 @@ import {
   type ToolChoice,
 } from '@rrharvey/whorl-run'
 
+/** The provider id this package writes on every request and response it handles. */
 export const PROVIDER_ID = 'anthropic'
 
 /**
@@ -324,6 +325,7 @@ function body(input: RenderInput): Record<string, unknown> {
   return built
 }
 
+/** Turns the blocks an assembly policy chose into a request body for Anthropic's Messages API. */
 export const anthropicRenderer: Renderer = {
   providerId: PROVIDER_ID,
   version: RENDERER_VERSION,

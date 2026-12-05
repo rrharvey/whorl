@@ -26,8 +26,10 @@ export const MATCH_TIERS = [
   'positional',
 ] as const
 
+/** One of the ways a replay can match a recorded tool call. {@link MATCH_TIERS} lists them. */
 export type MatchTier = (typeof MATCH_TIERS)[number]
 
+/** Tells whether a string names a {@link MatchTier}. */
 export function isMatchTier(value: string): value is MatchTier {
   return (MATCH_TIERS as readonly string[]).includes(value)
 }
@@ -53,8 +55,10 @@ export const MISS_POLICIES = [
   'live',
 ] as const
 
+/** What a replay does when no recorded call matches. {@link MISS_POLICIES} lists the choices. */
 export type MissPolicy = (typeof MISS_POLICIES)[number]
 
+/** Tells whether a string names a {@link MissPolicy}. */
 export function isMissPolicy(value: string): value is MissPolicy {
   return (MISS_POLICIES as readonly string[]).includes(value)
 }

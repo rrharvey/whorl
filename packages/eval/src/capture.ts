@@ -129,7 +129,7 @@ export type CaptureOutcome =
   | {
       readonly ok: true
       readonly case: EvalCase
-      /** The dataset's version now. It went up by one exactly when {@link written} is true. */
+      /** The dataset's version now. It went up by one exactly when `written` is true. */
       readonly datasetVersion: number
       /**
        * False when this exchange had already been captured into this dataset

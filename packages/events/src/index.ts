@@ -5,6 +5,8 @@
  * Nothing here emits or stores events. This package holds the parts that have
  * to be settled before the first event is written, because events are never
  * edited afterwards.
+ *
+ * @packageDocumentation
  */
 
 export type {

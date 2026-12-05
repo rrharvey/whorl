@@ -4,6 +4,8 @@
  *
  * The eval spec is the opt-in half. A tool that never registers one still
  * replays, at the strictest settings.
+ *
+ * @packageDocumentation
  */
 
 export {

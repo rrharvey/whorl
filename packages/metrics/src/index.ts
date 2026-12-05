@@ -15,6 +15,8 @@
  * The host recorder is the one part that reads no log. A tool handler calls it
  * to record an outside call whorl never sees, and its rows go in a store beside
  * the log. It lives here because its rows are priced with the same sheet.
+ *
+ * @packageDocumentation
  */
 
 export { createMetricsFold, type MetricsFoldOptions, type UsageEstimateInput } from './fold.js'

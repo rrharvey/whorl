@@ -53,6 +53,7 @@ import {
 /** Where a host's log lives unless it says otherwise. */
 export const DEFAULT_DATABASE_PATH = 'data/whorl.db'
 
+/** Settings for {@link SqliteDriver}. */
 export interface SqliteDriverOptions {
   /** A file path, or `:memory:` for tests. Defaults to {@link DEFAULT_DATABASE_PATH}. */
   readonly path?: string
