@@ -557,6 +557,9 @@ describe('a retry', () => {
 
     const note = guardrailNoteText('no-links', TONE_NOTE)
     expect(note).toContain('<context source="guardrail:no-links">')
+    // No slot here, so no data notice explains the tag. The lead sentence says
+    // the application wrote the note.
+    expect(note).toContain('A check in this application held back a reply you wrote')
     expect(note).toContain(TONE_NOTE)
     // The first request has no note. The second ends with one user block that
     // carries it, and the rejected text is nowhere in it.
@@ -587,7 +590,7 @@ describe('a retry', () => {
     const { result, store } = await take([SAY('See example.com.'), SAY('Or example.com.')], {
       ...check,
       check: (input) => {
-        seen.push(input.retriesUsed)
+        seen.push(input.retriesUsed ?? 0)
         return check.check(input)
       },
     })

@@ -20,7 +20,9 @@ path. That step's request ends with one user block of notes, which the loop adds
 the policy decided:
 
 - Each note is the host's text inside a `<context source="guardrail:id">` tag, after one
-  sentence that says a check held back a reply. The model never sees the draft.
+  sentence that says a check in the application held back a reply. That sentence is what
+  tells the model the note is not the user's. The data notice explains the tag only when
+  the agent has a host slot. The model never sees the draft.
 - The block uses the plain text part every renderer already writes. No renderer changes,
   and `RENDERER_VERSION` stays as it is.
 - `context.assembled` records each note in `guardrailNotes`, in the exact text sent. A

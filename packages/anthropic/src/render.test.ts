@@ -1,6 +1,8 @@
 import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
 import { nodeId, toolCallId } from '@rrharvey/whorl-events'
 import {
+  appendGuardrailNotes,
+  guardrailNoteText,
   inlineText,
   markData,
   renderedHash,
@@ -491,5 +493,95 @@ describe('tool choice', () => {
     const body = ask({ toolChoice: { kind: 'none' } })
     const keys = Object.keys(body)
     expect(keys.indexOf('tool_choice')).toBe(keys.indexOf('tools') + 1)
+  })
+})
+
+describe('a guardrail note', () => {
+  const note = guardrailNoteText('no-links', 'Answer without a link.')
+  const notes = [{ guardrailId: 'no-links', text: note }]
+
+  it('goes on its own user turn after an assistant message', () => {
+    const body = decode(
+      input(
+        appendGuardrailNotes([text('user', 'n1', 'rain?'), text('assistant', 'n2', 'no')], notes),
+      ),
+    )
+    expect(body['messages']).toStrictEqual([
+      { role: 'user', content: [{ type: 'text', text: 'rain?' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'no' }] },
+      { role: 'user', content: [{ type: 'text', text: note }] },
+    ])
+  })
+
+  it('joins the user turn it follows, after the text a person wrote', () => {
+    const body = decode(input(appendGuardrailNotes([text('user', 'n1', 'rain?')], notes)))
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'rain?' },
+          { type: 'text', text: note },
+        ],
+      },
+    ])
+  })
+
+  it('follows a tool result, which stays first in its user turn', () => {
+    const body = decode(
+      input(
+        appendGuardrailNotes(
+          [
+            {
+              role: 'tool',
+              nodeId: nodeId('n3'),
+              parts: [
+                {
+                  kind: 'tool-result',
+                  toolCallId: toolCallId('c1'),
+                  content: '12:00',
+                  isError: false,
+                },
+              ],
+            },
+          ],
+          notes,
+        ),
+      ),
+    )
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'tool_result', tool_use_id: 'c1', content: '12:00' },
+          { type: 'text', text: note },
+        ],
+      },
+    ])
+  })
+
+  it('follows the slot block, and leaves the cache marker where the policy put it', () => {
+    const body = decode(
+      input(
+        appendGuardrailNotes(
+          [
+            text('assistant', 'n1', 'hi'),
+            marked(text('user', 'n2', 'and now?')),
+            { role: 'user', parts: [data('open-files', 'contents of a')] },
+          ],
+          notes,
+        ),
+      ),
+    )
+    expect(body['messages']).toStrictEqual([
+      { role: 'assistant', content: [{ type: 'text', text: 'hi' }] },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'and now?', cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: markData('open-files', 'contents of a', 'external') },
+          { type: 'text', text: note },
+        ],
+      },
+    ])
   })
 })

@@ -112,8 +112,10 @@ covered step holds back its deltas. It then runs one more step from the same pat
 the note added at the end of the request:
 
 - The note goes in a user block of its own, after every block the policy chose, inside a
-  `<context source="guardrail:no-links">` tag. The tag is the one the policy puts around
-  host slot content, so the model reads it as the application speaking, not the user.
+  `<context source="guardrail:no-links">` tag. A sentence before the note says a check in
+  the application held back the model's reply, so the model reads the note as the
+  application speaking, not the user. When the agent has a host slot, the data notice
+  also tells the model to rely on `<context>` text.
 - The model never sees the text it is replacing, so write a note that makes sense on its
   own. The note carries the host's trust, so never copy the model's text or a person's
   words into it.

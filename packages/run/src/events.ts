@@ -564,7 +564,9 @@ export interface ContextAssembledPayload {
    * again, in the order they were asked, each with the text the request sent.
    * The loop adds them as one user block at the end of the request, after the
    * policy decided, and writes them here, so a rebuild adds the same block.
-   * Absent on a step no retry came before.
+   * Absent on a step no retry came before. A new optional field is why
+   * `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
+   * ignores a key it does not recognize.
    */
   readonly guardrailNotes?: readonly GuardrailNote[]
 

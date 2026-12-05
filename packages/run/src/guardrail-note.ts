@@ -9,10 +9,11 @@
  * adds the recorded text back with the same function. The two cannot drift.
  *
  * The note uses the plain text part every renderer already writes, so no
- * renderer needs to know about notes. The `<context>` tag around it says the
- * application wrote it, the same tag the policy puts around a slot the host
- * vouches for. Without a tag, a note in a user block would read as the user
- * speaking.
+ * renderer needs to know about notes. A note in a user block would otherwise
+ * read as the user speaking, so it opens with a sentence that says a check in
+ * the application held back the model's reply. The `<context>` tag around it
+ * is the one the policy puts around a slot the host vouches for, which the
+ * data notice explains when the agent has such a slot.
  */
 
 import { markData } from './data-marking.js'

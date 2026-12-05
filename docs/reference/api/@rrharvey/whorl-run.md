@@ -1530,7 +1530,9 @@ The notes guardrails asked the model to read before it writes a step
 again, in the order they were asked, each with the text the request sent.
 The loop adds them as one user block at the end of the request, after the
 policy decided, and writes them here, so a rebuild adds the same block.
-Absent on a step no retry came before.
+Absent on a step no retry came before. A new optional field is why
+`CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
+ignores a key it does not recognize.
 
 ##### headNodeId
 
@@ -2514,16 +2516,18 @@ Root to head, oldest first: the path the step was assembled from. Every
 tool result of the turn so far is on it as a `tool` node, so a check that
 needs to know what a tool returned reads it here.
 
-##### retriesUsed
+##### retriesUsed?
 
 ```ts
-readonly retriesUsed: number;
+readonly retriesUsed?: number;
 ```
 
 How many times this guardrail has already asked the model to try again in
 this run. A check can ask for a retry only while this is below its
 `maxRetries`, so a check that wants to know whether its retry will be
-honored reads it here.
+honored reads it here. The loop always sets it. It is optional so that
+code that builds an input by hand, such as a test of a check, still
+compiles. Read a missing value as 0.
 
 ##### runId
 
@@ -2601,7 +2605,8 @@ Asks the model to write the step again, with a note from the host.
 
 The loop keeps the model's text off the conversation and away from the
 client, and runs one more step from the same path. That step's request
-carries `note`, inside a `<context>` tag that says the application wrote it.
+carries `note` at its end, after a sentence that says a check in the
+application held back the model's reply, inside a `<context>` tag.
 The model never sees the text it is replacing, so the note has to make sense
 on its own. The note carries the host's trust, so it should hold only text
 the host wrote. Never copy the model's text or a person's words into it.
