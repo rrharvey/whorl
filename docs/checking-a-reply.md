@@ -51,8 +51,8 @@ adds hooks.
 
 ## What the check reads
 
-`check` receives the conversation's scope, the run id, the step index, the text, the calls
-the model asked for beside it, and the path. The text is every inline part of the response
+`check` receives the conversation's scope, the run id, the step id, the step index, the
+text, the calls the model asked for beside it, and the path. The text is every inline part of the response
 joined in order. Every tool result of the turn so far is on the path as a `tool` node, so a
 check that needs to know what a tool returned reads it there.
 
@@ -60,8 +60,10 @@ A step with no text has nothing to judge. The loop asks no check and writes no e
 it. A step that had to call a tool and called none is not checked either. Its text never
 becomes a message, and the loop records it on `model.response.completed` alone.
 
-A check may be async. A check that throws fails the step with the code `guardrail-failed`,
-and nothing the model wrote on that step is stored or sent.
+A check may be async. A check that throws still writes `guardrail.evaluated`, with the
+verdict `error`, so the log shows the check ran and what it was given. The loop then fails
+the step with the code `guardrail-failed`, and nothing the model wrote on that step is
+stored or sent.
 
 ## What the log holds
 
@@ -70,6 +72,12 @@ and nothing the model wrote on that step is stored or sent.
 | `allow`   | The model's text, appended with `initiator: model`      | `verdict: allow`                      |
 | `replace` | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `edit`    | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
+| `error`   | Nothing. The step fails with `guardrail-failed`         | `verdict: error`, `withheld` text     |
+
+Every `guardrail.evaluated` also says what the check was given, by id. `headNodeId` is the
+last node of the path it read. `toolCallIds` names the calls the model asked for beside
+the text. `durationMs` is how long `check` took. On an allow, the text the check judged is
+the assistant message itself, so the event does not copy it.
 
 An empty `text` on a replace or an edit sends no text at all. That suits text beside a tool
 call, which is not the reply. The message keeps its tool calls and its reasoning either
@@ -85,6 +93,19 @@ A stream that breaks on a covered step leaves no text in the conversation, becau
 user read none of it and nothing checked it. `model.response.failed` still keeps the
 partial text, tagged `internal`. A half-streamed tool call still becomes part of the
 interrupted message, the same as on a step with no guardrail.
+
+## A check that calls a model
+
+A check is host code, the same as a tool's handler. A weather host might ask a small model
+whether a reply reads as medical advice. Whorl does not see that call, so the log holds no
+`model.*` event for it, and the metrics count none of its tokens. The rule is the same as
+for a tool's own model calls ([`what-whorl-records.md`](./what-whorl-records.md)). The log
+keeps what the harness observes, and the host keeps the rest.
+
+The host keeps its own record of the call and keys it by `runId` and `stepId` from the
+check's input. Every event of the step carries that `stepId`, `guardrail.evaluated`
+included, so a report joins the host's row to the check's verdict. The time the call took
+is inside the event's `durationMs`, because the loop times the whole check.
 
 ## Replay
 

@@ -117,7 +117,12 @@ import {
   GUARDRAIL_EVALUATED,
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
-import { GUARDRAIL_FAILED, type Guardrail, type GuardrailInput } from './guardrail.js'
+import {
+  GUARDRAIL_FAILED,
+  type Guardrail,
+  type GuardrailInput,
+  type GuardrailVerdict,
+} from './guardrail.js'
 import { createProposalEmitter, NO_HOOKS, type ProposalHookRegistry } from './hook.js'
 import { ModelStreamError, type ModelAdapter, type ModelResponse } from './model.js'
 import {
@@ -500,7 +505,8 @@ export async function runSteps(
       )
     }
 
-    const refs: StageRefs = { stepId: toStepId(`step_${ulid()}`) }
+    const stepId = toStepId(`step_${ulid()}`)
+    const refs: StageRefs = { stepId }
     run.stage(STEP_STARTED, { stepIndex }, refs)
 
     const assembledAt = now()
@@ -803,13 +809,21 @@ export async function runSteps(
     let judged: Judged = { response, initiator: 'model' }
     if (covered && request.guardrail !== undefined) {
       try {
-        judged = await judge(run, request.guardrail, response, refs, {
-          scope: request.conversation.scope,
-          runId: run.runId,
-          stepIndex,
-          toolCalls: calls,
-          path: stepPath,
-        })
+        judged = await judge(
+          run,
+          request.guardrail,
+          response,
+          refs,
+          {
+            scope: request.conversation.scope,
+            runId: run.runId,
+            stepId,
+            stepIndex,
+            toolCalls: calls,
+            path: stepPath,
+          },
+          now,
+        )
       } catch (error) {
         return await fail(GUARDRAIL_FAILED, `the guardrail threw: ${errorMessage(error)}`)
       }
@@ -943,6 +957,10 @@ function withheldPartial<T extends { readonly parts: readonly ContentPart[] }>(p
  * event is written. On a replace or an edit the stored text is the verdict's,
  * appended with `initiator: system`, because host code wrote it. The model's
  * own text stays on the event, tagged `internal`.
+ *
+ * A check that throws still writes the event, with the verdict `error`, so the
+ * log shows the check ran and what it was given. The error then goes on up and
+ * the caller fails the step.
  */
 async function judge(
   run: RunWriter,
@@ -950,17 +968,40 @@ async function judge(
   response: ModelResponse,
   refs: StageRefs,
   input: Omit<GuardrailInput, 'text'>,
+  now: () => number,
 ): Promise<Judged> {
   const text = responseText(response.parts)
   if (text === '') return { response, initiator: 'model' }
-  const verdict = await guardrail.check({ ...input, text })
+  const head = input.path.at(-1)
   const base = {
     guardrailId: guardrail.id,
     guardrailVersion: guardrail.version,
     stepIndex: input.stepIndex,
+    ...(head === undefined ? {} : { headNodeId: head.nodeId }),
+    ...(input.toolCalls.length === 0
+      ? {}
+      : { toolCallIds: input.toolCalls.map((call) => call.toolCallId) }),
   }
+  const startedAt = now()
+  let verdict: GuardrailVerdict
+  try {
+    verdict = await guardrail.check({ ...input, text })
+  } catch (error) {
+    run.stage(
+      GUARDRAIL_EVALUATED,
+      {
+        ...base,
+        verdict: 'error',
+        withheld: inlineText(text, ['internal']),
+        durationMs: now() - startedAt,
+      },
+      refs,
+    )
+    throw error
+  }
+  const durationMs = now() - startedAt
   if (verdict.verdict === 'allow') {
-    run.stage(GUARDRAIL_EVALUATED, { ...base, verdict: 'allow' }, refs)
+    run.stage(GUARDRAIL_EVALUATED, { ...base, verdict: 'allow', durationMs }, refs)
     return { response, initiator: 'model' }
   }
   run.stage(
@@ -972,6 +1013,7 @@ async function judge(
         ? {}
         : { reasons: [...verdict.reasons] }),
       withheld: inlineText(text, ['internal']),
+      durationMs,
     },
     refs,
   )

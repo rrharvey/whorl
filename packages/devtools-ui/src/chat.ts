@@ -6,7 +6,8 @@
  * Both are built from the same list, so the chat can never show something the
  * record does not hold. A message is a `message.appended` event. A tool call is
  * every event that carries its call id, plus the message that answered it. A
- * run line is every event one run wrote.
+ * run line is every event one run wrote. A reply a guardrail checked carries
+ * that check's verdict, from the step's `guardrail.evaluated`.
  *
  * Each item keeps the index of the event it came from. The folds in `folds.ts`
  * take an index, so anything the chat shows can be asked "how did things stand
@@ -68,6 +69,25 @@ export interface ChatToolCall<E extends ChatEvent = ChatEvent> {
   readonly index: number
 }
 
+/** What a guardrail decided about one step's text, off its `guardrail.evaluated`. */
+export interface ChatGuardrail {
+  /** `allow`, `replace`, `edit` or `error`, or a verdict a newer build wrote. */
+  readonly verdict: string
+  readonly reasons: readonly string[]
+}
+
+/**
+ * The badge a checked reply wears. An allow is quiet, a changed reply stands
+ * out, and a check that threw reads as trouble.
+ */
+export function guardrailBadge(verdict: string): { readonly kind: string; readonly word: string } {
+  if (verdict === 'allow') return { kind: 'muted', word: 'checked' }
+  if (verdict === 'replace') return { kind: 'unavailable', word: 'replaced' }
+  if (verdict === 'edit') return { kind: 'unavailable', word: 'edited' }
+  if (verdict === 'error') return { kind: 'error', word: 'check failed' }
+  return { kind: 'muted', word: verdict }
+}
+
 export interface ChatStep {
   readonly stepIndex: number
   /** The step's model response, or its last event when no response landed. */
@@ -76,6 +96,8 @@ export interface ChatStep {
   /** How many times the model request was sent again after a failure. */
   readonly retries: number
   readonly failed: boolean
+  /** The guardrail's verdict on this step's text. Absent when no check ran. */
+  readonly guardrail?: ChatGuardrail
 }
 
 export interface ChatRun {
@@ -96,6 +118,8 @@ export type ChatItem<E extends ChatEvent = ChatEvent> =
       readonly index: number
       readonly runId?: string
       readonly stepIndex?: number
+      /** The guardrail's verdict on the step that wrote this reply. */
+      readonly guardrail?: ChatGuardrail
     }
   | { readonly kind: 'tool'; readonly call: ChatToolCall<E> }
   | { readonly kind: 'run'; readonly run: ChatRun }
@@ -151,6 +175,28 @@ function fields(value: unknown): Record<string, unknown> {
   return found
 }
 
+const stepKey = (runId: string, stepIndex: number): string => `${runId}:${stepIndex}`
+
+function chatStep(step: StepDraft, guardrail: ChatGuardrail | undefined): ChatStep {
+  return {
+    stepIndex: step.stepIndex,
+    index: step.responseIndex ?? step.lastIndex,
+    toolCalls: step.toolCalls,
+    retries: step.retries,
+    failed: step.failed,
+    ...(guardrail === undefined ? {} : { guardrail }),
+  }
+}
+
+type MessageItem<E extends ChatEvent> = Extract<ChatItem<E>, { kind: 'message' }>
+
+function checkedMessage<E extends ChatEvent>(
+  item: MessageItem<E>,
+  guardrail: ChatGuardrail | undefined,
+): MessageItem<E> {
+  return guardrail === undefined ? item : { ...item, guardrail }
+}
+
 export function buildChat<E extends ChatEvent>(
   items: readonly StreamItem<E>[],
   nodes: ReadonlyMap<string, Node>,
@@ -160,6 +206,9 @@ export function buildChat<E extends ChatEvent>(
   const out: (ChatItem<E> | { readonly kind: 'draft'; readonly call: CallDraft<E> })[] = []
   const calls = new Map<string, CallDraft<E>>()
   const runs = new Map<string, RunDraft>()
+  // Keyed by run and step. The check is written before the reply it judged,
+  // and the two sit on different streams, so either can come first here.
+  const checks = new Map<string, ChatGuardrail>()
   let index = 0
 
   const callOf = (toolCallId: string, name: string | undefined): CallDraft<E> => {
@@ -256,6 +305,15 @@ export function buildChat<E extends ChatEvent>(
         if (run !== undefined && ending !== 'completed') run.troubledTools += 1
       }
       if (run !== undefined) run.after = out.length
+    } else if (event.type === 'guardrail.evaluated') {
+      if (runId !== undefined && event.stepIndex !== undefined) {
+        const payload = fields(event.payload)
+        const reasons = Array.isArray(payload['reasons'])
+          ? payload['reasons'].filter((reason): reason is string => typeof reason === 'string')
+          : []
+        const verdict = typeof payload['verdict'] === 'string' ? payload['verdict'] : 'unknown'
+        checks.set(stepKey(runId, event.stepIndex), { verdict, reasons })
+      }
     } else if (event.type === 'model.request.retried') {
       if (step !== undefined) step.retries += 1
       if (run !== undefined) run.retries += 1
@@ -284,13 +342,7 @@ export function buildChat<E extends ChatEvent>(
         lastIndex: run.lastIndex,
         steps: [...run.steps.values()]
           .toSorted((a, b) => a.stepIndex - b.stepIndex)
-          .map((step) => ({
-            stepIndex: step.stepIndex,
-            index: step.responseIndex ?? step.lastIndex,
-            toolCalls: step.toolCalls,
-            retries: step.retries,
-            failed: step.failed,
-          })),
+          .map((step) => chatStep(step, checks.get(stepKey(run.runId, step.stepIndex)))),
         troubledTools: run.troubledTools,
         retries: run.retries,
       },
@@ -298,6 +350,11 @@ export function buildChat<E extends ChatEvent>(
   }
 
   return out.map((slot): ChatItem<E> => {
+    if (slot.kind === 'message') {
+      return slot.runId === undefined || slot.stepIndex === undefined
+        ? slot
+        : checkedMessage(slot, checks.get(stepKey(slot.runId, slot.stepIndex)))
+    }
     if (slot.kind !== 'draft') return slot
     const { arguments: asked, runId, stepIndex, durationMs, problem, result, ...rest } = slot.call
     return {

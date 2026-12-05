@@ -65,13 +65,38 @@ const events: readonly TimelineEvent[] = [
   event(6, 190, 'run.completed', { runId: 'r1' }),
 ]
 
-function open() {
+// The same turn, with a guardrail that replaced the reply. The server gives a
+// reply the step of the run event that caused it.
+const checkedEvents: readonly TimelineEvent[] = [
+  ...events.slice(0, 7),
+  {
+    ...event(6, 175, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1, stepId: 'step_1' }),
+    payload: {
+      guardrailId: 'no-links',
+      guardrailVersion: '2',
+      verdict: 'replace',
+      reasons: ['link'],
+      durationMs: 35,
+      headNodeId: 'n3',
+      withheld: { kind: 'inline', data: 'See example.com.', tags: ['internal'] },
+    },
+  },
+  event(4, 180, 'message.appended', {
+    nodeId: 'n4',
+    role: 'assistant',
+    causedByRunId: 'r1',
+    stepIndex: 1,
+  }),
+  event(7, 190, 'run.completed', { runId: 'r1' }),
+]
+
+function open(shown: readonly TimelineEvent[] = events) {
   const { container } = render(() => (
     <StreamWorkspace
       scope={{ conversationId: 'c1' }}
       conversationId="c1"
       tree={tree}
-      timeline={timelineOf(events)}
+      timeline={timelineOf(shown)}
       place={undefined}
     />
   ))
@@ -207,5 +232,21 @@ describe('the conversation screen', () => {
 
     fireEvent.click(button(container, 'run 1'))
     expect(container.querySelector('.rail')?.textContent).toContain('context check')
+  })
+
+  it('marks a reply a guardrail changed, and opens the check from the mark', () => {
+    const container = open(checkedEvents)
+    const mark = button(container, 'replaced · link')
+    expect(container.querySelector('.chat-run-head')?.textContent).toContain(
+      'guardrail changed 1 reply',
+    )
+
+    fireEvent.click(mark)
+    // What came back is on the Response tab, which is the second.
+    fireEvent.keyDown(document.body, { key: '2' })
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('guardrail.evaluated · no-links v2')
+    expect(rail?.textContent).toContain('See example.com.')
+    expect(rail?.textContent).toContain('step_1')
   })
 })

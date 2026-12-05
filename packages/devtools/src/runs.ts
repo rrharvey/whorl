@@ -93,6 +93,11 @@ export interface TraceEntry {
   readonly type: string
   /** Which step this event belongs to, once a `step.started` has been seen. */
   readonly stepIndex?: number
+  /**
+   * The step's id, as the event recorded it. A host keys its own records of
+   * work inside the step, such as a guardrail's model call, by this id.
+   */
+  readonly stepId?: string
   readonly toolCallId?: string
   /** The tool name, filled in from that call's own `tool.call.requested`. */
   readonly name?: string
@@ -156,6 +161,7 @@ export function traceOf(runId: RunId, events: readonly DurableEvent[]): RunTrace
       ts: event.ts,
       type: event.type,
       ...(stepIndex === undefined ? {} : { stepIndex }),
+      ...(event.stepId === undefined ? {} : { stepId: event.stepId }),
       ...(event.toolCallId === undefined ? {} : { toolCallId: event.toolCallId }),
       ...(name === undefined ? {} : { name }),
       ...(durationMs === undefined ? {} : { durationMs }),

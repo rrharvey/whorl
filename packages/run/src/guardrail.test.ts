@@ -182,10 +182,48 @@ describe('a guardrail', () => {
     )
     expect(result.ok).toBe(true)
     expect(streamed).toStrictEqual([])
+    const question = currentPath(await foldStream(store, { scope: 'conversation', ...SCOPE }))[0]
     expect(await evaluations(store, result.runId)).toStrictEqual([
-      { guardrailId: 'no-links', guardrailVersion: '1', stepIndex: 0, verdict: 'allow' },
+      {
+        guardrailId: 'no-links',
+        guardrailVersion: '1',
+        stepIndex: 0,
+        headNodeId: question?.nodeId,
+        verdict: 'allow',
+        durationMs: 0,
+      },
     ])
     expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'model' }])
+  })
+
+  it('hands the check the step id the event carries, for a host to key its own records by', async () => {
+    const seen: GuardrailInput[] = []
+    const { result, store } = await take(
+      SAY('Rain by noon.'),
+      guardrail((input) => {
+        seen.push(input)
+        return { verdict: 'allow' }
+      }),
+    )
+    const event = (await runEvents(store, result.runId)).find(
+      (candidate) => candidate.type === GUARDRAIL_EVALUATED,
+    )
+    expect(seen[0]?.stepId).toBeDefined()
+    expect(event?.stepId).toBe(seen[0]?.stepId)
+    expect(event?.runId).toBe(seen[0]?.runId)
+  })
+
+  it('records how long the check took', async () => {
+    let clock = NOW
+    const { result, store } = await take(
+      SAY('Rain by noon.'),
+      guardrail(() => {
+        clock += 250
+        return { verdict: 'allow' }
+      }),
+      { now: () => clock },
+    )
+    expect(await evaluations(store, result.runId)).toMatchObject([{ durationMs: 250 }])
   })
 
   it('replaces the text, keeps what the model wrote off the conversation, and says who wrote it', async () => {
@@ -264,6 +302,9 @@ describe('a guardrail', () => {
     )
     expect(result.ok).toBe(true)
     expect(seen[0]?.toolCalls.map((call) => call.name)).toStrictEqual(['forecast'])
+    expect(
+      (await evaluations(store, result.runId)).map((event) => event.toolCallIds),
+    ).toStrictEqual([[FORECAST_CALL.toolCallId], undefined])
     expect(await answers(store)).toStrictEqual([
       { text: '', initiator: 'system' },
       { text: 'Rain by noon.', initiator: 'model' },
@@ -279,6 +320,9 @@ describe('a guardrail', () => {
     )
     expect(result).toMatchObject({ ok: false, code: GUARDRAIL_FAILED })
     expect(await answers(store)).toStrictEqual([])
+    const [evaluated] = await evaluations(store, result.runId)
+    expect(evaluated).toMatchObject({ verdict: 'error', durationMs: 0 })
+    expect(evaluated?.withheld).toMatchObject({ data: 'Rain by noon.', tags: ['internal'] })
   })
 
   it('keeps a broken stream on a covered step out of the conversation and away from clients', async () => {

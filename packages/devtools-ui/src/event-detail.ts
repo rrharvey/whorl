@@ -46,7 +46,11 @@ export function describeEvent(type: string, payload: unknown): string {
       const reasons = Array.isArray(fields['reasons'])
         ? fields['reasons'].filter((reason) => typeof reason === 'string')
         : []
-      return reasons.length === 0 ? verdict : `${verdict} · ${reasons.join(', ')}`
+      const parts = [verdict === 'error' ? 'error · the check threw' : verdict]
+      if (reasons.length > 0) parts.push(reasons.join(', '))
+      const took = count(fields['durationMs'])
+      if (took !== undefined) parts.push(`${took}ms`)
+      return parts.join(' · ')
     }
     case 'run.completed': {
       const steps = count(fields['stepCount'])

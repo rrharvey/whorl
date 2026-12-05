@@ -1,6 +1,6 @@
 import type { TimelineModelCall } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { callDetail, inputTotal, stepEventLines, usageLines } from './call.js'
+import { callDetail, guardrailCheck, inputTotal, stepEventLines, usageLines } from './call.js'
 import type { TraceEvent } from './trace.js'
 
 const event = (
@@ -215,5 +215,46 @@ describe('stepEventLines', () => {
       ['context.assembled', 10, 10],
       ['model.request.started', 20, 10],
     ])
+  })
+})
+
+describe('guardrailCheck', () => {
+  it('reads what the check was given and what it decided', () => {
+    const withheld = { kind: 'inline', data: 'See example.com.', tags: ['internal'] }
+    const check = guardrailCheck(
+      event(
+        8,
+        420,
+        'guardrail.evaluated',
+        { runId: 'r1', stepIndex: 0 },
+        {
+          guardrailId: 'no-links',
+          guardrailVersion: '2',
+          verdict: 'replace',
+          reasons: ['link'],
+          durationMs: 35,
+          headNodeId: 'n1',
+          toolCallIds: ['t1'],
+          withheld,
+        },
+      ),
+    )
+    expect(check).toMatchObject({
+      guardrailId: 'no-links',
+      guardrailVersion: '2',
+      verdict: 'replace',
+      reasons: ['link'],
+      durationMs: 35,
+      headNodeId: 'n1',
+      toolCallIds: ['t1'],
+      withheld,
+    })
+  })
+
+  it('reads an event an older build wrote, with only its verdict', () => {
+    const check = guardrailCheck(event(8, 420, 'guardrail.evaluated', {}, { verdict: 'allow' }))
+    expect(check).toMatchObject({ verdict: 'allow', reasons: [], toolCallIds: [] })
+    expect(check.durationMs).toBeUndefined()
+    expect(check.headNodeId).toBeUndefined()
   })
 })

@@ -131,8 +131,11 @@ provider's URL and headers are not in it.
 
 The tab shows `stopReason`, `deltaCount`, the reply as recorded, and each tool call the
 model asked for with its arguments. A failed call shows its `code`, `message` and `status`.
-The provider's usage object shows as the provider sent it. A guardrail's verdict on the
-step shows here too. The tab has no raw response body, because whorl never records one.
+The provider's usage object shows as the provider sent it. A guardrail's check on the
+step shows here too: its id and version, the verdict and reasons, how long it took, the
+head node and tool calls it was given, and on a replace, an edit or an error the text the
+model wrote. The section ends with the run id and step id a host keys its own record of
+the check by, because a model call made inside the check is not in the log. The tab has no raw response body, because whorl never records one.
 
 ### Usage
 

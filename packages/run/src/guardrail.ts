@@ -12,10 +12,15 @@
  *
  * A text a tool result ends the turn with is not checked. The host wrote that
  * text itself, so there is no model output to judge.
+ *
+ * The body of `check` is host code, the same as a tool's handler. Whorl does
+ * not see a model call made inside it, so the log records none. A host that
+ * keeps its own record of such a call joins it back to the log by `runId` and
+ * `stepId`, which every event of the step carries.
  */
 
 import type { MessageNode, ToolCall } from '@rrharvey/whorl-conversation'
-import type { RunId } from '@rrharvey/whorl-events'
+import type { RunId, StepId } from '@rrharvey/whorl-events'
 import type { ConversationScope } from '@rrharvey/whorl-log'
 import type { StepContext } from './step-settings.js'
 
@@ -23,6 +28,12 @@ import type { StepContext } from './step-settings.js'
 export interface GuardrailInput {
   readonly scope: ConversationScope
   readonly runId: RunId
+  /**
+   * The id every event of this step carries, `guardrail.evaluated` included.
+   * A host keys its own records of the check, such as a model call it made,
+   * by this and `runId`.
+   */
+  readonly stepId: StepId
   readonly stepIndex: number
   /** The model's text on this step, every inline part joined in order. */
   readonly text: string
@@ -68,8 +79,9 @@ export interface Guardrail {
   readonly covers?: (step: StepContext) => boolean
   /**
    * Judges one step's text. Asked only when the step has text, since a step
-   * with none has nothing to judge. A throw fails the step with the code
-   * `guardrail-failed`, and nothing the model wrote is stored or sent.
+   * with none has nothing to judge. A throw writes `guardrail.evaluated` with
+   * the verdict `error`, then fails the step with the code `guardrail-failed`.
+   * Nothing the model wrote is stored or sent.
    */
   check(input: GuardrailInput): GuardrailVerdict | Promise<GuardrailVerdict>
 }
