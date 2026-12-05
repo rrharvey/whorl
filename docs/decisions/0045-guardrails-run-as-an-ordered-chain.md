@@ -14,8 +14,9 @@ built to retry or to replace the reply also needs to know what the other checks 
 A run takes `guardrails`, a list, and asks the checks in the list's order. Each check
 judges the text the one before it let through. An allow passes the text on unchanged.
 An edit passes the edited text on. A replace ends the chain, and so does a throw. Each
-check that ran writes its own `guardrail.evaluated`, and its `withheld` is the text that
-check was handed. Two checks in one list may not share an `id`.
+check that ran writes its own `guardrail.evaluated`. On a replace, an edit or an error,
+its `withheld` is the text that check was handed. An allow passes that text on unchanged.
+Two checks in one list may not share an `id`.
 
 The single `guardrail` field stays, read as a list of one. Setting both is an error.
 

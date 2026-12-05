@@ -104,8 +104,10 @@ Nothing the model wrote on that step is stored or sent.
 | `edit`    | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `error`   | Nothing. The step fails with `guardrail-failed`         | `verdict: error`, `withheld` text     |
 
-With several checks, `withheld` on each event is the text that check was handed. A reader
-can follow the chain from the model's text to the stored message one event at a time.
+With several checks, `withheld` on a replace, an edit or an error is the text that check
+was handed. An allow writes no `withheld`, because it passed on the text it was handed
+unchanged. A reader can follow the chain from the model's text to the stored message one
+event at a time.
 The message is appended with `initiator: system` when any check replaced or edited it.
 
 Every `guardrail.evaluated` also says what the check was given, by id. `headNodeId` is the
