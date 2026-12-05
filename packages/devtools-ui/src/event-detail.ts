@@ -47,6 +47,11 @@ export function describeEvent(type: string, payload: unknown): string {
         ? fields['reasons'].filter((reason) => typeof reason === 'string')
         : []
       const parts = [verdict === 'error' ? 'error · the check threw' : verdict]
+      const retry = read(fields['retry'])
+      if (retry['outcome'] === 'retried') parts.push('asked again')
+      if (retry['outcome'] === 'fallback') {
+        parts.push(`fell back to ${text(retry['applied']) ?? '?'}`)
+      }
       if (reasons.length > 0) parts.push(reasons.join(', '))
       const took = count(fields['durationMs'])
       if (took !== undefined) parts.push(`${took}ms`)
@@ -67,7 +72,10 @@ export function describeEvent(type: string, payload: unknown): string {
     case 'context.assembled': {
       const model = text(fields['model']) ?? ''
       const from = text(fields['headNodeId'])
-      return from === undefined ? model : `${model} · from ${from}`
+      const said = from === undefined ? model : `${model} · from ${from}`
+      const notes = Array.isArray(fields['guardrailNotes']) ? fields['guardrailNotes'].length : 0
+      if (notes === 0) return said
+      return `${said} · ${notes} guardrail ${notes === 1 ? 'note' : 'notes'}`
     }
     case 'model.request.started': {
       const model = text(fields['model']) ?? ''

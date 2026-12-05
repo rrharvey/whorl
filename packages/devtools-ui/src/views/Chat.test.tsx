@@ -250,6 +250,33 @@ describe('the conversation screen', () => {
     expect(rail?.textContent).toContain('step_1')
   })
 
+  it('marks a reply the model wrote again, and opens the held-back step with its note', () => {
+    const retried: TimelineEvent = {
+      ...event(5, 125, 'guardrail.evaluated', { runId: 'r1', stepIndex: 0, stepId: 'step_0' }),
+      payload: {
+        guardrailId: 'no-links',
+        guardrailVersion: '2',
+        verdict: 'retry',
+        reasons: ['link'],
+        withheld: { kind: 'inline', data: 'See example.com.', tags: ['internal'] },
+        note: { kind: 'inline', data: 'Answer without a link.', tags: ['internal'] },
+        retry: { outcome: 'retried', retriesUsed: 0, maxRetries: 1 },
+      },
+    }
+    const shown = [...checkedEvents.slice(0, 3), retried, ...checkedEvents.slice(3)]
+    const container = open(shown)
+    expect(container.querySelector('.chat-run-head')?.textContent).toContain(
+      'guardrail asked again 1 time',
+    )
+    fireEvent.click(button(container, 'asked again'))
+    fireEvent.keyDown(document.body, { key: '2' })
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('retried')
+    expect(rail?.textContent).toContain('0 of 1 retries used before')
+    expect(rail?.textContent).toContain('See example.com.')
+    expect(rail?.textContent).toContain('Answer without a link.')
+  })
+
   it('counts the checks on a reply that several guardrails checked', () => {
     const second: TimelineEvent = {
       ...event(6, 176, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1, stepId: 'step_1' }),

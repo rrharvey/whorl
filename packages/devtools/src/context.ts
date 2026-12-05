@@ -35,8 +35,10 @@ import {
   systemRegion,
   unknownPart,
   utf8Bytes,
+  appendGuardrailNotes,
   type Block,
   type ContextAssembledPayload,
+  type GuardrailNote,
   type OfferedTool,
   type RecordedDeviation,
   type RenderedPart,
@@ -177,7 +179,11 @@ export interface RequestPart {
  * the system section, the slot block, or the transcript of messages.
  */
 export interface RequestBlock {
-  readonly region: 'system' | 'slots' | 'transcript'
+  /**
+   * Where the block sits. `notes` is the user block of guardrail notes the
+   * loop added at the end of the request after a guardrail asked for a retry.
+   */
+  readonly region: 'system' | 'slots' | 'transcript' | 'notes'
   readonly role: Block['role']
   /** The message this block was made from. Absent on the system section and the slot block. */
   readonly nodeId?: string
@@ -231,6 +237,8 @@ export interface StepRecord {
   readonly renderedHash: string
   /** Everything assembly did that the conversation tree does not imply, as recorded. */
   readonly deviations: readonly RecordedDeviation[]
+  /** The guardrail notes the loop added to the end of the request, as sent. Absent when there were none. */
+  readonly guardrailNotes?: readonly GuardrailNote[]
 }
 
 /** The parts of a rebuilt request that a match and a mismatch both carry. */
@@ -481,6 +489,7 @@ async function rebuildStep(
   // section comes out exact even when a slot's text can no longer be read.
   systemBlock = describeBlocks(
     systemRegion({ assembledAt: recipe.assembledAt, slots: stated ?? [] }, config),
+    false,
     prompt,
     recipe.budgetEstimatorVersion,
     new Set(),
@@ -516,9 +525,13 @@ async function rebuildStep(
     recipe.deviations,
   )
 
+  // The loop adds a retry's notes after the policy decided, so the rebuild
+  // adds the recorded notes the same way.
+  const notes = recipe.guardrailNotes ?? []
+  const sent = appendGuardrailNotes(blocks, notes)
   const rebuilt = options.renderer.render({
     model: recipe.model,
-    blocks,
+    blocks: sent,
     sampling: recipe.sampling,
     tools: tools ?? [],
     // Off the record like the rest. Absent on a step that set none, and on
@@ -532,7 +545,8 @@ async function rebuildStep(
     body: rebuilt.body,
     system,
     blocks: describeBlocks(
-      blocks,
+      sent,
+      notes.length > 0,
       prompt,
       recipe.budgetEstimatorVersion,
       keptOnPath(tree, recipe, options.tools),
@@ -589,6 +603,7 @@ function recordOf(recipe: ContextAssembledPayload): StepRecord {
     assembledAt: recipe.assembledAt,
     renderedHash: recipe.renderedHash,
     deviations: recipe.deviations,
+    ...(recipe.guardrailNotes === undefined ? {} : { guardrailNotes: recipe.guardrailNotes }),
   }
 }
 
@@ -603,6 +618,7 @@ function recordOf(recipe: ContextAssembledPayload): StepRecord {
  */
 function describeBlocks(
   blocks: readonly Block[],
+  endsWithNotes: boolean,
   configuredPrompt: string | undefined,
   estimatorVersion: string,
   kept: ReadonlySet<string>,
@@ -611,8 +627,8 @@ function describeBlocks(
     estimatorVersion === CHARS_4.version
       ? (bytes: number): number => CHARS_4.measure(bytes)
       : undefined
-  return blocks.map((block): RequestBlock => {
-    const region = regionOf(block)
+  return blocks.map((block, at): RequestBlock => {
+    const region = endsWithNotes && at === blocks.length - 1 ? 'notes' : regionOf(block)
     const parts = block.parts.map((part): RequestPart => {
       const bytes = partBytes(part)
       return {

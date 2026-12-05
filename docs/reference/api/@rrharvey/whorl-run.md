@@ -1520,6 +1520,18 @@ and tools the same record states, so they are not repeated here.
 readonly deviations: readonly Deviation[];
 ```
 
+##### guardrailNotes?
+
+```ts
+readonly guardrailNotes?: readonly GuardrailNote[];
+```
+
+The notes guardrails asked the model to read before it writes a step
+again, in the order they were asked, each with the text the request sent.
+The loop adds them as one user block at the end of the request, after the
+policy decided, and writes them here, so a rebuild adds the same block.
+Absent on a step no retry came before.
+
 ##### headNodeId
 
 ```ts
@@ -2326,6 +2338,16 @@ readonly id: string;
 
 Recorded on every `guardrail.evaluated`, so a log says which check ran.
 
+##### maxRetries?
+
+```ts
+readonly maxRetries?: number;
+```
+
+How many times this check may ask the model to try again in one run.
+Defaults to 1. With 0, every retry this check asks for applies its
+fallback. Each retry is a full model call, so keep this small.
+
 ##### version
 
 ```ts
@@ -2413,13 +2435,30 @@ readonly headNodeId?: NodeId;
 
 The last node of the path the check read. The step's reply is appended under it.
 
+##### note?
+
+```ts
+readonly note?: ContentPart;
+```
+
+On a retry, the host's note as the check wrote it, tagged `internal`. The
+request carries it inside a tag, as `context.assembled` records it.
+
 ##### reasons?
 
 ```ts
 readonly reasons?: readonly string[];
 ```
 
-Short codes the host gave for a replace or an edit, such as `link`. Absent on an allow.
+Short codes the host gave for a replace, an edit or a retry, such as `link`. Absent on an allow.
+
+##### retry?
+
+```ts
+readonly retry?: GuardrailRetryOutcome;
+```
+
+What became of a retry. Present only on the verdict `retry`.
 
 ##### stepIndex
 
@@ -2438,7 +2477,7 @@ The calls the model asked for beside the text. Absent when there were none.
 ##### verdict
 
 ```ts
-readonly verdict: "edit" | "allow" | "replace" | "error";
+readonly verdict: "edit" | "retry" | "allow" | "replace" | "error";
 ```
 
 `allow` sent the text as the model wrote it. `replace` sent a text the
@@ -2453,7 +2492,8 @@ threw. The step then fails with `guardrail-failed` and nothing is sent.
 readonly withheld?: ContentPart;
 ```
 
-What the model wrote, on a replace, an edit or an error. Never on an allow.
+The text the check was handed, on a replace, an edit, an error or a retry.
+Never on an allow, which passes that text on unchanged.
 
 ***
 
@@ -2472,6 +2512,17 @@ readonly path: readonly MessageNode[];
 Root to head, oldest first: the path the step was assembled from. Every
 tool result of the turn so far is on it as a `tool` node, so a check that
 needs to know what a tool returned reads it here.
+
+##### retriesUsed
+
+```ts
+readonly retriesUsed: number;
+```
+
+How many times this guardrail has already asked the model to try again in
+this run. A check can ask for a retry only while this is below its
+`maxRetries`, so a check that wants to know whether its retry will be
+honored reads it here.
 
 ##### runId
 
@@ -2516,6 +2567,136 @@ readonly toolCalls: readonly ToolCall[];
 ```
 
 The calls the model asked for beside the text. Empty on a step that answers.
+
+***
+
+### GuardrailNote
+
+One guardrail's note, as the request carries it.
+
+#### Properties
+
+##### guardrailId
+
+```ts
+readonly guardrailId: string;
+```
+
+The guardrail that asked for the retry.
+
+##### text
+
+```ts
+readonly text: string;
+```
+
+The text the model reads, tag and lead sentence included.
+
+***
+
+### GuardrailRetry
+
+Asks the model to write the step again, with a note from the host.
+
+The loop keeps the model's text off the conversation and away from the
+client, and runs one more step from the same path. That step's request
+carries `note`, inside a `<context>` tag that says the application wrote it.
+The model never sees the text it is replacing, so the note has to make sense
+on its own. The note carries the host's trust, so it should hold only text
+the host wrote. Never copy the model's text or a person's words into it.
+
+The note stays in every later request of the run, and this guardrail checks
+every later step of the run, whatever its `covers` says. A model that calls a
+tool before it answers again still sees the note when it answers.
+
+The loop applies `fallback` in place of a retry in three cases: the step
+asked for tool calls, the guardrail has used its `maxRetries` in this run, or
+the run has no step left under `maxSteps`. A fallback is this check's verdict
+for the step, so the checks after it still run.
+
+#### Properties
+
+##### fallback
+
+```ts
+readonly fallback: GuardrailFallback;
+```
+
+The verdict to use when the loop cannot retry.
+
+##### note
+
+```ts
+readonly note: string;
+```
+
+What the model is told before it writes the step again.
+
+##### reasons?
+
+```ts
+readonly reasons?: readonly string[];
+```
+
+Short codes for why, such as `tone`. Recorded as written.
+
+##### verdict
+
+```ts
+readonly verdict: "retry";
+```
+
+***
+
+### GuardrailRetryOutcome
+
+What the loop did with a guardrail's `retry`.
+
+With `retried`, the step's text was kept off the conversation, and the run
+took one more step with the note. With `fallback`, the loop could not retry
+and used the guardrail's fallback verdict as its verdict for the step.
+
+#### Properties
+
+##### applied?
+
+```ts
+readonly applied?: "edit" | "allow" | "replace";
+```
+
+The fallback verdict the loop applied. Present only with `fallback`.
+
+##### fallbackReason?
+
+```ts
+readonly fallbackReason?: "tool-calls" | "limit" | "max-steps";
+```
+
+Why the loop could not retry. `tool-calls`: the step asked for tools.
+`limit`: the guardrail had used every retry. `max-steps`: the run had no
+step left. Present only with `fallback`.
+
+##### maxRetries
+
+```ts
+readonly maxRetries: number;
+```
+
+The most retries this guardrail may ask for in one run.
+
+##### outcome
+
+```ts
+readonly outcome: "retried" | "fallback";
+```
+
+##### retriesUsed
+
+```ts
+readonly retriesUsed: number;
+```
+
+Retries this guardrail had used in the run before this one.
 
 ***
 
@@ -6773,6 +6954,25 @@ The `guardrail.evaluated` event.
 
 ***
 
+### GuardrailFallback
+
+```ts
+type GuardrailFallback = 
+  | {
+  verdict: "allow";
+}
+  | {
+  text: string;
+  verdict: "replace" | "edit";
+};
+```
+
+What the check does when it cannot retry: the verdict it would have given.
+An `allow` passes on the text the check was handed. A `replace` or an `edit`
+sends `text`, the same way the verdicts of those names do.
+
+***
+
 ### GuardrailVerdict
 
 ```ts
@@ -6784,7 +6984,8 @@ type GuardrailVerdict =
   reasons?: readonly string[];
   text: string;
   verdict: "replace" | "edit";
-};
+}
+  | GuardrailRetry;
 ```
 
 What the check decided. `replace` and `edit` both send `text` in place of
@@ -6834,6 +7035,10 @@ readonly text: string;
 ```ts
 readonly verdict: "replace" | "edit";
 ```
+
+***
+
+[`GuardrailRetry`](#guardrailretry)
 
 ***
 
@@ -6972,12 +7177,13 @@ How a new slot member takes the place of an old one: in the same position, or at
 ### PolicyRecipe
 
 ```ts
-type PolicyRecipe = Omit<ContextAssembledPayload, "rendererVersion" | "renderedHash" | "toolChoice">;
+type PolicyRecipe = Omit<ContextAssembledPayload, "rendererVersion" | "renderedHash" | "toolChoice" | "guardrailNotes">;
 ```
 
 The recipe fields the policy knows. The renderer supplies `rendererVersion`
 and `renderedHash`. The loop supplies `toolChoice`, which changes the request
-and never the blocks, so a policy has nothing to decide about it.
+and never the blocks, so a policy has nothing to decide about it. The loop
+supplies `guardrailNotes` too, because it adds them after the policy decided.
 
 ***
 
@@ -7750,6 +7956,16 @@ Stable code for every refusal that comes from the conversation being deleted.
 
 ***
 
+### DEFAULT\_MAX\_RETRIES
+
+```ts
+const DEFAULT_MAX_RETRIES: 1 = 1;
+```
+
+How many retries a guardrail may ask for in one run when it does not say.
+
+***
+
 ### DEFAULT\_POLICY
 
 ```ts
@@ -8272,6 +8488,34 @@ which is what should happen to a run that has been declared over.
 #### Returns
 
 `Promise`\<`void`\>
+
+***
+
+### appendGuardrailNotes()
+
+```ts
+function appendGuardrailNotes(blocks, notes): readonly Block[];
+```
+
+The blocks with the run's notes added as one user block at the end. With
+no notes, the blocks come back unchanged.
+
+The loop calls this on every step after a retry, and a rebuild calls it with
+the notes the record states, so both build the same request.
+
+#### Parameters
+
+##### blocks
+
+readonly [`Block`](#block)[]
+
+##### notes
+
+readonly [`GuardrailNote`](#guardrailnote)[]
+
+#### Returns
+
+readonly [`Block`](#block)[]
 
 ***
 
@@ -8916,6 +9160,35 @@ readonly [`Block`](#block)[]
 #### Returns
 
 readonly [`Group`](#group)[]
+
+***
+
+### guardrailNoteText()
+
+```ts
+function guardrailNoteText(guardrailId, note): string;
+```
+
+The text the model reads for one note: the host's note, after a sentence
+that says what happened, inside a `<context>` tag named for the guardrail.
+
+Every byte here goes into the request, so a change to the wording changes
+what a run sends. A rebuild reads the recorded text, never this function, so
+a change here does not break the rebuild of an older run.
+
+#### Parameters
+
+##### guardrailId
+
+`string`
+
+##### note
+
+`string`
+
+#### Returns
+
+`string`
 
 ***
 
@@ -9569,7 +9842,8 @@ The guardrails a run asks, in the order it asks them.
 Throws a `TypeError` when both `guardrails` and `guardrail` are set, because
 nothing would say which goes first. Throws one too when two guardrails share
 an `id`, because every `guardrail.evaluated` names its check by `id`, and two
-checks with one name could not be told apart in the log.
+checks with one name could not be told apart in the log. Throws as well on a
+`maxRetries` that is not a whole number of zero or more.
 
 #### Parameters
 

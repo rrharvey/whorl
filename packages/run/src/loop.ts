@@ -120,7 +120,9 @@ import {
   GUARDRAIL_EVALUATED,
 } from './events.js'
 import type { ToolFulfiller } from './fulfil.js'
+import { appendGuardrailNotes, guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import {
+  DEFAULT_MAX_RETRIES,
   GUARDRAIL_FAILED,
   resolveGuardrails,
   type Guardrail,
@@ -470,6 +472,10 @@ export interface StepLoopStart {
   readonly seq: number
   /** The name of every tool call the run asked for before this step, in order. */
   readonly toolCalls: readonly string[]
+  /** How many retries each guardrail asked for before this step, by guardrail id. */
+  readonly guardrailRetries?: ReadonlyMap<string, number>
+  /** The notes those retries left, in the order the guardrails first asked. */
+  readonly guardrailNotes?: readonly GuardrailNote[]
 }
 
 /**
@@ -520,6 +526,13 @@ export async function runSteps(
   let response: ModelResponse | undefined
   const toolCalls: string[] = [...start.toolCalls]
   const guardrails = resolveGuardrails(request)
+  // How many retries each guardrail has asked for in this run, and the notes
+  // those retries left, by guardrail id. A later note from the same guardrail
+  // takes the place of its earlier one.
+  const retriesUsed = new Map<string, number>(start.guardrailRetries ?? [])
+  const notes = new Map<string, GuardrailNote>(
+    (start.guardrailNotes ?? []).map((note) => [note.guardrailId, note]),
+  )
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -634,7 +647,11 @@ export async function runSteps(
       const stepContext = { stepIndex, toolCalls: [...toolCalls], path }
       // Asked after the hooks, so the function sees the path assembly sees.
       step = resolveStepSettings(request, request.stepSettings?.(stepContext) ?? {}, config.tools)
-      coveredBy = guardrails.filter((guardrail) => guardrail.covers?.(stepContext) ?? true)
+      // A guardrail that asked for a retry in this run checks every later step,
+      // whatever its `covers` says, so the reply its note asked for is checked.
+      coveredBy = guardrails.filter(
+        (guardrail) => notes.has(guardrail.id) || (guardrail.covers?.(stepContext) ?? true),
+      )
       stepPath = path
       decision = policy.decide(
         {
@@ -663,9 +680,12 @@ export async function runSteps(
       return await fail(error.code, error.message)
     }
 
+    // A retry's note goes after the blocks the policy chose, as one user block.
+    // The policy never sees it, so every policy works with notes unchanged.
+    const stepNotes = [...notes.values()]
     const rendered = request.renderer.render({
       model: step.model,
-      blocks: decision.blocks,
+      blocks: appendGuardrailNotes(decision.blocks, stepNotes),
       sampling: step.sampling,
       tools: step.tools,
       ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
@@ -694,6 +714,9 @@ export async function runSteps(
         // because it changes the request and never the blocks. A rebuild
         // reads it back off this field and hands it to the renderer as it was.
         ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
+        // Loop-written too, and it changes the bytes. A rebuild adds the same
+        // block from this field.
+        ...(stepNotes.length === 0 ? {} : { guardrailNotes: stepNotes }),
         rendererVersion: rendered.rendererVersion,
         renderedHash: renderedHash(rendered.body),
         ...(proposalHookVersions.length === 0 ? {} : { proposalHookVersions }),
@@ -836,7 +859,7 @@ export async function runSteps(
     let judged: Judged = { response, initiator: 'model' }
     if (covered) {
       try {
-        judged = await judgeChain(
+        const chain = await judgeChain(
           run,
           coveredBy,
           response,
@@ -849,8 +872,21 @@ export async function runSteps(
             toolCalls: calls,
             path: stepPath,
           },
+          { used: retriesUsed, stepLeft: stepIndex + 1 < config.maxSteps },
           now,
         )
+        if ('retry' in chain) {
+          // The text stays off the conversation, and the client never saw it,
+          // because the step was covered. The next step is assembled from the
+          // same path, with the note added after the policy's blocks.
+          const { guardrailId, note } = chain.retry
+          retriesUsed.set(guardrailId, (retriesUsed.get(guardrailId) ?? 0) + 1)
+          notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
+          run.stage(STEP_COMPLETED, { stepIndex }, refs)
+          stepIndex += 1
+          continue
+        }
+        judged = chain
       } catch (error) {
         if (!(error instanceof GuardrailThrew)) throw error
         return await fail(
@@ -1036,17 +1072,19 @@ async function judgeChain(
   guardrails: readonly Guardrail[],
   response: ModelResponse,
   refs: StageRefs,
-  input: Omit<GuardrailInput, 'text'>,
+  input: Omit<GuardrailInput, 'text' | 'retriesUsed'>,
+  retries: RetryRoom,
   now: () => number,
-): Promise<Judged> {
+): Promise<Judged | { readonly retry: AskedRetry }> {
   let judged: Judged = { response, initiator: 'model' }
   for (const guardrail of guardrails) {
-    let next
+    let next: JudgeOutcome
     try {
-      next = await judge(run, guardrail, judged.response, refs, input, now)
+      next = await judge(run, guardrail, judged.response, refs, input, retries, now)
     } catch (error) {
       throw new GuardrailThrew(guardrail.id, error)
     }
+    if ('retry' in next) return next
     judged = {
       response: next.judged.response,
       initiator: judged.initiator === 'system' ? 'system' : next.judged.initiator,
@@ -1056,14 +1094,38 @@ async function judgeChain(
   return judged
 }
 
+/** Whether a retry can be honored on this step: the retries each guardrail used, and room for one more step. */
+interface RetryRoom {
+  readonly used: ReadonlyMap<string, number>
+  readonly stepLeft: boolean
+}
+
+/** A retry the loop will honor: which guardrail asked, and its note as written. */
+interface AskedRetry {
+  readonly guardrailId: string
+  readonly note: string
+}
+
+/** What one check decided: a stored response and whether the chain ends, or a retry. */
+type JudgeOutcome =
+  | { readonly judged: Judged; readonly final: boolean }
+  | { readonly retry: AskedRetry }
+
 /**
  * Runs one guardrail over one step's text, writes `guardrail.evaluated`, and
- * hands back the response the step stores, and whether the chain ends here.
+ * hands back the response the step stores and whether the chain ends here, or
+ * the retry the loop should run.
  *
  * A step with no text has nothing to judge, so it is stored as it came and no
  * event is written. On a replace or an edit the stored text is the verdict's,
- * appended with `initiator: system`, because host code wrote it. The model's
- * own text stays on the event, tagged `internal`.
+ * appended with `initiator: system`, because host code wrote it. The text the
+ * check was handed stays on the event, tagged `internal`.
+ *
+ * A retry ends the chain when the loop can honor it. When it cannot, because
+ * the step asked for tools, the guardrail used its retries, or the run has no
+ * step left, the guardrail's fallback is its verdict, and the chain goes on as
+ * it would after that verdict. Either way the event records the retry and what
+ * became of it.
  *
  * A check that throws still writes the event, with the verdict `error`, so the
  * log shows the check ran and what it was given. The error then goes on up and
@@ -1074,9 +1136,10 @@ async function judge(
   guardrail: Guardrail,
   response: ModelResponse,
   refs: StageRefs,
-  input: Omit<GuardrailInput, 'text'>,
+  input: Omit<GuardrailInput, 'text' | 'retriesUsed'>,
+  retries: RetryRoom,
   now: () => number,
-): Promise<{ readonly judged: Judged; readonly final: boolean }> {
+): Promise<JudgeOutcome> {
   const text = responseText(response.parts)
   if (text === '') return { judged: { response, initiator: 'model' }, final: true }
   const head = input.path.at(-1)
@@ -1089,10 +1152,11 @@ async function judge(
       ? {}
       : { toolCallIds: input.toolCalls.map((call) => call.toolCallId) }),
   }
+  const retriesUsed = retries.used.get(guardrail.id) ?? 0
   const startedAt = now()
   let verdict: GuardrailVerdict
   try {
-    verdict = await guardrail.check({ ...input, text })
+    verdict = await guardrail.check({ ...input, text, retriesUsed })
   } catch (error) {
     run.stage(
       GUARDRAIL_EVALUATED,
@@ -1111,24 +1175,82 @@ async function judge(
     run.stage(GUARDRAIL_EVALUATED, { ...base, verdict: 'allow', durationMs }, refs)
     return { judged: { response, initiator: 'model' }, final: false }
   }
+  const reasons =
+    verdict.reasons === undefined || verdict.reasons.length === 0
+      ? {}
+      : { reasons: [...verdict.reasons] }
+
+  if (verdict.verdict === 'retry') {
+    const maxRetries = guardrail.maxRetries ?? DEFAULT_MAX_RETRIES
+    const fallbackReason =
+      input.toolCalls.length > 0
+        ? ('tool-calls' as const)
+        : retriesUsed >= maxRetries
+          ? ('limit' as const)
+          : !retries.stepLeft
+            ? ('max-steps' as const)
+            : undefined
+    const retried = {
+      ...base,
+      verdict: 'retry' as const,
+      ...reasons,
+      withheld: inlineText(text, ['internal']),
+      note: inlineText(verdict.note, ['internal']),
+      durationMs,
+    }
+    if (fallbackReason === undefined) {
+      run.stage(
+        GUARDRAIL_EVALUATED,
+        { ...retried, retry: { outcome: 'retried', retriesUsed, maxRetries } },
+        refs,
+      )
+      return { retry: { guardrailId: guardrail.id, note: verdict.note } }
+    }
+    const fallback = verdict.fallback
+    run.stage(
+      GUARDRAIL_EVALUATED,
+      {
+        ...retried,
+        retry: {
+          outcome: 'fallback',
+          retriesUsed,
+          maxRetries,
+          fallbackReason,
+          applied: fallback.verdict,
+        },
+      },
+      refs,
+    )
+    if (fallback.verdict === 'allow') {
+      return { judged: { response, initiator: 'model' }, final: false }
+    }
+    return {
+      judged: { response: withText(response, fallback.text), initiator: 'system' },
+      final: fallback.verdict === 'replace',
+    }
+  }
+
   run.stage(
     GUARDRAIL_EVALUATED,
     {
       ...base,
       verdict: verdict.verdict,
-      ...(verdict.reasons === undefined || verdict.reasons.length === 0
-        ? {}
-        : { reasons: [...verdict.reasons] }),
+      ...reasons,
       withheld: inlineText(text, ['internal']),
       durationMs,
     },
     refs,
   )
-  const parts = verdict.text === '' ? [] : [inlineText(verdict.text, ['model-output'])]
   return {
-    judged: { response: { ...response, parts }, initiator: 'system' },
+    judged: { response: withText(response, verdict.text), initiator: 'system' },
     final: verdict.verdict === 'replace',
   }
+}
+
+/** The response with its text swapped for the host's. An empty text leaves no text part. */
+function withText(response: ModelResponse, text: string): ModelResponse {
+  const parts = text === '' ? [] : [inlineText(text, ['model-output'])]
+  return { ...response, parts }
 }
 
 /**

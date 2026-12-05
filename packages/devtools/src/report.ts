@@ -158,6 +158,8 @@ export type ReportNode =
       readonly span: Span
       readonly guardrailId: string
       readonly verdict: string
+      /** On the verdict `retry`: what the loop did with it, as the event states. */
+      readonly retry?: GuardrailRetryNote
       readonly children: readonly ReportNode[]
     }
   | {
@@ -254,6 +256,12 @@ export interface RunSignals {
     readonly notRun: number
   }
   readonly guardrailVerdicts: Readonly<Record<string, number>>
+  /**
+   * Retries guardrails asked for. `retried` counts the ones the loop ran,
+   * each one more model call. `fallbacks` counts the ones it could not run
+   * and answered with the guardrail's fallback.
+   */
+  readonly guardrailRetries: { readonly retried: number; readonly fallbacks: number }
   readonly deviations: Readonly<Record<string, number>>
   readonly compactions: number
   readonly outputTokensPerSecond?: number
@@ -716,12 +724,24 @@ interface ModelBuild {
   firstTokenAt?: number
 }
 
+/**
+ * What the loop did with a guardrail's retry. `retried` ran the step again
+ * with the guardrail's note. `fallback` used the guardrail's fallback verdict,
+ * named in `applied`, for the reason in `fallbackReason`.
+ */
+export interface GuardrailRetryNote {
+  readonly outcome: string
+  readonly fallbackReason?: string
+  readonly applied?: string
+}
+
 interface GuardrailBuild {
   readonly kind: 'guardrail'
   start: number
   end: number
   readonly guardrailId: string
   readonly verdict: string
+  readonly retry?: GuardrailRetryNote
   readonly records: HostRecord[]
   readonly subRuns: RunReport[]
 }
@@ -887,12 +907,14 @@ function buildOne(
         const duration = numberField(payload, 'durationMs')
         const start =
           duration === undefined ? (lastModelEnd(current) ?? event.ts) : event.ts - duration
+        const retry = retryNoteOf(fieldOf(payload, 'retry'))
         current.items.push({
           kind: 'guardrail',
           start,
           end: event.ts,
           guardrailId: stringField(payload, 'guardrailId') ?? 'unknown',
           verdict,
+          ...(retry === undefined ? {} : { retry }),
           records: [],
           subRuns: [],
         })
@@ -1204,6 +1226,7 @@ function nodeOf(
         span: span(item.start, item.end),
         guardrailId: item.guardrailId,
         verdict: item.verdict,
+        ...(item.retry === undefined ? {} : { retry: item.retry }),
         children: nested(item.records, item.subRuns),
       }
     case 'model-call': {
@@ -1670,6 +1693,7 @@ function signalsOf(input: {
     retryWaitMs,
     tools,
     guardrailVerdicts: input.verdicts,
+    guardrailRetries: retriesOf(input.steps),
     deviations: input.deviationKinds,
     compactions: input.compactions,
     ...(generatingSeconds === 0 ? {} : { outputTokensPerSecond: outputTokens / generatingSeconds }),
@@ -1822,6 +1846,33 @@ function addAmount(a: number | undefined, b: number | undefined): { readonly amo
 function fieldOf(value: unknown, name: string): unknown {
   if (typeof value !== 'object' || value === null) return undefined
   return Reflect.get(value, name)
+}
+
+/** The `retry` field of a `guardrail.evaluated`, or `undefined` when it has none with an outcome. */
+function retryNoteOf(value: unknown): GuardrailRetryNote | undefined {
+  const outcome = stringField(value, 'outcome')
+  if (outcome === undefined) return undefined
+  const fallbackReason = stringField(value, 'fallbackReason')
+  const applied = stringField(value, 'applied')
+  return {
+    outcome,
+    ...(fallbackReason === undefined ? {} : { fallbackReason }),
+    ...(applied === undefined ? {} : { applied }),
+  }
+}
+
+/** How many guardrail retries the run's steps ran, and how many fell back. */
+function retriesOf(steps: readonly ReportStep[]): RunSignals['guardrailRetries'] {
+  let retried = 0
+  let fallbacks = 0
+  for (const step of steps) {
+    for (const item of step.children) {
+      if (item.kind !== 'guardrail' || item.retry === undefined) continue
+      if (item.retry.outcome === 'retried') retried += 1
+      else if (item.retry.outcome === 'fallback') fallbacks += 1
+    }
+  }
+  return { retried, fallbacks }
 }
 
 function stringField(value: unknown, name: string): string | undefined {

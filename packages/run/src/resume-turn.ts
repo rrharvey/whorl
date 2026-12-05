@@ -22,6 +22,7 @@ import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
   CONTEXT_ASSEMBLED,
+  GUARDRAIL_EVALUATED,
   MODEL_RESPONSE_COMPLETED,
   STEP_COMPLETED,
   TOOL_CALL_COMPLETED,
@@ -45,6 +46,7 @@ import {
 import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
 import { resolveGuardrails } from './guardrail.js'
+import type { GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
@@ -117,6 +119,50 @@ function toolCallsFrom(events: readonly DurableEvent[]): readonly string[] {
     names.push(event.payload['name'])
   }
   return names
+}
+
+/**
+ * The retries each guardrail asked for in the run so far, and the notes they
+ * left, read off the run's log.
+ *
+ * A retry can come before a step that pauses for a client-side tool. The
+ * retried step may call a tool, and the notes have to stay in the requests
+ * after the resume, as they would have in a run that never paused. The paused
+ * step's `context.assembled` states every note in force, in the text it sent.
+ * No retry can come after that record, because a step that asks for a tool
+ * never retries. The counts come from the `guardrail.evaluated` events that
+ * retried.
+ */
+function guardrailRetriesFrom(events: readonly DurableEvent[]): {
+  readonly used: ReadonlyMap<string, number>
+  readonly notes: readonly GuardrailNote[]
+} {
+  const used = new Map<string, number>()
+  let notes: readonly GuardrailNote[] = []
+  for (const event of events) {
+    if (!isRecord(event.payload)) continue
+    if (event.type === CONTEXT_ASSEMBLED) {
+      notes = notesIn(event.payload['guardrailNotes'])
+      continue
+    }
+    if (event.type !== GUARDRAIL_EVALUATED) continue
+    const { guardrailId, retry } = event.payload
+    if (typeof guardrailId !== 'string' || !isRecord(retry) || retry['outcome'] !== 'retried') {
+      continue
+    }
+    used.set(guardrailId, (used.get(guardrailId) ?? 0) + 1)
+  }
+  return { used, notes }
+}
+
+/** The notes a `context.assembled` states, skipping any entry without both fields. */
+function notesIn(value: unknown): readonly GuardrailNote[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry: unknown) =>
+    isRecord(entry) && typeof entry['guardrailId'] === 'string' && typeof entry['text'] === 'string'
+      ? [{ guardrailId: entry['guardrailId'], text: entry['text'] }]
+      : [],
+  )
 }
 
 /**
@@ -355,12 +401,15 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
 
     run.stage(STEP_COMPLETED, { stepIndex: state.lastStepIndex }, refs)
 
+    const retries = guardrailRetriesFrom(events)
     return await runSteps(run, request, config, policy, registry, now, {
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
       head: appended.head,
       seq: appended.seq,
       toolCalls: toolCallsFrom(events),
+      guardrailRetries: retries.used,
+      guardrailNotes: retries.notes,
     })
   } finally {
     await run.close()

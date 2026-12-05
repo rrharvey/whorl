@@ -76,9 +76,14 @@ export interface ChatToolCall<E extends ChatEvent = ChatEvent> {
 /** What one guardrail decided about a step's text, off its `guardrail.evaluated`. */
 export interface ChatGuardrailCheck {
   readonly guardrailId: string
-  /** `allow`, `replace`, `edit` or `error`, or a verdict a newer build wrote. */
+  /** `allow`, `replace`, `edit`, `error` or `retry`, or a verdict a newer build wrote. */
   readonly verdict: string
   readonly reasons: readonly string[]
+  /**
+   * On a retry the loop could not run, the fallback verdict it used in its
+   * place. Absent on every other check.
+   */
+  readonly fallback?: string
 }
 
 /**
@@ -96,10 +101,17 @@ export interface ChatGuardrail {
 
 /** How much each verdict says about the reply, from a check that threw down to an allow. */
 const VERDICT_WEIGHT: Readonly<Record<string, number>> = {
-  error: 4,
+  error: 5,
+  // A retried step's text is dropped whatever the checks before it did.
+  retry: 4,
   replace: 3,
   edit: 2,
   allow: 0,
+}
+
+/** What a check did to the reply: its fallback when a retry fell back, otherwise its verdict. */
+export function effectiveVerdict(check: ChatGuardrailCheck): string {
+  return check.fallback ?? check.verdict
 }
 
 /** Adds one check to what a step's guardrails decided so far. */
@@ -108,10 +120,10 @@ function withCheck(sofar: ChatGuardrail | undefined, check: ChatGuardrailCheck):
   // A verdict a newer build wrote outweighs an allow, so it still shows.
   const weight = (verdict: string) => VERDICT_WEIGHT[verdict] ?? 1
   const strongest = checks.reduce((top, next) =>
-    weight(next.verdict) > weight(top.verdict) ? next : top,
+    weight(effectiveVerdict(next)) > weight(effectiveVerdict(top)) ? next : top,
   )
   return {
-    verdict: strongest.verdict,
+    verdict: effectiveVerdict(strongest),
     reasons: checks.flatMap((entry) => entry.reasons),
     checks,
   }
@@ -126,6 +138,7 @@ export function guardrailBadge(verdict: string): { readonly kind: string; readon
   if (verdict === 'replace') return { kind: 'unavailable', word: 'replaced' }
   if (verdict === 'edit') return { kind: 'unavailable', word: 'edited' }
   if (verdict === 'error') return { kind: 'error', word: 'check failed' }
+  if (verdict === 'retry') return { kind: 'unavailable', word: 'held back, asked again' }
   return { kind: 'muted', word: verdict }
 }
 
@@ -161,6 +174,11 @@ export type ChatItem<E extends ChatEvent = ChatEvent> =
       readonly stepIndex?: number
       /** The guardrail's verdict on the step that wrote this reply. */
       readonly guardrail?: ChatGuardrail
+      /**
+       * The earlier steps of the run that wrote a reply a guardrail held back
+       * and asked the model to write again, by step index. Absent when none did.
+       */
+      readonly askedAgain?: readonly number[]
     }
   | { readonly kind: 'tool'; readonly call: ChatToolCall<E> }
   | { readonly kind: 'run'; readonly run: ChatRun }
@@ -251,6 +269,8 @@ export function buildChat<E extends ChatEvent>(
   // Keyed by run and step. The check is written before the reply it judged,
   // and the two sit on different streams, so either can come first here.
   const checks = new Map<string, ChatGuardrail>()
+  // The steps of each run whose reply a guardrail held back and asked for again.
+  const retried = new Map<string, number[]>()
   let index = 0
 
   const callOf = (toolCallId: string, name: string | undefined): CallDraft<E> => {
@@ -356,8 +376,24 @@ export function buildChat<E extends ChatEvent>(
         const verdict = typeof payload['verdict'] === 'string' ? payload['verdict'] : 'unknown'
         const guardrailId =
           typeof payload['guardrailId'] === 'string' ? payload['guardrailId'] : 'unknown'
+        const retry = fields(payload['retry'])
+        const fallback =
+          retry['outcome'] === 'fallback' && typeof retry['applied'] === 'string'
+            ? retry['applied']
+            : undefined
+        if (retry['outcome'] === 'retried') {
+          retried.set(runId, [...(retried.get(runId) ?? []), event.stepIndex])
+        }
         const key = stepKey(runId, event.stepIndex)
-        checks.set(key, withCheck(checks.get(key), { guardrailId, verdict, reasons }))
+        checks.set(
+          key,
+          withCheck(checks.get(key), {
+            guardrailId,
+            verdict,
+            reasons,
+            ...(fallback === undefined ? {} : { fallback }),
+          }),
+        )
       }
     } else if (event.type === 'model.request.retried') {
       if (step !== undefined) step.retries += 1
@@ -396,9 +432,13 @@ export function buildChat<E extends ChatEvent>(
 
   return out.map((slot): ChatItem<E> => {
     if (slot.kind === 'message') {
-      return slot.runId === undefined || slot.stepIndex === undefined
-        ? slot
-        : checkedMessage(slot, checks.get(stepKey(slot.runId, slot.stepIndex)))
+      if (slot.runId === undefined || slot.stepIndex === undefined) return slot
+      const at = slot.stepIndex
+      const askedAgain = (retried.get(slot.runId) ?? []).filter((step) => step < at)
+      return checkedMessage(
+        askedAgain.length === 0 ? slot : { ...slot, askedAgain },
+        checks.get(stepKey(slot.runId, slot.stepIndex)),
+      )
     }
     if (slot.kind !== 'draft') return slot
     const { arguments: asked, runId, stepIndex, durationMs, problem, result, ...rest } = slot.call

@@ -282,6 +282,14 @@ function Block(props: {
             </button>
           )}
         </Show>
+        <Show when={props.block.region === 'notes'}>
+          <span
+            class="mark mark-dev"
+            title="The loop added this block after a guardrail held back a reply and asked the model to write it again. It is not a message in the conversation."
+          >
+            guardrail note
+          </span>
+        </Show>
         <Show when={props.block.synthesized}>
           <span
             class="mark mark-dev"
@@ -361,7 +369,7 @@ function Block(props: {
 /** A bar as wide as the request's blocks, one segment per block, coloured by region. */
 function SizeBar(props: { readonly blocks: readonly RequestBlock[] }) {
   const total = () => props.blocks.reduce((sum, block) => sum + block.bytes, 0)
-  const regions = (['system', 'slots', 'transcript'] as const).map((region) => ({
+  const regions = (['system', 'slots', 'transcript', 'notes'] as const).map((region) => ({
     region,
     blocks: () => props.blocks.filter((block) => block.region === region),
   }))

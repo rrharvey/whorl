@@ -27,6 +27,7 @@ import type {
   TransientEvent,
 } from '@rrharvey/whorl-events'
 import type { ModelUsage, StopReason } from './model.js'
+import type { GuardrailNote } from './guardrail-note.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
 import type { ToolSlotWrite } from '@rrharvey/whorl-tools'
@@ -558,6 +559,14 @@ export interface ContextAssembledPayload {
    * for it: an older reader ignores a key it does not recognize.
    */
   readonly toolChoice?: ToolChoice
+  /**
+   * The notes guardrails asked the model to read before it writes a step
+   * again, in the order they were asked, each with the text the request sent.
+   * The loop adds them as one user block at the end of the request, after the
+   * policy decided, and writes them here, so a rebuild adds the same block.
+   * Absent on a step no retry came before.
+   */
+  readonly guardrailNotes?: readonly GuardrailNote[]
 
   // ── The system prompt ─────────────────────────────────────────────────────
   // Either the text, or a pointer back to the step that last stated it.
@@ -846,17 +855,50 @@ export interface GuardrailEvaluatedPayload {
    * so a reader keeps an unknown one as a string. `error` means the check
    * threw. The step then fails with `guardrail-failed` and nothing is sent.
    */
-  readonly verdict: 'allow' | 'replace' | 'edit' | 'error'
-  /** Short codes the host gave for a replace or an edit, such as `link`. Absent on an allow. */
+  readonly verdict: 'allow' | 'replace' | 'edit' | 'error' | 'retry'
+  /** Short codes the host gave for a replace, an edit or a retry, such as `link`. Absent on an allow. */
   readonly reasons?: readonly string[]
-  /** What the model wrote, on a replace, an edit or an error. Never on an allow. */
+  /**
+   * The text the check was handed, on a replace, an edit, an error or a retry.
+   * Never on an allow, which passes that text on unchanged.
+   */
   readonly withheld?: ContentPart
+  /**
+   * On a retry, the host's note as the check wrote it, tagged `internal`. The
+   * request carries it inside a tag, as `context.assembled` records it.
+   */
+  readonly note?: ContentPart
+  /** What became of a retry. Present only on the verdict `retry`. */
+  readonly retry?: GuardrailRetryOutcome
   /** The last node of the path the check read. The step's reply is appended under it. */
   readonly headNodeId?: NodeId
   /** The calls the model asked for beside the text. Absent when there were none. */
   readonly toolCallIds?: readonly ToolCallId[]
   /** How long `check` took, in milliseconds, including any call the host made inside it. */
   readonly durationMs?: number
+}
+
+/**
+ * What the loop did with a guardrail's `retry`.
+ *
+ * With `retried`, the step's text was kept off the conversation, and the run
+ * took one more step with the note. With `fallback`, the loop could not retry
+ * and used the guardrail's fallback verdict as its verdict for the step.
+ */
+export interface GuardrailRetryOutcome {
+  readonly outcome: 'retried' | 'fallback'
+  /** Retries this guardrail had used in the run before this one. */
+  readonly retriesUsed: number
+  /** The most retries this guardrail may ask for in one run. */
+  readonly maxRetries: number
+  /**
+   * Why the loop could not retry. `tool-calls`: the step asked for tools.
+   * `limit`: the guardrail had used every retry. `max-steps`: the run had no
+   * step left. Present only with `fallback`.
+   */
+  readonly fallbackReason?: 'tool-calls' | 'limit' | 'max-steps'
+  /** The fallback verdict the loop applied. Present only with `fallback`. */
+  readonly applied?: 'allow' | 'replace' | 'edit'
 }
 
 /** The `guardrail.evaluated` event. */

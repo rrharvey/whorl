@@ -72,6 +72,14 @@ export const CALL_TABS: readonly PanelTab<CallTab>[] = [
 
 type Call = CallDetail<TimelineEvent>
 
+/** A retry's fallback reason, in words. */
+function fallbackWords(reason: string | undefined): string {
+  if (reason === 'tool-calls') return 'the step asked for tools'
+  if (reason === 'limit') return 'the check used every retry'
+  if (reason === 'max-steps') return 'the run had no step left'
+  return reason ?? ''
+}
+
 /** The text of a withheld part, when it was recorded inline. */
 function withheldText(part: unknown): string | undefined {
   if (typeof part !== 'object' || part === null) return undefined
@@ -264,6 +272,29 @@ function ResponseTab(props: {
             <Fact label="verdict" hint="What the check decided about the model's text.">
               <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>
             </Fact>
+            <Show when={check.retry} keyed>
+              {(retry) => (
+                <Fact
+                  label="retry"
+                  hint="What the loop did with the retry. retried: the step ran again with the note, and its text was never stored or sent. fallback: the loop could not retry and used the check's fallback verdict."
+                >
+                  <Badge kind={retry.outcome === 'retried' ? 'unavailable' : 'muted'}>
+                    {retry.outcome}
+                  </Badge>
+                  <Show when={retry.applied}> · applied {retry.applied}</Show>
+                  <Show when={retry.fallbackReason}>
+                    {' '}
+                    · because {fallbackWords(retry.fallbackReason)}
+                  </Show>
+                  <Show when={retry.maxRetries !== undefined}>
+                    <span class="dim">
+                      {' '}
+                      · {retry.retriesUsed ?? 0} of {retry.maxRetries} retries used before
+                    </span>
+                  </Show>
+                </Fact>
+              )}
+            </Show>
             <Show when={check.reasons.length > 0}>
               <Fact label="reasons" hint="The codes the host gave for its verdict.">
                 {check.reasons.join(', ')}
@@ -319,6 +350,16 @@ function ResponseTab(props: {
               {(words) => (
                 <>
                   <p class="micro-label">withheld · what the model wrote, never stored or sent</p>
+                  <Exact text={words} />
+                </>
+              )}
+            </Show>
+            <Show when={withheldText(check.note)} keyed>
+              {(words) => (
+                <>
+                  <p class="micro-label">
+                    note · what the host told the model before it wrote the step again
+                  </p>
                   <Exact text={words} />
                 </>
               )}

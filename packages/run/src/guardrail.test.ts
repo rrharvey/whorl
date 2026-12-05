@@ -27,15 +27,25 @@ import { toolRegistry, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
 import {
+  CONTEXT_ASSEMBLED,
   GUARDRAIL_EVALUATED,
   MODEL_OUTPUT_DELTA,
+  type ContextAssembledPayload,
   MODEL_RESPONSE_FAILED,
   type GuardrailEvaluatedPayload,
   type ModelResponseFailedPayload,
 } from './events.js'
 import { fakeModel, type FakeScript } from './fake-model.js'
-import { GUARDRAIL_FAILED, type Guardrail, type GuardrailInput } from './guardrail.js'
+import {
+  GUARDRAIL_FAILED,
+  resolveGuardrails,
+  type Guardrail,
+  type GuardrailInput,
+  type GuardrailVerdict,
+} from './guardrail.js'
+import { guardrailNoteText } from './guardrail-note.js'
 import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
+import { resumeTurn } from './resume-turn.js'
 import { readStream } from './read.js'
 import type { ProviderRequest, RenderInput, Renderer } from './render.js'
 
@@ -477,5 +487,297 @@ describe('a list of guardrails', () => {
     await expect(take(SAY('hi'), [guardrail(ALLOW), guardrail(ALLOW)])).rejects.toThrow(
       'two guardrails are declared with the id no-links',
     )
+  })
+})
+
+/** A renderer that keeps the blocks of every request, so a test can read what the model was sent. */
+function recording(): { readonly renderer: Renderer; readonly requests: RenderInput[] } {
+  const requests: RenderInput[] = []
+  return {
+    requests,
+    renderer: {
+      ...renderer,
+      render(input) {
+        requests.push(input)
+        return renderer.render(input)
+      },
+    },
+  }
+}
+
+/** The text of a request's last block, which is where a retry's notes go. */
+function lastBlockText(input: RenderInput | undefined): string {
+  return (input?.blocks.at(-1)?.parts ?? [])
+    .map((part) => (part.kind === 'text' ? part.text : ''))
+    .join('\n')
+}
+
+async function noteRecords(
+  store: StorageDriver,
+  run: RunId,
+): Promise<(ContextAssembledPayload['guardrailNotes'] | undefined)[]> {
+  return (
+    (await runEvents(store, run))
+      .filter((event) => event.type === CONTEXT_ASSEMBLED)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the event's own payload
+      .map((event) => (event.payload as ContextAssembledPayload).guardrailNotes)
+  )
+}
+
+const TONE_NOTE = 'Answer in one short sentence, without a link.'
+
+/** Asks for a retry while the text holds a link, with the fallback given. */
+function retryOnLink(
+  fallback: Extract<GuardrailVerdict, { verdict: 'retry' }>['fallback'],
+  extra: Partial<Guardrail> = {},
+): Guardrail {
+  return {
+    id: 'no-links',
+    version: '1',
+    check: ({ text }) =>
+      /example\.com/.test(text)
+        ? { verdict: 'retry', note: TONE_NOTE, reasons: ['link'], fallback }
+        : { verdict: 'allow' },
+    ...extra,
+  }
+}
+
+describe('a retry', () => {
+  it('keeps the text off the conversation and asks again, with the note at the end of the request', async () => {
+    const { renderer: seen, requests } = recording()
+    const { result, streamed, store } = await take(
+      [SAY('See example.com.'), SAY('Rain by noon.')],
+      retryOnLink({ verdict: 'replace', text: 'Rain is likely.' }),
+      { renderer: seen },
+    )
+    expect(result.ok).toBe(true)
+    // Neither step streamed. The client only ever sees the checked reply.
+    expect(streamed).toStrictEqual([])
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'model' }])
+
+    const note = guardrailNoteText('no-links', TONE_NOTE)
+    expect(note).toContain('<context source="guardrail:no-links">')
+    expect(note).toContain(TONE_NOTE)
+    // The first request has no note. The second ends with one user block that
+    // carries it, and the rejected text is nowhere in it.
+    expect(lastBlockText(requests[0])).not.toContain(TONE_NOTE)
+    expect(requests[1]?.blocks.at(-1)?.role).toBe('user')
+    expect(lastBlockText(requests[1])).toBe(note)
+    expect(JSON.stringify(requests[1]?.blocks)).not.toContain('example.com')
+    expect(await noteRecords(store, result.runId)).toStrictEqual([
+      undefined,
+      [{ guardrailId: 'no-links', text: note }],
+    ])
+
+    const [retried, allowed] = await evaluations(store, result.runId)
+    expect(retried).toMatchObject({
+      stepIndex: 0,
+      verdict: 'retry',
+      reasons: ['link'],
+      withheld: { data: 'See example.com.', tags: ['internal'] },
+      note: { data: TONE_NOTE, tags: ['internal'] },
+      retry: { outcome: 'retried', retriesUsed: 0, maxRetries: 1 },
+    })
+    expect(allowed).toMatchObject({ stepIndex: 1, verdict: 'allow' })
+  })
+
+  it('applies the fallback once the guardrail has used its retries', async () => {
+    const seen: number[] = []
+    const check = retryOnLink({ verdict: 'replace', text: 'Rain is likely.' })
+    const { result, store } = await take([SAY('See example.com.'), SAY('Or example.com.')], {
+      ...check,
+      check: (input) => {
+        seen.push(input.retriesUsed)
+        return check.check(input)
+      },
+    })
+    expect(result.ok).toBe(true)
+    expect(seen).toStrictEqual([0, 1])
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain is likely.', initiator: 'system' }])
+    const [, fell] = await evaluations(store, result.runId)
+    expect(fell?.retry).toStrictEqual({
+      outcome: 'fallback',
+      retriesUsed: 1,
+      maxRetries: 1,
+      fallbackReason: 'limit',
+      applied: 'replace',
+    })
+  })
+
+  it('takes maxRetries from the guardrail, and 0 always falls back', async () => {
+    const { result, store } = await take(
+      SAY('See example.com.'),
+      retryOnLink({ verdict: 'allow' }, { maxRetries: 0 }),
+    )
+    expect(result.ok).toBe(true)
+    // An allow fallback passes on the text the check was handed.
+    expect(await answers(store)).toStrictEqual([{ text: 'See example.com.', initiator: 'model' }])
+    expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
+      outcome: 'fallback',
+      fallbackReason: 'limit',
+      applied: 'allow',
+    })
+  })
+
+  it('falls back on a step that asked for tools', async () => {
+    const { result, store } = await take(
+      [{ ...SAY('See example.com.'), toolCalls: [FORECAST_CALL] }, SAY('Rain by noon.')],
+      retryOnLink({ verdict: 'edit', text: 'Checking.' }),
+      {
+        tools: toolRegistry([
+          { declaration: FORECAST, run: () => Promise.resolve({ content: 'rain at 11' }) },
+        ]),
+      },
+    )
+    expect(result.ok).toBe(true)
+    const [fell] = await evaluations(store, result.runId)
+    expect(fell?.retry).toMatchObject({ outcome: 'fallback', fallbackReason: 'tool-calls' })
+    expect((await answers(store)).map((answer) => answer.text)).toStrictEqual([
+      'Checking.',
+      'Rain by noon.',
+    ])
+  })
+
+  it('falls back when the run has no step left', async () => {
+    const { result, store } = await take(
+      SAY('See example.com.'),
+      retryOnLink({ verdict: 'replace', text: 'Rain is likely.' }),
+      { assembly: { budgetLimit: 100_000, maxSteps: 1 } },
+    )
+    expect(result.ok).toBe(true)
+    expect((await evaluations(store, result.runId))[0]?.retry).toMatchObject({
+      outcome: 'fallback',
+      fallbackReason: 'max-steps',
+    })
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain is likely.', initiator: 'system' }])
+  })
+
+  it('treats a fallback as the check’s verdict in a chain, so an allow keeps an earlier edit', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('See example.com. Call 555-0100.'), [
+      seeing('no-phones', seen, (text) => ({
+        verdict: 'edit',
+        text: text.replace(' Call 555-0100.', ''),
+      })),
+      { ...retryOnLink({ verdict: 'allow' }, { maxRetries: 0 }), id: 'retry-links' },
+      seeing('after', seen, ALLOW),
+    ])
+    expect(result.ok).toBe(true)
+    // The check after the fallback still ran, on the edited text.
+    expect(seen).toStrictEqual([
+      'no-phones: See example.com. Call 555-0100.',
+      'after: See example.com.',
+    ])
+    expect(await answers(store)).toStrictEqual([{ text: 'See example.com.', initiator: 'system' }])
+  })
+
+  it('ends the chain at a retry it honors, and the checks after it write nothing', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(
+      [SAY('See example.com.'), SAY('Rain by noon.')],
+      [retryOnLink({ verdict: 'allow' }), seeing('after', seen, ALLOW)],
+    )
+    expect(result.ok).toBe(true)
+    expect(seen).toStrictEqual(['after: Rain by noon.'])
+    expect(
+      (await evaluations(store, result.runId)).map((e) => [e.stepIndex, e.guardrailId, e.verdict]),
+    ).toStrictEqual([
+      [0, 'no-links', 'retry'],
+      [1, 'no-links', 'allow'],
+      [1, 'after', 'allow'],
+    ])
+  })
+
+  it('checks every later step with the guardrail that asked, whatever covers says', async () => {
+    const { result, store } = await take(
+      [SAY('See example.com.'), SAY('Or example.com.')],
+      retryOnLink(
+        { verdict: 'replace', text: 'Rain is likely.' },
+        { covers: (step) => step.stepIndex === 0 },
+      ),
+    )
+    expect(result.ok).toBe(true)
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain is likely.', initiator: 'system' }])
+  })
+
+  it('keeps the note in the requests after the retried step calls a tool', async () => {
+    const { renderer: seen, requests } = recording()
+    const { result, store } = await take(
+      [SAY('See example.com.'), { ...SAY(''), toolCalls: [FORECAST_CALL] }, SAY('Rain by noon.')],
+      retryOnLink({ verdict: 'replace', text: 'Rain is likely.' }),
+      {
+        renderer: seen,
+        tools: toolRegistry([
+          { declaration: FORECAST, run: () => Promise.resolve({ content: 'rain at 11' }) },
+        ]),
+      },
+    )
+    expect(result.ok).toBe(true)
+    const note = guardrailNoteText('no-links', TONE_NOTE)
+    expect(requests.map(lastBlockText)).toStrictEqual(['will it rain in Oslo?', note, note])
+    expect(await answers(store)).toContainEqual({ text: 'Rain by noon.', initiator: 'model' })
+  })
+
+  it('keeps the count and the note across a pause for a client-side tool', async () => {
+    const APPROVE: ToolDeclaration = {
+      name: 'approve',
+      description: 'Waits for a person to approve the forecast',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: true,
+      honorsIdempotencyKey: false,
+      clientSide: true,
+    }
+    const approveCall = {
+      toolCallId: toolCallId('call_approve'),
+      name: 'approve',
+      arguments: inlineText('{}', ['tool-io'], 'application/json'),
+    }
+    const check = retryOnLink({ verdict: 'replace', text: 'Rain is likely.' })
+    const assembly = { budgetLimit: 100_000, tools: [APPROVE] }
+    const {
+      result: paused,
+      store,
+      conversation,
+    } = await take([SAY('See example.com.'), { ...SAY(''), toolCalls: [approveCall] }], check, {
+      assembly,
+    })
+    if (paused.ok !== 'suspended') throw new Error(`expected a pause: ${JSON.stringify(paused)}`)
+
+    const { renderer: seen, requests } = recording()
+    const resumed = await resumeTurn({
+      driver: store,
+      conversation,
+      context: { ...USER, initiator: 'system' },
+      renderer: seen,
+      adapter: fakeModel(SAY('Or example.com.')),
+      model: 'fake-1',
+      sampling: { maxOutputTokens: 64 },
+      assembly,
+      guardrail: check,
+      runId: paused.runId,
+      toolCallId: paused.toolCallId,
+      result: { content: 'approved' },
+      now: () => NOW + 1_000,
+    })
+    expect(resumed.ok).toBe(true)
+    // The note is still in the request, and the one retry is spent, so the
+    // second link falls back.
+    expect(lastBlockText(requests[0])).toBe(guardrailNoteText('no-links', TONE_NOTE))
+    const last = (await evaluations(store, paused.runId)).at(-1)
+    expect(last?.retry).toMatchObject({ outcome: 'fallback', fallbackReason: 'limit' })
+    expect((await answers(store)).at(-1)).toStrictEqual({
+      text: 'Rain is likely.',
+      initiator: 'system',
+    })
+  })
+
+  it('refuses a maxRetries that is not a whole number of 0 or more', () => {
+    expect(() =>
+      resolveGuardrails({ guardrails: [{ ...guardrail(ALLOW), maxRetries: -1 }] }),
+    ).toThrow('guardrail no-links has maxRetries -1, and it must be a whole number of 0 or more')
+    expect(() =>
+      resolveGuardrails({ guardrails: [{ ...guardrail(ALLOW), maxRetries: 1.5 }] }),
+    ).toThrow(TypeError)
   })
 })

@@ -2588,6 +2588,10 @@ button:disabled {
   background: var(--info);
 }
 
+.sizebar-notes {
+  background: var(--danger);
+}
+
 .sizebar-legend {
   display: flex;
   flex-wrap: wrap;
@@ -2653,6 +2657,11 @@ button:disabled {
 .blk-region-transcript {
   background: color-mix(in srgb, var(--info) 14%, transparent);
   color: var(--info);
+}
+
+.blk-region-notes {
+  background: var(--danger-dim);
+  color: var(--danger);
 }
 
 .blk-size {
