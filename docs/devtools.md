@@ -71,7 +71,9 @@ cost and time add up.
 
 A reply a [guardrail](./glossary.md#guardrail) checked wears a badge: `checked`, `replaced`, `edited` or
 `check failed`. When several checks ran, the badge shows the verdict that changed the
-reply most and how many checks ran.
+reply most and how many checks ran. A reply the model wrote again after a check asked
+for a retry also wears `asked again`, which opens the step whose text was held back. The
+run's line counts those retries.
 
 ### Live updates
 

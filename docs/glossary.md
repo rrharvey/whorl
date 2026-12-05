@@ -133,8 +133,9 @@ any event that has not been flushed.
 
 ### Guardrail
 
-Host code that checks a step's reply before the user sees it. Whorl records its verdict
-as a `guardrail.evaluated` event.
+Host code that checks a step's reply before the user sees it. It can let the reply
+through, change it, or ask the model to write it again. Whorl records its verdict as a
+`guardrail.evaluated` event.
 
 ### Head
 

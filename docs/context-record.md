@@ -30,7 +30,7 @@ in the API reference lists every field. They fall into five groups:
 
 | Group             | Fields                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| What was sent     | `headNodeId`, `substitutions[]`, `slots`, `systemPrompt`, `tools`, `skills`                                                                                  |
+| What was sent     | `headNodeId`, `substitutions[]`, `slots`, `systemPrompt`, `tools`, `skills`, `guardrailNotes`                                                                |
 | Which model       | `model`, `providerId`, sampling settings, `toolChoice`                                                                                                       |
 | Which code        | `assemblyPolicyId`, `assemblyPolicyVersion`, `rendererVersion`, `resolverVersions[]`, `memberRendererVersions[]`, `reducerVersion`, `budgetEstimatorVersion` |
 | Which settings    | `slotBlockPosition`, `includeDate`, `includeInterrupted`, `dataNotice`, `restatementSteps`, `placementPolicy`, `slotOrderingVersions`                        |
@@ -41,6 +41,10 @@ A few fields need a sentence:
 - `headNodeId` is the message the transcript ended on. Walking its parents gives the
   path.
 - `substitutions[]` says which summaries stood in for which ranges of messages.
+- `guardrailNotes` holds the notes a [guardrail](./glossary.md#guardrail)'s retry left, in the exact text sent.
+  The loop adds them as one user block at the end of the request, after the policy
+  decided, and a rebuild adds the same block
+  ([Checking a reply](./checking-a-reply.md#asking-the-model-to-try-again)).
 - `assembledAt` is the clock value assembly used. A date in the prompt comes from this
   field.
 - `systemPromptVersion` and `toolSchemaVersions` answer "did this [run](./glossary.md#run) use the prompt we

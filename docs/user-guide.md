@@ -299,7 +299,7 @@ and [`conversation.md`](./conversation.md) for slot shapes and operations.
 
 A guardrail is a function of yours that reads each reply before the user sees it and
 before Whorl saves it to the conversation. It can let the reply through, swap it for text
-you wrote, or remove parts of it.
+you wrote, remove parts of it, or ask the model to write it again.
 
 ```ts
 import type { Guardrail } from '@rrharvey/whorl-run'
@@ -317,7 +317,7 @@ const noLinks: Guardrail = {
 // in defineAgent: guardrails: [noLinks]
 ```
 
-Five things to know:
+Six things to know:
 
 - **Checked replies don't stream.** The user gets the reply all at once after the check,
   never word by word. To keep some replies streaming, choose which steps get checked with
@@ -331,10 +331,15 @@ Five things to know:
 - **Several guardrails run in order.** Each one checks the text the one before it let
   through, and a `replace` stops the rest.
   [`checking-a-reply.md`](./checking-a-reply.md#several-checks) has the rules.
+- **A guardrail can ask for another try.** A `retry` verdict drops the reply and runs the
+  step again with a note you wrote, such as "answer without a link". The model never sees
+  the reply it is replacing. A `fallback` verdict applies once the retries run out.
+  [`checking-a-reply.md`](./checking-a-reply.md#asking-the-model-to-try-again) has the rules.
 
 ### Choosing which steps get checked: `covers`
 
-Without `covers`, Whorl checks every step, and no reply streams. Add a `covers` function
+Without `covers`, Whorl checks every step, and no reply streams. After a guardrail asks
+for a retry, it checks every later step of the run, whatever `covers` says. Add a `covers` function
 when you want some steps to stream. Whorl calls your function once before each step. When
 it returns `true`, Whorl checks that step. When it returns `false`, the step streams to
 the user word by word and the guardrail never sees it.

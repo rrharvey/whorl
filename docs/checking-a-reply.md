@@ -9,16 +9,17 @@ list of `Guardrail` checks with the [run](./glossary.md#run), and Whorl asks the
 
 On a covered step the loop holds back the text [deltas](./glossary.md#delta). Once the model has answered, the
 loop hands the whole text to `check`, along with the calls the model asked for beside it
-and the [path](./glossary.md#path) the step was assembled from. The verdict is `allow`, `replace` or `edit`. An
-allow stores and sends the text as the model wrote it. A replace sends a text the host
-wrote in its place. An edit sends the model's text with parts taken out or changed.
+and the [path](./glossary.md#path) the step was assembled from. The verdict is `allow`, `replace`, `edit` or `retry`. An
+allow sends the text as written. A replace sends the host's own text, and an edit sends
+the model's text with parts changed. A retry drops the text and asks the model to write
+the step again, with a note from the host.
 
-Every check writes `guardrail.evaluated`, an allow as much as a refusal. On a replace or an edit the [event](./glossary.md#event) keeps what
+Every check writes `guardrail.evaluated`. When the text changes, the [event](./glossary.md#event) keeps what
 the model wrote, tagged `internal` so no client is ever sent it. The [conversation](./glossary.md#conversation) holds
 only the text the guardrail chose, so a later turn never reads the withheld text.
 
 The cost is streaming. A covered step's text reaches the client whole, once checked. A
-host that wants streaming on some steps covers only the others, through `covers`.
+host covers only some steps through `covers`.
 
 A text a tool result ends the [turn](./glossary.md#turn) with is not checked. The host wrote that text itself,
 so there is no model output to judge.
@@ -67,7 +68,8 @@ the text the check before it let through:
   to judge.
 - A throw ends the chain and fails the step, as it does with one check.
 
-A check after the one that ended the chain is never asked and writes no event. An edit
+A `retry` the loop honors ends the chain too, as the next section explains. A check after
+the one that ended the chain is never asked and writes no event. An edit
 that leaves no text also ends it, because the next check has nothing to judge.
 Put a check that can replace the whole reply first when the checks after it only matter
 for a reply that survives.
@@ -79,10 +81,69 @@ in one list may not share an `id`, and Whorl throws when they do, because the lo
 not tell their events apart. A check reads only `covers` for itself. A step is held back
 from the client when any check covers it, and only the checks that cover it are asked.
 
+## Asking the model to try again
+
+A replace swaps the model's reply for a fixed text. When the reply only needs a nudge,
+such as a shorter answer or one without a link, a retry lets the model write it again:
+
+<!-- docs-check setup
+import type { Guardrail } from '@rrharvey/whorl-run'
+-->
+
+```ts
+const noLinks: Guardrail = {
+  id: 'no-links',
+  version: '3',
+  maxRetries: 1,
+  check: ({ text }) =>
+    /https?:\/\//.test(text)
+      ? {
+          verdict: 'retry',
+          note: 'Answer without a link. Say what the forecast page said in your own words.',
+          reasons: ['link'],
+          fallback: { verdict: 'replace', text: 'Rain is likely by noon.' },
+        }
+      : { verdict: 'allow' },
+}
+```
+
+The loop keeps the text off the conversation, and the client never sees it, because a
+covered step holds back its deltas. It then runs one more step from the same path, with
+the note added at the end of the request:
+
+- The note goes in a user block of its own, after every block the policy chose, inside a
+  `<context source="guardrail:no-links">` tag. A sentence before the note says a check in
+  the application held back the model's reply, so the model reads the note as the
+  application speaking, not the user. When the agent has a host slot, the data notice
+  also tells the model to rely on `<context>` text.
+- The model never sees the text it is replacing, so write a note that makes sense on its
+  own. The note carries the host's trust, so never copy the model's text or a person's
+  words into it.
+- The note stays in every later request of the run. A model that calls a tool before it
+  answers again still sees it when it answers. A second retry from the same check
+  replaces its earlier note.
+- The check that asked checks every later step of the run, whatever its `covers` says,
+  so the reply its note asked for is always checked.
+
+The loop applies `fallback` in place of a retry in three cases:
+
+- The step asked for tool calls. Dropping the text would drop the calls too.
+- The check has used its `maxRetries` in this run. It defaults to 1, and each retry is
+  a full model call.
+- The run has no step left under `maxSteps`.
+
+A fallback is the check's verdict for the step. An `allow` passes on the text the check
+was handed, an `edit` passes its text on, and a `replace` ends the chain, as those
+verdicts always do. A retry the loop honors ends the chain, and the checks after it write
+nothing for that step. `retriesUsed` on the check's input says how many retries it has
+already used, so a check can word its note for a second try.
+[Record 0046](./decisions/0046-a-guardrail-retry-sends-a-note-never-the-draft.md) explains
+why the model sees only the note.
+
 ## What the check reads
 
 `check` receives the conversation's scope, the run id, the step id, the step index, the
-text, the calls the model asked for beside it, and the path. The text is every inline part of the response
+text, the calls the model asked for beside it, the path, and `retriesUsed`. The text is every inline part of the response
 joined in order. Every tool result of the turn so far is on the path as a `tool` node, so a
 check that needs to know what a tool returned reads it there.
 
@@ -103,12 +164,20 @@ Nothing the model wrote on that step is stored or sent.
 | `replace` | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `edit`    | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `error`   | Nothing. The step fails with `guardrail-failed`         | `verdict: error`, `withheld` text     |
+| `retry`   | Nothing on that step. The next step writes the reply    | `withheld` text, `note`, `retry`      |
 
 With several checks, `withheld` on a replace, an edit or an error is the text that check
 was handed. An allow writes no `withheld`, because it passed on the text it was handed
 unchanged. A reader can follow the chain from the model's text to the stored message one
 event at a time.
 The message is appended with `initiator: system` when any check replaced or edited it.
+
+On a retry, `note` holds the host's note as written, tagged `internal`, and `retry` says
+what the loop did with it. `outcome` is `retried` or `fallback`. A fallback also names
+`fallbackReason`, one of `tool-calls`, `limit` or `max-steps`, and `applied`, the verdict
+it used. Both carry `retriesUsed` and `maxRetries`. The next step's `context.assembled`
+records each note in `guardrailNotes`, in the exact text the request sent, so the dev
+tools rebuild that request byte for byte.
 
 Every `guardrail.evaluated` also says what the check was given, by id. `headNodeId` is the
 last node of the path it read. `toolCallIds` names the calls the model asked for beside

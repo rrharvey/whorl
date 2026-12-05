@@ -33,6 +33,45 @@ describe('verifyRun', () => {
     expect(report.steps[0]).toMatchObject({ status: 'match' })
   })
 
+  it('rebuilds a step after a retry with the note the record names, in a block of its own', async () => {
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([{ text: 'see example.com' }, { text: 'noon' }]),
+      'what time is it?',
+      {
+        guardrails: [
+          {
+            id: 'no-links',
+            version: '1',
+            check: ({ text }) =>
+              text.includes('example.com')
+                ? {
+                    verdict: 'retry',
+                    note: 'Answer without a link.',
+                    fallback: { verdict: 'allow' },
+                  }
+                : { verdict: 'allow' },
+          },
+        ],
+      },
+    )
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: jsonRenderer })
+    expect(report.steps.map((step) => step.status)).toStrictEqual(['match', 'match'])
+
+    const request = await stepRequest(driver, SCOPE, runId, 1, { renderer: jsonRenderer })
+    if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+    expect(request.blocks.map((block) => `${block.region}/${block.role}`)).toStrictEqual([
+      'system/system',
+      'transcript/user',
+      'notes/user',
+    ])
+    expect(request.blocks.at(-1)?.parts[0]?.text).toContain('Answer without a link.')
+    expect(request.record.guardrailNotes).toStrictEqual([
+      { guardrailId: 'no-links', text: request.blocks.at(-1)?.parts[0]?.text },
+    ])
+  })
+
   it('rebuilds each step with the tool choice its record names', async () => {
     const runId = await recordTurn(
       driver,

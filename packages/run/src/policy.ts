@@ -316,11 +316,12 @@ export interface PriorStatements {
 /**
  * The recipe fields the policy knows. The renderer supplies `rendererVersion`
  * and `renderedHash`. The loop supplies `toolChoice`, which changes the request
- * and never the blocks, so a policy has nothing to decide about it.
+ * and never the blocks, so a policy has nothing to decide about it. The loop
+ * supplies `guardrailNotes` too, because it adds them after the policy decided.
  */
 export type PolicyRecipe = Omit<
   ContextAssembledPayload,
-  'rendererVersion' | 'renderedHash' | 'toolChoice'
+  'rendererVersion' | 'renderedHash' | 'toolChoice' | 'guardrailNotes'
 >
 
 /**

@@ -45,7 +45,7 @@ children in the order they ran:
 | ----------------- | ------------------------------------------------------------------------------------- |
 | `before-request`  | Hooks, slot resolvers, step settings and assembly, up to the request going out        |
 | `model-call`      | The request to the closing response, with usage, cost, rates, retries and first token |
-| `guardrail`       | The host's reply check, timed by the `durationMs` its event states                    |
+| `guardrail`       | The host's reply check, timed by its `durationMs`, with what became of a retry        |
 | `tool-call`       | The call's window, its outcome, who answered it, and its own cost rollup              |
 | `host-record`     | One outside call the host recorded, with its priced cost                              |
 | `sub-run`         | A whole `RunReport` for a run beneath this one                                        |
@@ -117,7 +117,7 @@ event.
 `signals` counts over the run's own events: steps, time to the first token, the
 cache-read share of request tokens, request size step by step, stop reasons, missed tool
 calls, retries, tool errors, failures, denials and expiries, calls no handler ran, reply
-check verdicts, assembly [deviations](./glossary.md#deviation), compactions, output speed, and the slowest model or
+check verdicts, reply check retries and fallbacks (`guardrailRetries`), assembly [deviations](./glossary.md#deviation), compactions, output speed, and the slowest model or
 tool call. A wait on a client is never the slowest tool call.
 
 `breakdown` adds up the run and every run beneath it by model, by tool, and by the kind

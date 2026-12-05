@@ -248,6 +248,29 @@ describe('a guardrail check in the chat', () => {
     expect(reply?.kind === 'message' ? reply.guardrail?.verdict : undefined).toBe('quarantine')
   })
 
+  it('counts the retries before a reply, and weighs a fallback by the verdict it applied', () => {
+    const retried: TimelineEvent = {
+      ...event(9, 205, 'guardrail.evaluated', { runId: 'r1', stepIndex: 0 }),
+      payload: { guardrailId: 'no-links', verdict: 'retry', retry: { outcome: 'retried' } },
+    }
+    const fellBack: TimelineEvent = {
+      ...event(9, 215, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1 }),
+      payload: {
+        guardrailId: 'no-links',
+        verdict: 'retry',
+        retry: { outcome: 'fallback', applied: 'replace', fallbackReason: 'limit' },
+      },
+    }
+    const chat = buildChat(items([...turn.slice(0, -2), retried, fellBack, replied, ended]), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.askedAgain : undefined).toStrictEqual([0])
+    expect(reply?.kind === 'message' ? reply.guardrail?.verdict : undefined).toBe('replace')
+    const line = chat.at(-1)
+    const steps = line?.kind === 'run' ? line.run.steps : []
+    expect(steps.map((step) => step.guardrail?.verdict)).toStrictEqual(['retry', 'replace'])
+    expect(guardrailBadge('retry').word).toBe('held back, asked again')
+  })
+
   it('gives each verdict a badge', () => {
     expect(guardrailBadge('allow')).toStrictEqual({ kind: 'muted', word: 'checked' })
     expect(guardrailBadge('replace').word).toBe('replaced')

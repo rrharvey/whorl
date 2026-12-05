@@ -10,6 +10,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - function `abandonRequest(options: AbandonRequestOptions): Promise<void>`: Closes one abandoned request and ends the run it was in.
 - interface `AbandonRequestOptions`: Settings for `abandonRequest`.
 - type `AgentRunConfig`: The part of a turn that describes the agent: who it is, what it calls, what it may do, and what it sees beside the transcript.
+- function `appendGuardrailNotes(blocks: readonly Block[], notes: readonly GuardrailNote[]): readonly Block[]`: The blocks with the run's notes added as one user block at the end.
 - function `appendSlotOperation(conversation: ConversationWriter, declaration: SlotDeclaration, state: FoldedSlotState, attempted: SlotOperation, context: CommandContext, resolvers: ResolverRegistry): Promise<AppendSlotOperationResult>`: Checks one operation against the slot's declaration and its current state, then writes the result either way: a `context.state.appended` event if it's allowed, or a `context.state.denied` event with the reason if it's not.
 - type `AppendSlotOperationResult`: Whether a slot operation was applied, and where its event landed in the log.
 - function `appendSlotOperationToRun(run: RunWriter, declaration: SlotDeclaration, state: FoldedSlotState, attempted: SlotOperation, initiator: Initiator, anchor: NodeId | undefined, resolvers: ResolverRegistry, refs: StageRefs): Promise<AppendSlotOperationResult>`: The same check-then-write as appendSlotOperation, for a slot operation that happens mid-run rather than while idle.
@@ -48,6 +49,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - function `dataNotice(kinds: DataNoticeKinds): string | undefined`: The notice that tells the model how to read slot content and tool results, or `undefined` when there is nothing for it to explain.
 - interface `DataNoticeKinds`: Which kinds of content the payload may hold, and so which sentences the notice needs.
 - interface `Decision`: What an AssemblyPolicy chose for one step: the blocks to send, the rules it bent, and how it got there.
+- const `DEFAULT_MAX_RETRIES: 1`: How many retries a guardrail may ask for in one run when it does not say.
 - const `DEFAULT_POLICY: AssemblyPolicy`: Whorl's own assembly policy.
 - const `DEFAULT_POLICY_ID: "whorl/default"`: The id the default policy records on every `context.assembled`.
 - const `DEFAULT_POLICY_VERSION: 8`: The default policy's version.
@@ -88,7 +90,12 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - const `GUARDRAIL_FAILED: "guardrail-failed"`: The failure code for a check that threw.
 - type `GuardrailEvaluated`: The `guardrail.evaluated` event.
 - interface `GuardrailEvaluatedPayload`: A host's guardrail checked a step's final text before it was sent or stored.
+- type `GuardrailFallback`: What the check does when it cannot retry: the verdict it would have given.
 - interface `GuardrailInput`: What a check is told about the text it judges.
+- interface `GuardrailNote`: One guardrail's note, as the request carries it.
+- function `guardrailNoteText(guardrailId: string, note: string): string`: The text the model reads for one note: the host's note, after a sentence that says what happened, inside a `<context>` tag named for the guardrail.
+- interface `GuardrailRetry`: Asks the model to write the step again, with a note from the host.
+- interface `GuardrailRetryOutcome`: What the loop did with a guardrail's `retry`.
 - interface `GuardrailSource`: Where a run's guardrails come from: a list, or the single check a host set before lists.
 - type `GuardrailVerdict`: What the check decided.
 - function `hasValue(field: Restated<T>): field is RestatedValue<T>`: True when the value is right here, with nothing to fetch and no hop to follow.

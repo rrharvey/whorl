@@ -141,6 +141,25 @@ export function ChatView(props: {
             </Show>
           </div>
           <div class="chat-acts">
+            <Show when={given.item.askedAgain} keyed>
+              {(steps) => (
+                <button
+                  type="button"
+                  class="link-button"
+                  title="A guardrail held back the model's earlier reply and asked it to write the reply again with a note. Open the step it held back to see the text and the note."
+                  onClick={() => {
+                    const held = steps.at(-1)
+                    if (given.item.runId !== undefined && held !== undefined) {
+                      props.onInspect({ kind: 'call', runId: given.item.runId, stepIndex: held })
+                    }
+                  }}
+                >
+                  <Badge kind="unavailable">
+                    {steps.length === 1 ? 'asked again' : `asked again ${steps.length} times`}
+                  </Badge>
+                </button>
+              )}
+            </Show>
             <Show when={given.item.guardrail} keyed>
               {(checked) => (
                 <button
@@ -267,8 +286,14 @@ export function ChatView(props: {
     // Checks that changed or blocked a reply. An allow is already on the reply.
     const intervened = () =>
       run().steps.filter(
-        (step) => step.guardrail !== undefined && step.guardrail.verdict !== 'allow',
+        (step) =>
+          step.guardrail !== undefined &&
+          step.guardrail.verdict !== 'allow' &&
+          step.guardrail.verdict !== 'retry',
       ).length
+    // Steps whose reply a check held back and asked the model to write again.
+    const askedAgain = () =>
+      run().steps.filter((step) => step.guardrail?.verdict === 'retry').length
     const checkFailed = () => run().steps.some((step) => step.guardrail?.verdict === 'error')
     // Records the host made under this run outside any tool call. A record
     // made inside a call shows in that call's card.
@@ -342,6 +367,11 @@ export function ChatView(props: {
               {checkFailed()
                 ? 'guardrail check failed'
                 : `guardrail changed ${intervened()} ${intervened() === 1 ? 'reply' : 'replies'}`}
+            </Badge>
+          </Show>
+          <Show when={askedAgain() > 0}>
+            <Badge kind="unavailable">
+              guardrail asked again {askedAgain()} {askedAgain() === 1 ? 'time' : 'times'}
             </Badge>
           </Show>
           <Show when={run().retries > 0}>

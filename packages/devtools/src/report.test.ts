@@ -205,6 +205,41 @@ describe('runReport', () => {
     expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
   })
 
+  it('shows what became of a retry on each check, and counts retries and fallbacks', async () => {
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([{ text: 'see example.com' }, { text: 'or example.com' }]),
+      'forecast?',
+      {
+        guardrails: [
+          {
+            id: 'no-links',
+            version: '1',
+            check: ({ text }) =>
+              text.includes('example.com')
+                ? {
+                    verdict: 'retry',
+                    note: 'Answer without a link.',
+                    fallback: { verdict: 'replace', text: 'Sunny.' },
+                  }
+                : { verdict: 'allow' },
+          },
+        ],
+      },
+    )
+
+    const { report: run } = await report(driver, runId)
+    const checks = run.steps.flatMap((step) =>
+      step.children.flatMap((node) => (node.kind === 'guardrail' ? [node] : [])),
+    )
+    expect(checks.map((node) => [node.verdict, node.retry])).toStrictEqual([
+      ['retry', { outcome: 'retried' }],
+      ['retry', { outcome: 'fallback', fallbackReason: 'limit', applied: 'replace' }],
+    ])
+    expect(run.signals.guardrailVerdicts).toStrictEqual({ retry: 2 })
+    expect(run.signals.guardrailRetries).toStrictEqual({ retried: 1, fallbacks: 1 })
+  })
+
   it('nests three host records under one tool call, sums their cost, and counts overlaps once', async () => {
     const clock = steppingClock(3_000_000)
     const tools = toolRegistry([

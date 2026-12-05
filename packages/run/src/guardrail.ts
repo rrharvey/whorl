@@ -14,7 +14,9 @@
  * listed them, and each one judges the text the one before it let through. An
  * allow passes the text on unchanged, and an edit passes on the edited text. A
  * replace ends the chain, because the host wrote that text and nothing is left
- * of the model's to judge. A throw ends it too, and fails the step.
+ * of the model's to judge. A throw ends it too, and fails the step. A retry
+ * ends it and asks the model to write the step again, with a note from the
+ * host.
  *
  * A text a tool result ends the turn with is not checked. The host wrote that
  * text itself, so there is no model output to judge.
@@ -46,6 +48,15 @@ export interface GuardrailInput {
   /** The calls the model asked for beside the text. Empty on a step that answers. */
   readonly toolCalls: readonly ToolCall[]
   /**
+   * How many times this guardrail has already asked the model to try again in
+   * this run. A check can ask for a retry only while this is below its
+   * `maxRetries`, so a check that wants to know whether its retry will be
+   * honored reads it here. The loop always sets it. It is optional so that
+   * code that builds an input by hand, such as a test of a check, still
+   * compiles. Read a missing value as 0.
+   */
+  readonly retriesUsed?: number
+  /**
    * Root to head, oldest first: the path the step was assembled from. Every
    * tool result of the turn so far is on it as a `tool` node, so a check that
    * needs to know what a tool returned reads it here.
@@ -58,7 +69,8 @@ export interface GuardrailInput {
  * the model's. The difference is who wrote it, which the log keeps: a replace
  * is a text the host wrote, and an edit is the model's own text with parts
  * taken out or changed. An empty `text` sends no text at all, which suits text
- * beside a tool call.
+ * beside a tool call. `retry` sends nothing and asks the model to write the
+ * step again, as {@link GuardrailRetry} describes.
  */
 export type GuardrailVerdict =
   | { readonly verdict: 'allow' }
@@ -68,6 +80,46 @@ export type GuardrailVerdict =
       /** Short codes for why, such as `link` or `phone`. Recorded as written. */
       readonly reasons?: readonly string[]
     }
+  | GuardrailRetry
+
+/**
+ * What the check does when it cannot retry: the verdict it would have given.
+ * An `allow` passes on the text the check was handed. A `replace` or an `edit`
+ * sends `text`, the same way the verdicts of those names do.
+ */
+export type GuardrailFallback =
+  | { readonly verdict: 'allow' }
+  | { readonly verdict: 'replace' | 'edit'; readonly text: string }
+
+/**
+ * Asks the model to write the step again, with a note from the host.
+ *
+ * The loop keeps the model's text off the conversation and away from the
+ * client, and runs one more step from the same path. That step's request
+ * carries `note` at its end, after a sentence that says a check in the
+ * application held back the model's reply, inside a `<context>` tag.
+ * The model never sees the text it is replacing, so the note has to make sense
+ * on its own. The note carries the host's trust, so it should hold only text
+ * the host wrote. Never copy the model's text or a person's words into it.
+ *
+ * The note stays in every later request of the run, and this guardrail checks
+ * every later step of the run, whatever its `covers` says. A model that calls a
+ * tool before it answers again still sees the note when it answers.
+ *
+ * The loop applies `fallback` in place of a retry in three cases: the step
+ * asked for tool calls, the guardrail has used its `maxRetries` in this run, or
+ * the run has no step left under `maxSteps`. A fallback is this check's verdict
+ * for the step, so the checks after it still run.
+ */
+export interface GuardrailRetry {
+  readonly verdict: 'retry'
+  /** What the model is told before it writes the step again. */
+  readonly note: string
+  /** Short codes for why, such as `tone`. Recorded as written. */
+  readonly reasons?: readonly string[]
+  /** The verdict to use when the loop cannot retry. */
+  readonly fallback: GuardrailFallback
+}
 
 /**
  * A reply check: it reads a step's text before the client sees it, and lets it
@@ -88,6 +140,12 @@ export interface Guardrail {
    */
   readonly covers?: (step: StepContext) => boolean
   /**
+   * How many times this check may ask the model to try again in one run.
+   * Defaults to 1. With 0, every retry this check asks for applies its
+   * fallback. Each retry is a full model call, so keep this small.
+   */
+  readonly maxRetries?: number
+  /**
    * Judges one step's text. Asked only when the step has text, since a step
    * with none has nothing to judge. A throw writes `guardrail.evaluated` with
    * the verdict `error`, then fails the step with the code `guardrail-failed`.
@@ -106,13 +164,17 @@ export interface GuardrailSource {
   readonly guardrail?: Guardrail
 }
 
+/** How many retries a guardrail may ask for in one run when it does not say. */
+export const DEFAULT_MAX_RETRIES = 1
+
 /**
  * The guardrails a run asks, in the order it asks them.
  *
  * Throws a `TypeError` when both `guardrails` and `guardrail` are set, because
  * nothing would say which goes first. Throws one too when two guardrails share
  * an `id`, because every `guardrail.evaluated` names its check by `id`, and two
- * checks with one name could not be told apart in the log.
+ * checks with one name could not be told apart in the log. Throws as well on a
+ * `maxRetries` that is not a whole number of zero or more.
  */
 export function resolveGuardrails(source: GuardrailSource): readonly Guardrail[] {
   if (source.guardrails !== undefined && source.guardrail !== undefined) {
@@ -123,6 +185,12 @@ export function resolveGuardrails(source: GuardrailSource): readonly Guardrail[]
   for (const guardrail of list) {
     if (seen.has(guardrail.id)) {
       throw new TypeError(`two guardrails are declared with the id ${guardrail.id}`)
+    }
+    const max = guardrail.maxRetries
+    if (max !== undefined && (!Number.isInteger(max) || max < 0)) {
+      throw new TypeError(
+        `guardrail ${guardrail.id} has maxRetries ${String(max)}, and it must be a whole number of 0 or more`,
+      )
     }
     seen.add(guardrail.id)
   }

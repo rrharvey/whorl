@@ -90,7 +90,9 @@ everything the policy built it from. The tab then shows that section as sent, so
 developer can still read the notice on slot content and tool results.
 
 The Parts view lists the request's blocks in the order the model read them. A block
-belongs to one of three regions: `system`, `slots` or `transcript`. A bar across the
+belongs to one of three regions: `system`, `slots` or `transcript`. After a guardrail
+asked for a retry, a fourth region, `notes`, holds the user block of notes the loop added
+at the end, marked `guardrail note`. A bar across the
 top shows each region's share of the request. Each block shows its role, the message it
 came from, its exact bytes and its estimated tokens.
 
@@ -121,7 +123,9 @@ The tab shows `stopReason`, `deltaCount`, the reply as recorded, and each tool c
 model asked for with its arguments. A failed call shows its `code`, `message` and `status`.
 The provider's usage object shows as the provider sent it. A [guardrail](./glossary.md#guardrail)'s check on the
 step shows here too, with its verdict, reasons and timing. When several checks ran, each
-shows in the order it ran, numbered, such as `check 1 of 2`. The tab has no raw response
+shows in the order it ran, numbered, such as `check 1 of 2`. A retry also shows what the
+loop did with it, `retried` or `fallback` with the verdict it applied and why, how many
+retries the check had used, and the note it sent the model. The tab has no raw response
 body, because Whorl never records one.
 
 ### Usage

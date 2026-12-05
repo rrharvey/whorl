@@ -1666,8 +1666,11 @@ Bytes of stored reasoning the block carries back to the provider that wrote it.
 ##### region
 
 ```ts
-readonly region: "slots" | "system" | "transcript";
+readonly region: "slots" | "system" | "transcript" | "notes";
 ```
+
+Where the block sits. `notes` is the user block of guardrail notes the
+loop added at the end of the request after a guardrail asked for a retry.
 
 ##### role
 
@@ -2059,6 +2062,28 @@ readonly firstTokenMs?: number;
 ```
 
 Run start to the first token of its first model call.
+
+##### guardrailRetries
+
+```ts
+readonly guardrailRetries: object;
+```
+
+Retries guardrails asked for. `retried` counts the ones the loop ran,
+each one more model call. `fallbacks` counts the ones it could not run
+and answered with the guardrail's fallback.
+
+###### fallbacks
+
+```ts
+readonly fallbacks: number;
+```
+
+###### retried
+
+```ts
+readonly retried: number;
+```
 
 ##### guardrailVerdicts
 
@@ -2500,6 +2525,14 @@ readonly deviations: readonly RecordedDeviation[];
 ```
 
 Everything assembly did that the conversation tree does not imply, as recorded.
+
+##### guardrailNotes?
+
+```ts
+readonly guardrailNotes?: readonly GuardrailNote[];
+```
+
+The guardrail notes the loop added to the end of the request, as sent. Absent when there were none.
 
 ##### headNodeId
 
@@ -3367,6 +3400,7 @@ type ReportNode =
   children: readonly ReportNode[];
   guardrailId: string;
   kind: "guardrail";
+  retry?: GuardrailRetryNote;
   span: Span;
   verdict: string;
 }
@@ -3576,6 +3610,7 @@ readonly usage?: NormalizedUsage;
   children: readonly ReportNode[];
   guardrailId: string;
   kind: "guardrail";
+  retry?: GuardrailRetryNote;
   span: Span;
   verdict: string;
 }
@@ -3600,6 +3635,14 @@ readonly kind: "guardrail";
 ```
 
 The host's check of the step's final text.
+
+###### retry?
+
+```ts
+readonly retry?: GuardrailRetryNote;
+```
+
+On the verdict `retry`: what the loop did with it, as the event states.
 
 ###### span
 

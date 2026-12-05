@@ -48,7 +48,10 @@ flowchart LR
 3. Resolvers turn each reference member into text.
 4. The policy's `decide` picks the [blocks](./glossary.md#block) to send and records every choice the messages
    alone do not explain, such as a dropped old message, as a [deviation](./glossary.md#deviation).
-5. The renderer turns the blocks into the provider's request.
+5. The renderer turns the blocks into the provider's request. After a [guardrail](./glossary.md#guardrail) asked for
+   a retry, the loop first adds the guardrail's notes as one user block at the end. The
+   policy never sees them
+   ([`checking-a-reply.md`](./checking-a-reply.md#asking-the-model-to-try-again)).
 6. Whorl writes `context.assembled`, the record of everything that decided the request,
    with a hash of the exact bytes sent. [`context-record.md`](./context-record.md)
    describes it field by field.

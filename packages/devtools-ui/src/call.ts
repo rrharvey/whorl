@@ -327,16 +327,46 @@ export interface GuardrailCheck<E extends TraceEvent = TraceEvent> {
   readonly event: E
   readonly guardrailId?: string
   readonly guardrailVersion?: string
-  /** `allow`, `replace`, `edit` or `error`, or a verdict a newer build wrote. */
+  /** `allow`, `replace`, `edit`, `error` or `retry`, or a verdict a newer build wrote. */
   readonly verdict: string
   readonly reasons: readonly string[]
   readonly durationMs?: number
+  /** On a retry: the note the host wrote for the model, as the event recorded it. */
+  readonly note?: unknown
+  /** On a retry: what the loop did with it. */
+  readonly retry?: GuardrailRetryFacts
   /** The last node of the path the check read. */
   readonly headNodeId?: string
   /** The calls the model asked for beside the text. */
   readonly toolCallIds: readonly string[]
   /** What the model wrote, kept off the conversation, on a replace, an edit or an error. */
   readonly withheld?: unknown
+}
+
+/**
+ * What the loop did with a retry, off the event's `retry` field. `retried`
+ * ran the step again with the note. `fallback` used the verdict in `applied`,
+ * for the reason in `fallbackReason`.
+ */
+export interface GuardrailRetryFacts {
+  readonly outcome: string
+  readonly retriesUsed?: number
+  readonly maxRetries?: number
+  readonly fallbackReason?: string
+  readonly applied?: string
+}
+
+function retryFacts(value: unknown): GuardrailRetryFacts | undefined {
+  const retry = fields(value)
+  const outcome = text(retry['outcome'])
+  if (outcome === undefined) return undefined
+  return {
+    outcome,
+    ...kept('retriesUsed', count(retry['retriesUsed'])),
+    ...kept('maxRetries', count(retry['maxRetries'])),
+    ...kept('fallbackReason', text(retry['fallbackReason'])),
+    ...kept('applied', text(retry['applied'])),
+  }
 }
 
 function strings(value: unknown): string[] {
@@ -361,6 +391,8 @@ export function guardrailCheck<E extends TraceEvent>(event: E): GuardrailCheck<E
     ...kept('headNodeId', headNodeId),
     toolCallIds: strings(payload['toolCallIds']),
     ...(payload['withheld'] === undefined ? {} : { withheld: payload['withheld'] }),
+    ...(payload['note'] === undefined ? {} : { note: payload['note'] }),
+    ...kept('retry', retryFacts(payload['retry'])),
   }
 }
 

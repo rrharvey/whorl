@@ -274,7 +274,7 @@ function partMeta(part: RequestPart): string {
 }
 
 /** One block of the request: where it sits, who speaks, what it weighs, and its full text. */
-function Block(props: {
+export function Block(props: {
   readonly block: RequestBlock
   readonly index: number
   readonly drifted: ReadonlySet<string>
@@ -297,6 +297,14 @@ function Block(props: {
               {nodeId}
             </button>
           )}
+        </Show>
+        <Show when={props.block.region === 'notes'}>
+          <span
+            class="mark mark-dev"
+            title="The loop added this block after a guardrail held back a reply and asked the model to write it again. It is not a message in the conversation."
+          >
+            guardrail note
+          </span>
         </Show>
         <Show when={props.block.synthesized}>
           <span
@@ -377,7 +385,7 @@ function Block(props: {
 /** A bar as wide as the request's blocks, one segment per block, coloured by region. */
 function SizeBar(props: { readonly blocks: readonly RequestBlock[] }) {
   const total = () => props.blocks.reduce((sum, block) => sum + block.bytes, 0)
-  const regions = (['system', 'slots', 'transcript'] as const).map((region) => ({
+  const regions = (['system', 'slots', 'transcript', 'notes'] as const).map((region) => ({
     region,
     blocks: () => props.blocks.filter((block) => block.region === region),
   }))
@@ -417,6 +425,35 @@ function SizeBar(props: { readonly blocks: readonly RequestBlock[] }) {
 function deviationRest(deviation: StepRecord['deviations'][number]): string {
   const { kind: _kind, ...rest } = deviation
   return Object.keys(rest).length === 0 ? '' : JSON.stringify(rest)
+}
+
+/**
+ * The notes a guardrail's retry added to the end of the request, read off the
+ * record. A rebuilt request shows them as its `notes` block. This shows them
+ * when the request could not be rebuilt, because the record states them in
+ * full either way.
+ */
+export function GuardrailNotes(props: { readonly record: StepRecord }) {
+  return (
+    <Show when={props.record.guardrailNotes} keyed>
+      {(notes) => (
+        <div class="req-group">
+          <p class="mono req-group-title">
+            guardrail notes · {notes.length}
+            <span class="dim"> · the last user block, as sent</span>
+          </p>
+          <For each={notes}>
+            {(note) => (
+              <>
+                <p class="micro-label">{note.guardrailId}</p>
+                <Exact text={note.text} />
+              </>
+            )}
+          </For>
+        </div>
+      )}
+    </Show>
+  )
 }
 
 function Deviations(props: { readonly record: StepRecord }) {
@@ -685,6 +722,7 @@ export function RequestTab(props: {
             <Show when={record()} keyed>
               {(found) => (
                 <>
+                  <GuardrailNotes record={found} />
                   <Deviations record={found} />
                   <Settings record={found} />
                 </>

@@ -274,6 +274,7 @@ export function report(
       retryWaitMs: 0,
       tools: { errors: 0, failed: 0, denied: 0, expired: 0, notRun: 0 },
       guardrailVerdicts: {},
+      guardrailRetries: { retried: 0, fallbacks: 0 },
       deviations: {},
       compactions: 0,
     },

@@ -116,6 +116,11 @@ A tool that runs in the client, such as a confirm dialog, pauses the run. Whorl 
 process may exit. To resume, Whorl reads where the conversation stands and which call is
 waiting from the log. Pausing and crash recovery are one mechanism.
 
+A resumed run also keeps what a [guardrail](./glossary.md#guardrail)'s retry left. It counts each check's
+retries from the `guardrail.evaluated` events, and it reads the notes in force from the
+paused step's `context.assembled`, so the next request carries the same notes as a run
+that never paused.
+
 - **Resume can be refused.** It sends its tool result with the same expected-head check
   as every other command, described below. If the user forked the conversation while the
   run waited, the conversation rejects the result, and the run fails with `stale-head`.

@@ -246,7 +246,7 @@ function addNode(
         ...stepCall,
         name: `reply check · ${node.guardrailId}`,
         ...step,
-        outcome: node.verdict,
+        outcome: retryOutcome(node.verdict, node.retry),
         bad: node.verdict === 'error',
         retries: 0,
         ...spanCells(node.span),
@@ -360,4 +360,17 @@ export function spanOn(
   const left = Math.min(100, Math.max(0, ((startTs - axis.startTs) / length) * 100))
   const width = Math.max(0.6, ((Math.max(endTs, startTs) - startTs) / length) * 100)
   return { left, width: Math.min(width, 100 - left) }
+}
+
+/**
+ * A check's outcome as the trace shows it. A retry says whether the step ran
+ * again or which fallback the loop used.
+ */
+function retryOutcome(
+  verdict: string,
+  retry: { readonly outcome: string; readonly applied?: string } | undefined,
+): string {
+  if (verdict !== 'retry' || retry === undefined) return verdict
+  if (retry.outcome === 'retried') return 'retry · asked again'
+  return `retry · fell back to ${retry.applied ?? '?'}`
 }
