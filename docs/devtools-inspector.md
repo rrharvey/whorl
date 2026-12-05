@@ -198,6 +198,15 @@ shows the run's full cost, the parts that add up to it and what it leaves out, e
 deviation across its steps, the context check, its scores, and the form that answers a
 waiting tool call.
 
+**The whole conversation** opens from the cost in the page header. A strip shows how many
+runs no other run started, the total cost, the wall clock time and the time spent in runs.
+Below it, each of those runs has a row with its outcome, its cost and its elapsed time.
+A row opens its run. A run that another run started is inside its parent's row, so its
+cost counts once. The cost section shows the parts that add up to the total. Three tables
+then show where the money went, by model, by tool and by kind of host record. A tool's
+amount holds any run it started, and that run's own tools have rows too, so the tool
+amounts can add up to more than the total.
+
 **A message** shows its `message.appended` fields, its text exactly as recorded, and where
 it sits on the path.
 

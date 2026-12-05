@@ -4,7 +4,7 @@
  *
  * Almost everything here is a reader. `resolveTenant`, `listConversations`,
  * `conversationTree`, `listRuns`, `runTrace`, `conversationCost`/`runCost`,
- * `scoreRun`, `runSlots`, and `healthReport` all fold projections and stores that already
+ * `runReport`/`conversationReport`, `scoreRun`, `runSlots`, and `healthReport` all fold projections and stores that already
  * exist for other reasons. `verifyRun`, `runReplay`/`editPrompt`, and
  * `compareRuns` are the "try things" verbs, and the two that run anything
  * live take a `HostOptions` — this package imports no provider package of its

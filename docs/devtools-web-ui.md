@@ -36,6 +36,7 @@ what the model said.
 | Chat            | Messages, tool calls as one-line cards, one summary line per run     | Opening a conversation                        |
 | Opened in place | A tool call's arguments and result, a run's calls, a fork's ways     | Clicking the card, the run line or the marker |
 | Side panel      | One message, tool call, model call or run, in full                   | "Inspect" on a thing, or clicking a call      |
+| Summary         | The whole conversation's cost and time, run by run                   | Clicking the cost in the header               |
 | Event stream    | Every event on the path, with run lanes, lenses and each raw payload | "Events" in the header, or "show events"      |
 
 **The chat draws replies as Markdown.** The UI parses a reply into plain objects and

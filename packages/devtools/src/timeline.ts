@@ -169,7 +169,8 @@ export interface TimelineOptions extends CostOptions {
  * It also builds the report of every run no other run started, from the same
  * streams and rows, with the host's records from `options.hostRecords`. A
  * provider that throws does not fail the timeline. The reports then hold no
- * records, and `hostRecords` says the read failed.
+ * records, and `hostRecords` says the read failed. `report` adds those reports
+ * up for the whole conversation, the same object `conversationReport` answers.
  */
 export async function conversationTimeline(
   driver: StorageDriver,
