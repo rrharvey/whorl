@@ -26,11 +26,11 @@ The panel takes half the screen, resizes by its edge, and can take the whole wid
 
 ## The record's own words
 
-The first panel described a call in plain sentences. A developer then had to translate
-"the last word" back to `stopReason` before they could search the code or the [log](./glossary.md#log) for it.
-We dropped the sentences. A label is now the field's name as the [event](./glossary.md#event) payload spells it,
-such as `stopReason`, `cacheReadTokens` or `renderedBytes`. The sentence that explains a
-field sits in its tooltip.
+Each label is the field's name as the [event](./glossary.md#event) payload spells it, such
+as `stopReason`, `cacheReadTokens` or `renderedBytes`, so a developer can search the code
+or the [log](./glossary.md#log) for it. The sentence that explains a field sits in its
+tooltip. [Record 0043](./decisions/0043-the-inspector-shows-the-records-own-words.md)
+explains the choice.
 
 Three rules follow from that one.
 
@@ -62,26 +62,13 @@ its hover names what it left out.
 The last column is a time axis. The run's first event is the left edge and its last event
 is the right edge. Each row draws a bar where it ran. The [turn](./glossary.md#turn) loop runs one tool call at
 a time, so the tool bars of a step never overlap. A [host](./glossary.md#host) record's bar sits inside its tool
-call's. The hover of a model call's bar gives the wait the [adapter](./glossary.md#adapter) planned between
-retries. The report never draws that wait as a measured stretch, because it is a plan and
-not a measurement.
-
-The table reads its own width. In a narrow column it drops the cache columns, then the
-time axis and the cost, then the outcome. The same table sits at the top of the run panel.
-
-The reports arrive with the [conversation](./glossary.md#conversation)'s events. That route already read every run's
-events, so it builds each run's report from them and returns the reports in the same
-answer.
+call's.
 
 ## The model call panel
 
 A strip under the title holds the figures a reader wants on every tab: `stopReason`, the
 token counts, cost, latency, time to the first token, retries, and how the rebuild came
 out.
-
-We gave this panel tabs. The 0.9.3 panel had sections and no tabs, and a model call's
-sections had grown into one long scroll with the request at the bottom. Each tab now
-answers one question, and Request comes first because it is the question asked most.
 
 ### Request
 
@@ -95,22 +82,13 @@ the outcome.
 | `mismatch`  | The rebuild, under a warning that holds both hashes.                                                         |
 | Not rebuilt | The reason, the system section as sent, then the recorded tools, slots and messages, marked `as configured`. |
 
-On a mismatch we show the rebuild and keep the warning in view. The rebuild is still the
-closest thing to what was sent, and hiding it would leave the reader with less.
-
-A step most often fails to rebuild because a [slot](./glossary.md#slot)'s source has changed since the step ran.
-A slot holding a file by reference reads the file again, and an edited file does not have
-the recorded hash. The system section survives this. The policy builds it from the agent's
-prompt, the date, each slot's trust and the number of tools offered, and the record states
-all four. So the server rebuilds that section on its own and the tab shows it as the block
-that was sent, with its `from config` and `added by assembly` marks. A developer can then
-read the notice on slot content and tool results even when the rest of the request is
-gone. The server leaves the section out only when the step names a policy version this build
-does not carry, or when the record points back at a statement the [stream](./glossary.md#stream) does not hold.
+A step most often fails to rebuild because a [slot](./glossary.md#slot)'s source changed
+after the step ran. The system section survives this, because the record states
+everything the policy built it from. The tab then shows that section as sent, so a
+developer can still read the notice on slot content and tool results.
 
 The Parts view lists the request's blocks in the order the model read them. A block
-belongs to one of three regions: `system`, `slots` or `transcript`. A slot is named state
-the agent shows the model outside the messages, such as a user's settings. A bar across the
+belongs to one of three regions: `system`, `slots` or `transcript`. A bar across the
 top shows each region's share of the request. Each block shows its role, the message it
 came from, its exact bytes and its estimated tokens.
 
@@ -124,7 +102,7 @@ Marks on a block say what the policy did.
   one. The mark needs the agent's tools, so it shows only when the dev tools run with the
   agent.
 - `cache breakpoint` marks the block the request asked the provider to cache up to.
-- `deviation` marks a tool result the policy wrote because the conversation held none.
+- `deviation` marks a tool result the policy wrote because the [conversation](./glossary.md#conversation) held none.
 - `drifted` marks a slot member whose source has changed since the step.
 
 Under the blocks the tab lists the tools offered with their schemas, the step's
@@ -132,19 +110,15 @@ Under the blocks the tab lists the tools offered with their schemas, the step's
 of the [assembly policy](./glossary.md#assembly-policy) and the renderer.
 
 The Body view shows the request body. "Laid out" formats it as JSON to read, and "exact
-bytes" shows it as sent. A search box marks every match, and a button copies the body. We
-left out "copy as curl", because the body is the part the record can vouch for and a
-provider's URL and headers are not in it.
+bytes" shows it as sent. A search box marks every match, and a button copies the body.
 
 ### Response
 
 The tab shows `stopReason`, `deltaCount`, the reply as recorded, and each tool call the
 model asked for with its arguments. A failed call shows its `code`, `message` and `status`.
 The provider's usage object shows as the provider sent it. A [guardrail](./glossary.md#guardrail)'s check on the
-step shows here too: its id and version, the verdict and reasons, how long it took, the
-head node and tool calls it was given, and on a replace, an edit or an error the text the
-model wrote. The section ends with the run id and step id a host keys its own record of
-the check by, because a model call made inside the check is not in the log. The tab has no raw response body, because whorl never records one.
+step shows here too, with its verdict, reasons and timing. The tab has no raw response
+body, because Whorl never records one.
 
 ### Usage
 
@@ -192,20 +166,16 @@ outside calls took, the handler's own time, and what everything under the call c
 
 **A run** shows its trace and where its time went, in the server's buckets: before each
 request, model calls, reply checks, tool calls, the wait on a client, runs beneath, and
-everything else. The buckets add up to the run's elapsed time. The wait on a client is
-also left out of active time, because a paused run is not a slow agent. The panel then
-shows the run's full cost, the parts that add up to it and what it leaves out, every
+everything else. The buckets add up to the run's elapsed time. The panel then shows the run's full cost, the parts that add up to it and what it leaves out, every
 [deviation](./glossary.md#deviation) across its steps, the context check, its scores, and the form that answers a
 waiting tool call.
 
 **The whole conversation** opens from the cost in the page header. A strip shows how many
 runs no other run started, the total cost, the wall clock time and the time spent in runs.
 Below it, each of those runs has a row with its outcome, its cost and its elapsed time.
-A row opens its run. A run that another run started is inside its parent's row, so its
-cost counts once. The cost section shows the parts that add up to the total. Three tables
-then show where the money went, by model, by tool and by kind of host record. A tool's
-amount holds any run it started, and that run's own tools have rows too, so the tool
-amounts can add up to more than the total.
+A run that another run started is inside its parent's row, so its cost counts once.
+Three tables then show where the money went, by model, by tool and by kind of host
+record.
 
 **A message** shows its `message.appended` fields, its text exactly as recorded, and where
 it sits on the path.
@@ -233,12 +203,8 @@ button that copies it. A coding agent reading a run gets what the screen shows.
   and rates, and the price sheet's version and currency.
 - `whorl runs trace <runId> --step N` and `--tool-call ID` narrow a run's trace to one
   step or one tool call.
-- `GET /runs/:id/report` and `whorl runs report` return one turn's time split and full
-  cost, with host records and runs beneath nested.
-  [`run-report.md`](./run-report.md) describes the report.
-- `GET /conversations/:id/report` and `whorl conversations report` return the whole
-  conversation added up, with a row for each run no other run started. The conversation
-  panel shows it.
+- `whorl runs report` and `whorl conversations report` return the reports the run and
+  conversation panels show ([`run-report.md`](./run-report.md)).
 
 ## Open issues
 

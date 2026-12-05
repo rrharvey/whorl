@@ -76,9 +76,8 @@ conversations with no binding.
 
 ## Which agent a request runs
 
-The host picks the agent inside the conversation command, against the [writer](./glossary.md#writer)'s state at
-the moment the message lands. So a binding written by a request just ahead in line is the
-one the next request sees.
+The host picks the agent at the moment the message lands, so a binding written by the
+request just ahead is the one the next request sees.
 
 | The conversation                    | The message names          | The host                           |
 | ----------------------------------- | -------------------------- | ---------------------------------- |
@@ -97,8 +96,8 @@ routes refuse a conversation bound to an agent the host does not serve, with the
 The deletion, stream and run routes run no agent code, so they serve any conversation of
 the tenant.
 
-An older conversation with messages stays unbound. Only seq 1 may hold a binding, so a
-later message cannot add one. Its runs still name the default agent on `run.started`.
+A conversation that has messages and no binding stays unbound, because only seq 1 may
+hold one. Its runs name the default agent on `run.started`.
 
 ## The binding on the log
 
@@ -110,7 +109,7 @@ and writes nothing. The fold takes the binding from seq 1 only, so an event anyw
 cannot move a conversation from one agent to another.
 
 `writer.agent` says which agent a conversation belongs to. `conversationAgent(driver,
-scope)` answers the same from the [log](./glossary.md#log) without opening a writer. Clients never see the
+scope)` answers the same from the [log](./glossary.md#log) without opening a [writer](./glossary.md#writer). Clients never see the
 binding event. The client [projection](./glossary.md#projection) drops it, since the client already named the agent.
 
 ## Listing by agent

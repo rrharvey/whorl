@@ -51,7 +51,7 @@ run.
 state(node) = replay(slot writes along the path from the first message to node)
 ```
 
-Whorl owns the operations, the order, the path and the [replay](./glossary.md#replay). Removing a member is an
+Whorl owns the operations, the order, the path and the replay. Removing a member is an
 operation too, never a deletion of the earlier write, because that write is still true on
 the branches where the member was present.
 [Record 0030](./decisions/0030-slot-state-is-replayed-along-the-path.md) explains why.

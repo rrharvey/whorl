@@ -68,10 +68,9 @@ const weather = tool({
 
 `record` hands back whatever the work returned, so wrapping a call changes nothing about
 the handler's own logic. A throw is recorded as `failed` and thrown again. The handler
-passes its own `context` as it is. A tool's context, a reply check's input and a [hook](./glossary.md#hook)'s
-context each hold the `scope`, `runId` and `stepIndex` the recorder reads, and a tool's
-context also holds the `toolCallId`. The recorder copies those four fields and nothing
-else, so the [principal](./glossary.md#principal) and the conversation path never land in a row.
+passes its own `context` as it is. The recorder copies only `scope`, `runId`, `stepIndex` and `toolCallId` from it,
+so the [principal](./glossary.md#principal) and the conversation path never land in a row.
+A reply check's input and a [hook](./glossary.md#hook)'s context work the same way.
 
 `kind` is any short word the host picks, and `label` is the line the report shows. The
 recorder is not tied to model calls. A record carries whichever cost shape fits how the
@@ -84,11 +83,8 @@ outside service bills:
 | A flat amount the service already stated                | `item.costUsd(amount)`                                                       | Taken as stated                                                 |
 | Nothing the host can state                              | none of the three                                                            | The record shows its time and reads as uncosted                 |
 
-Calls that name the same meter add up, and so do repeated `costUsd` calls. Two
-`modelUsage` calls for the same model add their token counts. A record holds one model,
-so naming a second model throws, and the handler records that call in a record of its
-own. A negative or non-finite quantity throws too, because no service bills a negative
-amount.
+Repeated calls add up. A record holds one model, so naming a second model throws, and so
+does a negative quantity.
 
 `item.facts` adds short values shown beside the row, such as a result count.
 `item.payload` keeps a request and response to show as JSON. The recorder drops payloads
@@ -105,19 +101,18 @@ The report prices each record with the price sheet `whorl-dev` was given, throug
 shows where each record sits in the report. Three rules decide the figure:
 
 - **The price sheet wins over a stated amount.** A record with both token counts and a
-  `costUsd` is priced from its counts when the sheet has every rate. The sheet can be
-  corrected and re-run, and a stated amount cannot.
+  `costUsd` is priced from its counts when the sheet has every rate. A sheet can be corrected
+  later, and a stated amount cannot.
 - **One missing rate refuses the whole record.** A record the sheet cannot fully price
   falls back to its `costUsd`. With none, it counts as unpriced, and the run's total
-  becomes a floor. Pricing the half the sheet knows would give a number that looks whole
-  and is not.
+  becomes a floor.
 - **A stated amount joins a total only under a USD sheet.** `costUsd` is in US dollars.
   The report never converts currencies, so under a sheet in another currency the stated
   amount is listed apart from the total.
 
-The report flags a costed record whose time holds a run whorl started beneath the tool,
-such as a sub-agent. Whorl already counts that run's model calls, so recording them again
-would count them twice. A handler records only the calls whorl cannot see.
+A handler records only the calls Whorl cannot see. The report flags a costed record whose
+time holds a run Whorl started beneath the tool, because Whorl already counts that run's
+model calls.
 
 ## Where the rows go
 
@@ -131,13 +126,10 @@ and all three pass the same shared cases in `whorl-store-conformance`:
 | `SqliteHostRecordStore`   | `whorl-sqlite-stores`   | `new SqliteHostRecordStore(sqliteDriver)`    |
 | `PostgresHostRecordStore` | `whorl-postgres-stores` | `await PostgresHostRecordStore.open(driver)` |
 
-`whorl-dev` loads its config before it opens the database, and a SQLite store needs the
-open driver. So the config creates the recorder without a store and names it as
+Under `whorl-dev`, the config creates the recorder without a store and names it as
 `hostRecorder`. Once the database is open, `whorl-dev` calls `recorder.bind` with a
-`SqliteHostRecordStore` over it. `whorl --config` binds the same store the same way, so
-`whorl runs report` reads the rows a `whorl-dev` session wrote. A `hostRecords` provider
-in the same config wins over the recorder's rows. The recorder is still bound, because
-its tools write to it either way.
+`SqliteHostRecordStore` over it. `whorl --config` does the same, so `whorl runs report`
+reads the rows a `whorl-dev` session wrote.
 
 A host on Postgres opens the store itself and passes it in:
 
@@ -153,16 +145,12 @@ import { PostgresHostRecordStore } from '@rrharvey/whorl-postgres-stores'
 const recorder = createHostRecorder({ store: await PostgresHostRecordStore.open(driver) })
 ```
 
-The dev tools bind only a recorder that has no store, so they leave this one alone.
-`bind` throws for a recorder created with a store, and once a recorder has written a row,
-because the rows already in memory would be lost. `recorder.canBind` says whether a call
-would succeed.
+`bind` throws for a recorder created with a store, and for one that has already written a
+row. `recorder.canBind` says whether a call would succeed.
 
 Each durable store keeps one table, `host_records`, keyed on [tenant](./glossary.md#tenant), conversation and the
 record's id. The run id has its own column, because a reader asks for the rows of a set
-of runs. The rest of the record is JSON. Each store creates its table with
-`CREATE TABLE IF NOT EXISTS`, so a database written before the table existed gains it
-the first time the store opens, and the shared store schema version did not move.
+of runs. The rest of the record is JSON. Each store creates its table if it is missing.
 
 A host that keeps its own table needs none of this. It passes `hostRecords` as before,
 and the report reads its rows the same way ([`devtools.md`](./devtools.md)).
@@ -177,8 +165,8 @@ the line items. Both writes are awaited. A reader that wakes on the tool call's 
 
 A store that fails never fails the tool. The recorder hands the error to `onError` and
 carries on, and the work's own answer comes back as usual. `onError` defaults to
-`console.error`. A listener that throws is caught too. A store failure never fails the tool because a missing
-record costs a line in a report, and a failed tool costs the user their answer.
+`console.error`. A missing record costs a line in a report, and a failed tool would cost the user their
+answer.
 
 A failed record holds its outcome and nothing the thrown error said. An error message can
 quote the request it failed on, and a row is no place for a credential.
@@ -192,10 +180,10 @@ a record's time to its run, so a clock that drifts never adds time the run did n
 
 ## Erasing a conversation's records
 
-`destroyMarkedConversation` removes a conversation's streams and [blobs](./glossary.md#blob). It does not reach
-any store's tables, the recorder's included. The metrics and audit stores behave the same
-way. Their rows hold no content, though, and a host record can, in its label, its facts
-and a kept payload. So a host that destroys a conversation also calls:
+`destroyMarkedConversation` removes a conversation's streams and
+[blobs](./glossary.md#blob), and does not reach the recorder's table. A host record can
+hold content in its label, its facts and a kept payload. So a host that destroys a
+conversation also calls:
 
 <!-- docs-check setup
 import type { HostRecorder } from '@rrharvey/whorl-metrics'

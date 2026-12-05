@@ -15,11 +15,8 @@ with the same run id from that table. Whorl's erasure removes a [conversation](.
 and [blobs](./glossary.md#blob) and cannot reach a host's table, so a host that deletes a conversation deletes
 its own rows too.
 
-A spend cap is host policy. The metrics [projection](./glossary.md#projection) reports what Whorl's own steps cost.
-The host adds what its own records say the tools spent, prices those calls with
-`priceUsage` and `priceSpend` from `whorl-metrics` against the same [price sheet](./glossary.md#price-sheet), and
-decides. An [experiment](./glossary.md#experiment)'s ceiling in `whorl-eval` counts harness spend, and asks the host
-for the rest before each trial.
+A spend cap is host policy. The host adds what its own records say the tools spent to
+what the metrics [projection](./glossary.md#projection) reports, and decides.
 
 ## What goes in the log, and what goes in the host's store
 
@@ -93,13 +90,13 @@ Who pays, how much, over what window, and what an unpriced call counts as are pr
 decisions, so the host enforces a cap. The metrics projection reports what Whorl's own
 steps cost ([`metrics.md`](./metrics.md)). The host adds what its own records say the
 tools spent, and decides. `priceUsage` and `priceSpend` from `whorl-metrics` price the
-host's calls against the same price sheet, so both halves share one currency.
+host's calls against the same [price sheet](./glossary.md#price-sheet), so both halves share one currency.
 
 A host checks its cap before a turn starts, in its own code in front of the message
 route. Whorl does not stop a turn between steps. A turn's own spend is bounded by its step
 limit, and a tool bounds its own outside calls.
 
-An experiment's ceiling in `whorl-eval` follows the same split. The runner reads harness
+An [experiment](./glossary.md#experiment)'s ceiling in `whorl-eval` follows the same split. The runner reads harness
 spend from the metrics projection. Before each trial it hands that total to the host's
 `beforeTrial` [hook](./glossary.md#hook), and the host adds its own records and says whether to go on
 ([`evals.md`](./evals.md#the-spend-ceiling)).

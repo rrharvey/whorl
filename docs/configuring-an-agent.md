@@ -6,11 +6,9 @@ settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [sl
 pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrail](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
 
-A definition leaves out five things, because each one belongs to where the agent runs.
-The model provider carries an API key, and an eval swaps it for a recording. The
-database is the host's choice. The caller's identity only exists behind a real
-server. The secret key that the keyed hashes need belongs beside the database. The price
-sheet holds the host's rates.
+A definition leaves out what belongs to where the agent runs: the model provider and its
+API key, the database, the caller's identity, the secret key for keyed hashes, and the
+price sheet.
 
 Three hosts place a definition:
 
@@ -21,7 +19,6 @@ Three hosts place a definition:
 - `replayCase` in `@rrharvey/whorl-eval` replays a recorded case against the definition.
 
 All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl-run`.
-A field means the same thing in every host, and no host drops one.
 
 `defineAgent` checks the slots and the skills. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
@@ -49,11 +46,6 @@ and a host tool named `load_skill` or `read_skill_file` on an agent with skills.
 | `guardrail`           | A check on each covered step's text before it is sent or stored             |
 | `skills`              | Instructions the model loads when a task needs them. See "Skills"           |
 | `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
-
-Tools, resolvers and hooks are all host code, and all three may read the host's own data.
-They sit in the definition together, so one definition is the whole agent. A host wires
-slots and tools in the same place, and `whorl-dev` can run any agent from its definition
-alone.
 
 ## Slots, resolvers and hooks
 
@@ -137,19 +129,13 @@ hook serves every [conversation](./glossary.md#conversation). `addBy` lists who 
 `system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
-**The [log](./glossary.md#log) keeps a reference's hash, never its text.** For a `ref` member, the step's
-record holds the `ref`, the `versionId` and a hash of the text the resolver returned. The
-host's store is the only place that text lives. A resolver that reads the current state of
-a file or a row breaks the contract the first time that source changes. After that,
-resolving the old version gives different text, and the step cannot be rebuilt.
-Whorl notices only when it runs the resolver again and the hash does not match. It then
-records a `slot-member-drifted` [deviation](./glossary.md#deviation) and marks the step `snapshot-only`.
-
-So pick the member kind by where the content's history lives. Use a `ref` when the host
-already keeps every version, such as a notes app with revision history, and the content is
-too large to copy into every [run](./glossary.md#run). Use a `value` when the host has only the current state,
-such as a settings file that is edited in place. A hook can read the source, render it,
-and propose the text as a `value`, and the log then holds exactly what the model saw.
+**The [log](./glossary.md#log) keeps a reference's hash, never its text.** The host's
+store is the only place that text lives. If a resolver reads the current state of a
+file or a row, the step cannot be rebuilt once that source changes. Whorl then records a
+`slot-member-drifted` [deviation](./glossary.md#deviation) and marks the step
+`snapshot-only`. Use a `ref` when the host keeps every version, such as a notes app with
+revision history. Use a `value` when the host has only the current state, and the log
+then holds exactly what the model saw.
 
 The `settings` slot declares `trust: 'host'`, because the host wrote its value from its
 own records. Its member reaches the model in a `<context>` tag, which the model is told
@@ -177,7 +163,7 @@ writing. The model may set it and clear it:
 }
 ```
 
-A `save_draft` tool returns the change on its result, in `slots`, and the run writes it
+A `save_draft` tool returns the change on its result, in `slots`, and the [run](./glossary.md#run) writes it
 once the result is on the conversation:
 
 ```js
@@ -192,31 +178,23 @@ const saveDraft = tool({
 })
 ```
 
-The run writes each change as the model, because the model chose the arguments that led
-to it. So the slot's `addBy` must list `model` for the tool to set it, and `removeBy` must
-list it for the tool to clear it. A write the slot does not allow is recorded as refused,
-and the model still gets the result. So is a write to a slot the agent does not declare,
-and a `ref` member whose resolver fails. The change shows from the next step. A tool that
-also ends the [turn](./glossary.md#turn) still writes, and the next turn shows the change.
+The run writes each change as the model, because the model chose the arguments. So the
+slot's `addBy` must list `model` for the tool to set it, and `removeBy` must list it for
+the tool to clear it. A write the slot does not allow is recorded as refused, and the
+model still gets the result. The change shows from the next step.
 
-`defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`. So a slot a
-tool fills always reaches the model in an `<untrusted_data>` tag. To show content the
-host vouches for, the tool stores it and a hook writes it into a host slot.
-
-A client-side tool cannot write slots. The client answers for the model, and the slot's
-permissions have no place for that.
+`defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`, so a slot a
+tool fills always reaches the model in an `<untrusted_data>` tag. A client-side tool
+cannot write slots, because the slot's permissions have no place for the client.
 
 ## Where the slots go
 
 The slot block goes after the conversation by default. `slotBlockPosition: 'before'` puts
-it between the system prompt and the conversation, where the model reads it ahead of the
-messages. Both cache well while the slots stay the same from step to step, because the
-provider reads everything up to the end of the conversation from its cache. They differ
-on a step where a slot changed. With `after`, only the slot block is sent at full price.
-With `before`, the slot block and the whole conversation are, and the conversation is
-written to the cache again. So an agent whose slots change on most steps should keep
-`after`. [`provider-caching.md`](./provider-caching.md) explains where the cache markers
-go.
+it between the system prompt and the conversation. Both cache well while the slots stay
+the same. On a step where a slot changed, `after` re-sends only the slot block at full
+price, and `before` re-sends the slot block and the whole conversation. So an agent whose
+slots change on most steps should keep `after`.
+[`provider-caching.md`](./provider-caching.md) explains where the cache markers go.
 
 An agent with one slot that holds still and one that changes can have both. A slot's own
 `position` overrides `slotBlockPosition` for that slot. A notes app puts the user's
@@ -250,9 +228,7 @@ const openNote = tool({
 ```
 
 The policy keeps each kept result with the call that asked for it. A result marked
-`isError` takes no place. A [compaction](./glossary.md#compaction) that summarizes the turns around a kept result
-keeps the result right after the summary. A result past the count becomes an ordinary
-turn again, so the kept text stays bounded.
+`isError` takes no place, and a result past the count is trimmed like any other.
 [`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
 
 ## Skills
@@ -298,23 +274,14 @@ export default agentServeConfig(notesAgent, {
 })
 ```
 
-`createAgent` takes the definition's fields and these together, for a project with no
-other host yet. `whorl-dev` checks the file when it starts. A field it would not use,
-such as `slots` placed beside `hostOptions`, stops it with the field named. The command
-was called `whorl-serve` before 1.0.0. The old name suggested it was how an agent gets
-served, so we renamed it.
+`createAgent` takes the definition's fields and these together. `whorl-dev` checks the
+file when it starts, and stops on a field it would not use, with the field named.
+`--config <path>` names another file, which can be a `.ts` file on Node 24.
 
-`devtools.local.mjs` is only the default name. `whorl-dev` loads it when it exists and
-starts without a config when it does not. `--config <path>` names any other file, and a
-missing file named that way stops `whorl-dev` with an error. Node 24 runs a `.ts` config
-as it is, so `whorl-dev --config whorl.config.ts` needs no build step. `whorl-dev` reads the
-config with a plain `import()`, so any file Node can import works.
-
-The paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
-file's own folder, so a [path](./glossary.md#path) in the file means the same thing wherever
-`whorl-dev` starts. The secret key file is the exception. `agentServeConfig` places it
-beside `db` as seen from the folder `whorl-dev` starts in. So run `whorl-dev` from the
-config's folder, or give `db` as an absolute path.
+Paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
+file's own folder. The secret key file is the exception. `agentServeConfig` places it
+beside `db` as seen from the folder `whorl-dev` starts in, so run `whorl-dev` from the
+config's folder or give `db` as an absolute path.
 
 Flags on the command line win over the same field in the config:
 
@@ -328,14 +295,10 @@ Flags on the command line win over the same field in the config:
 | `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools-ui`       |
 | `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from           |
 
-`--host-module` suits a project whose host options live in their own file. A config file
-can hold the same `hostOptions` beside everything else.
-
 ### Showing what it costs
 
-`whorl-dev` shows tokens for every run. It shows money only when the config hands it a
-[price sheet](./glossary.md#price-sheet), because whorl ships no prices. Provider prices change and contracts differ,
-so a table inside whorl would be wrong for someone within a quarter. Without a sheet,
+`whorl-dev` shows money only when the config hands it a
+[price sheet](./glossary.md#price-sheet), because Whorl ships no prices. Without a sheet,
 every figure reads `unpriced`.
 
 `staticPriceSheet` builds a sheet from a plain table. `@rrharvey/whorl-agent` re-exports
@@ -363,24 +326,17 @@ const prices = staticPriceSheet({
 export default agentServeConfig(notesAgent, { renderer, adapter, db: 'data/notes.db', prices })
 ```
 
-`createAgent` takes `prices` the same way. Rates are per million tokens, which is how
-providers publish them. The key must match the model name exactly. A model missing from
-the sheet reads `unpriced`, and so does a model a `stepSettings` function switches to. A
-call that read from the cache or wrote to it needs those two rates too. Without them, the
-call reads `unpriced`. Pricing cached tokens at the input rate would give a number that
-looks whole and is not.
-
-`whorl-dev` prices the recorded token counts each time it reads them. So a new sheet
-reprices every run, old ones included, the next time `whorl-dev` starts. To change a
-price, edit the table, change `version`, and restart. [`metrics.md`](./metrics.md)
-explains why the log records tokens and never money.
+Rates are per million tokens. The key must match the model name exactly. A model
+missing from the sheet reads `unpriced`, and so does a cached call when the sheet has no
+cache rates. `whorl-dev` prices the recorded tokens each time it reads them, so a new
+sheet reprices every old run after a restart. [`metrics.md`](./metrics.md) explains why
+the log records tokens and never money.
 
 ### Showing the host's own records
 
-A tool or a reply check can make calls whorl never sees, such as a weather tool's call to
-a paid forecast API. Whorl records only what the run itself observes, so those calls are
-not in the log. A host that keeps its own table of them, keyed by run id and tool call
-id, can show them in `whorl-dev` with a `hostRecords` provider:
+A tool can make calls Whorl never sees, such as a call to a paid forecast API. A host
+that keeps its own table of them can show them in `whorl-dev` with a `hostRecords`
+provider:
 
 ```js
 export default agentServeConfig(notesAgent, {
@@ -392,12 +348,9 @@ export default agentServeConfig(notesAgent, {
 })
 ```
 
-`whorl-dev` draws each record beside its run and adds its cost to the run's. The provider
-only reads. [`devtools.md`](./devtools.md) describes the record's fields.
-
-A host with no table of its own passes `hostRecorder`, a recorder from
-`createHostRecorder` that its tools write to. `whorl-dev` keeps the recorder's rows in
-the SQLite file ([`host-records.md`](./host-records.md)).
+`whorl-dev` draws each record beside its run and adds its cost to the run's. A host with
+no table of its own passes `hostRecorder` instead
+([`host-records.md`](./host-records.md)).
 
 ## Running it as a service
 
@@ -433,19 +386,17 @@ const host = createHttpHost({
 createServer(host.requestListener).listen(8080)
 ```
 
-That last line runs the agent as a service of its own. The same `host` mounts inside an
-existing server through `host.fetch` or `host.requestListener`, as
-[`hosting.md`](./hosting.md#mounting-the-routes) shows. Whorl ships no command for this.
-A production server needs an identity check, a database and a secret key, and each one
-is a decision for the host's code. A command could only take them as a config file full
-of code, which is the server above written less plainly.
+The same `host` mounts inside an existing server through `host.fetch` or
+`host.requestListener`, as [`hosting.md`](./hosting.md#mounting-the-routes) shows. Whorl
+ships no command for this, because the identity check, the database and the secret key
+are each a decision for the host's own code.
 
 ## Running it in an eval
 
 `replayCase` takes `agentRunOptions(definition, provider)` too. It writes the slot members
-the case recorded into the eval conversation before the turn starts, so it runs no hooks.
-It still reads the slot declarations from the definition. A declaration is configuration,
-and configuration is what an [experiment](./glossary.md#experiment)'s variants change.
+the case recorded into the eval conversation before the [turn](./glossary.md#turn) starts, so it runs no hooks.
+It still reads the slot declarations from the definition, because an
+[experiment](./glossary.md#experiment)'s variants may change them.
 [`evals.md`](./evals.md) covers the rest.
 
 ## Open issues

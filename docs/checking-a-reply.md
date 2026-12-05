@@ -80,23 +80,18 @@ stored or sent.
 
 Every `guardrail.evaluated` also says what the check was given, by id. `headNodeId` is the
 last node of the path it read. `toolCallIds` names the calls the model asked for beside
-the text. `durationMs` is how long `check` took. On an allow, the text the check judged is
-the assistant message itself, so the event does not copy it.
+the text. `durationMs` is how long `check` took.
 
-An empty `text` on a replace or an edit sends no text at all. That suits text beside a tool
-call, which is not the reply. The message keeps its tool calls and its reasoning either
-way.
+An empty `text` on a replace or an edit sends no text at all. The message keeps its tool calls and its reasoning.
 
 The event is staged after `model.response.completed` and before the assistant message, on
-the run's stream, with the step's refs. `reasons` holds the short codes the host gave, such
-as `link` or `phone`, as written. The client [projection](./glossary.md#projection) drops the event, because it holds
+the run's stream, with the step's refs. The client [projection](./glossary.md#projection) drops the event, because it holds
 the withheld text and the host's reasons. A client reads the result on the assistant
 message alone.
 
 A [stream](./glossary.md#stream) that breaks on a covered step leaves no text in the conversation, because the
 user read none of it and nothing checked it. `model.response.failed` still keeps the
-partial text, tagged `internal`. A half-streamed tool call still becomes part of the
-interrupted message, the same as on a step with no guardrail.
+partial text, tagged `internal`.
 
 ## A check that calls a model
 

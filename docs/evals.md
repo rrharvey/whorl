@@ -6,10 +6,10 @@ tool taken away, and compare the result with what really happened. The eval pack
 `@rrharvey/whorl-eval`, gives you four things, and each one builds on the one before:
 
 1. **Score recorded runs.** A scorer reads a finished run and says one thing about it,
-   such as whether it called a tool or how many steps it took. A [run](./glossary.md#run) is the work Whorl
-   does to answer one user message. Scoring needs no replay. Point scorers at
+   such as whether it called a tool or how many steps it took. Scoring needs no
+   replay. Point scorers at
    yesterday's runs and you have a report.
-2. **Replay one run.** Whorl runs a recorded turn again under a new configuration. The
+2. **Replay one [run](./glossary.md#run).** Whorl runs a recorded turn again under a new configuration. The
    model is called for real. Every tool call is answered from what the tools returned
    the first time, so no tool runs during a [replay](./glossary.md#replay).
 3. **Keep cases in a dataset.** A case is a copy of one recorded exchange, kept for as
@@ -20,9 +20,6 @@ tool taken away, and compare the result with what really happened. The eval pack
 
 Model output varies from run to run. A single replay is one sample, and only an
 experiment with several trials gives you an answer you can trust.
-
-The reasons behind these designs are in the decision records listed at the end of this
-page.
 
 ## Score recorded runs
 

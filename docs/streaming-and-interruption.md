@@ -16,11 +16,8 @@ This page covers two things that follow from it:
   have seen some text. Whorl records that text on the `model.response.failed` event, and
   also as a message marked `interrupted`. The log then agrees with what the user saw.
 
-A client can rely on one more thing. Durable events reach a client through the log,
-never on the transient channel. The HTTP host sends only transient events on its live
-channel. If it sent durable events there too, a connected client would get each durable
-event twice. A client therefore draws durable facts from the log, and deltas from the
-live channel.
+Durable events reach a client through the log, never on the live channel, so a client
+never gets one twice.
 
 ## How deltas stay in order without `seq`
 
@@ -41,23 +38,16 @@ Whorl streams three kinds of delta, and all three anchor on the model request:
   still answering, before the tool call exists. The `toolCallId` field on the event
   envelope, the wrapper every event shares, says which call they belong to.
 
-All three kinds share one counter under their anchor. They are all output from one
-request. With one counter, a reader can tell whether a reasoning delta came before or
-after the text beside it. Separate counters would hide that.
-
-Transient events have no order across anchors, on purpose. Durable events say which
-response follows which. Because transient events are ordered only within an anchor,
-nobody can build state from the transient channel alone. That is the intent.
+All three kinds share one counter under their anchor, so a reader can tell whether a
+reasoning delta came before or after the text beside it. Deltas have no order across
+anchors. Durable events say which response follows which, so nobody can build state from
+deltas alone.
 
 ## Interruption: partial output becomes a fact
 
-A response that fails partway may already have shown the user some tokens. Whorl writes
-a response the user stopped the same way, as `model.response.failed` followed by
-`run.failed`. The tokens the user saw would otherwise land in no durable event. This is
-the one case where transient events stop being redundant. Without a repair, the log and
-the user's screen would disagree about what the user saw.
-
-Whorl repairs it like this. The `model.response.failed` event carries:
+A response that fails partway, or that the user stops, may already have shown the user
+some text. Whorl writes it as `model.response.failed` followed by `run.failed`, and the
+failure event carries:
 
 - the partial output, as [content parts](./glossary.md#content-part)
 - `deltaCount`, the number of deltas the [adapter](./glossary.md#adapter) received from the provider
@@ -66,24 +56,19 @@ A client can compare that number with what it displayed. The partial output is b
 by one response, never by the length of the [run](./glossary.md#run).
 
 **The partial output also becomes a message in the [conversation](./glossary.md#conversation), marked
-`interrupted`.** Whorl appends that message only when some output arrived. We did this
-for two reasons. "Continue where you stopped" is a normal thing for a user to say, and
-content that lives only on an event cannot go into a prompt. And the conversation store
-builds message content from `message.appended` alone. If the content lived only on the
-failure event, the store would also have to read that event.
+`interrupted`.** Whorl appends that message only when some output arrived. A user may
+say "continue where you stopped", and content that lives only on an event cannot go into
+a prompt.
 
 The [assembly policy](./glossary.md#assembly-policy) is the code that builds each request to the model. The default
 policy leaves an interrupted message out. A [host](./glossary.md#host) turns it on with `includeInterrupted`
 in the policy's configuration, and Whorl records that setting. The copy on the event
-stays either way. The record of what the user saw therefore does not depend on the
-conversation keeping the message.
+stays either way.
 
-On a [step](./glossary.md#step) that a [guardrail](./glossary.md#guardrail) checks, the user saw no streamed text. A guardrail is host
-code that checks each reply before the user sees it. On such a step, Whorl keeps the
+On a [step](./glossary.md#step) that a [guardrail](./glossary.md#guardrail) checks, the user saw no streamed text. On such a step, Whorl keeps the
 partial text off the message and stores it only on the event, tagged `internal`.
 
 **Signed reasoning.** Some providers require a signed reasoning block, the model's
-thinking plus the provider's signature, to continue a [turn](./glossary.md#turn). A turn is one user message
-and the agent's reply. For those providers, the [block](./glossary.md#block) is part of the conversation. It
+thinking plus the provider's signature, to continue a [turn](./glossary.md#turn). For those providers, the [block](./glossary.md#block) is part of the conversation. It
 travels on `message.appended`, in the message's `reasoning` field, labelled with the
 provider it belongs to. `model.reasoning.delta` then repeats nothing new.

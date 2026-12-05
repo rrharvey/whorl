@@ -50,7 +50,7 @@ missing value fails at startup instead.
 
 - **It is one user-role block, separate from the system prompt.** Slot content can come
   from users and outside sources, and text in the system prompt reads as instructions.
-- **Each member is its own part**, wrapped in a [tag](./glossary.md#tag) that names its source:
+- **Each member is its own part**, wrapped in a tag that names its source:
   `<untrusted_data>` for an external slot and `<context>` for a slot the host vouches
   for. [`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice.
 - **It goes after the transcript by default.** Slot content changes between steps, and

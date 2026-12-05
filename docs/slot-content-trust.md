@@ -6,7 +6,7 @@ an open file. A file, a web page or a ticket can hold text that tries to give th
 orders, an attack called prompt injection. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`,
 defends against it in three ways:
 
-- **It wraps every slot member in a [tag](./glossary.md#tag).** A slot the host cannot vouch for uses
+- **It wraps every slot member in a tag.** A slot the host cannot vouch for uses
   `<untrusted_data>`, and a slot the host writes itself uses `<context>`. The slot
   declaration's `trust` field picks the tag, and defaults to `external`.
 - **It escapes any copy of either tag inside a member's text.** A member cannot close its

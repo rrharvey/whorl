@@ -1,8 +1,8 @@
 # The event log
 
-Whorl keeps one record of everything that happens: the [event](./glossary.md#event) log. An event is a short
-record of one fact, such as "the user sent a message" or "a tool call finished". The [log](./glossary.md#log)
-is the ordered list of those events, kept on disk. Every other record Whorl keeps is
+Whorl keeps one record of everything that happens: the [event](./glossary.md#event) log.
+The [log](./glossary.md#log) is the ordered list of events, each a short record of one
+fact, kept on disk. Every other record Whorl keeps is
 built by reading the log. The [conversation](./glossary.md#conversation) history, the audit trail, metrics,
 diagnostics and what a connected client sees are all built this way.
 
@@ -24,8 +24,6 @@ Four facts carry most of it:
   directly needs a security review.
 - **Audit is a filter over the log.** Widen the filter and rebuild, and audit picks up
   past events the old filter skipped.
-
-The reasons behind these choices are in the decision records listed at the end of this page.
 
 ## Streams, `seq` and epochs
 

@@ -23,7 +23,8 @@ last section lists which versions to bump and when.
 
 Each section ends with a link to the page that covers its topic in full. If you want to
 know what Whorl is and why it keeps everything in one [log](./glossary.md#log), read
-[`start-here.md`](./start-here.md) first. This page only covers how to use it.
+[`start-here.md`](./start-here.md) first. [`glossary.md`](./glossary.md) defines each
+Whorl word, such as turn, step, slot and hook.
 
 ## What you write
 
@@ -36,17 +37,6 @@ know what Whorl is and why it keeps everything in one [log](./glossary.md#log), 
 The agent is kept apart from how it runs for a reason. The development web page, a
 production server and an eval all load the same `src/agent.ts`, so all three test the
 same agent.
-
-## Words this guide uses
-
-- **Turn**: one message from the user and the agent's whole reply to it.
-- **Step**: one call to the model. A turn with no tool calls has one [step](./glossary.md#step). When the model
-  calls a tool, Whorl runs the tool and calls the model again, so that turn has two or more
-  steps.
-- **The log**: the database where Whorl records every [event](./glossary.md#event) in every [conversation](./glossary.md#conversation). Every
-  other view of a conversation is built from it.
-- **Slot**: a named piece of your state that the model sees beside the conversation.
-- **Hook**: a function of yours that Whorl calls before each step, usually to fill a slot.
 
 ## 1. Install
 
@@ -145,7 +135,7 @@ The first run creates two files:
   including you.
 
 While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
-program at a time write to a conversation. If a second program ran turns against the same
+program at a time write to a [conversation](./glossary.md#conversation). If a second program ran turns against the same
 database, it would take over, and `whorl-dev`'s next write would be rejected.
 
 **Showing cost.** `whorl-dev` always shows how many tokens each turn used. It only shows
@@ -203,7 +193,7 @@ the turn there.
 
 A slot holds some of your state for the model to see, such as a user's profile or
 settings. Whorl sends it in its own block, apart from the chat messages. A slot starts
-empty, and a hook fills it. Whorl calls your hooks before every step, and a hook writes to
+empty, and a hook fills it. Whorl calls your hooks before every [step](./glossary.md#step), and a hook writes to
 a slot with `ctx.propose`. A tool can also write to a slot through its result, as
 [`configuring-an-agent.md`](./configuring-an-agent.md#a-tool-that-writes-a-slot) shows.
 
@@ -327,7 +317,7 @@ Four things to know:
   `covers`. The next section shows how.
 - **An error blocks the reply.** If `check` throws, the step fails and the user sees none
   of what the model wrote. A broken guardrail never lets an unchecked reply through.
-- **Every check is recorded.** Whorl writes a `guardrail.evaluated` event for each one,
+- **Every check is recorded.** Whorl writes a `guardrail.evaluated` [event](./glossary.md#event) for each one,
   including the ones that allow the reply and the ones that throw.
 - **A tool's own answer is not checked.** When a tool ends the turn with its result, your
   code wrote that text, so the guardrail does not run.

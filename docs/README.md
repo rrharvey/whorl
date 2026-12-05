@@ -2,7 +2,7 @@
 
 The pages are grouped by what you are doing. If you are new to Whorl, read the five
 pages of the reading path below in order. Together they explain what Whorl is and how it
-works, in about 6,500 words. Then [`user-guide.md`](./user-guide.md) walks you through
+works, in about 6,200 words. Then [`user-guide.md`](./user-guide.md) walks you through
 building an agent. Every page opens with a short summary that carries the key points.
 [`glossary.md`](./glossary.md) defines the words Whorl uses.
 
@@ -95,40 +95,16 @@ symbol has no comment.
 
 ## Removed documents
 
-These documents left `docs/`, and git history keeps them all. Read any of them with
-`git show <commit>:docs/<name>`.
+Git history keeps every removed page. Read one with `git show <commit>:docs/<name>`.
 
-- `event-taxonomy.md` was split into four pages, so each topic could be read on its own:
-  [`events-reference.md`](./events-reference.md),
-  [`content-parts.md`](./content-parts.md), [`context-record.md`](./context-record.md),
-  and [`surviving-a-crash.md`](./surviving-a-crash.md). The streaming part of the last
-  page later moved to [`streaming-and-interruption.md`](./streaming-and-interruption.md).
-  Read the final text with `git show 75dc80a:docs/event-taxonomy.md`.
-- `storage-driver.md` was split into [`storage.md`](./storage.md) and
-  [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md). Read the final text
-  with `git show 75dc80a:docs/storage-driver.md`.
-- `conversation-and-context.md` was split into [`conversation.md`](./conversation.md)
-  and [`context-assembly.md`](./context-assembly.md). Read the final text with
-  `git show 75dc80a:docs/conversation-and-context.md`.
-- `metrics-and-cost.md` was rewritten as [`metrics.md`](./metrics.md), matching the
-  package name. Read the final text with `git show 75dc80a:docs/metrics-and-cost.md`.
-- `eval-harness.md` was split into four pages, which later became
-  [`evals.md`](./evals.md). Read the final text with
-  `git show 75dc80a:docs/eval-harness.md`.
-- `eval-replay.md`, `eval-matching.md`, `eval-scoring.md`, `eval-datasets.md` and
-  `eval-experiments.md` were mostly design. They became [`evals.md`](./evals.md) and
-  decision records 0009 to 0014. Read the final text with `git show 8d6c7a8:docs/<name>`.
-- `devtools-web-ui.md` was folded into [`devtools.md`](./devtools.md), with decision
-  records 0015 to 0017. Read the final text with `git show 8d6c7a8:docs/devtools-web-ui.md`.
-- `diagnostics-sampling.md` was folded into [`diagnostics.md`](./diagnostics.md), with
-  decision records 0018 to 0020. Read the final text with
-  `git show 8d6c7a8:docs/diagnostics-sampling.md`.
-- `scaling.md` became
-  [`running-on-several-machines.md`](./running-on-several-machines.md) and decision
-  records 0021 and 0022. Read the final text with `git show 8d6c7a8:docs/scaling.md`.
-- `implementation-plan.md` was the build plan and became a historical record once all
-  seven stages shipped. Its "what each stage settled" sections were mined into the
-  current docs. Read the final text with `git show 57b6005:docs/implementation-plan.md`.
-- `turn-sequence.md` described an early no-tools stage of the code and was replaced by
-  [`how-a-turn-runs.md`](./how-a-turn-runs.md). Read the final text with
-  `git show 57b6005:docs/turn-sequence.md`.
+- `event-taxonomy.md`: `events-reference.md`, `content-parts.md`, `context-record.md`, `surviving-a-crash.md` (`75dc80a`)
+- `storage-driver.md`: `storage.md`, `checkpoints-and-rebuilds.md` (`75dc80a`)
+- `conversation-and-context.md`: `conversation.md`, `context-assembly.md` (`75dc80a`)
+- `metrics-and-cost.md`: `metrics.md` (`75dc80a`)
+- `eval-harness.md`: `evals.md` (`75dc80a`)
+- `eval-replay.md` and four other eval pages: `evals.md`, records 0009 to 0014 (`8d6c7a8`)
+- `devtools-web-ui.md`: `devtools.md`, records 0015 to 0017 (`8d6c7a8`)
+- `diagnostics-sampling.md`: `diagnostics.md`, records 0018 to 0020 (`8d6c7a8`)
+- `scaling.md`: `running-on-several-machines.md`, records 0021 and 0022 (`8d6c7a8`)
+- `implementation-plan.md`: the build plan, finished (`57b6005`)
+- `turn-sequence.md`: `how-a-turn-runs.md` (`57b6005`)

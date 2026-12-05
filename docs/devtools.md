@@ -55,23 +55,20 @@ You do not write a chat loop. The web UI gives you four actions:
 - **Answer a waiting tool.** A run that waits on a client-side tool shows the tool's
   arguments and a form. Your answer resumes the run, as the client would.
 
-The UI learns about its own writes by reading the log, the same way every other reader
-does. What you watch while you chat is the record itself.
-
 ### What each run line tells you
 
 A run line sits under the last thing the run produced. It shows how the run ended, its
 steps, its time, its tokens and its full cost. Full cost counts the run's model calls,
 the [host](./glossary.md#host)'s records of outside calls, and every run inside it, such as a [compaction](./glossary.md#compaction). A
 cost that leaves something out reads "at least". Failed tool calls and retried model
-requests show on the line, so you never have to dig to learn something went wrong.
+requests show on the line.
 
 Money shows only when you give `whorl-dev` a [price sheet](./glossary.md#price-sheet). Without one, cost reads
 `unpriced` and the tokens still show. [`run-report.md`](./run-report.md) explains how the
 cost and time add up.
 
 A reply a [guardrail](./glossary.md#guardrail) checked wears a badge: `checked`, `replaced`, `edited` or
-`check failed`. A guardrail is your code that checks a reply before the user sees it.
+`check failed`.
 
 ### Live updates
 
@@ -136,15 +133,12 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 ## Safety rules
 
 - **The server listens on localhost only by default.** It shows content without hiding
-  anything, because it is your own screen reading your own database. Putting it behind a
-  proxy or a tunnel is your decision, and the server has no login of its own.
+  anything, and has no login of its own.
 - **It never takes over a live application's conversation.** Opening a writer on a
   conversation makes the old writer's next write fail. So the dev tools only read other
-  hosts' conversations, and only write to conversations they created. The send route
-  does not check this. It is for local development, where `whorl-dev` is the only writer.
+  hosts' conversations, and only write to conversations they created.
 - **Writes need a host.** Sending, resuming and replaying need the `host` option and
-  answer 501 without it. A server given only a `renderer` can check context rebuilds and
-  cannot write.
+  answer 501 without it.
 - **Secrets never show.** A secret is dropped before the event is written, so no reader
   can show it.
 
