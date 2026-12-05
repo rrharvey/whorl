@@ -335,6 +335,11 @@ export interface GuardrailCheck<E extends TraceEvent = TraceEvent> {
   readonly note?: unknown
   /** On a retry: what the loop did with it. */
   readonly retry?: GuardrailRetryFacts
+  /**
+   * Set when the check judged the text a tool's result offered to end the
+   * turn with: the call whose result offered it. Absent on a reply check.
+   */
+  readonly fromToolCall?: string
   /** The last node of the path the check read. */
   readonly headNodeId?: string
   /** The calls the model asked for beside the text. */
@@ -393,6 +398,10 @@ export function guardrailCheck<E extends TraceEvent>(event: E): GuardrailCheck<E
     ...(payload['withheld'] === undefined ? {} : { withheld: payload['withheld'] }),
     ...(payload['note'] === undefined ? {} : { note: payload['note'] }),
     ...kept('retry', retryFacts(payload['retry'])),
+    ...kept(
+      'fromToolCall',
+      payload['subject'] === 'ending' ? text(payload['fromToolCall']) : undefined,
+    ),
   }
 }
 

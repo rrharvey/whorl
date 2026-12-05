@@ -160,6 +160,8 @@ export type ReportNode =
       readonly verdict: string
       /** On the verdict `retry`: what the loop did with it, as the event states. */
       readonly retry?: GuardrailRetryNote
+      /** Set when the check judged the text a tool's result offered to end the turn with. */
+      readonly fromToolCall?: string
       readonly children: readonly ReportNode[]
     }
   | {
@@ -742,6 +744,7 @@ interface GuardrailBuild {
   readonly guardrailId: string
   readonly verdict: string
   readonly retry?: GuardrailRetryNote
+  readonly fromToolCall?: string
   readonly records: HostRecord[]
   readonly subRuns: RunReport[]
 }
@@ -908,6 +911,10 @@ function buildOne(
         const start =
           duration === undefined ? (lastModelEnd(current) ?? event.ts) : event.ts - duration
         const retry = retryNoteOf(fieldOf(payload, 'retry'))
+        const fromToolCall =
+          stringField(payload, 'subject') === 'ending'
+            ? stringField(payload, 'fromToolCall')
+            : undefined
         current.items.push({
           kind: 'guardrail',
           start,
@@ -915,6 +922,7 @@ function buildOne(
           guardrailId: stringField(payload, 'guardrailId') ?? 'unknown',
           verdict,
           ...(retry === undefined ? {} : { retry }),
+          ...(fromToolCall === undefined ? {} : { fromToolCall }),
           records: [],
           subRuns: [],
         })
@@ -1227,6 +1235,7 @@ function nodeOf(
         guardrailId: item.guardrailId,
         verdict: item.verdict,
         ...(item.retry === undefined ? {} : { retry: item.retry }),
+        ...(item.fromToolCall === undefined ? {} : { fromToolCall: item.fromToolCall }),
         children: nested(item.records, item.subRuns),
       }
     case 'model-call': {

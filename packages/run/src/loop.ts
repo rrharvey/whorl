@@ -58,6 +58,7 @@ import {
   toolCallId as toToolCallId,
   ulid,
   type ContentPart,
+  type ContentTag,
   type EventId,
   type NodeId,
   type PrincipalId,
@@ -533,6 +534,11 @@ export async function runSteps(
   const notes = new Map<string, GuardrailNote>(
     (start.guardrailNotes ?? []).map((note) => [note.guardrailId, note]),
   )
+  // Counts a retry the loop will run, and keeps its note for every later step.
+  const honor = ({ guardrailId, note }: AskedRetry): void => {
+    retriesUsed.set(guardrailId, (retriesUsed.get(guardrailId) ?? 0) + 1)
+    notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
+  }
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -879,9 +885,7 @@ export async function runSteps(
           // The text stays off the conversation, and the client never saw it,
           // because the step was covered. The next step is assembled from the
           // same path, with the note added after the policy's blocks.
-          const { guardrailId, note } = chain.retry
-          retriesUsed.set(guardrailId, (retriesUsed.get(guardrailId) ?? 0) + 1)
-          notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
+          honor(chain.retry)
           run.stage(STEP_COMPLETED, { stepIndex }, refs)
           stepIndex += 1
           continue
@@ -947,6 +951,7 @@ export async function runSteps(
         principal: request.context.principal,
         ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
+        endingChecked: checksEndings(guardrails),
       })
       if (outcome === undefined) {
         return await fail(
@@ -1011,12 +1016,106 @@ export async function runSteps(
     }
 
     if (ending !== undefined) {
-      return await endTurn(run, stepIndex, refs, head, ending, response)
+      let checked: EndingOutcome
+      try {
+        checked = await checkEnding(
+          run,
+          guardrails,
+          ending,
+          response,
+          refs,
+          {
+            scope: request.conversation.scope,
+            runId: run.runId,
+            stepId,
+            stepIndex,
+            path: currentPath(request.conversation.tree),
+          },
+          { used: retriesUsed, stepLeft: stepIndex + 1 < config.maxSteps },
+          now,
+        )
+      } catch (error) {
+        if (!(error instanceof GuardrailThrew)) throw error
+        return await fail(
+          GUARDRAIL_FAILED,
+          `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
+          head,
+        )
+      }
+      if ('end' in checked) return await endTurn(run, stepIndex, refs, head, checked.end, response)
+      // The checks dropped the ending. The model writes the answer on the next
+      // step, from the path that holds every tool result.
+      if (checked.retry !== undefined) honor(checked.retry)
     }
 
     run.stage(STEP_COMPLETED, { stepIndex }, refs)
     stepIndex += 1
   }
+}
+
+/**
+ * What the guardrails that check endings decided about a tool's offer to end
+ * the turn: end with this text, or drop the ending so the model answers on a
+ * step of its own. A dropped ending carries the retry the loop should honor,
+ * when a check asked for one.
+ */
+export type EndingOutcome =
+  | { readonly end: TurnEnding }
+  | { readonly dropped: true; readonly retry?: AskedRetry }
+
+/**
+ * Runs the guardrails that set `checksEndTurn` over the text a tool's result
+ * offered to end the turn with.
+ *
+ * The checks run as a chain, as they do on a reply, and each writes
+ * `guardrail.evaluated` with `subject: ending` and the call's id. An allow
+ * ends the turn with the text, and a replace or an edit with the host's text.
+ * A verdict that leaves no text drops the ending. A retry the loop can honor
+ * drops it too. With no guardrail that checks endings, the ending stands and
+ * no event is written.
+ *
+ * Throws {@link GuardrailThrew} when a check throws. Shared with `resumeTurn`,
+ * so an ending a client's result offered is checked the same way.
+ */
+export async function checkEnding(
+  run: RunWriter,
+  guardrails: readonly Guardrail[],
+  ending: TurnEnding,
+  response: ModelResponse,
+  refs: StageRefs,
+  input: Pick<GuardrailInput, 'scope' | 'runId' | 'stepId' | 'stepIndex' | 'path'>,
+  retries: RetryRoom,
+  now: () => number,
+): Promise<EndingOutcome> {
+  const checking = guardrails.filter((guardrail) => guardrail.checksEndTurn === true)
+  if (checking.length === 0) return { end: ending }
+  const chain = await judgeChain(
+    run,
+    checking,
+    { ...response, parts: [inlineText(ending.text, ['model-output'])] },
+    refs,
+    { ...input, toolCalls: [], subject: 'ending', fromToolCall: ending.toolCallId },
+    retries,
+    now,
+  )
+  if ('retry' in chain) return { dropped: true, retry: chain.retry }
+  const text = responseText(chain.response.parts)
+  return text === '' ? { dropped: true } : { end: { toolCallId: ending.toolCallId, text } }
+}
+
+/**
+ * The tags on the text a tool result offers to end the turn with, as
+ * `tool.call.completed` carries it. When a guardrail checks endings, the text
+ * is `internal` until the checks pass, so a client never reads unchecked text.
+ * The answer the user reads is the assistant message the ending becomes.
+ */
+export function endingTags(checked: boolean): readonly ContentTag[] {
+  return checked ? ['internal'] : ['model-output']
+}
+
+/** True when any of the guardrails checks the text a tool result offers to end the turn with. */
+export function checksEndings(guardrails: readonly Guardrail[]): boolean {
+  return guardrails.some((guardrail) => guardrail.checksEndTurn === true)
 }
 
 /** The response a step stores and sends, and who wrote its text. */
@@ -1025,7 +1124,8 @@ interface Judged {
   readonly initiator: 'model' | 'system'
 }
 
-function errorMessage(error: unknown): string {
+/** A thrown value's message, or the value as text when it is not an `Error`. */
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
@@ -1044,7 +1144,7 @@ function withheldPartial<T extends { readonly parts: readonly ContentPart[] }>(p
 }
 
 /** A guardrail's check threw. Carries which guardrail, so the failure can name it. */
-class GuardrailThrew extends Error {
+export class GuardrailThrew extends Error {
   readonly guardrailId: string
   constructor(guardrailId: string, cause: unknown) {
     super(`the guardrail ${guardrailId} threw`, { cause })
@@ -1095,13 +1195,13 @@ async function judgeChain(
 }
 
 /** Whether a retry can be honored on this step: the retries each guardrail used, and room for one more step. */
-interface RetryRoom {
+export interface RetryRoom {
   readonly used: ReadonlyMap<string, number>
   readonly stepLeft: boolean
 }
 
 /** A retry the loop will honor: which guardrail asked, and its note as written. */
-interface AskedRetry {
+export interface AskedRetry {
   readonly guardrailId: string
   readonly note: string
 }
@@ -1147,6 +1247,8 @@ async function judge(
     guardrailId: guardrail.id,
     guardrailVersion: guardrail.version,
     stepIndex: input.stepIndex,
+    ...(input.subject === 'ending' ? { subject: 'ending' as const } : {}),
+    ...(input.fromToolCall === undefined ? {} : { fromToolCall: input.fromToolCall }),
     ...(head === undefined ? {} : { headNodeId: head.nodeId }),
     ...(input.toolCalls.length === 0
       ? {}
@@ -1156,7 +1258,7 @@ async function judge(
   const startedAt = now()
   let verdict: GuardrailVerdict
   try {
-    verdict = await guardrail.check({ ...input, text, retriesUsed })
+    verdict = await guardrail.check({ subject: 'reply', ...input, text, retriesUsed })
   } catch (error) {
     run.stage(
       GUARDRAIL_EVALUATED,
@@ -1427,6 +1529,8 @@ interface CallOptions {
   /** Set on a replay. Answers the call itself, so no handler is reached and none is needed. */
   readonly fulfiller?: ToolFulfiller
   readonly signal?: AbortSignal
+  /** A guardrail checks endings, so an ending's text goes on the event tagged `internal`. */
+  readonly endingChecked: boolean
 }
 
 /** The run suspended on this call. It never ran here. */
@@ -1517,7 +1621,15 @@ async function runCall(
     // `durationMs` here is how long the fulfiller took, not how long the
     // recorded tool took. Nothing on a replayed run measures a real tool.
     return fulfilment.kind === 'result'
-      ? complete(run, refs, call.name, fulfilment.result, options.now() - at, fulfilledBy)
+      ? complete(
+          run,
+          refs,
+          call.name,
+          fulfilment.result,
+          options.now() - at,
+          fulfilledBy,
+          options.endingChecked,
+        )
       : failCall(run, refs, call.name, fulfilment.failure, options.now() - at, fulfilledBy)
   }
 
@@ -1565,7 +1677,15 @@ async function runCall(
   const durationMs = options.now() - at
   return 'failure' in outcome
     ? failCall(run, refs, call.name, outcome.failure, durationMs)
-    : complete(run, refs, call.name, outcome.result, durationMs, { kind: 'tool' })
+    : complete(
+        run,
+        refs,
+        call.name,
+        outcome.result,
+        durationMs,
+        { kind: 'tool' },
+        options.endingChecked,
+      )
 }
 
 /**
@@ -1711,6 +1831,7 @@ function complete(
   result: ToolResult,
   durationMs: number,
   fulfilledBy: FulfilledBy,
+  endingChecked: boolean,
 ): CallOutcome {
   const isError = result.isError ?? false
   const ending = result.endTurn?.text
@@ -1723,7 +1844,7 @@ function complete(
       isError,
       durationMs,
       fulfilledBy,
-      ...(ending === undefined ? {} : { endTurn: inlineText(ending, ['model-output']) }),
+      ...(ending === undefined ? {} : { endTurn: inlineText(ending, endingTags(endingChecked)) }),
       ...(writes === undefined ? {} : { slots: writes.map((write) => withoutSecret(run, write)) }),
     },
     refs,

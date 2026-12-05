@@ -18,8 +18,10 @@
  * ends it and asks the model to write the step again, with a note from the
  * host.
  *
- * A text a tool result ends the turn with is not checked. The host wrote that
- * text itself, so there is no model output to judge.
+ * A text a tool result ends the turn with is checked only by the guardrails
+ * that set `checksEndTurn`. The tool's own code wrote that text, so most
+ * checks have nothing to judge there. A check that guards against what a
+ * tool's sources say, such as a link a web page supplied, opts in.
  *
  * The body of `check` is host code, the same as a tool's handler. Whorl does
  * not see a model call made inside it, so the log records none. A host that
@@ -28,7 +30,7 @@
  */
 
 import type { MessageNode, ToolCall } from '@rrharvey/whorl-conversation'
-import type { RunId, StepId } from '@rrharvey/whorl-events'
+import type { RunId, StepId, ToolCallId } from '@rrharvey/whorl-events'
 import type { ConversationScope } from '@rrharvey/whorl-log'
 import type { StepContext } from './step-settings.js'
 
@@ -43,9 +45,23 @@ export interface GuardrailInput {
    */
   readonly stepId: StepId
   readonly stepIndex: number
-  /** The model's text on this step, every inline part joined in order. */
+  /**
+   * The text to judge. On a reply, the model's text on this step, every inline
+   * part joined in order. On an ending, the text a tool result offered to end
+   * the turn with.
+   */
   readonly text: string
-  /** The calls the model asked for beside the text. Empty on a step that answers. */
+  /**
+   * What the text is. `reply` is the model's own text on a step. `ending` is
+   * the text a tool's result offered to end the turn with, which only a
+   * guardrail with `checksEndTurn` is asked about. The loop always sets it. It
+   * is optional so that code that builds an input by hand still compiles.
+   * Read a missing value as `reply`.
+   */
+  readonly subject?: 'reply' | 'ending'
+  /** On an ending: the tool call whose result offered the text. */
+  readonly fromToolCall?: ToolCallId
+  /** The calls the model asked for beside the text. Empty on a step that answers, and on an ending. */
   readonly toolCalls: readonly ToolCall[]
   /**
    * How many times this guardrail has already asked the model to try again in
@@ -145,6 +161,20 @@ export interface Guardrail {
    * fallback. Each retry is a full model call, so keep this small.
    */
   readonly maxRetries?: number
+  /**
+   * Also check the text a tool's result offers to end the turn with. Off by
+   * default, because the tool's own code wrote that text.
+   *
+   * When any guardrail sets this, the text stays off the client until the
+   * checks pass: `tool.call.completed` carries it tagged `internal`, and the
+   * client reads the answer on the assistant message alone. The verdicts work
+   * as they do on a reply, with two differences. A replace or an edit that
+   * leaves no text drops the ending, and the model writes the answer on a
+   * step of its own. A retry drops the ending too, and that step's request
+   * carries the note. `covers` is not asked, because an ending is not a step
+   * the model takes.
+   */
+  readonly checksEndTurn?: boolean
   /**
    * Judges one step's text. Asked only when the step has text, since a step
    * with none has nothing to judge. A throw writes `guardrail.evaluated` with

@@ -84,6 +84,8 @@ export interface ChatGuardrailCheck {
    * place. Absent on every other check.
    */
   readonly fallback?: string
+  /** Set when the check judged a tool's ending, not the model's reply. */
+  readonly ending?: true
 }
 
 /**
@@ -269,6 +271,11 @@ export function buildChat<E extends ChatEvent>(
   // Keyed by run and step. The check is written before the reply it judged,
   // and the two sit on different streams, so either can come first here.
   const checks = new Map<string, ChatGuardrail>()
+  // The same checks split by what they judged. A step that a tool's result
+  // ended has two assistant messages: the model's, which asked for the tool,
+  // and the ending. Each wears only the checks that judged it.
+  const replyChecks = new Map<string, ChatGuardrail>()
+  const endingChecks = new Map<string, ChatGuardrail>()
   // The steps of each run whose reply a guardrail held back and asked for again.
   const retried = new Map<string, number[]>()
   let index = 0
@@ -385,15 +392,17 @@ export function buildChat<E extends ChatEvent>(
           retried.set(runId, [...(retried.get(runId) ?? []), event.stepIndex])
         }
         const key = stepKey(runId, event.stepIndex)
-        checks.set(
-          key,
-          withCheck(checks.get(key), {
-            guardrailId,
-            verdict,
-            reasons,
-            ...(fallback === undefined ? {} : { fallback }),
-          }),
-        )
+        const ending = payload['subject'] === 'ending'
+        const check: ChatGuardrailCheck = {
+          guardrailId,
+          verdict,
+          reasons,
+          ...(fallback === undefined ? {} : { fallback }),
+          ...(ending ? { ending: true as const } : {}),
+        }
+        checks.set(key, withCheck(checks.get(key), check))
+        const own = ending ? endingChecks : replyChecks
+        own.set(key, withCheck(own.get(key), check))
       }
     } else if (event.type === 'model.request.retried') {
       if (step !== undefined) step.retries += 1
@@ -435,10 +444,14 @@ export function buildChat<E extends ChatEvent>(
       if (slot.runId === undefined || slot.stepIndex === undefined) return slot
       const at = slot.stepIndex
       const askedAgain = (retried.get(slot.runId) ?? []).filter((step) => step < at)
-      return checkedMessage(
-        askedAgain.length === 0 ? slot : { ...slot, askedAgain },
-        checks.get(stepKey(slot.runId, slot.stepIndex)),
-      )
+      const key = stepKey(slot.runId, slot.stepIndex)
+      // The message that asked for tools is the model's reply. Any other
+      // message of a step with ending checks is the ending the tool offered.
+      const judged =
+        slot.node.toolCalls === undefined && endingChecks.has(key)
+          ? endingChecks.get(key)
+          : replyChecks.get(key)
+      return checkedMessage(askedAgain.length === 0 ? slot : { ...slot, askedAgain }, judged)
     }
     if (slot.kind !== 'draft') return slot
     const { arguments: asked, runId, stepIndex, durationMs, problem, result, ...rest } = slot.call

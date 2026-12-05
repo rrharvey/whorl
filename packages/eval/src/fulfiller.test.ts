@@ -132,6 +132,27 @@ describe('the replay shim', () => {
     })
   })
 
+  it('hands back an ending the recording kept internal, because a guardrail checked endings', async () => {
+    const recorded = fixture(
+      'search',
+      { query: 'nothing' },
+      {
+        kind: 'result',
+        result: inline('no hits'),
+        isError: false,
+        endTurn: { ...inline('None found.'), tags: ['internal'] },
+      },
+    )
+    const shim = createReplayFulfiller({ driver, fixtures: set([recorded]) })
+
+    const fulfilment = await shim.fulfil(call(readOnly('search'), { query: 'nothing' }))
+
+    expect(fulfilment).toMatchObject({
+      kind: 'result',
+      result: { endTurn: { text: 'None found.' } },
+    })
+  })
+
   it('hands back the slot writes a recording made, with a value kept in a blob read back as text', async () => {
     const text = 'a note too long to inline'
     const uri = await driver.putBlob(SCOPE, {

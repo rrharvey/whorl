@@ -272,6 +272,23 @@ function ResponseTab(props: {
             <Fact label="verdict" hint="What the check decided about the model's text.">
               <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>
             </Fact>
+            <Show when={check.fromToolCall} keyed>
+              {(toolCallId) => (
+                <Fact
+                  label="subject"
+                  hint="This check judged the text a tool's result offered to end the turn with, not the model's reply."
+                >
+                  ending from{' '}
+                  <button
+                    type="button"
+                    class="link-button mono"
+                    onClick={() => props.onInspect({ kind: 'tool', toolCallId })}
+                  >
+                    {toolCallId}
+                  </button>
+                </Fact>
+              )}
+            </Show>
             <Show when={check.retry} keyed>
               {(retry) => (
                 <Fact
@@ -350,8 +367,11 @@ function ResponseTab(props: {
               {(words) => (
                 <>
                   <p class="micro-label">
-                    withheld · what the model wrote, kept here for review, never sent or put in the
-                    conversation
+                    withheld ·{' '}
+                    {check.fromToolCall === undefined
+                      ? 'the text this check was handed'
+                      : 'the ending the tool offered'}
+                    , kept here for review, never sent or put in the conversation
                   </p>
                   <Exact text={words} />
                 </>

@@ -277,6 +277,19 @@ describe('the conversation screen', () => {
     expect(rail?.textContent).toContain('Answer without a link.')
   })
 
+  it('says in the call panel when a check judged a tool’s ending', () => {
+    const shown = checkedEvents.map((each) =>
+      each.type === 'guardrail.evaluated'
+        ? { ...each, payload: { ...fields(each.payload), subject: 'ending', fromToolCall: 't1' } }
+        : each,
+    )
+    const container = open(shown)
+    fireEvent.click(button(container, 'replaced · link'))
+    fireEvent.keyDown(document.body, { key: '2' })
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('ending from t1')
+  })
+
   it('counts the checks on a reply that several guardrails checked', () => {
     const second: TimelineEvent = {
       ...event(6, 176, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1, stepId: 'step_1' }),
@@ -291,3 +304,7 @@ describe('the conversation screen', () => {
     expect(rail?.textContent).toContain('polite v1 · check 2 of 2')
   })
 })
+
+function fields(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? { ...value } : {}
+}

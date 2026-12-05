@@ -271,6 +271,51 @@ describe('a guardrail check in the chat', () => {
     expect(guardrailBadge('retry').word).toBe('held back, asked again')
   })
 
+  it('marks a check of a tool’s ending apart from a reply check', () => {
+    const ending: TimelineEvent = {
+      ...event(9, 215, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1 }),
+      payload: { guardrailId: 'no-links', verdict: 'allow', subject: 'ending', fromToolCall: 't1' },
+    }
+    const chat = buildChat(items(withCheck(ending)), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail?.checks : undefined).toStrictEqual([
+      { guardrailId: 'no-links', verdict: 'allow', reasons: [], ending: true },
+    ])
+  })
+
+  it('puts an ending check on the ending, not on the message that asked for the tool', () => {
+    // One step: the model asks for the tool (n2), and the tool's result ends
+    // the turn with n4. Both messages carry step 0.
+    const toolEnded: readonly TimelineEvent[] = [
+      event(1, 100, 'message.appended', { nodeId: 'n1', role: 'user' }),
+      event(1, 110, 'run.started', { runId: 'r1' }),
+      event(2, 150, 'message.appended', {
+        nodeId: 'n2',
+        role: 'assistant',
+        causedByRunId: 'r1',
+        stepIndex: 0,
+      }),
+      {
+        ...event(5, 195, 'guardrail.evaluated', { runId: 'r1', stepIndex: 0 }),
+        payload: { guardrailId: 'no-links', verdict: 'replace', subject: 'ending' },
+      },
+      event(4, 220, 'message.appended', {
+        nodeId: 'n4',
+        role: 'assistant',
+        causedByRunId: 'r1',
+        stepIndex: 0,
+      }),
+      event(10, 230, 'run.completed', { runId: 'r1' }),
+    ]
+    const chat = buildChat(items(toolEnded), nodes)
+    const badge = (id: string) => {
+      const found = chat.find((item) => item.kind === 'message' && item.node.nodeId === id)
+      return found?.kind === 'message' ? found.guardrail?.verdict : 'missing'
+    }
+    expect(badge('n2')).toBeUndefined()
+    expect(badge('n4')).toBe('replace')
+  })
+
   it('gives each verdict a badge', () => {
     expect(guardrailBadge('allow')).toStrictEqual({ kind: 'muted', word: 'checked' })
     expect(guardrailBadge('replace').word).toBe('replaced')

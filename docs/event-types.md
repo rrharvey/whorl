@@ -141,7 +141,8 @@ Notes on the types that need them:
   `runId` and `toolCallId`
   ([`what-whorl-records.md`](./what-whorl-records.md)).
 - **A tool's result can end the run, and three events say so.** `tool.call.completed`
-  carries `endTurn`, the answer the result offered, as a text part. The answer lands as
+  carries `endTurn`, the answer the result offered, as a text part, tagged `internal`
+  when a guardrail checks endings. The answer lands as
   an assistant `message.appended` whose node names the call in `fromToolCall`, written
   with `initiator: system`. `run.completed` names the winning call in `endedBy`. No
   `model.request.started` or `model.response.completed` belongs to that answer. A record

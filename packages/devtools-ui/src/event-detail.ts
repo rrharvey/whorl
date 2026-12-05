@@ -47,6 +47,7 @@ export function describeEvent(type: string, payload: unknown): string {
         ? fields['reasons'].filter((reason) => typeof reason === 'string')
         : []
       const parts = [verdict === 'error' ? 'error · the check threw' : verdict]
+      if (fields['subject'] === 'ending') parts.push('a tool’s ending')
       const retry = read(fields['retry'])
       if (retry['outcome'] === 'retried') parts.push('asked again')
       if (retry['outcome'] === 'fallback') {

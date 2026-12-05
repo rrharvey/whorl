@@ -45,7 +45,7 @@ children in the order they ran:
 | ----------------- | ------------------------------------------------------------------------------------- |
 | `before-request`  | Hooks, slot resolvers, step settings and assembly, up to the request going out        |
 | `model-call`      | The request to the closing response, with usage, cost, rates, retries and first token |
-| `guardrail`       | The host's reply check, timed by its `durationMs`, with what became of a retry        |
+| `guardrail`       | A reply or ending check, timed by its `durationMs`, with what became of a retry       |
 | `tool-call`       | The call's window, its outcome, who answered it, and its own cost rollup              |
 | `host-record`     | One outside call the host recorded, with its priced cost                              |
 | `sub-run`         | A whole `RunReport` for a run beneath this one                                        |
