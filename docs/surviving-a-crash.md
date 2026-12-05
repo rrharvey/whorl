@@ -156,6 +156,11 @@ and flush together at its end: one fsync per step, beside the one before the req
 step's tail, and resume redoes only work with no external consequences. The tier-1 list
 is what makes that true instead of approximately true.
 
+A tool that writes slots shows how far the tail reaches. A run-scope write buffers with
+the rest of the step. A conversation-scope write is tier 1, but it lands after the tool's
+result node. A crash between the two loses the write, and the run with it, because resume
+does not finish a crashed step. The next turn starts from what the log holds.
+
 **Tier 3 never touches the log.** Transient events, covered above.
 
 The rule the tiers add up to: the durable log may lag reality by at most the current

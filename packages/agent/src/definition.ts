@@ -78,8 +78,9 @@ export interface AgentDefinitionOptions {
   readonly budgetLimit?: number
   /**
    * Named pieces of state the model sees beside the transcript, such as an
-   * open file or a user's settings. A slot starts empty. A hook or a tool
-   * puts members in it.
+   * open file or a user's settings. A slot starts empty. A hook puts members
+   * in it as the host, before each step. A tool puts members in it as the
+   * model, through the `slots` on its result.
    */
   readonly slots?: readonly SlotDeclaration[]
   /**

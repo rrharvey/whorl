@@ -89,8 +89,9 @@ step after a client-side tool's answer resumes the run.
 
 **A mutation is invisible to assembly until re-pinned.** The coding-agent version of the
 problem is an open-files slot whose members the agent's own tools edit continuously.
-Tool-driven edits use the augmenting-tool pattern: the tool's result plus a slot
-operation carrying the new pin. External changes noticed by a watcher emit
+Tool-driven edits use the augmenting-tool pattern: the tool returns its result with a
+slot operation carrying the new pin in `slots`, and the run writes the operation as the
+model's. External changes noticed by a watcher emit
 `system`-initiated slot operations. Resolvers read the pinned blob, never the live disk.
 Under this rule, staleness is a visible, recorded state instead of silent drift.
 

@@ -76,6 +76,7 @@ export {
   type ToolOutcome,
   type ToolSpec,
 } from './tool.js'
+export type { ToolResult, ToolSlotMember, ToolSlotWrite } from '@rrharvey/whorl-tools'
 
 const DEFAULT_DB = 'data/agent.db'
 

@@ -181,6 +181,12 @@ recorded operations through one path. A plain tool emits one. A tool that also u
 slot emits two. One code path, one audit story, one place where pinning and hashing
 happen.
 
+A server-side tool updates a slot by returning `slots` on its result. The run stamps
+every such write `model`, on both the operation and the event, so a handler cannot claim
+to be the host. It writes them after the result node, anchored there, so a fork that
+drops the result also drops the write. A conversation-scope write names the call's
+`tool.call.completed` event as its cause. A run-scope write carries the call's id.
+
 **A client-fulfilled result carries identifiers only, never content.** The framework
 looks the identifiers up, pins, and hashes server-side. Returning content would hand the
 client write access to the prompt. Where the model constructed the candidate set, the

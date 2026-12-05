@@ -29,6 +29,7 @@ import type {
 import type { ModelUsage, StopReason } from './model.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
+import type { ToolSlotWrite } from '@rrharvey/whorl-tools'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -1033,6 +1034,16 @@ export interface ToolCallCompletedPayload {
    * 1: a record written before this field existed offered nothing.
    */
   readonly endTurn?: ContentPart
+  /**
+   * The slot writes the result carried, in order, as the tool asked for them.
+   * A value that was a secret is replaced by its proof here, as everywhere.
+   *
+   * What each write came to is on its own `context.state.appended` or
+   * `context.state.denied` event. This field is what the tool asked for, kept
+   * on the run's stream so a replay can ask for the same writes. Optional, and
+   * the version stays at 1: a record written before it existed wrote nothing.
+   */
+  readonly slots?: readonly ToolSlotWrite[]
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>

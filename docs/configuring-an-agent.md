@@ -134,8 +134,8 @@ export const notesAgent = defineAgent({
 the same text for the same `ref` and `versionId` every time, because a later rebuild of
 the prompt relies on that. So a reference names a version of the note, and the resolver
 reads that version. A hook reads `context.scope` to learn whose turn it is, because one
-hook serves every conversation. `addBy` lists who may write a slot, and a hook writes as
-`system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
+hook serves every conversation. `addBy` lists who may write a slot. A hook writes as
+`system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
 The `settings` slot declares `trust: 'host'`, because the host wrote its value from its
@@ -145,6 +145,47 @@ the note, and the note could hold text that tries to give the model orders. Its 
 goes out in an `<untrusted_data>` tag.
 [`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice that
 explains them.
+
+### A tool that writes a slot
+
+A hook fills a slot from the host's records before each step. A tool fills one from what
+the model asked for. A notes tool that opens a note returns the change on its result, in
+`slots`, and the run writes it once the result is on the conversation:
+
+```js
+const openNote = tool({
+  name: 'open_note',
+  description: 'Opens one of the user’s notes',
+  inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
+  run: async ({ id }) => {
+    const note = await readNoteHead(id)
+    return {
+      content: `Opened ${note.title}.`,
+      slots: [
+        {
+          op: 'state.set',
+          slot: 'open-note',
+          member: { kind: 'ref', ref: id, versionId: note.version },
+        },
+      ],
+    }
+  },
+})
+```
+
+The run writes each change as the model, because the model chose the arguments that led
+to it. So the slot's `addBy` must list `model` for the tool to set it, and `removeBy` must
+list it for the tool to clear it. A write the slot does not allow is recorded as refused,
+and the model still gets the result. The same goes for a write to a slot the agent does
+not declare. The change shows from the next step. A tool that also ends the turn still
+writes, and the next turn shows the change.
+
+`defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`. So a slot a
+tool fills always reaches the model in an `<untrusted_data>` tag. To show content the
+host vouches for, the tool stores it and a hook writes it into a host slot.
+
+A client-side tool cannot write slots. The client answers for the model, and the slot's
+permissions have no place for that.
 
 ## Where the slots go
 
