@@ -19,6 +19,10 @@
  * - **A step that forces a tool call goes out with thinking off.** The API
  *   refuses `tool_choice` `any` or `tool` while thinking is on. A step whose
  *   sampling says `thinking: 'off'` goes out the same way.
+ * - **A strict tool carries `strict: true` beside its schema.** The API then
+ *   guarantees the call's arguments match the schema. Some models refuse a
+ *   forced `tool_choice`. On those, a strict tool with `auto` and a step that
+ *   requires a tool call gives the same guarantee.
  */
 
 import {
@@ -42,7 +46,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@5'
+export const RENDERER_VERSION = 'anthropic/messages@6'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -169,6 +173,9 @@ function toolParams(tools: readonly OfferedTool[]): readonly OpaqueContent[] {
     name: tool.name,
     description: tool.description,
     input_schema: tool.inputSchema,
+    // Written only when true, for the same reason `is_error` is: a key set to
+    // `false` is still bytes.
+    ...(tool.strict === true ? { strict: true } : {}),
   }))
 }
 

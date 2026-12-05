@@ -35,7 +35,7 @@ This is page 2 of the [reading path](./start-here.md#the-reading-path).
 | `conv`              | `ConversationWriter`, the one writer of the conversation stream    |
 | `run`               | `RunWriter`, the writer of this turn's run stream                  |
 | `policy`            | The default assembly policy, which picks what the model sees       |
-| `renderer`          | `anthropic/messages@5`, which turns that choice into request bytes |
+| `renderer`          | `anthropic/messages@6`, which turns that choice into request bytes |
 | `adapter`           | `anthropicAdapter`, which sends the request and reads the stream   |
 | `store`             | `SqliteDriver`, the database file that holds every stream          |
 

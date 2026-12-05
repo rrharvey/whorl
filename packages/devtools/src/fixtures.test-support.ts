@@ -203,6 +203,8 @@ export async function recordTurn(
     /** The clock every event of the turn is stamped with. */
     readonly now?: () => number
     readonly guardrail?: Guardrail
+    /** The renderer the turn sends with. Left out, the turn uses `jsonRenderer`. */
+    readonly renderer?: Renderer
     /** Records the turn as a run beneath this one. */
     readonly parentRunId?: RunId
   } = {},
@@ -223,7 +225,7 @@ export async function recordTurn(
     driver,
     conversation,
     context: { ...context(), initiator: 'system', causedBy: asked.eventId },
-    renderer: jsonRenderer,
+    renderer: options.renderer ?? jsonRenderer,
     adapter,
     model: 'fake-model',
     sampling: SAMPLING,

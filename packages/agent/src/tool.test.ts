@@ -75,6 +75,26 @@ describe('tool', () => {
     expect('keepNewestResults' in echo.declaration).toBe(false)
   })
 
+  it('carries strict onto the declaration only when it is true', () => {
+    const schema = { type: 'object', properties: {}, additionalProperties: false }
+    const forecast = tool({
+      name: 'forecast',
+      description: 'the weather for a city',
+      inputSchema: schema,
+      strict: true,
+      run: () => 'sunny',
+    })
+    expect(forecast.declaration.strict).toBe(true)
+    const loose = tool({
+      name: 'loose',
+      description: 'the weather, loosely',
+      inputSchema: schema,
+      strict: false,
+      run: () => 'sunny',
+    })
+    expect('strict' in loose.declaration).toBe(false)
+  })
+
   it('awaits an async run function', async () => {
     const handler = tool({
       name: 'delayed',
