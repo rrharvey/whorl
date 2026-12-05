@@ -963,53 +963,10 @@ export async function runSteps(
       if ('suspended' in outcome) {
         return { ok: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
       }
-      const result = await run.appendMessage(
-        {
-          role: 'tool',
-          parts: [inlineText(outcome.content, ['tool-io'])],
-          toolCallId: call.toolCallId,
-          ...(outcome.isError ? { isError: true } : {}),
-        },
-        head,
-      )
-      if (!result.ok) {
-        return result.reason === 'deleted'
-          ? await fail(
-              CONVERSATION_DELETED,
-              'the conversation was deleted while a tool was running',
-              head,
-            )
-          : await fail('stale-head', 'the head moved while a tool was running', head)
-      }
-      head = result.head
-      seq = result.seq
-      if (outcome.slots !== undefined) {
-        try {
-          await applyToolSlotWrites(outcome.slots.writes, {
-            driver: request.driver,
-            conversation: request.conversation,
-            run,
-            declarations: request.slots?.declarations ?? [],
-            resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
-            context: request.context,
-            refs: { ...refs, toolCallId: call.toolCallId },
-            completedEventId: outcome.slots.completedEventId,
-          })
-        } catch (error) {
-          if (error instanceof ConversationDeletedError) {
-            return await fail(
-              CONVERSATION_DELETED,
-              'the conversation was deleted while a tool was running',
-              head,
-            )
-          }
-          return await fail(
-            'slot-write-failed',
-            `a slot write from tool call ${call.toolCallId} failed: ${error instanceof Error ? error.message : String(error)}`,
-            head,
-          )
-        }
-      }
+      const committed = await commitCall(run, request, refs, call.toolCallId, outcome, head)
+      if (!committed.ok) return await fail(committed.code, committed.message, committed.head)
+      head = committed.head
+      seq = committed.seq
       if (ending === undefined && outcome.endTurn !== undefined) {
         ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
       }
@@ -1541,6 +1498,12 @@ interface CallSuspended {
 /**
  * The whole lifecycle of one call, from intent to outcome.
  *
+ * Four stages, each its own function. {@link resolveCall} finds the tool and
+ * parses the arguments, {@link executeCall} runs the handler,
+ * {@link settleCall} writes the outcome down, and {@link commitCall} appends
+ * the `tool` node and applies the slot writes. This function runs the first
+ * three and the caller runs the fourth.
+ *
  * Returns `undefined` for the one case the caller must halt on: a write to
  * disk that must not be skipped — the intent record for an effectful tool,
  * or for a suspending one, or `run.paused` itself — failed to be made
@@ -1561,39 +1524,12 @@ async function runCall(
   options: CallOptions,
 ): Promise<CallOutcome | CallSuspended | undefined> {
   const refs: StageRefs = { ...options.refs, toolCallId: call.toolCallId }
-  const argumentsPart = call.arguments
 
-  run.stage(TOOL_CALL_REQUESTED, { name: call.name, arguments: argumentsPart }, refs)
+  run.stage(TOOL_CALL_REQUESTED, { name: call.name, arguments: call.arguments }, refs)
 
-  const handler = registry.get(call.name)
-  const declared = handler?.declaration ?? options.tools.find((tool) => tool.name === call.name)
-  if (declared === undefined) {
-    // A denial, not a failure. Nothing ran, and the framework is the one
-    // that said no. The model still gets told, because a model that
-    // invented a tool name can correct itself if it hears about it.
-    return deny(run, refs, 'unknown-tool', `no tool named ${call.name} is declared`)
-  }
-  if (options.offered !== undefined && !options.offered.some((tool) => tool.name === call.name)) {
-    // Declared for the run, but this step left it out, so the model had no
-    // business asking for it. Denied the same way, so the model hears of it.
-    return deny(run, refs, 'tool-not-offered', `${call.name} is not offered on this step`)
-  }
-
-  const parsed = parseArguments(argumentsText(call))
-  if (!parsed.ok) {
-    return deny(
-      run,
-      refs,
-      'unparsable-arguments',
-      `the arguments are not a JSON object: ${parsed.reason}`,
-    )
-  }
-
-  const key = idempotencyKey({
-    runId: run.runId,
-    stepIndex: options.stepIndex,
-    toolCallId: call.toolCallId,
-  })
+  const resolved = resolveCall(run.runId, registry, call, options)
+  if ('denied' in resolved) return deny(run, refs, resolved.denied.code, resolved.denied.message)
+  const { declared, handler, key } = resolved
   const { fulfiller } = options
 
   if (fulfiller !== undefined) {
@@ -1605,8 +1541,8 @@ async function runCall(
     const fulfilment = await fulfiller.fulfil({
       toolCallId: call.toolCallId,
       name: call.name,
-      arguments: parsed.value,
-      raw: argumentsPart,
+      arguments: resolved.args,
+      raw: call.arguments,
       declaration: declared,
       stepIndex: options.stepIndex,
       idempotencyKey: key,
@@ -1620,17 +1556,14 @@ async function runCall(
     }
     // `durationMs` here is how long the fulfiller took, not how long the
     // recorded tool took. Nothing on a replayed run measures a real tool.
-    return fulfilment.kind === 'result'
-      ? complete(
-          run,
-          refs,
-          call.name,
-          fulfilment.result,
-          options.now() - at,
-          fulfilledBy,
-          options.endingChecked,
-        )
-      : failCall(run, refs, call.name, fulfilment.failure, options.now() - at, fulfilledBy)
+    const executed: Executed = {
+      outcome:
+        fulfilment.kind === 'result'
+          ? { result: fulfilment.result }
+          : { failure: fulfilment.failure },
+      durationMs: options.now() - at,
+    }
+    return settleCall(run, refs, call.name, executed, options.endingChecked, fulfilledBy)
   }
 
   if (handler === undefined) {
@@ -1653,14 +1586,92 @@ async function runCall(
   // Only reached with no fulfiller — the fulfiller branch above returns. That
   // is what makes "a tool that changes the world never runs under a replay"
   // a fact about the control flow rather than a rule to remember.
+  const executed = await executeCall(run.runId, handler, call, resolved, options)
+  return settleCall(run, refs, call.name, executed, options.endingChecked)
+}
+
+/**
+ * A call the framework can hand to a tool: its declaration, its handler when
+ * one is registered, the parsed arguments, and its idempotency key.
+ */
+interface ResolvedCall {
+  readonly declared: ToolDeclaration
+  readonly handler: ToolHandler | undefined
+  readonly args: Record<string, unknown>
+  readonly key: string
+}
+
+/** Why the framework refused a call before anything ran. */
+interface CallDenial {
+  readonly denied: { readonly code: string; readonly message: string }
+}
+
+/**
+ * The first stage of a call: finds its declaration and handler, checks that
+ * the step offered it, and parses its arguments. Stages nothing, so a caller
+ * can ask before deciding how to run the call.
+ */
+function resolveCall(
+  runId: RunId,
+  registry: ToolRegistry,
+  call: ToolCall,
+  options: Pick<CallOptions, 'tools' | 'offered' | 'stepIndex'>,
+): ResolvedCall | CallDenial {
+  const handler = registry.get(call.name)
+  const declared = handler?.declaration ?? options.tools.find((tool) => tool.name === call.name)
+  if (declared === undefined) {
+    // A denial, not a failure. Nothing ran, and the framework is the one
+    // that said no. The model still gets told, because a model that
+    // invented a tool name can correct itself if it hears about it.
+    return { denied: { code: 'unknown-tool', message: `no tool named ${call.name} is declared` } }
+  }
+  if (options.offered !== undefined && !options.offered.some((tool) => tool.name === call.name)) {
+    // Declared for the run, but this step left it out, so the model had no
+    // business asking for it. Denied the same way, so the model hears of it.
+    return {
+      denied: { code: 'tool-not-offered', message: `${call.name} is not offered on this step` },
+    }
+  }
+
+  const parsed = parseArguments(argumentsText(call))
+  if (!parsed.ok) {
+    return {
+      denied: {
+        code: 'unparsable-arguments',
+        message: `the arguments are not a JSON object: ${parsed.reason}`,
+      },
+    }
+  }
+
+  const key = idempotencyKey({ runId, stepIndex: options.stepIndex, toolCallId: call.toolCallId })
+  return { declared, handler, args: parsed.value, key }
+}
+
+/** What a handler or a fulfiller answered, and how long it took. */
+interface Executed {
+  readonly outcome: { readonly result: ToolResult } | { readonly failure: Failure }
+  readonly durationMs: number
+}
+
+/**
+ * The second stage of a call: runs the handler and times it. A handler that
+ * throws becomes a failure, so this never throws itself.
+ */
+async function executeCall(
+  runId: RunId,
+  handler: ToolHandler,
+  call: ToolCall,
+  resolved: ResolvedCall,
+  options: CallOptions,
+): Promise<Executed> {
   const at = options.now()
-  let outcome: { readonly result: ToolResult } | { readonly failure: Failure }
+  let outcome: Executed['outcome']
   try {
-    const result = await handler.run(parsed.value, {
+    const result = await handler.run(resolved.args, {
       toolCallId: call.toolCallId,
-      idempotencyKey: key,
+      idempotencyKey: resolved.key,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
-      ...whoseCall(run.runId, options),
+      ...whoseCall(runId, options),
     })
     outcome = { result }
   } catch (error) {
@@ -1674,18 +1685,99 @@ async function runCall(
       },
     }
   }
-  const durationMs = options.now() - at
+  return { outcome, durationMs: options.now() - at }
+}
+
+/**
+ * The third stage of a call: stages `tool.call.completed` or
+ * `tool.call.failed` and returns what the model will read. `fulfilledBy` is
+ * set on a replayed call. A live result is fulfilled by the tool, and a live
+ * failure leaves the field out.
+ */
+function settleCall(
+  run: RunWriter,
+  refs: StageRefs,
+  name: string,
+  executed: Executed,
+  endingChecked: boolean,
+  fulfilledBy?: FulfilledBy,
+): CallOutcome {
+  const { outcome, durationMs } = executed
   return 'failure' in outcome
-    ? failCall(run, refs, call.name, outcome.failure, durationMs)
+    ? failCall(run, refs, name, outcome.failure, durationMs, fulfilledBy)
     : complete(
         run,
         refs,
-        call.name,
+        name,
         outcome.result,
         durationMs,
-        { kind: 'tool' },
-        options.endingChecked,
+        fulfilledBy ?? { kind: 'tool' },
+        endingChecked,
       )
+}
+
+/** A commit that could not finish, with the head the run fails at. */
+interface CommitFailed {
+  readonly ok: false
+  readonly code: string
+  readonly message: string
+  readonly head: NodeId | undefined
+}
+
+/**
+ * The last stage of a call: appends its `tool` node under `head`, then
+ * applies the slot writes its result carried. A deleted conversation, a head
+ * that moved, and a slot write that failed each come back as a failure for the
+ * caller to end the run with.
+ */
+async function commitCall(
+  run: RunWriter,
+  request: TurnRequest,
+  refs: StageRefs,
+  toolCallId: ToolCallId,
+  outcome: CallOutcome,
+  head: NodeId | undefined,
+): Promise<{ readonly ok: true; readonly head: NodeId; readonly seq: number } | CommitFailed> {
+  const deleted = 'the conversation was deleted while a tool was running'
+  const result = await run.appendMessage(
+    {
+      role: 'tool',
+      parts: [inlineText(outcome.content, ['tool-io'])],
+      toolCallId,
+      ...(outcome.isError ? { isError: true } : {}),
+    },
+    head,
+  )
+  if (!result.ok) {
+    return result.reason === 'deleted'
+      ? { ok: false, code: CONVERSATION_DELETED, message: deleted, head }
+      : { ok: false, code: 'stale-head', message: 'the head moved while a tool was running', head }
+  }
+  if (outcome.slots !== undefined) {
+    try {
+      await applyToolSlotWrites(outcome.slots.writes, {
+        driver: request.driver,
+        conversation: request.conversation,
+        run,
+        declarations: request.slots?.declarations ?? [],
+        resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
+        context: request.context,
+        refs: { ...refs, toolCallId },
+        completedEventId: outcome.slots.completedEventId,
+      })
+    } catch (error) {
+      if (error instanceof ConversationDeletedError) {
+        return { ok: false, code: CONVERSATION_DELETED, message: deleted, head: result.head }
+      }
+      return {
+        ok: false,
+        code: 'slot-write-failed',
+        message: `a slot write from tool call ${toolCallId} failed: ${errorMessage(error)}`,
+        head: result.head,
+      }
+    }
+  }
+  return { ok: true, head: result.head, seq: result.seq }
 }
 
 /**
