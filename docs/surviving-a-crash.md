@@ -1,261 +1,223 @@
 # Surviving a crash
 
-Four things go wrong in real deployments: the process crashes mid-turn, a stalled old
-process wakes up and writes again, a user closes the tab while a tool waits on them, and
-two tabs race to move the same conversation. This page is the rulebook for all four.
+Read this page if you run Whorl in production or write a storage driver. Whorl records
+every event in a log, an ordered list of events kept on disk. Four things can go wrong:
 
-The promises, up front. The durable log never has holes: an event reaches disk only after
-everything before it has. A crash loses at most the tail of the current step, and never
-the record of an effect, because the loop waits for the disk before any tool that changes
-the world runs, and before any message the user already saw is trusted. Streaming text is
-allowed to drop entirely, because every transient event repeats itself: whatever it says
-turns up again in a later durable event, so nothing downstream of the log can lose
-information.
+- The process crashes partway through a turn, one user message and the agent's reply.
+- A stalled old process wakes up and tries to write again.
+- A user closes the browser tab while a tool waits on them.
+- Two tabs try to move the same conversation at the same time.
 
-Recovery needs no memory of the crashed process. A resumed process reads its position,
-its pending tool calls, and its next sequence number from the log itself. Suspension,
-where a run pauses waiting on a client-side tool, uses the same mechanism, so waiting for
-a human and recovering from a crash are one code path. A stalled old writer gets stopped
-by the storage layer: reopening a stream takes over the writer slot, and the old
-process's next write is rejected. And races on the conversation head lose cleanly: the
-stale command is rejected with the actual head attached.
+Whorl makes four promises. The log never has holes, because an event reaches disk only
+after every event before it. A crash loses at most what the run wrote since its last
+flush to disk, which happens at least once per step, before each call to the model. A crash never loses the record of a tool
+that changed something outside Whorl, because the loop waits for the disk before such a
+tool runs. Streamed text may be lost freely, because a later event in the log repeats
+every fact it carries.
 
-## Durable and transient
+A process that resumes after a crash reads its position from the log and needs nothing
+from the crashed process. A run that pauses to wait on the browser resumes the same way.
+When a stalled process wakes up, the new writer has already taken over, and the old
+writer's next write is rejected. When two tabs race, the tab that is behind gets its command rejected.
 
-Two kinds of events run side by side. Durable events are stable and low volume. Transient
-events are token deltas and partial tool arguments. One rule makes the split work:
+## Durable and transient events
+
+Whorl sends two kinds of events:
+
+- **Durable events** go into the log. They are stable, and there are few of them per
+  step.
+- **Transient events** go only to listeners who are connected right now. They are the
+  pieces of text the model streams, called deltas, and partial tool arguments. There are
+  many of them.
+
+One rule makes the split work:
 
 > Every transient event is redundant. Anything a transient event conveys must appear in a
 > later durable event.
 
-The rule covers timing as well as content. A timing fact only the transient channel
-witnessed, like when the first token arrived, gets restated on a durable event
-(`model.response.completed` carries `firstTokenAt` and `lastTokenAt` for exactly this
-reason).
+The rule covers timing as well as content. Some timing facts are seen only on the
+transient channel, such as when the first token arrived. A durable event repeats them.
+The `model.response.completed` event carries `firstTokenAt` and `lastTokenAt` for this
+reason.
 
-The rule pays for three things at once. Merging and dropping deltas becomes legal with no
-case analysis. Reconnecting clients only need durable events replayed, which is a far
-smaller set than every token delta. And audit and the conversation never subscribe to
-transient events, so their failure handling never involves high-volume traffic. It also
-means the conversation store builds state from `message.appended` alone, never by
-accumulating deltas.
+The rule pays for three things:
 
-Transport follows durability. Durable events go through the log, where the single writer
-assigns `seq`, and every reader reads from the log. Transient events skip the log on a
-separate channel to the client, and optionally to diagnostics. **A transient event never
-takes a `seq` number.** That one choice makes two properties true at once: the durable
-log has no gaps, because nothing droppable ever took a number, and a resumed process can
-recover the sequence from the durable tail, because the tail holds every number ever
-issued.
+- Whorl may merge or drop deltas with no special cases.
+- A client that reconnects needs only the durable events replayed. That is far fewer than
+  every delta.
+- Audit and the conversation store never listen to transient events. Their error
+  handling never has to cope with high-volume traffic.
 
-### How deltas stay in order without `seq`
+The rule also means the conversation store builds its state from `message.appended`
+alone. It never adds up deltas.
 
-Every delta payload carries `anchorId`, naming the model request or tool call being
-streamed, and `deltaIndex`, counted from 0 per anchor with no gaps as emitted. A consumer
-that sees a gap is seeing merged or dropped deltas, which is legal.
+Each kind of event travels its own way. A durable event goes into the log, and one
+writer numbers it with `seq`, a counter that goes up by one per event. Every reader reads
+from the log. A transient event skips the log and goes on a separate channel to the
+client, and to diagnostics if the host asks. **A transient event never takes a `seq`
+number.** That one choice makes two things true. The log has no gaps, because nothing
+that could be dropped ever took a number. And a resumed process can find the next number
+by reading the end of the log, because the log holds every number ever given out.
 
-For a model response, the anchor is the `model.request.started` event's `id`. For output
-streamed by a running tool, it is the `tool.call.started` event's `id`.
-`tool.arguments.delta` is the exception and anchors on `model.request.started` like the
-rest of the response, because the arguments arrive while the model is still answering,
-before the call has even been requested. The envelope's `toolCallId` says which call they
-belong to. `model.output.delta` and `model.reasoning.delta` share one counter under their
-anchor, because they are two kinds of output from one request, and a reader that wants
-their relative order gets it for free. Two counters would leave a reader unable to tell
-whether a reasoning delta arrived before or after the text beside it.
-
-Transient events have no ordering across anchors on purpose. Durable events establish
-which response follows which. Local-only ordering makes the transient channel useless for
-building state, which is the point.
-
-### Eager echoes
-
-A durable event may also be emitted on the transient channel the moment it is created,
-before its durable write, with the same `id` and payload. Consumers already drop
-duplicate ids, so an echo costs clients nothing new. Echoes exist so "step started"
-reaches the screen immediately instead of after the batch flush.
-
-**An echo is not yet a fact.** A crash after the echo and before the flush orphans it:
-the client heard about an event the durable log never recorded, and the resumed run may
-redo that work differently or not at all. Only the durable copy is a fact. Clients may
-render on echoes, and they must reconcile on reconnect, exactly as they already must for
-dropped deltas.
-
-Which events get echoed is the emitter's policy, not schema: likely `run.started`,
-`step.started`, and `tool.call.started`. Completions coincide with step-boundary flushes
-anyway. An echo buys little for an effectful `tool.call.started`, which reaches disk
-synchronously regardless, and echoes are no argument for relaxing that wait.
-
-## Interruption: partial output becomes a fact
-
-A cancelled run or a failed response has shown the user tokens that would otherwise land
-in no durable event. This is the one case where transient events stop being redundant,
-and the log and the user's screen would disagree about what was seen. The repair: the
-terminating event, `run.cancelled` or `model.response.failed`, carries the partial output
-as content parts, plus any partial reasoning the provider makes available, plus the count
-of deltas emitted, so a client can check how much of the output it displayed by
-arithmetic instead of guesswork. The size is bounded by one response, never by run
-length.
-
-**The partial output also becomes a tree node, marked `interrupted`.** Two arguments
-force it. "Continue where you stopped" is a normal user move, and content living only on
-an event cannot be assembled into a prompt. And the conversation store builds state from
-`message.appended` alone, so an event-only home would make it read `run.cancelled` too.
-The node is excluded from what the model sees by default, a declared assembly policy can
-include it, and the copy on the event stays either way, so the record of what the user
-saw does not depend on the tree keeping the node.
-
-One neighbor of this rule: some providers require a signed reasoning block to continue a
-turn. For those providers the block is conversation state, riding `message.appended` as a
-provider-bound part, and `model.reasoning.delta` is redundant with it. A host may keep a
-retention setting for the human-readable copy of reasoning, applied only after a turn
-completes and never to the signed block while its node exists. Using it downgrades
-`contextIntegrity` for those steps, because the exact provider payload can no longer be
-rebuilt.
+How transient events stay in order, and what happens to text the user saw before a
+response stopped, are on
+[`streaming-and-interruption.md`](./streaming-and-interruption.md).
 
 ## What a crash may lose
 
 ### What a step is
 
-A step begins when the loop starts assembling context. It ends when the loop begins the
-next assembly, or the run completes, fails, cancels, or suspends. One assembly, one model
-exchange, and all the tool activity that response demanded. The definition is pinned down
-here because the crash promise hangs on it: "a crash loses at most the current step"
-means nothing until "step" means one exact thing.
+A run is Whorl's work on one turn, and it may pause and resume. A step begins when the
+loop starts building a request for the model. It ends when the loop starts building the
+next one, or when the run completes, fails or pauses. A step holds one request, one model
+response, and all the tool calls that response asked for.
 
 ### The three durability tiers
 
-**Tier 1 reaches disk synchronously, with no exceptions.** Seven cases. Each one is a write
-the loop flushes and waits on before proceeding (an fsync: the call that makes the
-operating system put buffered bytes on the physical disk).
+Whorl writes events to disk at three levels of urgency. A flush writes buffered events
+and waits for the operating system to confirm they are on the physical disk. The call
+that does the waiting is called fsync.
 
-- `tool.call.started` for an effectful tool, before the tool executes. A lost intent
-  record means an effect happened with no evidence it was attempted, and the idempotency
-  reconciliation below never triggers.
-- `model.request.started`, before the request goes out. A request is spend the provider
-  may bill whether or not anyone is left to read the answer. A request with no durable
-  record is spend no meter can ever count, so a host's recovery has to be able to find
-  it. [`metrics.md`](./metrics.md#three-corrections-the-build-made) covers how recovery
+**Tier 1: written at once, with no exceptions.** The loop flushes each of these events
+and waits before it goes on:
+
+- `tool.call.started` for a tool that changes something outside Whorl, before the tool
+  runs. A tool declares this with `effectful: true`. If this record were lost, an effect
+  could happen with no evidence that anyone tried it. Resume would then never
+  find the call, and could not report it, as described under "Suspension and resume".
+- `model.request.started`, before the request goes out. The provider may bill a request
+  whether or not anyone is left to read the answer. A request with no record is spending
+  that no meter can count, so a host's recovery has to be able to find it.
+  [`metrics.md`](./metrics.md#three-corrections-the-build-made) covers how recovery
   closes one.
-- Any suspending `tool.call.started`, whatever its effectfulness declaration. Handing
-  work to a client is an effect on the world: a browser tab now holds work the log must
-  know exists, or resume cannot reconcile the result that comes back.
-- A completed model response's `message.appended`, at response completion. The response
-  is a paid-for fact the user already read, and a crash that lost it would make resume
-  generate a different answer to replace one the user saw.
-- Everything through `run.paused`, before the process may exit. "Resume reads its
-  position from the log" is only true if the position is in the log.
-- The signed reasoning block, where the provider requires one, before `run.paused`. A
-  suspended turn without its block cannot resume.
-- Every conversation-scoped event. These happen at human speed and act like effects, so
-  one fsync per user action costs nothing, and losing "the user approved this" to a crash
-  is unacceptable.
+- `tool.call.started` for any tool that pauses the run, whether or not it declares
+  itself effectful. Handing work to a client changes the world. A browser tab now holds
+  work the log must know about, or resume cannot match up the result that comes back.
+- `message.appended` for a completed model response, when the response completes. The
+  response is paid for and the user has already read it. If a crash lost it, resume
+  would write a different answer to replace one the user saw.
+- Everything up to `run.paused`, before the process may exit. Resume reads its position
+  from the log, and that is only true if the position is in the log.
+- The signed reasoning block, for providers that require one. It travels on the model
+  response's `message.appended`, which is flushed before any tool runs. It is therefore
+  on disk before `run.paused`. A paused turn without its block cannot resume.
+- `run.completed` and `run.failed`, when the run ends.
+- `context.compacted`, when a summary replaces old messages.
+- Every conversation-scoped event, meaning an event on the conversation's own stream
+  with no run, such as a new branch or a moved path. These happen at human speed and act
+  like effects. One fsync per user action costs nothing.
 
-**Tier 2 batches at step boundaries.** Every other durable event may buffer within a step
-and flush together at its end: one fsync per step, beside the one before the request. A crash loses at most the current
-step's tail, and resume redoes only work with no external consequences. The tier-1 list
-is what makes that true instead of approximately true.
+**Tier 2: written with the next flush.** Every other durable event on a run's stream
+waits in a buffer. Whorl writes no extra flush at the end of a step. The buffer reaches
+disk with the next tier 1 flush. In a normal step, that is the flush before the next
+model request, or the flush when the run ends. A step's last events, such as the result
+of a tool that changes nothing, therefore wait until the next step's request. A crash
+loses what is still in the buffer. Every effect was flushed before it happened, so the
+lost events describe only work with no effect outside Whorl.
 
-A tool that writes slots shows how far the tail reaches. A run-scope write buffers with
-the rest of the step. A conversation-scope write is tier 1, but it lands after the tool's
-result node. A crash between the two loses the write, and the run with it, because resume
-does not finish a crashed step. The next turn starts from what the log holds.
+A tool that writes a slot shows how far the lost end reaches. A slot is a named piece of
+host state that the model sees. A write to a slot that lasts for the run waits in the
+buffer with the rest of the step. A write to a slot that lasts for the whole
+conversation is tier 1, but it lands after the tool's result message. If the process
+crashes between the two, the write is lost, and the rest of the run with it. Resume does
+not finish a step that crashed. The next turn starts from what the log holds.
 
-**Tier 3 never touches the log.** Transient events, covered above.
+**Tier 3: never written.** Transient events, covered above.
 
-The rule the tiers add up to: the durable log may lag reality by at most the current
-step, except at effect boundaries, where it may not lag at all. Losing a step of pure
-work is a nuisance. Losing an effect record is corruption.
+Put together, the tiers say this. The log may fall behind reality by the events since
+the last flush. At an effect, the log may not fall behind at all. Losing a step of work with no
+outside effect is a nuisance. Losing the record of an effect corrupts the history.
 
-### Flushes preserve order
+### Flushes keep order
 
-Reaching a synchronous write does not write one event by itself. It flushes the buffer
-through that event, in order, and waits. So the log on disk is always a gapless prefix of
-the event sequence: no event is durable while an earlier one is not, and a crash can
-never yield an intent record whose causal history is missing. This is the same
-write-ahead discipline databases use. One ordered buffer, one primitive ("flush through
-seq N and wait"), and the whole durability policy is just where that primitive gets
-called.
+A tier 1 event does not reach disk on its own. Whorl flushes the whole buffer up to and
+including that event, in order, and then waits. The log on disk is therefore always a gapless prefix of the events. No event is on disk while an earlier one is missing. A
+crash can never leave the record of a tool call without the events that led to it.
+Databases use the same rule, called write-ahead logging. Whorl has one ordered buffer
+and one operation, "flush through `seq` N and wait". The whole durability policy is a
+list of where that operation is called.
 
-`seq` assignment is recoverable from the durable tail for the same reason: a resumed
-process continues the sequence by reading the log, never from process memory, and since
-transient events never consumed numbers, the tail holds every number ever issued.
+A resumed process finds the next `seq` for the same reason. It reads the end of the log,
+never its own memory. Transient events never used up numbers, so the log holds every
+number ever given out.
 
 ### One writer per stream, enforced
 
-The gapless-prefix property holds per writer, and this system will eventually run two: a
-run pauses, the process stalls, a new process resumes, and the old one wakes up still
-holding its handle. Both would read the same durable tail and continue from the same
-`seq`.
+Each run writes its events to its own stream, a separate ordered list inside the log. The
+promise of no gaps holds for one writer at a time. Whorl will sometimes have two. A run
+pauses, its process stalls, and a new process resumes the run. Then the old process
+wakes up still holding its handle on the stream. Both would read the same end of the log
+and carry on from the same `seq`.
 
-So opening a stream for writing mints an epoch, a number that only goes up, recorded
-durably in the stream. Every append and flush carries it, and the driver rejects any
-write under an older epoch. Resume takes a fresh epoch before its first append, so the
-stalled process's next write fails and it halts. The second writer wins, always.
+Whorl stops this with an epoch, a number that only goes up and is saved with the stream.
+Opening a stream for writing creates a new epoch. Every write carries it, and the storage
+driver rejects any write with an older epoch. Resume takes a new epoch before its first
+write. The stalled process's next write therefore fails, and it stops. The new writer
+takes over, and the old writer's next write is rejected. The second writer wins, always.
 
-The epoch bounds duplicate appends and sequence corruption. It does not bound duplicate
-effects: a stalled process that already passed its intent write before stalling is the
-idempotency key's problem ([`event-types.md`](./event-types.md), under
-`tool.call.started`). The two compose, and neither substitutes for the other. The
-conformance kit carries the scenario: two live handles, interleaved writes, asserting
-that the older epoch's writes are rejected and the surviving epoch's log has no gaps.
+The epoch prevents duplicate writes and broken numbering. It does not prevent a
+duplicate effect. A stalled process may have written its `tool.call.started` and begun
+the tool before it stalled. A tool guards against that case with its idempotency key, a value that is the same each time the same call runs
+([`event-types.md`](./event-types.md), under `tool.call.started`). The epoch and the key
+work together, and neither replaces the other. The conformance kit, the shared test
+suite every storage driver must pass, tests this case. It opens two live handles,
+interleaves their writes, and checks that the older epoch's writes are rejected and that
+the newer epoch's log has no gaps.
 
 ### Each run flushes for itself
 
-Each run has its own stream and its own `seq` space, including each sub-agent run, so
-flush discipline is per run and no run's durability waits on a sibling. The alternative,
-one shared counter across concurrent sub-agents, would serialize every effect-boundary
-fsync across all of them, making parallel agents run single-file at exactly the moments
-that matter. A flat merged sequence would also record a fiction: a total order over
-genuinely concurrent events. Per-run order, plus spawn and completion events, plus
-`causedBy`, records exactly what is true.
+Each run has its own stream and its own `seq` numbers, and so does each child run. The run that writes a summary of old messages is one. A run's flushes therefore never wait on another run. We considered one shared counter for all runs working at once. Every fsync before an effect would then wait in one line
+across all of them, and parallel agents would run one at a time at the moments that
+matter most. One merged sequence would also record something false. It would claim a single order over events that really did happen at the same time. Each run's own order, plus `parentRunId` on a child run's `run.started`, plus `causedBy`, records exactly what is true.
 
 ## Suspension and resume
 
-A client-side tool suspends the run: `tool.call.requested`, then `tool.call.started`,
-then `run.paused`, and the process may exit. Resuming needs two things, the current path
-pointer and the pending call id, and both are readable from the log. There is no
-in-memory continuation. Suspension and crash-resume are one mechanism, not two, which is
-why the tier-1 list flushes everything through `run.paused` before the process exits.
+A tool that runs in the client, such as a confirm dialog in the browser, suspends the run.
+Whorl writes `tool.call.requested`, then `tool.call.started`, then `run.paused`, and the
+process may exit. To resume, Whorl needs two things: where the conversation stands, and
+the id of the waiting call. It reads both from the log. Nothing is kept in memory.
+Suspension and crash recovery are one mechanism. That is why tier 1 flushes everything
+through `run.paused` before the process exits.
 
 Three rules finish the picture:
 
-1. **Resume is a submission, never a check-then-act.** Resume proposes "continue from
-   node X" through the same expected-head mechanism as every other command that touches
-   the head (below). If the user forked the conversation while the run was suspended, the
-   pointer has moved, the submission is rejected with the actual head, and the arriving
-   tool result is surfaced as belonging to an abandoned branch.
-2. **Suspensions expire**, through `tool.call.expired`, because otherwise runs accumulate
-   forever waiting on tabs that closed. The deadline has three layers: a framework
-   fallback, under a host default set in run config, under a per-tool
-   `suspensionTimeoutMs` on the declaration, which wins. Three layers because the two
-   ends want different things: a host wants one number it can reason about, and a confirm
-   dialog and a human approval that waits for someone to come back from lunch do not want
-   the same deadline.
-3. **Resume reconciles, and re-executes only what is safe.** A dangling intent record
-   resolves through the `idempotencyKey`: retry with the same key where the tool honors
-   it, unknown-outcome surfacing where it does not.
+1. **Resume is a request that can be refused.** It never checks the state and then
+   acts on it. Resume asks to "continue from message X" with the same expected-head
+   check as every other command (see the next section). Suppose the user forked the conversation while the run waited. The head has then moved, and the conversation writer rejects the tool result. The run then fails with the code `stale-head`.
+2. **Suspensions expire.** Whorl writes `tool.call.expired` when one does. Without
+   expiry, runs would pile up forever, waiting on tabs that closed. The deadline comes
+   from three layers. A per-tool `suspensionTimeoutMs` on the tool's declaration wins
+   over a host default set in the run config, which wins over a Whorl fallback. We
+   used three layers because the two ends want different things. A host wants one number
+   it can reason about. A confirm dialog and a human approval that waits for someone to
+   come back from lunch need different deadlines.
+3. **Recovery reports what happened, and runs nothing.** After a crash, `reconcile` reads a run's stream and lists each tool call that started but never finished. It labels each one from the declaration recorded on its `tool.call.started`:
+   - `re-execute`: the tool changes nothing outside Whorl, so running it again is safe.
+   - `retry`: the tool changes something and honors its `idempotencyKey`. Running it again with the same key takes effect only once.
+   - `unknown-outcome`: the tool changes something and does not honor the key. Nobody can tell from the log whether the effect happened.
+
+   Acting on the labels is up to the caller.
 
 ## Races on the head
 
-Two tabs, a human takeover, a suspended run resuming while the user rewinds: all of these
-are races on the current-path pointer, and without a rule, who wins is whatever the code
-accidentally does.
+The head is the message where the conversation's current branch ends. A new message is
+added after it. Several things can try to move the head at once: two tabs, a person
+taking over from the agent, or a paused run that resumes while the user rewinds. Without
+a rule, the winner would be whatever the code happened to do.
 
-The rule: **every inbound command that moves the pointer or appends at it carries
-`expectedHeadNodeId`.** The conversation writer compares atomically, applies on a match,
-and on a mismatch rejects and returns the actual head. The losing client learns it was
-stale immediately and refreshes, instead of silently landing a message on a branch the
-user just abandoned. There are no locks, so a dead tab can freeze nothing, and there is
-no merging. The comparison is atomic for free, because each conversation already has a
-single writer.
+The rule: **every command that moves the head or adds a message at it carries
+`expectedHeadNodeId`.** The conversation writer compares that id with the real head in
+one step. If they match, it applies the command. If they differ, it rejects the command
+and returns the real head. The losing client learns at once that it was behind, and it
+refreshes. It never quietly adds a message to a branch the user just left. Whorl takes
+no locks, so a dead tab can block nothing. Whorl merges nothing either. The comparison
+needs no extra work to be atomic, because each conversation already has a single writer.
 
-Sends carry the field too, because "append a message" in a forked-away tab is a pointer
-question: append where? In practice the field is almost always right and nobody notices
-it exists. It only speaks when it would have prevented a mess.
+Sending a message carries the field too. In a tab that is behind, "add a message" raises
+the question of where to add it. In practice the expected head is almost always right,
+and nobody notices the field. It matters only when it would have prevented a mess.
 
-A stale-head rejection returns to the caller as a value and is never written to the log.
-Defining a "command rejected" event is a bigger decision than it sounds, better made once
-there is an audit consumer that would actually read it. The field itself is
-client-visible API, which is why it was settled early: adding a required field to a
-shipped command set breaks every client.
+The conversation writer returns a stale-head rejection to the caller as a value. It never writes the rejection to the log as an event of its own. The HTTP host answers such a command with status 409 and the real head. When a run's own write is the one rejected, the run fails, and the log records that failure as `run.failed` with the code `stale-head`. An event for rejected commands is a bigger decision than it looks.
+We left it out because no audit reader would read one yet. The field
+itself is part of the client API. We settled it early because adding a required field
+to commands that clients already use would break every client.

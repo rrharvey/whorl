@@ -18,7 +18,7 @@ The current version is `8`, and the policy's id and version land on every contex
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
-The default size estimator is characters divided by four. It is deliberately crude: it
+The default size estimator divides a part's UTF-8 byte count by four and rounds up. It is deliberately crude: it
 needs no dependency and no cache, and because evictions are recorded, nobody ever has to
 run it again to rebuild a payload. A host that wants accuracy plugs in its own estimator.
 
@@ -43,37 +43,41 @@ write it ([`skills.md`](./skills.md)).
 
 ## Two passes
 
-The policy decides first and renders second, per
-[`context-record.md`](./context-record.md):
+The policy decides first and the renderer turns the result into bytes second, per
+[`context-record.md`](./context-record.md). The policy has two methods, and the renderer
+is a separate object:
 
 ```
-decide(path, slots, config, assembledAt) -> { blocks, deviations }
-render(blocks, deviations)               -> provider payload
+policy.decide(input, config)              -> { blocks, deviations }
+policy.replay(input, config, deviations)  -> blocks
+renderer.render({ model, blocks, sampling, tools, toolChoice }) -> provider payload
 ```
 
-`decide` walks the path, runs the estimator, and works out what to leave out. `render`
-turns the result into bytes and makes no choices. A rebuild reads `deviations[]` off the
-recorded event and calls the same `render`, so it never runs the estimator again.
+`decide` walks the path, runs the estimator, and works out what to leave out. The
+renderer makes no choices. A rebuild reads `deviations[]` off the recorded event and
+calls `replay`, which repeats the recorded choices without running the estimator. Then it
+calls the same renderer.
 
 ## Declared configuration
 
 Everything the host can set, and what it defaults to:
 
-| Field                | Default              | Notes                                                                                                                                                                                      |
-| -------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `systemPrompt`       | none                 | Text plus a version string, and both are recorded. A step's settings may replace it for that step                                                                                          |
-| `tools`              | none                 | The declarations the request offers, in the host's order                                                                                                                                   |
-| `maxSteps`           | `20`                 | How many steps one turn may take before the loop gives up                                                                                                                                  |
-| `restatementSteps`   | `20` per field       | One cadence per restated field (`systemPrompt`, `tools`, `slots`). A run shorter than its cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
-| `budgetLimit`        | required, no default | In the estimator's own units                                                                                                                                                               |
-| `headroom`           | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                                                                                                   |
-| `estimator`          | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                                                                                                   |
-| `includeDate`        | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                            |
-| `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                             |
-| `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
-| `dataNotice`         | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
-| `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it. A slot's own `position` overrides it for that slot                                                                  |
-| `skills`             | none                 | The skill catalog, one name and description per skill. `defineAgent` fills it in from the agent's skills                                                                                   |
+| Field                        | Default              | Notes                                                                                                                                                                                      |
+| ---------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `systemPrompt`               | none                 | Text plus a version string, and both are recorded. A step's settings may replace it for that step                                                                                          |
+| `tools`                      | none                 | The declarations the request offers, in the host's order                                                                                                                                   |
+| `maxSteps`                   | `20`                 | How many steps one turn may take before the loop gives up                                                                                                                                  |
+| `restatementSteps`           | `20` per field       | One cadence per restated field (`systemPrompt`, `tools`, `slots`). A run shorter than its cadence never restates, so at the default `maxSteps` this only matters when `maxSteps` is raised |
+| `budgetLimit`                | required, no default | In the estimator's own units                                                                                                                                                               |
+| `headroom`                   | `0.05`               | Fraction of `budgetLimit` the eviction search holds back                                                                                                                                   |
+| `estimator`                  | `whorl/chars-4`      | Byte length divided by four, version `1`                                                                                                                                                   |
+| `includeDate`                | `false`              | When true, renders `assembledAt` as a date line                                                                                                                                            |
+| `includeInterrupted`         | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                             |
+| `placementPolicy`            | `substitute`         | Recorded on each step. The policy does not read it and always substitutes a summary for the range it replaces                                                                              |
+| `dataNotice`                 | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
+| `slotBlockPosition`          | `after`              | Whether the slot block renders after the transcript or in front of it. A slot's own `position` overrides it for that slot                                                                  |
+| `skills`                     | none                 | The skill catalog, one name and description per skill. `defineAgent` fills it in from the agent's skills                                                                                   |
+| `defaultSuspensionTimeoutMs` | none                 | How long a suspended tool call may wait when its declaration does not say. Without it, Whorl's own fallback of one hour applies                                                            |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
 window is worse than a startup error, because guessing a window is how truncation bugs
@@ -164,19 +168,20 @@ block sits and on whether anything was trimmed.
 - **A node marked `interrupted` is excluded** unless `includeInterrupted` is set. The
   exclusion is not a deviation: a reader has the flag on the node and the policy version,
   so replaying the decision needs nothing else.
-- **A `secret` part renders the fixed marker.** `content-parts.md` fixes the wording, so
-  this policy neither chooses it nor records it.
-- **A `ref` part is resolved at assembly.** Text is fetched and inlined. Binary is handed
-  to the renderer, which decides what the provider accepts.
+- **A `secret` part renders a fixed marker**, `[secret removed: <media type>, <bytes>
+bytes]`. The policy sets that wording. `renderedHash` covers it, so changing it needs a
+  new policy version.
+- **A `ref` part in the transcript fails the step** with `unresolvable-ref`. The policy
+  resolves no transcript references.
 - **A reasoning block is included when its provider matches the target**, and omitted
   otherwise. The omission is not a deviation, because the node names the provider and the
   request names the provider.
 
 ## Budget
 
-The eviction search runs against `budgetLimit * (1 - headroom)`, summing the cached
-per-block counts along the path. Summed counts are approximate
-([`context-assembly.md`](./context-assembly.md)), so the search needs slack under the
+The eviction search runs against `budgetLimit * (1 - headroom)`, summing the per-block counts
+it measures along the path on every step. Summed counts are approximate
+([`context-assembly.md`](./context-assembly.md#measuring-size)), so the search needs slack under the
 real limit. The policy writes each data part's tag itself, so the estimate counts every
 byte of it.
 
@@ -217,7 +222,7 @@ corruption.
 ## Unpaired tool calls
 
 The policy synthesizes an error result when the call's arguments parsed, and drops the
-call when they did not. A call that reached the tool and got no answer is a question the
+call when they did not. A call whose arguments parsed was fully asked, and if no answer came, the
 world answered badly, so the model should see that. A call whose arguments never finished
 streaming was never fully asked, so there is nothing honest to report. Both resolutions
 are recorded, so a rebuild replays either one. The two are decided before eviction, never
@@ -230,8 +235,8 @@ synthesized result is not free. Eviction cannot create a new unpaired call, beca
 [`context-record.md`](./context-record.md) owns the `deviations[]` field. This policy
 writes `evicted`, `unpaired-tool-call:synthesized`, `unpaired-tool-call:dropped`,
 `slot-member-drifted`, `slot-budget-evicted`, and `kept-through-compaction`, with the payloads listed there. The
-shared vocabulary also settles what a reader does with a kind it does not know: keep it,
-never drop it.
+policy's `replay` throws `unknown-deviation` on a kind it does not know. It never
+decides again in place of a recorded choice.
 
 ## Clock and randomness
 
@@ -244,7 +249,7 @@ absent from records this policy produced.
 
 | Field                                       | What the default fills in                                                                                                                    |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `7`                                                                                                                         |
+| `assemblyPolicyId`, `assemblyPolicyVersion` | `whorl/default`, `8`                                                                                                                         |
 | `systemPrompt`                              | The text and its hash, on a run's first step, on change, and every `restatementSteps.systemPrompt` steps; a `{hash, seq}` pointer in between |
 | `systemPromptVersion`                       | The host's declared version, or absent when none                                                                                             |
 | `tools`                                     | The offered tools — name, description, input schema — restated the same way; absent when the run offers none                                 |

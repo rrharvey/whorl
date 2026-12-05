@@ -15,9 +15,11 @@
  * stale head on that append comes back as `{ok: false}` rather than throwing,
  * which is a real case: the user forked while the model was streaming.
  *
- * The run's own events buffer up and flush together once at the end of the
- * step: one disk write per step, so a crash can lose at most that step's
- * unflushed tail.
+ * The run's own events buffer up and reach disk only when something flushes
+ * through them: the loop flushes before each model request, before an
+ * effectful or suspending tool call, and when the run ends. There is no
+ * separate flush at the end of a step, so a step's last events wait for the
+ * next step's request, and a crash loses whatever is still buffered.
  */
 
 import {
