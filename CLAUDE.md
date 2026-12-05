@@ -8,6 +8,8 @@ pnpm build          # tsc --build across the workspace (solution-style project r
 pnpm typecheck      # per-package `tsc --project tsconfig.test.json` (sources *and* tests)
 pnpm lint           # oxlint + oxfmt --check + package manifests + the docs check
 pnpm docs:check     # links, names, ts examples, version text and history phrases in the docs
+pnpm docs:generate  # rebuild the generated tables in event-types.md and client-protocol.md
+pnpm docs:api       # rewrite docs/reference/api from the TSDoc comments
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
@@ -114,6 +116,14 @@ style.
   such as "used to". Setup an example needs but a reader does not goes in a
   `<!-- docs-check setup ... -->` comment right above it. Mark a deliberately
   incomplete example `ts partial`.
+- The pages in `docs/reference/api/` and the tables between
+  `<!-- generated: ... -->` and `<!-- end generated -->` are written from the
+  code. Change the code or its TSDoc, then run `pnpm docs:api` or
+  `pnpm docs:generate`. `pnpm check` fails when they are stale, and on an
+  exported symbol with no TSDoc comment.
+- A TSDoc comment says what the symbol does today. It never names a docs page,
+  because the API pages are read without them, and never tells how the design
+  got here.
 - Reference an issue in a doc as a markdown link to its URL,
   `[#51](https://github.com/rrharvey/whorl/issues/51)`. A bare `#51` does not
   link inside a rendered file.

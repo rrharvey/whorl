@@ -77,6 +77,12 @@ The exact shapes: events, content, the context record, and the wire protocol.
 | [`context-record.md`](./context-record.md)     | The `context.assembled` record, and what makes a rebuild trustworthy         |
 | [`client-protocol.md`](./client-protocol.md)   | The wire contract for a client in any language, with its schema and fixtures |
 | [`protocol-version.md`](./protocol-version.md) | The version header, the 406 refusal, and when the version goes up            |
+| [`reference/api/`](./reference/api/README.md)  | Every exported type and function, one page per package                       |
+
+The API pages are written from the TSDoc comments in the code by `pnpm docs:api`.
+Don't edit them by hand. Change the comment in the code, then run `pnpm docs:api`.
+`pnpm check` fails when a page does not match the code, and when an exported
+symbol has no comment.
 
 ## Removed documents
 

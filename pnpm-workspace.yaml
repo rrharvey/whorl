@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - examples/*
+  - tools/*
 
 # Shared dependency versions. Packages reference these with `"catalog:"` instead
 # of a version range, so every workspace package moves in lockstep.
@@ -11,10 +12,19 @@ catalog:
   ajv: ^8.20.0
   pg: ^8.23.1
   solid-js: ^1.9.14
+  typedoc: ^0.28.20
+  typedoc-plugin-markdown: ^4.14.1
   typescript: ^7.0.2
   vite: ^8.2.0
   vite-plugin-solid: ^2.11.14
   vitest: ^4.1.10
+
+# TypeDoc reads code through the TypeScript compiler's JavaScript API, which
+# TypeScript 7 does not have. tools/api-docs uses this TypeScript 6 copy for
+# that one job. The build and the type checks stay on TypeScript 7.
+catalogs:
+  api-docs:
+    typescript: ~6.0.3
 
 minimumReleaseAgeExclude:
   - '@anthropic-ai/sdk@0.116.0'

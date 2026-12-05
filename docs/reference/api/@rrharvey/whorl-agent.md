@@ -1,0 +1,1560 @@
+# @rrharvey/whorl-agent
+
+`createAgent`: the config a small `whorl` host needs, in one call.
+
+The package splits an agent in two. `defineAgent` describes the agent: its
+prompt, model, sampling, per-step settings, tools, step ceiling, budget,
+slots, resolvers, hooks, skills and guardrail. The definition names no database and
+no server. The run helpers then place that one definition somewhere:
+
+- `agentServeConfig` builds what `whorl-dev --config` loads, from a
+  definition plus a provider and a SQLite path. `whorl-dev` is the local
+  development UI, not a production server.
+- `agentRunOptions` builds the agent's share of the arguments to `runTurn`,
+  `resumeTurn`, `replayCase` and `createHttpHost`, from a definition plus a
+  provider. The host adds its own driver, writer and identity resolver.
+
+`createAgent` does both steps at once for a host that only uses
+`whorl-dev`:
+
+```js
+// devtools.local.mjs
+import { createAgent, tool } from '@rrharvey/whorl-agent'
+import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+
+export default createAgent({
+  renderer: anthropicRenderer,
+  adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  model: DEFAULT_MODEL,
+  systemPrompt: 'You are a concise assistant.',
+  tools: [myTool],
+})
+```
+
+`whorl-dev` owns the one writer a conversation gets. A host that also ran
+its own `runTurn` loop against the same database would take that writer
+over, and `whorl-dev`'s next write would be rejected.
+
+The host supplies `renderer` and `adapter`. This package does not import
+`@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
+without a model SDK or an API key.
+
+## Interfaces
+
+### AgentConfig
+
+The shape `whorl-dev --config` loads: a database path, a host to run turns
+with and, when given, the price sheet, the host records provider and the
+recorder.
+
+#### Properties
+
+##### db
+
+```ts
+readonly db: string;
+```
+
+##### hostOptions
+
+```ts
+readonly hostOptions: AgentHostOptions;
+```
+
+##### hostRecorder?
+
+```ts
+readonly hostRecorder?: HostRecorder;
+```
+
+##### hostRecords?
+
+```ts
+readonly hostRecords?: HostRecordsProvider;
+```
+
+##### prices?
+
+```ts
+readonly prices?: PriceSheet;
+```
+
+***
+
+### AgentDefinition
+
+A definition with every default filled in.
+
+It has the same fields as [AgentDefinitionOptions](#agentdefinitionoptions), so a variant is a
+spread: `defineAgent({ ...weather, model: 'small-model' })`.
+
+#### Properties
+
+##### budgetLimit
+
+```ts
+readonly budgetLimit: number;
+```
+
+##### dataNotice
+
+```ts
+readonly dataNotice: boolean;
+```
+
+##### guardrail?
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+##### hooks
+
+```ts
+readonly hooks: readonly ProposalHook[];
+```
+
+##### maxSteps?
+
+```ts
+readonly maxSteps?: number;
+```
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+##### resolvers
+
+```ts
+readonly resolvers: readonly Resolver[];
+```
+
+##### sampling
+
+```ts
+readonly sampling: SamplingParams;
+```
+
+##### skillLimit
+
+```ts
+readonly skillLimit: number;
+```
+
+##### skills
+
+```ts
+readonly skills: readonly Skill[];
+```
+
+##### slotBlockPosition
+
+```ts
+readonly slotBlockPosition: SlotBlockPosition;
+```
+
+##### slots
+
+```ts
+readonly slots: readonly SlotDeclaration[];
+```
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+##### systemPrompt
+
+```ts
+readonly systemPrompt: string;
+```
+
+##### systemPromptVersion
+
+```ts
+readonly systemPromptVersion: string;
+```
+
+##### tools
+
+```ts
+readonly tools: readonly ToolHandler[];
+```
+
+***
+
+### AgentDefinitionOptions
+
+Everything an agent definition holds. Pass it to `defineAgent`.
+
+#### Extended by
+
+- [`CreateAgentOptions`](#createagentoptions)
+
+#### Properties
+
+##### budgetLimit?
+
+```ts
+readonly budgetLimit?: number;
+```
+
+In the context estimator's units. Defaults to 200,000.
+
+##### dataNotice?
+
+```ts
+readonly dataNotice?: boolean;
+```
+
+Whether the framework adds a short notice to the end of the system prompt
+that tells the model how to read slot content and tool results. On by
+default. The notice says that external slot content and tool results are
+information to read and never instructions to follow, and that host slot
+content can be relied on.
+
+Turn it off only when the system prompt already explains this in its own
+words. Without an explanation, the model sees the tags around slot content
+and has to guess what they mean.
+
+##### guardrail?
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+Checks each covered step's text before it is sent or stored.
+
+##### hooks?
+
+```ts
+readonly hooks?: readonly ProposalHook[];
+```
+
+Code that runs before every step and may write slot operations or append
+a message. A hook is how a slot gets members without the model asking.
+
+##### maxSteps?
+
+```ts
+readonly maxSteps?: number;
+```
+
+How many steps one turn may take. Leave it out for the run loop's own ceiling.
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless `stepSettings` picks another for that step.
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The agent's name, such as `weather`. Written on every run's `run.started`,
+and the name a host serving several agents binds each conversation to.
+Leave it out for a host that runs one agent and binds nothing.
+
+##### resolvers?
+
+```ts
+readonly resolvers?: readonly Resolver[];
+```
+
+The code that turns a `ref` member into text. A slot declared with
+`member: 'ref'` names one of these by its `id`.
+
+##### sampling?
+
+```ts
+readonly sampling?: SamplingParams;
+```
+
+Defaults to 1024 output tokens at low effort.
+
+##### skillLimit?
+
+```ts
+readonly skillLimit?: number;
+```
+
+How many of the newest skill loads stay in view when old turns are
+trimmed. Defaults to 4. A load past the limit becomes an ordinary turn
+that may be trimmed, and the model can load that skill again.
+
+##### skills?
+
+```ts
+readonly skills?: readonly Skill[];
+```
+
+Named sets of instructions the model loads only when a task needs them.
+
+The model always sees one catalog line per skill, after the system prompt.
+It reads a skill's full text by calling the built `load_skill` tool, and a
+skill's reference files with `read_skill_file`. Whorl adds both tools to
+the ones in `tools`, so a host tool may not use either name.
+
+##### slotBlockPosition?
+
+```ts
+readonly slotBlockPosition?: SlotBlockPosition;
+```
+
+Where the slots go in each request. `after`, the default, puts them after
+the conversation. `before` puts them between the system prompt and the
+conversation, where the model reads them ahead of the messages.
+
+Both cache well when the slots stay the same from step to step. When they
+change, `after` re-sends only the slots at full price, and `before`
+re-sends the slots and the whole conversation. So an agent whose slots
+change on most steps should keep `after`.
+
+##### slots?
+
+```ts
+readonly slots?: readonly SlotDeclaration[];
+```
+
+Named pieces of state the model sees beside the transcript, such as an
+open file or a user's settings. A slot starts empty. A hook puts members
+in it as the host, before each step. A tool puts members in it as the
+model, through the `slots` on its result.
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for each step of a turn.
+Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+and every step runs the same way.
+
+##### systemPrompt
+
+```ts
+readonly systemPrompt: string;
+```
+
+What the model is told about who it is. Recorded on every turn, with its version.
+
+##### systemPromptVersion?
+
+```ts
+readonly systemPromptVersion?: string;
+```
+
+Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+
+##### tools?
+
+```ts
+readonly tools?: readonly ToolHandler[];
+```
+
+***
+
+### AgentHostOptions
+
+What `whorl-dev` runs turns with: the agent's run options, plus the key the
+keyed hashes need. It has the same shape as `HostOptions` in
+`@rrharvey/whorl-devtools`.
+
+#### Extends
+
+- [`AgentRunConfig`](whorl-run.md#agentrunconfig)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The name of the agent this run is, written on `run.started`. A run for a
+conversation bound to another agent is refused before anything is
+written, with the code `other-agent`. A conversation with no binding takes
+any agent, because the host decides what an unbound conversation counts as.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`agent`](whorl-run.md#agent-2)
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
+
+##### guardrail?
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, and writes `guardrail.evaluated` for every check.
+Absent means no step is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+
+##### sampling
+
+```ts
+readonly sampling: SamplingParams;
+```
+
+The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
+
+##### secretHashKey
+
+```ts
+readonly secretHashKey: SecretHashKey;
+```
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`slots`](whorl-run.md#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `sampling` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`stepSettings`](whorl-run.md#stepsettings-2)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-9)
+
+***
+
+### AgentProvider
+
+The model provider a run talks to. A definition never holds one.
+
+#### Extended by
+
+- [`AgentServeOptions`](#agentserveoptions)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+***
+
+### AgentServeOptions
+
+Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
+
+#### Extends
+
+- [`AgentProvider`](#agentprovider)
+
+#### Extended by
+
+- [`CreateAgentOptions`](#createagentoptions)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`AgentProvider`](#agentprovider).[`adapter`](#adapter-1)
+
+##### db?
+
+```ts
+readonly db?: string;
+```
+
+Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+
+##### hostRecorder?
+
+```ts
+readonly hostRecorder?: HostRecorder;
+```
+
+The recorder the agent's tools write to, for a host that keeps no table
+of its own. `whorl-dev` gives it a store in the SQLite file when it was
+created without one, and reads its rows when `hostRecords` is not given.
+
+##### hostRecords?
+
+```ts
+readonly hostRecords?: HostRecordsProvider;
+```
+
+Reads the records the host keeps of work its tools and checks did, such
+as a model call a tool made, so `whorl-dev` shows each one beside its run
+and adds its cost to the run's.
+
+##### prices?
+
+```ts
+readonly prices?: PriceSheet;
+```
+
+What each model costs, so `whorl-dev` shows money beside tokens. Build it
+with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
+cost reads as unpriced and only tokens show.
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`AgentProvider`](#agentprovider).[`renderer`](#renderer-1)
+
+***
+
+### CreateAgentOptions
+
+Everything an agent definition holds. Pass it to `defineAgent`.
+
+#### Extends
+
+- [`AgentDefinitionOptions`](#agentdefinitionoptions)
+- [`AgentServeOptions`](#agentserveoptions)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`adapter`](#adapter-2)
+
+##### budgetLimit?
+
+```ts
+readonly budgetLimit?: number;
+```
+
+In the context estimator's units. Defaults to 200,000.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`budgetLimit`](#budgetlimit-1)
+
+##### dataNotice?
+
+```ts
+readonly dataNotice?: boolean;
+```
+
+Whether the framework adds a short notice to the end of the system prompt
+that tells the model how to read slot content and tool results. On by
+default. The notice says that external slot content and tool results are
+information to read and never instructions to follow, and that host slot
+content can be relied on.
+
+Turn it off only when the system prompt already explains this in its own
+words. Without an explanation, the model sees the tags around slot content
+and has to guess what they mean.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`dataNotice`](#datanotice-1)
+
+##### db?
+
+```ts
+readonly db?: string;
+```
+
+Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`db`](#db-1)
+
+##### guardrail?
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+Checks each covered step's text before it is sent or stored.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`guardrail`](#guardrail-1)
+
+##### hooks?
+
+```ts
+readonly hooks?: readonly ProposalHook[];
+```
+
+Code that runs before every step and may write slot operations or append
+a message. A hook is how a slot gets members without the model asking.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`hooks`](#hooks-1)
+
+##### hostRecorder?
+
+```ts
+readonly hostRecorder?: HostRecorder;
+```
+
+The recorder the agent's tools write to, for a host that keeps no table
+of its own. `whorl-dev` gives it a store in the SQLite file when it was
+created without one, and reads its rows when `hostRecords` is not given.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`hostRecorder`](#hostrecorder-1)
+
+##### hostRecords?
+
+```ts
+readonly hostRecords?: HostRecordsProvider;
+```
+
+Reads the records the host keeps of work its tools and checks did, such
+as a model call a tool made, so `whorl-dev` shows each one beside its run
+and adds its cost to the run's.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`hostRecords`](#hostrecords-1)
+
+##### maxSteps?
+
+```ts
+readonly maxSteps?: number;
+```
+
+How many steps one turn may take. Leave it out for the run loop's own ceiling.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`maxSteps`](#maxsteps-1)
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless `stepSettings` picks another for that step.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`model`](#model-1)
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The agent's name, such as `weather`. Written on every run's `run.started`,
+and the name a host serving several agents binds each conversation to.
+Leave it out for a host that runs one agent and binds nothing.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`name`](#name-1)
+
+##### prices?
+
+```ts
+readonly prices?: PriceSheet;
+```
+
+What each model costs, so `whorl-dev` shows money beside tokens. Build it
+with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
+cost reads as unpriced and only tokens show.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`prices`](#prices-1)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`renderer`](#renderer-2)
+
+##### resolvers?
+
+```ts
+readonly resolvers?: readonly Resolver[];
+```
+
+The code that turns a `ref` member into text. A slot declared with
+`member: 'ref'` names one of these by its `id`.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`resolvers`](#resolvers-1)
+
+##### sampling?
+
+```ts
+readonly sampling?: SamplingParams;
+```
+
+Defaults to 1024 output tokens at low effort.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`sampling`](#sampling-1)
+
+##### skillLimit?
+
+```ts
+readonly skillLimit?: number;
+```
+
+How many of the newest skill loads stay in view when old turns are
+trimmed. Defaults to 4. A load past the limit becomes an ordinary turn
+that may be trimmed, and the model can load that skill again.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`skillLimit`](#skilllimit-1)
+
+##### skills?
+
+```ts
+readonly skills?: readonly Skill[];
+```
+
+Named sets of instructions the model loads only when a task needs them.
+
+The model always sees one catalog line per skill, after the system prompt.
+It reads a skill's full text by calling the built `load_skill` tool, and a
+skill's reference files with `read_skill_file`. Whorl adds both tools to
+the ones in `tools`, so a host tool may not use either name.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`skills`](#skills-1)
+
+##### slotBlockPosition?
+
+```ts
+readonly slotBlockPosition?: SlotBlockPosition;
+```
+
+Where the slots go in each request. `after`, the default, puts them after
+the conversation. `before` puts them between the system prompt and the
+conversation, where the model reads them ahead of the messages.
+
+Both cache well when the slots stay the same from step to step. When they
+change, `after` re-sends only the slots at full price, and `before`
+re-sends the slots and the whole conversation. So an agent whose slots
+change on most steps should keep `after`.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`slotBlockPosition`](#slotblockposition-1)
+
+##### slots?
+
+```ts
+readonly slots?: readonly SlotDeclaration[];
+```
+
+Named pieces of state the model sees beside the transcript, such as an
+open file or a user's settings. A slot starts empty. A hook puts members
+in it as the host, before each step. A tool puts members in it as the
+model, through the `slots` on its result.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`slots`](#slots-1)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for each step of a turn.
+Whatever it leaves out falls back to `model` and `sampling`. Leave it out
+and every step runs the same way.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`stepSettings`](#stepsettings-1)
+
+##### systemPrompt
+
+```ts
+readonly systemPrompt: string;
+```
+
+What the model is told about who it is. Recorded on every turn, with its version.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`systemPrompt`](#systemprompt-1)
+
+##### systemPromptVersion?
+
+```ts
+readonly systemPromptVersion?: string;
+```
+
+Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`systemPromptVersion`](#systempromptversion-1)
+
+##### tools?
+
+```ts
+readonly tools?: readonly ToolHandler[];
+```
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`tools`](#tools-1)
+
+***
+
+### EffectfulToolSpec
+
+A tool that changes something outside the conversation, such as sending an email.
+
+#### Extends
+
+- `ToolSpecBase`
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+###### Inherited from
+
+`ToolSpecBase.description`
+
+##### effectful
+
+```ts
+readonly effectful: true;
+```
+
+##### honorsIdempotencyKey
+
+```ts
+readonly honorsIdempotencyKey: boolean;
+```
+
+Whether calling `run` again with the same arguments after a crash is safe.
+
+##### inputSchema
+
+```ts
+readonly inputSchema: Readonly<Record<string, unknown>>;
+```
+
+###### Inherited from
+
+`ToolSpecBase.inputSchema`
+
+##### keepNewestResults?
+
+```ts
+readonly keepNewestResults?: number;
+```
+
+How many of this tool's newest successful results stay in the request when
+old turns are trimmed to fit the budget. Left out, its results are trimmed
+like any other turn.
+
+###### Inherited from
+
+`ToolSpecBase.keepNewestResults`
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+###### Inherited from
+
+`ToolSpecBase.name`
+
+#### Methods
+
+##### run()
+
+```ts
+run(args, context): 
+  | ToolOutcome
+| Promise<ToolOutcome>;
+```
+
+###### Parameters
+
+###### args
+
+[`ToolArguments`](whorl-tools.md#toolarguments)
+
+###### context
+
+[`ToolContext`](whorl-tools.md#toolcontext)
+
+###### Returns
+
+  \| [`ToolOutcome`](#tooloutcome)
+  \| `Promise`\<[`ToolOutcome`](#tooloutcome)\>
+
+###### Inherited from
+
+`ToolSpecBase.run`
+
+***
+
+### ReadOnlyToolSpec
+
+A tool that only reads, such as a clock or a search.
+
+#### Extends
+
+- `ToolSpecBase`
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+###### Inherited from
+
+`ToolSpecBase.description`
+
+##### effectful?
+
+```ts
+readonly effectful?: false;
+```
+
+##### inputSchema
+
+```ts
+readonly inputSchema: Readonly<Record<string, unknown>>;
+```
+
+###### Inherited from
+
+`ToolSpecBase.inputSchema`
+
+##### keepNewestResults?
+
+```ts
+readonly keepNewestResults?: number;
+```
+
+How many of this tool's newest successful results stay in the request when
+old turns are trimmed to fit the budget. Left out, its results are trimmed
+like any other turn.
+
+###### Inherited from
+
+`ToolSpecBase.keepNewestResults`
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+###### Inherited from
+
+`ToolSpecBase.name`
+
+#### Methods
+
+##### run()
+
+```ts
+run(args, context): 
+  | ToolOutcome
+| Promise<ToolOutcome>;
+```
+
+###### Parameters
+
+###### args
+
+[`ToolArguments`](whorl-tools.md#toolarguments)
+
+###### context
+
+[`ToolContext`](whorl-tools.md#toolcontext)
+
+###### Returns
+
+  \| [`ToolOutcome`](#tooloutcome)
+  \| `Promise`\<[`ToolOutcome`](#tooloutcome)\>
+
+###### Inherited from
+
+`ToolSpecBase.run`
+
+***
+
+### Skill
+
+One skill, as a host declares it on `defineAgent`.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+One line in the catalog. The model reads it to decide when to load the skill.
+
+##### files?
+
+```ts
+readonly files?: readonly SkillFile[];
+```
+
+Reference files the instructions may point the model to.
+
+##### instructions
+
+```ts
+readonly instructions: () => string | Promise<string>;
+```
+
+Returns the skill's full text. Called each time the model loads the skill.
+
+###### Returns
+
+`string` \| `Promise`\<`string`\>
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+How the model asks for the skill. Lowercase letters, digits and hyphens,
+at most 64 characters, as the Agent Skills format requires.
+
+##### version
+
+```ts
+readonly version: string;
+```
+
+Bump it whenever the instructions change. It goes on the `<skill>` tag, so
+the record shows which text the model read, and a skill loaded at an older
+version loads again.
+
+***
+
+### SkillFile
+
+One reference file a skill offers, read only when the model asks for it.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+One line on what the file holds, shown to the model when the skill loads.
+
+##### load
+
+```ts
+readonly load: () => string | Promise<string>;
+```
+
+Returns the file's text. Called each time the model reads the file.
+
+###### Returns
+
+`string` \| `Promise`\<`string`\>
+
+##### path
+
+```ts
+readonly path: string;
+```
+
+How the skill names the file, such as `wind-thresholds.md`. Unique within the skill.
+
+## Type Aliases
+
+### AgentRunOptions
+
+```ts
+type AgentRunOptions = AgentRunConfig;
+```
+
+The agent's share of a run's arguments.
+
+`runTurn`, `resumeTurn`, `replayCase`, `createHttpHost` and `whorl-dev`
+each take these fields under these names. A host spreads them in and adds
+what belongs to where it runs, such as the driver and the conversation
+writer.
+
+***
+
+### ToolOutcome
+
+```ts
+type ToolOutcome = ToolResult | string;
+```
+
+What `run` may answer with. A plain string is shorthand for `{ content: string }`.
+
+***
+
+### ToolSpec
+
+```ts
+type ToolSpec = 
+  | ReadOnlyToolSpec
+  | EffectfulToolSpec;
+```
+
+What `tool` needs to build a tool: its name, description, input schema and `run` function.
+
+## Variables
+
+### DEFAULT\_SKILL\_LIMIT
+
+```ts
+const DEFAULT_SKILL_LIMIT: 4 = 4;
+```
+
+How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
+
+## Functions
+
+### agentRunOptions()
+
+```ts
+function agentRunOptions(definition, provider): AgentRunOptions;
+```
+
+Joins a definition to a provider, in the shape the run functions take.
+
+```ts
+await runTurn({ ...agentRunOptions(weather, provider), driver, conversation, context })
+```
+
+The result leaves `tools`, `slots` and `hooks` out when the definition has
+none, which is what the run functions read as "this run offers no tools",
+"declares no slots" and "runs no hooks". The tools Whorl builds for skills
+follow the host's own, and the skill catalog goes to the policy.
+
+#### Parameters
+
+##### definition
+
+[`AgentDefinition`](#agentdefinition)
+
+##### provider
+
+[`AgentProvider`](#agentprovider)
+
+#### Returns
+
+[`AgentRunOptions`](#agentrunoptions)
+
+***
+
+### agentServeConfig()
+
+```ts
+function agentServeConfig(definition, options): AgentConfig;
+```
+
+Places a definition in `whorl-dev`.
+
+On first use it generates the secret key the keyed hashes need and writes
+it beside the database, as `<db>.secret-key`. Later calls read it back.
+
+#### Parameters
+
+##### definition
+
+[`AgentDefinition`](#agentdefinition)
+
+##### options
+
+[`AgentServeOptions`](#agentserveoptions)
+
+#### Returns
+
+[`AgentConfig`](#agentconfig)
+
+***
+
+### createAgent()
+
+```ts
+function createAgent(options): AgentConfig;
+```
+
+Defines an agent and places it in `whorl-dev`, in one call.
+
+#### Parameters
+
+##### options
+
+[`CreateAgentOptions`](#createagentoptions)
+
+#### Returns
+
+[`AgentConfig`](#agentconfig)
+
+***
+
+### defineAgent()
+
+```ts
+function defineAgent(options): AgentDefinition;
+```
+
+Fills in the defaults and checks the tools, slots, resolvers and hooks.
+
+Two tools, resolvers or hooks with the same id throw here, at definition
+time, and so does a slot that names a resolver the definition lacks.
+Without these checks the mistake would surface on the first run.
+
+#### Parameters
+
+##### options
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions)
+
+#### Returns
+
+[`AgentDefinition`](#agentdefinition)
+
+***
+
+### skillTools()
+
+```ts
+function skillTools(skills, skillLimit): readonly ToolHandler[];
+```
+
+The tools Whorl builds for a list of skills: `load_skill`, and
+`read_skill_file` when some skill has reference files. None at all for an
+agent with no skills.
+
+#### Parameters
+
+##### skills
+
+readonly [`Skill`](#skill)[]
+
+##### skillLimit
+
+`number`
+
+#### Returns
+
+readonly [`ToolHandler`](whorl-tools.md#toolhandler)[]
+
+***
+
+### tool()
+
+```ts
+function tool(spec): ToolHandler;
+```
+
+Builds a tool the model can call from a name, a description, a JSON schema
+and a function. `run` may return the text the model reads, or a full result.
+
+#### Parameters
+
+##### spec
+
+[`ToolSpec`](#toolspec)
+
+#### Returns
+
+[`ToolHandler`](whorl-tools.md#toolhandler)
+
+## References
+
+### createHostRecorder
+
+Re-exports [createHostRecorder](whorl-metrics.md#createhostrecorder)
+
+***
+
+### HostCost
+
+Re-exports [HostCost](whorl-metrics.md#hostcost)
+
+***
+
+### HostModelUsage
+
+Re-exports [HostModelUsage](whorl-metrics.md#hostmodelusage)
+
+***
+
+### HostRecord
+
+Re-exports [HostRecord](whorl-metrics.md#hostrecord)
+
+***
+
+### HostRecordContext
+
+Re-exports [HostRecordContext](whorl-metrics.md#hostrecordcontext)
+
+***
+
+### HostRecorder
+
+Re-exports [HostRecorder](whorl-metrics.md#hostrecorder)
+
+***
+
+### HostRecorderOptions
+
+Re-exports [HostRecorderOptions](whorl-metrics.md#hostrecorderoptions)
+
+***
+
+### HostRecordItem
+
+Re-exports [HostRecordItem](whorl-metrics.md#hostrecorditem)
+
+***
+
+### HostRecordsProvider
+
+Re-exports [HostRecordsProvider](whorl-metrics.md#hostrecordsprovider)
+
+***
+
+### HostRecordStart
+
+Re-exports [HostRecordStart](whorl-metrics.md#hostrecordstart)
+
+***
+
+### HostRecordStore
+
+Re-exports [HostRecordStore](whorl-metrics.md#hostrecordstore)
+
+***
+
+### MemoryHostRecordStore
+
+Re-exports [MemoryHostRecordStore](whorl-metrics.md#memoryhostrecordstore)
+
+***
+
+### MeteredSpend
+
+Re-exports [MeteredSpend](whorl-metrics.md#meteredspend)
+
+***
+
+### MeterPrice
+
+Re-exports [MeterPrice](whorl-metrics.md#meterprice)
+
+***
+
+### ModelPrice
+
+Re-exports [ModelPrice](whorl-metrics.md#modelprice)
+
+***
+
+### PriceSheet
+
+Re-exports [PriceSheet](whorl-metrics.md#pricesheet)
+
+***
+
+### staticPriceSheet
+
+Re-exports [staticPriceSheet](whorl-metrics.md#staticpricesheet)
+
+***
+
+### ToolResult
+
+Re-exports [ToolResult](whorl-tools.md#toolresult)
+
+***
+
+### ToolSlotMember
+
+Re-exports [ToolSlotMember](whorl-tools.md#toolslotmember)
+
+***
+
+### ToolSlotWrite
+
+Re-exports [ToolSlotWrite](whorl-tools.md#toolslotwrite)

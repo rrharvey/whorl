@@ -82,6 +82,7 @@ function check(tag) {
 
   for (const { dir, path } of [
     ...manifestsIn('examples'),
+    ...manifestsIn('tools'),
     { dir: 'the workspace root', path: join(ROOT, 'package.json') },
   ]) {
     if (read(path).private !== true) {

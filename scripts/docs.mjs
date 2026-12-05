@@ -53,6 +53,22 @@ const HISTORY_PHRASES = [
   'stage [0-9]',
 ]
 const HISTORY = new RegExp(`\\b(${HISTORY_PHRASES.join('|')})\\b`, 'i')
+// Code comments describe the program at run time, where "an earlier step" and
+// "no longer matches" are facts, not history. The API pages built from those
+// comments are checked against the phrases that only ever tell a story.
+const API_HISTORY_PHRASES = [
+  'earlier version',
+  'once called',
+  'we rejected',
+  'we settled',
+  'we chose',
+  'when it lands',
+  'for now',
+  'stage [0-9]',
+  'design doc',
+  'used to be',
+]
+const API_HISTORY = new RegExp(`\\b(${API_HISTORY_PHRASES.join('|')})\\b`, 'i')
 const SETUP_START = '<!-- docs-check setup'
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'coverage', '.claude'])
 
@@ -83,6 +99,13 @@ function markdownFiles() {
 
 function isDecisionRecord(file) {
   return relative(ROOT, file).startsWith(join('docs', 'decisions'))
+}
+
+// tools/api-docs writes these pages from the code's TSDoc comments. Their code
+// blocks are type signatures, not examples, and every name in them comes from
+// the code, so only the link and history checks apply.
+function isApiReference(file) {
+  return relative(ROOT, file).startsWith(join('docs', 'reference', 'api'))
 }
 
 /**
@@ -172,7 +195,8 @@ function slug(heading) {
 }
 
 const anchorCache = new Map()
-function anchorsOf(file) {
+/** The anchors GitHub gives the headings of a markdown file. */
+export function anchorsOf(file) {
   let anchors = anchorCache.get(file)
   if (anchors !== undefined) return anchors
   anchors = new Set()
@@ -239,9 +263,9 @@ function checkLinks(file, prose, problems) {
   }
 }
 
-function checkHistory(file, prose, problems) {
+function checkHistory(file, prose, problems, phrases = HISTORY) {
   for (const { text, line } of prose) {
-    const match = HISTORY.exec(codeSpans(text).rest)
+    const match = phrases.exec(codeSpans(text).rest)
     if (match === null) continue
     problems.push({
       file,
@@ -465,6 +489,10 @@ async function check() {
     const { prose, blocks } = parse(file)
     checkLinks(file, prose, problems)
     if (isDecisionRecord(file)) continue
+    if (isApiReference(file)) {
+      checkHistory(file, prose, problems, API_HISTORY)
+      continue
+    }
     checkVersion(file, prose, version, problems)
     checkNames(file, prose, blocks, corpus, problems)
     if (relative(ROOT, file).startsWith('docs')) checkHistory(file, prose, problems)
