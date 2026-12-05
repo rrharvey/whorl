@@ -276,7 +276,7 @@ function ResponseTab(props: {
               {(retry) => (
                 <Fact
                   label="retry"
-                  hint="What the loop did with the retry. retried: the step ran again with the note, and its text was never stored or sent. fallback: the loop could not retry and used the check's fallback verdict."
+                  hint="What the loop did with the retry. retried: the step ran again with the note. Its text is kept on this event for review, and never sent to the client or put in the conversation. fallback: the loop could not retry and used the check's fallback verdict."
                 >
                   <Badge kind={retry.outcome === 'retried' ? 'unavailable' : 'muted'}>
                     {retry.outcome}
@@ -349,7 +349,10 @@ function ResponseTab(props: {
             >
               {(words) => (
                 <>
-                  <p class="micro-label">withheld · what the model wrote, never stored or sent</p>
+                  <p class="micro-label">
+                    withheld · what the model wrote, kept here for review, never sent or put in the
+                    conversation
+                  </p>
                   <Exact text={words} />
                 </>
               )}
