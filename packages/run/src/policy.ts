@@ -88,6 +88,16 @@ export const RESTATEMENT_STEPS = 20
  */
 export const MAX_STEPS = 20
 
+/**
+ * How many calls of one step may run at the same time when their tools set
+ * `concurrent`.
+ *
+ * Four lets a model that asks for a handful of lookups get them in about the
+ * time of the slowest, without letting one step open dozens of requests to the
+ * services behind its tools.
+ */
+export const TOOL_CONCURRENCY = 4
+
 /** Everything a host can set on the default assembly policy. */
 export interface AssemblyConfig {
   readonly systemPrompt?: SystemPrompt
@@ -102,6 +112,12 @@ export interface AssemblyConfig {
   readonly tools?: readonly ToolDeclaration[]
   /** How many steps one turn may take. Defaults to {@link MAX_STEPS}. */
   readonly maxSteps?: number
+  /**
+   * How many calls of one step may run at the same time, when their tools set
+   * `concurrent`. Defaults to {@link TOOL_CONCURRENCY}. `1` runs every call
+   * alone, whatever its tool declares.
+   */
+  readonly toolConcurrency?: number
   /**
    * How long a suspended call may wait when its declaration does not say.
    *
@@ -170,6 +186,7 @@ export interface ResolvedConfig {
   readonly systemPrompt: SystemPrompt | undefined
   readonly tools: readonly ToolDeclaration[]
   readonly maxSteps: number
+  readonly toolConcurrency: number
   readonly defaultSuspensionTimeoutMs: number | undefined
   readonly budgetLimit: number
   readonly headroom: number
@@ -222,6 +239,10 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   if (!Number.isInteger(maxSteps) || maxSteps < 1) {
     throw new TypeError(`maxSteps must be a positive integer, got ${maxSteps}`)
   }
+  const toolConcurrency = config.toolConcurrency ?? TOOL_CONCURRENCY
+  if (!Number.isInteger(toolConcurrency) || toolConcurrency < 1) {
+    throw new TypeError(`toolConcurrency must be a positive integer, got ${toolConcurrency}`)
+  }
   const tools = config.tools ?? []
   const names = new Set(tools.map((tool) => tool.name))
   if (names.size !== tools.length) {
@@ -244,6 +265,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
     systemPrompt: config.systemPrompt,
     tools,
     maxSteps,
+    toolConcurrency,
     defaultSuspensionTimeoutMs: config.defaultSuspensionTimeoutMs,
     budgetLimit: config.budgetLimit,
     headroom,

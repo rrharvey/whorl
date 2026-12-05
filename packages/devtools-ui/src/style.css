@@ -2242,6 +2242,28 @@ button:disabled {
   color: var(--text-dim);
 }
 
+/* Calls that ran at the same time share a bracket down the left of their
+   names, and the first row names how many ran together. */
+.trace-row.batched .trace-name {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.trace-row.batch-first .trace-name {
+  border-top-left-radius: 3px;
+}
+
+.trace-row.batch-last .trace-name {
+  border-bottom-left-radius: 3px;
+}
+
+.trace-batch {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 2px;
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
 .trace-outcome {
   display: flex;
   align-items: center;

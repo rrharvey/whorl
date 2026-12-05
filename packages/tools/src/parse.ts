@@ -45,6 +45,7 @@ const KNOWN_DECLARATION_FIELDS = new Set([
   'effectful',
   'honorsIdempotencyKey',
   'keepNewestResults',
+  'concurrent',
 ])
 
 const KNOWN_EVAL_FIELDS = new Set([
@@ -194,6 +195,20 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
 
   if (value['clientSide'] !== undefined && typeof value['clientSide'] !== 'boolean') {
     issues.push('clientSide must be a boolean when present')
+  }
+
+  // Only a tool that reads and runs on the server can share a step's time with
+  // other calls. An effectful call must finish before the next one starts, and
+  // a client-side call pauses the run.
+  const concurrent = value['concurrent']
+  if (concurrent !== undefined && typeof concurrent !== 'boolean') {
+    issues.push('concurrent must be a boolean when present')
+  }
+  if (concurrent === true && effectful === true) {
+    issues.push('concurrent must be absent on an effectful tool')
+  }
+  if (concurrent === true && value['clientSide'] === true) {
+    issues.push('concurrent must be absent on a client-side tool')
   }
 
   const timeout = value['suspensionTimeoutMs']

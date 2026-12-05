@@ -95,6 +95,24 @@ describe('tool', () => {
     expect('strict' in loose.declaration).toBe(false)
   })
 
+  it('carries concurrent onto the declaration only when it is true', () => {
+    const forecast = tool({
+      name: 'forecast',
+      description: 'the weather for a city',
+      inputSchema: { type: 'object' },
+      concurrent: true,
+      run: () => 'sunny',
+    })
+    expect(forecast.declaration).toMatchObject({ effectful: false, concurrent: true })
+    const alone = tool({
+      name: 'alone',
+      description: 'the weather, one city at a time',
+      inputSchema: { type: 'object' },
+      run: () => 'sunny',
+    })
+    expect('concurrent' in alone.declaration).toBe(false)
+  })
+
   it('awaits an async run function', async () => {
     const handler = tool({
       name: 'delayed',

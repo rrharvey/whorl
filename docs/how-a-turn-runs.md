@@ -117,6 +117,10 @@ step's reply, the loop writes these events for each tool call:
 The result becomes a message on the conversation stream like any other. The second step
 then builds the context again, with the call and its result in it, and calls the model.
 
+A step with several calls runs them one at a time, in the order the model asked. Calls in
+a row whose tools set `concurrent` run at the same time instead, and their results still
+join the conversation in the model's order.
+
 A tool's result holds `content`, which the model reads, and an optional `isError`.
 Anything else a tool wants kept, such as the options it weighed, goes in the host's own
 store under the call's `runId` and `toolCallId`. [What Whorl records](./what-whorl-records.md)
@@ -159,6 +163,8 @@ The chat example keeps its surface small. A turn can also:
   with its own events and cost.
 - **Pause for a tool the host runs elsewhere.** `runTurn` returns `{ ok: 'suspended' }`
   with the tool call's id, and `resumeTurn` continues when the answer arrives.
+- **Run read-only calls at once.** [Running tool calls at the same time](./running-tools-at-once.md)
+  covers `concurrent` and `toolConcurrency`.
 - **End from a tool.** A result with `endTurn` supplies the answer itself.
   [Ending a turn from a tool](./ending-a-turn-from-a-tool.md) covers it.
 - **Check a reply before the user sees it.** A [guardrail](./glossary.md#guardrail) judges the text first.

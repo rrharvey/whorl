@@ -214,6 +214,14 @@ describe('defineAgent', () => {
     expect(() => defineAgent({ model: 'm', systemPrompt: 'p', maxSteps: 0 })).toThrow(RangeError)
     expect(() => defineAgent({ model: 'm', systemPrompt: 'p', maxSteps: 1.5 })).toThrow(RangeError)
   })
+
+  it('throws on a tool concurrency below one, and hands a valid one to the run', () => {
+    expect(() => defineAgent({ model: 'm', systemPrompt: 'p', toolConcurrency: 0 })).toThrow(
+      RangeError,
+    )
+    const weather = defineAgent({ model: 'm', systemPrompt: 'p', toolConcurrency: 2 })
+    expect(agentRunOptions(weather, PROVIDER).assembly.toolConcurrency).toBe(2)
+  })
 })
 
 describe('defineAgent with slots', () => {

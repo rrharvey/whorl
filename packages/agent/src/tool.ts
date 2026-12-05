@@ -37,6 +37,14 @@ interface ToolSpecBase {
 /** A tool that only reads, such as a clock or a search. */
 export interface ReadOnlyToolSpec extends ToolSpecBase {
   readonly effectful?: false
+  /**
+   * Lets this tool's calls run at the same time as other calls in the step
+   * whose tools also set it, up to the agent's `toolConcurrency`. Each such
+   * call reads the conversation as it stood before the first of them, so it
+   * does not see the others' results. Set it only on a tool that is safe to
+   * run beside itself and the others.
+   */
+  readonly concurrent?: boolean
 }
 
 /** A tool that changes something outside the conversation, such as sending an email. */
@@ -44,6 +52,8 @@ export interface EffectfulToolSpec extends ToolSpecBase {
   readonly effectful: true
   /** Whether calling `run` again with the same arguments after a crash is safe. */
   readonly honorsIdempotencyKey: boolean
+  /** An effectful call always runs alone. */
+  readonly concurrent?: never
 }
 
 /** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
@@ -89,6 +99,7 @@ export function tool(spec: ToolSpec): ToolHandler {
       schemaVersion: '1',
       effectful: false,
       ...keep,
+      ...(spec.concurrent === true ? { concurrent: true } : {}),
     },
     run,
   }

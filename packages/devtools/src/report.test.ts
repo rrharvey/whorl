@@ -152,6 +152,60 @@ describe('runReport', () => {
     expect(run.signals.stopReasons).toStrictEqual({ 'tool-use': 1, end: 1 })
   })
 
+  it('times batched calls from their own starts, and counts the time the batch saved', async () => {
+    const clock = steppingClock(3_000_000)
+    let arrived = 0
+    let release: (() => void) | undefined
+    const together = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const tools = toolRegistry([
+      {
+        declaration: { ...CLOCK, concurrent: true },
+        run: async (): Promise<ToolResult> => {
+          arrived += 1
+          if (arrived === 3) release?.()
+          await together
+          clock.skip(30)
+          return { content: 'noon' }
+        },
+      },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        {
+          text: '',
+          toolCalls: [
+            { id: 'call_1', name: 'clock', args: {} },
+            { id: 'call_2', name: 'clock', args: {} },
+            { id: 'call_3', name: 'clock', args: {} },
+          ],
+        },
+      ]),
+      'what time is it in three places?',
+      { now: clock.now, tools },
+    )
+
+    const { report: run } = await report(driver, runId)
+    const calls = children(run).filter((node) => node.kind === 'tool-call')
+    expect(calls.map((node) => node.kind === 'tool-call' && node.batch)).toStrictEqual(
+      Array.from({ length: 3 }, () => ({
+        toolCallIds: ['call_1', 'call_2', 'call_3'],
+        concurrency: 4,
+      })),
+    )
+    // Every call started before the first one ended.
+    const firstEnd = Math.min(...calls.map((node) => node.span.endTs ?? Infinity))
+    expect(calls.every((node) => node.span.startTs < firstEnd)).toBe(true)
+    expect(run.signals.toolBatches).toMatchObject({ batches: 1, calls: 3 })
+    expect(run.signals.toolBatches?.savedMs).toBeGreaterThan(50)
+    expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+    expect(run.time.buckets.tools.ms).toBeLessThan(
+      calls.reduce((total, node) => total + (node.span.tookMs ?? 0), 0),
+    )
+  })
+
   it('times the reply check from the duration its event states', async () => {
     const clock = steppingClock(2_000_000)
     const runId = await recordTurn(driver, scriptedModel([{ text: 'sunny' }]), 'forecast?', {

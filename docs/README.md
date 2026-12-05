@@ -28,6 +28,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
+| [`running-tools-at-once.md`](./running-tools-at-once.md)         | Read-only tool calls that run at the same time, and what a handler then sees       |
 | [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |
 | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
 | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |

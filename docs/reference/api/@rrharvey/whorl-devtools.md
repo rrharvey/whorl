@@ -2159,6 +2159,43 @@ readonly steps: number;
 readonly stopReasons: Readonly<Record<string, number>>;
 ```
 
+##### toolBatches?
+
+```ts
+readonly toolBatches?: object;
+```
+
+The calls that ran at the same time as others of their step. Absent when
+every call ran alone.
+
+###### batches
+
+```ts
+readonly batches: number;
+```
+
+###### calls
+
+```ts
+readonly calls: number;
+```
+
+###### savedMs
+
+```ts
+readonly savedMs: number;
+```
+
+The calls' own times added up, less `wallMs`: what running them one by one would have added.
+
+###### wallMs
+
+```ts
+readonly wallMs: number;
+```
+
+The time the batches took, start of the first call to end of the last.
+
 ##### tools
 
 ```ts
@@ -3160,6 +3197,30 @@ The run has not ended.
 
 ***
 
+### ToolBatchNote
+
+The calls of one step that ran at the same time, as `tool.call.started` states them.
+
+#### Properties
+
+##### concurrency
+
+```ts
+readonly concurrency: number;
+```
+
+How many of them could run at once.
+
+##### toolCallIds
+
+```ts
+readonly toolCallIds: readonly string[];
+```
+
+Every call in the batch, in the order the model asked for them.
+
+***
+
 ### TraceEntry
 
 One entry in a run's trace, in the order it was written.
@@ -3406,6 +3467,7 @@ type ReportNode =
   verdict: string;
 }
   | {
+  batch?: ToolBatchNote;
   children: readonly ReportNode[];
   cost: CostRollup;
   fixture?: {
@@ -3672,6 +3734,7 @@ readonly verdict: string;
 
 ```ts
 {
+  batch?: ToolBatchNote;
   children: readonly ReportNode[];
   cost: CostRollup;
   fixture?: {
@@ -3689,6 +3752,14 @@ readonly verdict: string;
   toolCallId: string;
 }
 ```
+
+###### batch?
+
+```ts
+readonly batch?: ToolBatchNote;
+```
+
+Set when the call ran at the same time as other calls of its step.
 
 ###### children
 

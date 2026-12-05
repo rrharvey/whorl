@@ -163,7 +163,8 @@ reaches the context.
 The `path` is the same root-to-head list that assembly and the [step](./glossary.md#step) settings read.
 The user message the turn answers is the last entry with the `user` role. The [path](./glossary.md#path)
 is read when the call starts, so a second call in one step also sees the first
-call's result. Each part is the part the [log](./glossary.md#log) recorded. A large
+call's result. Calls that ran at the same time all read the path from before them
+([Running tool calls at the same time](./running-tools-at-once.md#what-a-handler-sees)). Each part is the part the [log](./glossary.md#log) recorded. A large
 one arrives as a `ref` with a uri, and a secret arrives `dropped`, so a handler
 checks `kind` before reading `data`.
 

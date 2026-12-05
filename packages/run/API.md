@@ -273,9 +273,11 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - const `TOOL_CALL_FAILED: "tool.call.failed"`: The `tool.call.failed` event type.
 - const `TOOL_CALL_REQUESTED: "tool.call.requested"`: The `tool.call.requested` event type.
 - const `TOOL_CALL_STARTED: "tool.call.started"`: The `tool.call.started` event type.
+- const `TOOL_CONCURRENCY: 4`: How many calls of one step may run at the same time when their tools set `concurrent`.
 - type `ToolArgumentsDelta`: Tool arguments, as the model streams them.
 - type `ToolCallAuthorized`: The `tool.call.authorized` event.
 - interface `ToolCallAuthorizedPayload`: The framework acted on an approval decision and the call may run.
+- interface `ToolCallBatch`: The calls of one step that the loop ran at the same time, because each of their tools set `concurrent`.
 - type `ToolCallCompleted`: The `tool.call.completed` event.
 - interface `ToolCallCompletedPayload`: The tool answered.
 - type `ToolCallDenied`: The call will not run, and nothing was attempted.

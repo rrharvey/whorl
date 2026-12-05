@@ -1078,6 +1078,26 @@ export interface ToolCallStartedPayload {
    */
   readonly effectful: boolean
   readonly honorsIdempotencyKey: boolean
+  /**
+   * Set when this call ran at the same time as other calls of its step. Absent
+   * on a call that ran alone.
+   */
+  readonly batch?: ToolCallBatch
+}
+
+/**
+ * The calls of one step that the loop ran at the same time, because each of
+ * their tools set `concurrent`.
+ */
+export interface ToolCallBatch {
+  /** Every call in the batch, this one included, in the order the model asked for them. */
+  readonly toolCallIds: readonly ToolCallId[]
+  /**
+   * How many of them could run at once. With fewer than there are calls, a
+   * call waited for a place, and its `tool.call.started` is written when it
+   * got one.
+   */
+  readonly concurrency: number
 }
 
 /** The `tool.call.started` event. */
