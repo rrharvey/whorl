@@ -263,6 +263,10 @@ function foldEvent(
     }
 
     case TOOL_CALL_EXPIRED: {
+      // Older logs hold this event without the call's id. Such an
+      // expiry yields no row, because a tool-call row needs its id, and
+      // throwing here would stop the projection on every log that has one.
+      if (event.toolCallId === undefined) return []
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion
       const payload = event.payload as ToolCallExpiredPayload
       // Conversation-scoped, so the run it belonged to is on the payload rather

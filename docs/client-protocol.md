@@ -122,6 +122,9 @@ with a `runId` counts on that run's stream, and one without counts on the conver
 | The model   | `model.response.completed`, `model.response.failed`, and transient `model.output.delta` |
 | Tools       | `tool.call.requested`, `.authorized`, `.denied`, `.started`, `.completed`, `.failed`    |
 
+`tool.call.expired` names its call in `toolCallId`, so a client drops that pending call
+when the event arrives. Events in older logs carry no `toolCallId`.
+
 The host's projection drops everything else before it reaches the stream. The prompt
 recipe (`context.assembled`), the request record (`model.request.started`), provider
 retries, slot writes, and the deletion mark never go out. Neither do reasoning deltas or
@@ -336,6 +339,5 @@ code.
 ## Open issues
 
 - Deletion signal on the stream ([#19](https://github.com/rrharvey/whorl/issues/19))
-- Naming the expired tool call ([#20](https://github.com/rrharvey/whorl/issues/20))
 - Argument deltas for revealed tool input ([#21](https://github.com/rrharvey/whorl/issues/21))
 - Echoes in the client tree ([#22](https://github.com/rrharvey/whorl/issues/22))

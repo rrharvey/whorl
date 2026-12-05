@@ -115,6 +115,11 @@ fact about the whole conversation and the streams it destroys include every run'
 `conversation.agent.bound` is conversation-only too, and it may stand only at seq 1, where
 it names the agent the conversation belongs to.
 
+`tool.call.expired` names the call that gave up in the envelope's `toolCallId`, the same
+field every other tool call event uses. Logs written before that change leave it off. A reader of such a
+log meets an expiry with only the run and the tool's name, and the metrics projection
+writes no row for it.
+
 Nothing promises a total order across streams, and nothing needs one. Conversation state
 is built by replaying the tree operations, causality is `causedBy`, and `ts` serves
 humans. Each stream is gapless within itself.

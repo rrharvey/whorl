@@ -34,6 +34,7 @@ import {
   type EventId,
   type NodeId,
   type PrincipalId,
+  type ToolCallId,
 } from '@rrharvey/whorl-events'
 import {
   openWriter,
@@ -324,6 +325,9 @@ export class ConversationWriter {
    * rather than this package knowing every event it might ever be asked to
    * record.
    *
+   * `refs.toolCallId` puts a tool call's id on the event, for an event about
+   * one call such as `tool.call.expired`.
+   *
    * Throws on a deleted conversation, where the three commands return a
    * rejection. There is no result here to carry one — this hands back what it
    * wrote, and it wrote nothing. A caller whose write was already best-effort,
@@ -335,10 +339,11 @@ export class ConversationWriter {
     version: number,
     payload: unknown,
     context: CommandContext,
+    refs: { readonly toolCallId?: ToolCallId } = {},
   ): Promise<{ readonly seq: number; readonly eventId: EventId }> {
     return this.#serialize(async () => {
       if (this.#tree.deleted) throw new ConversationDeletedError(this.scope.conversationId)
-      const staged = this.#write(type, version, context, payload)
+      const staged = this.#write(type, version, context, payload, refs)
       await this.#log.flushThrough(staged.seq)
       return { seq: staged.seq, eventId: staged.event.id }
     })
@@ -397,10 +402,11 @@ export class ConversationWriter {
     version: number,
     context: CommandContext,
     payload: unknown,
+    refs: { readonly toolCallId?: ToolCallId } = {},
   ): { readonly seq: number; readonly event: DurableEvent } {
     const minted: DurableEvent[] = []
     const seq = this.#log.append((assigned) => {
-      const event = this.#envelope(type, version, context, payload, assigned)
+      const event = this.#envelope(type, version, context, payload, assigned, refs)
       minted.push(event)
       return encodeEvent(event)
     })
@@ -417,6 +423,7 @@ export class ConversationWriter {
     context: CommandContext,
     payload: unknown,
     seq: number,
+    refs: { readonly toolCallId?: ToolCallId },
   ): ConversationScopedEvent {
     const event: ConversationScopedEvent = {
       id: newEventId(),
@@ -432,6 +439,7 @@ export class ConversationWriter {
       durability: 'durable',
       seq,
       payload,
+      ...(refs.toolCallId === undefined ? {} : { toolCallId: refs.toolCallId }),
     }
     // `runId` stays absent, which is what makes the event conversation-scoped.
     return context.causedBy === undefined ? event : { ...event, causedBy: context.causedBy }
