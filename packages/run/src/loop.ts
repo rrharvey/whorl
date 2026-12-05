@@ -45,6 +45,7 @@
 /* oxlint-disable eslint/no-await-in-loop */
 
 import {
+  ConversationDeletedError,
   currentPath,
   type ConversationWriter,
   type MessageDraft,
@@ -57,6 +58,7 @@ import {
   toolCallId as toToolCallId,
   ulid,
   type ContentPart,
+  type EventId,
   type NodeId,
   type PrincipalId,
   type RunId,
@@ -80,6 +82,7 @@ import {
   type ToolPathMessage,
   type ToolRegistry,
   type ToolResult,
+  type ToolSlotWrite,
 } from '@rrharvey/whorl-tools'
 import type { CommandContext } from '@rrharvey/whorl-conversation'
 import {
@@ -137,6 +140,7 @@ import {
 import type { Renderer, SamplingParams } from './render.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
+import { applyToolSlotWrites } from './tool-slots.js'
 import {
   resolveStepSettings,
   type ResolvedStepSettings,
@@ -379,6 +383,11 @@ interface CallOutcome {
   readonly isError: boolean
   /** The answer the result offered to end the turn with. Only a completed call has one. */
   readonly endTurn?: string
+  /** The slot writes the result carried, and the completed event they hang off. */
+  readonly slots?: {
+    readonly writes: readonly ToolSlotWrite[]
+    readonly completedEventId: EventId
+  }
 }
 
 /** The call whose result ends the turn, and the answer it ends it with. */
@@ -911,6 +920,33 @@ export async function runSteps(
       }
       head = result.head
       seq = result.seq
+      if (outcome.slots !== undefined) {
+        try {
+          await applyToolSlotWrites(outcome.slots.writes, {
+            driver: request.driver,
+            conversation: request.conversation,
+            run,
+            declarations: request.slots?.declarations ?? [],
+            resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
+            context: request.context,
+            refs: { ...refs, toolCallId: call.toolCallId },
+            completedEventId: outcome.slots.completedEventId,
+          })
+        } catch (error) {
+          if (error instanceof ConversationDeletedError) {
+            return await fail(
+              CONVERSATION_DELETED,
+              'the conversation was deleted while a tool was running',
+              head,
+            )
+          }
+          return await fail(
+            'slot-write-failed',
+            `a slot write from tool call ${call.toolCallId} failed: ${error instanceof Error ? error.message : String(error)}`,
+            head,
+          )
+        }
+      }
       if (ending === undefined && outcome.endTurn !== undefined) {
         ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
       }
@@ -1482,7 +1518,8 @@ function complete(
 ): CallOutcome {
   const isError = result.isError ?? false
   const ending = result.endTurn?.text
-  run.stage(
+  const writes = result.slots === undefined || result.slots.length === 0 ? undefined : result.slots
+  const staged = run.stage(
     TOOL_CALL_COMPLETED,
     {
       name,
@@ -1491,10 +1528,23 @@ function complete(
       durationMs,
       fulfilledBy,
       ...(ending === undefined ? {} : { endTurn: inlineText(ending, ['model-output']) }),
+      ...(writes === undefined ? {} : { slots: writes.map((write) => withoutSecret(run, write)) }),
     },
     refs,
   )
-  return { content: result.content, isError, ...(ending === undefined ? {} : { endTurn: ending }) }
+  return {
+    content: result.content,
+    isError,
+    ...(ending === undefined ? {} : { endTurn: ending }),
+    ...(writes === undefined ? {} : { slots: { writes, completedEventId: staged.event.id } }),
+  }
+}
+
+/** A slot write with a secret value swapped for its proof, for the completed event. */
+function withoutSecret(run: RunWriter, write: ToolSlotWrite): ToolSlotWrite {
+  if (write.op !== 'state.set' && write.op !== 'state.add') return write
+  if (write.member.kind !== 'value') return write
+  return { ...write, member: { kind: 'value', value: run.dropIfSecret(write.member.value) } }
 }
 
 /**

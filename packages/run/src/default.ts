@@ -1,18 +1,20 @@
 /**
- * `whorl/default@7` — the policy a host that writes no code gets.
+ * `whorl/default@8` — the policy a host that writes no code gets.
  *
- * Three regions: the system prompt, the transcript, and the slot block. Slot
+ * Three regions: the system prompt, the transcript, and the slot blocks. Slot
  * content is state a user or a resolver can write, so it renders as `data`
  * parts in a `user`-role block, each wrapped in a tag that marks it as data and
  * says how far it is trusted. A notice at the end of the system region tells
- * the model what the tags mean. The block goes after the transcript by
- * default, so a slot change leaves everything before it — the part a provider
- * can cache — untouched; `slotBlockPosition: 'before'` puts it between the
- * system prompt and the transcript instead. A slot may declare its own member
+ * the model what the tags mean. The slots go after the transcript by default,
+ * so a slot change leaves everything before it, the part a provider can
+ * cache, untouched. `slotBlockPosition: 'before'` puts them between the system
+ * prompt and the transcript instead. A slot that declares its own `position`
+ * goes on that side whatever the agent's setting, so the slots in front form
+ * one block and the slots after form another. A slot may declare its own member
  * renderer, and then that renderer's text is what goes out for its members.
  * A cache marker goes at the end of the front of the payload the next step
  * should render identically, and a second one at the end of the slot block
- * when that block renders first. A tool that declares `keepNewestResults` has
+ * in front of the transcript, when there is one. A tool that declares `keepNewestResults` has
  * that many of its newest results kept through trimming and compaction. An
  * agent that declares skills gets their catalog after the system prompt, and
  * the `<skill>` tag in a `load_skill` result is the only one left unescaped.
@@ -49,7 +51,6 @@ import type {
   RecordedDeviation,
   RenderedSlot,
   Restated,
-  SlotBlockPosition,
   Substitution,
 } from './events.js'
 import { evict, evictionTarget, groupBlocks } from './evict.js'
@@ -72,7 +73,7 @@ import {
 } from './render.js'
 
 export const DEFAULT_POLICY_ID = 'whorl/default'
-export const DEFAULT_POLICY_VERSION = 7
+export const DEFAULT_POLICY_VERSION = 8
 
 /** No custom reducer is declared, so the recipe records the framework's. */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
@@ -444,11 +445,13 @@ export function slotMemberText(
  * place of the member's content. It runs right here, inside a synchronous
  * `decide`, which is why the declaration cannot hand us an async one.
  */
-function slotRegion(input: AssemblyInput): readonly Block[] {
-  const parts: RenderedPart[] = []
+function slotRegion(input: AssemblyInput, config: ResolvedConfig): SlotBlocks {
+  const front: RenderedPart[] = []
+  const back: RenderedPart[] = []
   for (const slot of input.slots) {
     const renderer = slot.memberRenderer
     const trust = slot.trust ?? 'external'
+    const parts = (slot.position ?? config.slotBlockPosition) === 'before' ? front : back
     for (const member of slot.members) {
       const source = member.key ?? slot.slot
       parts.push({
@@ -459,8 +462,19 @@ function slotRegion(input: AssemblyInput): readonly Block[] {
       })
     }
   }
-  if (parts.length === 0) return []
-  return [{ role: 'user', parts }]
+  return {
+    front: front.length === 0 ? [] : [{ role: 'user', parts: front }],
+    back: back.length === 0 ? [] : [{ role: 'user', parts: back }],
+  }
+}
+
+/**
+ * The slot blocks on each side of the transcript. Each holds at most one
+ * block, and none when no slot on that side has a member.
+ */
+interface SlotBlocks {
+  readonly front: readonly Block[]
+  readonly back: readonly Block[]
 }
 
 /** The blocks the cache markers sit on, and the way the record names the last one. */
@@ -482,8 +496,8 @@ interface Breakpoints {
  * the last transcript block, and the slot block after it is the only part
  * sent at full price.
  *
- * With the slot block in front of the transcript, two markers go out: one at
- * the end of the slot block and one on the last transcript block. When the
+ * With a slot block in front of the transcript, two markers go out: one at
+ * the end of that slot block and one on the last transcript block. When the
  * slots match the previous step, the provider reads everything through the
  * transcript from its cache. When they changed, the transcript part misses,
  * and the marker on the slot block still lets the provider find the system
@@ -491,13 +505,17 @@ interface Breakpoints {
  * the slot block after the transcript, where a change costs the slot block
  * alone.
  *
+ * Slots can sit on both sides at once. Those that hold still go in front and
+ * those that change go after, so a change costs only the block after the
+ * transcript and the one in front stays cached with the transcript.
+ *
  * Eviction trimming the front of the transcript this step rewrites what the
  * transcript marker would cover, so then only the regions in front of the
- * transcript get a marker: the slot block if it renders first, otherwise the
- * system prompt.
+ * transcript get a marker: the slot block in front if there is one, otherwise
+ * the system prompt.
  *
- * A slot block with no members renders nothing, and the payload then has the
- * same shape under either position, so it gets the same markers.
+ * A slot block with no members renders nothing. So an agent whose slots are
+ * all empty gets the same markers under either position.
  *
  * The transcript marker goes on the last block *that came from a node*,
  * because the record names the position by node id. A synthesized tool result
@@ -511,11 +529,10 @@ interface Breakpoints {
 function findBreakpoints(
   system: readonly Block[],
   transcript: readonly Block[],
-  slots: readonly Block[],
-  position: SlotBlockPosition,
+  slots: SlotBlocks,
   evicted: boolean,
 ): Breakpoints | undefined {
-  const front = position === 'before' ? slots.at(-1) : undefined
+  const front = slots.front.at(-1)
   const last = evicted
     ? undefined
     : transcript.findLast((candidate) => candidate.nodeId !== undefined)
@@ -531,7 +548,8 @@ function findBreakpoints(
 }
 
 /**
- * The three regions in their final order, with the cache breakpoint marked.
+ * The regions in their final order, with the cache breakpoints marked: the
+ * system prompt, the slots in front, the transcript, then the slots after.
  *
  * One function, called by both `decide` and `replay`, for the same reason
  * `buildTranscript` is shared: two copies of the order would be two things to
@@ -542,14 +560,10 @@ function findBreakpoints(
 function layout(
   system: readonly Block[],
   transcript: readonly Block[],
-  slots: readonly Block[],
-  position: SlotBlockPosition,
+  slots: SlotBlocks,
   breakpoints: readonly Block[],
 ): readonly Block[] {
-  const ordered =
-    position === 'before'
-      ? [...system, ...slots, ...transcript]
-      : [...system, ...transcript, ...slots]
+  const ordered = [...system, ...slots.front, ...transcript, ...slots.back]
   // `ordered` is a fresh array, so this replaces entries of ours rather than
   // touching blocks anyone else is holding.
   for (const breakpoint of breakpoints) {
@@ -844,6 +858,11 @@ function slotFields(input: AssemblyInput, config: ResolvedConfig): Partial<Polic
       member: member.pin,
     })),
     ...(slot.trust === 'host' ? { trust: 'host' as const } : {}),
+    // Only where it differs from the agent's setting, so a record from an
+    // agent whose slots all sit on one side reads as it did before.
+    ...(slot.position === undefined || slot.position === config.slotBlockPosition
+      ? {}
+      : { position: slot.position }),
   }))
   return {
     slots: restated(
@@ -1055,12 +1074,15 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
   decide(input: AssemblyInput, config: ResolvedConfig): Decision {
     const headNodeId = headOf(input)
     const system = systemRegion(input, config)
-    const slotBlocks = slotRegion(input)
+    const slotBlocks = slotRegion(input, config)
     const cost = (block: Block): number => blockCost(config.estimator, block)
-    // The slot block is charged with the system prompt, whichever side of the
-    // transcript it renders on: eviction never takes it either way, so the
-    // budget left for the transcript is the same under both settings.
-    const fixedCost = [...system, ...slotBlocks].reduce((sum, block) => sum + cost(block), 0)
+    // The slot blocks are charged with the system prompt, whichever side of the
+    // transcript they render on: eviction never takes them either way, so the
+    // budget left for the transcript is the same under both positions.
+    const fixedCost = [...system, ...slotBlocks.front, ...slotBlocks.back].reduce(
+      (sum, block) => sum + cost(block),
+      0,
+    )
 
     // Substitutions splice in before anything else touches the path — a
     // compacted range and its summary node are what `planUnpaired`, grouping,
@@ -1108,22 +1130,10 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     // be over its target with nothing having left, and a transcript nothing
     // left is still a stable front.
     const transcript = result.kept.flatMap((group) => group.blocks)
-    const breakpoints = findBreakpoints(
-      system,
-      transcript,
-      slotBlocks,
-      config.slotBlockPosition,
-      result.dropped.length > 0,
-    )
+    const breakpoints = findBreakpoints(system, transcript, slotBlocks, result.dropped.length > 0)
 
     return {
-      blocks: layout(
-        system,
-        transcript,
-        slotBlocks,
-        config.slotBlockPosition,
-        breakpoints?.blocks ?? [],
-      ),
+      blocks: layout(system, transcript, slotBlocks, breakpoints?.blocks ?? []),
       deviations,
       recipe: recipe(input, config, headNodeId, deviations, applied, breakpoints?.recorded),
       overBudget: result.overBudget,
@@ -1244,15 +1254,9 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
     const transcript = grouped
       .filter((group) => !group.nodeIds.some((id) => evicted.has(id)))
       .flatMap((group) => group.blocks)
-    const slots = slotRegion(input)
-    const breakpoints = findBreakpoints(
-      system,
-      transcript,
-      slots,
-      config.slotBlockPosition,
-      evictionFired,
-    )
+    const slots = slotRegion(input, config)
+    const breakpoints = findBreakpoints(system, transcript, slots, evictionFired)
 
-    return layout(system, transcript, slots, config.slotBlockPosition, breakpoints?.blocks ?? [])
+    return layout(system, transcript, slots, breakpoints?.blocks ?? [])
   },
 }

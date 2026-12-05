@@ -8,14 +8,16 @@
  *
  * {@link ToolResult} is here too, because what a tool answers with is part of
  * the same contract, and because both `execute.ts` and `eval.ts` need to name
- * it. This file imports nothing, so neither of them ends up pointing at the
- * other.
+ * it. This file imports nothing else from this package, so neither of them
+ * ends up pointing at the other.
  *
  * What is deliberately *not* here: how a replay matches calls to this tool.
  * Those fields live in `eval.ts`, in a spec a host passes next to the
  * declaration at registration. Writing a tool should not require knowing how
  * replay works.
  */
+
+import type { ContentPart } from '@rrharvey/whorl-events'
 
 interface ToolDeclarationBase {
   /** Stable across versions. Renaming a tool orphans every fixture naming it. */
@@ -151,4 +153,46 @@ export interface ToolResult {
    * asked wins.
    */
   readonly endTurn?: { readonly text: string }
+  /**
+   * Changes to the agent's slots, applied in order once the result is on the
+   * conversation. The next step's request shows them. A call that also ends
+   * the turn still writes, and the next turn sees it.
+   *
+   * The run writes each one as the model, because the model chose the
+   * arguments that led to it. So the slot's `addBy` or `removeBy` must list
+   * `model`, or the write is refused and recorded as refused. The result
+   * itself still reaches the model either way. A write to a slot the agent
+   * does not declare is refused the same way.
+   *
+   * Only a tool the server runs can write. A client's answer to a client-side
+   * call cannot carry this.
+   */
+  readonly slots?: readonly ToolSlotWrite[]
 }
+
+/**
+ * A slot's content as a tool hands it over: a value the model reads as it
+ * stands, or a pointer the slot's resolver turns into content.
+ */
+export type ToolSlotMember =
+  | { readonly kind: 'value'; readonly value: ContentPart }
+  | { readonly kind: 'ref'; readonly ref: string; readonly versionId: string }
+
+/**
+ * One change a tool makes to a slot. These are the operations a hook
+ * proposes, less the scope and the initiator, which the run fills in from
+ * the slot's declaration and from who chose the call.
+ *
+ * A slot that holds one value takes `state.set` and `state.clear`. A slot that
+ * holds a keyed set takes `state.add`, `state.remove` and `state.clear`.
+ */
+export type ToolSlotWrite =
+  | { readonly op: 'state.set'; readonly slot: string; readonly member: ToolSlotMember }
+  | { readonly op: 'state.clear'; readonly slot: string }
+  | {
+      readonly op: 'state.add'
+      readonly slot: string
+      readonly key: string
+      readonly member: ToolSlotMember
+    }
+  | { readonly op: 'state.remove'; readonly slot: string; readonly key: string }

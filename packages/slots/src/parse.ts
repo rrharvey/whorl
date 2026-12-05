@@ -43,6 +43,7 @@ const KNOWN_FIELDS = new Set([
   'onRemoved',
   'memberRenderer',
   'trust',
+  'position',
 ])
 
 const SHAPES = new Set(['register', 'set'])
@@ -52,6 +53,7 @@ const ON_REMOVED = new Set(['tombstone', 'silent'])
 const EVICTIONS = new Set(['oldest'])
 const INITIATORS = new Set(['model', 'user', 'system'])
 const TRUSTS = new Set(['external', 'host'])
+const POSITIONS = new Set(['before', 'after'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -195,6 +197,11 @@ export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaratio
   }
 
   checkMemberRenderer(value['memberRenderer'], issues)
+
+  const position = value['position']
+  if (position !== undefined && (typeof position !== 'string' || !POSITIONS.has(position))) {
+    issues.push(`position must be one of: ${[...POSITIONS].join(', ')}`)
+  }
 
   const trust = value['trust']
   if (trust !== undefined && (typeof trust !== 'string' || !TRUSTS.has(trust))) {

@@ -66,8 +66,12 @@ export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'eval'> {
   readonly toolCallId: ToolCallId
   /**
    * What the client got back. `isError` covers a refusal — that is a completion, not a failure.
+   *
+   * A client cannot write slots, so the result has no `slots`. A slot's
+   * permissions are checked against who chose the change, and a client
+   * answering for the model is neither the model nor the host.
    */
-  readonly result: ToolResult
+  readonly result: Omit<ToolResult, 'slots'>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -203,6 +207,10 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   // run stream again and write to a conversation that is on its way out.
   if (request.conversation.deleted) {
     return fail(CONVERSATION_DELETED, 'the conversation was deleted')
+  }
+  // Plain JavaScript can still hand one over, so it is refused here too.
+  if ('slots' in request.result && request.result.slots !== undefined) {
+    return fail('client-slot-writes', 'a client-side tool result cannot write slots')
   }
   if (!servesConversation(request.agent, request.conversation)) {
     return fail(

@@ -159,6 +159,12 @@ beside the arguments:
 | `principal` | The resolver's principal for the request that started or resumed the run                   |
 | `path`      | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
 
+A handler answers with a `ToolResult`: the `content` the model reads, and optionally
+`isError`, `endTurn` and `slots`. `slots` lists changes to the agent's slots, which the
+run writes as the model's once the result is on the conversation.
+[`configuring-an-agent.md`](./configuring-an-agent.md) shows a tool that opens a note
+this way.
+
 A search tool reads `context.scope.tenantId` to know which tenant's data to search.
 The tenant comes from the resolver, so a handler inherits the same isolation the
 storage keys give. A caller cannot name another tenant to a tool, because nothing in a request body

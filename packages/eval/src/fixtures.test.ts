@@ -101,6 +101,8 @@ interface RecordedCall {
   readonly detail?: ContentPart
   /** The answer the result offered to end the turn with. */
   readonly endTurn?: ContentPart
+  /** The slot writes the result carried. */
+  readonly slots?: ToolCallCompletedPayload['slots']
 }
 
 async function record(
@@ -139,6 +141,7 @@ async function record(
       durationMs: 5,
       fulfilledBy: entry.fulfilledBy ?? { kind: 'tool' },
       ...(entry.endTurn === undefined ? {} : { endTurn: entry.endTurn }),
+      ...(entry.slots === undefined ? {} : { slots: entry.slots }),
     }
     events.push(
       event(
@@ -242,6 +245,28 @@ describe('loading fixtures', () => {
       result: inline('no hits'),
       isError: false,
       endTurn: inline('Nothing matched.'),
+    })
+  })
+
+  it('keeps the slot writes a result carried, so a replay writes them again', async () => {
+    const slots = [
+      {
+        op: 'state.set' as const,
+        slot: 'open-note',
+        member: { kind: 'value' as const, value: inline('eggs') },
+      },
+    ]
+    await record(driver, SOURCE_RUN, undefined, [
+      { call: 'call_1', name: 'notes', args: {}, result: inline('opened'), slots },
+    ])
+
+    const set = await loadFixtures(driver, SCOPE, SOURCE_RUN)
+
+    expect(set.fixtures[0]?.outcome).toStrictEqual({
+      kind: 'result',
+      result: inline('opened'),
+      isError: false,
+      slots,
     })
   })
 

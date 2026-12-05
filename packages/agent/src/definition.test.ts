@@ -166,6 +166,22 @@ describe('defineAgent', () => {
     )
   })
 
+  it('throws on a position a single slot does not know', () => {
+    const slot: unknown = {
+      name: 'profile',
+      shape: 'register',
+      member: 'value',
+      scope: 'conversation',
+      addBy: ['system'],
+      removeBy: ['system'],
+      onRemoved: 'silent',
+      position: 'first',
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the bad value is the point
+    const options = { model: 'm', systemPrompt: 'p', slots: [slot] } as AgentDefinitionOptions
+    expect(() => defineAgent(options)).toThrow(/position must be one of: before, after/)
+  })
+
   it('makes a variant from a spread of an existing definition', () => {
     const weather = defineAgent({ model: 'big-model', systemPrompt: 'p', tools: [getForecast] })
     const cheaper = defineAgent({ ...weather, model: 'small-model' })

@@ -14,7 +14,13 @@
 import type { ConversationWriter } from '@rrharvey/whorl-conversation'
 import type { ContentHash, ContentPart, DurableEvent } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
-import type { MemberRenderer, SlotDeclaration, SlotMember, SlotTrust } from '@rrharvey/whorl-slots'
+import type {
+  MemberRenderer,
+  SlotDeclaration,
+  SlotMember,
+  SlotPosition,
+  SlotTrust,
+} from '@rrharvey/whorl-slots'
 import type { RecordedSlotMember } from './events.js'
 import { AssemblyError } from './policy.js'
 import { readStream } from './read.js'
@@ -76,6 +82,11 @@ export interface ResolvedSlot {
    * `external`, the same default the declaration has.
    */
   readonly trust?: SlotTrust
+  /**
+   * The declaration's position, copied here for the same reason. Absent means
+   * the agent's `slotBlockPosition` decides.
+   */
+  readonly position?: SlotPosition
 }
 
 /** A `value` member needs no resolver — its content and its pin are the same thing. */
@@ -206,6 +217,7 @@ async function resolveSlot(
     ...(declaration.trust === undefined || declaration.trust === 'external'
       ? {}
       : { trust: declaration.trust }),
+    ...(declaration.position === undefined ? {} : { position: declaration.position }),
   }
   const state =
     declaration.scope === 'conversation'

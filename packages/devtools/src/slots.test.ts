@@ -222,6 +222,37 @@ describe('runSlots', () => {
     })
   })
 
+  it('reports the side each slot went on, and rebuilds a step whose slots sit on both sides', async () => {
+    // The settings slot asks to go after the messages, while the agent puts
+    // its slots in front.
+    const split: SlotSource = {
+      ...source,
+      declarations: source.declarations.map((declaration) =>
+        declaration.name === 'settings' ? { ...declaration, position: 'after' } : declaration,
+      ),
+    }
+    const runId = await record(split)
+
+    const report = await runSlots(driver, SCOPE, runId, split)
+    expect(report.steps[0]).toMatchObject({
+      position: 'before',
+      slots: [
+        { slot: 'pinned-note', position: 'before' },
+        { slot: 'settings', position: 'after' },
+      ],
+    })
+
+    const request = await stepRequest(driver, SCOPE, runId, 0, {
+      renderer: jsonRenderer,
+      slots: split,
+    })
+    expect(request.status).toBe('match')
+    const body = request.status === 'match' ? request.body : ''
+    const question = body.indexOf('what is on my list?')
+    expect(body.indexOf('eggs, flour, milk')).toBeLessThan(question)
+    expect(body.indexOf('units: metric')).toBeGreaterThan(question)
+  })
+
   it("hands back a step's request as it was sent, slot block included", async () => {
     const runId = await record()
 

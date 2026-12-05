@@ -450,6 +450,11 @@ function partsOfFixtures(fixtures: readonly Fixture[]): readonly ContentPart[] {
     if (fixture.outcome.kind !== 'result') continue
     parts.push(fixture.outcome.result)
     if (fixture.outcome.endTurn !== undefined) parts.push(fixture.outcome.endTurn)
+    for (const write of fixture.outcome.slots ?? []) {
+      if ((write.op === 'state.set' || write.op === 'state.add') && write.member.kind === 'value') {
+        parts.push(write.member.value)
+      }
+    }
   }
   return parts
 }

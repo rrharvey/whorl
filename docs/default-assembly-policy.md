@@ -4,7 +4,7 @@ The framework ships one assembly policy, `whorl/default`, so a host that writes 
 still works. This page says what it does, rule by rule.
 
 The short version: the payload has three regions, the system prompt, then the transcript,
-then one block holding the current slot content. Slot content goes out wrapped in tags
+then one block holding the current slot content. A slot may ask for a block in front. Slot content goes out wrapped in tags
 that mark it as data, and a notice at the end of the system prompt says what the tags
 mean. An agent with skills gets their catalog after the system prompt. When the budget is tight, the policy drops whole nodes,
 oldest first, never the newest user message, never the system prompt, and never a tool
@@ -14,7 +14,7 @@ never arrived gets a synthesized error result when it was fully asked, and gets 
 when its arguments never finished streaming. The policy reads the clock in exactly one
 place, an optional date line that is off by default, and uses no randomness at all.
 
-The current version is `7`, and the policy's id and version land on every context record.
+The current version is `8`, and the policy's id and version land on every context record.
 Every rule below is covered by that version, so changing any rule bumps it, including a
 change to a case nobody hits.
 
@@ -27,7 +27,7 @@ machinery the policy runs inside.
 
 ## Identity
 
-`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 7`, both on every
+`assemblyPolicyId: whorl/default`, `assemblyPolicyVersion: 8`, both on every
 `context.assembled`. The id names which policy ran. The version names how it behaved.
 Version `3` covered five byte-changing changes, shipped together: the slot block can sit
 on either side of the transcript, each slot member gets its own part, a slot may bring
@@ -72,7 +72,7 @@ Everything the host can set, and what it defaults to:
 | `includeInterrupted` | `false`              | Whether `interrupted` nodes reach the provider                                                                                                                                             |
 | `placementPolicy`    | `substitute`         | The framework default, unchanged here                                                                                                                                                      |
 | `dataNotice`         | `true`               | Whether the system region ends with the notice on how to read slot content and tool results. Recorded only when `false`                                                                    |
-| `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it                                                                                                                      |
+| `slotBlockPosition`  | `after`              | Whether the slot block renders after the transcript or in front of it. A slot's own `position` overrides it for that slot                                                                  |
 | `skills`             | none                 | The skill catalog, one name and description per skill. `defineAgent` fills it in from the agent's skills                                                                                   |
 
 `budgetLimit` has no default on purpose: a number that pretends to know the model's
@@ -106,6 +106,13 @@ deciding what reaches the model is the host's call at every rung of the ladder. 
 where they change, as the next section explains. That is a trade a host is allowed to
 make, and the record says which one it made. An agent sets it with `slotBlockPosition` in
 `defineAgent`.
+
+**A slot's own `position` overrides the agent's setting for that slot.** The slots in
+front then form one block and the slots after form another, in declaration order on each
+side. Slots that hold still cache best in front, and slots that change cost least after.
+The record
+names a slot's position only when it differs from `slotBlockPosition`. Version `8` added
+this rule. An agent that sets no position gets the same bytes as under `7`.
 
 **One `data` part per member, never one per slot.** A member with a key renders with that
 key as the part's source, and a member without one falls back to the slot's name. Joining
@@ -250,7 +257,7 @@ absent from records this policy produced.
 | `memberRendererVersions[]`                  | `id@version` per member renderer that actually wrote text this step; empty when none did                                                     |
 | `includeDate`, `includeInterrupted`         | The host's settings, default `false`                                                                                                         |
 | `placementPolicy`                           | `substitute`                                                                                                                                 |
-| `slotBlockPosition`                         | The host's setting, default `after`                                                                                                          |
+| `slotBlockPosition`                         | The host's setting, default `after`. A slot on the other side says so with `position` on its `slots` entry                                   |
 | `slotOrderingVersions`                      | One per declared slot, naming which ordering code laid out its members                                                                       |
 | `restatementSteps`                          | `{ systemPrompt: 20, tools: 20, slots: 20 }`, unless the host set its own                                                                    |
 | `cacheBreakpoint`                           | The region the last marker sits in (`system`, `slots` or `transcript`), plus a node id for the transcript; absent when nothing was marked    |

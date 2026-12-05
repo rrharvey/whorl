@@ -29,6 +29,7 @@ import type {
 import type { ModelUsage, StopReason } from './model.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
+import type { ToolSlotWrite } from '@rrharvey/whorl-tools'
 
 export const RUN_STARTED = 'run.started'
 export const RUN_COMPLETED = 'run.completed'
@@ -610,6 +611,8 @@ export interface ContextAssembledPayload {
   /**
    * Where the slot block went: after the transcript, or in front of it. Moving
    * it moves bytes, so a rebuild that guessed would not reproduce the payload.
+   * From `whorl/default@8`, a slot that declared its own position says so on
+   * its entry in `slots`, and this names where every other slot went.
    *
    * Absent when whatever wrote the record has no such setting — an older build
    * of the default policy, or a host's own policy — and `assemblyPolicyId` with
@@ -662,7 +665,9 @@ export interface ContextAssembledPayload {
    * This names the last marker. Under `whorl/default@4`, a slot block that
    * renders in front of the transcript also gets a marker at its own end
    * whenever this one is in the transcript. That second marker follows from
-   * `slotBlockPosition` and this field, so the record does not repeat it.
+   * where each slot went and this field, so the record does not repeat it.
+   * `region: 'slots'` names the slot block in front of the transcript, which
+   * is the only slot block that ever carries a marker.
    */
   readonly cacheBreakpoint?: CacheBreakpoint
   readonly renderedHash: ContentHash
@@ -1047,6 +1052,16 @@ export interface ToolCallCompletedPayload {
    * 1: a record written before this field existed offered nothing.
    */
   readonly endTurn?: ContentPart
+  /**
+   * The slot writes the result carried, in order, as the tool asked for them.
+   * A value that was a secret is replaced by its proof here, as everywhere.
+   *
+   * What each write came to is on its own `context.state.appended` or
+   * `context.state.denied` event. This field is what the tool asked for, kept
+   * on the run's stream so a replay can ask for the same writes. Optional, and
+   * the version stays at 1: a record written before it existed wrote nothing.
+   */
+  readonly slots?: readonly ToolSlotWrite[]
 }
 
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>
@@ -1170,6 +1185,13 @@ export interface RenderedSlot {
    * written before the field existed.
    */
   readonly trust?: 'host'
+  /**
+   * Present only for a slot that went on the other side of the transcript from
+   * the record's `slotBlockPosition`, because it declared a position of its
+   * own. Absent means the slot went where `slotBlockPosition` says, which is
+   * also every record written before the field existed.
+   */
+  readonly position?: SlotBlockPosition
 }
 
 /**

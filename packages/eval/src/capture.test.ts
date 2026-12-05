@@ -9,6 +9,7 @@ import { openConversation } from '@rrharvey/whorl-conversation'
 import { blobUri, type StorageDriver, type VerifiedTail } from '@rrharvey/whorl-log'
 import { MemoryDriver } from '@rrharvey/whorl-memory'
 import { sha256 } from '@rrharvey/whorl-run'
+import { toolRegistry } from '@rrharvey/whorl-tools'
 import type { EvalCase } from './case.js'
 import { captureCase } from './capture.js'
 import { MemoryDatasetStore, type AddCaseOutcome } from './dataset-store.js'
@@ -22,6 +23,7 @@ import {
   NOW,
   recordRun,
   recordSlotRun,
+  SEARCH,
   SECRET_HASH_KEY,
   SOURCE_SCOPE,
   TENANT,
@@ -218,6 +220,46 @@ describe('captureCase', () => {
     const output = read?.content?.reference.outputs.at(-1)
     expect(output?.parts[0]).toMatchObject({ kind: 'ref', uri })
     expect(uri).toBe(blobUri(hash))
+  })
+
+  it('copies a slot value a tool wrote from a blob, so a replay can write it again', async () => {
+    const bytes = new TextEncoder().encode('a note too long to keep in the event')
+    const hash = sha256(bytes)
+    const uri = await driver.putBlob(SOURCE_SCOPE, { hash, bytes })
+    const note: ContentPart = {
+      kind: 'ref',
+      mediaType: 'text/plain',
+      bytes: bytes.length,
+      hash,
+      tags: [],
+      uri,
+    }
+    const registry = toolRegistry([
+      {
+        declaration: SEARCH,
+        run: () => ({
+          content: 'two hits',
+          slots: [{ op: 'state.set', slot: 'open-note', member: { kind: 'value', value: note } }],
+        }),
+      },
+    ])
+    const recorded = await recordRun(driver, SEARCHED, registry)
+    expect(recorded.ok).toBe(true)
+
+    const outcome = await captureCase({
+      driver,
+      store,
+      datasetId: DATASET_ID,
+      source: { scope: SOURCE_SCOPE, runId: recorded.runId },
+      basis: BASIS,
+      capturedBy: CONTEXT.principal,
+      now: NOW,
+    })
+    if (!outcome.ok) throw new Error('capture should have succeeded')
+    await destroySource()
+
+    const read = await store.case(outcome.case.caseId)
+    expect(read?.content?.blobs.find((one) => one.hash === hash)?.bytes).toStrictEqual(bytes)
   })
 
   it('reads a slot block the recording wrote out to a blob', async () => {

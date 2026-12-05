@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-slots",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "The slot declaration: what a slot is, the operations that mutate it, and the framework-owned fold over them",
   "repository": {
     "type": "git",

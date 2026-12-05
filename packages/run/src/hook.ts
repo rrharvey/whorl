@@ -147,6 +147,40 @@ export interface ProposalEmitterOptions {
 }
 
 /**
+ * Every declared slot's state at the conversation's head, keyed by slot name.
+ *
+ * Reads each stream once, whatever the number of slots. A run-scope slot
+ * folds over the run's stream plus the events this run has staged and not yet
+ * flushed, so a write made earlier in the same run counts. Shared by hooks and
+ * by tools that write slots, so both start from the same state.
+ */
+export async function foldDeclaredSlots(
+  driver: StorageDriver,
+  conversation: ConversationWriter,
+  run: RunWriter,
+  declarations: readonly SlotDeclaration[],
+): Promise<Map<string, FoldedSlotState>> {
+  const conversationEvents = await readStream(driver, conversation.stream)
+  const needsRunEvents = declarations.some((declaration) => declaration.scope !== 'conversation')
+  const runEvents = needsRunEvents
+    ? mergeRunEvents(await readStream(driver, run.stream), run.ownEvents)
+    : []
+  return new Map<string, FoldedSlotState>(
+    declarations.map((declaration) => [
+      declaration.name,
+      declaration.scope === 'conversation'
+        ? foldConversationSlotState(
+            conversation.tree,
+            conversation.head,
+            declaration,
+            conversationEvents,
+          )
+        : foldRunSlotState(conversation.tree, conversation.head, declaration, runEvents),
+    ]),
+  )
+}
+
+/**
  * Seeds one step's local slot-state cache and returns something that can
  * build a `ProposalHookContext` for each hook in turn, all of them sharing
  * that cache.
@@ -161,25 +195,7 @@ export async function createProposalEmitter(
   const { driver, conversation, run, declarations, resolvers, context } = options
   const byName = new Map(declarations.map((declaration) => [declaration.name, declaration]))
 
-  const conversationEvents = await readStream(driver, conversation.stream)
-  const needsRunEvents = declarations.some((declaration) => declaration.scope !== 'conversation')
-  const runEvents = needsRunEvents
-    ? mergeRunEvents(await readStream(driver, run.stream), run.ownEvents)
-    : []
-
-  const state = new Map<string, FoldedSlotState>(
-    declarations.map((declaration) => [
-      declaration.name,
-      declaration.scope === 'conversation'
-        ? foldConversationSlotState(
-            conversation.tree,
-            conversation.head,
-            declaration,
-            conversationEvents,
-          )
-        : foldRunSlotState(conversation.tree, conversation.head, declaration, runEvents),
-    ]),
-  )
+  const state = await foldDeclaredSlots(driver, conversation, run, declarations)
 
   function invocation(
     stepIndex: number,
