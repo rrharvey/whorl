@@ -33,6 +33,7 @@ The turn loop observes these, and the log holds them:
   compaction is one of these, because it is whorl's own model call on the conversation.
 - Each tool call's arguments, the result handed back to the model, its outcome, and how
   long it took.
+- Each guardrail check's verdict, the ids of what it was given, and how long it took.
 - The ids that tie these together: tenant, conversation, run, step, tool call, trace and
   principal.
 
@@ -43,6 +44,8 @@ Only a tool or the host observes these, so the host stores them:
 - Why a tool answered as it did, such as the options it weighed and the ones it dropped.
 - Timings inside a tool, beyond the end-to-end time whorl already records.
 - Every model call the host makes outside a turn, such as a background job.
+- Every model call a guardrail's check makes. The check is host code, so the host keys
+  its record by the `runId` and `stepId` the check receives.
 - Every version of the content a slot's `ref` member names. The log holds only a hash of
   the text, so the host's copy of that version is the only one. A host that overwrites or
   deletes it can no longer rebuild any step that read it.

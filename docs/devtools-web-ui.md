@@ -46,6 +46,12 @@ because the dev tools never fetch a file a reply names. "Raw" on a reply shows t
 as the model wrote it. We wrote a small parser and added no dependency, because the
 safety rule is easier to keep in 300 lines we own.
 
+**A reply a guardrail checked wears its verdict.** The badge reads `checked`,
+`replaced`, `edited` or `check failed`, with the host's reasons beside it. Clicking it
+opens the step's model call, where the Response tab shows the check in full. A run whose
+check changed or blocked a reply says so on its run line, because a blocked reply leaves
+no message to wear the badge.
+
 **Tool calls sit in the chat column.** A card shows the tool's name, its arguments on one
 line, how the call came out and how long it took. A reply that only calls tools shows as
 its cards alone.

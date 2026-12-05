@@ -773,6 +773,13 @@ export type ModelResponseCompleted = RunScopedEvent<
  * On a replace or an edit, `withheld` holds what the model wrote, tagged
  * `internal` so no client is ever sent it. The conversation holds only the
  * text the guardrail chose, so a later turn never reads the withheld text.
+ *
+ * The event also says what the check was given, by id. `headNodeId` is the
+ * last node of the path it read, and `toolCallIds` are the calls the model
+ * asked for beside the text. On an allow the text it judged is the reply the
+ * step appends, so the event does not copy it. A model call the host made
+ * inside the check is not recorded here. The host keeps that record and joins
+ * it back by the event's `runId` and `stepId`.
  */
 export interface GuardrailEvaluatedPayload {
   /** The guardrail's own name and version, as the host declared them. */
@@ -783,13 +790,20 @@ export interface GuardrailEvaluatedPayload {
    * `allow` sent the text as the model wrote it. `replace` sent a text the
    * host wrote in its place. `edit` sent the model's text with parts taken
    * out or changed. A newer build may write a verdict this one does not know,
-   * so a reader keeps an unknown one as a string.
+   * so a reader keeps an unknown one as a string. `error` means the check
+   * threw. The step then fails with `guardrail-failed` and nothing is sent.
    */
-  readonly verdict: 'allow' | 'replace' | 'edit'
+  readonly verdict: 'allow' | 'replace' | 'edit' | 'error'
   /** Short codes the host gave for a replace or an edit, such as `link`. Absent on an allow. */
   readonly reasons?: readonly string[]
-  /** What the model wrote, on a replace or an edit. Never on an allow. */
+  /** What the model wrote, on a replace, an edit or an error. Never on an allow. */
   readonly withheld?: ContentPart
+  /** The last node of the path the check read. The step's reply is appended under it. */
+  readonly headNodeId?: NodeId
+  /** The calls the model asked for beside the text. Absent when there were none. */
+  readonly toolCallIds?: readonly ToolCallId[]
+  /** How long `check` took, in milliseconds, including any call the host made inside it. */
+  readonly durationMs?: number
 }
 
 export type GuardrailEvaluated = RunScopedEvent<

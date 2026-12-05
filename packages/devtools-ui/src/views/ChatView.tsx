@@ -11,7 +11,9 @@
  * goes to the side panel through "inspect", and from there to the event stream.
  *
  * Trouble is marked here and never left for a deeper level: a failed tool, a
- * model request sent again, a run still waiting.
+ * model request sent again, a run still waiting. A reply a guardrail checked
+ * wears the verdict, and a run whose check changed or blocked a reply says so
+ * on its line.
  */
 
 import type {
@@ -25,6 +27,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'
 import {
   argumentsLine,
+  guardrailBadge,
   sameThing,
   textOf,
   type ChatItem,
@@ -137,6 +140,23 @@ export function ChatView(props: {
             </Show>
           </div>
           <div class="chat-acts">
+            <Show when={given.item.guardrail} keyed>
+              {(checked) => (
+                <button
+                  type="button"
+                  class="link-button"
+                  title="A guardrail checked this reply. Open the model call to see the check."
+                  onClick={() => {
+                    if (call !== undefined) props.onInspect(call)
+                  }}
+                >
+                  <Badge kind={guardrailBadge(checked.verdict).kind}>
+                    {guardrailBadge(checked.verdict).word}
+                    {checked.reasons.length === 0 ? '' : ` · ${checked.reasons.join(', ')}`}
+                  </Badge>
+                </button>
+              )}
+            </Show>
             <Show when={fromModel() && words() !== undefined}>
               <button type="button" onClick={() => toggleRaw(node().nodeId)}>
                 {raw().has(node().nodeId) ? 'rendered' : 'raw'}
@@ -237,6 +257,12 @@ export function ChatView(props: {
     const thing: Thing = { kind: 'run', runId: item.run.runId }
     const recorded = () => runOf(run().runId)
     const totals = () => spendUpTo(props.events, run().lastIndex).run
+    // Checks that changed or blocked a reply. An allow is already on the reply.
+    const intervened = () =>
+      run().steps.filter(
+        (step) => step.guardrail !== undefined && step.guardrail.verdict !== 'allow',
+      ).length
+    const checkFailed = () => run().steps.some((step) => step.guardrail?.verdict === 'error')
     // Records the host made under this run outside any tool call. A record
     // made inside a call shows in that call's card.
     const loose = () =>
@@ -285,6 +311,13 @@ export function ChatView(props: {
           <Show when={run().troubledTools > 0}>
             <Badge kind="error">
               {run().troubledTools} {run().troubledTools === 1 ? 'tool call' : 'tool calls'} failed
+            </Badge>
+          </Show>
+          <Show when={intervened() > 0}>
+            <Badge kind={checkFailed() ? 'error' : 'unavailable'}>
+              {checkFailed()
+                ? 'guardrail check failed'
+                : `guardrail changed ${intervened()} ${intervened() === 1 ? 'reply' : 'replies'}`}
             </Badge>
           </Show>
           <Show when={run().retries > 0}>

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-events",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "The event envelope, content parts, and identifiers",
   "repository": {
     "type": "git",

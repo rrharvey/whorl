@@ -15,6 +15,9 @@ describe('describeEvent', () => {
     expect(
       describeEvent('guardrail.evaluated', { verdict: 'replace', reasons: ['link', 'phone'] }),
     ).toBe('replace · link, phone')
+    expect(describeEvent('guardrail.evaluated', { verdict: 'error', durationMs: 40 })).toBe(
+      'error · the check threw · 40ms',
+    )
     expect(describeEvent('run.completed', { stepCount: 3 })).toBe('3 steps')
     expect(describeEvent('step.started', { stepIndex: 0 })).toBe('step 0')
     expect(describeEvent('context.assembled', { model: 'fake-model', headNodeId: 'n1' })).toBe(

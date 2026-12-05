@@ -49,6 +49,10 @@ describe('listRuns / runTrace', () => {
     expect(completed?.name).toBe('clock')
     expect(completed?.durationMs).toBeGreaterThanOrEqual(0)
     expect(completed?.stepIndex).toBe(0)
+    // The step's id, which a host keys its own records by, is on every event of the step.
+    const started = trace.entries.find((entry) => entry.type === 'step.started')
+    expect(started?.stepId).toBeDefined()
+    expect(completed?.stepId).toBe(started?.stepId)
 
     // Every entry is in ascending seq order — the whole point of a trace.
     const seqs = trace.entries.map((entry) => entry.seq)

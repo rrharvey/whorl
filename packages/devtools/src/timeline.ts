@@ -46,6 +46,8 @@ export interface TimelineEvent {
    * from that call.
    */
   readonly stepIndex?: number
+  /** The step's id, on a run event that belongs to a step. A host keys its own records by it. */
+  readonly stepId?: string
   readonly toolCallId?: string
   readonly name?: string
   readonly durationMs?: number

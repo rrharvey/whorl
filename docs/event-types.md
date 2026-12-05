@@ -159,10 +159,12 @@ Notes on the types that need them:
   declared stand-in result, or a failure saying nothing recorded matched.
 - **`guardrail.evaluated` records allow and deny both.** A security review asks for proof
   the check ran, and an event that only fires on deny cannot provide it. It carries the
-  guardrail's `id` and `version`, the step index, the `verdict` (`allow`, `replace` or
-  `edit`) and the host's `reasons`. On a replace or an edit it keeps the model's text as
-  `withheld`, tagged `internal`, and the assistant message holds the guardrail's text
-  with `initiator: system`. The client projection drops the event
+  guardrail's `id` and `version`, the step index, the `verdict` (`allow`, `replace`,
+  `edit`, or `error` for a check that threw) and the host's `reasons`. It names what the
+  check was given by id: `headNodeId` and `toolCallIds`. It also holds `durationMs`, how
+  long the check took. On a replace, an edit or an error it keeps the model's text as
+  `withheld`, tagged `internal`. On a replace or an edit the assistant message holds the
+  guardrail's text with `initiator: system`. The client projection drops the event
   ([`checking-a-reply.md`](./checking-a-reply.md)).
 - **`config.changed` records configuration changes mid-conversation.** A run behaving
   differently because a setting flipped is exactly what audit exists to catch.

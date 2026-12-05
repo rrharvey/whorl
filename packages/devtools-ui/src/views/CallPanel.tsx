@@ -20,8 +20,16 @@ import type {
   TimelineEvent,
 } from '@rrharvey/whorl-devtools'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
-import { inputTotal, stepEventLines, usageLines, type CallDetail, type Phase } from '../call.js'
-import { textOf, type Thing } from '../chat.js'
+import {
+  guardrailCheck,
+  inputTotal,
+  stepEventLines,
+  usageLines,
+  type CallDetail,
+  type Phase,
+} from '../call.js'
+import { guardrailBadge, textOf, type Thing } from '../chat.js'
+import { Badge } from '../components/Badge.jsx'
 import { ContentParts } from '../components/ContentParts.jsx'
 import { JsonView } from '../components/JsonView.jsx'
 import { describeEvent, stopPhrase } from '../event-detail.js'
@@ -62,6 +70,13 @@ export const CALL_TABS: readonly PanelTab<CallTab>[] = [
 ]
 
 type Call = CallDetail<TimelineEvent>
+
+/** The text of a withheld part, when it was recorded inline. */
+function withheldText(part: unknown): string | undefined {
+  if (typeof part !== 'object' || part === null) return undefined
+  const data: unknown = (part as { readonly data?: unknown }).data
+  return typeof data === 'string' ? data : undefined
+}
 
 /** The figures every tab of a call keeps in view. */
 function stripOf(call: Call, rebuilt: string | undefined): readonly StripCell[] {
@@ -231,12 +246,89 @@ function ResponseTab(props: {
         )}
       </Show>
 
-      <For each={props.call.guardrails}>
-        {(event) => (
+      <For each={props.call.guardrails.map(guardrailCheck)}>
+        {(check) => (
           <div class="req-group">
-            <p class="mono req-group-title">guardrail.evaluated</p>
-            <p class="ctx-text mono">{describeEvent(event.type, event.payload)}</p>
-            <JsonView value={event.payload} label="payload" />
+            <p class="mono req-group-title">
+              guardrail.evaluated · {check.guardrailId ?? '?'}
+              <Show when={check.guardrailVersion}> v{check.guardrailVersion}</Show>
+            </p>
+            <Fact label="verdict" hint="What the check decided about the model's text.">
+              <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>
+            </Fact>
+            <Show when={check.reasons.length > 0}>
+              <Fact label="reasons" hint="The codes the host gave for its verdict.">
+                {check.reasons.join(', ')}
+              </Fact>
+            </Show>
+            <Show when={check.durationMs !== undefined}>
+              <Fact
+                label="durationMs"
+                hint="How long check took, including any call the host made inside it."
+              >
+                {formatExactMs(check.durationMs)}
+              </Fact>
+            </Show>
+            <Show when={check.headNodeId} keyed>
+              {(nodeId) => (
+                <Fact label="headNodeId" hint="The last node of the path the check read.">
+                  <button
+                    type="button"
+                    class="link-button mono"
+                    onClick={() => props.onInspect({ kind: 'message', nodeId })}
+                  >
+                    {nodeId}
+                  </button>
+                </Fact>
+              )}
+            </Show>
+            <Show when={check.toolCallIds.length > 0}>
+              <Fact label="toolCallIds" hint="The calls the model asked for beside the text.">
+                <For each={check.toolCallIds}>
+                  {(toolCallId) => (
+                    <button
+                      type="button"
+                      class="link-button mono"
+                      onClick={() => props.onInspect({ kind: 'tool', toolCallId })}
+                    >
+                      {toolCallId}{' '}
+                    </button>
+                  )}
+                </For>
+              </Fact>
+            </Show>
+            <Show
+              when={withheldText(check.withheld)}
+              keyed
+              fallback={
+                <Show when={check.verdict === 'allow'}>
+                  <p class="rail-hint">
+                    The check read the reply above and let it through unchanged.
+                  </p>
+                </Show>
+              }
+            >
+              {(words) => (
+                <>
+                  <p class="micro-label">withheld · what the model wrote, never stored or sent</p>
+                  <Exact text={words} />
+                </>
+              )}
+            </Show>
+            <p class="rail-hint">
+              The check is host code. A model call it made is not in this log. The host keys its own
+              record of it by runId <span class="mono">{props.call.runId}</span>
+              <Show when={check.event.stepId} keyed>
+                {(stepId) => (
+                  <>
+                    {' '}
+                    and stepId <span class="mono">{stepId}</span>
+                  </>
+                )}
+              </Show>
+              .
+            </p>
+            <JsonView value={check.event.payload} label="payload" />
           </div>
         )}
       </For>

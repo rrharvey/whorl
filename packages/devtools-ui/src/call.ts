@@ -315,6 +315,52 @@ function phasesOf(
   return phases
 }
 
+/**
+ * One guardrail check, read off its `guardrail.evaluated`. It says what the
+ * check was given and what it decided. A model call the host made inside the
+ * check is not here, because whorl never saw it.
+ */
+export interface GuardrailCheck<E extends TraceEvent = TraceEvent> {
+  readonly event: E
+  readonly guardrailId?: string
+  readonly guardrailVersion?: string
+  /** `allow`, `replace`, `edit` or `error`, or a verdict a newer build wrote. */
+  readonly verdict: string
+  readonly reasons: readonly string[]
+  readonly durationMs?: number
+  /** The last node of the path the check read. */
+  readonly headNodeId?: string
+  /** The calls the model asked for beside the text. */
+  readonly toolCallIds: readonly string[]
+  /** What the model wrote, kept off the conversation, on a replace, an edit or an error. */
+  readonly withheld?: unknown
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : []
+}
+
+export function guardrailCheck<E extends TraceEvent>(event: E): GuardrailCheck<E> {
+  const payload = fields(event.payload)
+  const guardrailId = text(payload['guardrailId'])
+  const guardrailVersion = text(payload['guardrailVersion'])
+  const durationMs = count(payload['durationMs'])
+  const headNodeId = text(payload['headNodeId'])
+  return {
+    event,
+    ...kept('guardrailId', guardrailId),
+    ...kept('guardrailVersion', guardrailVersion),
+    verdict: text(payload['verdict']) ?? 'unknown',
+    reasons: strings(payload['reasons']),
+    ...kept('durationMs', durationMs),
+    ...kept('headNodeId', headNodeId),
+    toolCallIds: strings(payload['toolCallIds']),
+    ...(payload['withheld'] === undefined ? {} : { withheld: payload['withheld'] }),
+  }
+}
+
 /** One step event with how long after the event before it, for the Timing tab's list. */
 export interface StepEventLine<E extends TraceEvent = TraceEvent> {
   readonly event: E

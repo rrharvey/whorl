@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { argumentsLine, buildChat, firstEventOf, previousCall, textOf } from './chat.js'
+import {
+  argumentsLine,
+  buildChat,
+  firstEventOf,
+  guardrailBadge,
+  previousCall,
+  textOf,
+} from './chat.js'
 import { event, node } from './fixtures.test-support.js'
 import type { StreamItem } from './stream.js'
 import type { TimelineEvent } from '@rrharvey/whorl-devtools'
@@ -152,6 +159,63 @@ describe('previousCall', () => {
   it('is nothing for the first model call on the path, or a run the path does not hold', () => {
     expect(previousCall(chat, 'r1', 0)).toBeUndefined()
     expect(previousCall(chat, 'r9', 0)).toBeUndefined()
+  })
+})
+
+const checked = (verdict: string, reasons: readonly string[] = []): TimelineEvent => ({
+  ...event(9, 215, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1 }),
+  payload: { verdict, reasons },
+})
+
+describe('a guardrail check in the chat', () => {
+  // The check is written on the run stream before the reply it judged lands
+  // on the conversation stream.
+  // The server gives a reply the step of the run event that caused it.
+  const replied = event(4, 220, 'message.appended', {
+    nodeId: 'n4',
+    role: 'assistant',
+    causedByRunId: 'r1',
+    stepIndex: 1,
+  })
+  const ended = turn.at(-1) ?? replied
+  const withCheck = (check: TimelineEvent): readonly TimelineEvent[] => [
+    ...turn.slice(0, -2),
+    check,
+    replied,
+    ended,
+  ]
+
+  it('puts the verdict on the reply the checked step wrote', () => {
+    const chat = buildChat(items(withCheck(checked('replace', ['link']))), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail : undefined).toStrictEqual({
+      verdict: 'replace',
+      reasons: ['link'],
+    })
+    const question = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n1')
+    expect(question?.kind === 'message' ? question.guardrail : 'absent').toBeUndefined()
+  })
+
+  it('finds the reply whichever stream came first', () => {
+    const late = [...turn.slice(0, -2), replied, checked('allow'), ended]
+    const chat = buildChat(items(late), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail?.verdict : undefined).toBe('allow')
+  })
+
+  it('puts the verdict on the run line step too, for a check that left no reply', () => {
+    const chat = buildChat(items(withCheck(checked('error'))), nodes)
+    const line = chat.at(-1)
+    const steps = line?.kind === 'run' ? line.run.steps : []
+    expect(steps.map((step) => step.guardrail?.verdict)).toStrictEqual([undefined, 'error'])
+  })
+
+  it('gives each verdict a badge', () => {
+    expect(guardrailBadge('allow')).toStrictEqual({ kind: 'muted', word: 'checked' })
+    expect(guardrailBadge('replace').word).toBe('replaced')
+    expect(guardrailBadge('edit').word).toBe('edited')
+    expect(guardrailBadge('error')).toStrictEqual({ kind: 'error', word: 'check failed' })
+    expect(guardrailBadge('quarantine').word).toBe('quarantine')
   })
 })
 
