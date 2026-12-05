@@ -107,7 +107,8 @@ Marks on a block say what the policy did.
 - `deviation` marks a tool result the policy wrote because the [conversation](./glossary.md#conversation) held none.
 - `drifted` marks a slot member whose source has changed since the step.
 
-Under the blocks the tab lists the tools offered with their schemas, the step's
+Under the blocks the tab lists the tools offered with their schemas. A `strict` chip
+marks a tool whose arguments the provider had to match to its schema. Then come the step's
 `deviations[]`, and the recorded settings: model, sampling, tool choice, and the versions
 of the [assembly policy](./glossary.md#assembly-policy) and the renderer.
 

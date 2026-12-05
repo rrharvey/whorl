@@ -16,6 +16,7 @@
 import { MISS_POLICIES, type MissPolicy } from './matching.js'
 import type { ToolDeclaration } from './declaration.js'
 import type { ToolEvalSpec } from './eval.js'
+import { strictSchemaIssues } from './strict.js'
 
 /** A parse that found no problems, with the checked value. */
 export interface ParseSuccess<T> {
@@ -37,6 +38,7 @@ const KNOWN_DECLARATION_FIELDS = new Set([
   'name',
   'description',
   'inputSchema',
+  'strict',
   'schemaVersion',
   'suspensionTimeoutMs',
   'clientSide',
@@ -164,9 +166,20 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
   }
 
   // The shape and nothing more. A JSON Schema is the provider's to validate and
-  // then the tool's; checking it here would mean tracking a spec we do not own.
-  if (!isRecord(value['inputSchema'])) {
+  // then the tool's. Checking it here would mean tracking a spec we do not own.
+  const inputSchema = value['inputSchema']
+  if (!isRecord(inputSchema)) {
     issues.push('inputSchema must be an object')
+  }
+
+  // The one exception: a strict tool's objects must be closed. Every provider's
+  // strict mode refuses an open object, so a typo here would fail every request.
+  const strict = value['strict']
+  if (strict !== undefined && typeof strict !== 'boolean') {
+    issues.push('strict must be a boolean when present')
+  }
+  if (strict === true && isRecord(inputSchema)) {
+    issues.push(...strictSchemaIssues(inputSchema))
   }
 
   const effectful = requireBoolean(value, 'effectful', issues)

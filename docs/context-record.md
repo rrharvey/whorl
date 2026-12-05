@@ -48,7 +48,8 @@ A few fields need a sentence:
 - `rngSeed` is reserved. No policy samples, so nothing writes it.
 
 The record holds the system prompt text and each tool's name, description and input
-schema in full, so a rebuild needs nothing from outside the log.
+schema in full, so a rebuild needs nothing from outside the log. A strict tool also
+carries `strict: true`, because the renderer sends it.
 [Record 0032](./decisions/0032-the-record-holds-the-prompt-and-tools-in-full.md) explains
 why a version string was not enough. A recorded prompt is a lasting copy of whatever is
 in it, and the `secret` tag cannot protect it, so keep credentials and personal data out

@@ -213,12 +213,17 @@ function AsConfigured(props: {
   )
 }
 
-/** The tools a request offered: each one's name, description and input schema. */
-function ToolsOffered(props: {
+/**
+ * The tools a request offered: each one's name, description and input schema,
+ * and a `strict` chip on a tool whose arguments the provider had to match to
+ * the schema.
+ */
+export function ToolsOffered(props: {
   readonly tools: readonly {
     readonly name: string
     readonly description: string
     readonly inputSchema: unknown
+    readonly strict?: boolean
   }[]
 }) {
   return (
@@ -230,7 +235,18 @@ function ToolsOffered(props: {
             <div class="ctx-msg">
               <span class="ctx-role mono">tool</span>
               <div class="ctx-body">
-                <p class="ctx-text mono">{tool.name}</p>
+                <p class="ctx-text mono">
+                  {tool.name}
+                  <Show when={tool.strict === true}>
+                    {' '}
+                    <span
+                      class="chip"
+                      title="The provider had to match the arguments to the schema"
+                    >
+                      strict
+                    </span>
+                  </Show>
+                </p>
                 <Show when={tool.description}>
                   <p class="ctx-text">{tool.description}</p>
                 </Show>

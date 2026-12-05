@@ -56,6 +56,21 @@ describe('toolRegistry', () => {
     expect(() => toolRegistry([handler(), handler()])).toThrow(/two tools/)
   })
 
+  it('refuses a strict tool with an open object, naming the tool and the object', () => {
+    // The provider would refuse every request that offered it, so this is a
+    // startup error.
+    expect(() => toolRegistry([handler({ ...READ, strict: true })])).toThrow(
+      /strict tool read_file has an open object:\n- inputSchema is an object/,
+    )
+  })
+
+  it('accepts a strict tool whose objects are closed', () => {
+    const closed = { type: 'object', properties: {}, additionalProperties: false }
+    expect(() =>
+      toolRegistry([handler({ ...READ, strict: true, inputSchema: closed })]),
+    ).not.toThrow()
+  })
+
   it('has an empty registry for a run with no tools', () => {
     expect(NO_TOOLS.declarations).toStrictEqual([])
   })

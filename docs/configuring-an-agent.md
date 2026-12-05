@@ -233,6 +233,49 @@ The policy keeps each kept result with the call that asked for it. A result mark
 `isError` takes no place, and a result past the count is trimmed like any other.
 [`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
 
+## Strict tool arguments
+
+A model usually sends arguments that match a tool's `inputSchema`, but nothing makes it.
+A weather tool can still get a call with no city, or with a field the schema never
+named. Set `strict: true` on the tool when your code should be able to trust the shape
+of the arguments. The provider then guarantees that every call's arguments match the
+schema.
+
+```js
+const forecast = tool({
+  name: 'get_forecast',
+  description: 'The forecast for a city.',
+  inputSchema: {
+    type: 'object',
+    properties: { city: { type: 'string' } },
+    required: ['city'],
+    additionalProperties: false,
+  },
+  strict: true,
+  run: async ({ city }) => readForecast(city),
+})
+```
+
+A strict schema has rules, because the provider has to be able to enforce it:
+
+- Every object in the schema must set `additionalProperties: false`. That includes
+  objects nested inside properties, array items and `anyOf` lists. `defineAgent` throws
+  at startup when one does not, and names where the open object sits. Without this
+  check, the provider would refuse every request that offered the tool.
+- Providers do not support some keywords in strict mode, such as `minimum` or
+  `maxLength` on Anthropic. Whorl does not check those, so leave them out of a strict
+  schema and check those limits in the tool's own code.
+
+The Anthropic [renderer](./glossary.md#renderer) sends `strict: true` beside the
+schema. A tool without `strict`, or with `strict: false`, sends the same bytes it always
+did. The [context record](./context-record.md) states `strict` with the tool, and the
+dev tools mark the tool `strict` in the request.
+
+Use `strict` with `requireToolCall` on models that refuse a forced call.
+[`step-settings.md`](./step-settings.md) shows the pair.
+[Record 0044](./decisions/0044-a-strict-tools-schema-is-checked-for-closed-objects.md)
+explains why Whorl checks only closed objects.
+
 ## Skills
 
 A skill is a named set of instructions the model loads only when a task needs them. The

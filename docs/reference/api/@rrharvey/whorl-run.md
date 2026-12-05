@@ -3113,8 +3113,8 @@ readonly outputTokens: number;
 
 The slice of a tool declaration that enters the request.
 
-Everything here is bytes: the renderer writes all three fields into the
-payload, so all three are covered by `renderedHash` — and all three are what
+Everything here is bytes: the renderer writes every field into the payload,
+so every field is covered by `renderedHash`, and every field is what
 `context.assembled` states when it records the tools. The rest never reaches
 the provider — the effect flags on the declaration, and the matching fields
 and miss policies in the opt-in eval spec beside it — so it belongs to
@@ -3139,6 +3139,17 @@ readonly inputSchema: Readonly<Record<string, unknown>>;
 ```ts
 readonly name: string;
 ```
+
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+When true, the provider must make every call's arguments match
+`inputSchema`. A renderer writes it only when true, and the record states
+it only when true, so a tool that never asked states and sends the same
+bytes it always did.
 
 ***
 

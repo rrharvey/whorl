@@ -11,4 +11,4 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-anthropic.md) has 
 - const `DEFAULT_MODEL: "claude-sonnet-5"`: What the model is called when the caller does not say.
 - interface `MessagesClient`: The whole of the SDK this adapter uses.
 - const `PROVIDER_ID: "anthropic"`: The provider id this package writes on every request and response it handles.
-- const `RENDERER_VERSION: "anthropic/messages@5"`: Lands on `context.assembled` as `rendererVersion`.
+- const `RENDERER_VERSION: "anthropic/messages@6"`: Lands on `context.assembled` as `rendererVersion`.

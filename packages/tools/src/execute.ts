@@ -24,6 +24,7 @@ import type {
 } from '@rrharvey/whorl-events'
 import type { EffectfulTool, ReadOnlyTool, ToolDeclaration, ToolResult } from './declaration.js'
 import type { EffectfulEvalSpec, ReadOnlyEvalSpec } from './eval.js'
+import { strictSchemaIssues } from './strict.js'
 
 /** The arguments a tool is called with, after parsing. */
 export type ToolArguments = Readonly<Record<string, unknown>>
@@ -189,11 +190,14 @@ export interface ToolRegistry {
 }
 
 /**
- * Builds a registry, refusing two handlers with the same name.
+ * Builds a registry, refusing two handlers with the same name, and a strict
+ * tool whose schema has an object without `additionalProperties: false`.
  *
  * A duplicate is a startup error rather than a last-one-wins, because the two
  * would differ in exactly the way that makes the wrong one being picked
- * invisible: same name, same schema, different effect.
+ * invisible: same name, same schema, different effect. A strict tool with an
+ * open object is a startup error because the provider would refuse every
+ * request that offers it.
  */
 export function toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry {
   const byName = new Map<string, ToolHandler>()
@@ -201,6 +205,12 @@ export function toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry {
     const { name } = handler.declaration
     if (byName.has(name)) {
       throw new TypeError(`two tools are declared with the name ${name}`)
+    }
+    if (handler.declaration.strict === true) {
+      const issues = strictSchemaIssues(handler.declaration.inputSchema)
+      if (issues.length > 0) {
+        throw new TypeError(`strict tool ${name} has an open object:\n- ${issues.join('\n- ')}`)
+      }
     }
     byName.set(name, handler)
   }
