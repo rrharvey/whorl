@@ -630,7 +630,7 @@ function affected(base) {
   }
   console.log(`read these pages, because this branch changed code they describe:\n`)
   for (const { page, hits } of pages) {
-    console.log(`${page}`)
+    console.log(page)
     for (const hit of hits.slice(0, 5)) console.log(`  ${hit}`)
     if (hits.length > 5) console.log(`  and ${hits.length - 5} more`)
   }
