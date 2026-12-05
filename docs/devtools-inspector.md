@@ -99,14 +99,14 @@ On a mismatch we show the rebuild and keep the warning in view. The rebuild is s
 closest thing to what was sent, and hiding it would leave the reader with less.
 
 A step most often fails to rebuild because a slot's source has changed since the step ran.
-A slot holding a file by reference reads the file again, and an edited file no longer has
+A slot holding a file by reference reads the file again, and an edited file does not have
 the recorded hash. The system section survives this. The policy builds it from the agent's
 prompt, the date, each slot's trust and the number of tools offered, and the record states
 all four. So the server rebuilds that section on its own and the tab shows it as the block
 that was sent, with its `from config` and `added by assembly` marks. A developer can then
 read the notice on slot content and tool results even when the rest of the request is
 gone. The server leaves the section out only when the step names a policy version this build
-does not carry, or when the record points back at a statement the stream no longer holds.
+does not carry, or when the record points back at a statement the stream does not hold.
 
 The Parts view lists the request's blocks in the order the model read them. A block
 belongs to one of three regions: `system`, `slots` or `transcript`. A slot is named state

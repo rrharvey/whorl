@@ -65,8 +65,7 @@ Every run and every tool call carries a `CostRollup`. Its `parts` add up to
 - `subRuns`, the totals of the runs directly beneath.
 
 The report builds each rollup from flat lists. A run beneath a tool call shows inside
-that call, and its cost counts once, in the parent run's `subRuns`. We chose this because
-summing the tree node by node would count that run twice, once through the tool call and
+that call, and its cost counts once, in the parent run's `subRuns`. Summing the tree node by node counts that run twice, once through the tool call and
 once through the run.
 
 A rollup also counts its gaps over itself and everything beneath it: model calls the
@@ -186,7 +185,7 @@ one request, and makes no request per run.
 The server builds these reports with the same function as `GET /runs/:id/report`, from the
 streams the timeline already reads. A test checks that the two answer with the same report
 for the same run. We put the reports on the timeline because the screen already asks for
-it every time the conversation grows. A second route would have meant a second request on
+it every time the conversation grows. A second route would mean a second request on
 every change.
 
 The timeline also carries `report`, the conversation report. The header shows its cost

@@ -65,7 +65,7 @@ inside a record nobody may edit makes those two facts collide. So the host owns 
 mapping from stand-in id to person, stores it outside the event system, and deletes the
 mapping when asked. Nobody edits events.
 
-We rejected erasure by rewriting. Editing records, and destroying a per-event encryption
+Whorl never erases by rewriting. Editing records, and destroying a per-event encryption
 key to make a record unreadable, both break the records-never-change property everything
 else here leans on, and neither buys anything the mapping delete does not.
 
@@ -96,7 +96,7 @@ history with no error to show for it.
 Some events happen while no run is running. A user edits a message while the agent is
 idle. An approver resolves an approval an hour after the run paused. A setting changes
 between runs. These are permanent facts with no run to belong to, so the schema records
-them on the conversation's own stream. We rejected wrapping them in a synthetic "session
+them on the conversation's own stream. Whorl does not wrap them in a synthetic "session
 run": it would mean fake lifecycle events, noise in every run listing, and no answer to
 "when does it end."
 
@@ -133,14 +133,14 @@ reuses an existing verb or makes a case for a new one. We closed the set because
 `finished`, `done`, `ended`, and `complete` otherwise creep in meaning slightly
 different things, and no consumer can write generic handling against that.
 
-`marked` exists because `requested` would have lied. Everywhere else, `requested`
+`marked` exists because `requested` would be a lie. Everywhere else, `requested`
 promises a later event carrying the outcome: `tool.call.requested` and
 `approval.requested` both keep that promise, and a consumer that pairs the two is right
 to. A deletion mark has no such partner and never will, because the outcome destroys the
 stream the outcome would be written on. `marked` says: this record put something into a
 state it stays in, and nothing further is coming.
 
-`retried` exists because `failed` would have lied the other way. `failed` promises the
+`retried` exists because `failed` would be a lie the other way. `failed` promises the
 thing is over, and a retried attempt is not over. The same request is about to go out
 again, and its real outcome arrives later as `model.response.completed` or
 `model.response.failed`.

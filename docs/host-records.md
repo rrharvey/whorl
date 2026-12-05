@@ -24,6 +24,12 @@ a conversation calls `recorder.erase` for it too.
 
 A weather tool that makes three outside calls in one handler:
 
+<!-- docs-check setup
+declare const embeddings: { embed(text: string): Promise<{ vector: number[]; usage: { inputTokens: number; outputTokens: number } }> }
+declare const forecasts: { search(place: string): Promise<string[]> }
+declare function summarize(hits: string[]): string
+-->
+
 ```ts
 import { createHostRecorder, tool } from '@rrharvey/whorl-agent'
 
@@ -34,11 +40,12 @@ const weather = tool({
   description: 'Looks up the forecast for a place.',
   inputSchema: { type: 'object', properties: { place: { type: 'string' } } },
   run: async (args, context) => {
+    const place = String(args.place)
     await recorder.record(
       context,
       { kind: 'embedding', label: 'embed the place' },
       async (item) => {
-        const reply = await embeddings.embed(args.place)
+        const reply = await embeddings.embed(place)
         item.modelUsage({ providerId: 'acme', model: 'embed-1' }, reply.usage)
         return reply.vector
       },
@@ -47,7 +54,7 @@ const weather = tool({
       context,
       { kind: 'search', label: 'forecast search' },
       async (item) => {
-        const hits = await forecasts.search(args.place)
+        const hits = await forecasts.search(place)
         item.spend('forecast-query', 1)
         item.facts({ results: hits.length })
         return hits
@@ -134,6 +141,11 @@ its tools write to it either way.
 
 A host on Postgres opens the store itself and passes it in:
 
+<!-- docs-check setup
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
+declare const driver: PostgresDriver
+-->
+
 ```ts
 import { createHostRecorder } from '@rrharvey/whorl-metrics'
 import { PostgresHostRecordStore } from '@rrharvey/whorl-postgres-stores'
@@ -165,7 +177,7 @@ event therefore finds the final row.
 
 A store that fails never fails the tool. The recorder hands the error to `onError` and
 carries on, and the work's own answer comes back as usual. `onError` defaults to
-`console.error`. A listener that throws is caught too. We chose this because a missing
+`console.error`. A listener that throws is caught too. A store failure never fails the tool because a missing
 record costs a line in a report, and a failed tool costs the user their answer.
 
 A failed record holds its outcome and nothing the thrown error said. An error message can
@@ -184,6 +196,13 @@ a record's time to its run, so a clock that drifts never adds time the run did n
 any store's tables, the recorder's included. The metrics and audit stores behave the same
 way. Their rows hold no content, though, and a host record can, in its label, its facts
 and a kept payload. So a host that destroys a conversation also calls:
+
+<!-- docs-check setup
+import type { HostRecorder } from '@rrharvey/whorl-metrics'
+import type { ConversationScope } from '@rrharvey/whorl-log'
+declare const recorder: HostRecorder
+declare const scope: ConversationScope
+-->
 
 ```ts
 const removed = await recorder.erase(scope)

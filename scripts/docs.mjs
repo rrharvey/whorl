@@ -1,0 +1,474 @@
+#!/usr/bin/env node
+// Checks that the docs still match the code.
+//
+//   node scripts/docs.mjs check            run every check, exit 1 on any failure
+//   node scripts/docs.mjs version 1.9.0    rewrite "Whorl x.y.z" in the docs
+//
+// `pnpm lint` runs the check, so a doc that drifts from the code fails the
+// build the way a type error does. Each failure names the file, the line, and
+// how to fix it. The checks:
+//
+// - Links. Every relative link in a markdown file points at a file that exists,
+//   and every #anchor points at a heading in that file.
+// - Code examples. Every ```ts block compiles against the packages' sources.
+//   Setup a reader does not need, such as an import or a `declare const`, goes
+//   in an HTML comment that starts with `docs-check setup`, right above the
+//   block. A block that is deliberately incomplete is marked ```ts partial. The
+//   check skips it and prints how many there are.
+// - Backticked names. A name in backticks, such as `createHttpHost` or
+//   `host.fetch`, appears somewhere in the source. A renamed function then
+//   fails the docs that still use the old name.
+// - Version text. "Whorl 1.8.0" in a doc matches the packages' version.
+//   `pnpm packages:version` rewrites it.
+// - History phrases. Pages describe what the code does today. Phrases like
+//   "used to" or "no longer" tell the story of how it got here, and that story
+//   belongs in a decision record under docs/decisions/.
+//
+// Decision records are skipped by the last three checks, because they record
+// names and choices as they stood when the record was written.
+
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+
+const ROOT = resolve(new URL('..', import.meta.url).pathname)
+const VERSION_TEXT = /\bWhorl (\d+\.\d+\.\d+)\b/g
+const HISTORY_PHRASES = [
+  'earlier version',
+  'an earlier',
+  'used to',
+  'no longer',
+  'once called',
+  'we rejected',
+  'we settled',
+  'we chose',
+  'would have',
+  'when it lands',
+  'for now',
+  'stage [0-9]',
+]
+const HISTORY = new RegExp(`\\b(${HISTORY_PHRASES.join('|')})\\b`, 'i')
+const SETUP_START = '<!-- docs-check setup'
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'coverage', '.claude'])
+
+/** Every file under `dir` whose name passes `keep`, skipping build output. */
+function walk(dir, keep, out = []) {
+  if (!existsSync(dir)) return out
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name)) continue
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) walk(path, keep, out)
+    else if (keep(entry.name)) out.push(path)
+  }
+  return out
+}
+
+/** The markdown files the check covers: docs, the READMEs, and CLAUDE.md. */
+function markdownFiles() {
+  const files = [join(ROOT, 'README.md'), join(ROOT, 'CLAUDE.md')]
+  files.push(...walk(join(ROOT, 'docs'), (name) => name.endsWith('.md')))
+  for (const parent of ['packages', 'examples']) {
+    for (const name of readdirSync(join(ROOT, parent))) {
+      const readme = join(ROOT, parent, name, 'README.md')
+      if (existsSync(readme)) files.push(readme)
+    }
+  }
+  return files.filter((file) => existsSync(file))
+}
+
+function isDecisionRecord(file) {
+  return relative(ROOT, file).startsWith(join('docs', 'decisions'))
+}
+
+/**
+ * Splits a markdown file into prose lines and fenced code blocks. A code block
+ * remembers its language, the line its fence is on, and the setup comment
+ * right above it, if there is one.
+ */
+function parse(file) {
+  const lines = readFileSync(file, 'utf8').split('\n')
+  const prose = []
+  const blocks = []
+  let block
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    const fence = /^\s*(```+|~~~+)\s*(.*)$/.exec(line)
+    if (block === undefined && fence !== null) {
+      block = { info: fence[2].trim(), fence: fence[1], line: index + 1, body: [], setup: [] }
+      block.setup = setupAbove(lines, index)
+    } else if (block !== undefined) {
+      if (line.trim().startsWith(block.fence) && line.trim().replace(/[`~]/g, '') === '') {
+        blocks.push(block)
+        block = undefined
+      } else {
+        block.body.push(line)
+      }
+    } else {
+      prose.push({ text: line, line: index + 1 })
+    }
+  }
+  return { prose: dropHtmlComments(prose), blocks }
+}
+
+/** The lines of a `docs-check setup` comment that ends just above `fenceIndex`. */
+function setupAbove(lines, fenceIndex) {
+  // The formatter puts a blank line between the comment and the fence.
+  let end = fenceIndex - 1
+  while (end >= 0 && lines[end].trim() === '') end -= 1
+  if (end < 0 || lines[end].trim() !== '-->') return []
+  for (let index = end - 1; index >= 0; index -= 1) {
+    if (lines[index].trim().startsWith(SETUP_START)) return lines.slice(index + 1, end)
+    if (lines[index].includes('-->')) return []
+  }
+  return []
+}
+
+/** Prose lines with HTML comments removed, so setup code is not read as prose. */
+function dropHtmlComments(prose) {
+  const kept = []
+  let inComment = false
+  for (const entry of prose) {
+    let text = entry.text
+    if (inComment) {
+      const end = text.indexOf('-->')
+      if (end === -1) continue
+      text = text.slice(end + 3)
+      inComment = false
+    }
+    text = text.replace(/<!--.*?-->/g, '')
+    const start = text.indexOf('<!--')
+    if (start !== -1) {
+      text = text.slice(0, start)
+      inComment = true
+    }
+    kept.push({ text, line: entry.line })
+  }
+  return kept
+}
+
+/** The inline code spans on a line, and the line with them blanked out. */
+function codeSpans(text) {
+  const spans = []
+  const rest = text.replace(/(`+)(.+?)\1/g, (_, ticks, code) => {
+    spans.push(code.trim())
+    return ' '.repeat(ticks.length * 2 + code.length)
+  })
+  return { spans, rest }
+}
+
+/** A heading's anchor, the way GitHub builds it. */
+function slug(heading) {
+  return heading
+    .trim()
+    .toLowerCase()
+    .replace(/<[^>]+>/g, '')
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s/g, '-')
+}
+
+const anchorCache = new Map()
+function anchorsOf(file) {
+  let anchors = anchorCache.get(file)
+  if (anchors !== undefined) return anchors
+  anchors = new Set()
+  const seen = new Map()
+  for (const { text } of parse(file).prose) {
+    const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(text)
+    if (heading === null) continue
+    const base = slug(heading[1])
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    anchors.add(count === 0 ? base : `${base}-${count}`)
+  }
+  anchorCache.set(file, anchors)
+  return anchors
+}
+
+/** The closest of `options` to `wanted`, by shared words, to suggest in a fix. */
+function closest(wanted, options) {
+  const words = new Set(wanted.split(/[-_.]/))
+  let best
+  let bestScore = 0
+  for (const option of options) {
+    const score = option.split(/[-_.]/).filter((word) => words.has(word)).length
+    if (score > bestScore) {
+      best = option
+      bestScore = score
+    }
+  }
+  return best
+}
+
+function checkLinks(file, prose, problems) {
+  for (const { text, line } of prose) {
+    const { rest } = codeSpans(text)
+    for (const match of rest.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+      const target = match[1]
+      if (/^[a-z]+:/i.test(target)) continue
+      const [path, anchor] = target.split('#')
+      const resolved = path === '' ? file : resolve(dirname(file), decodeURI(path))
+      if (!existsSync(resolved)) {
+        problems.push({
+          file,
+          line,
+          message: `the link to ${target} points at a file that does not exist`,
+          fix: 'point it at the page that covers this now, or remove the link',
+        })
+        continue
+      }
+      if (anchor === undefined || anchor === '' || !resolved.endsWith('.md')) continue
+      const anchors = anchorsOf(resolved)
+      if (!anchors.has(anchor)) {
+        const suggestion = closest(anchor, anchors)
+        problems.push({
+          file,
+          line,
+          message: `the link to ${target} names a heading that ${relative(ROOT, resolved)} does not have`,
+          fix:
+            suggestion === undefined
+              ? 'link to the page without the #anchor'
+              : `use #${suggestion}, or link to the page without the #anchor`,
+        })
+      }
+    }
+  }
+}
+
+function checkHistory(file, prose, problems) {
+  for (const { text, line } of prose) {
+    const match = HISTORY.exec(codeSpans(text).rest)
+    if (match === null) continue
+    problems.push({
+      file,
+      line,
+      message: `"${match[1]}" tells how the code got here`,
+      fix: 'say what the code does today, and move the history to a decision record in docs/decisions/',
+    })
+  }
+}
+
+function checkVersion(file, prose, version, problems) {
+  for (const { text, line } of prose) {
+    for (const match of text.matchAll(VERSION_TEXT)) {
+      if (match[1] === version) continue
+      problems.push({
+        file,
+        line,
+        message: `"${match[0]}" does not match the packages' version, ${version}`,
+        fix: `write Whorl ${version}, or run pnpm packages:version ${version}`,
+      })
+    }
+  }
+}
+
+/**
+ * Everything a backticked name could be found in: the source of every package
+ * and example, the package manifests, and the workflow files.
+ */
+function isSourceFile(name) {
+  return /\.(ts|tsx|mjs|js|json|ya?ml|sql|css|html|sh)$/.test(name) && name !== 'pnpm-lock.yaml'
+}
+
+function sourceCorpus() {
+  const files = [
+    ...walk(join(ROOT, 'packages'), isSourceFile),
+    ...walk(join(ROOT, 'examples'), isSourceFile),
+    ...walk(join(ROOT, 'scripts'), isSourceFile),
+    ...walk(join(ROOT, '.github'), isSourceFile),
+    ...['package.json', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.base.json'].map((name) =>
+      join(ROOT, name),
+    ),
+  ].filter((path) => existsSync(path))
+  const text = files.map((path) => readFileSync(path, 'utf8')).join('\n')
+  const tokens = new Set(text.match(/[A-Za-z_$][\w$]*/g))
+  return { text, tokens }
+}
+
+/**
+ * Whether a backticked span looks like a code name worth checking: an
+ * identifier, a dotted path such as `host.fetch`, or either one called with
+ * no arguments. Prose in backticks, paths, commands and values are left alone.
+ */
+function nameIn(span) {
+  const name = span.replace(/\(\)$/, '')
+  if (!/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(name)) return undefined
+  if (/^(true|false|null|undefined)$/.test(name)) return undefined
+  // A file name such as `hub.ts` or `event-log.md` is checked by the link check
+  // when it is linked, and is not a name in the code.
+  if (/\.(ts|js|mjs|md|json|sql|db|yml|yaml|html|css)$/.test(name)) return undefined
+  return name
+}
+
+function checkNames(file, prose, blocks, corpus, problems) {
+  // A page's own examples can define names, such as a host function the example
+  // calls, and the prose may name them too.
+  const local = new Set(
+    blocks.flatMap((block) => block.body.join('\n').match(/[A-Za-z_$][\w$]*/g) ?? []),
+  )
+  for (const { text, line } of prose) {
+    for (const span of codeSpans(text).spans) {
+      const name = nameIn(span)
+      if (name === undefined) continue
+      if (local.has(name) || corpus.tokens.has(name) || corpus.text.includes(name)) continue
+      const parts = name.split('.')
+      if (parts.length > 1 && parts.every((part) => corpus.tokens.has(part))) continue
+      problems.push({
+        file,
+        line,
+        message: `\`${span}\` does not appear anywhere in the source`,
+        fix: 'use the name the code has today, or drop the backticks if it is not a code name',
+      })
+    }
+  }
+}
+
+/**
+ * Compiles every ```ts example against the packages' own sources, with the
+ * repo's strict settings. Package imports resolve to `packages/<name>/src`, so
+ * the check needs no build first.
+ */
+function checkExamples(examples, problems) {
+  if (examples.length === 0) return
+  const dir = join(ROOT, 'node_modules', '.cache', 'docs-check')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  const where = new Map()
+  examples.forEach((example, index) => {
+    // An example whose first line names its file, such as `// src/agent.ts`,
+    // is written under that name, so another example on the same page can
+    // import it the way the reader's project would.
+    const page = relative(ROOT, example.file).replace(/[^\w]/g, '_')
+    const named = /^\/\/\s*([\w./-]+\.ts)\s*$/.exec(example.body[0] ?? '')
+    const name = named === null ? `example-${index}.ts` : join(page, named[1])
+    const source = [...example.setup, ...example.body].join('\n')
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
+    writeFileSync(join(dir, name), `${source}\nexport {}\n`)
+    where.set(name, example)
+  })
+  const base = JSON.parse(stripJsonComments(readFileSync(join(ROOT, 'tsconfig.base.json'), 'utf8')))
+  const tsconfig = {
+    compilerOptions: {
+      ...base.compilerOptions,
+      composite: false,
+      declaration: false,
+      declarationMap: false,
+      sourceMap: false,
+      noEmit: true,
+      allowImportingTsExtensions: true,
+      // An example shows one thing, and often leaves a value unused.
+      noUnusedLocals: false,
+      noUnusedParameters: false,
+      types: ['node'],
+      paths: {
+        '@rrharvey/whorl-*': [relative(dir, join(ROOT, 'packages', '*', 'src', 'index.ts'))],
+      },
+    },
+    include: ['**/*.ts'],
+  }
+  writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2))
+  const tsc = join(ROOT, 'node_modules', '.bin', 'tsc')
+  const result = spawnSync(tsc, ['-p', 'tsconfig.json', '--pretty', 'false'], {
+    cwd: dir,
+    encoding: 'utf8',
+  })
+  const output = `${result.stdout}${result.stderr}`
+  for (const raw of output.split('\n')) {
+    const match = /^(.*?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(raw.trim())
+    if (match === null) continue
+    const example = where.get(relative(dir, resolve(dir, match[1])))
+    if (example === undefined) {
+      problems.push({
+        file: resolve(dir, match[1]),
+        line: Number(match[2]),
+        message: `the examples' compile hit an error in the source: ${match[5]}`,
+        fix: 'fix the source, then run the check again',
+      })
+      continue
+    }
+    const lineInExample = Number(match[2]) - example.setup.length
+    const inSetup = lineInExample < 1
+    problems.push({
+      file: example.file,
+      line: inSetup ? example.line - 1 : example.line + lineInExample,
+      message: `the ts example does not compile${inSetup ? ' (in its setup comment)' : ''}: ${match[5]}`,
+      fix: 'fix the example to match the code, add what it needs in a <!-- docs-check setup --> comment above it, or mark it ```ts partial',
+    })
+  }
+  if (result.status !== 0 && !problems.some((problem) => problem.message.includes('compile'))) {
+    problems.push({
+      file: join(dir, 'tsconfig.json'),
+      line: 1,
+      message: `tsc failed: ${output.trim().split('\n')[0]}`,
+      fix: 'run the check again with the output above',
+    })
+  }
+}
+
+function stripJsonComments(text) {
+  return text.replace(/^\s*\/\/.*$/gm, '')
+}
+
+function packagesVersion() {
+  return JSON.parse(readFileSync(join(ROOT, 'packages', 'events', 'package.json'), 'utf8')).version
+}
+
+function check() {
+  const version = packagesVersion()
+  const corpus = sourceCorpus()
+  const problems = []
+  const examples = []
+  let partial = 0
+  for (const file of markdownFiles()) {
+    const { prose, blocks } = parse(file)
+    checkLinks(file, prose, problems)
+    if (isDecisionRecord(file)) continue
+    checkVersion(file, prose, version, problems)
+    checkNames(file, prose, blocks, corpus, problems)
+    if (relative(ROOT, file).startsWith('docs')) checkHistory(file, prose, problems)
+    for (const block of blocks) {
+      if (block.info === 'ts partial') partial += 1
+      else if (block.info === 'ts') examples.push({ ...block, file })
+    }
+  }
+  checkExamples(examples, problems)
+
+  for (const { file, line, message, fix } of problems) {
+    console.error(`${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)
+  }
+  const summary = `${examples.length} ts examples compiled, ${partial} marked partial`
+  if (problems.length > 0) {
+    console.error(`\ndocs check failed: ${problems.length} problems (${summary})`)
+    process.exit(1)
+  }
+  console.log(`docs ok: ${markdownFiles().length} files, ${summary}`)
+}
+
+/** Rewrites every "Whorl x.y.z" in the docs to `version`. */
+export function setDocsVersion(version) {
+  let changed = 0
+  for (const file of markdownFiles()) {
+    if (isDecisionRecord(file)) continue
+    const text = readFileSync(file, 'utf8')
+    const next = text.replace(VERSION_TEXT, `Whorl ${version}`)
+    if (next !== text) {
+      writeFileSync(file, next)
+      changed += 1
+    }
+  }
+  return changed
+}
+
+if (
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)
+) {
+  const [command, ...rest] = process.argv.slice(2)
+  if (command === 'check') {
+    check()
+  } else if (command === 'version' && rest[0] !== undefined) {
+    console.log(`set the version text in ${setDocsVersion(rest[0])} docs to ${rest[0]}`)
+  } else {
+    console.error('usage: node scripts/docs.mjs check | version <x.y.z>')
+    process.exit(1)
+  }
+}

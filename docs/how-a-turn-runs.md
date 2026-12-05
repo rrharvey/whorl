@@ -262,7 +262,7 @@ writes `toolChoice` itself, because it changes the request and never the blocks 
 policy builds. `/verify` and eval replay both read these values off the record, and
 neither calls the function again. `resumeTurn` does call it, for the steps after a
 suspension. It rebuilds the tool call names from the run's `tool.call.requested`
-events, so the function sees the list the live run would have passed.
+events, so the function sees the same list the live run passed.
 
 The Anthropic renderer writes `tool_choice` only when a step set one. The Messages API
 refuses a forced call (`any` or `tool`) while thinking is on. So a step that forces a

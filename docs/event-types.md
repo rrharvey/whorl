@@ -96,7 +96,7 @@ Notes on the types that need them:
 - **`model.request.abandoned` is written by recovery, never by the loop.** A host that
   starts finds requests still open in runs that never ended and closes each one, with
   `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
-  follow with the same code. [`metrics.md`](./metrics.md#three-corrections-the-build-made)
+  follow with the same code. [`metrics.md`](./metrics.md#suspended-cancelled-and-abandoned-runs)
   covers how it is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
@@ -183,7 +183,7 @@ Notes on the types that need them:
   carries a `reason` (`user-request`, `retention`, or `admin`). Who asked rides the
   envelope's `principal`. It carries no range, because deletion takes the whole
   conversation. Destruction itself writes no event, because it removes the stream that
-  would have to hold one.
+  would need to hold one.
   [`deleting-a-conversation.md`](./deleting-a-conversation.md) has the lifecycle. A write
   refused by the freeze is answered with a rejection the caller reads, never recorded as
   an event, because writing onto a conversation to record that it is closed to writes

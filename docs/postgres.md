@@ -29,7 +29,7 @@ how the tests run. [`storage.md`](./storage.md) has the interface itself.
 import { PostgresDriver } from '@rrharvey/whorl-postgres'
 
 const driver = await PostgresDriver.connect({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: process.env.DATABASE_URL ?? 'postgres://localhost:5432/whorl',
   schema: 'whorl', // the default
 })
 ```
@@ -179,6 +179,13 @@ in the driver's own schema, so a Postgres deployment has one database to run and
 tables are the SQLite family's, ported column for column, with the same three changes
 the driver's tables make. Where SQLite breaks a tie on its hidden row number, these
 tables carry an `inserted` column the server numbers.
+
+<!-- docs-check setup
+import type { PostgresDriver } from '@rrharvey/whorl-postgres'
+import type { ConversationId } from '@rrharvey/whorl-events'
+declare const driver: PostgresDriver
+declare const conversationId: ConversationId
+-->
 
 ```ts
 import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres-stores'

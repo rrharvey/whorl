@@ -51,10 +51,9 @@ and a host tool named `load_skill` or `read_skill_file` on an agent with skills.
 | `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
 
 Tools, resolvers and hooks are all host code, and all three may read the host's own data.
-They sit in the definition together. An earlier version kept resolvers and hooks out of
-the definition because they read host data, while tools stayed in. Hosts then had to wire
-slots in one place and tools in another, and `whorl-dev` had no place for slots at all. We
-moved them in so that one definition is the whole agent.
+They sit in the definition together, so one definition is the whole agent. A host wires
+slots and tools in the same place, and `whorl-dev` can run any agent from its definition
+alone.
 
 ## Slots, resolvers and hooks
 
@@ -142,7 +141,7 @@ hook serves every conversation. `addBy` lists who may write a slot. A hook write
 record holds the `ref`, the `versionId` and a hash of the text the resolver returned. The
 host's store is the only place that text lives. A resolver that reads the current state of
 a file or a row breaks the contract the first time that source changes. After that,
-resolving the old version gives different text, and the step can no longer be rebuilt.
+resolving the old version gives different text, and the step cannot be rebuilt.
 Whorl notices only when it runs the resolver again and the hash does not match. It then
 records a `slot-member-drifted` deviation and marks the step `snapshot-only`.
 
@@ -312,7 +311,7 @@ as it is, so `whorl-dev --config whorl.config.ts` needs no build step. `whorl-de
 config with a plain `import()`, so any file Node can import works.
 
 The paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
-file's own folder. We chose that so a path in the file means the same thing wherever
+file's own folder, so a path in the file means the same thing wherever
 `whorl-dev` starts. The secret key file is the exception. `agentServeConfig` places it
 beside `db` as seen from the folder `whorl-dev` starts in. So run `whorl-dev` from the
 config's folder, or give `db` as an absolute path.
@@ -406,6 +405,16 @@ A production host gives `createHttpHost` the agent's run options and the setting
 can supply. The identity resolver says who is calling and which tenant they belong to.
 The driver says where the log lives. The secret key comes from the host's secret store:
 
+<!-- docs-check setup
+import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+import type { SecretHashKey } from '@rrharvey/whorl-conversation'
+import type { IdentityResolver } from '@rrharvey/whorl-http'
+declare const notesAgent: AgentDefinition
+declare const provider: AgentProvider
+declare const resolveIdentityFromSession: IdentityResolver
+declare function loadSecretHashKey(): Promise<SecretHashKey>
+-->
+
 ```ts
 import { createServer } from 'node:http'
 import { agentRunOptions } from '@rrharvey/whorl-agent'
@@ -414,7 +423,9 @@ import { PostgresDriver } from '@rrharvey/whorl-postgres'
 
 const host = createHttpHost({
   ...agentRunOptions(notesAgent, provider),
-  driver: await PostgresDriver.connect({ connectionString: process.env.DATABASE_URL }),
+  driver: await PostgresDriver.connect({
+    connectionString: process.env.DATABASE_URL ?? 'postgres://localhost:5432/notes',
+  }),
   identity: resolveIdentityFromSession, // the host's own login check
   secretHashKey: await loadSecretHashKey(),
 })

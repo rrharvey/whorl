@@ -88,7 +88,7 @@ and waits before it goes on:
 - `model.request.started`, before the request goes out. The provider may bill a request
   whether or not anyone is left to read the answer. A request with no record is spending
   that no meter can count, so a host's recovery has to be able to find it.
-  [`metrics.md`](./metrics.md#three-corrections-the-build-made) covers how recovery
+  [`metrics.md`](./metrics.md#suspended-cancelled-and-abandoned-runs) covers how recovery
   closes one.
 - `tool.call.started` for any tool that pauses the run, whether or not it declares
   itself effectful. Handing work to a client changes the world. A browser tab now holds
@@ -131,7 +131,7 @@ outside effect is a nuisance. Losing the record of an effect corrupts the histor
 ### Flushes keep order
 
 A tier 1 event does not reach disk on its own. Whorl flushes the whole buffer up to and
-including that event, in order, and then waits. The log on disk is therefore always a gapless prefix of the events. No event is on disk while an earlier one is missing. A
+including that event, in order, and then waits. The log on disk is therefore always a gapless prefix of the events. No event is on disk while one before it is missing. A
 crash can never leave the record of a tool call without the events that led to it.
 Databases use the same rule, called write-ahead logging. Whorl has one ordered buffer
 and one operation, "flush through `seq` N and wait". The whole durability policy is a
@@ -215,9 +215,9 @@ needs no extra work to be atomic, because each conversation already has a single
 
 Sending a message carries the field too. In a tab that is behind, "add a message" raises
 the question of where to add it. In practice the expected head is almost always right,
-and nobody notices the field. It matters only when it would have prevented a mess.
+and nobody notices the field. It matters only when it prevents a mess.
 
 The conversation writer returns a stale-head rejection to the caller as a value. It never writes the rejection to the log as an event of its own. The HTTP host answers such a command with status 409 and the real head. When a run's own write is the one rejected, the run fails, and the log records that failure as `run.failed` with the code `stale-head`. An event for rejected commands is a bigger decision than it looks.
 We left it out because no audit reader would read one yet. The field
-itself is part of the client API. We settled it early because adding a required field
+itself is part of the client API. It is required from the start, because adding a required field
 to commands that clients already use would break every client.

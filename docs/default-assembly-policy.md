@@ -139,8 +139,7 @@ or call a service is a resolver, which runs earlier and on its own. Two kinds of
 never reach it. A `secret` part renders the fixed marker it would render with no renderer
 declared, because handing a secret to host code this policy cannot see inside is a way
 for it to leave. An unresolved `ref` fails the same loud way either way, because a
-renderer handed a pointer would most likely ship a placeholder where the error used to
-be.
+renderer handed a pointer would most likely ship a placeholder in place of the error.
 
 **The system region ends with a notice that explains the tags.** A host whose prompt
 already explains them sets `dataNotice: false`.
@@ -270,7 +269,7 @@ absent from records this policy produced.
 | `rngSeed`                                   | Absent                                                                                                                                       |
 
 `contextIntegrity` drops to `snapshot-only` for two reasons, and both mean the same
-thing: the bytes sent this step can no longer be built again from what was pinned. Either
+thing: the bytes sent this step cannot be built again from what was pinned. Either
 a slot member drifted, so resolving the reference again gives different text, or a member
 renderer that ran had declared `reconstructible: false`. The record still says what went
 out. What is gone is the ability to reproduce it.

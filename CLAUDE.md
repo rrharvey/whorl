@@ -6,7 +6,8 @@
 pnpm check          # lint + build + typecheck + type-aware lint + test — run before calling work done
 pnpm build          # tsc --build across the workspace (solution-style project references)
 pnpm typecheck      # per-package `tsc --project tsconfig.test.json` (sources *and* tests)
-pnpm lint           # oxlint + oxfmt --check + scripts/packages.mjs check (package manifests)
+pnpm lint           # oxlint + oxfmt --check + package manifests + the docs check
+pnpm docs:check     # links, names, ts examples, version text and history phrases in the docs
 pnpm lint:types     # type-aware oxlint rules (slower, separate from `lint`)
 pnpm format         # oxlint --fix && oxfmt — never hand-format
 pnpm test           # vitest run
@@ -108,6 +109,11 @@ style.
 - An issue whose work changes what a doc says names that doc under
   **Docs to update**. The PR that settles the issue updates the doc and removes
   its line from "Open issues".
+- `pnpm docs:check` fails on a broken link, a backticked name the source lacks, a
+  `ts` example that does not compile, stale "Whorl x.y.z" text, and history phrases
+  such as "used to". Setup an example needs but a reader does not goes in a
+  `<!-- docs-check setup ... -->` comment right above it. Mark a deliberately
+  incomplete example `ts partial`.
 - Reference an issue in a doc as a markdown link to its URL,
   `[#51](https://github.com/rrharvey/whorl/issues/51)`. A bare `#51` does not
   link inside a rendered file.

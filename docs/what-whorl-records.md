@@ -48,7 +48,7 @@ Only a tool or the host observes these, so the host stores them:
   its record by the `runId` and `stepId` the check receives.
 - Every version of the content a slot's `ref` member names. The log holds only a hash of
   the text, so the host's copy of that version is the only one. A host that overwrites or
-  deletes it can no longer rebuild any step that read it.
+  deletes it cannot rebuild any step that read it.
 
 We removed the parts of whorl that asked a host to hand these over: a spend meter on the
 tool context, a `detail` on a tool's result, and a record of model calls made outside any
@@ -75,10 +75,10 @@ A handler receives these with every call, in its `ToolContext`
 | `idempotencyKey` | The call's intent record, which stays the same if the call is retried |
 
 A host keeps its own table keyed by these. Take a weather tool that calls a paid forecast
-service. Before the call, the handler writes a row to the host's `outside_calls` table
-with `run_id`, `tool_call_id`, `tenant_id`, `conversation_id`, the provider and the
-request. When the call returns, it fills in the response, the usage and the cost. A report
-on one turn reads the run's events from whorl and the rows with the same `run_id` from
+service. Before the call, the handler writes a row to the host's own table of outside calls. The row
+holds the run id, the tool call id, the tenant id, the conversation id, the provider and
+the request. When the call returns, it fills in the response, the usage and the cost. A report
+on one turn reads the run's events from whorl and the rows with the same run id from
 the host's table. A call made outside any turn goes in the same table with the run and
 tool call columns empty.
 

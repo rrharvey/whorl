@@ -29,7 +29,7 @@ The interface as a whole, and the SQLite and memory drivers, are on
 **`listStreams` returns a conversation's streams**: the conversation's own stream plus
 one per run that has ever opened. It is the only way to find a conversation's runs, and
 the reason is a circle. Everything else in the system is learned by reading the log, but
-"which streams exist" cannot be, because a reader would have to read the streams to
+"which streams exist" cannot be, because a reader would need to read the streams to
 discover them. Something outside the log has to break the circle, and the driver already
 knows.
 
@@ -87,8 +87,8 @@ takes an `after` cursor (a bookmark naming where the last page ended), and passi
 rows.
 
 **Ordering comes from a counter, never a clock.** Each stream records a `created` tick
-and an `updated` tick from a counter in the store that only goes up. We rejected the wall
-clock for the reason `seq` exists: clocks skew and go backwards across a restore, and
+and an `updated` tick from a counter in the store that only goes up. Whorl does not use the
+wall clock, for the reason `seq` exists: clocks skew and go backwards across a restore, and
 time orders nothing in this design. A display that wants a real date reads it from the
 log.
 
