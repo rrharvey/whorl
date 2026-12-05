@@ -138,6 +138,18 @@ describe('parseSlotDeclaration', () => {
     )
   })
 
+  it('accepts a position on either side of the conversation', () => {
+    for (const position of ['before', 'after']) {
+      expect(parseSlotDeclaration({ ...VALID, position }).ok).toBe(true)
+    }
+  })
+
+  it('rejects a position it does not know', () => {
+    const result = parseSlotDeclaration({ ...VALID, position: 'first' })
+    expect(result.ok).toBe(false)
+    expect(result.ok ? [] : result.issues).toContain('position must be one of: before, after')
+  })
+
   it('rejects a trust level it does not know', () => {
     const result = parseSlotDeclaration({ ...VALID, trust: 'full' })
     expect(result.ok).toBe(false)

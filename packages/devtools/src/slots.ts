@@ -68,13 +68,18 @@ export interface SlotMemberView {
 
 export interface SlotView {
   readonly slot: string
+  /** Which side of the messages this slot went on. */
+  readonly position: 'before' | 'after'
   readonly members: readonly SlotMemberView[]
 }
 
 export type StepSlots =
   | {
       readonly stepIndex: number
-      /** Whether the slot block went in front of the messages or after them. */
+      /**
+       * Where the agent put its slots: in front of the messages or after them.
+       * A slot that declared its own position says so on its own view.
+       */
       readonly position: 'before' | 'after'
       readonly slots: readonly SlotView[]
     }
@@ -113,9 +118,10 @@ export async function runSlots(
       })
       continue
     }
+    const position = recipe.slotBlockPosition ?? 'after'
     // oxlint-disable-next-line eslint/no-await-in-loop
-    const slots = await Promise.all(stated.map((slot) => reader.view(slot)))
-    out.push({ stepIndex, position: recipe.slotBlockPosition ?? 'after', slots })
+    const slots = await Promise.all(stated.map((slot) => reader.view(slot, position)))
+    out.push({ stepIndex, position, slots })
   }
   return { runId, steps: out }
 }
@@ -131,8 +137,11 @@ export type RecordedSlotsResolved =
   | { readonly ok: false; readonly reason: string }
 
 export interface SlotReader {
-  /** One slot as the panel shows it: each member's pin and its text. */
-  view(slot: RenderedSlot): Promise<SlotView>
+  /**
+   * One slot as the panel shows it: each member's pin and its text, and the
+   * side it went on. `position` is where the step put slots that declared none.
+   */
+  view(slot: RenderedSlot, position: 'before' | 'after'): Promise<SlotView>
   /**
    * The step's slots as assembly had them, ready for `replay`. Refuses when a
    * member cannot be read or its source has changed, because the rebuilt bytes
@@ -167,7 +176,7 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
   }
 
   return {
-    async view(slot) {
+    async view(slot, position) {
       const renderer = declarationOf(slot.slot)?.memberRenderer
       const members = await Promise.all(
         slot.members.map(async ({ key, member }): Promise<SlotMemberView> => {
@@ -179,7 +188,7 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
           }
         }),
       )
-      return { slot: slot.slot, members }
+      return { slot: slot.slot, position: slot.position ?? position, members }
     },
 
     async resolve(stated) {
@@ -213,6 +222,8 @@ export function slotReader(source: SlotSource | undefined): SlotReader {
           // From the record, not the declaration. The tag a member went out in
           // is part of the bytes, and the record says which one it was.
           ...(slot.trust === 'host' ? { trust: 'host' as const } : {}),
+          // From the record too. Which side a slot went on moves its bytes.
+          ...(slot.position === undefined ? {} : { position: slot.position }),
         })
       }
       return { ok: true, slots }

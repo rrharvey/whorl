@@ -14,6 +14,7 @@ import {
   UNANSWERED_TOOL_RESULT,
 } from './default.js'
 import {
+  hasValue,
   isStated,
   type Deviation,
   type RenderedSlot,
@@ -278,6 +279,119 @@ describe('where the slot block goes', () => {
         DEFAULT_POLICY.replay(input(path, { slots: SLOTS }), settings, decision.deviations),
       ).toStrictEqual(decision.blocks)
     }
+  })
+})
+
+describe('a slot that declares its own position', () => {
+  // A profile that holds still goes in front. A draft that changes goes after.
+  const PROFILE: ResolvedSlot = {
+    ...resolvedSlot('profile', [slotMember('units', 'metric')]),
+    position: 'before',
+  }
+  const DRAFT = resolvedSlot('draft', [slotMember('note', 'eggs, milk')])
+  const SLOTS = [PROFILE, DRAFT]
+  const PATH = [node('n1', 'user', 'hello'), node('n2', 'assistant', 'hi')]
+  const PROMPT = { text: 'be brief', version: 'sp@3' }
+
+  it('goes on its own side, and the rest go where the agent puts them', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT }),
+    )
+    expect(said(decision.blocks)).toStrictEqual([
+      'system:be brief',
+      'user:data units: metric',
+      'user:hello',
+      'assistant:hi',
+      'user:data note: eggs, milk',
+    ])
+  })
+
+  it('marks the slot block in front and the transcript, and never the block after', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT }),
+    )
+    expect(said(decision.blocks.filter((block) => block.cacheBreakpoint === true))).toStrictEqual([
+      'user:data units: metric',
+      'assistant:hi',
+    ])
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({
+      region: 'transcript',
+      nodeId: nodeId('n2'),
+    })
+  })
+
+  it('records the position only for a slot that left the agent’s side', () => {
+    const decision = DEFAULT_POLICY.decide(input(PATH, { slots: SLOTS }), config())
+    const slots = decision.recipe.slots
+    expect(slots !== undefined && hasValue(slots) ? slots.value : undefined).toStrictEqual([
+      {
+        slot: 'profile',
+        members: [{ key: 'units', member: { kind: 'value', value: inlineText('metric') } }],
+        position: 'before',
+      },
+      {
+        slot: 'draft',
+        members: [{ key: 'note', member: { kind: 'value', value: inlineText('eggs, milk') } }],
+      },
+    ])
+    // A slot that names the agent's own side records nothing extra.
+    const same = DEFAULT_POLICY.decide(
+      input(PATH, { slots: SLOTS }),
+      config({ slotBlockPosition: 'before' }),
+    ).recipe.slots
+    expect(
+      same !== undefined && hasValue(same) ? same.value.map((slot) => slot.position) : undefined,
+    ).toStrictEqual([undefined, undefined])
+  })
+
+  it('moves a slot that names `after` behind the transcript when the agent puts slots in front', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input(PATH, { slots: [{ ...DRAFT, position: 'after' }, PROFILE] }),
+      config({ slotBlockPosition: 'before' }),
+    )
+    expect(said(decision.blocks)).toStrictEqual([
+      'user:data units: metric',
+      'user:hello',
+      'assistant:hi',
+      'user:data note: eggs, milk',
+    ])
+  })
+
+  it('lays the blocks out the same way in `replay` as in `decide`, with and without an eviction', () => {
+    const long = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    for (const [path, budgetLimit] of [
+      [PATH, 1000],
+      [long, 40],
+    ] as const) {
+      const settings = config({ systemPrompt: PROMPT, budgetLimit, headroom: 0 })
+      const decision = DEFAULT_POLICY.decide(input(path, { slots: SLOTS }), settings)
+      expect(
+        DEFAULT_POLICY.replay(input(path, { slots: SLOTS }), settings, decision.deviations),
+      ).toStrictEqual(decision.blocks)
+    }
+  })
+
+  it('marks only the slot block in front when eviction fired', () => {
+    const path = [
+      node('n1', 'user', 'x'.repeat(40)),
+      node('n2', 'assistant', 'x'.repeat(40)),
+      node('n3', 'user', 'x'.repeat(40)),
+    ]
+    const decision = DEFAULT_POLICY.decide(
+      input(path, { slots: SLOTS }),
+      config({ systemPrompt: PROMPT, budgetLimit: 40, headroom: 0 }),
+    )
+    expect(decision.deviations.map((deviation) => deviation.kind)).toContain('evicted')
+    expect(said(decision.blocks.filter((block) => block.cacheBreakpoint === true))).toStrictEqual([
+      'user:data units: metric',
+    ])
+    expect(decision.recipe.cacheBreakpoint).toStrictEqual({ region: 'slots' })
   })
 })
 
@@ -959,7 +1073,7 @@ describe('the recipe', () => {
       providerId: 'anthropic',
       sampling: SAMPLING,
       assemblyPolicyId: 'whorl/default',
-      assemblyPolicyVersion: 7,
+      assemblyPolicyVersion: 8,
       reducerVersion: 'whorl/reducer@1',
       resolverVersions: [],
       memberRendererVersions: [],

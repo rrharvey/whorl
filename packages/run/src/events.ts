@@ -611,6 +611,8 @@ export interface ContextAssembledPayload {
   /**
    * Where the slot block went: after the transcript, or in front of it. Moving
    * it moves bytes, so a rebuild that guessed would not reproduce the payload.
+   * From `whorl/default@8`, a slot that declared its own position says so on
+   * its entry in `slots`, and this names where every other slot went.
    *
    * Absent when whatever wrote the record has no such setting — an older build
    * of the default policy, or a host's own policy — and `assemblyPolicyId` with
@@ -663,7 +665,9 @@ export interface ContextAssembledPayload {
    * This names the last marker. Under `whorl/default@4`, a slot block that
    * renders in front of the transcript also gets a marker at its own end
    * whenever this one is in the transcript. That second marker follows from
-   * `slotBlockPosition` and this field, so the record does not repeat it.
+   * where each slot went and this field, so the record does not repeat it.
+   * `region: 'slots'` names the slot block in front of the transcript, which
+   * is the only slot block that ever carries a marker.
    */
   readonly cacheBreakpoint?: CacheBreakpoint
   readonly renderedHash: ContentHash
@@ -1167,6 +1171,13 @@ export interface RenderedSlot {
    * written before the field existed.
    */
   readonly trust?: 'host'
+  /**
+   * Present only for a slot that went on the other side of the transcript from
+   * the record's `slotBlockPosition`, because it declared a position of its
+   * own. Absent means the slot went where `slotBlockPosition` says, which is
+   * also every record written before the field existed.
+   */
+  readonly position?: SlotBlockPosition
 }
 
 /**

@@ -61,6 +61,17 @@ export type SlotOrder =
 export type SlotTrust = 'external' | 'host'
 
 /**
+ * Which side of the conversation a slot's members go on in each request.
+ *
+ * `before` puts them between the system prompt and the conversation. `after`
+ * puts them after the conversation. A slot that holds still from step to step,
+ * such as a user's profile, caches best `before`. A slot that changes on most
+ * steps, such as a draft the model keeps editing, costs least `after`, because
+ * a change there re-sends only what comes after the conversation.
+ */
+export type SlotPosition = 'before' | 'after'
+
+/**
  * Which members leave when a `set` slot has more than its budget allows.
  *
  * `oldest` keeps the last `maxMembers` that were added and drops the rest, so
@@ -163,6 +174,11 @@ interface SlotDeclarationBase {
    * that points at a page someone else controls.
    */
   readonly trust?: SlotTrust
+  /**
+   * Which side of the conversation this slot goes on. Left out, the agent's
+   * `slotBlockPosition` decides, the same as for every other slot.
+   */
+  readonly position?: SlotPosition
 }
 
 /**

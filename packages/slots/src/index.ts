@@ -18,6 +18,7 @@ export type {
   SlotDeclaration,
   SlotEviction,
   SlotOrder,
+  SlotPosition,
   SlotScope,
   SlotShape,
   SlotTrust,

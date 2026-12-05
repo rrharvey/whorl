@@ -45,6 +45,7 @@ const SLOTS = {
       slots: [
         {
           slot: 'pinned-note',
+          position: 'before',
           members: [
             {
               member: { kind: 'ref', ref: 'groceries', versionId: 'v1', contentHash: 'sha256:aa' },

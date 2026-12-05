@@ -88,9 +88,12 @@ function unavailableReason(shown: SlotMemberView['shown']): string {
   return shown.status === 'unavailable' ? `Text not shown: ${shown.reason}.` : ''
 }
 
-function SlotBlock(props: { readonly step: Extract<StepSlots, { slots: unknown }> }) {
+function SlotBlock(props: {
+  readonly step: Extract<StepSlots, { slots: unknown }>
+  readonly side: 'before' | 'after'
+}) {
   return (
-    <For each={props.step.slots}>
+    <For each={props.step.slots.filter((slot) => slot.position === props.side)}>
       {(slot) => (
         <For each={slot.members}>{(view) => <SlotMember slot={slot.slot} view={view} />}</For>
       )}
@@ -123,8 +126,14 @@ function AsConfigured(props: {
     const step = props.slots
     return step !== undefined && 'slots' in step ? step : undefined
   }
-  const before = () => (shown()?.position === 'before' ? shown() : undefined)
-  const after = () => (shown()?.position === 'after' ? shown() : undefined)
+  // Each slot goes on its own side, so a step can have slots in front of the
+  // messages and after them at once.
+  const on = (side: 'before' | 'after') => {
+    const step = shown()
+    return step?.slots.some((slot) => slot.position === side) === true ? step : undefined
+  }
+  const before = () => on('before')
+  const after = () => on('after')
   return (
     <>
       <p class="rail-hint mono">
@@ -171,7 +180,7 @@ function AsConfigured(props: {
       </Show>
       <ToolsOffered tools={props.context.tools ?? []} />
       <Show when={before()} keyed>
-        {(step) => <SlotBlock step={step} />}
+        {(step) => <SlotBlock step={step} side="before" />}
       </Show>
       <For
         each={props.context.messages}
@@ -198,7 +207,7 @@ function AsConfigured(props: {
         )}
       </For>
       <Show when={after()} keyed>
-        {(step) => <SlotBlock step={step} />}
+        {(step) => <SlotBlock step={step} side="after" />}
       </Show>
     </>
   )

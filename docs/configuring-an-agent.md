@@ -199,6 +199,20 @@ written to the cache again. So an agent whose slots change on most steps should 
 `after`. [`provider-caching.md`](./provider-caching.md) explains where the cache markers
 go.
 
+An agent with one slot that holds still and one that changes can have both. A slot's own
+`position` overrides `slotBlockPosition` for that slot. A notes app puts the user's
+profile in front and the open note after:
+
+```js
+slots: [
+  { name: 'profile', position: 'before' /* ...the rest of the declaration */ },
+  { name: 'open-note' /* no position, so slotBlockPosition decides: after */ },
+]
+```
+
+The profile then caches with the conversation, and a change to the note re-sends only the
+note.
+
 ## Keeping a tool's results
 
 When the request runs over budget, the default policy trims old turns, oldest first. A
