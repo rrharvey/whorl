@@ -70,7 +70,8 @@ Money shows only when you give `whorl-dev` a [price sheet](./glossary.md#price-s
 cost and time add up.
 
 A reply a [guardrail](./glossary.md#guardrail) checked wears a badge: `checked`, `replaced`, `edited` or
-`check failed`.
+`check failed`. When several checks ran, the badge shows the verdict that changed the
+reply most and how many checks ran.
 
 ### Live updates
 

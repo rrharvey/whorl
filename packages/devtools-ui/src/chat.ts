@@ -7,7 +7,7 @@
  * record does not hold. A message is a `message.appended` event. A tool call is
  * every event that carries its call id, plus the message that answered it. A
  * run line is every event one run wrote. A reply a guardrail checked carries
- * that check's verdict, from the step's `guardrail.evaluated`.
+ * every check's verdict, from the step's `guardrail.evaluated` events.
  *
  * Each item keeps the index of the event it came from. The folds in `folds.ts`
  * take an index, so anything the chat shows can be asked "how did things stand
@@ -73,11 +73,48 @@ export interface ChatToolCall<E extends ChatEvent = ChatEvent> {
   readonly index: number
 }
 
-/** What a guardrail decided about one step's text, off its `guardrail.evaluated`. */
-export interface ChatGuardrail {
+/** What one guardrail decided about a step's text, off its `guardrail.evaluated`. */
+export interface ChatGuardrailCheck {
+  readonly guardrailId: string
   /** `allow`, `replace`, `edit` or `error`, or a verdict a newer build wrote. */
   readonly verdict: string
   readonly reasons: readonly string[]
+}
+
+/**
+ * What the guardrails decided about one step's text. A run may list several
+ * checks, and each writes its own `guardrail.evaluated`.
+ */
+export interface ChatGuardrail {
+  /** The verdict that changed the text most, so a badge shows what happened to the reply. */
+  readonly verdict: string
+  /** Every check's reasons, in the order the checks ran. */
+  readonly reasons: readonly string[]
+  /** Every check that ran on the step, in order. */
+  readonly checks: readonly ChatGuardrailCheck[]
+}
+
+/** How much each verdict says about the reply, from a check that threw down to an allow. */
+const VERDICT_WEIGHT: Readonly<Record<string, number>> = {
+  error: 4,
+  replace: 3,
+  edit: 2,
+  allow: 0,
+}
+
+/** Adds one check to what a step's guardrails decided so far. */
+function withCheck(sofar: ChatGuardrail | undefined, check: ChatGuardrailCheck): ChatGuardrail {
+  const checks = [...(sofar?.checks ?? []), check]
+  // A verdict a newer build wrote outweighs an allow, so it still shows.
+  const weight = (verdict: string) => VERDICT_WEIGHT[verdict] ?? 1
+  const strongest = checks.reduce((top, next) =>
+    weight(next.verdict) > weight(top.verdict) ? next : top,
+  )
+  return {
+    verdict: strongest.verdict,
+    reasons: checks.flatMap((entry) => entry.reasons),
+    checks,
+  }
 }
 
 /**
@@ -317,7 +354,10 @@ export function buildChat<E extends ChatEvent>(
           ? payload['reasons'].filter((reason): reason is string => typeof reason === 'string')
           : []
         const verdict = typeof payload['verdict'] === 'string' ? payload['verdict'] : 'unknown'
-        checks.set(stepKey(runId, event.stepIndex), { verdict, reasons })
+        const guardrailId =
+          typeof payload['guardrailId'] === 'string' ? payload['guardrailId'] : 'unknown'
+        const key = stepKey(runId, event.stepIndex)
+        checks.set(key, withCheck(checks.get(key), { guardrailId, verdict, reasons }))
       }
     } else if (event.type === 'model.request.retried') {
       if (step !== undefined) step.retries += 1

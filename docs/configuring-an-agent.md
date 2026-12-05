@@ -5,7 +5,7 @@
 `defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
 definition holds the model, the system prompt and its version, sampling, per-step
 settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
-pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrail](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
+pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrails](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
 
 A definition leaves out what belongs to where the agent runs: the model provider and its
@@ -45,7 +45,7 @@ and a host tool named `load_skill` or `read_skill_file` on an agent with skills.
 | `dataNotice`          | Whether the system prompt ends with the notice on reading slot content      |
 | `resolvers`           | Code that turns a slot member's reference into text                         |
 | `hooks`               | Code that runs before every step and may write slot operations              |
-| `guardrail`           | A check on each covered step's text before it is sent or stored             |
+| `guardrails`          | Checks on each covered step's text before it is sent or stored, in order    |
 | `skills`              | Instructions the model loads when a task needs them. See "Skills"           |
 | `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
 

@@ -314,10 +314,10 @@ const noLinks: Guardrail = {
   },
 }
 
-// in defineAgent: guardrail: noLinks
+// in defineAgent: guardrails: [noLinks]
 ```
 
-Four things to know:
+Five things to know:
 
 - **Checked replies don't stream.** The user gets the reply all at once after the check,
   never word by word. To keep some replies streaming, choose which steps get checked with
@@ -328,6 +328,9 @@ Four things to know:
   including the ones that allow the reply and the ones that throw.
 - **A tool's own answer is not checked.** When a tool ends the turn with its result, your
   code wrote that text, so the guardrail does not run.
+- **Several guardrails run in order.** Each one checks the text the one before it let
+  through, and a `replace` stops the rest.
+  [`checking-a-reply.md`](./checking-a-reply.md#several-checks) has the rules.
 
 ### Choosing which steps get checked: `covers`
 

@@ -203,6 +203,8 @@ export async function recordTurn(
     /** The clock every event of the turn is stamped with. */
     readonly now?: () => number
     readonly guardrail?: Guardrail
+    /** The checks the turn runs, in order. */
+    readonly guardrails?: readonly Guardrail[]
     /** The renderer the turn sends with. Left out, the turn uses `jsonRenderer`. */
     readonly renderer?: Renderer
     /** Records the turn as a run beneath this one. */
@@ -243,6 +245,7 @@ export async function recordTurn(
     ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
+    ...(options.guardrails === undefined ? {} : { guardrails: options.guardrails }),
     ...(options.parentRunId === undefined ? {} : { parentRunId: options.parentRunId }),
   })
   return result.runId

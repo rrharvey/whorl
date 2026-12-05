@@ -742,6 +742,7 @@ function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
     tools: agent.tools ?? NO_TOOLS,
     ...(agent.slots === undefined ? {} : { slots: agent.slots }),
     ...(agent.hooks === undefined ? {} : { hooks: agent.hooks }),
+    ...(agent.guardrails === undefined ? {} : { guardrails: agent.guardrails }),
     ...(agent.guardrail === undefined ? {} : { guardrail: agent.guardrail }),
   }
 }

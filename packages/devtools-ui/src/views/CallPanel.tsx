@@ -248,11 +248,18 @@ function ResponseTab(props: {
       </Show>
 
       <For each={props.call.guardrails.map(guardrailCheck)}>
-        {(check) => (
+        {(check, at) => (
           <div class="req-group">
             <p class="mono req-group-title">
               guardrail.evaluated · {check.guardrailId ?? '?'}
               <Show when={check.guardrailVersion}> v{check.guardrailVersion}</Show>
+              {/* Checks run in the order the host listed them, each on the text the one before let through. */}
+              <Show when={props.call.guardrails.length > 1}>
+                <span class="dim">
+                  {' '}
+                  · check {at() + 1} of {props.call.guardrails.length}
+                </span>
+              </Show>
             </p>
             <Fact label="verdict" hint="What the check decided about the model's text.">
               <Badge kind={guardrailBadge(check.verdict).kind}>{check.verdict}</Badge>

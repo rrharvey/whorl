@@ -96,6 +96,7 @@ describe('defineAgent', () => {
       dataNotice: true,
       resolvers: [],
       hooks: [],
+      guardrails: [],
       skills: [],
       skillLimit: 4,
     })
@@ -228,7 +229,33 @@ describe('defineAgent with slots', () => {
     expect(notes.slots).toEqual([OPEN_NOTE])
     expect(notes.resolvers).toEqual([NOTES])
     expect(notes.hooks).toEqual([LOAD_OPEN_NOTE])
-    expect(notes.guardrail).toBe(ALLOW_ALL)
+    // The single `guardrail` is read as a list of one.
+    expect(notes.guardrails).toStrictEqual([ALLOW_ALL])
+  })
+
+  it('keeps a list of guardrails in the order given', () => {
+    const second = { ...ALLOW_ALL, id: 'second' }
+    const notes = defineAgent({ model: 'm', systemPrompt: 'p', guardrails: [second, ALLOW_ALL] })
+    expect(notes.guardrails).toStrictEqual([second, ALLOW_ALL])
+    expect(agentRunOptions(notes, PROVIDER).guardrails).toStrictEqual([second, ALLOW_ALL])
+  })
+
+  it('throws when both guardrails and guardrail are set', () => {
+    expect(() =>
+      defineAgent({ model: 'm', systemPrompt: 'p', guardrails: [ALLOW_ALL], guardrail: ALLOW_ALL }),
+    ).toThrow('set guardrails or guardrail, not both')
+  })
+
+  it('throws on two guardrails with one id', () => {
+    expect(() =>
+      defineAgent({ model: 'm', systemPrompt: 'p', guardrails: [ALLOW_ALL, ALLOW_ALL] }),
+    ).toThrow(`two guardrails are declared with the id ${ALLOW_ALL.id}`)
+  })
+
+  it('has no guardrails, and hands none on, when none are set', () => {
+    const plain = defineAgent({ model: 'm', systemPrompt: 'p' })
+    expect(plain.guardrails).toStrictEqual([])
+    expect('guardrails' in agentRunOptions(plain, PROVIDER)).toBe(false)
   })
 
   it('throws when a ref slot names a resolver the definition lacks', () => {
@@ -332,7 +359,7 @@ describe('agentRunOptions', () => {
     expect(options.slots?.declarations).toEqual([OPEN_NOTE])
     expect(options.slots?.resolvers?.get('notes')).toBe(NOTES)
     expect(options.hooks?.hooks).toEqual([LOAD_OPEN_NOTE])
-    expect(options.guardrail).toBe(ALLOW_ALL)
+    expect(options.guardrails).toStrictEqual([ALLOW_ALL])
   })
 
   it('hands on where the slots go', () => {

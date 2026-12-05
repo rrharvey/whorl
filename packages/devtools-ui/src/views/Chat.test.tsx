@@ -249,4 +249,18 @@ describe('the conversation screen', () => {
     expect(rail?.textContent).toContain('See example.com.')
     expect(rail?.textContent).toContain('step_1')
   })
+
+  it('counts the checks on a reply that several guardrails checked', () => {
+    const second: TimelineEvent = {
+      ...event(6, 176, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1, stepId: 'step_1' }),
+      payload: { guardrailId: 'polite', guardrailVersion: '1', verdict: 'allow', durationMs: 2 },
+    }
+    const twice = [...checkedEvents.slice(0, 8), second, ...checkedEvents.slice(8)]
+    const container = open(twice)
+    fireEvent.click(button(container, 'replaced · 2 checks · link'))
+    fireEvent.keyDown(document.body, { key: '2' })
+    const rail = container.querySelector('.rail')
+    expect(rail?.textContent).toContain('no-links v2 · check 1 of 2')
+    expect(rail?.textContent).toContain('polite v1 · check 2 of 2')
+  })
 })

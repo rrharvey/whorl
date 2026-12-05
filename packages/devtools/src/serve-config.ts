@@ -64,6 +64,7 @@ const HOST_OPTION_FIELDS = {
   tools: true,
   slots: true,
   hooks: true,
+  guardrails: true,
   guardrail: true,
   secretHashKey: true,
 } as const satisfies Record<keyof HostOptions, true>

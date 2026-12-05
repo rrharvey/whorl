@@ -120,7 +120,8 @@ bytes" shows it as sent. A search box marks every match, and a button copies the
 The tab shows `stopReason`, `deltaCount`, the reply as recorded, and each tool call the
 model asked for with its arguments. A failed call shows its `code`, `message` and `status`.
 The provider's usage object shows as the provider sent it. A [guardrail](./glossary.md#guardrail)'s check on the
-step shows here too, with its verdict, reasons and timing. The tab has no raw response
+step shows here too, with its verdict, reasons and timing. When several checks ran, each
+shows in the order it ran, numbered, such as `check 1 of 2`. The tab has no raw response
 body, because Whorl never records one.
 
 ### Usage

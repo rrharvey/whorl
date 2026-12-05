@@ -89,6 +89,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - type `GuardrailEvaluated`: The `guardrail.evaluated` event.
 - interface `GuardrailEvaluatedPayload`: A host's guardrail checked a step's final text before it was sent or stored.
 - interface `GuardrailInput`: What a check is told about the text it judges.
+- interface `GuardrailSource`: Where a run's guardrails come from: a list, or the single check a host set before lists.
 - type `GuardrailVerdict`: What the check decided.
 - function `hasValue(field: Restated<T>): field is RestatedValue<T>`: True when the value is right here, with nothing to fetch and no hop to follow.
 - const `HOST_DATA_TAG: "context"`: The tag around content the host wrote and vouches for.
@@ -176,6 +177,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - interface `ResolvedConfig`: The same config with every default filled in and no optional keys.
 - interface `ResolvedSlot`: One slot with its members resolved to content, ready to render into the model's context.
 - interface `ResolvedSlotMember`: One member of a slot, ready to render.
+- function `resolveGuardrails(source: GuardrailSource): readonly Guardrail[]`: The guardrails a run asks, in the order it asks them.
 - interface `Resolver`: Turns a reference stored in a slot into the content the model sees.
 - function `resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry`: Builds a registry.
 - interface `ResolverRegistry`: Looks a resolver up by the id a slot declaration names.

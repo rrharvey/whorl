@@ -110,7 +110,7 @@ interface Taken {
 
 async function take(
   script: FakeScript | readonly FakeScript[],
-  check: Guardrail,
+  check: Guardrail | readonly Guardrail[],
   over: Partial<TurnRequest> = {},
 ): Promise<Taken> {
   const { store, conversation } = await asked()
@@ -124,7 +124,7 @@ async function take(
     model: 'fake-1',
     sampling: { maxOutputTokens: 64 },
     assembly: { budgetLimit: 100_000 },
-    guardrail: check,
+    ...('check' in check ? { guardrail: check } : { guardrails: check }),
     now: () => NOW,
     sink: (event: WhorlEvent) => {
       if (event.type === MODEL_OUTPUT_DELTA) streamed.push(event.type)
@@ -355,5 +355,127 @@ describe('a guardrail', () => {
     )
     expect(result.ok).toBe(true)
     expect(await evaluations(store, result.runId)).toStrictEqual([])
+  })
+})
+
+/** A check that records the text it was handed, under its own id. */
+function seeing(
+  id: string,
+  seen: string[],
+  verdict: (text: string) => Awaited<ReturnType<Guardrail['check']>>,
+  covers?: Guardrail['covers'],
+): Guardrail {
+  return {
+    id,
+    version: '1',
+    check: ({ text }) => {
+      seen.push(`${id}: ${text}`)
+      return verdict(text)
+    },
+    ...(covers === undefined ? {} : { covers }),
+  }
+}
+const ALLOW = () => ({ verdict: 'allow' }) as const
+
+describe('a list of guardrails', () => {
+  it('asks each check in order, and an allow passes the text on unchanged', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('Rain by noon.'), [
+      seeing('first', seen, ALLOW),
+      seeing('second', seen, ALLOW),
+    ])
+    expect(result.ok).toBe(true)
+    expect(seen).toStrictEqual(['first: Rain by noon.', 'second: Rain by noon.'])
+    expect((await evaluations(store, result.runId)).map((e) => e.guardrailId)).toStrictEqual([
+      'first',
+      'second',
+    ])
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'model' }])
+  })
+
+  it('hands the next check the edited text, and stores the last edit as the host’s', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('Rain by noon. Call 555-0100.'), [
+      seeing('no-phones', seen, (text) => ({
+        verdict: 'edit',
+        text: text.replace(' Call 555-0100.', ''),
+        reasons: ['phone'],
+      })),
+      seeing('polite', seen, ALLOW),
+    ])
+    expect(seen).toStrictEqual(['no-phones: Rain by noon. Call 555-0100.', 'polite: Rain by noon.'])
+    const [edit, allow] = await evaluations(store, result.runId)
+    // Each event's `withheld` is the text that check was handed, so the chain
+    // reads back from the log one link at a time.
+    expect(edit).toMatchObject({ guardrailId: 'no-phones', verdict: 'edit' })
+    expect(edit?.withheld).toMatchObject({ data: 'Rain by noon. Call 555-0100.' })
+    expect(allow).toMatchObject({ guardrailId: 'polite', verdict: 'allow' })
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'system' }])
+  })
+
+  it('ends the chain at a replace, and the checks after it write nothing', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('See example.com.'), [
+      seeing('no-links', seen, () => ({ verdict: 'replace', text: 'Rain by noon.' })),
+      seeing('never', seen, ALLOW),
+    ])
+    expect(seen).toStrictEqual(['no-links: See example.com.'])
+    expect((await evaluations(store, result.runId)).map((e) => e.guardrailId)).toStrictEqual([
+      'no-links',
+    ])
+    expect(await answers(store)).toStrictEqual([{ text: 'Rain by noon.', initiator: 'system' }])
+  })
+
+  it('ends the chain at a throw, and names the check in the failure', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('Rain by noon.'), [
+      seeing('rules', seen, () => {
+        throw new Error('the rules did not load')
+      }),
+      seeing('never', seen, ALLOW),
+    ])
+    expect(result).toMatchObject({
+      ok: false,
+      code: GUARDRAIL_FAILED,
+      message: 'the guardrail rules threw: the rules did not load',
+    })
+    expect((await evaluations(store, result.runId)).map((e) => e.verdict)).toStrictEqual(['error'])
+  })
+
+  it('stops asking once an edit leaves no text', async () => {
+    const seen: string[] = []
+    const { result, store } = await take(SAY('See example.com.'), [
+      seeing('no-links', seen, () => ({ verdict: 'edit', text: '' })),
+      seeing('never', seen, ALLOW),
+    ])
+    expect(seen).toStrictEqual(['no-links: See example.com.'])
+    expect(await evaluations(store, result.runId)).toHaveLength(1)
+  })
+
+  it('holds back a step any check covers, and asks only the checks that cover it', async () => {
+    const seen: string[] = []
+    const { result, streamed, store } = await take(SAY('Rain by noon.'), [
+      seeing('off', seen, ALLOW, () => false),
+      seeing('on', seen, ALLOW, () => true),
+    ])
+    expect(streamed).toStrictEqual([])
+    expect(seen).toStrictEqual(['on: Rain by noon.'])
+    expect((await evaluations(store, result.runId)).map((e) => e.guardrailId)).toStrictEqual(['on'])
+  })
+
+  it('streams a step no check covers', async () => {
+    const seen: string[] = []
+    const { streamed } = await take(SAY('Rain by noon.'), [seeing('off', seen, ALLOW, () => false)])
+    expect(streamed.length).toBeGreaterThan(0)
+    expect(seen).toStrictEqual([])
+  })
+
+  it('refuses both a list and a single check, and two checks with one id', async () => {
+    await expect(
+      take(SAY('hi'), guardrail(ALLOW), { guardrails: [guardrail(ALLOW)] }),
+    ).rejects.toThrow('set guardrails or guardrail, not both')
+    await expect(take(SAY('hi'), [guardrail(ALLOW), guardrail(ALLOW)])).rejects.toThrow(
+      'two guardrails are declared with the id no-links',
+    )
   })
 })
