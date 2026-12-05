@@ -1,3 +1,5 @@
+import type { CostRollup } from '@rrharvey/whorl-devtools'
+
 /**
  * A whole number as recorded, with a comma between each three digits so a
  * long one can be read at a glance. Never rounded and never abbreviated: a
@@ -86,6 +88,17 @@ export function formatSpend(figures: SpendFigures): string | undefined {
   const money = formatCost(figures.cost)
   const floor = figures.unmetered > 0 ? `at least ${money}` : money
   return figures.unpriced > 0 ? `${floor} + ${figures.unpriced} unpriced` : floor
+}
+
+/**
+ * What a run or a tool call cost in full, from its report, or `undefined`
+ * when nothing beneath it carried a cost. A total that leaves something out
+ * reads "at least", because it is a floor and not the bill.
+ */
+export function formatRollup(cost: CostRollup): string | undefined {
+  if (cost.total === undefined) return cost.complete ? undefined : 'unpriced'
+  const money = formatCost(cost.total)
+  return cost.complete ? money : `at least ${money}`
 }
 
 export function formatTimestamp(ts: number | undefined): string {

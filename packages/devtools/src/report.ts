@@ -390,19 +390,11 @@ export async function runReport(
     options.prices === undefined ? {} : { prices: options.prices },
   )
 
-  let hostRecords: readonly HostRecord[] = []
-  let state: HostRecordsState = { state: 'none' }
-  if (options.hostRecords !== undefined) {
-    try {
-      hostRecords = await options.hostRecords(
-        scope,
-        runs.map((run) => run.listing.runId),
-      )
-      state = { state: 'read', records: hostRecords.length }
-    } catch (error) {
-      state = { state: 'failed', message: error instanceof Error ? error.message : String(error) }
-    }
-  }
+  const { records: hostRecords, state } = await readHostRecords(
+    options.hostRecords,
+    scope,
+    runs.map((run) => run.listing.runId),
+  )
 
   const reports = buildRunReports({
     runs,
@@ -420,6 +412,53 @@ export async function runReport(
       ? {}
       : { priceSheet: { version: options.prices.version, currency: options.prices.currency } }),
   }
+}
+
+/**
+ * Asks the host for the records of the runs named, and says whether it could.
+ *
+ * With no provider the answer is no records and the state `none`. A provider
+ * that throws gives no records and the state `failed` with its message, so
+ * the report still comes back and a missing figure never reads as a zero.
+ * The run report and the conversation timeline both read records through
+ * this, so the two answer alike.
+ */
+export async function readHostRecords(
+  provider: HostRecordsProvider | undefined,
+  scope: ConversationScope,
+  runIds: readonly RunId[],
+): Promise<{ readonly records: readonly HostRecord[]; readonly state: HostRecordsState }> {
+  if (provider === undefined) return { records: [], state: { state: 'none' } }
+  try {
+    const records = runIds.length === 0 ? [] : await provider(scope, runIds)
+    return { records, state: { state: 'read', records: records.length } }
+  } catch (error) {
+    return {
+      records: [],
+      state: { state: 'failed', message: error instanceof Error ? error.message : String(error) },
+    }
+  }
+}
+
+/**
+ * The reports of the runs no other run in the conversation started, in the
+ * order given. A run beneath another sits inside its parent's report, so these
+ * are the reports whose costs add up to the conversation's without counting
+ * anything twice.
+ */
+export function rootReports(
+  runs: readonly ReportRunInput[],
+  reports: ReadonlyMap<string, RunReport>,
+): readonly RunReport[] {
+  const known = new Set(runs.map((run) => String(run.listing.runId)))
+  const roots: RunReport[] = []
+  for (const run of runs) {
+    const parent = run.listing.parentRunId
+    if (parent !== undefined && known.has(String(parent))) continue
+    const report = reports.get(String(run.listing.runId))
+    if (report !== undefined) roots.push(report)
+  }
+  return roots
 }
 
 /**

@@ -49,6 +49,7 @@ export {
   type ConversationTimeline,
   type TimelineEvent,
   type TimelineModelCall,
+  type TimelineOptions,
   type TimelineRun,
 } from './timeline.js'
 
@@ -79,6 +80,8 @@ export { conversationCost, runCost, type CostOptions, type CostReport } from './
 
 export {
   buildRunReports,
+  readHostRecords,
+  rootReports,
   runReport,
   type Breakdown,
   type CostRollup,

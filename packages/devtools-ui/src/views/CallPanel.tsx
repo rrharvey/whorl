@@ -42,6 +42,7 @@ import {
   formatRate,
   formatShare,
 } from '../format.js'
+import { findReport } from '../run-report.js'
 import { buildTrace } from '../trace.js'
 import { DiffTab, type StepRef } from './DiffTab.jsx'
 import {
@@ -375,13 +376,16 @@ function UsageTab(props: {
   const sent = () => inputTotal(props.call.usage)
   // The run's model calls in order, each with the bill so far.
   const running = createMemo(() => {
-    const rows = buildTrace(props.events, props.call.runId, props.timeline.calls).rows.filter(
-      (row) => row.kind === 'model',
-    )
+    const report = findReport(props.timeline.reports, props.call.runId)
+    // The run's own model calls. A run beneath has its own bill.
+    const rows = report === undefined ? [] : buildTrace(report).rows
     let total = 0
-    return rows.map((row) => {
-      if (row.cost?.state === 'priced') total += row.cost.amount
-      return { row, total }
+    return rows.flatMap((row) => {
+      if (row.kind !== 'model' || row.depth !== 0 || row.thing === undefined) return []
+      const figure = row.cost?.kind === 'figure' ? row.cost.figure : undefined
+      const amount = figure?.state === 'priced' ? figure.amount : undefined
+      if (amount !== undefined) total += amount
+      return [{ row, thing: row.thing, amount, total }]
     })
   })
   return (
@@ -488,7 +492,7 @@ function UsageTab(props: {
                   <tr
                     class="ptable-pick"
                     classList={{ current: each.row.stepIndex === props.call.stepIndex }}
-                    onClick={() => props.onInspect(each.row.thing)}
+                    onClick={() => props.onInspect(each.thing)}
                   >
                     <td class="mono">{each.row.stepIndex}</td>
                     <td class="num mono">
@@ -500,7 +504,7 @@ function UsageTab(props: {
                     </td>
                     <td class="num mono">{formatInt(each.row.outputTokens ?? 0)}</td>
                     <td class="num mono">
-                      {each.row.cost?.state === 'priced' ? each.row.cost.amount.toFixed(6) : '—'}
+                      {each.amount === undefined ? '—' : each.amount.toFixed(6)}
                     </td>
                     <td class="num mono">{each.total.toFixed(6)}</td>
                   </tr>

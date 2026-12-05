@@ -14,7 +14,18 @@ import type { ConversationTimeline, TimelineEvent } from '@rrharvey/whorl-devtoo
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, HEALTH_CLEAN, run, timelineOf, TREE } from '../fixtures.test-support.js'
+import {
+  event,
+  HEALTH_CLEAN,
+  modelNode,
+  report,
+  rollup,
+  run,
+  timelineOf,
+  tokens,
+  toolNode,
+  TREE,
+} from '../fixtures.test-support.js'
 import type { Place } from '../router.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
@@ -331,6 +342,80 @@ const CALLS: ConversationTimeline['calls'] = [
   },
 ]
 
+/**
+ * Run 1's report, as the server builds it from the same events: the work
+ * before each request, two model calls, and the tool call between them. One
+ * call has no price, so the run's total is a floor.
+ */
+const REPORT_R1 = report(
+  'r1',
+  100,
+  810,
+  [
+    [
+      {
+        kind: 'before-request',
+        span: { startTs: 110, endTs: 130, tookMs: 20 },
+        deviations: 0,
+        children: [],
+      },
+      modelNode(130, 400, {
+        stopReason: 'tool-use',
+        retryCount: 1,
+        retryWaitMs: 100,
+        usage: { inputTokens: 900, outputTokens: 100, cacheWriteTokens: 300 },
+        cost: {
+          state: 'unpriced',
+          reason: 'missing-rate',
+          priceSheetVersion: 'v1',
+          field: 'cacheWriteTokens',
+        },
+      }),
+      toolNode('t1', 'pantry', 420, 470),
+    ],
+    [
+      {
+        kind: 'before-request',
+        span: { startTs: 480, endTs: 500, tookMs: 20 },
+        deviations: 1,
+        children: [],
+      },
+      modelNode(500, 800, {
+        usage: { inputTokens: 300, outputTokens: 200, cacheReadTokens: 1200 },
+        cost: CALLS[1]?.cost ?? { state: 'unpriced', reason: 'no-price-sheet' },
+      }),
+    ],
+  ],
+  {
+    cost: rollup({ amount: 0.00244, unpricedModelCalls: 1, complete: false }),
+    tokens: {
+      modelCalls: tokens({
+        inputTokens: 1200,
+        outputTokens: 300,
+        cacheReadTokens: 1200,
+        cacheWriteTokens: 300,
+      }),
+      hostRecords: tokens(),
+    },
+    time: {
+      elapsedMs: 710,
+      activeMs: 710,
+      open: false,
+      buckets: {
+        beforeRequest: { ms: 40 },
+        modelCalls: { ms: 570, retryWaitMs: 100 },
+        guardrail: { ms: 0 },
+        tools: { ms: 50 },
+        clientWait: { ms: 0 },
+        subRuns: { ms: 0 },
+        other: { ms: 50 },
+      },
+    },
+  },
+)
+
+const REPORTS = [REPORT_R1, report('r2', 900, 910, [])]
+
 /** The button with these words on it, anywhere on the screen. */
 function button(container: HTMLElement, words: string, nth = 0): HTMLElement {
   const found = [...container.querySelectorAll<HTMLElement>('button')].filter((each) =>
@@ -390,6 +475,7 @@ function open(place?: Place) {
       [run('r1', 1, 'succeeded', SPENT), run('r2', 2)],
       { ...SPENT, runs: 2 },
       CALLS,
+      { reports: REPORTS, hostRecords: { state: 'none' } },
     ),
   )
   const { container } = render(() => (
@@ -425,24 +511,35 @@ describe('the run panel', () => {
     expect(asked('/cost')).toBe(0)
   })
 
-  it('lists the run as one row per model call and tool call, in the order they started', () => {
+  it('lists everything the run did from its report, in the order it started', () => {
     const { container } = open()
     openLine(container, 0)
     const rows = traceRows(container)
-    expect(rows.map((row) => row.dataset['kind'])).toStrictEqual(['model', 'tool', 'model'])
+    expect(rows.map((row) => row.dataset['kind'])).toStrictEqual([
+      'before',
+      'model',
+      'tool',
+      'before',
+      'model',
+    ])
+    const [, first, tool, , second] = rows
     // A model call shows its stop reason, its retries and its tokens in full.
-    expect(rows[0]?.textContent).toContain('nimbus-large')
-    expect(rows[0]?.textContent).toContain('tool-use')
-    expect(rows[0]?.textContent).toContain('1 retry')
-    expect(rows[0]?.textContent).toContain('900')
-    expect(rows[1]?.textContent).toContain('pantry')
-    expect(rows[2]?.textContent).toContain('1,200')
-    expect(rows[2]?.textContent).toContain('0.002440')
+    expect(first?.textContent).toContain('nimbus-large')
+    expect(first?.textContent).toContain('tool-use')
+    expect(first?.textContent).toContain('1 retry')
+    expect(first?.textContent).toContain('900')
+    expect(tool?.textContent).toContain('pantry')
+    expect(second?.textContent).toContain('1,200')
+    expect(second?.textContent).toContain('0.002440')
     // A call with tokens and no price says so, and the total says it left one out.
-    expect(rows[0]?.textContent).toContain('unpriced')
-    expect(container.querySelector('.chat-view .trace-total')?.textContent).toContain('0.002440 +')
-    // The time a call spent waiting to retry is drawn apart from the call's bar.
-    expect(rows[0]?.querySelectorAll('.trace-wait')).toHaveLength(1)
+    expect(first?.textContent).toContain('unpriced')
+    const total = container.querySelector<HTMLElement>('.chat-view .trace-total .trace-cost')
+    expect(total?.textContent).toContain('0.002440 +')
+    expect(total?.title).toContain('1 model call with no price')
+    // The planned wait between retries is told in the bar's hover.
+    expect(first?.querySelector<HTMLElement>('.trace-lane')?.title).toContain(
+      '100 ms of it planned as waits between retries',
+    )
   })
 
   it('shows the run totals, which come with the timeline and cost no request', () => {
@@ -455,20 +552,27 @@ describe('the run panel', () => {
   it('reports the money at once, and the context check once it lands', async () => {
     const { container } = open()
     openRun(container, 0)
-    // The money comes with the timeline, so the panel never asks for it.
-    expect(rail(container)).toContain('0.0042 USD')
+    // The money comes with the timeline, so the panel never asks for it. One
+    // call has no price, so the total is a floor and says so.
+    expect(rail(container)).toContain('at least 0.0024 USD')
     await settle()
     expect(rail(container)).toContain('clean')
     expect(asked('/cost')).toBe(0)
   })
 
-  it('splits the cost by usage field and lists what assembly did, step by step', () => {
+  it('splits the time as the server measured it, says what the cost leaves out, and lists what assembly did', () => {
     const { container } = open()
     openRun(container, 0)
     const text = rail(container)
-    expect(text).toContain('cost by usage field')
-    expect(text).toContain('cacheReadTokens')
-    expect(text).toContain('0.000240')
+    // The buckets add up to the run's 710 ms, and an empty one is left out.
+    const lines = [...container.querySelectorAll<HTMLElement>('.rail .ptable tr')].map(
+      (row) => row.textContent,
+    )
+    expect(lines).toContain('before request40 ms5.6%')
+    expect(lines).toContain('model calls570 ms80.3%')
+    expect(lines).toContain('tool calls50 ms7.0%')
+    expect(text).not.toContain('reply checks')
+    expect(text).toContain('1 model call with no price')
     expect(text).toContain('slot-budget-evicted')
     expect(text).toContain('whorl runs trace r1 --conversation c1')
   })
@@ -476,7 +580,7 @@ describe('the run panel', () => {
   it('puts the money on the run line beside the tokens', () => {
     const { container } = open()
     const lines = [...container.querySelectorAll<HTMLElement>('.chat-run-head')]
-    expect(lines[0]?.textContent).toContain('0.0042 USD')
+    expect(lines[0]?.textContent).toContain('at least 0.0024 USD')
     // Tokens in full, cache reads and writes counted with what was sent.
     expect(lines[0]?.textContent).toContain('2,700 in')
     expect(lines[0]?.textContent).toContain('300 out')
@@ -489,7 +593,9 @@ describe('the run panel', () => {
     const header = container.querySelector('.page-spend')?.textContent ?? ''
     expect(header).toContain('1,200 in')
     expect(header).toContain('300 out')
-    expect(header).toContain('0.0042 USD')
+    // The root reports added up. One of them is a floor, so the sum is too.
+    expect(header).toContain('at least 0.0024 USD')
+    expect(header).toContain('720 ms')
   })
 
   it('asks once for a run, however many of its steps are opened', async () => {

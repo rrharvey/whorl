@@ -2210,9 +2210,15 @@ button:disabled {
   white-space: nowrap;
 }
 
+/* How far in a row sits is set on the row itself, from its depth in the
+   report. A tool call reads in the accent colour, and the work around a
+   request reads quieter than the calls. */
 .trace-row.tool .trace-name {
-  padding-left: 12px;
   color: var(--accent);
+}
+
+.trace-row.quiet .trace-name {
+  color: var(--text-dim);
 }
 
 .trace-outcome {
@@ -2288,21 +2294,21 @@ button:disabled {
   background: var(--accent);
 }
 
+.trace-row[data-kind='record'] .trace-bar {
+  background: var(--warning);
+}
+
+.trace-row[data-kind='run'] .trace-bar,
+.trace-row.quiet .trace-bar {
+  background: var(--neutral);
+}
+
 .trace-row.bad .trace-bar {
   background: var(--danger);
 }
 
 .trace-bar.open {
   opacity: 0.45;
-}
-
-/* Time a model call spent waiting to send its request again, hatched so it
-   reads as time nothing was happening. */
-.trace-wait {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
 }
 
 /* Each narrower layout starts where the one before it stops fitting: the
@@ -2804,8 +2810,7 @@ button:disabled {
   border-radius: 1px;
 }
 
-.phase-assembly,
-.phase-split-2 {
+.phase-assembly {
   background: var(--neutral);
 }
 
@@ -2817,8 +2822,7 @@ button:disabled {
   background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
 }
 
-.phase-first-token,
-.phase-split-0 {
+.phase-first-token {
   background: var(--info);
 }
 
@@ -2830,8 +2834,39 @@ button:disabled {
   background: var(--border-strong);
 }
 
-.phase-split-1 {
+/* The run's time split, one colour for each bucket the server measures. The
+   wait on a client is hatched, because nothing in the run was working. */
+.phase-bucket-before {
+  background: var(--neutral);
+}
+
+.phase-bucket-model {
+  background: var(--info);
+}
+
+.phase-bucket-guardrail {
+  background: var(--success);
+}
+
+.phase-bucket-tools {
   background: var(--accent);
+}
+
+.phase-bucket-client {
+  background: repeating-linear-gradient(135deg, var(--surface) 0 2px, var(--warning) 2px 4px);
+}
+
+.phase-bucket-subruns {
+  background: var(--warning);
+}
+
+.phase-bucket-other {
+  background: var(--border-strong);
+}
+
+/* A cost that is a floor, not the bill, and what it leaves out. */
+.cost-floor {
+  color: var(--warning);
 }
 
 /* One block of a diff. An unchanged block is a single quiet line. */

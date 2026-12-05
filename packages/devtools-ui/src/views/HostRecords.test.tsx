@@ -1,12 +1,24 @@
 /**
- * A host's records on the conversation screen: drawn under the tool call they
- * were made in, opened by a click, and kept out of the keyboard's walk.
+ * A host's records on the conversation screen: read out of the run reports the
+ * timeline carries, drawn under the tool call they were made in, opened by a
+ * click, kept out of the keyboard's walk, and counted in the run's cost.
  */
 
-import type { TimelineEvent } from '@rrharvey/whorl-devtools'
+import type { ConversationTimeline, TimelineEvent } from '@rrharvey/whorl-devtools'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { event, timelineOf, TREE, ON_EVENTS } from '../fixtures.test-support.js'
+import {
+  event,
+  HEALTH_CLEAN,
+  ON_EVENTS,
+  recordNode,
+  report,
+  rollup,
+  run,
+  timelineOf,
+  toolNode,
+  TREE,
+} from '../fixtures.test-support.js'
 import { StreamWorkspace } from './StreamWorkspace.jsx'
 
 const events: readonly TimelineEvent[] = [
@@ -15,51 +27,83 @@ const events: readonly TimelineEvent[] = [
   event(2, 200, 'tool.call.requested', { runId: 'r1', toolCallId: 'c1', name: 'forecast' }),
   event(3, 210, 'tool.call.started', { runId: 'r1', toolCallId: 'c1', name: 'forecast' }),
   event(4, 400, 'tool.call.completed', { runId: 'r1', toolCallId: 'c1', name: 'forecast' }),
-  event(5, 500, 'message.appended', { nodeId: 'n2', role: 'assistant' }),
+  event(5, 500, 'message.appended', { nodeId: 'n2', role: 'assistant', causedByRunId: 'r1' }),
 ]
 
-const summary = {
-  id: 'summary_1',
-  ts: 250,
-  endedTs: 350,
-  runId: 'r1',
-  toolCallId: 'c1',
-  kind: 'model',
-  label: 'forecast-summary · small-model',
-  outcome: 'completed',
-  costUsd: 0.0021,
-  facts: { provider: 'small-provider' },
-  payload: { request: { city: 'Oslo' } },
-}
+const summary = recordNode(
+  {
+    id: 'summary_1',
+    ts: 250,
+    endedTs: 350,
+    runId: 'r1',
+    toolCallId: 'c1',
+    kind: 'model',
+    label: 'forecast-summary · small-model',
+    outcome: 'completed',
+    costUsd: 0.0021,
+    facts: { provider: 'small-provider' },
+    payload: { request: { city: 'Oslo' } },
+  },
+  { basis: 'stated', currency: 'USD', amount: 0.0021 },
+)
 
 // A record made outside any tool call, such as a check the host ran on the
 // reply. It has a run and no call.
-const replyCheck = {
-  id: 'check_1',
-  ts: 450,
-  runId: 'r1',
-  kind: 'model',
-  label: 'reply-check · small-model',
-  outcome: 'completed',
-  costUsd: 0.0004,
+const replyCheck = recordNode(
+  {
+    id: 'check_1',
+    ts: 450,
+    runId: 'r1',
+    kind: 'model',
+    label: 'reply-check · small-model',
+    outcome: 'completed',
+    costUsd: 0.0004,
+  },
+  { basis: 'stated', currency: 'USD', amount: 0.0004 },
+)
+
+/** A timeline whose one run made the forecast call, with these records in its report. */
+function timeline(
+  under: 'call' | 'loose',
+  hostRecords: ConversationTimeline['hostRecords'] = { state: 'read', records: 1 },
+): ConversationTimeline {
+  const tool = toolNode('c1', 'forecast', 210, 400, {
+    children: under === 'call' ? [summary] : [],
+    outsideMs: under === 'call' ? 100 : 0,
+    ownMs: under === 'call' ? 90 : 190,
+    cost: rollup({
+      amount: 0.0021,
+      parts: { modelCalls: 0, hostRecords: 0, hostStated: 0.0021, subRuns: 0 },
+    }),
+  })
+  const amount = under === 'call' ? 0.0021 : 0.0004
+  return timelineOf(events, [run('r1', 1)], {}, [], {
+    reports: [
+      report('r1', 110, 500, [[tool]], {
+        loose: under === 'loose' ? [replyCheck] : [],
+        cost: rollup({
+          amount,
+          parts: { modelCalls: 0, hostRecords: 0, hostStated: amount, subRuns: 0 },
+          hostRecords: { priced: 0, stated: 1, unpriced: 0, uncosted: 0 },
+        }),
+      }),
+    ],
+    hostRecords,
+  })
 }
 
-let records: readonly object[] = [summary]
-
 function answer(url: string): Response {
-  if (url.includes('/host-records')) {
-    return new Response(JSON.stringify({ hostRecords: records }), { status: 200 })
-  }
+  if (url.includes('/health')) return new Response(JSON.stringify(HEALTH_CLEAN), { status: 200 })
   return new Response(JSON.stringify({ error: 'not-found' }), { status: 404 })
 }
 
 describe('host records on the conversation screen', () => {
   beforeEach(() => {
-    records = [summary]
     history.replaceState(null, '', '/')
     vi.stubGlobal(
       'fetch',
       // The UI only ever asks with a path string.
+      // oxlint-disable-next-line typescript/require-await -- fetch returns a promise
       vi.fn(async (input: string) => answer(input)),
     )
   })
@@ -74,7 +118,7 @@ describe('host records on the conversation screen', () => {
         scope={{ conversationId: 'c1' }}
         conversationId="c1"
         tree={TREE}
-        timeline={timelineOf(events)}
+        timeline={timeline('call')}
         place={ON_EVENTS}
       />
     ))
@@ -99,14 +143,30 @@ describe('host records on the conversation screen', () => {
     expect(container.querySelector('.ev.selected')?.textContent).toContain('message.appended')
   })
 
-  it('draws a record with no tool call under the last event its run wrote before it', async () => {
-    records = [replyCheck]
+  it('reads the records from the reports, and asks the server nothing more for them', async () => {
     const { container } = render(() => (
       <StreamWorkspace
         scope={{ conversationId: 'c1' }}
         conversationId="c1"
         tree={TREE}
-        timeline={timelineOf(events)}
+        timeline={timeline('call')}
+        place={ON_EVENTS}
+      />
+    ))
+    await waitFor(() => expect(container.querySelector('.ev-host')).not.toBeNull())
+    const asked = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => (typeof input === 'string' ? input : ''))
+    expect(asked.some((url) => url.includes('/host-records'))).toBe(false)
+  })
+
+  it('draws a record with no tool call under the last event its run wrote before it', async () => {
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timeline('loose')}
         place={ON_EVENTS}
       />
     ))
@@ -123,5 +183,63 @@ describe('host records on the conversation screen', () => {
     const rail = container.querySelector('.rail')
     expect(rail?.textContent).toContain('host record · model')
     expect(rail?.textContent).not.toContain('made in')
+  })
+
+  it("counts a record's cost in the run's total, and nests it under its call in the trace", () => {
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timeline('call')}
+        place={undefined}
+      />
+    ))
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    expect(line?.textContent).toContain('0.0021 USD')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const rows = [...container.querySelectorAll<HTMLElement>('.chat-view .trace-row')]
+    expect(rows.map((row) => `${row.dataset['kind']}:${row.dataset['depth']}`)).toStrictEqual([
+      'tool:0',
+      'record:1',
+    ])
+    expect(rows[1]?.textContent).toContain('0.002100')
+  })
+
+  it("shows a tool call's outside time, own time and cost in its panel", () => {
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timeline('call')}
+        place={undefined}
+      />
+    ))
+    const line = container.querySelector<HTMLElement>('.chat-run-head')
+    if (line === null) throw new Error('no run line')
+    fireEvent.click(line)
+    const tool = container.querySelector<HTMLElement>('.chat-view .trace-row[data-kind="tool"]')
+    if (tool === null) throw new Error('no tool row')
+    fireEvent.click(tool)
+    const strip = container.querySelector('.rail .strip')?.textContent ?? ''
+    expect(strip).toContain('100 msoutside')
+    expect(strip).toContain('90 msown')
+    expect(strip).toContain('0.0021 USDcost')
+  })
+
+  it('says so in the header when the host records could not be read', () => {
+    const { container } = render(() => (
+      <StreamWorkspace
+        scope={{ conversationId: 'c1' }}
+        conversationId="c1"
+        tree={TREE}
+        timeline={timeline('call', { state: 'failed', message: 'records table is gone' })}
+        place={undefined}
+      />
+    ))
+    const header = container.querySelector('.page-header')?.textContent ?? ''
+    expect(header).toContain('host records unread')
   })
 })
