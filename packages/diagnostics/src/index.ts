@@ -1,14 +1,15 @@
 /**
- * Diagnostics: the sink that is not only a projection.
+ * Diagnostics reports what went wrong in a run to a destination the host
+ * chooses.
  *
- * The other four sinks read the durable log and nothing else. This one reads
- * three things — the log, the transient channel, and faults that could never
- * become events — and the third is why it is a package rather than a filter.
+ * It reads three things. It reads the durable log, the streamed text that never
+ * reaches the log, and faults that cannot become events, such as a write
+ * rejected because a newer writer took over.
  *
- * It keeps no store. That is what makes it best-effort in fact rather than in
- * description: no store means no checkpoint, no checkpoint means it is a hub
- * subscriber rather than a projection, and a reader with no checkpoint must
- * never be listed in the deletion register. See `docs/diagnostics.md`.
+ * It keeps no store and saves no position. It subscribes to the shared stream
+ * hub and hands each record on. A reader with no saved position counts as
+ * position 0, so a host must never list diagnostics in the deletion register.
+ * Listing it would hold back every deletion in the tenant.
  */
 
 export type { ContentShape } from './content.js'
