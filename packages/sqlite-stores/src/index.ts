@@ -37,6 +37,8 @@ export { SqliteExecutionStore } from './execution.js'
 
 export { SqliteExperimentStore } from './experiment.js'
 
+export { SqliteHostRecordStore } from './host-records.js'
+
 export { SqliteMetricsStore, type MetricsQuery } from './metrics.js'
 
 export { STORE_SCHEMA_VERSION } from './schema.js'

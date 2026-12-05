@@ -264,6 +264,25 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  examples/recorded-tool:
+    dependencies:
+      '@rrharvey/whorl-agent':
+        specifier: workspace:^
+        version: link:../../packages/agent
+      '@rrharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../../packages/events
+      '@rrharvey/whorl-run':
+        specifier: workspace:^
+        version: link:../../packages/run
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/agent:
     dependencies:
       '@rrharvey/whorl-conversation':

@@ -21,7 +21,7 @@
 
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { PriceSheet } from '@rrharvey/whorl-metrics'
+import type { HostRecorder, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import type { Renderer } from '@rrharvey/whorl-run'
@@ -39,7 +39,7 @@ import { stepRequest, verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
-import { runHostRecords, type HostRecordsProvider } from './host-records.js'
+import { hostRecordsFrom, runHostRecords, type HostRecordsProvider } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { runReport } from './report.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
@@ -66,6 +66,12 @@ export interface CliDeps {
   readonly renderer?: Renderer
   /** The host's own records of a run's work, printed by `runs trace` beside its entries. */
   readonly hostRecords?: HostRecordsProvider
+  /**
+   * The recorder the host's tools write to. When it has no store and the
+   * database is SQLite, the commands bind the SQLite store and read its rows.
+   * `hostRecords` wins when both are given.
+   */
+  readonly hostRecorder?: HostRecorder
   readonly prices?: PriceSheet
   readonly scorers?: readonly AnyScorer[]
 }
@@ -138,7 +144,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
 
   // `--config` reads the same file `whorl-dev --config` reads. The CLI takes
-  // its price sheet, its host-records provider and its database path. Its
+  // its price sheet, its host-records provider, its recorder and its database
+  // path. Its
   // `hostOptions` stay unused, so `verify` and `replay` still need a bin that
   // passes a host. Anything the embedding bin passed in `deps` wins.
   const configFlag = args.flags.get('config')
@@ -160,6 +167,9 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
     ...(deps.prices === undefined && config.prices !== undefined ? { prices: config.prices } : {}),
     ...(deps.hostRecords === undefined && config.hostRecords !== undefined
       ? { hostRecords: config.hostRecords }
+      : {}),
+    ...(deps.hostRecorder === undefined && config.hostRecorder !== undefined
+      ? { hostRecorder: config.hostRecorder }
       : {}),
   }
 
@@ -189,7 +199,11 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
 
   try {
-    return await dispatch(driver, args, withConfig)
+    const hostRecords = hostRecordsFrom(withConfig, driver)
+    return await dispatch(driver, args, {
+      ...withConfig,
+      ...(hostRecords === undefined ? {} : { hostRecords }),
+    })
   } catch (error) {
     return fail(error)
   } finally {

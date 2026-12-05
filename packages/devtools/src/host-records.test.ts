@@ -1,9 +1,15 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runId } from '@rrharvey/whorl-events'
+import { createHostRecorder, MemoryHostRecordStore } from '@rrharvey/whorl-metrics'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { SqliteHostRecordStore } from '@rrharvey/whorl-sqlite-stores'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import {
   conversationHostRecords,
+  hostRecordsFrom,
   runHostRecords,
   runsBeneath,
   type HostRecord,
@@ -77,5 +83,54 @@ describe('asking a host for its records', () => {
 
   it('answers with nothing when the host keeps no records', async () => {
     expect(await conversationHostRecords(driver, SCOPE, undefined)).toEqual([])
+  })
+})
+
+const NO_RECORDS: HostRecordsProvider = async () => []
+
+describe('hostRecordsFrom', () => {
+  let dir: string
+  let driver: SqliteDriver
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'whorl-host-recorder-'))
+    driver = new SqliteDriver({ path: join(dir, 'test.db') })
+  })
+
+  afterEach(async () => {
+    await driver.close()
+    await rm(dir, { recursive: true, force: true })
+  })
+
+  const where = { scope: SCOPE, runId: runId('run_top') }
+
+  it('binds a recorder with no store to the SQLite file, and reads its rows', async () => {
+    const recorder = createHostRecorder()
+    const provider = hostRecordsFrom({ hostRecorder: recorder }, driver)
+    await recorder.record(where, { kind: 'search', label: 'forecast' }, () => undefined)
+    expect(await new SqliteHostRecordStore(driver).read(SCOPE, [where.runId])).toHaveLength(1)
+    expect(await provider?.(SCOPE, [where.runId])).toHaveLength(1)
+  })
+
+  it("lets the host's own provider win, and still binds the recorder", async () => {
+    const recorder = createHostRecorder()
+    expect(hostRecordsFrom({ hostRecords: NO_RECORDS, hostRecorder: recorder }, driver)).toBe(
+      NO_RECORDS,
+    )
+    await recorder.record(where, { kind: 'search', label: 'forecast' }, () => undefined)
+    expect(await new SqliteHostRecordStore(driver).read(SCOPE, [where.runId])).toHaveLength(1)
+  })
+
+  it('leaves a recorder that was given its own store alone', async () => {
+    const store = new MemoryHostRecordStore()
+    const recorder = createHostRecorder({ store })
+    hostRecordsFrom({ hostRecorder: recorder }, driver)
+    await recorder.record(where, { kind: 'search', label: 'forecast' }, () => undefined)
+    expect(await store.read(SCOPE, [where.runId])).toHaveLength(1)
+    expect(await new SqliteHostRecordStore(driver).read(SCOPE, [where.runId])).toHaveLength(0)
+  })
+
+  it('answers with nothing when there is neither a provider nor a recorder', () => {
+    expect(hostRecordsFrom({}, driver)).toBeUndefined()
   })
 })

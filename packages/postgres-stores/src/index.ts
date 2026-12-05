@@ -30,6 +30,8 @@ export { PostgresExecutionStore } from './execution.js'
 
 export { PostgresExperimentStore } from './experiment.js'
 
+export { PostgresHostRecordStore } from './host-records.js'
+
 export { PostgresMetricsStore, type MetricsQuery } from './metrics.js'
 
 export { STORE_SCHEMA_VERSION } from './schema.js'

@@ -257,6 +257,31 @@ CREATE INDEX IF NOT EXISTS experiment_executions_by_experiment
   ON experiment_executions (experiment, started);
 `
 
+/**
+ * The rows a host recorder writes, one per outside call a tool made. A row is
+ * keyed on its conversation and its id, because the recorder writes each record
+ * twice and the second write replaces the first, and because erasing a
+ * conversation removes its rows by those two columns. `run` is lifted out of
+ * the JSON because a reader asks for the rows of a set of runs.
+ *
+ * Adding this table left `STORE_SCHEMA_VERSION` where it was. A database
+ * written before it existed gains it the first time the store opens, and no
+ * other table changed shape.
+ */
+const HOST_RECORDS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS host_records (
+  tenant       TEXT NOT NULL,
+  conversation TEXT NOT NULL,
+  id           TEXT NOT NULL,
+  run          TEXT NOT NULL,
+  record       TEXT NOT NULL,
+  PRIMARY KEY (tenant, conversation, id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS host_records_by_run
+  ON host_records (tenant, conversation, run);
+`
+
 export type StoreTable =
   | 'audit_records'
   | 'metrics_records'
@@ -264,6 +289,7 @@ export type StoreTable =
   | 'dataset_cases'
   | 'experiments'
   | 'experiment_executions'
+  | 'host_records'
 
 const SCHEMAS: Readonly<Record<StoreTable, string>> = {
   audit_records: AUDIT_SCHEMA,
@@ -272,6 +298,7 @@ const SCHEMAS: Readonly<Record<StoreTable, string>> = {
   dataset_cases: DATASET_SCHEMA,
   experiments: EXPERIMENT_SCHEMA,
   experiment_executions: EXECUTION_SCHEMA,
+  host_records: HOST_RECORDS_SCHEMA,
 }
 
 /**

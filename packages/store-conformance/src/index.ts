@@ -20,3 +20,4 @@ export type {
   StoreFamily,
 } from './family.js'
 export { runStoreConformance } from './suite.js'
+export { runHostRecordStoreConformance, type HostRecordStoreFamily } from './host-records.js'

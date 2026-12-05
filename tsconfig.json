@@ -41,6 +41,7 @@
     { "path": "./packages/anthropic" },
     { "path": "./packages/agent" },
     { "path": "./packages/devtools" },
-    { "path": "./examples/chat" }
+    { "path": "./examples/chat" },
+    { "path": "./examples/recorded-tool" }
   ]
 }

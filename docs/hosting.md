@@ -194,6 +194,11 @@ own store, keyed by the `runId` and `toolCallId` the handler receives. A spend c
 host's policy. [`what-whorl-records.md`](./what-whorl-records.md) covers the split, the
 join keys, and how a host adds its own spend to whorl's.
 
+A host with no store for those calls can use the recorder from `whorl-metrics`. A
+production host creates it with a durable store, such as `PostgresHostRecordStore`, and
+the handlers wrap each outside call in `recorder.record(context, ...)`.
+[`host-records.md`](./host-records.md) covers the recorder and its stores.
+
 ## What goes down the stream
 
 The stream route serves two kinds of event and a client subscribes to what it needs.

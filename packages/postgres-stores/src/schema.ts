@@ -206,6 +206,33 @@ CREATE INDEX IF NOT EXISTS experiment_executions_by_experiment
 `
 }
 
+/**
+ * The rows a host recorder writes, one per outside call a tool made. A row is
+ * keyed on its conversation and its id, because the recorder writes each record
+ * twice and the second write replaces the first, and because erasing a
+ * conversation removes its rows by those two columns. `run` is lifted out of
+ * the JSON because a reader asks for the rows of a set of runs.
+ *
+ * Adding this table left `STORE_SCHEMA_VERSION` where it was. A schema written
+ * before it existed gains it the first time the store opens, and no other table
+ * changed shape.
+ */
+function hostRecordTable(s: string): string {
+  return `
+CREATE TABLE IF NOT EXISTS ${s}.host_records (
+  tenant       text COLLATE "C" NOT NULL,
+  conversation text COLLATE "C" NOT NULL,
+  id           text COLLATE "C" NOT NULL,
+  run          text COLLATE "C" NOT NULL,
+  record       text NOT NULL,
+  PRIMARY KEY (tenant, conversation, id)
+);
+
+CREATE INDEX IF NOT EXISTS host_records_by_run
+  ON ${s}.host_records (tenant, conversation, run);
+`
+}
+
 export type StoreTable =
   | 'audit_records'
   | 'metrics_records'
@@ -213,6 +240,7 @@ export type StoreTable =
   | 'dataset_cases'
   | 'experiments'
   | 'experiment_executions'
+  | 'host_records'
 
 const SCHEMAS: Readonly<Record<StoreTable, (s: string) => string>> = {
   audit_records: (s) => recordTable(s, 'audit_records'),
@@ -221,6 +249,7 @@ const SCHEMAS: Readonly<Record<StoreTable, (s: string) => string>> = {
   dataset_cases: datasetTables,
   experiments: experimentTable,
   experiment_executions: executionTable,
+  host_records: hostRecordTable,
 }
 
 /** The driver's schema, quoted for splicing into SQL. The driver checked the name. */

@@ -6,7 +6,10 @@ import { JsonlDiagnosticSink } from '@rrharvey/whorl-diagnostics'
 import { inlineText, runTurn } from '@rrharvey/whorl-run'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { runId as toRunId } from '@rrharvey/whorl-events'
+import { createHostRecorder } from '@rrharvey/whorl-metrics'
 import { runCli } from './cli.js'
+import { hostRecordsFrom } from './host-records.js'
 import {
   APPROVE,
   context,
@@ -247,6 +250,65 @@ describe('runCli', () => {
 
     const noConfig = await runCli(['tenants', '--config', join(dir, 'missing.mjs')])
     expect(noConfig.exitCode).toBe(2)
+  })
+
+  it('--config with a recorder reads the rows its tools wrote to the database', async () => {
+    await seed()
+    const runId = await firstRunId()
+
+    // What `whorl-dev` did earlier: bind the recorder to the SQLite file, and
+    // let a tool record one outside call.
+    const driver = new SqliteDriver({ path: dbPath })
+    try {
+      const recorder = createHostRecorder()
+      hostRecordsFrom({ hostRecorder: recorder }, driver)
+      await recorder.record(
+        { scope: SCOPE, runId: toRunId(runId) },
+        { kind: 'map', label: 'map tile' },
+        (item) => {
+          item.costUsd(0.25)
+        },
+      )
+    } finally {
+      await driver.close()
+    }
+
+    // A fresh process loads the same config, whose recorder has no store yet.
+    const configPath = join(dir, 'recorder.config.mjs')
+    const metrics = import.meta.resolve('@rrharvey/whorl-metrics')
+    await writeFile(
+      configPath,
+      [
+        `import { createHostRecorder, staticPriceSheet } from '${metrics}'`,
+        'export default {',
+        "  db: './test.db',",
+        "  prices: staticPriceSheet({ version: 'cli-2', prices: {} }),",
+        '  hostRecorder: createHostRecorder(),',
+        '}',
+        '',
+      ].join('\n'),
+    )
+    const report = () =>
+      runCli([
+        'runs',
+        'report',
+        runId,
+        '--conversation',
+        SCOPE.conversationId,
+        '--config',
+        configPath,
+        '--tenant',
+        TENANT,
+      ])
+
+    // Twice, because the config module is loaded once per process, and the
+    // second command binds its recorder to a newly opened database.
+    for (const result of [await report(), await report()]) {
+      expect(result.exitCode).toBe(0)
+      const parsed = JSON.parse(result.stdout)
+      expect(parsed.hostRecords).toEqual({ state: 'read', records: 1 })
+      expect(parsed.report.cost.parts.hostStated).toBe(0.25)
+    }
   })
 
   it('runs trace --step keeps one step, and --tool-call keeps one call', async () => {

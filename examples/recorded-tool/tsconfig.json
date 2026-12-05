@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // The config finds its database beside itself with a file path.
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    { "path": "../../packages/agent" },
+    { "path": "../../packages/events" },
+    { "path": "../../packages/run" }
+  ]
+}

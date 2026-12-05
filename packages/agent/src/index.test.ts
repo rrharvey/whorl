@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   agentServeConfig,
   createAgent,
+  createHostRecorder,
   defineAgent,
   staticPriceSheet,
   type HostRecordsProvider,
@@ -166,6 +167,19 @@ describe('createAgent', () => {
     }
     expect(createAgent({ ...base, hostRecords }).hostRecords).toBe(hostRecords)
     expect('hostRecords' in createAgent(base)).toBe(false)
+  })
+
+  it('carries a host recorder into what whorl-dev loads, and leaves it out when none is given', () => {
+    const hostRecorder = createHostRecorder()
+    const base = {
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'p',
+      db,
+    }
+    expect(createAgent({ ...base, hostRecorder }).hostRecorder).toBe(hostRecorder)
+    expect('hostRecorder' in createAgent(base)).toBe(false)
   })
 
   it('places a definition in whorl-dev the same way createAgent does', () => {

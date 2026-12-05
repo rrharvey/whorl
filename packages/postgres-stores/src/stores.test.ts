@@ -8,13 +8,17 @@
  */
 
 import { PostgresDriver } from '@rrharvey/whorl-postgres'
-import { runStoreConformance } from '@rrharvey/whorl-store-conformance'
+import {
+  runHostRecordStoreConformance,
+  runStoreConformance,
+} from '@rrharvey/whorl-store-conformance'
 import { describe } from 'vitest'
 import { PostgresAuditStore } from './audit.js'
 import { PostgresDatasetStore } from './dataset.js'
 import { PostgresEvalStore } from './eval.js'
 import { PostgresExecutionStore } from './execution.js'
 import { PostgresExperimentStore } from './experiment.js'
+import { PostgresHostRecordStore } from './host-records.js'
 import { PostgresMetricsStore } from './metrics.js'
 import {
   POSTGRES_URL,
@@ -60,6 +64,17 @@ describe.skipIf(POSTGRES_URL === undefined)('postgres', () => {
     // package's own `saveCheckpointWith`, so they hold no copy of the driver's
     // schema to fall out of step with. The driver refuses a schema of another
     // version itself, at connect.
+  })
+
+  runHostRecordStoreConformance<PostgresDriver>('postgres-stores', {
+    fresh: () => {
+      const schema = freshSchema()
+      return Promise.resolve(() =>
+        PostgresDriver.connect({ connectionString: postgresUrl(), schema }),
+      )
+    },
+    open: (driver) => PostgresHostRecordStore.open(driver),
+    close: (driver) => driver.close(),
   })
 })
 

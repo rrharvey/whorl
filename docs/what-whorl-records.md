@@ -55,6 +55,12 @@ tool context, a `detail` on a tool's result, and a record of model calls made ou
 turn. Each stored a fact the harness never saw, and the host's store already kept such
 facts under its own retention and erasure rules.
 
+A host with no store of its own can use the recorder in `whorl-metrics`. The rule above
+still holds, because the recorder writes nothing to the log. Its rows go in a table
+beside the log, which the host owns and erases the way it would its own table. A tool
+wraps each outside call in `recorder.record`, and the run report nests the row under the
+tool call. [`host-records.md`](./host-records.md) covers it.
+
 ## The ids are the join keys
 
 A handler receives these with every call, in its `ToolContext`

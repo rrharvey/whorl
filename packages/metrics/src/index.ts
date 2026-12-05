@@ -60,3 +60,14 @@ export {
 export type { HostModelUsage, HostRecord, HostRecordsProvider } from './host-record.js'
 
 export { priceHostRecord, type HostCost, type TokenSums } from './host-cost.js'
+
+export {
+  createHostRecorder,
+  MemoryHostRecordStore,
+  type HostRecordContext,
+  type HostRecorder,
+  type HostRecorderOptions,
+  type HostRecordItem,
+  type HostRecordStart,
+  type HostRecordStore,
+} from './host-recorder.js'

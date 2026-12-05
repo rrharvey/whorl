@@ -202,6 +202,11 @@ and `runCli` take it as an option, and `whorl-dev` takes it from its config file
 hostRecords?: (scope: ConversationScope, runIds: readonly RunId[]) => Promise<readonly HostRecord[]>
 ```
 
+A host with no table of its own passes `hostRecorder` instead, a recorder its tools write
+to. `whorl-dev` and `whorl --config` give a recorder with no store the SQLite store in
+their database, and read its rows when no `hostRecords` is given.
+[`host-records.md`](./host-records.md) describes the recorder.
+
 A `HostRecord` carries the host's own id, a start time on the same clock as an event's
 `ts`, an optional end time, its run id, an optional tool call id, a short `kind` such as
 `model` or `search`, a one-line `label`, and optionally an outcome, a cost in US dollars,

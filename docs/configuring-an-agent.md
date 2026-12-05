@@ -396,6 +396,10 @@ export default agentServeConfig(notesAgent, {
 `whorl-dev` draws each record beside its run and adds its cost to the run's. The provider
 only reads. [`devtools.md`](./devtools.md) describes the record's fields.
 
+A host with no table of its own passes `hostRecorder`, a recorder from
+`createHostRecorder` that its tools write to. `whorl-dev` keeps the recorder's rows in
+the SQLite file ([`host-records.md`](./host-records.md)).
+
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it
