@@ -138,6 +138,20 @@ hook serves every conversation. `addBy` lists who may write a slot, and a hook w
 `system`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
+**The log keeps a reference's hash, never its text.** For a `ref` member, the step's
+record holds the `ref`, the `versionId` and a hash of the text the resolver returned. The
+host's store is the only place that text lives. A resolver that reads the current state of
+a file or a row breaks the contract the first time that source changes. After that,
+resolving the old version gives different text, and the step can no longer be rebuilt.
+Whorl notices only when it runs the resolver again and the hash does not match. It then
+records a `slot-member-drifted` deviation and marks the step `snapshot-only`.
+
+So pick the member kind by where the content's history lives. Use a `ref` when the host
+already keeps every version, such as a notes app with revision history, and the content is
+too large to copy into every run. Use a `value` when the host has only the current state,
+such as a settings file that is edited in place. A hook can read the source, render it,
+and propose the text as a `value`, and the log then holds exactly what the model saw.
+
 The `settings` slot declares `trust: 'host'`, because the host wrote its value from its
 own records. Its member reaches the model in a `<context>` tag, which the model is told
 to rely on. The `open-note` slot leaves `trust` out, so it is `external`. A person wrote
