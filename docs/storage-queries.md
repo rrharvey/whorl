@@ -107,7 +107,8 @@ readers keep a slow poll as a backstop. That is what makes the method safe to le
 safe to build on whatever change feed a backing store happens to have, and safe to
 implement sloppily. Its consumer is the shared stream tail, `StreamHub` in
 `packages/log`, which folds these hints into the same wake path the in-process writer
-already pokes. [`scaling.md`](./scaling.md) has the full picture.
+already pokes.
+[`running-on-several-machines.md`](./running-on-several-machines.md) has the full picture.
 
 This does not reopen the rejected opaque epoch token. That rejection was about moving a
 core concept, what a stale writer means, inside one driver where the kit could not test
