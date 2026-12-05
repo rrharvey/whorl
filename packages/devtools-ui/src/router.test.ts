@@ -123,6 +123,9 @@ describe('a place in a conversation', () => {
       kind: 'message',
       nodeId: 'n1',
     })
+    expect(roundTrip({ thing: { kind: 'conversation' } })?.thing).toEqual({
+      kind: 'conversation',
+    })
   })
 
   it('says nothing of a tab when no thing is open', () => {

@@ -11,6 +11,7 @@
 import { render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  conversationReport,
   event,
   HEALTH_CLEAN,
   report,
@@ -32,6 +33,15 @@ let events = opening
 
 /** What the run's report says it cost right now. A test moves it on. */
 let spent: number | undefined
+
+/** The timeline with run reports and the conversation added up from them. */
+function withReports(reports: Parameters<typeof conversationReport>[0]) {
+  return timelineOf(events, [run('r1', 1)], { modelCalls: 1 }, [], {
+    reports,
+    hostRecords: { state: 'read', records: 0 },
+    report: conversationReport(reports, { hostRecords: { state: 'read', records: 0 } }),
+  })
+}
 
 /** Writes a line into the open stream, as the server would. */
 let push: ((frame: string) => void) | undefined
@@ -85,10 +95,7 @@ describe('ConversationView while watching', () => {
             answer(
               spent === undefined
                 ? timelineOf(events, [run('r1', 1)])
-                : timelineOf(events, [run('r1', 1)], { modelCalls: 1 }, [], {
-                    reports: [report('r1', 100, 200, [], { cost: rollup({ amount: spent }) })],
-                    hostRecords: { state: 'read', records: 0 },
-                  }),
+                : withReports([report('r1', 100, 200, [], { cost: rollup({ amount: spent }) })]),
             ),
           )
         }

@@ -80,10 +80,14 @@ export { conversationCost, runCost, type CostOptions, type CostReport } from './
 
 export {
   buildRunReports,
+  conversationReport,
   readHostRecords,
   rootReports,
   runReport,
+  summarizeConversation,
   type Breakdown,
+  type ConversationReport,
+  type ConversationRunRow,
   type CostRollup,
   type HostRecordsState,
   type ReportInput,

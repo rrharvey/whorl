@@ -15,6 +15,7 @@ import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  conversationReport,
   event,
   HEALTH_CLEAN,
   modelNode,
@@ -416,6 +417,31 @@ const REPORT_R1 = report(
 
 const REPORTS = [REPORT_R1, report('r2', 900, 910, [])]
 
+/** Where the conversation's money went, as the server would merge it from the reports. */
+const BREAKDOWN = {
+  byModel: [
+    {
+      providerId: 'fake',
+      model: 'nimbus-large',
+      source: 'run' as const,
+      calls: 2,
+      usage: tokens({ inputTokens: 1200, outputTokens: 300, cacheReadTokens: 1200 }),
+      amount: 0.00244,
+      unpriced: 1,
+    },
+    {
+      providerId: 'fake',
+      model: 'nimbus-small',
+      source: 'host-record' as const,
+      calls: 1,
+      usage: tokens({ inputTokens: 40, outputTokens: 4 }),
+      unpriced: 1,
+    },
+  ],
+  byTool: [{ name: 'pantry', calls: 1, errors: 0, ms: 50, hostRecords: 0 }],
+  byHostRecordKind: [{ kind: 'search', records: 1, ms: 12, unpriced: 1 }],
+}
+
 /** The button with these words on it, anywhere on the screen. */
 function button(container: HTMLElement, words: string, nth = 0): HTMLElement {
   const found = [...container.querySelectorAll<HTMLElement>('button')].filter((each) =>
@@ -475,7 +501,11 @@ function open(place?: Place) {
       [run('r1', 1, 'succeeded', SPENT), run('r2', 2)],
       { ...SPENT, runs: 2 },
       CALLS,
-      { reports: REPORTS, hostRecords: { state: 'none' } },
+      {
+        reports: REPORTS,
+        hostRecords: { state: 'none' },
+        report: conversationReport(REPORTS, { breakdown: BREAKDOWN, wallMs: 900 }),
+      },
     ),
   )
   const { container } = render(() => (
@@ -596,6 +626,47 @@ describe('the run panel', () => {
     // The root reports added up. One of them is a floor, so the sum is too.
     expect(header).toContain('at least 0.0024 USD')
     expect(header).toContain('720 ms')
+  })
+
+  it('opens the whole conversation from the header, run by run and by model, tool and kind', () => {
+    const { container } = open()
+    const spend = (): Element => {
+      const found = container.querySelector('.page-spend')
+      if (found === null) throw new Error('no spend in the header')
+      return found
+    }
+    fireEvent.click(spend())
+    const text = rail(container)
+    expect(text).toContain('the whole conversation')
+    expect(text).toContain('900 ms')
+    const rows = [...(container.querySelector('.rail .ptable')?.querySelectorAll('tbody tr') ?? [])]
+    expect(rows.map((row) => row.textContent)).toStrictEqual([
+      expect.stringContaining('run 1'),
+      expect.stringContaining('run 2'),
+    ])
+    // Run 1 left a call unpriced, so its figure and the whole are floors.
+    expect(rows[0]?.querySelector('.cost-floor')?.textContent).toBe('at least 0.0024 USD')
+    expect(text).toContain('by model')
+    expect(text).toContain('fake/nimbus-large')
+    expect(text).toContain('0.002440 +')
+    expect(text).toContain('fake/nimbus-small · host')
+    expect(text).toContain('by tool')
+    expect(text).toContain('pantry')
+    expect(text).toContain('by kind of host record')
+    expect(text).toContain('whorl conversations report c1')
+
+    // A row opens its run.
+    const second = rows[1]
+    if (second === undefined) throw new Error('no second row')
+    fireEvent.click(second)
+    expect(rail(container)).toContain('run 2')
+    expect(rail(container)).not.toContain('the whole conversation')
+
+    // The header opens the conversation again, and a second click closes it.
+    fireEvent.click(spend())
+    expect(rail(container)).toContain('the whole conversation')
+    fireEvent.click(spend())
+    expect(rail(container)).not.toContain('the whole conversation')
   })
 
   it('asks once for a run, however many of its steps are opened', async () => {

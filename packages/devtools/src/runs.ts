@@ -73,6 +73,15 @@ export async function listRuns(
   return listings
 }
 
+/**
+ * The runs in the order they started. A run whose stream recorded no window
+ * keeps the place `listRuns` gave it. The timeline numbers runs in this order,
+ * and so does the conversation report, so "run 3" names the same run in both.
+ */
+export function inStartOrder(listings: readonly RunListing[]): readonly RunListing[] {
+  return listings.toSorted((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+}
+
 /** A string field off an event's payload, or undefined when it has none. */
 function stringField(
   event: { readonly payload: unknown } | undefined,

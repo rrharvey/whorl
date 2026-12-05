@@ -40,8 +40,8 @@ import {
   fetchSuspendedCall,
   resumeRun,
 } from '../api.js'
-import { formatCost, formatExactMs, formatSpend, formatTokens } from '../format.js'
-import { conversationCost, findReport, recordsOf } from '../run-report.js'
+import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
+import { findReport, recordsOf } from '../run-report.js'
 import { buildTrace } from '../trace.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
@@ -279,23 +279,17 @@ export function StreamWorkspace(props: {
       `${formatTokens(totals.inputTokens + totals.cacheReadTokens + totals.cacheWriteTokens)} in`,
       `${formatTokens(totals.outputTokens)} out`,
     ]
-    const reports = props.timeline.reports
-    if (reports === undefined) {
+    const report = props.timeline.report
+    if (report === undefined) {
       const spend = formatSpend(totals)
       if (spend !== undefined) parts.push(spend)
       return parts.join(' · ')
     }
-    // Only the runs no other run started are added. Each of their figures
-    // already holds the runs beneath it and the host's records.
-    const cost = conversationCost(reports)
-    if (cost !== undefined) {
-      const money = formatCost(cost)
-      parts.push(cost.complete ? money : `at least ${money}`)
-    } else if (reports.some((report) => !report.cost.complete)) {
-      parts.push('unpriced')
-    }
-    const ran = reports.reduce((sum, report) => sum + report.time.elapsedMs, 0)
-    if (ran > 0) parts.push(formatExactMs(ran))
+    // The server added up the runs no other run started. Each of their
+    // figures already holds the runs beneath it and the host's records.
+    const cost = formatRollup(report.cost)
+    if (cost !== undefined) parts.push(cost)
+    if (report.runMs > 0) parts.push(formatExactMs(report.runMs))
     return parts.join(' · ')
   }
 
@@ -557,7 +551,9 @@ export function StreamWorkspace(props: {
   // run of the model call or tool call open in it.
   const walkedRun = (): string | undefined => {
     const open = thing()
-    if (open === undefined || open.kind === 'message') return undefined
+    if (open === undefined || open.kind === 'message' || open.kind === 'conversation') {
+      return undefined
+    }
     if (open.kind !== 'tool') return open.runId
     for (const item of chatItems()) {
       if (item.kind === 'tool' && item.call.toolCallId === open.toolCallId) return item.call.runId
@@ -744,12 +740,17 @@ export function StreamWorkspace(props: {
             <Badge kind="error">deleted</Badge>
           </Show>
           <Show when={props.timeline.metrics.modelCalls > 0 || records().length > 0}>
-            <span
+            <button
+              type="button"
               class="page-spend mono"
-              title="Every run in this conversation, on every branch, including runs inside runs such as compactions and the host's records of outside calls. The time is each run's first event to its last, added up."
+              classList={{ on: thing()?.kind === 'conversation' }}
+              aria-pressed={thing()?.kind === 'conversation'}
+              disabled={props.timeline.report === undefined}
+              title="Every run in this conversation, on every branch, including runs inside runs such as compactions and the host's records of outside calls. The time is each run's first event to its last, added up. Click to see it run by run."
+              onClick={() => inspect({ kind: 'conversation' })}
             >
               {conversationSpend()}
-            </span>
+            </button>
           </Show>
           <Show
             when={

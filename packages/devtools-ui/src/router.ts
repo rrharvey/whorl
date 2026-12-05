@@ -18,6 +18,7 @@ export type PlaceThing =
   | { readonly kind: 'tool'; readonly toolCallId: string }
   | { readonly kind: 'call'; readonly runId: string; readonly stepIndex: number }
   | { readonly kind: 'run'; readonly runId: string }
+  | { readonly kind: 'conversation' }
 
 export interface Place {
   /** The event the reader has open. */
@@ -151,6 +152,8 @@ function parsePlace(query: string): Place | undefined {
  */
 function readThing(raw: string | undefined): Pick<Place, 'thing'> {
   if (raw === undefined || raw === '') return {}
+  // The conversation is the one thing named by its kind alone.
+  if (raw === 'conversation') return { thing: { kind: 'conversation' } }
   const [kind, first, second] = raw.split(':')
   if (first === undefined || first === '') return {}
   const id = decodeURIComponent(first)
@@ -175,6 +178,7 @@ function thingQuery(thing: PlaceThing): string {
   if (thing.kind === 'message') return `message:${encodeURIComponent(thing.nodeId)}`
   if (thing.kind === 'tool') return `tool:${encodeURIComponent(thing.toolCallId)}`
   if (thing.kind === 'run') return `run:${encodeURIComponent(thing.runId)}`
+  if (thing.kind === 'conversation') return 'conversation'
   return `call:${encodeURIComponent(thing.runId)}:${thing.stepIndex}`
 }
 

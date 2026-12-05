@@ -41,7 +41,7 @@ import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { hostRecordsFrom, runHostRecords, type HostRecordsProvider } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
-import { runReport } from './report.js'
+import { conversationReport, runReport } from './report.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
 import type { ServeConfig } from './serve-config.js'
@@ -268,6 +268,16 @@ async function dispatch(
       const scope = await scopeFrom(driver, args, id)
       const costOptions = deps.prices === undefined ? {} : { prices: deps.prices }
       return ok(await conversationCost(driver, scope, costOptions))
+    }
+    if (args.sub === 'report') {
+      const id = requirePositional(args, 0, 'conversationId')
+      const scope = await scopeFrom(driver, args, id)
+      return ok(
+        await conversationReport(driver, scope, {
+          ...(deps.prices === undefined ? {} : { prices: deps.prices }),
+          ...(deps.hostRecords === undefined ? {} : { hostRecords: deps.hostRecords }),
+        }),
+      )
     }
     throw new UsageError(`unknown "conversations" subcommand: ${args.sub ?? '(none)'}`)
   }

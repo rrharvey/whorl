@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelNode, recordNode, report, rollup, toolNode } from './fixtures.test-support.js'
-import { conversationCost, costGaps, findReport, findToolCall, recordsOf } from './run-report.js'
+import { costGaps, findReport, findToolCall, recordsOf } from './run-report.js'
 
 // A run whose tool call started a run beneath it, and that run made a tool
 // call of its own with a host record under it.
@@ -67,22 +67,5 @@ describe('costGaps', () => {
       '1 host record with no price',
       '0.250000 USD the host stated, not added',
     ])
-  })
-})
-
-describe('conversationCost', () => {
-  it('adds the root reports, and is a floor when any of them is', () => {
-    const a = report('a', 0, 1, [], { cost: rollup({ amount: 0.5 }) })
-    const b = report('b', 2, 3, [], { cost: rollup({ amount: 0.25, complete: false }) })
-    expect(conversationCost([a])).toStrictEqual({ amount: 0.5, currency: 'USD', complete: true })
-    expect(conversationCost([a, b])).toStrictEqual({
-      amount: 0.75,
-      currency: 'USD',
-      complete: false,
-    })
-  })
-
-  it('answers undefined when no run has a total', () => {
-    expect(conversationCost([report('a', 0, 1, [])])).toBeUndefined()
   })
 })

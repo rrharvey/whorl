@@ -202,6 +202,25 @@ describe('runCli', () => {
     expect((await report('run_missing')).exitCode).toBe(2)
   })
 
+  it('conversations report prints the rollup the route answers with', async () => {
+    await seed()
+    const runId = await firstRunId()
+    const result = await runCli([
+      'conversations',
+      'report',
+      SCOPE.conversationId,
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(result.exitCode).toBe(0)
+    const parsed = JSON.parse(result.stdout)
+    expect(parsed.runs.map((row: { runId: string }) => row.runId)).toEqual([runId])
+    expect(parsed.hostRecords).toEqual({ state: 'none' })
+    expect(parsed.priceSheet).toBeUndefined()
+  })
+
   it('--config supplies the price sheet, the host records and the database', async () => {
     await seed()
     const runId = await firstRunId()
@@ -309,6 +328,22 @@ describe('runCli', () => {
       expect(parsed.hostRecords).toEqual({ state: 'read', records: 1 })
       expect(parsed.report.cost.parts.hostStated).toBe(0.25)
     }
+
+    // The conversation's report reads the same rows through the same recorder.
+    const rolled = await runCli([
+      'conversations',
+      'report',
+      SCOPE.conversationId,
+      '--config',
+      configPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(rolled.exitCode).toBe(0)
+    const parsed = JSON.parse(rolled.stdout)
+    expect(parsed.hostRecords).toEqual({ state: 'read', records: 1 })
+    expect(parsed.cost.parts.hostStated).toBe(0.25)
+    expect(parsed.priceSheet).toEqual({ version: 'cli-2', currency: 'USD' })
   })
 
   it('runs trace --step keeps one step, and --tool-call keeps one call', async () => {
