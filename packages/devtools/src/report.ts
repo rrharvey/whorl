@@ -1073,7 +1073,11 @@ function buildOne(
       runEnd,
       (item) => item.kind === 'tool-call' || item.kind === 'before-request',
     )
-    if (holder !== undefined && holder.kind !== 'model-call') holder.subRuns.push(child)
+    // Calls that ran at the same time all hold the run's start, and nothing on
+    // the run names the call that started it, so it stays loose.
+    const shared =
+      holder?.kind === 'tool-call' && toolCallsHolding(steps, child.span.startTs, runEnd) > 1
+    if (holder !== undefined && holder.kind !== 'model-call' && !shared) holder.subRuns.push(child)
     else loose.push({ kind: 'sub-run', report: child })
   }
 
@@ -1090,7 +1094,13 @@ function buildOne(
       step === undefined
         ? undefined
         : innermostHolding([step], record.ts, runEnd, (item) => item.kind !== 'model-call')
-    if (holder !== undefined && holder.kind !== 'model-call') holder.records.push(record)
+    // A record that names no call, made while calls ran at the same time, could
+    // belong to any of them, so it stays loose.
+    const shared =
+      step !== undefined &&
+      holder?.kind === 'tool-call' &&
+      toolCallsHolding([step], record.ts, runEnd) > 1
+    if (holder !== undefined && holder.kind !== 'model-call' && !shared) holder.records.push(record)
     else loose.push(recordNode(record, sheet, runEnd, []))
   }
 
@@ -1208,6 +1218,17 @@ function innermostHolding(
     }
   }
   return found
+}
+
+/** How many tool calls of these steps held `ts`. More than one means they ran at the same time. */
+function toolCallsHolding(steps: readonly StepBuild[], ts: number, runEnd: number): number {
+  let count = 0
+  for (const step of steps) {
+    for (const item of step.items) {
+      if (item.kind === 'tool-call' && item.start <= ts && ts <= (item.end ?? runEnd)) count += 1
+    }
+  }
+  return count
 }
 
 function span(start: number, end: number | undefined): Span {

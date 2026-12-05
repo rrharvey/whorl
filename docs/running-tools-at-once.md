@@ -96,14 +96,14 @@ The events of a batch come in this order:
 3. Every call's `tool.call.completed` or `tool.call.failed`, in the model's order, once
    every handler has finished.
 
-Then the `tool` nodes go onto the conversation, and the slot writes apply, in the same
-order. The first call in the model's order whose result offers to end the turn wins, even
+Then each call's `tool` node goes onto the conversation, followed by the slot writes its
+result carried, call by call in the same order. The first call in the model's order whose result offers to end the turn wins, even
 if a later call finished first. If an append fails, the run fails with every outcome
 already written, so no call of the batch is left open.
 
 A crash in the middle of a batch can leave several calls started and unfinished.
-`reconcile` labels each one `re-execute`, as it labels any read-only call.
-[Surviving a crash](./surviving-a-crash.md) covers what resume does with them.
+`reconcile` labels each one `re-execute`, as it labels any read-only call, and runs
+nothing. [Surviving a crash](./surviving-a-crash.md) covers the labels.
 
 ## In the dev tools
 
@@ -113,7 +113,11 @@ A crash in the middle of a batch can leave several calls started and unfinished.
   lists the calls it ran beside.
 - The run report times a batched call from its own `tool.call.started`, because its
   outcome is written after the whole batch. `signals.toolBatches` counts the batches and
-  their calls, the time they took, and the time they saved over running one by one.
+  their calls, the time they took, and the time they saved over running one by one. The
+  dev tools show the batch on each call, and the saving only in the report's JSON.
+- A host record that names no tool call, or a run beneath, is placed by the time it
+  started. Inside a batch several calls hold that time, so the report leaves it in
+  `loose`. A record that names its `toolCallId` goes under its call.
 
 [Record 0048](./decisions/0048-tools-run-at-once-only-when-they-opt-in.md) explains why
 each tool opts in.

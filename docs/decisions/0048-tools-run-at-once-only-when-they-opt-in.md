@@ -21,8 +21,9 @@ client-side tool. Calls in a row whose tools all set it form a batch:
 - Each call writes `tool.call.started` when it gets one of the run's `toolConcurrency`
   places, which default to 4. The event names the whole batch and the limit.
 - Every handler reads the path from before the batch.
-- Once every handler has finished, the outcomes are written in the model's order, then
-  the `tool` nodes, then the slot writes. The first ending in the model's order wins.
+- Once every handler has finished, the outcomes are written in the model's order. Then
+  each call's `tool` node and slot writes follow, call by call in that order. The first
+  ending in the model's order wins.
 
 A call the framework denies, a client-side call, an effectful call, and a call to a tool
 without `concurrent` each run alone and end the batch before them. A run with a fulfiller
@@ -40,6 +41,9 @@ batches nothing.
   to `re-execute`, the same as a single read-only call.
 - The report times a batched call from its own `tool.call.started`, because its outcome
   is written after the whole batch.
+- Nothing names the call that started a run beneath, so the report cannot place one that
+  started inside a batch, and leaves it loose. The same goes for a host record that
+  names no call.
 
 ## Options rejected
 

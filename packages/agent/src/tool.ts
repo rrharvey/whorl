@@ -78,6 +78,11 @@ export function tool(spec: ToolSpec): ToolHandler {
     ...(spec.strict === true ? { strict: true } : {}),
   }
   if (spec.effectful === true) {
+    // The type refuses this, but a plain JavaScript config can still pass it,
+    // and a dropped flag would leave the host thinking the calls overlap.
+    if ((spec as { readonly concurrent?: unknown }).concurrent !== undefined) {
+      throw new TypeError(`${spec.name}: concurrent must be absent on an effectful tool`)
+    }
     return {
       declaration: {
         name: spec.name,

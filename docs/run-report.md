@@ -106,7 +106,9 @@ the rest of the call less any run beneath it.
 
 A host record goes under the tool call it names. A record with no tool call goes under
 the innermost node of its `stepIndex` whose window holds its start, such as the reply
-check that made it. Anything else goes in `loose`. A record that carries a cost and
+check that made it. Anything else goes in `loose`. Calls that ran at the same time share
+their windows, so a record with no tool call, or a run beneath, that started inside a
+batch goes in `loose` too. A record that carries a cost and
 overlaps a run beneath is flagged `overlapsSubRun`, because whorl already counts that
 run's model calls.
 
