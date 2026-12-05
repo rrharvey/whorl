@@ -1,10 +1,10 @@
 # Serving several agents
 
-A host can run more than one agent over one database, such as a `notes` agent beside a
-`weather` agent under the same tenant. Each agent has a name, and the name goes in three
+A [host](./glossary.md#host) can run more than one agent over one database, such as a `notes` agent beside a
+`weather` agent under the same [tenant](./glossary.md#tenant). Each agent has a name, and the name goes in three
 places. `run.started` records which agent ran,
-so metrics and the dev tools can tell the runs apart. A `conversation.agent.bound` event at
-seq 1 of a conversation records which agent the conversation belongs to. And one
+so metrics and the dev tools can tell the [runs](./glossary.md#run) apart. A `conversation.agent.bound` [event](./glossary.md#event) at
+seq 1 of a [conversation](./glossary.md#conversation) records which agent the conversation belongs to. And one
 `createHttpHost` call serves every agent, picking the agent for each request from that
 binding.
 
@@ -65,8 +65,8 @@ const host = createHttpHost({
 })
 ```
 
-Each entry carries what a turn of that agent runs with: renderer, adapter, model,
-sampling, step settings, assembly, tools, slots and hooks. The key names the agent. An
+Each entry carries what a [turn](./glossary.md#turn) of that agent runs with: [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), model,
+sampling, step settings, assembly, tools, [slots](./glossary.md#slot) and [hooks](./glossary.md#hook). The key names the agent. An
 entry whose own `agent` field names something else is refused at startup, and so is a
 `defaultAgent` that is not a key.
 
@@ -76,9 +76,8 @@ conversations with no binding.
 
 ## Which agent a request runs
 
-The host picks the agent inside the conversation command, against the writer's state at
-the moment the message lands. So a binding written by a request just ahead in line is the
-one the next request sees.
+The host picks the agent at the moment the message lands, so a binding written by the
+request just ahead is the one the next request sees.
 
 | The conversation                    | The message names          | The host                           |
 | ----------------------------------- | -------------------------- | ---------------------------------- |
@@ -92,26 +91,26 @@ one the next request sees.
 | Holds messages and no binding       | another agent              | answers 409 `other-agent`          |
 
 The 409 body names the conversation's agent, or `null` for one with no binding. A tool
-result resumes the run with the agent the conversation belongs to. The branch and path
+result resumes the run with the agent the conversation belongs to. The [branch](./glossary.md#branch) and path
 routes refuse a conversation bound to an agent the host does not serve, with the same 409.
 The deletion, stream and run routes run no agent code, so they serve any conversation of
 the tenant.
 
-An older conversation with messages stays unbound. Only seq 1 may hold a binding, so a
-later message cannot add one. Its runs still name the default agent on `run.started`.
+A conversation that has messages and no binding stays unbound, because only seq 1 may
+hold one. Its runs name the default agent on `run.started`.
 
 ## The binding on the log
 
 `ConversationWriter.appendMessage` takes an optional `agent`. On a conversation with
-nothing on its stream, it writes `conversation.agent.bound` with `{ agent }` and the
-message in one flush, so a conversation is never seen with a message and no binding. On a
+nothing on its [stream](./glossary.md#stream), it writes `conversation.agent.bound` with `{ agent }` and the
+message in one [flush](./glossary.md#flush), so a conversation is never seen with a message and no binding. On a
 conversation bound to another agent it answers `{ ok: false, reason: 'other-agent', agent }`
 and writes nothing. The fold takes the binding from seq 1 only, so an event anywhere else
 cannot move a conversation from one agent to another.
 
 `writer.agent` says which agent a conversation belongs to. `conversationAgent(driver,
-scope)` answers the same from the log without opening a writer. Clients never see the
-binding event. The client projection drops it, since the client already named the agent.
+scope)` answers the same from the [log](./glossary.md#log) without opening a [writer](./glossary.md#writer). Clients never see the
+binding event. The client [projection](./glossary.md#projection) drops it, since the client already named the agent.
 
 ## Listing by agent
 
@@ -130,6 +129,6 @@ change.
 
 Every metrics row of a run carries `agent` off its `run.started`, and
 `totals({ agent })` adds up one agent's spend ([`metrics.md`](./metrics.md)). A
-compaction's own run names no agent, so its rows fall outside an agent's totals. The dev
+[compaction](./glossary.md#compaction)'s own run names no agent, so its rows fall outside an agent's totals. The dev
 tools' run listing carries `agent`, and the web UI shows it beside the kind of work
 ([`devtools.md`](./devtools.md)).

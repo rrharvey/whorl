@@ -4,9 +4,8 @@ import { classifyReaderFault, classifyWriteFault, messageOf } from './fault.js'
 
 describe('classifyWriteFault', () => {
   /**
-   * The zombie case. A writer that has been replaced has its appends rejected,
-   * and `storage.md` says the writer halts and diagnostics says what
-   * happened. This is the half that says what happened.
+   * A writer that has been replaced has its appends rejected. The writer
+   * halts, and diagnostics reports what happened. This test covers the report.
    */
   it('reads a rejected epoch off the error the driver throws', () => {
     const error = new StaleEpochError('12:stream/key', 3, 7)

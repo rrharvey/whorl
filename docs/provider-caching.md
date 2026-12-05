@@ -1,76 +1,50 @@
 # Caching the front of the request
 
 Providers charge less for the front of a request when it matches the front of the
-previous one. The default assembly policy, `whorl/default`, decides where that stable
-front ends on each step and marks it. Each provider's renderer turns the marks into
-that provider's own cache markings. The policy names the positions because only the
-code that laid out the request knows which part will stay the same.
+previous one. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`, marks where that stable front
+ends on each [step](./glossary.md#step), and each provider's [renderer](./glossary.md#renderer) turns the marks into that provider's own
+cache markings. The policy places the marks because only the code that laid out the
+request knows which part will stay the same.
 
-The answer depends on two things. The first is where the slot block sits. The second is
-whether the policy trimmed any old turns this step. With the slot block after the
-conversation and nothing trimmed, the next request is this one with new messages on the
-end. So the mark goes on the last message, and only the slot block is sent at full
-price. With the slot block in front, the policy marks the end of the slot block too. It
-bets the slots hold still, which they usually do. When they change, the conversation is
-cached again, and on Anthropic a cache write costs a quarter more than plain input.
+Two things decide where the stable front ends: where the [slot](./glossary.md#slot) block sits, and whether
+the policy dropped any old messages this step to fit the budget. The slot block is the
+part of the request that holds slot content, the [host](./glossary.md#host) state the model sees beside the
+messages. [`default-assembly-policy.md`](./default-assembly-policy.md) covers it.
 
-Trimming moves the mark back to the system prompt, because trimming rewrites the front
-of the conversation. A result that a tool asked to keep does not change this. The
-policy still drops the turns around it, and that is what moves the mark.
+The policy uses at most two marks. Anthropic accepts four.
 
-The policy uses at most two marks. Anthropic accepts four. This page assumes
-[`default-assembly-policy.md`](./default-assembly-policy.md), which covers the regions
-and the trimming rules.
+## Where the marks go
 
-## Where the mark goes
+| Slot block | Dropped messages this step | Marks                                                |
+| ---------- | -------------------------- | ---------------------------------------------------- |
+| After      | None                       | Last transcript message                              |
+| After      | Some                       | End of the system prompt                             |
+| In front   | None                       | End of the slot block, last transcript message       |
+| In front   | Some                       | End of the slot block                                |
+| Split      | None                       | End of the front slot block, last transcript message |
 
-Providers cache the unchanged front of a payload, so requests that share a long prefix
-cost less. The policy marks **the end of the stable prefix**, the longest front of the
-payload that the next step should render identically. The renderer writes the provider's
-cache marking at each marked block. The policy only names the positions, because only the
-policy that laid out the payload knows what is stable.
+- **Slot block after, nothing dropped.** The next request is this one with new messages
+  on the end, so everything through the last message is stable. Only the slot block is
+  sent at full price.
+- **Messages dropped.** Dropping rewrites the front of the transcript, so the mark moves
+  back. A tool result kept by `keepNewestResults` does not change this, because the
+  messages around it still go.
+- **Slot block in front.** The policy bets that the slots hold still. When they do, the
+  provider reads everything through the transcript from its cache. When they change, the
+  transcript is cached again, and on Anthropic a cache write costs a quarter more than
+  plain input. A host whose slots change on most steps should keep the [block](./glossary.md#block) after.
+- **Slots split by `position`.** Slots that hold still go in front and slots that change
+  go after. A change to a slot after the transcript costs only that block.
 
-Two things decide where the prefix ends: where the slots went, and whether anything was
-dropped this step. With `slotBlockPosition: after` and nothing dropped, the next
-step's payload is this one with new nodes on the end, so everything through the last
-transcript block is stable, and the cut goes there. The slot block after it is the only
-part sent at full price. Dropping anything moves the cut to the system prompt, because
-eviction rewrites the front of the transcript, which is exactly what the prefix was made
-of.
+## Details
 
-With the block in front, the policy marks two places: the end of the slot block and the
-last transcript block. The policy bets that the slots hold still, because slot content
-usually changes far less often than the transcript grows. When the bet holds, the
-provider reads the whole payload through the transcript from its cache. When the slots
-changed, the transcript part misses, and the provider writes it to the cache again. The
-marker on the slot block still lets it find the system prompt. On Anthropic a cache write
-costs a quarter more than plain input, so a host whose slots change on most steps should
-keep `after`. Eviction leaves only the slot block marked, because the transcript behind it
-is not stable.
-
-An agent can split its slots. Each slot may declare a `position` of its own, so the slots
-that hold still go in front and the ones that change go after. The policy marks the slot
-block in front and the last transcript block, as above, and never the block after. A
-change to a slot after the transcript then costs only that block, and a step whose front
-slots held still reads everything else from the cache.
-
-We considered marking the transcript only when the slots matched the previous step, and
-did not build it. A run starts with no record of the previous turn's slots, so the check
-would fail on the first step of every turn. A rule that reads only this step's layout also
-lets a rebuild place the markers without another turn's record.
-
-A slot block with no members renders nothing, so the payload has the same shape under
-either setting and gets the same marker. Anthropic accepts up to four markings per
-request, and this policy uses at most two.
-
-What moves the cut is whether anything was dropped, never how much room was left. The
-tempting rule, "the stable part is whatever eviction cannot reach," cannot be made true:
-eviction is oldest-first, so the unreachable nodes are the newest ones, at the end, and a
-prefix made of those is not a prefix. A step can even be over budget having dropped
-nothing, when everything left on the path is pinned.
-
-The cut lands on the last transcript block that came from a node, because the record
-names the position by node id. A synthesized tool result is a block with no node behind
-it, so the cut goes in front of it. When there is nothing stable to name, a run with no
-system prompt or slot block in front on a step where the cut fell back, the record
-carries no `cacheBreakpoint`.
+- What moves the mark is whether anything was dropped, never how much room is left.
+- The mark lands on the last transcript block that came from a message, because the
+  record names it by message id. An added error result for an unanswered tool call has
+  no message behind it, so the mark goes before it.
+- A slot block with no members renders nothing, so it gets the same marks either way.
+- When there is nothing stable to name, the record carries no `cacheBreakpoint`.
+- The rule reads only this step's layout, so a rebuild can place the marks without any
+  other turn's record.
+  [Record 0034](./decisions/0034-the-cache-mark-follows-this-steps-layout.md) covers the
+  rules that lost.

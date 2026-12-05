@@ -1,14 +1,14 @@
 # Diagnostics
 
 Diagnostics tells you what went wrong, so you can debug it. The package,
-`@rrharvey/whorl-diagnostics`, sends records to a destination you choose, such as a log
+`@rrharvey/whorl-diagnostics`, sends records to a destination you choose, such as a [log](./glossary.md#log)
 file or your tracing service. It reports three kinds of thing:
 
-- **Traces of runs.** A run is the work Whorl does to answer one user message. A trace
+- **Traces of runs.** A [run](./glossary.md#run) is the work Whorl does to answer one user message. A [trace](./glossary.md#trace)
   shows which steps ran, which model and tool calls they made, how long each took, and
   how each ended. You read one trace end to end to see where a run went wrong.
 - **Streamed text.** The small pieces of a reply that stream in as the model writes it.
-  When a stream breaks, they are the only record of how far it got.
+  When a [stream](./glossary.md#stream) breaks, they are the only record of how far it got.
 - **Faults.** Failures that are not facts about any conversation, so the log cannot hold
   them. A write rejected because a newer writer took over is one. A record nothing could
   decode is another.
@@ -18,30 +18,22 @@ Three rules keep diagnostics safe to turn on:
 - **It never slows a run.** Sending a record returns nothing and is never waited on. A
   destination that throws has its error swallowed.
 - **It keeps nothing.** It hands each record to your destination and forgets it. So it
-  never holds up the deletion of a conversation.
+  never holds up the deletion of a [conversation](./glossary.md#conversation).
 - **It never sends content.** A piece of content reaches the destination as its type,
   size, hash and tags, never its bytes. The destination is often another company's
   service.
 
 Whorl decides what is worth reporting. You decide where it goes.
 
-## Words this page uses
-
-- **Event:** a record of one fact, such as "a tool call finished". The log is the ordered
-  list of events Whorl keeps on disk.
-- **Trace:** every event that shares one `traceId`. A sub-run, such as a compaction,
-  shares its parent's `traceId`, so one trace covers a whole tree of runs.
-- **Sink:** a destination for records. `DiagnosticSink` is the interface you implement.
-
 ## Setting it up
 
-`createDiagnosticsReader` follows the log and turns events into trace records. You pass
+`createDiagnosticsReader` follows the log and turns [events](./glossary.md#event) into trace records. You pass
 it the storage driver, the shared `StreamHub`, a sink and, optionally, a sampler. It
 joins each conversation stream at its end, because past conversation history is not
 what anyone is debugging. It reads each run stream from the start, so a trace is never
 cut in half. `unfollowConversation` stops following one conversation.
 
-To report streamed text, send the writer's transient events through `deltaSink`. A run
+To report streamed text, send the [writer](./glossary.md#writer)'s transient events through `deltaSink`. A run
 writer has one `sink` option, so use `tee` to send transient events to both your client
 and diagnostics.
 
@@ -79,14 +71,14 @@ process reaches the same answer about the same trace, with nothing shared or rec
 - **The default keeps everything.** A trace you dropped is gone at the moment you need
   it. A large bill is something you can see and fix.
 - **Faults are always kept,** whatever the rate. A fault from a dropped trace arrives
-  alone, with none of the steps that led to it.
+  alone, with none of the [steps](./glossary.md#step) that led to it.
 - **A trace from outside is honored.** `packages/http` reads the `traceparent` header on
   the routes that write, and uses its trace id. Both systems then hash the same id and
   agree. A missing or malformed header gets a fresh id.
 
 ## What a record says about content
 
-A content part reaches the sink as its `mediaType`, `bytes`, `hash` and `tags`.
+A [content part](./glossary.md#content-part) reaches the sink as its `mediaType`, `bytes`, `hash` and `tags`.
 `contentShape` produces this. The bytes, a resolved reference and the `preview` never
 leave. If you truly need content in your diagnostics, write a sink that reads the log
 itself, where a security review can see it. Whorl offers no setting to send content.
@@ -109,10 +101,10 @@ can change in a point release.
 
 ## Things to know
 
-- **Never list diagnostics as a deletion reader.** The host configures which readers a
+- **Never list diagnostics as a deletion reader.** The [host](./glossary.md#host) configures which readers a
   deletion waits for. Diagnostics keeps no saved place in the log, so a deletion would
   wait for it forever. Nothing can detect the mistake, and it freezes every deletion in
-  the tenant.
+  the [tenant](./glossary.md#tenant).
 - **Deleting a conversation cannot reach your destination.** Whorl cannot erase records
   from another company's tracing service. Sending no content and keeping records for a
   short time are what protect users there. Retention is your policy.
@@ -131,4 +123,4 @@ can change in a point release.
 ## Open issues
 
 - Durable events for faults ([#37](https://github.com/rrharvey/whorl/issues/37))
-- Delta text in sampled traces ([#38](https://github.com/rrharvey/whorl/issues/38))
+- [Delta](./glossary.md#delta) text in sampled traces ([#38](https://github.com/rrharvey/whorl/issues/38))

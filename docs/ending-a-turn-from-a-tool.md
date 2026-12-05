@@ -1,12 +1,12 @@
 # Ending a turn from a tool
 
-A run normally ends when the model answers with no tool call. So after a step's tools
-run, the loop always asks the model again. A host that already knows what to say once a
+A [run](./glossary.md#run) normally ends when the model answers with no tool call. So after a [step](./glossary.md#step)'s tools
+run, the loop always asks the model again. A [host](./glossary.md#host) that already knows what to say once a
 tool has run still pays for that model call. Take a notes app whose search finds
 nothing. The answer is one fixed sentence, and a model step to write it costs money and
 time and can still say the wrong thing.
 
-A tool handler can end the turn instead. Its `ToolResult` carries
+A tool handler can end the [turn](./glossary.md#turn) instead. Its `ToolResult` carries
 `endTurn: { text }` beside `content`. Once every call in the step has run, the loop
 writes `text` as the assistant's answer and completes the run. No model step follows.
 
@@ -19,7 +19,7 @@ Four things keep the record honest:
   behind it.
 - `tool.call.completed` records the offered text as `endTurn`, and `run.completed`
   names the call that ended the run in `endedBy`.
-- A replay reads `endTurn` back off the recording, so a replayed run ends at the same
+- A [replay](./glossary.md#replay) reads `endTurn` back off the recording, so a replayed run ends at the same
   place and asks the model the same number of times.
 
 The handler decides at run time, from its own result. A per-step setting could not do
@@ -37,8 +37,8 @@ step.completed
 run.completed (stepCount 1, endedBy)
 ```
 
-The conversation stream gets the user's message, the assistant node that asked for the
-call, the `tool` node, and then the answer. The answer flushes to disk at once, like any
+The [conversation](./glossary.md#conversation) stream gets the user's message, the assistant node that asked for the
+call, the `tool` node, and then the answer. The answer [flushes](./glossary.md#flush) to disk at once, like any
 message the user will see.
 
 The step that ran the tools is the last step. So `stepCount` counts only steps that
@@ -69,7 +69,7 @@ It may still be an `isError` result, because a refusal can deserve a fixed answe
 A client-side tool suspends the run until `resumeTurn` brings the client's answer. The
 result passed to `resumeTurn` is a `ToolResult`, so it can carry `endTurn` the same way.
 When a call earlier in the paused step already offered an answer, that call wins, as it
-does in a run that never suspends. `resumeTurn` reads that offer off the log,
+does in a run that never suspends. `resumeTurn` reads that offer off the [log](./glossary.md#log),
 because the process that ran the earlier call may be gone. The `TurnSucceeded` it returns
 carries the paused step's response, rebuilt from `model.response.completed` and the
 assistant node that asked for the call.
@@ -79,28 +79,28 @@ that wants to end a turn this way needs a host that calls `resumeTurn` itself.
 
 ## Who wrote the answer
 
-A reader can tell a host-written answer from a model's in three places. The node carries
+A reader can tell a host-written answer from a model's in three places. The [node](./glossary.md#node) carries
 `fromToolCall`. Its `message.appended` envelope says `initiator: system`, where a
 model's answer says `model`. And the run has one `model.response.completed` fewer than
 its assistant nodes would suggest.
 
 `fromToolCall` is its own field. We did not reuse `toolCallId`, because `toolCallId`
-marks a node as the result that pairs with a call. The assembly policy reads it that
+marks a node as the result that pairs with a call. The [assembly policy](./glossary.md#assembly-policy) reads it that
 way, and an assistant node carrying it would count as that call's result.
 
-The answer's text is tagged `model-output`, though no model wrote it. A tag says what
+The answer's text is tagged `model-output`, though no model wrote it. A [tag](./glossary.md#tag) says what
 content is for, and this is the answer the user reads, so it reaches the same readers a
 model's answer would. A client that hides `tool-io` still shows it.
 
 ## What readers see
 
-A client sees an assistant message arrive with no deltas before it, and no
+A client sees an assistant message arrive with no [deltas](./glossary.md#delta) before it, and no
 `model.response.completed` after it. Nothing in the fold needs to change, because the
 fold builds the tree from `message.appended` alone. The `tool-ends-turn` protocol fixture
 records this turn as a client receives it
 ([`client-protocol.md`](./client-protocol.md#the-fixtures)).
 
-The metrics projection counts model calls from the request and response events, so a run
+The metrics [projection](./glossary.md#projection) counts model calls from the request and response [events](./glossary.md#event), so a run
 that ended this way shows one call where a two-step run would show two. Its run row
 carries `endedBy`. The eval fold puts `endedBy` on the run summary for a scorer that
 wants to count fixed answers, and the audit projection keeps a reference to the offered

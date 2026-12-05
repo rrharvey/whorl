@@ -6,28 +6,25 @@ tool taken away, and compare the result with what really happened. The eval pack
 `@rrharvey/whorl-eval`, gives you four things, and each one builds on the one before:
 
 1. **Score recorded runs.** A scorer reads a finished run and says one thing about it,
-   such as whether it called a tool or how many steps it took. A run is the work Whorl
-   does to answer one user message. Scoring needs no replay. Point scorers at
+   such as whether it called a tool or how many steps it took. Scoring needs no
+   replay. Point scorers at
    yesterday's runs and you have a report.
-2. **Replay one run.** Whorl runs a recorded turn again under a new configuration. The
+2. **Replay one [run](./glossary.md#run).** Whorl runs a recorded turn again under a new configuration. The
    model is called for real. Every tool call is answered from what the tools returned
-   the first time, so no tool runs during a replay.
+   the first time, so no tool runs during a [replay](./glossary.md#replay).
 3. **Keep cases in a dataset.** A case is a copy of one recorded exchange, kept for as
-   long as you need it, so a test suite does not vanish when the log ages out.
-4. **Run an experiment.** An experiment replays every case in a dataset under several
+   long as you need it, so a test suite does not vanish when the [log](./glossary.md#log) ages out.
+4. **Run an [experiment](./glossary.md#experiment).** An experiment replays every case in a dataset under several
    configurations, several times each, and reports how the scores spread. It refuses to
    start without a spend limit.
 
 Model output varies from run to run. A single replay is one sample, and only an
 experiment with several trials gives you an answer you can trust.
 
-The reasons behind these designs are in the decision records listed at the end of this
-page.
-
 ## Score recorded runs
 
 A scorer is an object with an `id`, a `version` and a `score` function. The scoring
-projection, `createScoringProjection`, reads each run from the log and hands its summary
+[projection](./glossary.md#projection), `createScoringProjection`, reads each run from the log and hands its summary
 to every scorer. A projection is a view built from the log, the way a checked-out working
 tree in git is a copy you can delete and rebuild from the commit history.
 
@@ -53,7 +50,7 @@ The first four make up `DEFAULT_SCORERS`.
 
 ### Scorers read structure, not content
 
-A plain scorer sees the shape of a run: its steps, tool calls, token counts and
+A plain scorer sees the shape of a run: its [steps](./glossary.md#step), tool calls, token counts and
 configuration. It never sees message text or tool arguments. A scorer that must judge
 what a tool returned declares which tools it reads and which content tags it may see.
 Content tags label each piece of content, such as `tool-io` on tool arguments and
@@ -85,8 +82,8 @@ average and count them separately, so a missing score never looks like a zero.
 ## Replay one run
 
 `replayRun` copies a recorded run's conversation, up to the point the run started, into
-a conversation you name. It then runs the turn there with the configuration you pass: the
-model, sampling, renderer, adapter, tools and so on. The copy lives in its own
+a [conversation](./glossary.md#conversation) you name. It then runs the [turn](./glossary.md#turn) there with the configuration you pass: the
+model, sampling, [renderer](./glossary.md#renderer), [adapter](./glossary.md#adapter), tools and so on. The copy lives in its own
 conversation, so the replay never touches the real user's history. You delete it the
 same way as any conversation.
 
@@ -127,9 +124,9 @@ different call than it did the first time.
 
 ### What a replay cannot do
 
-- **Run hooks.** A pre-assembly hook does not run in a replay. Its recorded messages
+- **Run [hooks](./glossary.md#hook).** A pre-assembly hook does not run in a replay. Its recorded messages
   come along with the copied conversation.
-- **Rebuild slot content.** A run whose prompt held slot content is refused, because the
+- **Rebuild [slot](./glossary.md#slot) content.** A run whose prompt held slot content is refused, because the
   copy would lose it with no warning. Capture the run as a case and replay the case.
   A slot is a named piece of state the model sees beside the conversation.
 - **Fix later user turns.** A recorded user reply such as "yes, do that" may not
@@ -184,7 +181,7 @@ A declaration never changes. Editing one writes the next version beside it.
 ### Variants
 
 A variant changes fields the run already records: the model, sampling, the system prompt
-version, the assembly policy, tool schema versions, the slot block position and the
+version, the [assembly policy](./glossary.md#assembly-policy), tool schema versions, the slot block position and the
 restatement cadence. A field the variant sets replaces the baseline's whole value. A
 field it leaves out stays as the baseline has it. Naming a field Whorl cannot vary fails
 when the declaration is read, never halfway through the spend.
@@ -230,7 +227,7 @@ Score summaries group by scorer and version, and never merge two versions into o
 number. Each row carries the case, variant, trial and experiment.
 
 Two numbers mean something else on a replay. A replayed tool call's duration is how long
-the stand-in took. A replayed call's idempotency key comes from the replay's own run. So
+the stand-in took. A replayed call's [idempotency key](./glossary.md#idempotency-key) comes from the replay's own run. So
 latency scorers on a replay measure Whorl, not your tools.
 
 ## Decisions behind this page
@@ -239,7 +236,7 @@ latency scorers on a replay measure Whorl, not your tools.
   replay.
 - [0010](./decisions/0010-mark-divergence-after-the-fact.md): a replay's departure is
   marked afterwards, never policed.
-- [0011](./decisions/0011-scores-are-rows-not-events.md): scores are rows, not events.
+- [0011](./decisions/0011-scores-are-rows-not-events.md): scores are rows, not [events](./glossary.md#event).
 - [0012](./decisions/0012-cases-copy-content-and-a-sweep-erases-them.md): cases copy
   content, and a sweep erases them.
 - [0013](./decisions/0013-experiments-need-a-spend-ceiling.md): experiments need a spend
@@ -250,7 +247,7 @@ latency scorers on a replay measure Whorl, not your tools.
 ## Open issues
 
 - Third kind of system-fulfilled answer ([#43](https://github.com/rrharvey/whorl/issues/43))
-- Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
+- Experiment totals miss [sub-run](./glossary.md#sub-run) spend ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Reading stored reference outputs ([#63](https://github.com/rrharvey/whorl/issues/63))
 - `matcher` tier ([#64](https://github.com/rrharvey/whorl/issues/64)) and `positional`
   tier ([#65](https://github.com/rrharvey/whorl/issues/65))

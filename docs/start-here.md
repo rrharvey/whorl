@@ -1,102 +1,83 @@
-# Start here
+# Start here: what Whorl is
 
-Whorl is an agent framework built on one idea: every fact about a conversation lives in a
-single, ordered, durable event log, and everything else is a view computed from that log.
-Conversation history, the audit trail, metrics, diagnostics, and the live client stream
-are all such views. Each view is stored for quick access and rebuildable from the log at
-any time, the way a checked-out working tree in git is a convenient copy you can delete
-and rebuild from the commit history. The log wins every disagreement, the way git history
-does. The payoff: the history the model saw, the history the user saw, and
-the record of what happened can never quietly disagree. You can even rebuild the exact
-bytes a past model call sent and check them against a recorded hash.
+Whorl is a framework for building AI agents. An agent is a program that sends a
+conversation to a language model, runs the tools the model asks for, and repeats until
+the model gives an answer. Whorl runs that loop for you, and it writes down every fact
+about it in one place.
 
-The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-dev`. One `createAgent()`
-call turns a system prompt, a model, and your tools into a running agent with a web UI, a
-SQLite file, and the full paper trail. The five-minute path below walks through it.
+That place is the [log](./glossary.md#log): an ordered list of [events](./glossary.md#event) for each [conversation](./glossary.md#conversation), stored in a
+database and never edited. A user's message is an event. So is each model call, each tool
+call, and each result. Everything else Whorl shows you is computed from the log: the chat
+history, the audit trail, the cost figures and the dev tools. Because they all read the
+same log, they cannot quietly disagree. You can even rebuild the exact request a past
+model call sent and check it against a hash Whorl recorded at the time.
 
-Status: Whorl 1.9.0. The packages are published privately to GitHub Packages,
-and never to the public npm registry. Every package is built and tested. "Built" means the pieces exist and do what the design says. It does not mean
-finished, and the section at the bottom says what is not built.
+This page is the first of five that explain how Whorl works. Read them in order. Each one
+is short and has one diagram. After them, the [docs index](./README.md) lists every
+page by task.
 
-Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
-[`event-log.md`](./event-log.md). [`README.md`](./README.md) indexes every page, grouped by task.
+The fastest way to try Whorl is `createAgent()` plus the `whorl-dev` command. One call
+turns a system prompt, a model and your tools into a running agent with a web UI and a
+local SQLite file. The last sections of this page walk through it and map the packages.
 
-## The one big idea
+## The reading path
 
-Most agent frameworks bolt on history, tracing, metrics, and audit as separate features,
-and each feature writes its own record at its own point in the loop. Those records drift.
-The trace says one thing, the UI says another, and nobody can tell you which bytes the
-model actually received.
+1. **What Whorl is.** This page.
+2. [How a turn runs](./how-a-turn-runs.md): one user message becoming one answer, and the
+   events written along the way.
+3. [How the prompt is built](./context-assembly.md): how Whorl decides what the model sees
+   on each call.
+4. [What is stored, and how it survives a crash](./surviving-a-crash.md): the log, the
+   views built from it, and what happens when a process dies mid-turn.
+5. [Seeing what happened](./seeing-what-happened.md): the dev tools, the [run report](./glossary.md#run-report), the
+   cost figures and the [traces](./glossary.md#trace).
 
-Whorl inverted that. The agent loop writes durable events to one append-only log, and
-every other feature reads the log. The docs call these readers **projections**. When you
-see that word, think "a view computed from the log." [`event-log.md`](./event-log.md)
-explains the whole model. [`how-a-turn-runs.md`](./how-a-turn-runs.md) shows one turn
-writing to it, step by step.
+## The one idea
 
-## The map
+Many agent frameworks add history, tracing, cost tracking and audit as separate
+features. Each feature writes its own record at its own point in the loop, and the
+records drift apart. The trace says one thing, the screen says another, and nobody can
+say which bytes the model received.
 
-The repo is a pnpm workspace with 24 packages. They layer cleanly, and the layers are the
-reading order for the code:
+Whorl writes one record. The agent loop appends events to the log, and every other
+feature reads the log.
 
-| Layer               | Package                                                    | What it holds                                                                                                 |
-| ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Foundations         | [`whorl-events`](../packages/events)                       | What every event carries: the shared fields, identifiers, content parts. Its README is the consumer contract. |
-|                     | [`whorl-slots`](../packages/slots)                         | Slot declarations: named state shown to the model outside the transcript                                      |
-|                     | [`whorl-tools`](../packages/tools)                         | The tool declaration, and how a replay matches recorded calls                                                 |
-| The log             | [`whorl-log`](../packages/log)                             | The storage driver interface, the writer that owns ordering, projection machinery                             |
-|                     | [`whorl-sqlite`](../packages/sqlite)                       | The reference driver, on `node:sqlite`                                                                        |
-|                     | [`whorl-postgres`](../packages/postgres)                   | A driver on Postgres, for many processes sharing one log. Depends on `pg`.                                    |
-|                     | [`whorl-memory`](../packages/memory)                       | A second driver, in memory, proving the contract is portable                                                  |
-|                     | [`whorl-conformance`](../packages/conformance)             | The test kit that qualifies a driver                                                                          |
-|                     | [`whorl-store-conformance`](../packages/store-conformance) | The test kit that qualifies a family of durable stores                                                        |
-| The core            | [`whorl-conversation`](../packages/conversation)           | The message tree, and the commands that change it                                                             |
-|                     | [`whorl-run`](../packages/run)                             | The turn: building each model call's context, running tools, pausing and resuming, crash recovery             |
-| Views over the log  | [`whorl-client`](../packages/client)                       | What the least trusted consumer may see, and nothing else                                                     |
-|                     | [`whorl-audit`](../packages/audit)                         | What was done and on whose authority                                                                          |
-|                     | [`whorl-metrics`](../packages/metrics)                     | Tokens, latency, and cost, derived from the log                                                               |
-|                     | [`whorl-diagnostics`](../packages/diagnostics)             | Sampled traces, live deltas, and faults that never become events                                              |
-|                     | [`whorl-eval`](../packages/eval)                           | Scoring, replay, datasets, and experiments over recorded runs                                                 |
-|                     | [`whorl-sqlite-stores`](../packages/sqlite-stores)         | Durable rows for every projection, in the log's own file                                                      |
-|                     | [`whorl-postgres-stores`](../packages/postgres-stores)     | The same durable rows, in the Postgres database the log lives in. Depends on `pg`.                            |
-| Hosts and providers | [`whorl-http`](../packages/http)                           | An HTTP host: streams events out, accepts commands in                                                         |
-|                     | [`whorl-browser`](../packages/browser)                     | The client for that host, and the tree it rebuilds                                                            |
-|                     | [`whorl-anthropic`](../packages/anthropic)                 | The Anthropic renderer and adapter. Depends on `@anthropic-ai/sdk`.                                           |
-|                     | [`whorl-agent`](../packages/agent)                         | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere                                   |
-| Dev tools           | [`whorl-devtools`](../packages/devtools)                   | A function library, an HTTP server, and the `whorl` / `whorl-dev` CLIs                                        |
-|                     | [`whorl-devtools-ui`](../packages/devtools-ui)             | The web UI `whorl-dev` serves                                                                                 |
+```mermaid
+flowchart LR
+  user([User message]) --> loop[Turn loop]
+  loop -->|appends events| log[(Event log)]
+  loop <-->|requests and replies| model([Model])
+  loop <-->|calls and results| tools([Your tools])
+  log --> history[Chat history]
+  log --> client[Client stream]
+  log --> audit[Audit trail]
+  log --> metrics[Tokens and cost]
+  log --> devtools[Dev tools]
+```
 
-## The five-minute path
+The docs call each reader a **projection**. A [projection](./glossary.md#projection) is a view built from the log,
+the way a git working tree is a copy built from the commit history. You can delete a
+projection and rebuild it from the log, and the log wins every disagreement.
+[`event-log.md`](./event-log.md) explains the log in depth.
 
-You need [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 11+, an Anthropic
-API key, and a GitHub token that can read rrharvey's packages. The packages are private
-on GitHub Packages. The README's
-[installing section](../README.md#installing-from-github-packages) shows the `.npmrc`
-lines your project and your user-level `~/.npmrc` need, and which token to use.
+## Try it in five minutes
 
-**1. Install the packages** in your project:
+You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 11 or later,
+an Anthropic API key, and a GitHub token that can read rrharvey's packages. The packages
+are published privately to GitHub Packages, never to the public npm registry. The
+README's [installing section](../README.md#installing-from-github-packages) shows the
+`.npmrc` lines you need.
+
+**1. Install the packages.**
 
 ```sh
 pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-`whorl-devtools-ui` holds the built web UI, and `whorl-dev` finds it among your
-project's dependencies. To work from a clone of whorl instead, build the repo and the UI
-there:
-
-```sh
-pnpm install
-pnpm build
-pnpm --filter @rrharvey/whorl-devtools-ui build
-```
-
-**2. Describe your agent.** `whorl-dev` reads a `devtools.local.mjs` from the directory
-you run it in. That name is only the default. `whorl-dev --config <path>` loads any other
-file, and on Node 24 that file can be a `.ts` file with no build step. Paths inside the
-config resolve from the config file's own folder.
-[`configuring-an-agent.md`](./configuring-an-agent.md#running-it-under-whorl-dev) lists
-every flag. `createAgent` builds the shape that file exports:
+**2. Describe your agent.** `whorl-dev` reads `devtools.local.mjs` from the folder you
+run it in. `whorl-dev --config <path>` loads another file, which can be a `.ts` file on
+Node 24.
 
 ```js
 // devtools.local.mjs
@@ -119,83 +100,62 @@ export default createAgent({
 })
 ```
 
-`tool()` takes a name, a description, a JSON schema, and a function. Leave `effectful`
-off for a tool that only reads something. Set it, and answer `honorsIdempotencyKey`
-beside it, for a tool that changes the world. (`honorsIdempotencyKey` asks one question:
-after a crash, is it safe to run this tool again with the same arguments?)
+`tool()` takes a name, a description, a JSON schema and a function. For a tool that
+changes something in the world, set `effectful` and answer `honorsIdempotencyKey`. That
+second field asks whether the tool is safe to run again with the same arguments after a
+crash.
 
-**3. Serve it:**
+**3. Serve it.** Run `pnpm exec whorl-dev` and open the address it prints, which is
+`http://127.0.0.1:4319` by default. Chat with the agent there, and watch the events it
+records as you go.
 
-```sh
-pnpm exec whorl-dev  # in your project; from a clone, run
-                       # node <clone>/packages/devtools/dist/serve.js instead
-```
+**4. Look at what you got.** `data/agent.db` now holds every event. Beside it,
+`data/agent.db.secret-key` holds a key Whorl generated on the first run. Keep that file.
+Whorl uses it to make hashes that let you check later what a dropped secret was, and it
+lives outside the database because it must not sit inside the thing it protects.
 
-It prints `whorl-dev listening on http://127.0.0.1:4319 (...)`. Open that URL. The web
-UI is your client: chat with the agent there, and watch the event stream it records while
-you do.
+Two defaults are worth knowing:
 
-**4. Look at what you got.** A `data/agent.db` file now holds every event. Beside it sits
-`data/agent.db.secret-key`, generated on first run with a warning. Keep that file: it is
-the key that lets hashes of dropped secrets be checked later, and it lives beside the
-database because it must not live inside the thing it protects.
+- `systemPromptVersion` defaults to `'agent@1'`. Change it whenever you change the
+  prompt text. Whorl records the version on every [turn](./glossary.md#turn), and it is how you tell old runs
+  from new ones.
+- `whorl-dev` is the only process that writes to this database. If a second process ran
+  turns against the same file, it would take over, and `whorl-dev`'s next write would be
+  rejected. Talk to the agent through the UI. [`devtools.md`](./devtools.md) explains why.
 
-Two things worth knowing about the defaults `createAgent` chose for you:
-
-- `systemPromptVersion` defaults to `'agent@1'`. Bump it whenever the prompt text
-  changes, because the version is recorded on every turn and is how you tell old runs
-  from new ones later.
-- `whorl-dev` owns the one writer this conversation gets. A second process that ran
-  its own turn loop against the same database would take over that writer slot, and the
-  first process's next write would be rejected. Talk to the agent through the UI.
-  [`devtools.md`](./devtools.md) explains the rule.
-
-`createAgent` is two steps in one call. `defineAgent` describes the agent, and
+`createAgent` does two things. `defineAgent` describes the agent, and
 `agentServeConfig` places it in `whorl-dev`. When your project grows its own server or
-eval suite, export the definition and hand it to `agentRunOptions` there, so every place
-runs the same agent. The definition also holds slots, resolvers, hooks and a guardrail.
-[`configuring-an-agent.md`](./configuring-an-agent.md) shows each field and how each
-host places the definition.
+eval suite, export the definition and pass it to `agentRunOptions` there, so every place
+runs the same agent. [`configuring-an-agent.md`](./configuring-an-agent.md) covers every
+field.
 
-## A worked example to read
+[`examples/chat`](../examples/chat) is a terminal chat that wires the same pieces by hand,
+with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/cost` and
+`/audit` to read back what your turn wrote.
 
-[`examples/chat`](../examples/chat) is a terminal chat that uses the stack directly, with
-no facade: it wires the driver, the writers, the projections, and one tool by hand, in
-about 900 commented lines. Its README walks the recorded run stream line by line. Run it
-with `pnpm chat`, then type `/log`, `/verify`, `/cost`, and `/audit` to read back what
-your own turn just wrote. [`how-a-turn-runs.md`](./how-a-turn-runs.md) is the same
-walkthrough in document form.
+## The packages
 
-## Where the project stands
+The repo is a pnpm workspace of 24 packages. They form layers, and each layer depends
+only on the ones above it. The [API reference](./reference/api/README.md) has a page per
+package.
 
-All seven build stages are done: the log, the conversation tree, the first end-to-end
-turn, tools, slots, the projections, and eval. Every piece is tested and does what the design
-documents say.
+| Layer       | Packages                                                                                          | What they do                                                   |
+| ----------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Foundations | `whorl-events`, `whorl-slots`, `whorl-tools`                                                      | The event shape, slot declarations, tool declarations          |
+| The log     | `whorl-log`, `whorl-sqlite`, `whorl-postgres`, `whorl-memory`, and two test kits                  | Storage drivers and the writer that keeps events in order      |
+| The core    | `whorl-conversation`, `whorl-run`                                                                 | The message tree, and the turn loop                            |
+| Views       | `whorl-client`, `whorl-audit`, `whorl-metrics`, `whorl-diagnostics`, `whorl-eval`, two store kits | Projections over the log                                       |
+| Hosts       | `whorl-http`, `whorl-browser`, `whorl-anthropic`, `whorl-agent`                                   | A web server, its browser client, a model provider, the facade |
+| Dev tools   | `whorl-devtools`, `whorl-devtools-ui`                                                             | The `whorl-dev` server and its web UI                          |
 
-That claim has honest edges, recorded here so nobody discovers them the hard way:
+## Open issues
 
-- Some late machinery is wired up only by tests. Dataset capture, the sweep that carries
-  a deletion into dataset copies, and the experiment runner are functions a host calls,
-  and no host calls them on a schedule.
-- Not built: the `matcher` and `positional` match tiers ([#64](https://github.com/rrharvey/whorl/issues/64),
-  [#65](https://github.com/rrharvey/whorl/issues/65)), the `simulate` and `live` miss
-  policies ([#66](https://github.com/rrharvey/whorl/issues/66),
-  [#67](https://github.com/rrharvey/whorl/issues/67)), LLM judges
-  ([#68](https://github.com/rrharvey/whorl/issues/68)), and content checks on run output
-  ([#69](https://github.com/rrharvey/whorl/issues/69)).
-- Known bug: experiment totals miss sub-run spend
-  ([#55](https://github.com/rrharvey/whorl/issues/55)).
-- Every schema version was reset to 1 on 2026-08-16, before anything shipped. If you have
-  a development database from before then, delete it and let it rebuild.
+- Match tiers for replay: [#64](https://github.com/rrharvey/whorl/issues/64),
+  [#65](https://github.com/rrharvey/whorl/issues/65)
+- Miss policies for replay: [#66](https://github.com/rrharvey/whorl/issues/66),
+  [#67](https://github.com/rrharvey/whorl/issues/67)
+- Model judges for evals: [#68](https://github.com/rrharvey/whorl/issues/68)
+- Content checks on run output: [#69](https://github.com/rrharvey/whorl/issues/69)
+- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#55](https://github.com/rrharvey/whorl/issues/55)
 
-Open questions, unbuilt features, and known bugs live in
-[GitHub issues](https://github.com/rrharvey/whorl/issues), never in these docs. A doc's
-"Open issues" section links the ones that touch it.
-
-## Where next
-
-- [`how-a-turn-runs.md`](./how-a-turn-runs.md) shows one message becoming one answer,
-  with every event it writes along the way.
-- [`event-log.md`](./event-log.md) explains the log, the projections, redaction,
-  deletion, and why the whole design hangs together.
-- [`README.md`](./README.md) lists every page, grouped by what you are doing.
+Next on the reading path: [How a turn runs](./how-a-turn-runs.md).

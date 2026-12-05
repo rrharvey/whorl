@@ -1,201 +1,148 @@
 # Events reference
 
-Every event whorl writes is an envelope plus a payload. The envelope carries the fields
-that answer, years later, who did this, in which conversation, in what order. The payload
-carries the fact itself. Events are never edited after they are written, so any field
-that cannot be filled in later had to be in the envelope from day one. That one
-constraint shaped most of this page.
+Every [event](./glossary.md#event) Whorl writes is an envelope plus a payload. The envelope answers, years
+later, who did this, in which conversation, and in what order. The payload carries the
+fact itself. Events are never edited after they are written, so a field that cannot be
+filled in later has to be in the envelope from the start.
 
-Types are named `entity.lifecycle`, lowercase and dotted: `tool.call.started`,
-`message.appended`, `run.completed`. The verb set is closed, so a reader can subscribe by
-prefix (`tool.*`, `run.*`) and write one generic handler instead of guessing whether
-`finished` and `done` mean different things.
+Type names follow `entity.lifecycle`, lowercase and dotted: `tool.call.started`,
+`message.appended`, `run.completed`. The verbs come from a closed list, so a reader can
+subscribe by prefix, such as `tool.*`, and handle every type in a family the same way.
 
-Every event lives in one of two scopes. Run-scoped events carry a `runId` and take their
-position numbers on that run's own stream. Conversation-scoped events have no `runId` and
-take theirs on the conversation's stream. The split exists because some facts, like an
-approval granted an hour after the run paused, have no run to belong to.
+Every event belongs to one of two scopes. A run-scoped event carries a `runId` and is
+numbered on that run's own stream. A [run](./glossary.md#run) is Whorl's work on one [turn](./glossary.md#turn). A
+conversation-scoped event has no `runId` and is numbered on the [conversation](./glossary.md#conversation)'s stream.
+Some facts, such as a user editing a message while the agent is idle, have no run to
+belong to.
 
-Consumers follow four rules: ignore types and fields you do not recognize, drop the
-second copy of any event `id` you have already seen, tolerate a `causedBy` that points at
-an event you never received, and refuse any record whose envelope version is above your
-own.
+Readers follow four rules: ignore types and fields you do not recognize, drop the second
+copy of any event `id` you have already seen, tolerate a `causedBy` that points at an
+event you never received, and refuse any record whose envelope version is above your own.
 
-This page is the reference for the envelope, the naming rule, and the consumer
-contract. The list of types has its own page. Three companion pages carry the mechanics:
-content and secrets, the context record, and crash recovery.
+This page covers the envelope, the names and the reader rules.
+[`event-types.md`](./event-types.md) lists every type.
+[`content-parts.md`](./content-parts.md) covers content, and
+[`context-record.md`](./context-record.md) covers the record of each request.
 
 ## The envelope
 
-| Field                                                         | What it holds                                                                                                                      |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                                                          | A unique event id, a ULID (an id that sorts by creation time and needs no coordination to mint)                                    |
-| `type`                                                        | The type name. Consumers switch on it                                                                                              |
-| `ev`                                                          | The envelope version: which rules read this record. Not the same as `v`                                                            |
-| `v`                                                           | The schema version of this type's payload. Not the stream's version, not the envelope's                                            |
-| `conversationId`                                              | Required on every event. Conversation-scoped events have no `runId` to derive it from, and nothing can add it afterwards           |
-| `seq`                                                         | The event's position in its stream, assigned in order by the stream's single writer. Durable events only                           |
-| `ts`                                                          | Wall-clock time, for humans reading logs. Never used for ordering                                                                  |
-| `traceId`, `runId?`, `parentRunId?`, `stepId?`, `toolCallId?` | The correlation ids. A missing `runId` means the event belongs to the conversation scope                                           |
-| `causedBy?`                                                   | The id of the event that triggered this one                                                                                        |
-| `tenantId`                                                    | Which tenant (one customer's isolated space) owns this                                                                             |
-| `durability`                                                  | `durable` or `transient`. A reader could derive it from `type`, but reading a field is cheaper than carrying the whole type list   |
-| `initiator`                                                   | The kind of actor: `model`, `user`, or `system`                                                                                    |
-| `principal`                                                   | Which actor: a stand-in id the host issued for a specific user, service account, or API key. Never a name, an email, or a username |
-| `fulfilledBy?`                                                | The actor that resolved a suspended tool call, in the same shape as `principal`                                                    |
+The event type is [`WhorlEvent`](./reference/api/@rrharvey/whorl-events.md#whorlevent)
+in `@rrharvey/whorl-events`. Its envelope fields:
 
-The envelope carries no redaction flag, no visibility hints, and no severity. Each
-projection decides those for itself, and a flag stamped into a permanent record cannot
-change when the policy does.
+| Field                                            | What it holds                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| `id`                                             | A unique id that sorts by creation time                              |
+| `type`                                           | The type name. Readers switch on it                                  |
+| `ev`                                             | The envelope version: which rules read this record                   |
+| `v`                                              | The version of this type's payload shape                             |
+| `tenantId`                                       | Which tenant owns the event. A tenant is one of the host's customers |
+| `conversationId`                                 | Required on every event                                              |
+| `runId`                                          | Present on run-scoped events only                                    |
+| `seq`                                            | Position in its stream. Durable events only                          |
+| `ts`                                             | Wall-clock time, for people. Never used for ordering                 |
+| `traceId`, `parentRunId`, `stepId`, `toolCallId` | Ids that tie related events together                                 |
+| `causedBy`                                       | The id of the event that triggered this one                          |
+| `durability`                                     | `durable` or `transient`                                             |
+| `initiator`                                      | The kind of actor: `model`, `user` or `system`                       |
+| `principal`                                      | Which actor, as a stand-in id the host issued                        |
+| `fulfilledBy`                                    | Who answered a paused tool call, in the same shape as `principal`    |
 
-`initiator` exists for audit. A tool call the model asked for and a tool call the user
-asked for run through the same code, and they are different facts. An answer a tool's
-result wrote is appended with `initiator: system`, so it reads differently from a model's
-answer, which carries `model`. `principal` then says
-which actor it was, because `initiator: user` names a category. Any product with shared
-conversations, human takeover, or approvals needs the difference: an `approval.granted`
-that cannot name the approver is not an approval record. The framework never looks
-inside the value, exactly as with `tenantId`. The host defines identity.
+The envelope carries no redaction flag, visibility hint or severity. Each reader decides
+those for itself, because a flag stamped into a permanent record cannot change when the
+policy does.
 
-### Stand-in ids, never identities
+`initiator` and `principal` exist for audit. A tool call the model asked for and one the
+user asked for run the same code, and they are different facts. `initiator` names the
+kind of actor, and `principal` names which one. Whorl never looks inside `principal`,
+just as it never looks inside `tenantId`. The [host](./glossary.md#host) defines identity.
 
-`principal` is always a stand-in id: `usr_8f3k2`, never an email address. Events are
-permanent, and someone will eventually ask for their data to be deleted. A real identity
-inside a record nobody may edit makes those two facts collide. So the host owns the
-mapping from stand-in id to person, stores it outside the event system, and deletes the
-mapping when asked. Nobody edits events.
+### Stand-in ids
 
-Whorl never erases by rewriting. Editing records, and destroying a per-event encryption
-key to make a record unreadable, both break the records-never-change property everything
-else here leans on, and neither buys anything the mapping delete does not.
+`principal` is always a stand-in id, such as `usr_8f3k2`, never a name or an email.
+Records store stand-in ids, and only the host holds the mapping to a person. When someone
+asks to be forgotten, the host deletes its mapping, and no event is edited.
 
-Deleting the mapping severs the envelope's link to a person, and that is all it does.
-Content inside payloads can still name someone outright, and timestamps plus conversation
-structure can single someone out in combination. The mapping delete is one control.
-Deleting the content ([`deleting-a-conversation.md`](./deleting-a-conversation.md)) and
-tagging it ([`content-parts.md`](./content-parts.md)) carry the rest. Whether the
-combination satisfies a given deletion request needs legal review, not an engineering
-decision.
+Deleting the mapping cuts the envelope's link to a person, and that is all. Message
+content can still name someone, and timestamps plus the shape of a conversation can
+single someone out. [`deleting-a-conversation.md`](./deleting-a-conversation.md) and
+the `secret` tag in [`content-parts.md`](./content-parts.md) cover content. Whether the
+combination meets a given deletion request needs legal review, not an engineering
+decision. [Record 0037](./decisions/0037-records-hold-stand-in-ids.md) covers the
+options that lost.
 
-### The envelope's own version
+### The envelope version
 
-`ev` says which rules read this record. It gets bumped only when the reading rules
-change: a field's meaning shifts, a required field goes away, or scopes stop being told
-apart by `runId`. Adding a field never bumps it, because consumers already ignore fields
-they do not recognize.
-
-The field earns its bytes for one reason: a reader that meets an `ev` above its own
-refuses the record. A bump means old rules cannot safely read this record, and parsing on
-anyway produces confident nonsense. This is the one exception to the must-ignore rule
-below. The live risk it guards is scope itself, because scope is derived from whether
-`runId` is present, and changing that inference would make every consumer misread all of
-history with no error to show for it.
+`ev` changes only when the rules for reading a record change: a field's meaning shifts, a
+required field goes away, or scopes stop being told apart by `runId`. Adding a field never
+changes it, because readers ignore fields they do not know. A reader that meets an `ev`
+above its own refuses the record, because reading it with old rules would give confident
+nonsense.
 
 ### The two scopes
 
-Some events happen while no run is running. A user edits a message while the agent is
-idle. An approver resolves an approval an hour after the run paused. A setting changes
-between runs. These are permanent facts with no run to belong to, so the schema records
-them on the conversation's own stream. Whorl does not wrap them in a synthetic "session
-run": it would mean fake lifecycle events, noise in every run listing, and no answer to
-"when does it end."
-
-- **Run scope.** `runId` is present, and `seq` counts on the run's own stream. The
-  `run.*`, `step.*`, `model.*`, `tool.*`, `context.*`, and `guardrail.*` families live
-  here.
+- **Run scope.** `runId` is present, and `seq` counts on the run's stream. The `run.*`,
+  `step.*`, `model.*`, `tool.*`, `context.*` and `guardrail.*` families live here.
 - **Conversation scope.** `runId` is absent, and `seq` counts on the conversation's
-  stream. `config.changed`, `approval.*`, `context.state.*`, `branch.created`,
-  `path.moved`, and `message.appended` live here, several in both scopes.
+  stream. `branch.created`, `path.moved`, `context.state.*`, `message.appended` and the
+  `conversation.*` events live here.
 
-Which scope a type may use is part of the spec, never the emitter's choice. Two run-family
-types may also appear on the conversation stream: `tool.call.expired`, for a suspension
-whose run is gone, and `run.status.changed`, the marker that tells a conversation reader
-which run to follow. `conversation.deletion.marked` is conversation-only, because it is a
-fact about the whole conversation and the streams it destroys include every run's.
-`conversation.agent.bound` is conversation-only too, and it may stand only at seq 1, where
-it names the agent the conversation belongs to.
+Which scope a type may use is fixed by the type, never chosen by the [writer](./glossary.md#writer).
+`message.appended` and `context.state.*` appear in both. `tool.call.expired` and
+`run.status.changed` also appear on the conversation stream: the first for a pause whose
+run is gone, the second to tell a conversation reader which run to follow.
+`conversation.agent.bound` may appear only at `seq` 1.
 
-`tool.call.expired` names the call that gave up in the envelope's `toolCallId`, the same
-field every other tool call event uses. Logs written before that change leave it off. A reader of such a
-log meets an expiry with only the run and the tool's name, and the metrics projection
-writes no row for it.
+Nothing orders events across streams, and nothing needs to. `causedBy` links cause and
+effect, and each [stream](./glossary.md#stream) has no gaps within itself.
+[Record 0035](./decisions/0035-events-have-two-scopes.md) explains why there is no
+stand-in "session run" for conversation events.
 
-Nothing promises a total order across streams, and nothing needs one. Conversation state
-is built by replaying the tree operations, causality is `causedBy`, and `ts` serves
-humans. Each stream is gapless within itself.
+## Names
 
-## Naming: `entity.lifecycle`
+Types are dotted and lowercase, because readers subscribe by prefix. The verbs are a
+closed list: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
+`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`.
+A new type reuses one, or makes the case for a new one.
 
-Prefix matching is how a reader subscribes, so types are dotted and lowercase. The verb
-set is closed: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`. A new type
-reuses an existing verb or makes a case for a new one. We closed the set because
-`finished`, `done`, `ended`, and `complete` otherwise creep in meaning slightly
-different things, and no consumer can write generic handling against that.
+Three verbs say something precise:
 
-`marked` exists because `requested` would be a lie. Everywhere else, `requested`
-promises a later event carrying the outcome: `tool.call.requested` and
-`approval.requested` both keep that promise, and a consumer that pairs the two is right
-to. A deletion mark has no such partner and never will, because the outcome destroys the
-stream the outcome would be written on. `marked` says: this record put something into a
-state it stays in, and nothing further is coming.
+- `marked` means the record put something into a state it stays in, and no outcome event
+  follows. A deletion mark is the example: the outcome destroys the stream it would be
+  written on. `requested` always promises an outcome event later.
+- `retried` means the attempt failed and the same request is going out again. Its outcome
+  arrives later as `model.response.completed` or `model.response.failed`.
+- `abandoned` means a later process gave up waiting for an answer nobody saw. The provider
+  may still have billed the request.
 
-`retried` exists because `failed` would be a lie the other way. `failed` promises the
-thing is over, and a retried attempt is not over. The same request is about to go out
-again, and its real outcome arrives later as `model.response.completed` or
-`model.response.failed`.
-
-`abandoned` exists because every other ending would claim something nobody knows. A
-request whose process died has an outcome no one saw. `failed` would say the provider
-answered with an error, `cancelled` that somebody stopped it, and `expired` that a
-deadline ran out. `model.request.abandoned` says only that a later process gave up
-waiting. The provider may still have billed the whole request.
-
-## The type list
-
-The full list of types, with notes on the ones that need them, is on
-[`event-types.md`](./event-types.md).
+[Record 0036](./decisions/0036-event-names-use-a-closed-set-of-verbs.md) explains why the
+list is closed.
 
 ## One payload rule
 
-No event payload may contain a collection that grows with the length of the run. The
-classic violation is a fat turn-start event carrying the whole message history: persisted,
-that stores every message once per turn, so a 100-turn run with 2KB messages carries
-about 10MB of events to represent 200KB of content, multiplied by every store that keeps
-a copy. The rule also bounds cumulative cost: a small field restated on every step still
-adds up to steps times field size across a session.
+No payload may hold a collection that grows with the length of the run. A turn-start
+event that carried the whole history would store every message once per turn: a 100-turn
+run with 2 KB messages would write about 10 MB of events for 200 KB of content. The
+[context record](./glossary.md#context-record) restates large fields only now and then
+([`context-record.md`](./context-record.md#full-statements-and-pointers)), and large
+content goes to the [blob](./glossary.md#blob) store ([`content-parts.md`](./content-parts.md)).
 
-The rule is checkable against the type definitions, and two pages show the shapes that
-satisfy it: [`context-record.md`](./context-record.md) for the fields too big to restate
-on every step, and [`content-parts.md`](./content-parts.md) for content of any size.
+## Reader rules
 
-## The consumer contract
+[`packages/events/README.md`](../packages/events/README.md) publishes these rules for
+anyone writing a reader. Change both together.
 
-The published version of this contract lives in
-[`packages/events/README.md`](../packages/events/README.md), which is where a consumer
-reads it. This section is where the reasoning lives. Change one and change the other.
-
-- **Must-ignore, from day one.** Consumers ignore unknown event types and unknown fields.
-  With that rule, adding a type or an optional field is non-breaking forever. Without it,
-  every addition is a major version, and additions stop happening.
-- **Consumers drop duplicates by `id`.** Delivery is at-least-once (an event may arrive
-  twice, and a written event never arrives zero times), and eager echoes arrive ahead of
-  the durable write. A reader that double-counts on a retry has a consumer bug, not a
-  delivery bug.
-- **Consumers tolerate a dangling `causedBy`.** Cause and effect cross streams, and the
-  no-gaps guarantee holds only inside one stream. Concretely: a run crashes and loses its
-  buffered tail, the client had already rendered an approval request from an eager echo,
-  and the approver grants it an hour later. That `approval.granted` points at an event
-  the log never recorded. Surface it, because it usually means a tail was lost, and never
-  crash on it.
-- **Versions are per type, never per stream.** A stream-wide schema version would force
-  every consumer to re-certify when one tool payload changes. `v` says what shape this
-  payload is. `ev` says what rules read the record. A breaking payload change gets a `v`
-  bump with a window where both versions are emitted, at least for the client, since that
-  is the public surface.
-- **Persisted events are permanent.** An audit record written this year must be readable
-  by code that knows only the current version. A type name is never reused with different
-  semantics.
+- **Ignore what you do not know.** Unknown types and unknown fields are skipped. So adding
+  a type or an optional field never breaks a reader.
+- **Drop duplicates by `id`.** Whorl may deliver an event twice, and never skips one that
+  was written. A reader that counts a retry twice has a bug.
+- **Tolerate a dangling `causedBy`.** Cause and effect can cross streams, and the no-gaps
+  promise holds only inside one stream. A crash can lose a run's last buffered events
+  while an event on another stream already points at one. Show it, because it usually
+  means a lost tail, and never crash on it.
+- **Versions are per type.** `v` says which shape a payload is. A breaking payload change
+  bumps `v`, and the client sees both versions for a while.
+- **Events are permanent.** A record written this year must be readable by code that
+  knows only the current version. A type name is never reused with a new meaning.
 
 ## Open issues
 

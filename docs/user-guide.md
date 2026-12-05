@@ -7,12 +7,12 @@ written against Whorl 1.9.0.
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
 pnpm where to download the Whorl packages. Whorl supplies everything else, including the
-database, a web page you chat through, and a record of every turn.
+database, a web page you chat through, and a record of every [turn](./glossary.md#turn).
 
 Once the agent runs, you can add:
 
 1. **A tool**, so the model can look something up or take an action.
-2. **A slot and a hook**, so the model always sees some state of yours, such as a user's
+2. **A [slot](./glossary.md#slot) and a hook**, so the model always sees some state of yours, such as a user's
    settings.
 3. **A guardrail**, so your code checks each reply before the user sees it.
 4. **A skill**, so the model can load long instructions only when a task needs them.
@@ -22,8 +22,9 @@ everything the piece does, so you can tell runs of old code from runs of new cod
 last section lists which versions to bump and when.
 
 Each section ends with a link to the page that covers its topic in full. If you want to
-know what Whorl is and why it keeps everything in one log, read
-[`start-here.md`](./start-here.md) first. This page only covers how to use it.
+know what Whorl is and why it keeps everything in one [log](./glossary.md#log), read
+[`start-here.md`](./start-here.md) first. [`glossary.md`](./glossary.md) defines each
+Whorl word, such as turn, step, slot and hook.
 
 ## What you write
 
@@ -36,17 +37,6 @@ know what Whorl is and why it keeps everything in one log, read
 The agent is kept apart from how it runs for a reason. The development web page, a
 production server and an eval all load the same `src/agent.ts`, so all three test the
 same agent.
-
-## Words this guide uses
-
-- **Turn**: one message from the user and the agent's whole reply to it.
-- **Step**: one call to the model. A turn with no tool calls has one step. When the model
-  calls a tool, Whorl runs the tool and calls the model again, so that turn has two or more
-  steps.
-- **The log**: the database where Whorl records every event in every conversation. Every
-  other view of a conversation is built from it.
-- **Slot**: a named piece of your state that the model sees beside the conversation.
-- **Hook**: a function of yours that Whorl calls before each step, usually to fill a slot.
 
 ## 1. Install
 
@@ -71,7 +61,7 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-You will need two more packages once you write a hook or a guardrail.
+You will need two more packages once you write a [hook](./glossary.md#hook) or a [guardrail](./glossary.md#guardrail).
 `@rrharvey/whorl-run` has their types and the `inlineText` helper.
 `@rrharvey/whorl-slots` has the slot type. `whorl-agent` already depends on both, but pnpm
 only lets your code import packages that your own `package.json` lists. The README's
@@ -145,7 +135,7 @@ The first run creates two files:
   including you.
 
 While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
-program at a time write to a conversation. If a second program ran turns against the same
+program at a time write to a [conversation](./glossary.md#conversation). If a second program ran turns against the same
 database, it would take over, and `whorl-dev`'s next write would be rejected.
 
 **Showing cost.** `whorl-dev` always shows how many tokens each turn used. It only shows
@@ -203,7 +193,7 @@ the turn there.
 
 A slot holds some of your state for the model to see, such as a user's profile or
 settings. Whorl sends it in its own block, apart from the chat messages. A slot starts
-empty, and a hook fills it. Whorl calls your hooks before every step, and a hook writes to
+empty, and a hook fills it. Whorl calls your hooks before every [step](./glossary.md#step), and a hook writes to
 a slot with `ctx.propose`. A tool can also write to a slot through its result, as
 [`configuring-an-agent.md`](./configuring-an-agent.md#a-tool-that-writes-a-slot) shows.
 
@@ -266,9 +256,9 @@ A hook's write must name the same scope as the slot, or Whorl refuses it.
 
 - `value`: Whorl stores the text itself in the log. You can replay or review a conversation
   later without touching your own database.
-- `ref`: Whorl stores only an ID. A function you write, called a resolver, looks up the
+- `ref`: Whorl stores only an ID. A function you write, called a [resolver](./glossary.md#resolver), looks up the
   text each time the model needs it. It must return the same text for the same ID and
-  version, or a replay will not match what the model saw.
+  version, or a [replay](./glossary.md#replay) will not match what the model saw.
 
 ### How much the model should believe it: `trust`
 
@@ -295,7 +285,7 @@ slot change sits in front of the whole conversation, so the entire conversation 
 full price again.
 
 Read next: [`configuring-an-agent.md`](./configuring-an-agent.md#slots-resolvers-and-hooks)
-for a resolver example, [`slot-content-trust.md`](./slot-content-trust.md) for the tags,
+for a resolver example, [`slot-content-trust.md`](./slot-content-trust.md) for the [tags](./glossary.md#tag),
 and [`conversation.md`](./conversation.md) for slot shapes and operations.
 
 ## 6. Check replies: a guardrail
@@ -327,7 +317,7 @@ Four things to know:
   `covers`. The next section shows how.
 - **An error blocks the reply.** If `check` throws, the step fails and the user sees none
   of what the model wrote. A broken guardrail never lets an unchecked reply through.
-- **Every check is recorded.** Whorl writes a `guardrail.evaluated` event for each one,
+- **Every check is recorded.** Whorl writes a `guardrail.evaluated` [event](./glossary.md#event) for each one,
   including the ones that allow the reply and the ones that throw.
 - **A tool's own answer is not checked.** When a tool ends the turn with its result, your
   code wrote that text, so the guardrail does not run.
@@ -353,7 +343,7 @@ Read next: [`checking-a-reply.md`](./checking-a-reply.md).
 
 ## 7. Load instructions on demand: skills
 
-A skill is a set of instructions the model loads only when a task needs it. This keeps
+A [skill](./glossary.md#skill) is a set of instructions the model loads only when a task needs it. This keeps
 long, rarely needed instructions out of every request. The model always sees a short list
 with one line per skill. When a task calls for one, the model reads the full text with the
 `load_skill` tool, which Whorl creates for you.
@@ -382,7 +372,7 @@ Read next: [`skills.md`](./skills.md).
 ## Versions to bump
 
 Every piece of your code that changes what the model sees or what the user gets has a
-version. Whorl records it next to what the piece did, so you can tell a run of the old
+version. Whorl records it next to what the piece did, so you can tell a [run](./glossary.md#run) of the old
 code from a run of the new code. Bump a piece's version whenever you change how it
 behaves:
 

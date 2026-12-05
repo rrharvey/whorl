@@ -1,12 +1,12 @@
 # The event log
 
-Whorl keeps one record of everything that happens: the event log. An event is a short
-record of one fact, such as "the user sent a message" or "a tool call finished". The log
-is the ordered list of those events, kept on disk. Every other record Whorl keeps is
-built by reading the log. The conversation history, the audit trail, metrics,
+Whorl keeps one record of everything that happens: the [event](./glossary.md#event) log.
+The [log](./glossary.md#log) is the ordered list of events, each a short record of one
+fact, kept on disk. Every other record Whorl keeps is
+built by reading the log. The [conversation](./glossary.md#conversation) history, the audit trail, metrics,
 diagnostics and what a connected client sees are all built this way.
 
-Whorl calls each of those records a projection. A projection works like a checked-out
+Whorl calls each of those records a [projection](./glossary.md#projection). A projection works like a checked-out
 working tree in git. It is a convenient copy you can delete and rebuild from the commit
 history. If a projection and the log ever disagree, the log is right and the projection
 gets rebuilt.
@@ -14,8 +14,8 @@ gets rebuilt.
 Read this page to learn who writes the log, who reads it, and what each reader keeps.
 Four facts carry most of it:
 
-- **One writer per stream, many readers.** A writer adds events to the log. Readers
-  follow the log at their own pace. A reader that is down or behind never stops a run.
+- **One [writer](./glossary.md#writer) per [stream](./glossary.md#stream), many readers.** A writer adds events to the log. Readers
+  follow the log at their own pace. A reader that is down or behind never stops a [run](./glossary.md#run).
   A failed write to the log does.
 - **Streamed text stays out of the log.** The small pieces of a reply that stream in as
   the model writes go to connected clients only. The finished reply is logged.
@@ -24,8 +24,6 @@ Four facts carry most of it:
   directly needs a security review.
 - **Audit is a filter over the log.** Widen the filter and rebuild, and audit picks up
   past events the old filter skipped.
-
-The reasons behind these choices are in the decision records listed at the end of this page.
 
 ## Streams, `seq` and epochs
 
@@ -38,7 +36,7 @@ a number that counts up from 1 within that stream with no gaps. A reader remembe
 last `seq` it handled, and asks for everything after it.
 
 Only one writer may add to a stream at a time. When a writer opens a stream, the storage
-driver gives it a new epoch number. The driver rejects any write made under an older
+driver gives it a new [epoch](./glossary.md#epoch) number. The driver rejects any write made under an older
 epoch. If two processes both try to write one stream, the newer one takes over and the
 older one's next write is rejected. [`surviving-a-crash.md`](./surviving-a-crash.md)
 covers what happens to a run when that occurs.
@@ -74,7 +72,7 @@ one shared loop per stream however many readers watch it. A writer in the same p
 wakes the loop when it adds events, and a slow poll catches anything the wake missed.
 
 A reader that stores records, such as audit or metrics, saves its place in the log as a
-checkpoint. Deleting a conversation waits until every such reader has read past the
+[checkpoint](./glossary.md#checkpoint). Deleting a conversation waits until every such reader has read past the
 deleted events. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) explains
 checkpoints, and [`deleting-a-conversation.md`](./deleting-a-conversation.md) explains
 deletion.
@@ -86,7 +84,7 @@ A client is a browser or app that shows the conversation to a user. The HTTP hos
 merges two sources:
 
 - **Durable events**, read from the log. These are the milestones: a message was added,
-  a step started, a tool ran, the run finished.
+  a [step](./glossary.md#step) started, a tool ran, the run finished.
 - **Transient events**, from the live channel. These are the pieces of a reply as the
   model writes it, and the pieces of a tool call's arguments. Each one carries
   `durability: 'transient'`, so a client can tell them apart.
@@ -104,7 +102,7 @@ log itself keeps all of it, because audit and the dev tools need it.
 
 A client that loses its connection reconnects and catches up. It sends the last `seq`
 it saw on the conversation stream as `sinceConversationSeq`, and on the run stream as
-`sinceRunSeq`. The host sends every durable event after those positions, then joins the
+`sinceRunSeq`. The [host](./glossary.md#host) sends every durable event after those positions, then joins the
 client to the live stream.
 
 - **Streamed text is not replayed.** A transient event has no `seq`, so there is no
@@ -123,7 +121,7 @@ like the others, so an audit store that is down never stops a run. It catches up
   approvals, configuration changes, and the mark that starts a deletion. Nothing writes
   approval or configuration events yet. Audit is ready for them when something does.
 - **Who acted.** Each record carries `initiator`, `principal` and `parentRunId` from the
-  event. A principal is a stand-in ID the host issues for a person. The record never
+  event. A [principal](./glossary.md#principal) is a stand-in ID the host issues for a person. The record never
   holds a name or an email, and only the host can map the ID back to a person.
 - **Why a record is missing.** Each record carries `auditFilterVersion`, the version of
   the filter that let it in. Widen the filter and rebuild the audit store, and it picks
@@ -136,15 +134,15 @@ the log can always say whether the tool was attempted.
 
 ## Commands that change a conversation
 
-Four commands change a conversation: append a message, create a branch, move the path,
-and mark the conversation deleted. Each one that moves the head carries
+Four commands change a conversation: append a message, create a [branch](./glossary.md#branch), move the [path](./glossary.md#path),
+and mark the conversation deleted. Each one that moves the [head](./glossary.md#head) carries
 `expectedHeadNodeId`. The head is the message the conversation currently ends on. If the
 head has moved since the client last looked, the command is rejected and the client
 retries with the new head.
 
 `packages/http` gives each command a route. Cancelling a run and sending a client-side
-tool's result have routes of their own. Every route takes the tenant and principal from
-the host's identity resolver, never from the request body.
+tool's result have routes of their own. Every route takes the [tenant](./glossary.md#tenant) and principal from
+the host's identity [resolver](./glossary.md#resolver), never from the request body.
 [`hosting.md`](./hosting.md#who-is-calling) explains the resolver.
 
 ## Reading the raw log directly
@@ -163,7 +161,7 @@ or gets a security review before it ships. The review asks three questions:
 - [`events-reference.md`](./events-reference.md): the fields every event carries.
 - [`storage.md`](./storage.md): the storage driver a host implements.
 - [`surviving-a-crash.md`](./surviving-a-crash.md): what reaches disk, and when.
-- [`how-a-turn-runs.md`](./how-a-turn-runs.md): every event one turn writes, in order.
+- [`how-a-turn-runs.md`](./how-a-turn-runs.md): every event one [turn](./glossary.md#turn) writes, in order.
 
 ## Decisions behind this page
 
@@ -179,11 +177,11 @@ or gets a security review before it ships. The review asks three questions:
   filter.
 - [0006](./decisions/0006-record-intent-before-an-effect.md): the intent reaches disk
   before a tool's outside effect.
-- [0007](./decisions/0007-blobs-live-and-die-with-their-conversation.md): blobs are
+- [0007](./decisions/0007-blobs-live-and-die-with-their-conversation.md): [blobs](./glossary.md#blob) are
   removed only with their conversation.
 - [0008](./decisions/0008-resume-from-a-position-per-stream.md): a client resumes from
   one position per stream.
 
 ## Open issues
 
-- Cross-process delta transport ([#44](https://github.com/rrharvey/whorl/issues/44))
+- Cross-process [delta](./glossary.md#delta) transport ([#44](https://github.com/rrharvey/whorl/issues/44))

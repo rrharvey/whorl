@@ -1,8 +1,8 @@
 # Deleting a conversation
 
-Deletion is where "the log is forever" collides with "someone asked us to erase their
+Deletion is where "the [log](./glossary.md#log) is forever" collides with "someone asked us to erase their
 data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
-mark hides the conversation immediately, which keeps the promise the person actually
+mark hides the [conversation](./glossary.md#conversation) immediately, which keeps the promise the person actually
 cares about. The destroy step physically erases it later, and it waits until every
 registered view of the log has read past everything being deleted. The gap between the
 two steps exists to protect the audit trail: audit reads the log like any other reader,
@@ -13,21 +13,21 @@ What survives destruction: audit's own copy of the deletion mark, kept in a stor
 to outlive the conversation, with stand-in IDs and no names or emails in it.
 
 This page assumes the mental model from [`event-log.md`](./event-log.md): one log,
-projections reading it.
+[projections](./glossary.md#projection) reading it.
 
 ## Step 1: Mark
 
-The conversation writer appends one event, `conversation.deletion.marked`, to the
+The conversation writer appends one [event](./glossary.md#event), `conversation.deletion.marked`, to the
 conversation's own stream. The moment it lands, the content is invisible to users and
-never enters a model prompt again. The mark also freezes the conversation: the writer
+never enters a model prompt again. The mark also freezes the conversation: the [writer](./glossary.md#writer)
 refuses every later write, and no run may start or resume. Without the freeze, the
 stream would keep growing and step 2 would never catch up.
 
 ## Step 2: Destroy
 
-The driver physically removes the content, the blobs, and the log records. But first,
+The driver physically removes the content, the [blobs](./glossary.md#blob), and the log records. But first,
 every registered projection has to confirm it has read past everything being deleted.
-Every stream under the conversation counts, because a run's own stream holds most of
+Every [stream](./glossary.md#stream) under the conversation counts, because a [run](./glossary.md#run)'s own stream holds most of
 what audit wants.
 
 Destruction waits on the slowest reader's **checkpoint**, its saved bookmark of how far
@@ -43,8 +43,8 @@ read it yet," never as "does not care."
   from are the records being destroyed. If you truly want to proceed, you unregister the
   reader. A person makes that call on purpose. A timeout never makes it as a side
   effect. The clock starts at the mark, because that is when the obligation began.
-- **Nothing schedules step 2. A host asks for it.** Forgotten deletions still surface:
-  listing a tenant (one customer's isolated space) reports every mark still standing and
+- **Nothing schedules step 2. A [host](./glossary.md#host) asks for it.** Forgotten deletions still surface:
+  listing a [tenant](./glossary.md#tenant) (one customer's isolated space) reports every mark still standing and
   how long each has waited, so "did a deletion get stuck?" always has an answer. When to
   ask is the host's call, like every other schedule in the framework.
 - **Destruction writes no event.** It removes every stream in the conversation,
