@@ -130,6 +130,25 @@ sheet's `meters`. Both are exported from `whorl-metrics`. A host that records it
 outside calls prices them with these, then adds the figures to the totals this projection
 reports. A spend cap that adds both is the host's own policy.
 
+**`priceHostRecord` prices one host record.** A `HostRecord` can carry `modelUsage`, the
+token counts of a model call the host made, and `spend`, a list of meter quantities. It
+can also carry `costUsd`, an amount the host already knows. `priceHostRecord(record,
+sheet)` answers with one of four results:
+
+| The record carries                                      | Result                                      |
+| ------------------------------------------------------- | ------------------------------------------- |
+| `modelUsage` or `spend`, and the sheet prices all of it | `priced`, stamped with the sheet's version  |
+| line items the sheet cannot price, and a `costUsd`      | `stated`, with the sheet's reason beside it |
+| line items the sheet cannot price, and no `costUsd`     | `unpriced`, naming the reason and the field |
+| only `costUsd`                                          | `stated`                                    |
+| none of these                                           | `none`                                      |
+
+The sheet wins over `costUsd`. We chose that because tokens and quantities are facts. A
+new sheet then reprices old records the same way it reprices whorl's own model calls. One
+missing rate refuses the whole record, tokens and meters together, for the same reason
+`priceUsage` refuses a whole response. A stated amount is always in US dollars.
+`priceHostRecord` never converts it.
+
 **Older logs carry fields the fold now skips.** Logs from whorl 0.1 to 0.4 can hold
 `spend` on a tool call's outcome event, and logs from 0.4 can hold `purpose` on a tool's
 own model request. The
