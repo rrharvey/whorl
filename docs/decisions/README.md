@@ -78,3 +78,4 @@ below. Link the record from the page that describes the behavior.
 | [0042](./0042-the-host-owns-retention-and-rollups.md)            | The host decides retention and summaries for metrics                        |
 | [0043](./0043-the-inspector-shows-the-records-own-words.md)      | The inspector shows the record's own words                                  |
 | [0045](./0045-guardrails-run-as-an-ordered-chain.md)             | Several guardrails run as an ordered chain, and a replace ends it           |
+| [0046](./0046-a-guardrail-retry-sends-a-note-never-the-draft.md) | A guardrail's retry sends the model a note, never its rejected draft        |

@@ -67,6 +67,10 @@ On that next step, the function gets the same list of tool call names it got bef
 It can tell from that list that the model skipped the call, and choose a second try,
 such as a forced call on a model that allows one. `maxSteps` still caps the run.
 
+A [guardrail](./glossary.md#guardrail)'s retry runs the next step the same way, from the same messages
+and with the same list. Its note goes at the end of the request, after the policy decided
+([Checking a reply](./checking-a-reply.md#asking-the-model-to-try-again)).
+
 A tool handler receives its `stepIndex`, so a tool can record that it ran on a later step
 than expected.
 

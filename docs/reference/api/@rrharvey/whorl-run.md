@@ -2392,9 +2392,10 @@ Written for every check, an allow as much as a replace or an edit. A review
 that asks whether the check ran needs the allows too, and an event that only
 fired on a refusal could not show it.
 
-On a replace or an edit, `withheld` holds what the model wrote, tagged
-`internal` so no client is ever sent it. The conversation holds only the
-text the guardrail chose, so a later turn never reads the withheld text.
+On a replace, an edit or a retry, `withheld` holds the text the check was
+handed, tagged `internal` so no client is ever sent it. The conversation
+holds only the text the guardrails chose, so a later turn never reads the
+withheld text.
 
 The event also says what the check was given, by id. `headNodeId` is the
 last node of the path it read, and `toolCallIds` are the calls the model
@@ -6992,7 +6993,8 @@ What the check decided. `replace` and `edit` both send `text` in place of
 the model's. The difference is who wrote it, which the log keeps: a replace
 is a text the host wrote, and an edit is the model's own text with parts
 taken out or changed. An empty `text` sends no text at all, which suits text
-beside a tool call.
+beside a tool call. `retry` sends nothing and asks the model to write the
+step again, as [GuardrailRetry](#guardrailretry) describes.
 
 #### Union Members
 

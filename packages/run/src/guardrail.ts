@@ -67,7 +67,8 @@ export interface GuardrailInput {
  * the model's. The difference is who wrote it, which the log keeps: a replace
  * is a text the host wrote, and an edit is the model's own text with parts
  * taken out or changed. An empty `text` sends no text at all, which suits text
- * beside a tool call.
+ * beside a tool call. `retry` sends nothing and asks the model to write the
+ * step again, as {@link GuardrailRetry} describes.
  */
 export type GuardrailVerdict =
   | { readonly verdict: 'allow' }

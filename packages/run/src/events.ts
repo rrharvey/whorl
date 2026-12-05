@@ -832,9 +832,10 @@ export type ModelResponseCompleted = RunScopedEvent<
  * that asks whether the check ran needs the allows too, and an event that only
  * fired on a refusal could not show it.
  *
- * On a replace or an edit, `withheld` holds what the model wrote, tagged
- * `internal` so no client is ever sent it. The conversation holds only the
- * text the guardrail chose, so a later turn never reads the withheld text.
+ * On a replace, an edit or a retry, `withheld` holds the text the check was
+ * handed, tagged `internal` so no client is ever sent it. The conversation
+ * holds only the text the guardrails chose, so a later turn never reads the
+ * withheld text.
  *
  * The event also says what the check was given, by id. `headNodeId` is the
  * last node of the path it read, and `toolCallIds` are the calls the model
