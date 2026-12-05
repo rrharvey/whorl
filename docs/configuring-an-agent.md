@@ -305,6 +305,33 @@ such as `slots` placed beside `hostOptions`, stops it with the field named. The 
 was called `whorl-serve` before 1.0.0. The old name suggested it was how an agent gets
 served, so we renamed it.
 
+`devtools.local.mjs` is only the default name. `whorl-dev` loads it when it exists and
+starts without a config when it does not. `--config <path>` names any other file, and a
+missing file named that way stops `whorl-dev` with an error. Node 24 runs a `.ts` config
+as it is, so `whorl-dev --config whorl.config.ts` needs no build step. `whorl-dev` reads the
+config with a plain `import()`, so any file Node can import works.
+
+The paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
+file's own folder. We chose that so a path in the file means the same thing wherever
+`whorl-dev` starts. The secret key file is the exception. `agentServeConfig` places it
+beside `db` as seen from the folder `whorl-dev` starts in. So run `whorl-dev` from the
+config's folder, or give `db` as an absolute path.
+
+Flags on the command line win over the same field in the config:
+
+| Flag                        | What it sets                                                             |
+| --------------------------- | ------------------------------------------------------------------------ |
+| `--config <path>`           | The config file. The default is `./devtools.local.mjs`                   |
+| `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's own |
+| `--db <path>`               | The database file                                                        |
+| `--port <n>`                | The port. The default is 4319                                            |
+| `--host <address>`          | The address to listen on. The default is `127.0.0.1`                     |
+| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools-ui`       |
+| `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from           |
+
+`--host-module` suits a project whose host options live in their own file. A config file
+can hold the same `hostOptions` beside everything else.
+
 ### Showing what it costs
 
 `whorl-dev` shows tokens for every run. It shows money only when the config hands it a
@@ -405,3 +432,7 @@ the case recorded into the eval conversation before the turn starts, so it runs 
 It still reads the slot declarations from the definition. A declaration is configuration,
 and configuration is what an experiment's variants change.
 [`eval-replay.md`](./eval-replay.md) covers the rest.
+
+## Open issues
+
+- The secret key file does not follow the database path ([#154](https://github.com/rrharvey/whorl/issues/154))
