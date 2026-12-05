@@ -78,8 +78,9 @@ const API_HISTORY_PHRASES = [
 const API_HISTORY = new RegExp(`\\b(${API_HISTORY_PHRASES.join('|')})\\b`, 'i')
 const SETUP_START = '<!-- docs-check setup'
 const COVERS = /<!--\s*covers:\s*(.*?)\s*-->/
-// Pages that describe no code of their own: the index and the glossary.
-const NO_COVERS = new Set(['README.md', 'glossary.md'])
+// Pages that describe no code of their own: the index, the glossary and the
+// writing guide.
+const NO_COVERS = new Set(['README.md', 'glossary.md', 'writing.md'])
 // CLAUDE.md bans these words outright, in every page and in the API pages
 // built from code comments. Each one has a plain replacement.
 const BANNED_WORDS = [

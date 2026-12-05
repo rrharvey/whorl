@@ -72,6 +72,7 @@ How Whorl works inside, beyond the reading path. Read these to change Whorl or t
 | [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream        |
 | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection          |
 | [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                         |
+| [`writing.md`](./writing.md)                                       | How to write a page: five targets and one example per kind of page        |
 | [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision            |
 
 ## Reference
