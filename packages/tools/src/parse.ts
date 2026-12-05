@@ -17,17 +17,20 @@ import { MISS_POLICIES, type MissPolicy } from './matching.js'
 import type { ToolDeclaration } from './declaration.js'
 import type { ToolEvalSpec } from './eval.js'
 
+/** A parse that found no problems, with the checked value. */
 export interface ParseSuccess<T> {
   readonly ok: true
   readonly value: T
 }
 
+/** A parse that found problems, with every problem listed. */
 export interface ParseFailure {
   /** Every problem found, not just the first. One at a time means another round trip. */
   readonly ok: false
   readonly issues: readonly string[]
 }
 
+/** The result of parsing untrusted input: the value, or the list of problems. */
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const KNOWN_DECLARATION_FIELDS = new Set([

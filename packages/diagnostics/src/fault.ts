@@ -18,6 +18,7 @@
 
 import { StaleEpochError, StreamDestroyedError } from '@rrharvey/whorl-log'
 
+/** What went wrong, for each kind of fault diagnostics reports. */
 export type FaultDetail =
   /** A write arrived under an epoch that has been superseded. The writer is a zombie and must halt. */
   | {
@@ -114,6 +115,7 @@ function isUnreadableRecord(error: unknown): error is UnreadableShape {
   )
 }
 
+/** The message of a thrown value, whether or not it is an `Error`. */
 export function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)

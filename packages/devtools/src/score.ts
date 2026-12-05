@@ -21,6 +21,7 @@ import {
 } from '@rrharvey/whorl-eval'
 import { withScratchCheckpoints } from './scratch.js'
 
+/** The scorers to run. Defaults to the eval package's default scorers. */
 export interface ScoreOptions {
   readonly scorers?: readonly AnyScorer[]
 }

@@ -91,9 +91,8 @@ function readSubstitutions(event: DurableEvent): readonly Substitution[] {
  * abandoned, never partially ordered against another one.
  *
  * This re-reads every run stream on every step, mirroring `resolveTurnSlots`'s
- * existing no-cache posture — acceptable now because compactions are rare
- * relative to steps. Whether it needs a cache before this scales past a
- * conversation with many closed runs is open, flagged in the stage 5 plan.
+ * existing no-cache approach. That is cheap enough because compactions are
+ * rare next to steps.
  */
 export async function resolveActiveSubstitutions(
   driver: StorageDriver,
@@ -117,6 +116,7 @@ export async function resolveActiveSubstitutions(
   return substitutions.filter((substitution) => onPath.has(substitution.toNodeId))
 }
 
+/** Which messages to summarize, and what to ask the summarizing model. */
 export interface CompactionRangeRequest {
   readonly fromNodeId: NodeId
   /** Must be an ancestor-or-self of the current head at call time. */
@@ -125,6 +125,7 @@ export interface CompactionRangeRequest {
   readonly instructions: string
 }
 
+/** Whether a compaction wrote its summary, and the summary's node and run when it did. */
 export type CompactionOutcome =
   | { readonly ok: true; readonly summaryNodeId: NodeId; readonly childRunId: RunId }
   | { readonly ok: false; readonly code: string; readonly message: string }
@@ -149,8 +150,8 @@ function instructionsBlock(instructions: string): Block {
  * leading instructions block are this policy's own.
  *
  * `input.substitutions` is passed through unchanged, not cleared: a
- * substitution already active over part of this same range (a hierarchical,
- * partial compaction — see the stage 5 plan's retrospective) is exactly as
+ * substitution already active over part of this same range (a compaction of
+ * part of an earlier compaction) is exactly as
  * relevant to the child's own rendering as it is to the parent's.
  */
 function summarizationPolicy(

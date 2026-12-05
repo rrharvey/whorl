@@ -9,9 +9,9 @@
  * as spend nobody measured. What this finds is the set no recovery has closed
  * yet, which is either a slow model or a process that died since.
  *
- * A run waiting on a client-side tool used to be indistinguishable from this,
- * and no longer is. A suspension that runs out now ends its run with a
- * `run.failed`, so a stream still sitting on `run.paused` is one that is
+ * A run waiting on a client-side tool is a different case. A suspension that
+ * runs out ends its run with a `run.failed`, so a stream still sitting on
+ * `run.paused` is one that is
  * genuinely still waiting and within its deadline. Expiring those is
  * `findExpiredSuspensions`, which is a different question with a different
  * answer: this reports, that one gives a host something to act on.
@@ -33,6 +33,7 @@ import { streamTail } from '@rrharvey/whorl-log'
 /** The event a stalled run's stream ends on. */
 export const MODEL_REQUEST_STARTED = 'model.request.started'
 
+/** A run stream that ends on an event that should have been followed by more. */
 export interface StalledRun {
   readonly stream: StreamId
   /** The type its stream ends on. */
@@ -42,6 +43,7 @@ export interface StalledRun {
   readonly lastTs: number
 }
 
+/** Which conversation to look in, and which last event types count as stalled. */
 export interface StalledRunQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope

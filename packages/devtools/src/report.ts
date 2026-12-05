@@ -120,6 +120,10 @@ export interface CostRollup {
   readonly complete: boolean
 }
 
+/**
+ * One line in a step of a run report: the time before the request, a model
+ * call, a tool call, or a run beneath it.
+ */
 export type ReportNode =
   | {
       /** Hooks, slot resolvers, step settings and assembly: everything before the request went out. */
@@ -197,12 +201,14 @@ export type ReportNode =
       readonly cost: CostFigure
     }
 
+/** Time spent on one kind of work, and how much of it a host record covers. */
 export interface TimeBucket {
   readonly ms: number
   /** The part of `ms` a host record covered. */
   readonly hostRecordMs?: number
 }
 
+/** Where a run's time went: elapsed, active, and each kind of work. */
 export interface TimeSplit {
   /** First event to last. */
   readonly elapsedMs: number
@@ -288,6 +294,7 @@ export interface Breakdown {
   }[]
 }
 
+/** One step of a run report, with its time and the lines inside it. */
 export interface ReportStep {
   readonly stepIndex: number
   readonly span: Span
@@ -295,6 +302,7 @@ export interface ReportStep {
   readonly children: readonly ReportNode[]
 }
 
+/** One run's time and cost, with its steps and every run beneath it. */
 export interface RunReport {
   readonly runId: RunId
   readonly parentRunId?: RunId
@@ -377,6 +385,10 @@ export interface ReportRunInput {
   readonly events: readonly DurableEvent[]
 }
 
+/**
+ * Everything a run report is built from: the runs' events, the conversation's
+ * events, the metrics rows and the host's records.
+ */
 export interface ReportInput {
   readonly runs: readonly ReportRunInput[]
   /** The conversation's own stream. A suspended call's expiry is written there. */
@@ -387,6 +399,7 @@ export interface ReportInput {
   readonly prices?: PriceSheet
 }
 
+/** The price sheet and the host's records to include in a run report. */
 export interface RunReportOptions {
   readonly prices?: PriceSheet
   readonly hostRecords?: HostRecordsProvider

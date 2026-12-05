@@ -15,8 +15,11 @@
 import type { ConversationScopedEvent, NodeId } from '@rrharvey/whorl-events'
 import type { BranchReason, MessageNode } from './node.js'
 
+/** The `message.appended` event type. */
 export const MESSAGE_APPENDED = 'message.appended'
+/** The `branch.created` event type. */
 export const BRANCH_CREATED = 'branch.created'
+/** The `path.moved` event type. */
 export const PATH_MOVED = 'path.moved'
 
 /**
@@ -36,6 +39,7 @@ export interface BranchCreatedPayload {
   readonly reason: BranchReason
 }
 
+/** The `branch.created` event. */
 export type BranchCreated = ConversationScopedEvent<typeof BRANCH_CREATED, BranchCreatedPayload>
 
 /**
@@ -51,8 +55,10 @@ export interface PathMovedPayload {
   readonly toNodeId: NodeId
 }
 
+/** The `path.moved` event. */
 export type PathMoved = ConversationScopedEvent<typeof PATH_MOVED, PathMovedPayload>
 
+/** The `conversation.deletion.marked` event type. */
 export const CONVERSATION_DELETION_MARKED = 'conversation.deletion.marked'
 
 /**
@@ -84,6 +90,7 @@ export interface ConversationDeletionMarkedPayload {
   readonly reason: DeletionReason
 }
 
+/** The `conversation.deletion.marked` event. */
 export type ConversationDeletionMarked = ConversationScopedEvent<
   typeof CONVERSATION_DELETION_MARKED,
   ConversationDeletionMarkedPayload
@@ -96,6 +103,7 @@ export type ConversationDeletionMarked = ConversationScopedEvent<
  */
 export const CONVERSATION_DELETION_MARKED_VERSION = 1
 
+/** The `conversation.agent.bound` event type. */
 export const CONVERSATION_AGENT_BOUND = 'conversation.agent.bound'
 
 /**
@@ -118,6 +126,7 @@ export interface ConversationAgentBoundPayload {
   readonly agent: string
 }
 
+/** The `conversation.agent.bound` event. */
 export type ConversationAgentBound = ConversationScopedEvent<
   typeof CONVERSATION_AGENT_BOUND,
   ConversationAgentBoundPayload
@@ -129,8 +138,10 @@ export type ConversationAgentBound = ConversationScopedEvent<
  */
 export const CONVERSATION_AGENT_BOUND_VERSION = 1
 
+/** Any event that changes the conversation tree or the conversation itself. */
 export type TreeEvent = MessageAppended | BranchCreated | PathMoved
 
+/** The type name of any {@link TreeEvent}. */
 export type TreeEventType = TreeEvent['type']
 
 /**

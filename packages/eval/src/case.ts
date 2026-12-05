@@ -199,11 +199,16 @@ export interface CaseContent {
  */
 export type TombstoneReason = 'source-erased' | 'basis-withdrawn' | 'host'
 
+/** When a case was taken out of use, and why. */
 export interface CaseTombstone {
   readonly tombstonedAt: number
   readonly reason: TombstoneReason
 }
 
+/**
+ * One case in a dataset: a recorded exchange with copies of the content it
+ * needs, so it can be replayed after its source is gone.
+ */
 export interface EvalCase {
   readonly caseId: CaseId
   readonly datasetId: DatasetId

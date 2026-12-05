@@ -25,6 +25,7 @@ import { messageOf } from './fault.js'
 import type { DiagnosticSink } from './sink.js'
 import { safeSink } from './sink.js'
 
+/** Which readers and streams to watch, where to report, and how often. */
 export interface LagWatchConfig {
   readonly driver: StorageDriver
   readonly sink: DiagnosticSink
@@ -46,6 +47,7 @@ export interface LagWatchConfig {
   readonly now?: () => number
 }
 
+/** A running check on how far readers are behind. Stop it when the host shuts down. */
 export interface LagWatch {
   /** Reads every reader against every stream once, and reports what is behind. */
   sweep(): Promise<void>

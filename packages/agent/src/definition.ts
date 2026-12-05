@@ -50,6 +50,7 @@ const DEFAULT_BUDGET_LIMIT = 200_000
 const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
 const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
 
+/** Everything an agent definition holds. Pass it to `defineAgent`. */
 export interface AgentDefinitionOptions {
   /**
    * The agent's name, such as `weather`. Written on every run's `run.started`,

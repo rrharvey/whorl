@@ -79,6 +79,7 @@ function conversationStream(scope: ConversationScope): StreamId {
   }
 }
 
+/** Whether a destroy removed the conversation, and the reason when it did not. */
 export type DestroyOutcome =
   | { readonly destroyed: true }
   /** No `conversation.deletion.marked` on the conversation's stream. */
@@ -117,6 +118,10 @@ export type DestroyOutcome =
    */
   | { readonly destroyed: false; readonly reason: 'raced' }
 
+/**
+ * What destroying one marked conversation needs: the driver, the readers to
+ * wait for, and the conversation.
+ */
 export interface DestroyRequest {
   readonly driver: StorageDriver
   /**
@@ -206,6 +211,7 @@ export interface MarkedConversation {
   readonly waitedMs: number
 }
 
+/** Which tenant to list marked conversations for, and how many to ask the driver for at a time. */
 export interface MarkedConversationQuery {
   readonly driver: StorageDriver
   readonly tenantId: TenantId

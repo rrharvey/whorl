@@ -26,6 +26,7 @@ import { SAMPLE_ALL } from './sample.js'
 import type { DiagnosticSink } from './sink.js'
 import { NO_DIAGNOSTICS } from './sink.js'
 
+/** Where to report a sink that throws. */
 export interface TeeOptions {
   /** Told when one of the sinks throws. Defaults to dropping it, as the run writer does. */
   readonly diagnostics?: DiagnosticSink
@@ -58,6 +59,7 @@ export function tee(sinks: readonly TransientSink[], options: TeeOptions = {}): 
   }
 }
 
+/** The diagnostics sink streamed deltas go to, and the sampler that picks which traces are kept. */
 export interface DeltaSinkOptions {
   readonly sink: DiagnosticSink
   /** Defaults to keeping every trace. */

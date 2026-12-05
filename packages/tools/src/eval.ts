@@ -11,8 +11,6 @@
  * position, and a miss fails the step. That is the strict end of the range, so
  * the cost of skipping this is a replay that misses, not a replay that quietly
  * answers with the wrong fixture.
- *
- * Nothing reads any of this yet. Replay arrives in stage 7.
  */
 
 import {

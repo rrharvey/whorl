@@ -24,7 +24,7 @@ import { listRuns } from './runs.js'
 
 // The types live in the metrics package, so a host's agent config can name a
 // provider without depending on the dev tools.
-export type { HostRecord, HostRecordsProvider }
+export type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl-metrics'
 
 /**
  * The host's records for a run and every run beneath it, such as a sub-agent

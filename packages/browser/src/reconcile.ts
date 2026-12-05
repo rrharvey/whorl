@@ -35,6 +35,7 @@ const TOOL_CALL_COMPLETED = 'tool.call.completed'
 const TOOL_CALL_FAILED = 'tool.call.failed'
 const TOOL_CALL_EXPIRED = 'tool.call.expired'
 
+/** The text streamed so far for one answer, before its durable event arrives. */
 export interface DeltaProgress {
   readonly anchorId: EventId
   readonly runId: RunId
@@ -44,6 +45,7 @@ export interface DeltaProgress {
   readonly lastIndex: number
 }
 
+/** The last thing that happened to a tool call. */
 export type ToolCallStatus =
   | 'requested'
   | 'started'
@@ -53,6 +55,7 @@ export type ToolCallStatus =
   | 'failed'
   | 'expired'
 
+/** Where one tool call stands, as far as the client has seen. */
 export interface ToolCallProgress {
   readonly toolCallId: ToolCallId
   readonly runId?: RunId
@@ -61,6 +64,7 @@ export interface ToolCallProgress {
   readonly arguments?: ClientContent
 }
 
+/** What the client shows ahead of the log: streamed text and tool calls still in flight. */
 export interface ReconciledState {
   readonly deltas: ReadonlyMap<EventId, DeltaProgress>
   readonly toolCalls: ReadonlyMap<ToolCallId, ToolCallProgress>

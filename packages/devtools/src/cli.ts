@@ -48,6 +48,10 @@ import type { ServeConfig } from './serve-config.js'
 import { runSlots } from './slots.js'
 import { listTenants, resolveTenant } from './tenant.js'
 
+/**
+ * What the `whorl` CLI needs from outside: how to open the log, and the host's
+ * config. Tests pass their own.
+ */
 export interface CliDeps {
   /**
    * Opens the log the commands read, in place of the SQLite file at `path`.
@@ -76,6 +80,7 @@ export interface CliDeps {
   readonly scorers?: readonly AnyScorer[]
 }
 
+/** What a CLI command produced: its exit code and the text for standard output. */
 export interface CliResult {
   readonly exitCode: number
   readonly stdout: string
@@ -135,6 +140,10 @@ function requireFlag(args: ParsedArgs, name: string): string {
   return value
 }
 
+/**
+ * Runs one `whorl` command and returns its exit code and output. The command
+ * line binary calls this, and so can a test or a host.
+ */
 export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promise<CliResult> {
   let args: ParsedArgs
   try {

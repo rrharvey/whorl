@@ -1,15 +1,15 @@
 /**
  * Content redaction — the one thing every other file in this package leans on.
  *
- * `ContentPart` already carries tags that say what a piece of content *is*
- * (`docs/content-parts.md`, `packages/events/src/tags.ts`). This is where the
+ * `ContentPart` already carries tags that say what a piece of content *is*.
+ * This is where the
  * client-stream sink turns that into a decision about what it may show: a tag
  * in `revealTags` means the bytes pass through, anything else — no tags,
  * an internal tag, a tag this build has never heard of — comes out redacted.
  *
  * That last case matters on purpose. Every other reader in this codebase
  * treats an unrecognized tag as safe to keep, because it never learned to
- * withhold it (`packages/events/README.md`'s must-ignore contract). A
+ * withhold it. A
  * redaction boundary has to read backwards: a tag this build does not
  * recognize must be treated as *not* in `revealTags`, because passing it
  * through is exactly how something sensitive would leak the moment the tag

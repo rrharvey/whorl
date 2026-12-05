@@ -45,6 +45,7 @@ export interface InlineContent extends ContentPartBase {
   readonly data: string
 }
 
+/** Content stored as a blob, named by its uri. */
 export interface RefContent extends ContentPartBase {
   readonly kind: 'ref'
   readonly uri: string
@@ -56,7 +57,8 @@ export interface RefContent extends ContentPartBase {
 }
 
 /**
- * Content thrown away before the event was written. Only `secret` for now.
+ * Content thrown away before the event was written. Today the only kind is
+ * `secret`.
  *
  * The event still records honestly that something credential-shaped was here:
  * the size and the keyed hash survive as proof. The value never enters the log
@@ -70,4 +72,8 @@ export interface DroppedContent extends ContentPartBase {
   readonly kind: 'dropped'
 }
 
+/**
+ * One piece of content on an event: inline bytes, a reference to a stored blob,
+ * or a dropped secret.
+ */
 export type ContentPart = InlineContent | RefContent | DroppedContent

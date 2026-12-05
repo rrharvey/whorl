@@ -38,6 +38,7 @@ export type ReplayInput = Omit<
   | 'secretHashKey'
 >
 
+/** Replays a recorded run with the host's agent and records the result as a new eval run. */
 export async function runReplay(
   driver: StorageDriver,
   host: HostOptions,

@@ -67,9 +67,11 @@ export interface StateAdd extends SlotOperationBase {
   readonly member: SlotMember
 }
 
+/** Removes the member stored under `key` from a set slot. */
 export interface StateRemove extends SlotOperationBase {
   readonly op: 'state.remove'
   readonly key: string
 }
 
+/** One change to a slot's contents: set, clear, add, or remove. */
 export type SlotOperation = StateSet | StateClear | StateAdd | StateRemove

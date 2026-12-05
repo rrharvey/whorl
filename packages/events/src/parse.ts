@@ -17,17 +17,20 @@
 
 import { ENVELOPE_VERSION, type Durability, type Initiator, type WhorlEvent } from './envelope.js'
 
+/** A value that parsed. */
 export interface ParseSuccess<T> {
   readonly ok: true
   readonly value: T
 }
 
+/** A value that failed to parse, with every problem found. */
 export interface ParseFailure {
   readonly ok: false
   /** Every problem found, not just the first. One at a time means another round trip. */
   readonly issues: readonly string[]
 }
 
+/** The result of parsing a value: the value, or the problems found. */
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const DURABILITIES: readonly Durability[] = ['durable', 'transient']

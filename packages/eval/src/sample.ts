@@ -28,6 +28,7 @@ import { readStream, RUN_CANCELLED, RUN_COMPLETED, RUN_FAILED } from '@rrharvey/
  */
 export type RunOutcome = 'completed' | 'failed' | 'cancelled' | 'unfinished'
 
+/** A run in the log, with how it ended and its parent run if it has one. */
 export interface RecordedRun {
   readonly runId: RunId
   readonly outcome: RunOutcome
@@ -35,6 +36,10 @@ export interface RecordedRun {
   readonly parentRunId?: RunId
 }
 
+/**
+ * Which finished runs to capture as cases: one in every so many successes, and
+ * optionally every failure.
+ */
 export interface SamplingRule {
   /**
    * Capture one in every this many successful runs — the first of each group of

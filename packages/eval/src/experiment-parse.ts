@@ -383,6 +383,7 @@ function checkVariant(value: unknown, at: number, issues: string[]): void {
   rejectUnknown(value, KNOWN_VARIANT_FIELDS, issues, prefix)
 }
 
+/** Checks that a value is a valid variant, and lists every problem when it is not. */
 export function parseVariant(value: unknown): ParseResult<Variant> {
   const issues: string[] = []
   checkVariant(value, 0, issues)

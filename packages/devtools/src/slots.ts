@@ -59,6 +59,7 @@ export type SlotMemberText =
     }
   | { readonly status: 'unavailable'; readonly reason: string }
 
+/** One member of a slot, with its text when it can be found. */
 export interface SlotMemberView {
   /** Present for a member of a `set` slot. A `register` slot holds one unnamed value. */
   readonly key?: string
@@ -66,6 +67,7 @@ export interface SlotMemberView {
   readonly shown: SlotMemberText
 }
 
+/** One slot as a step recorded it, with its members. */
 export interface SlotView {
   readonly slot: string
   /** Which side of the messages this slot went on. */
@@ -73,6 +75,7 @@ export interface SlotView {
   readonly members: readonly SlotMemberView[]
 }
 
+/** The slots one step recorded, or why they cannot be shown. */
 export type StepSlots =
   | {
       readonly stepIndex: number
@@ -85,6 +88,7 @@ export type StepSlots =
     }
   | { readonly stepIndex: number; readonly unavailable: string }
 
+/** Every slot each step of a run recorded. */
 export interface RunSlots {
   readonly runId: RunId
   /** One entry per step that recorded slots. A run that declares none has no entries. */

@@ -28,6 +28,10 @@
 import type { ProjectionBatch, ProjectionStore } from '@rrharvey/whorl-log'
 import type { AuditRecord } from './record.js'
 
+/**
+ * The audit records one batch of events produced, written to the store together
+ * with the reader's new position.
+ */
 export type AuditBatch = ProjectionBatch<AuditRecord>
 
 /**

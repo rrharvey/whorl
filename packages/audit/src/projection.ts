@@ -32,6 +32,7 @@ export { UnreadableRecordError } from '@rrharvey/whorl-log'
  */
 export { ProjectionStoppedError as AuditStoppedError } from '@rrharvey/whorl-log'
 
+/** What the audit reader needs: the driver, the shared stream hub, and the store it writes to. */
 export interface AuditProjectionConfig {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -50,8 +51,13 @@ export interface AuditProjectionConfig {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
+/** The audit reader: it follows the log and writes audit records to a store. */
 export type AuditProjection = Projection
 
+/**
+ * Creates the audit reader. It follows each conversation's streams, keeps the
+ * events the filter admits, and writes one record per event to the store.
+ */
 export function createAuditProjection(config: AuditProjectionConfig): AuditProjection {
   const reader = config.reader ?? DEFAULT_AUDIT_READER
   const filter = config.filter ?? DEFAULT_AUDIT_FILTER

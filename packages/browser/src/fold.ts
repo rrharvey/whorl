@@ -23,11 +23,16 @@ const PATH_MOVED = 'path.moved'
 
 const ROLES = new Set<string>(['user', 'assistant', 'system', 'tool'])
 
+/** Where a branch started, and why: an edit, regenerate, retry or fork. */
 export interface BranchPoint {
   readonly fromNodeId: NodeId
   readonly reason: string
 }
 
+/**
+ * The conversation as the client sees it: every message node, how they connect,
+ * and the current head.
+ */
 export interface ConversationTree {
   readonly nodes: ReadonlyMap<NodeId, ClientMessageNode>
   /** Parent to its children, in the order they were appended. */
@@ -40,6 +45,7 @@ export interface ConversationTree {
   readonly head: NodeId | undefined
 }
 
+/** The tree of a conversation with no messages. */
 export const EMPTY_TREE: ConversationTree = {
   nodes: new Map(),
   children: new Map(),

@@ -45,6 +45,7 @@ import { contentRef, type AuditDetails, type AuditRecord } from './record.js'
 /** The name a projection saves its checkpoints under when nothing says otherwise. */
 export const DEFAULT_AUDIT_READER = 'audit'
 
+/** Which reader name and filter to use when turning events into audit records. */
 export interface AuditRecordOptions {
   /** Defaults to {@link DEFAULT_AUDIT_READER}. */
   readonly reader?: string

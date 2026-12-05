@@ -39,6 +39,7 @@ import {
   transaction,
 } from './schema.js'
 
+/** Which score rows to read from the Postgres eval store. */
 export interface EvalQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -57,6 +58,10 @@ export interface EvalQuery {
   readonly limit?: number
 }
 
+/**
+ * The eval store on Postgres. It writes score rows and the reader's position in
+ * one transaction.
+ */
 export class PostgresEvalStore implements EvalStore {
   /**
    * Set, because {@link PostgresEvalStore.append} writes the checkpoint row

@@ -46,6 +46,10 @@ import type { RunKind } from '@rrharvey/whorl-run'
 import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
+/**
+ * Filters for reading scores back from a {@link SqliteEvalStore}. Every field
+ * is optional, and each one narrows the result.
+ */
 export interface EvalQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -64,6 +68,7 @@ export interface EvalQuery {
   readonly limit?: number
 }
 
+/** Keeps eval scores in a SQLite database. */
 export class SqliteEvalStore implements EvalStore {
   /**
    * Set, because {@link SqliteEvalStore.append} writes the checkpoint row

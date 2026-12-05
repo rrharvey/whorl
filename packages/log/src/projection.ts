@@ -121,6 +121,7 @@ export interface StreamStart {
   readonly signal: AbortSignal
 }
 
+/** The records one batch of events produced, with the position to save once they are stored. */
 export interface ProjectionBatch<TRecord> {
   readonly stream: StreamId
   /** The projection's name, for a store that writes the checkpoint row itself. */
@@ -135,6 +136,10 @@ export interface ProjectionBatch<TRecord> {
   readonly throughSeq: number
 }
 
+/**
+ * Where a projection's records go. Writing the same batch twice must leave one
+ * copy of each record.
+ */
 export interface ProjectionStore<TRecord> {
   /**
    * Makes `batch.records` durable, returning only once they are. Keyed so that
@@ -153,6 +158,10 @@ export interface ProjectionStore<TRecord> {
   readonly savesCheckpoint?: boolean
 }
 
+/**
+ * What a projection needs: the driver, the shared hub, its store, its name, and
+ * how to fold a stream.
+ */
 export interface ProjectionConfig<TRecord> {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -188,6 +197,7 @@ export interface ProjectionConfig<TRecord> {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
+/** A reader that folds the log into records in a store and saves its position as it goes. */
 export interface Projection {
   /** The name this projection checkpoints under. */
   readonly reader: string
@@ -350,6 +360,10 @@ function maybeReady<TRecord>(follower: Follower<TRecord>): void {
   follower.settleReady()
 }
 
+/**
+ * Creates a projection from a fold and a store. It follows each conversation's
+ * streams, writes each batch's records, then saves its position.
+ */
 export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Projection {
   const reader = config.reader
   const discoveryIntervalMs = config.discoveryIntervalMs ?? DEFAULT_DISCOVERY_INTERVAL_MS

@@ -304,6 +304,10 @@ export interface ToolContentScorer {
 /** Anything the fold can run. */
 export type AnyScorer = Scorer | ToolContentScorer
 
+/**
+ * Whether a scorer reads tool arguments and results. Such a scorer only runs
+ * where the host has revealed tool content.
+ */
 export function readsToolContent(scorer: AnyScorer): scorer is ToolContentScorer {
   return 'toolContent' in scorer
 }

@@ -31,40 +31,68 @@ import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
 import type { SkillCatalogEntry } from './skills.js'
 import type { ToolSlotWrite } from '@rrharvey/whorl-tools'
 
+/** The `run.started` event type. */
 export const RUN_STARTED = 'run.started'
+/** The `run.completed` event type. */
 export const RUN_COMPLETED = 'run.completed'
+/** The `run.failed` event type. */
 export const RUN_FAILED = 'run.failed'
+/** The `run.cancelled` event type. */
 export const RUN_CANCELLED = 'run.cancelled'
+/** The `run.paused` event type. */
 export const RUN_PAUSED = 'run.paused'
+/** The `step.started` event type. */
 export const STEP_STARTED = 'step.started'
+/** The `step.completed` event type. */
 export const STEP_COMPLETED = 'step.completed'
+/** The `step.failed` event type. */
 export const STEP_FAILED = 'step.failed'
+/** The `context.assembled` event type. */
 export const CONTEXT_ASSEMBLED = 'context.assembled'
+/** The `model.request.started` event type. */
 export const MODEL_REQUEST_STARTED = 'model.request.started'
+/** The `model.request.retried` event type. */
 export const MODEL_REQUEST_RETRIED = 'model.request.retried'
+/** The `model.response.completed` event type. */
 export const MODEL_RESPONSE_COMPLETED = 'model.response.completed'
+/** The `model.response.failed` event type. */
 export const MODEL_RESPONSE_FAILED = 'model.response.failed'
+/** The `model.request.abandoned` event type. */
 export const MODEL_REQUEST_ABANDONED = 'model.request.abandoned'
+/** The `model.output.delta` event type. */
 export const MODEL_OUTPUT_DELTA = 'model.output.delta'
+/** The `model.reasoning.delta` event type. */
 export const MODEL_REASONING_DELTA = 'model.reasoning.delta'
+/** The `tool.call.requested` event type. */
 export const TOOL_CALL_REQUESTED = 'tool.call.requested'
+/** The `tool.call.authorized` event type. */
 export const TOOL_CALL_AUTHORIZED = 'tool.call.authorized'
+/** The `tool.call.denied` event type. */
 export const TOOL_CALL_DENIED = 'tool.call.denied'
+/** The `tool.call.started` event type. */
 export const TOOL_CALL_STARTED = 'tool.call.started'
+/** The `tool.call.completed` event type. */
 export const TOOL_CALL_COMPLETED = 'tool.call.completed'
+/** The `tool.call.failed` event type. */
 export const TOOL_CALL_FAILED = 'tool.call.failed'
+/** The `tool.call.expired` event type. */
 export const TOOL_CALL_EXPIRED = 'tool.call.expired'
+/** The `run.status.changed` event type. */
 export const RUN_STATUS_CHANGED = 'run.status.changed'
+/** The `tool.arguments.delta` event type. */
 export const TOOL_ARGUMENTS_DELTA = 'tool.arguments.delta'
+/** The `context.state.appended` event type. */
 export const CONTEXT_STATE_APPENDED = 'context.state.appended'
+/** The `context.state.denied` event type. */
 export const CONTEXT_STATE_DENIED = 'context.state.denied'
+/** The `guardrail.evaluated` event type. */
 export const GUARDRAIL_EVALUATED = 'guardrail.evaluated'
 
 /**
  * What a `*.failed` payload carries, everywhere.
  *
- * No design doc fixes this shape, so it is fixed here and used unchanged by
- * `run.failed`, `step.failed`, and `model.response.failed`. One shape means a
+ * `run.failed`, `step.failed`, and `model.response.failed` all use this one
+ * shape. One shape means a
  * diagnostics reader has one thing to render, and `retriable` is optional
  * because "we do not know" is a real answer and is not the same as "no".
  */
@@ -138,6 +166,7 @@ export interface CaseSourcedEval extends EvalProvenanceBase {
  */
 export type EvalProvenance = RunSourcedEval | CaseSourcedEval
 
+/** What a `run.started` event carries. */
 export interface RunStartedPayload {
   readonly runKind: RunKind
   /**
@@ -155,8 +184,10 @@ export interface RunStartedPayload {
   readonly eval?: EvalProvenance
 }
 
+/** The `run.started` event. */
 export type RunStarted = RunScopedEvent<typeof RUN_STARTED, RunStartedPayload>
 
+/** What a `run.completed` event carries. */
 export interface RunCompletedPayload {
   /** How many steps ran. Countable from the stream, stated so audit needs no join. */
   readonly stepCount: number
@@ -168,7 +199,9 @@ export interface RunCompletedPayload {
   readonly endedBy?: ToolCallId
 }
 
+/** The `run.completed` event. */
 export type RunCompleted = RunScopedEvent<typeof RUN_COMPLETED, RunCompletedPayload>
+/** The `run.failed` event. */
 export type RunFailed = RunScopedEvent<typeof RUN_FAILED, Failure>
 
 /**
@@ -191,20 +224,25 @@ export interface RunCancelledPayload {
   readonly lastTokenAt?: number
 }
 
+/** The `run.cancelled` event. */
 export type RunCancelled = RunScopedEvent<typeof RUN_CANCELLED, RunCancelledPayload>
 
+/** What a `step.started` event carries. */
 export interface StepStartedPayload {
   /** 0-based within the run. */
   readonly stepIndex: number
 }
 
+/** The `step.started` event. */
 export type StepStarted = RunScopedEvent<typeof STEP_STARTED, StepStartedPayload>
+/** The `step.completed` event. */
 export type StepCompleted = RunScopedEvent<typeof STEP_COMPLETED, StepStartedPayload>
 
 export interface StepFailedPayload extends Failure {
   readonly stepIndex: number
 }
 
+/** The `step.failed` event. */
 export type StepFailed = RunScopedEvent<typeof STEP_FAILED, StepFailedPayload>
 
 /** A summary that stood in for a range of the transcript. Nothing writes one until compaction. */
@@ -225,12 +263,14 @@ export type EvictedDeviation = {
   readonly estimatedTokens: number
 }
 
+/** Assembly added an error result for a tool call that had none. */
 export type SynthesizedToolCallDeviation = {
   readonly kind: 'unpaired-tool-call:synthesized'
   readonly toolCallId: ToolCallId
   readonly result: string
 }
 
+/** Assembly dropped a tool call that had no result. */
 export type DroppedToolCallDeviation = {
   readonly kind: 'unpaired-tool-call:dropped'
   readonly toolCallId: ToolCallId
@@ -328,6 +368,7 @@ export type RecordedDeviation = {
   readonly [field: string]: unknown
 }
 
+/** How a new slot member takes the place of an old one: in the same position, or at the end. */
 export type PlacementPolicy = 'substitute' | 'supersede'
 
 /** Whether the slot block renders after the transcript or in front of it. */
@@ -347,6 +388,10 @@ export type CacheBreakpoint =
   | { readonly region: 'slots' }
   | { readonly region: 'transcript'; readonly nodeId: NodeId }
 
+/**
+ * Whether a step's prompt can be rebuilt from the log to the same bytes, or
+ * only its recorded snapshot remains.
+ */
 export type ContextIntegrity = 'reconstructible' | 'snapshot-only'
 
 /**
@@ -393,12 +438,17 @@ export interface RestatedBlob {
   readonly uri: string
 }
 
+/** Points back at the event on this stream that last stated the value in full. */
 export interface RestatedPointer {
   readonly hash: ContentHash
   /** The `seq`, on this same stream, of the event carrying the last full statement. */
   readonly seq: number
 }
 
+/**
+ * A recipe field as one step records it: its value, a blob holding it, or a
+ * pointer to the step that last stated it.
+ */
 export type Restated<T> = RestatedValue<T> | RestatedBlob | RestatedPointer
 
 /**
@@ -448,8 +498,7 @@ export interface RestatementSteps {
  * `emittedEventIds` names every event a hook's own calls to `propose`/
  * `appendMessage` produced — a denied `context.state.denied` included, since
  * that is exactly what a reader wants traceable back to the hook that tried
- * it. This is what `docs/context-record.md` already reserves this name for,
- * on `context.assembled`, ahead of this build actually writing one.
+ * it.
  */
 export interface ProposalHookVersion {
   readonly hookId: string
@@ -674,6 +723,7 @@ export interface ContextAssembledPayload {
   readonly contextIntegrity: ContextIntegrity
 }
 
+/** The `context.assembled` event. */
 export type ContextAssembled = RunScopedEvent<typeof CONTEXT_ASSEMBLED, ContextAssembledPayload>
 
 /**
@@ -696,6 +746,7 @@ export interface ModelRequestStartedPayload {
   readonly renderedBytes: number
 }
 
+/** The `model.request.started` event. */
 export type ModelRequestStarted = RunScopedEvent<
   typeof MODEL_REQUEST_STARTED,
   ModelRequestStartedPayload
@@ -725,6 +776,7 @@ export interface ModelRequestRetriedPayload {
   readonly delayMs: number
 }
 
+/** The `model.request.retried` event. */
 export type ModelRequestRetried = RunScopedEvent<
   typeof MODEL_REQUEST_RETRIED,
   ModelRequestRetriedPayload
@@ -758,6 +810,7 @@ export interface ModelResponseCompletedPayload {
   readonly missedToolCall?: { readonly parts: readonly ContentPart[] }
 }
 
+/** The `model.response.completed` event. */
 export type ModelResponseCompleted = RunScopedEvent<
   typeof MODEL_RESPONSE_COMPLETED,
   ModelResponseCompletedPayload
@@ -806,6 +859,7 @@ export interface GuardrailEvaluatedPayload {
   readonly durationMs?: number
 }
 
+/** The `guardrail.evaluated` event. */
 export type GuardrailEvaluated = RunScopedEvent<
   typeof GUARDRAIL_EVALUATED,
   GuardrailEvaluatedPayload
@@ -828,6 +882,7 @@ export interface ModelResponseFailedPayload extends Failure {
   readonly retries?: number
 }
 
+/** The `model.response.failed` event. */
 export type ModelResponseFailed = RunScopedEvent<
   typeof MODEL_RESPONSE_FAILED,
   ModelResponseFailedPayload
@@ -849,6 +904,7 @@ export type ModelResponseFailed = RunScopedEvent<
  */
 export type ModelRequestAbandonedPayload = Failure
 
+/** The `model.request.abandoned` event. */
 export type ModelRequestAbandoned = RunScopedEvent<
   typeof MODEL_REQUEST_ABANDONED,
   ModelRequestAbandonedPayload
@@ -868,7 +924,9 @@ export interface ModelDeltaPayload {
   readonly text: string
 }
 
+/** The `model.output.delta` event. */
 export type ModelOutputDelta = TransientEvent<typeof MODEL_OUTPUT_DELTA, ModelDeltaPayload>
+/** The `model.reasoning.delta` event. */
 export type ModelReasoningDelta = TransientEvent<typeof MODEL_REASONING_DELTA, ModelDeltaPayload>
 
 /**
@@ -908,6 +966,7 @@ export interface ToolCallRequestedPayload {
   readonly candidateIds?: readonly string[]
 }
 
+/** The `tool.call.requested` event. */
 export type ToolCallRequested = RunScopedEvent<typeof TOOL_CALL_REQUESTED, ToolCallRequestedPayload>
 
 /**
@@ -923,6 +982,7 @@ export interface ToolCallAuthorizedPayload {
   readonly decidedBy: 'policy' | 'human'
 }
 
+/** The `tool.call.authorized` event. */
 export type ToolCallAuthorized = RunScopedEvent<
   typeof TOOL_CALL_AUTHORIZED,
   ToolCallAuthorizedPayload
@@ -968,6 +1028,7 @@ export interface ToolCallStartedPayload {
   readonly honorsIdempotencyKey: boolean
 }
 
+/** The `tool.call.started` event. */
 export type ToolCallStarted = RunScopedEvent<typeof TOOL_CALL_STARTED, ToolCallStartedPayload>
 
 /**
@@ -994,6 +1055,7 @@ export interface RunPausedPayload {
   readonly head: NodeId
 }
 
+/** The `run.paused` event. */
 export type RunPaused = RunScopedEvent<typeof RUN_PAUSED, RunPausedPayload>
 
 /**
@@ -1064,6 +1126,7 @@ export interface ToolCallCompletedPayload {
   readonly slots?: readonly ToolSlotWrite[]
 }
 
+/** The `tool.call.completed` event. */
 export type ToolCallCompleted = RunScopedEvent<typeof TOOL_CALL_COMPLETED, ToolCallCompletedPayload>
 
 /** The tool threw, timed out, or was cancelled. It never produced a result. */
@@ -1083,6 +1146,7 @@ export interface ToolCallFailedPayload extends Failure {
   readonly fulfilledBy?: FulfilledBy
 }
 
+/** The `tool.call.failed` event. */
 export type ToolCallFailed = RunScopedEvent<typeof TOOL_CALL_FAILED, ToolCallFailedPayload>
 
 /**
@@ -1106,6 +1170,7 @@ export interface ToolCallExpiredPayload {
   readonly timeoutMs: number
 }
 
+/** The `tool.call.expired` event. */
 export type ToolCallExpired = ConversationScopedEvent<
   typeof TOOL_CALL_EXPIRED,
   ToolCallExpiredPayload
@@ -1136,6 +1201,7 @@ export interface RunStatusChangedPayload {
   readonly toolCallId?: ToolCallId
 }
 
+/** The `run.status.changed` event. */
 export type RunStatusChanged = ConversationScopedEvent<
   typeof RUN_STATUS_CHANGED,
   RunStatusChangedPayload
@@ -1279,6 +1345,7 @@ export type ContextStateAppendedPayload =
   | StateAddRecorded
   | StateRemoveRecorded
 
+/** The `context.state.appended` event. */
 export type ContextStateAppended = DurableEvent<
   typeof CONTEXT_STATE_APPENDED,
   ContextStateAppendedPayload
@@ -1319,6 +1386,7 @@ export type ContextStateDeniedPayload =
   | StateAddDenied
   | StateRemoveDenied
 
+/** The `context.state.denied` event. */
 export type ContextStateDenied = DurableEvent<
   typeof CONTEXT_STATE_DENIED,
   ContextStateDeniedPayload
@@ -1329,8 +1397,10 @@ export type ContextStateDenied = DurableEvent<
  * {@link TOOL_CALL_EXPIRED_VERSION} is.
  */
 export const CONTEXT_STATE_APPENDED_VERSION = 1
+/** The payload version of `context.state.denied`. */
 export const CONTEXT_STATE_DENIED_VERSION = 1
 
+/** The `context.compacted` event type. */
 export const CONTEXT_COMPACTED = 'context.compacted'
 
 /**
@@ -1350,10 +1420,13 @@ export interface ContextCompactedPayload {
   readonly runId: RunId
 }
 
+/** The `context.compacted` event. */
 export type ContextCompacted = RunScopedEvent<typeof CONTEXT_COMPACTED, ContextCompactedPayload>
 
+/** The payload version of `context.compacted`. */
 export const CONTEXT_COMPACTED_VERSION = 1
 
+/** Any durable event a run writes. */
 export type DurableRunEvent =
   | RunStarted
   | RunCompleted
@@ -1378,12 +1451,17 @@ export type DurableRunEvent =
   | ToolCallCompleted
   | ToolCallFailed
 
+/** Any transient event a run writes. Transient events go to live clients only. */
 export type TransientRunEvent = ModelOutputDelta | ModelReasoningDelta | ToolArgumentsDelta
 
+/** Any event a run writes, durable or transient. */
 export type RunEvent = DurableRunEvent | TransientRunEvent
 
+/** The type name of any durable event a run writes. */
 export type DurableRunEventType = DurableRunEvent['type']
+/** The type name of any transient event a run writes. */
 export type TransientRunEventType = TransientRunEvent['type']
+/** The type name of any event a run writes. */
 export type RunEventType = RunEvent['type']
 
 /**

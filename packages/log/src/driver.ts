@@ -191,6 +191,10 @@ export interface ConversationQuery {
   readonly after?: ConversationId
 }
 
+/**
+ * Where the log lives. A host picks a driver, such as SQLite or Postgres, and
+ * every part of Whorl reads and writes the log through it.
+ */
 export interface StorageDriver {
   /**
    * Mints a fresh epoch and reads the tail, in one atomic step.

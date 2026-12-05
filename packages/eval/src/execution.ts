@@ -104,6 +104,7 @@ export type VariantState =
   /** The experiment ended before this variant started. */
   | 'not-run'
 
+/** How one variant of an experiment ended, with its planned and finished runs. */
 export interface VariantOutcome {
   readonly variantId: string
   /** From the declaration. For a human. */
@@ -147,6 +148,7 @@ export interface ExecutionSpend {
   readonly unmetered?: number
 }
 
+/** Where an experiment's run stands. */
 export type ExecutionState =
   | 'running'
   /** Every variant reached a state of its own, whatever that state was. */
@@ -165,6 +167,10 @@ export type ExecutionState =
    */
   | 'stopped'
 
+/**
+ * One run of an experiment: which declaration it ran, how far it got, and each
+ * variant's outcome.
+ */
 export interface ExperimentExecution {
   /** Minted here, and what lands on every one of this execution's runs as `experimentRef`. */
   readonly experimentRef: string

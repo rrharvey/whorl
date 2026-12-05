@@ -17,17 +17,20 @@ import type {
 } from '@rrharvey/whorl-conversation'
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
 
+/** A tool call on an assistant message, as a client receives it. */
 export interface ClientToolCall {
   readonly toolCallId: ToolCallId
   readonly name: string
   readonly arguments: ClientContent
 }
 
+/** The model's reasoning block, as a client receives it. */
 export interface ClientProviderReasoning {
   readonly provider: string
   readonly block: ClientContent
 }
 
+/** A message node as a client receives it, with content the client may not see already removed. */
 export interface ClientMessageNode {
   readonly nodeId: NodeId
   readonly parentNodeId?: NodeId
@@ -57,6 +60,10 @@ function projectReasoning(
   return { provider: reasoning.provider, block: projectContent(reasoning.block, revealTags) }
 }
 
+/**
+ * Turns a stored message node into what a client may see. Content whose tags
+ * are not in `revealTags` arrives redacted.
+ */
 export function projectMessageNode(
   node: MessageNode,
   revealTags: ReadonlySet<ContentTag> = DEFAULT_REVEAL_TAGS,

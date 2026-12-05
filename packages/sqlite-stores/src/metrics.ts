@@ -18,11 +18,9 @@
  * Destroying a conversation does not remove these rows. `destroyConversation`
  * takes the log records and the checkpoints for the streams it names, and knows
  * nothing about this table. So what is left afterwards is a per-conversation
- * spend record under a pseudonym, with no conversation to go with it. That
- * matches what audit does on purpose and is not, here, a decision anyone made —
- * how long metrics rows live is still an open question in
- * `docs/metrics.md`, and a host that has answered it sweeps this table
- * itself.
+ * spend record under a stand-in id, with no conversation to go with it. Whorl
+ * never deletes metrics rows. A host that wants them gone after some time
+ * sweeps this table itself.
  *
  * Scope, the same as the driver underneath it: single-user development and test.
  */
@@ -40,6 +38,10 @@ import {
 import type { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
+/**
+ * Filters for reading metrics rows back from a {@link SqliteMetricsStore}.
+ * Every field is optional, and each one narrows the result.
+ */
 export interface MetricsQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -55,6 +57,7 @@ export interface MetricsQuery {
   readonly limit?: number
 }
 
+/** Keeps metrics rows in a SQLite database. */
 export class SqliteMetricsStore implements MetricsStore {
   /**
    * Set, because {@link SqliteMetricsStore.append} writes the checkpoint row

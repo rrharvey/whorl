@@ -31,6 +31,7 @@ import {
   type ExperimentInput,
 } from './experiment.js'
 
+/** Where experiment declarations and their executions are kept. */
 export interface ExperimentStore {
   /**
    * Checks a declaration and stores it, as version 1 or as the next version of

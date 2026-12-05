@@ -14,12 +14,20 @@ import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl
 import { readerLag, type ReaderLag } from '@rrharvey/whorl-log'
 import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl-run'
 
+/**
+ * A run stream that stopped mid-request, with its last event type and how long
+ * ago it was written.
+ */
 export interface StalledRunView {
   readonly stream: StreamId
   readonly lastType: string
   readonly ageMs: number
 }
 
+/**
+ * How far behind each reader is, which runs look stalled, and which suspended
+ * tool calls have expired.
+ */
 export interface HealthReport {
   /**
    * One entry per reader that has saved a place on the conversation's stream.
@@ -45,6 +53,7 @@ export interface HealthReport {
   readonly faults?: readonly DiagnosticRecord[]
 }
 
+/** Which readers to report on, and when a run counts as stalled. */
 export interface HealthOptions {
   /**
    * The readers the host expects on this stream, by checkpoint name. A named

@@ -12,6 +12,7 @@
 
 import type { ClientEvent } from '@rrharvey/whorl-client'
 
+/** Receives each streamed client event published under a key. */
 export type RunBusListener = (event: ClientEvent) => void
 
 /**

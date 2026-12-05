@@ -63,6 +63,10 @@ export type GuardrailVerdict =
       readonly reasons?: readonly string[]
     }
 
+/**
+ * A reply check: it reads a step's text before the client sees it, and lets it
+ * through, replaces it, or edits it.
+ */
 export interface Guardrail {
   /** Recorded on every `guardrail.evaluated`, so a log says which check ran. */
   readonly id: string

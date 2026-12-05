@@ -18,7 +18,7 @@ describe('EVENT_TYPES', () => {
   it('names every type the run and conversation packages write, and no other', () => {
     const written = new Set([...typeConstants(run), ...typeConstants(conversation)])
     const listed = new Set(EVENT_TYPES.map((entry) => entry.type))
-    expect([...listed].sort()).toEqual([...written].sort())
+    expect([...listed].toSorted()).toEqual([...written].toSorted())
   })
 
   it('lists each type once', () => {

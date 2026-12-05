@@ -36,6 +36,10 @@ export interface BranchPoint {
   readonly reason: string
 }
 
+/**
+ * The conversation as the log records it: every message node, how they connect,
+ * the head, and whether it is marked deleted.
+ */
 export interface ConversationTree {
   readonly nodes: ReadonlyMap<NodeId, MessageNode>
   /** Parent to its children, in the order they were appended. */
@@ -76,6 +80,7 @@ export interface ConversationTree {
   readonly agent?: string
 }
 
+/** The tree of a conversation with no events. */
 export const EMPTY_TREE: ConversationTree = {
   nodes: new Map(),
   children: new Map(),

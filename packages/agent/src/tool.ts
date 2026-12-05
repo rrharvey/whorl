@@ -28,22 +28,29 @@ interface ToolSpecBase {
   run(args: ToolArguments, context: ToolContext): ToolOutcome | Promise<ToolOutcome>
 }
 
+/** A tool that only reads, such as a clock or a search. */
 export interface ReadOnlyToolSpec extends ToolSpecBase {
   readonly effectful?: false
 }
 
+/** A tool that changes something outside the conversation, such as sending an email. */
 export interface EffectfulToolSpec extends ToolSpecBase {
   readonly effectful: true
   /** Whether calling `run` again with the same arguments after a crash is safe. */
   readonly honorsIdempotencyKey: boolean
 }
 
+/** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
 export type ToolSpec = ReadOnlyToolSpec | EffectfulToolSpec
 
 function toResult(outcome: ToolOutcome): ToolResult {
   return typeof outcome === 'string' ? { content: outcome } : outcome
 }
 
+/**
+ * Builds a tool the model can call from a name, a description, a JSON schema
+ * and a function. `run` may return the text the model reads, or a full result.
+ */
 export function tool(spec: ToolSpec): ToolHandler {
   async function run(args: ToolArguments, context: ToolContext): Promise<ToolResult> {
     return toResult(await spec.run(args, context))

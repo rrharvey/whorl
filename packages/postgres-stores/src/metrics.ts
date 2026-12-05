@@ -10,8 +10,8 @@
  *
  * Destroying a conversation does not remove these rows. What is left afterwards
  * is a per-conversation spend record under a stand-in id, with no conversation
- * to go with it. How long metrics rows live is an open question in
- * `docs/metrics.md`, and a host that has answered it sweeps this table itself.
+ * to go with it. Whorl never deletes metrics rows. A host that wants them gone
+ * after some time sweeps this table itself.
  */
 
 import type { PostgresDriver } from '@rrharvey/whorl-postgres'
@@ -32,8 +32,13 @@ import {
 } from './records.js'
 import { prepareStoreSchema } from './schema.js'
 
+/** Which metrics rows to read from the Postgres metrics store. */
 export type MetricsQuery = RecordQuery
 
+/**
+ * The metrics store on Postgres. It writes metrics rows and the reader's
+ * position in one transaction.
+ */
 export class PostgresMetricsStore implements MetricsStore {
   /**
    * Set, because {@link PostgresMetricsStore.append} writes the checkpoint row

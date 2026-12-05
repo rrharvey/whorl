@@ -177,6 +177,10 @@ export class ToolError extends Error {
   }
 }
 
+/**
+ * Finds the handler for a tool name, and lists every tool declaration for the
+ * request sent to the model.
+ */
 export interface ToolRegistry {
   /** Undefined for a name nothing declared. The model can and does invent them. */
   get(name: string): ToolHandler | undefined
@@ -209,6 +213,7 @@ export function toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry {
 /** The empty registry, for a run with no tools. Shared, because it holds nothing. */
 export const NO_TOOLS: ToolRegistry = toolRegistry([])
 
+/** The arguments of a tool call, parsed, or the reason they could not be. */
 export type ArgumentsResult =
   | { readonly ok: true; readonly value: ToolArguments }
   | { readonly ok: false; readonly reason: string }

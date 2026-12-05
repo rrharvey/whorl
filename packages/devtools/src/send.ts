@@ -150,6 +150,7 @@ export class ConversationWriters {
   }
 }
 
+/** A message to send from the dev tools, with the head it follows. */
 export interface SendMessageInput {
   readonly text: string
   /**
@@ -167,6 +168,7 @@ export interface SendMessageInput {
   readonly fork?: { readonly fromNodeId: NodeId; readonly reason: BranchReason }
 }
 
+/** Whether the message was written, and if not, why. */
 export type SendMessageOutcome =
   | { readonly ok: true; readonly runId: string; readonly head: string; readonly seq: number }
   | { readonly ok: false; readonly reason: 'stale-head'; readonly actualHead?: string | undefined }

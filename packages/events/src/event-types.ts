@@ -80,7 +80,7 @@ export const EVENT_TYPES = [
     entity: 'Run',
     stream: 'conversation',
     durability: 'durable',
-    summary: "A marker on the conversation that one of its runs changed state",
+    summary: 'A marker on the conversation that one of its runs changed state',
   },
   {
     type: 'step.started',

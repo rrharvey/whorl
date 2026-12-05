@@ -154,6 +154,10 @@ import {
   type TransientSink,
 } from './writer.js'
 
+/**
+ * What running a turn needs: the driver, the conversation writer, the model,
+ * the renderer and the agent's settings.
+ */
 export interface TurnRequest {
   readonly driver: StorageDriver
   /** Borrowed, never opened here. Opening a second handle would fence it. */
@@ -273,6 +277,7 @@ export type AgentRunConfig = Pick<
   | 'guardrail'
 >
 
+/** A turn that ended with an answer at the conversation's new head. */
 export interface TurnSucceeded {
   readonly ok: true
   readonly runId: RunId
@@ -292,6 +297,7 @@ export interface TurnSucceeded {
   readonly endedBy?: ToolCallId
 }
 
+/** A turn that ended without an answer, with the failure code. */
 export interface TurnFailed {
   readonly ok: false
   readonly runId: RunId
@@ -313,6 +319,7 @@ export interface TurnSuspended {
   readonly head: NodeId
 }
 
+/** How a turn ended: with an answer, with a failure, or paused for a client-side tool. */
 export type TurnResult = TurnSucceeded | TurnFailed | TurnSuspended
 
 /** Stable code for every refusal that comes from the conversation being deleted. */

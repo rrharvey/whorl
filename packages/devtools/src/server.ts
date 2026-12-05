@@ -62,6 +62,10 @@ import { listTenants, resolveTenant, TenantResolutionError, type TenantLabeler }
 import { conversationTimeline } from './timeline.js'
 import { watchConversation } from './watch.js'
 
+/**
+ * What the dev tools server reads and runs: the driver, and the host's agent
+ * when it should send, replay or rebuild.
+ */
 export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
   /** Enables `/replay` and `/compare`, and a full rebuild on `/verify`. Read-only views work without it. */
@@ -98,6 +102,7 @@ export interface DevtoolsServerOptions {
   readonly labelTenant?: TenantLabeler
 }
 
+/** The dev tools HTTP server: a request listener, and a way to start listening. */
 export interface DevtoolsServer {
   readonly requestListener: RequestListener
   /**
@@ -146,6 +151,10 @@ const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
 const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
 const RUN_HOST_RECORDS_ROUTE = /^\/runs\/([^/]+)\/host-records$/
 
+/**
+ * Creates the dev tools HTTP server. It serves the web UI and the JSON routes
+ * the UI and the CLI share.
+ */
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options
   // A step with slots rebuilds only through the agent's own resolvers, so the

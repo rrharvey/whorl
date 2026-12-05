@@ -14,6 +14,7 @@ import { tenantId, type TenantId } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
 import { lastActivityOf } from './conversations.js'
 
+/** One tenant in a list, with the host's label and when it was last active. */
 export interface TenantListing {
   readonly tenantId: TenantId
   /** What the host calls this tenant, when it told us. Never derived here. */
@@ -33,6 +34,7 @@ export interface TenantListing {
  */
 export type TenantLabeler = (tenantId: TenantId) => string | undefined | Promise<string | undefined>
 
+/** How to label each tenant. The host supplies the labels. */
 export interface ListTenantsOptions {
   readonly label?: TenantLabeler
 }

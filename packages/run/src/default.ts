@@ -72,7 +72,12 @@ import {
   type RenderedPart,
 } from './render.js'
 
+/** The id the default policy records on every `context.assembled`. */
 export const DEFAULT_POLICY_ID = 'whorl/default'
+/**
+ * The default policy's version. It goes up whenever the policy would build a
+ * different prompt from the same input.
+ */
 export const DEFAULT_POLICY_VERSION = 8
 
 /** No custom reducer is declared, so the recipe records the framework's. */
@@ -242,8 +247,8 @@ interface UnpairedPlan {
 /**
  * Decides what happens to every call the path leaves unanswered.
  *
- * The rule `default-assembly-policy.md` fixes: synthesize an error result when
- * the arguments parsed, drop the call when they did not. A call that reached
+ * The rule: write an error result when the arguments parsed, and drop the
+ * call when they did not. A call that reached
  * the tool and got no answer is a question the world answered badly and the
  * model should see that. A call whose arguments never finished streaming was
  * never fully asked, so there is nothing honest to report.
@@ -1067,6 +1072,10 @@ function headOf(input: AssemblyInput): NodeId {
   return head.nodeId
 }
 
+/**
+ * Whorl's own assembly policy. It builds the prompt from the system text, the
+ * slots and the transcript, and drops old turns to fit the budget.
+ */
 export const DEFAULT_POLICY: AssemblyPolicy = {
   id: DEFAULT_POLICY_ID,
   version: DEFAULT_POLICY_VERSION,
