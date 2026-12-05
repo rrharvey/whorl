@@ -418,7 +418,9 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
           guardrails,
           ending,
           response,
-          refs,
+          // The step's refs alone. The ending may be an earlier call's, so the
+          // event names its call in `fromToolCall`, not through these refs.
+          state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId },
           {
             scope: request.conversation.scope,
             runId: run.runId,

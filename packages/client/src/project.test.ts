@@ -335,6 +335,21 @@ describe('toClientEvent — tool.call.completed', () => {
     expect(JSON.stringify(client)).not.toContain('candidates')
   })
 
+  it('shows an ending tagged model-output, and redacts one a guardrail has yet to check', () => {
+    const ending = (tags: readonly ContentTag[]) =>
+      toClientEvent(
+        runEvent(TOOL_CALL_COMPLETED, {
+          ...toolCallCompletedPayload(),
+          endTurn: inlineText('None found.', tags),
+        }),
+      )?.payload
+    expect(ending(['model-output'])).toMatchObject({
+      endTurn: { kind: 'inline', data: 'None found.' },
+    })
+    expect(ending(['internal'])).toMatchObject({ endTurn: { kind: 'redacted' } })
+    expect(JSON.stringify(ending(['internal']))).not.toContain('None found.')
+  })
+
   it('reveals the result when revealTags includes tool-io', () => {
     const client = toClientEvent(runEvent(TOOL_CALL_COMPLETED, toolCallCompletedPayload()), {
       revealTags: new Set<ContentTag>(['tool-io']),

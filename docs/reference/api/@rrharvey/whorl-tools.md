@@ -1113,7 +1113,8 @@ The `tool` node still holds `content`, so a later turn's model sees the
 result the same as any other. The answer becomes an assistant node that
 names this call in `fromToolCall`, so a reader can tell no model wrote it.
 When several calls in one step set this, the first in the order the model
-asked wins.
+asked wins. A run's guardrails that opt into checking endings judge the
+text first, and may change it or drop it so the model answers instead.
 
 ###### text
 

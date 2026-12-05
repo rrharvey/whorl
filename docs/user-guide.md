@@ -326,8 +326,9 @@ Six things to know:
   of what the model wrote. A broken guardrail never lets an unchecked reply through.
 - **Every check is recorded.** Whorl writes a `guardrail.evaluated` [event](./glossary.md#event) for each one,
   including the ones that allow the reply and the ones that throw.
-- **A tool's own answer is not checked.** When a tool ends the turn with its result, your
-  code wrote that text, so the guardrail does not run.
+- **A tool's own answer is checked only if you ask.** When a tool ends the turn with its
+  result, your code wrote that text, so a guardrail skips it unless it sets
+  `checksEndTurn: true`.
 - **Several guardrails run in order.** Each one checks the text the one before it let
   through, and a `replace` stops the rest.
   [`checking-a-reply.md`](./checking-a-reply.md#several-checks) has the rules.

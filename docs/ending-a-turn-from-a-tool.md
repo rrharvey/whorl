@@ -92,6 +92,10 @@ source the host does not control, such as a web page's summary. A guardrail that
   text. The checks run as a chain, as they do on a reply.
 - A verdict that leaves no text drops the ending. So does a `retry`, and its note goes
   in the next request. Either way the model writes the answer on a step of its own.
+  After a retry, the check that asked judges that answer. After an empty text, `covers`
+  decides, as on any step.
+- A dropped ending needs a step left under `maxSteps`. On the last step the run allows,
+  a retry applies its fallback, and an empty text fails the run with `max-steps`.
 - A check that throws fails the run with `guardrail-failed`, and no answer is written.
 
 While any guardrail checks endings, `tool.call.completed` carries the offered text tagged

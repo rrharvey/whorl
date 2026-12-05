@@ -5952,6 +5952,9 @@ wins, and `run.completed.endedBy` names it. A replay reads this field back,
 so the replayed run ends the same way. Optional, and the version stays at
 1: a record written before this field existed offered nothing.
 
+Tagged `model-output`, or `internal` when a guardrail of the run checks
+endings, so a client never reads the text before the check decides.
+
 ##### fulfilledBy
 
 ```ts

@@ -367,8 +367,11 @@ function ResponseTab(props: {
               {(words) => (
                 <>
                   <p class="micro-label">
-                    withheld · what the model wrote, kept here for review, never sent or put in the
-                    conversation
+                    withheld ·{' '}
+                    {check.fromToolCall === undefined
+                      ? 'the text this check was handed'
+                      : 'the ending the tool offered'}
+                    , kept here for review, never sent or put in the conversation
                   </p>
                   <Exact text={words} />
                 </>

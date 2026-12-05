@@ -944,6 +944,16 @@ describe('checking a tool’s ending', () => {
     expect((await answers(store)).at(-1)?.text).toBe('Rain is likely.')
   })
 
+  it('fails with max-steps when it drops an ending on the last step the run allows', async () => {
+    const { result } = await take(
+      ASKS_FORECAST,
+      endingCheck(() => ({ verdict: 'replace', text: '' })),
+      { ...endingForecast('See example.com.'), assembly: { budgetLimit: 100_000, maxSteps: 1 } },
+    )
+    // The ending is gone and no step is left for the model to answer in.
+    expect(result).toMatchObject({ ok: false, code: 'max-steps' })
+  })
+
   it('fails the run when a check of an ending throws, and writes no answer', async () => {
     const { result, store } = await take(
       ASKS_FORECAST,
@@ -975,7 +985,8 @@ describe('checking a tool’s ending', () => {
       name: 'approve',
       arguments: inlineText('{}', ['tool-io'], 'application/json'),
     }
-    const check = endingCheck(() => ({ verdict: 'replace', text: 'Approved.' }))
+    const seen: GuardrailInput[] = []
+    const check = endingCheck(() => ({ verdict: 'replace', text: 'Approved.' }), seen)
     const assembly = { budgetLimit: 100_000, tools: [APPROVE] }
     const {
       result: paused,
@@ -1001,6 +1012,14 @@ describe('checking a tool’s ending', () => {
     })
     expect(resumed).toMatchObject({ ok: true, endedBy: approveCall.toolCallId })
     expect((await completedEnding(store, paused.runId))?.tags).toStrictEqual(['internal'])
+    // The check read the client's result on the path.
+    const toolNode = seen.at(-1)?.path.find((node) => node.role === 'tool')
+    expect(toolNode === undefined ? undefined : said(toolNode.parts)).toBe('approved')
+    const evaluated = (await runEvents(store, paused.runId)).filter(
+      (event) => event.type === GUARDRAIL_EVALUATED,
+    )
+    // The event names the call in `fromToolCall`, and carries the step's refs alone.
+    expect(evaluated.at(-1)?.toolCallId).toBeUndefined()
     expect((await evaluations(store, paused.runId)).at(-1)).toMatchObject({
       verdict: 'replace',
       subject: 'ending',
