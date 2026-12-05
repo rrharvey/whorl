@@ -25,6 +25,12 @@ interface ToolSpecBase {
    * like any other turn.
    */
   readonly keepNewestResults?: number
+  /**
+   * Asks the provider to guarantee that every call's arguments match
+   * `inputSchema`. Every object in the schema must then set
+   * `additionalProperties: false`, and `defineAgent` throws when one does not.
+   */
+  readonly strict?: boolean
   run(args: ToolArguments, context: ToolContext): ToolOutcome | Promise<ToolOutcome>
 }
 
@@ -56,8 +62,11 @@ export function tool(spec: ToolSpec): ToolHandler {
     return toResult(await spec.run(args, context))
   }
 
-  const keep =
-    spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }
+  const keep = {
+    ...(spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }),
+    // Written only when true, so a tool that never asked carries no field.
+    ...(spec.strict === true ? { strict: true } : {}),
+  }
   if (spec.effectful === true) {
     return {
       declaration: {

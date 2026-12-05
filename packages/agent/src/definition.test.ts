@@ -194,6 +194,21 @@ describe('defineAgent', () => {
     ).toThrow(/two tools are declared with the name get_forecast/)
   })
 
+  it('throws on a strict tool with an open object', () => {
+    // The schema has `properties` but no `additionalProperties: false`, which
+    // every provider's strict mode refuses.
+    const strictForecast = tool({
+      name: 'get_forecast',
+      description: 'The forecast for a city.',
+      inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+      strict: true,
+      run: () => 'sunny',
+    })
+    expect(() => defineAgent({ model: 'm', systemPrompt: 'p', tools: [strictForecast] })).toThrow(
+      /strict tool get_forecast has an open object/,
+    )
+  })
+
   it('throws on a step ceiling below one', () => {
     expect(() => defineAgent({ model: 'm', systemPrompt: 'p', maxSteps: 0 })).toThrow(RangeError)
     expect(() => defineAgent({ model: 'm', systemPrompt: 'p', maxSteps: 1.5 })).toThrow(RangeError)

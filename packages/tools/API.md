@@ -38,6 +38,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-tools.md) has the 
 - interface `ReadOnlyTool`: A tool that only reads: a clock, a search, a file read.
 - interface `ReadOnlyToolHandler`: A handler for a read-only tool, with the matching spec it may carry.
 - type `ReplayableEvalSpec`: The spec for a read-only tool whose source may drift between recording and replay: a search index, a document store.
+- function `strictSchemaIssues(schema: Readonly<Record<string, unknown>>): string[]`: Lists every object in a strict tool's input schema that is not closed with `additionalProperties: false`.
 - function `suspensionTimeoutMs(declared: number | undefined, hostDefault: number | undefined): number`: Three layers, most specific first: the tool's own declaration, then the host's run-wide default, then the framework's.
 - type `ToolArguments`: The arguments a tool is called with, after parsing.
 - interface `ToolContext`: What a handler is told about the call it is running.
@@ -47,7 +48,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-tools.md) has the 
 - type `ToolHandler`: A union rather than a generic, so the declaration and the spec cannot disagree: an effectful tool may only be registered with an effectful spec.
 - interface `ToolPathCall`: One call an assistant message asked for: its id and the tool's name.
 - interface `ToolPathMessage`: One message on the path a call was made from, as the conversation tree holds it.
-- function `toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry`: Builds a registry, refusing two handlers with the same name.
+- function `toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry`: Builds a registry, refusing two handlers with the same name, and a strict tool whose schema has an object without `additionalProperties: false`.
 - interface `ToolRegistry`: Finds the handler for a tool name, and lists every tool declaration for the request sent to the model.
 - interface `ToolResult`: What a tool answers with.
 - interface `ToolScope`: Which conversation a call belongs to, and under which tenant.

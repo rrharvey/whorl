@@ -371,6 +371,8 @@ export interface ContextTool {
   readonly name: string
   readonly description: string
   readonly inputSchema: unknown
+  /** Set when the provider had to match every call's arguments to `inputSchema`. */
+  readonly strict?: true
 }
 
 export interface Context {
@@ -436,6 +438,7 @@ function offered(value: unknown): readonly ContextTool[] | undefined {
       name,
       description: text(fields['description']) ?? '',
       inputSchema: fields['inputSchema'],
+      ...(fields['strict'] === true ? { strict: true as const } : {}),
     })
   }
   return tools

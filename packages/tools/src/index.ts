@@ -69,6 +69,8 @@ export {
   identityArguments,
 } from './canonicalize.js'
 
+export { strictSchemaIssues } from './strict.js'
+
 export {
   parseToolDeclaration,
   parseToolEvalSpec,

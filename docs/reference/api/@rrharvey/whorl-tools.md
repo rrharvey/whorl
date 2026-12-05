@@ -403,9 +403,11 @@ readonly inputSchema: Readonly<Record<string, unknown>>;
 
 JSON Schema for the arguments, handed to the provider unchanged.
 
-Opaque here. The framework never validates against it — that is the
-provider's job and then the tool's — but it does hash it, because it goes
-into the payload and so into `renderedHash`.
+The framework never validates a call's arguments against it. That is the
+provider's job and then the tool's. It does hash the schema, because the
+schema goes into the payload and so into `renderedHash`. On a
+[strict](#strict) tool, `toolRegistry` also checks that every object in the
+schema is closed.
 
 ###### Inherited from
 
@@ -457,7 +459,8 @@ Stable across versions. Renaming a tool orphans every fixture naming it.
 readonly schemaVersion: string;
 ```
 
-Which version of [description](#description) and [inputSchema](#inputschema) this is.
+Which version of [description](#description), [inputSchema](#inputschema) and
+[strict](#strict) this is.
 
 Lands on `context.assembled` as part of `toolSchemaVersions`, as
 `name@schemaVersion`. Bump it whenever either field changes, for the same
@@ -466,6 +469,29 @@ reason `rendererVersion` bumps: both move bytes the hash covers.
 ###### Inherited from
 
 `ToolDeclarationBase.schemaVersion`
+
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+Asks the provider to guarantee that every call's arguments match
+[inputSchema](#inputschema). Left out, the model's arguments are only as good as
+the model.
+
+Providers that offer this need every object in the schema to set
+`additionalProperties: false`. `toolRegistry` and `parseToolDeclaration`
+refuse a strict tool whose schema has an object without it. Providers also
+do not support some keywords in strict mode, such as `minimum` or
+`maxLength`. Whorl does not check those, so leave them out of a strict
+schema.
+
+It goes out in the request, so changing it moves `schemaVersion`.
+
+###### Inherited from
+
+`ToolDeclarationBase.strict`
 
 ##### suspensionTimeoutMs?
 
@@ -683,9 +709,11 @@ readonly inputSchema: Readonly<Record<string, unknown>>;
 
 JSON Schema for the arguments, handed to the provider unchanged.
 
-Opaque here. The framework never validates against it — that is the
-provider's job and then the tool's — but it does hash it, because it goes
-into the payload and so into `renderedHash`.
+The framework never validates a call's arguments against it. That is the
+provider's job and then the tool's. It does hash the schema, because the
+schema goes into the payload and so into `renderedHash`. On a
+[strict](#strict) tool, `toolRegistry` also checks that every object in the
+schema is closed.
 
 ###### Inherited from
 
@@ -737,7 +765,8 @@ Stable across versions. Renaming a tool orphans every fixture naming it.
 readonly schemaVersion: string;
 ```
 
-Which version of [description](#description) and [inputSchema](#inputschema) this is.
+Which version of [description](#description), [inputSchema](#inputschema) and
+[strict](#strict) this is.
 
 Lands on `context.assembled` as part of `toolSchemaVersions`, as
 `name@schemaVersion`. Bump it whenever either field changes, for the same
@@ -746,6 +775,29 @@ reason `rendererVersion` bumps: both move bytes the hash covers.
 ###### Inherited from
 
 `ToolDeclarationBase.schemaVersion`
+
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+Asks the provider to guarantee that every call's arguments match
+[inputSchema](#inputschema). Left out, the model's arguments are only as good as
+the model.
+
+Providers that offer this need every object in the schema to set
+`additionalProperties: false`. `toolRegistry` and `parseToolDeclaration`
+refuse a strict tool whose schema has an object without it. Providers also
+do not support some keywords in strict mode, such as `minimum` or
+`maxLength`. Whorl does not check those, so leave them out of a strict
+schema.
+
+It goes out in the request, so changing it moves `schemaVersion`.
+
+###### Inherited from
+
+`ToolDeclarationBase.strict`
 
 ##### suspensionTimeoutMs?
 
@@ -1722,6 +1774,30 @@ effectful tool may only `fail` or `simulate`, and only a tool claiming
 
 ***
 
+### strictSchemaIssues()
+
+```ts
+function strictSchemaIssues(schema): string[];
+```
+
+Lists every object in a strict tool's input schema that is not closed with
+`additionalProperties: false`. An empty list means the schema passes.
+
+Each issue names where the object sits, starting from `inputSchema`, such as
+`inputSchema.properties.location is an object without additionalProperties: false`.
+
+#### Parameters
+
+##### schema
+
+`Readonly`\<`Record`\<`string`, `unknown`\>\>
+
+#### Returns
+
+`string`[]
+
+***
+
 ### suspensionTimeoutMs()
 
 ```ts
@@ -1757,11 +1833,14 @@ be able to configure by leaving a field out.
 function toolRegistry(handlers): ToolRegistry;
 ```
 
-Builds a registry, refusing two handlers with the same name.
+Builds a registry, refusing two handlers with the same name, and a strict
+tool whose schema has an object without `additionalProperties: false`.
 
 A duplicate is a startup error rather than a last-one-wins, because the two
 would differ in exactly the way that makes the wrong one being picked
-invisible: same name, same schema, different effect.
+invisible: same name, same schema, different effect. A strict tool with an
+open object is a startup error because the provider would refuse every
+request that offers it.
 
 #### Parameters
 

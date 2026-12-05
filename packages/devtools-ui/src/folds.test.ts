@@ -258,6 +258,34 @@ describe('contextUpTo', () => {
     expect(contextUpTo(offered, 1, nodes).tools).toEqual([forecast])
     expect(contextUpTo(offered, 2, nodes).tools).toEqual([forecast])
   })
+
+  it('keeps `strict` on a tool the record states as strict, and only then', () => {
+    const forecast = {
+      name: 'forecast',
+      description: 'The forecast for a city.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    }
+    const stated = [
+      event(1, 'message.appended', { nodeId: 'n1' }),
+      event(
+        2,
+        'context.assembled',
+        { runId: 'r1', stepIndex: 0 },
+        {
+          tools: {
+            value: [
+              { ...forecast, strict: true },
+              { ...forecast, name: 'loose' },
+            ],
+          },
+        },
+      ),
+    ]
+    expect(contextUpTo(stated, 1, nodes).tools).toStrictEqual([
+      { ...forecast, strict: true },
+      { ...forecast, name: 'loose' },
+    ])
+  })
 })
 
 describe('positionUpTo', () => {

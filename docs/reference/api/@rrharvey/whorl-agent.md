@@ -1030,6 +1030,20 @@ readonly name: string;
 
 `ToolSpecBase.name`
 
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+Asks the provider to guarantee that every call's arguments match
+`inputSchema`. Every object in the schema must then set
+`additionalProperties: false`, and `defineAgent` throws when one does not.
+
+###### Inherited from
+
+`ToolSpecBase.strict`
+
 #### Methods
 
 ##### run()
@@ -1120,6 +1134,20 @@ readonly name: string;
 ###### Inherited from
 
 `ToolSpecBase.name`
+
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+Asks the provider to guarantee that every call's arguments match
+`inputSchema`. Every object in the schema must then set
+`additionalProperties: false`, and `defineAgent` throws when one does not.
+
+###### Inherited from
+
+`ToolSpecBase.strict`
 
 #### Methods
 
