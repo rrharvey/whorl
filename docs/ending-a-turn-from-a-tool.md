@@ -107,5 +107,5 @@ wants to count fixed answers, and the audit projection keeps a reference to the 
 text on the tool call's record.
 
 [`how-a-turn-runs.md`](./how-a-turn-runs.md) walks through the ordinary turn this page
-departs from, and [`eval-replay.md`](./eval-replay.md) covers the replay that reads
+departs from, and [`evals.md`](./evals.md) covers the replay that reads
 `endTurn` back.

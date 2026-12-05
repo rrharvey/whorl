@@ -147,7 +147,7 @@ mechanism as redaction. Resolution is a projection decision, never a storage one
 - Diagnostics wants neither.
 - A scorer gets neither by default. One that declares tools and tags gets those tools'
   arguments and results, with blobs read for it
-  ([`eval-scoring.md`](./eval-scoring.md)).
+  ([`evals.md`](./evals.md)).
 
 So audit gets proof of content, never content. When a user deletes a conversation, the
 blobs go, and audit's references stop resolving. That is intended, and anyone expecting
