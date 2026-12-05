@@ -11,6 +11,10 @@
  * Cost is derived and never recorded. Events hold tokens and versions; a price
  * sheet is policy applied to them, and it lives here where it can be corrected
  * and re-run. The framework ships the mechanism and none of the numbers.
+ *
+ * The host recorder is the one part that reads no log. A tool handler calls it
+ * to record an outside call whorl never sees, and its rows go in a store beside
+ * the log. It lives here because its rows are priced with the same sheet.
  */
 
 export { createMetricsFold, type MetricsFoldOptions, type UsageEstimateInput } from './fold.js'
@@ -60,3 +64,14 @@ export {
 export type { HostModelUsage, HostRecord, HostRecordsProvider } from './host-record.js'
 
 export { priceHostRecord, type HostCost, type TokenSums } from './host-cost.js'
+
+export {
+  createHostRecorder,
+  MemoryHostRecordStore,
+  type HostRecordContext,
+  type HostRecorder,
+  type HostRecorderOptions,
+  type HostRecordItem,
+  type HostRecordStart,
+  type HostRecordStore,
+} from './host-recorder.js'

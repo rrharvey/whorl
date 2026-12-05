@@ -1,4 +1,4 @@
-import { staticPriceSheet } from '@rrharvey/whorl-metrics'
+import { createHostRecorder, staticPriceSheet } from '@rrharvey/whorl-metrics'
 import { describe, expect, it } from 'vitest'
 import { checkHostOptions, checkServeConfig } from './serve-config.js'
 
@@ -51,6 +51,14 @@ describe('checking what whorl-dev loads', () => {
     expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
     expect(() => checkServeConfig({ hostRecords: [] }, 'devtools.local.mjs')).toThrow(
       /hostRecords must be a function/,
+    )
+  })
+
+  it('takes a host recorder, and refuses anything that is not one', () => {
+    const config = { db: 'data/agent.db', hostRecorder: createHostRecorder() }
+    expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
+    expect(() => checkServeConfig({ hostRecorder: async () => [] }, 'devtools.local.mjs')).toThrow(
+      /hostRecorder must be a recorder/,
     )
   })
 

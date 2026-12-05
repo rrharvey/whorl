@@ -4,7 +4,9 @@
  * Whorl hands every tool its run id and tool call id. A host that keeps its own
  * table of what a handler did, such as each paid call it made, keys that table
  * on those ids. A `HostRecordsProvider` is how a reader, such as the dev tools,
- * asks the host for those rows. The host owns the rows and their schema.
+ * asks the host for those rows. The host owns the rows and their schema. A
+ * host with no table of its own uses the recorder in `host-recorder.ts`,
+ * whose `provider` answers the same way.
  *
  * The types live here, beside the price sheet, because both describe what a
  * run cost. An agent config can then carry a provider without depending on

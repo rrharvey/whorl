@@ -14,13 +14,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
-import { runStoreConformance } from '@rrharvey/whorl-store-conformance'
+import {
+  runHostRecordStoreConformance,
+  runStoreConformance,
+} from '@rrharvey/whorl-store-conformance'
 import { afterAll } from 'vitest'
 import { SqliteAuditStore } from './audit.js'
 import { SqliteDatasetStore } from './dataset.js'
 import { SqliteEvalStore } from './eval.js'
 import { SqliteExecutionStore } from './execution.js'
 import { SqliteExperimentStore } from './experiment.js'
+import { SqliteHostRecordStore } from './host-records.js'
 import { SqliteMetricsStore } from './metrics.js'
 
 /** A synchronous call as a promise, with a throw turned into a rejection. */
@@ -113,4 +117,15 @@ runStoreConformance<SqliteDriver>('sqlite-stores', {
   setDriverVersion: promised((driver: SqliteDriver, version: number) => {
     driver.database.exec(`PRAGMA user_version = ${version}`)
   }),
+})
+
+runHostRecordStoreConformance<SqliteDriver>('sqlite-stores', {
+  fresh: () => {
+    const directory = mkdtempSync(join(tmpdir(), 'whorl-host-records-'))
+    directories.push(directory)
+    const path = join(directory, 'whorl.db')
+    return Promise.resolve(() => Promise.resolve(new SqliteDriver({ path })))
+  },
+  open: promised((driver: SqliteDriver) => new SqliteHostRecordStore(driver)),
+  close: (driver) => driver.close(),
 })

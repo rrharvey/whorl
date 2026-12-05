@@ -1,5 +1,6 @@
 /**
- * Durable audit, metrics, eval, and dataset stores on the reference SQLite file.
+ * Durable audit, metrics, eval, dataset and host record stores on the
+ * reference SQLite file.
  *
  * `@rrharvey/whorl-audit`, `@rrharvey/whorl-metrics`, and `@rrharvey/whorl-eval`
  * each ship a store that keeps everything in a Map, which is durable for exactly
@@ -24,6 +25,9 @@
  * variants were given up on, which is a fact no log carries. None of them is
  * ever registered with the deletion gate.
  *
+ * The host record store is not a projection either. A host recorder writes it
+ * from inside a tool handler, and the host erases a conversation's rows itself.
+ *
  * Scope, the same as the driver underneath it: single-user development and test.
  */
 
@@ -36,6 +40,8 @@ export { SqliteEvalStore, type EvalQuery } from './eval.js'
 export { SqliteExecutionStore } from './execution.js'
 
 export { SqliteExperimentStore } from './experiment.js'
+
+export { SqliteHostRecordStore } from './host-records.js'
 
 export { SqliteMetricsStore, type MetricsQuery } from './metrics.js'
 

@@ -6,7 +6,9 @@
  * table of what a handler did, such as each paid call it made, keys that table
  * on those ids. A `HostRecordsProvider` is how the dev tools ask the host for
  * those rows. The host owns the rows and their schema. Whorl only asks for
- * them by run and lays them out.
+ * them by run and lays them out. A host with no table of its own uses the
+ * recorder in `whorl-metrics`, and {@link hostRecordsFrom} binds that recorder
+ * to the dev tools' database and reads its rows the same way.
  *
  * A record is never an event. It has no `seq` and no place in a stream, so it
  * never enters a fold. It attaches to its run, and to its tool call when it
@@ -15,7 +17,9 @@
 
 import type { RunId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl-metrics'
+import type { HostRecord, HostRecorder, HostRecordsProvider } from '@rrharvey/whorl-metrics'
+import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { SqliteHostRecordStore } from '@rrharvey/whorl-sqlite-stores'
 import { listRuns } from './runs.js'
 
 // The types live in the metrics package, so a host's agent config can name a
@@ -87,4 +91,30 @@ export function runsBeneath(
 /** Oldest first, and by id where two started in the same millisecond, so the order is stable. */
 function byStart(records: readonly HostRecord[]): readonly HostRecord[] {
   return records.toSorted((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
+
+/** Where the dev tools find a host's records: a provider, a recorder, or both. */
+export interface HostRecordSources {
+  readonly hostRecords?: HostRecordsProvider
+  readonly hostRecorder?: HostRecorder
+}
+
+/**
+ * Gives a recorder created without a store the SQLite store in the dev tools'
+ * own database, and answers with the provider the screen and the commands read.
+ *
+ * A host's own `hostRecords` wins over the recorder's rows. The recorder is
+ * still bound when both are given, because its tools write to it either way.
+ * A driver that is not SQLite gets no store here. A host on another database
+ * passes its store to `createHostRecorder` itself, such as the Postgres one.
+ */
+export function hostRecordsFrom(
+  sources: HostRecordSources,
+  driver: StorageDriver,
+): HostRecordsProvider | undefined {
+  const recorder = sources.hostRecorder
+  if (recorder?.canBind === true && driver instanceof SqliteDriver) {
+    recorder.bind(new SqliteHostRecordStore(driver))
+  }
+  return sources.hostRecords ?? recorder?.provider
 }

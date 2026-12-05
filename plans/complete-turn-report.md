@@ -696,7 +696,21 @@ Status: built. What changed from the design above:
 - Docs: `docs/devtools.md`, `docs/devtools-inspector.md` ("The same answers without the
   screen").
 
-### Stage 3: the recorder, its SQLite store and its wiring
+### Stage 3: the recorder, its stores and its wiring
+
+Status: built, with the Postgres store from stage 6 folded in, so every store family
+ships at once. Where the code differs from this section:
+
+- `HostRecorder` gained `canBind`. The dev tools bind only a recorder with no store, and
+  only over a SQLite driver. A Postgres host passes its store to `createHostRecorder`.
+- `bind` may be called again until a record is written. `whorl --config` binds on every
+  command, and a process that loads the config once runs several commands.
+- `hostRecordsFrom` in `packages/devtools/src/host-records.ts` binds the recorder and
+  picks the provider. A `hostRecords` provider wins, and the recorder is still bound.
+- The recorder sums repeated `spend`, `costUsd` and same-model `modelUsage` calls, and
+  throws on a second model in one record.
+- The report clips a record's time to its run. No new double-count flag was needed,
+  because stage 2's `overlapsSubRun` already marks it.
 
 - Create `packages/metrics/src/host-recorder.ts` with `createHostRecorder` and
   `MemoryHostRecordStore`.
@@ -753,6 +767,8 @@ Status: built. What changed from the design above:
 
 ### Stage 6: the Postgres store
 
+Status: folded into stage 3.
+
 - Create `packages/postgres-stores/src/host-records.ts`, add its table, and run the
   shared cases from that package's `stores.test.ts`.
 - Docs: `docs/host-records.md`, `docs/postgres.md`.
@@ -778,8 +794,9 @@ Each can change before its stage starts.
    So a host that forgets to call `erase` keeps that content after a deletion.
 3. A recorder with no store keeps rows in memory, and `whorl-dev` binds a SQLite store.
 4. The `whorl` CLI gains `--config` so its report has prices and records.
-5. The recorder and SQLite store land before the UI stage, so the complete numbers are
-   readable from the CLI and the HTTP route first. The Postgres store lands last. Between
+5. The recorder and its stores land before the UI stage, so the complete numbers are
+   readable from the CLI and the HTTP route first. The Postgres store landed with the
+   SQLite one in stage 3. Between
    stages 3 and 4 the web UI still sums `costUsd` only, so a record with `modelUsage` or
    `spend` shows no cost on screen until stage 4.
 6. The web UI drops its separate fetch of host records and reads them from the reports.

@@ -40,7 +40,7 @@
  */
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import type { HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
+import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AgentRunConfig } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
@@ -59,14 +59,22 @@ export {
   type AgentProvider,
   type AgentRunOptions,
 } from './definition.js'
-// Re-exported so a `devtools.local.mjs` can write its price sheet without
-// installing the metrics package itself.
+// Re-exported so a `devtools.local.mjs` can write its price sheet and create
+// its recorder without installing the metrics package itself.
 export {
+  createHostRecorder,
+  MemoryHostRecordStore,
   staticPriceSheet,
   type HostCost,
   type HostModelUsage,
   type HostRecord,
+  type HostRecordContext,
+  type HostRecorder,
+  type HostRecorderOptions,
+  type HostRecordItem,
   type HostRecordsProvider,
+  type HostRecordStart,
+  type HostRecordStore,
   type MeteredSpend,
   type MeterPrice,
   type ModelPrice,
@@ -102,6 +110,12 @@ export interface AgentServeOptions extends AgentProvider {
    * and adds its cost to the run's.
    */
   readonly hostRecords?: HostRecordsProvider
+  /**
+   * The recorder the agent's tools write to, for a host that keeps no table
+   * of its own. `whorl-dev` gives it a store in the SQLite file when it was
+   * created without one, and reads its rows when `hostRecords` is not given.
+   */
+  readonly hostRecorder?: HostRecorder
 }
 
 /**
@@ -115,13 +129,15 @@ export interface AgentHostOptions extends AgentRunConfig {
 
 /**
  * The shape `whorl-dev --config` loads: a database path, a host to run turns
- * with and, when given, the price sheet and the host records provider.
+ * with and, when given, the price sheet, the host records provider and the
+ * recorder.
  */
 export interface AgentConfig {
   readonly db: string
   readonly hostOptions: AgentHostOptions
   readonly prices?: PriceSheet
   readonly hostRecords?: HostRecordsProvider
+  readonly hostRecorder?: HostRecorder
 }
 
 /**
@@ -143,6 +159,7 @@ export function agentServeConfig(
     },
     ...(options.prices === undefined ? {} : { prices: options.prices }),
     ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
+    ...(options.hostRecorder === undefined ? {} : { hostRecorder: options.hostRecorder }),
   }
 }
 

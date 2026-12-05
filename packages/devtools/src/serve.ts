@@ -19,7 +19,7 @@
  *   export is a `HostOptions` value.
  * - `--config <path>` (default: `./devtools.local.mjs`, loaded only if it
  *   exists) dynamically `import()`s a file whose default export is a
- *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`
+ *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`/`hostRecorder`
  *   alongside `hostOptions`, so one gitignored file holds everything a
  *   local run needs. Both files are checked when they load, and any field
  *   `whorl-dev` would not use stops it with the field named. CLI flags win over the config file when both are
@@ -32,6 +32,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { openDriver, resolveDatabasePath } from './db.js'
+import { hostRecordsFrom } from './host-records.js'
 import { createDevtoolsServer } from './server.js'
 import { loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
@@ -98,13 +99,16 @@ async function main(): Promise<void> {
   const hostOptions = hostModule !== undefined ? await loadHost(hostModule) : config.hostOptions
 
   const driver = openDriver({ path: dbPath })
+  // The config loaded before the database opened, so a recorder it created
+  // without a store gets the SQLite one only now.
+  const hostRecords = hostRecordsFrom(config, driver)
   const server = createDevtoolsServer({
     driver,
     uiDir,
     ...(diagnosticsFile === undefined ? {} : { diagnosticsFile }),
     ...(hostOptions === undefined ? {} : { host: hostOptions }),
     ...(config.prices === undefined ? {} : { prices: config.prices }),
-    ...(config.hostRecords === undefined ? {} : { hostRecords: config.hostRecords }),
+    ...(hostRecords === undefined ? {} : { hostRecords }),
   })
   await server.listen(port, host)
   console.log(

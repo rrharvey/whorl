@@ -173,8 +173,8 @@ While the listener is down, appends still reach readers, one poll later.
 ## Stores in the same database
 
 `whorl-postgres-stores` is the Postgres counterpart to `whorl-sqlite-stores`. It keeps
-the durable audit, metrics, eval, dataset, experiment, and execution stores in the
-driver's own schema, so a Postgres deployment has one database to run and back up. The
+the durable audit, metrics, eval, dataset, experiment, execution, and host record stores
+in the driver's own schema, so a Postgres deployment has one database to run and back up. The
 tables are the SQLite family's, ported column for column, with the same three changes
 the driver's tables make. Where SQLite breaks a tie on its hidden row number, these
 tables carry an `inserted` column the server numbers.
@@ -205,6 +205,11 @@ row, so two captures into one dataset take turns at the version number. A tombst
 an erasure date both lock the case's row, so neither writes over the other. A new
 experiment declaration has no row to lock yet, so it takes an advisory lock named for
 the experiment.
+
+**A host recorder gets its store here.** `PostgresHostRecordStore` keeps the rows a host
+recorder writes for a tool's outside calls. The dev tools bind only a SQLite store, so a
+Postgres host opens this one and passes it to `createHostRecorder({ store })`
+([`host-records.md`](./host-records.md)).
 
 **Both families run one body of tests.** The cases live in `whorl-store-conformance`, a
 kit that takes a family of stores the way the driver kit takes a driver. The SQLite

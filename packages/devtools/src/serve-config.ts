@@ -8,7 +8,7 @@
  * field `whorl-dev` would not use stops it at startup, with the field named.
  */
 
-import type { HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
+import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { HostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
@@ -31,6 +31,12 @@ export interface ServeConfig {
    * Without it, no host records show.
    */
   readonly hostRecords?: HostRecordsProvider
+  /**
+   * The recorder the agent's tools write to. When it was created without a
+   * store, `whorl-dev` gives it one in the SQLite file. When `hostRecords` is
+   * not given, the screen reads the recorder's rows.
+   */
+  readonly hostRecorder?: HostRecorder
 }
 
 // `satisfies` makes the compiler list every field of each type here, so a new
@@ -44,6 +50,7 @@ const SERVE_CONFIG_FIELDS = {
   hostOptions: true,
   prices: true,
   hostRecords: true,
+  hostRecorder: true,
 } as const satisfies Record<keyof ServeConfig, true>
 
 const HOST_OPTION_FIELDS = {
@@ -72,6 +79,16 @@ const REQUIRED_HOST_OPTIONS = [
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A recorder records, binds, and answers as a provider. */
+function isHostRecorder(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value['record'] === 'function' &&
+    typeof value['bind'] === 'function' &&
+    typeof value['provider'] === 'function'
+  )
 }
 
 /** A price sheet names its version and currency and answers `priceFor`. */
@@ -123,6 +140,11 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
   }
   if (value['hostRecords'] !== undefined && typeof value['hostRecords'] !== 'function') {
     issues.push('hostRecords must be a function that answers with the records for a set of runs')
+  }
+  if (value['hostRecorder'] !== undefined && !isHostRecorder(value['hostRecorder'])) {
+    issues.push(
+      'hostRecorder must be a recorder, such as one createHostRecorder() in @rrharvey/whorl-metrics builds',
+    )
   }
   if (issues.length > 0) fail(source, issues, HINT)
   // Every field was checked against the type's own field list just above.

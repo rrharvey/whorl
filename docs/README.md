@@ -20,6 +20,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                        |
 | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
 | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |
+| [`host-records.md`](./host-records.md)                           | Recording a tool's outside calls, where the rows go, and erasing them              |
 
 ## Run in production
 

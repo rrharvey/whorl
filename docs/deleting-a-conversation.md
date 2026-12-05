@@ -65,6 +65,11 @@ read it yet," never as "does not care."
   refuses a blob, because the tombstones on the conversation's other streams answer for
   a stream that never existed. A run that starts after the destroy cannot put records
   back.
+- **The destroy step leaves stores' tables alone.** It removes the driver's streams and
+  blobs. The metrics and audit stores keep their rows, and those hold no content. A host
+  recorder's rows can hold content, in a label, a fact or a kept payload. So a host that
+  uses the recorder calls `recorder.erase(scope)` when it destroys a conversation
+  ([`host-records.md`](./host-records.md)).
 - **Blob cleanup is the destroy step itself.** Every blob address starts with the
   conversation it belongs to, so destroying the conversation removes its blobs in the
   same stroke.
