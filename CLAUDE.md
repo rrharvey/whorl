@@ -78,8 +78,9 @@ host that has never heard of another-host.
 ## Writing style
 
 These rules govern everything written for a reader: docs, READMEs, code comments,
-and commit messages. The pages in `docs/` follow them and are the reference for
-the voice.
+and commit messages. `docs/user-guide.md` is the reference for the voice. Many
+older pages in `docs/` were written before these rules, so don't copy their
+style.
 
 **Structure.**
 
@@ -89,6 +90,11 @@ the voice.
 - Keep a doc well under 3,000 words. When one grows past that, split it into
   pages instead of compressing it.
 - Put the why next to the what. Each rule sits beside its reason.
+- Lead with the reader's goal. Say what a thing does for the reader and when to
+  use it. Then say how it works.
+- Use tables for lookups, never for explanations. A table cell holds a phrase.
+  Anything that needs two sentences becomes a short heading with bullets under
+  it.
 - Docs describe what the code does and the decisions behind it. Open questions,
   unbuilt features, to-dos, and known bugs go in GitHub issues, never in a doc,
   because a doc that tracks them goes stale. A doc may end with an "Open issues"
@@ -112,9 +118,17 @@ the voice.
 - Banned constructions, by name: "isn't just X, it's Y" and its variants ("not
   X — Y", "not only X but Y"), and "rather than". If the contrast matters, give
   the rejected option its own sentence.
-- Every sentence has a named concrete subject, meaning the actual class,
-  package, service, or person. "The `LogWriter` assigns `seq` numbers," never
-  "seq assignment happens in one place."
+- Name who acts: the actual class, package, service, person, or the reader.
+  "The `LogWriter` assigns `seq` numbers," never "seq assignment happens in one
+  place."
+- Never make an option or a code value the subject of a sentence about what
+  happens. "With `run`, the value is cleared when the turn ends," never "`run`
+  drops it."
+- Use normal word order: who acts, what they do, then why. Don't hang the point
+  off a trailing "so a ... that ..." clause.
+- Don't compress. Each sentence must make sense to someone who reads only that
+  section. If it leans on a term or an idea from earlier, give the context
+  again. Short sentences are the goal, and clipped fragments are not.
 - Verbs over noun phrases. "Validates," never "performs validation."
 - State decisions in plain past tense with the reason flat. "We use Postgres.
   We picked it because the tenant isolation story was simpler."
@@ -125,6 +139,9 @@ the voice.
   one familiar analogy on first use. Before finishing any piece of writing, do a
   full pass hunting every term a working developer wouldn't use in everyday
   speech, and define or replace it.
+- Define a word the first time a page uses it, even a word Whorl uses
+  everywhere, such as turn, step, slot, or hook. A reader may land on any page
+  first.
 - "Projection" is the one term the docs deliberately teach, via the git analogy.
   A projection is a view derived from the log the way a checked-out working tree
   is a convenient copy you can delete and rebuild from the commit history. The
@@ -135,6 +152,26 @@ the voice.
   old writer's next write is rejected. The second writer wins.
 - Never assert what the law requires. Docs describe what the system does. The
   one allowed framing is "needs legal review, not an engineering decision."
+
+**An example.** This text, from an early user guide, breaks most of the rules
+above:
+
+> `conversation` keeps a member until something changes it. `run` drops it when
+> the turn ends, so a hook that writes on step 0 shows the source as it stood
+> when each turn began. `local` is for sub-agents.
+
+It uses words it never defines ("member", "step 0", "source"). It makes option
+names the subjects. It buries the reason in a trailing clause, and it never says
+when to pick which. The rewrite leads with what each option does for the reader:
+
+> **How long the value lasts: `scope`**
+>
+> - `conversation`: the value stays until a hook or tool changes it. Use it for
+>   things like a user's settings.
+> - `run`: the value is cleared when the turn ends. Use it for anything that
+>   goes stale. If your hook fills the slot on the first step of each turn, the
+>   model always sees a fresh copy, never last turn's.
+> - `local`: private state for a sub-agent. The parent agent never sees it.
 
 **Code comments** must stand alone. Explain the fact in plain terms right there.
 Don't make the reader go read a design doc or another file to understand what

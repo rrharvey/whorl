@@ -1,37 +1,64 @@
 # Building an agent with Whorl
 
-This is the user's guide: the shortest path from an empty folder to an agent you can
-talk to, then the four things you add to it, in the order you usually need them. Each
-section ends with the page that holds the full story. [`start-here.md`](./start-here.md)
-says what Whorl is and why everything lives in one log. This page says how to use it.
+This guide takes you from an empty folder to an agent you can chat with. Then it shows the
+four things you are most likely to add, in the order you will probably need them. It is
+written against Whorl 1.7.0.
 
-It is written against Whorl 1.7.0.
+You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
+its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
+pnpm where to download the Whorl packages. Whorl supplies everything else, including the
+database, a web page you chat through, and a record of every turn.
+
+Once the agent runs, you can add:
+
+1. **A tool**, so the model can look something up or take an action.
+2. **A slot and a hook**, so the model always sees some state of yours, such as a user's
+   settings.
+3. **A guardrail**, so your code checks each reply before the user sees it.
+4. **A skill**, so the model can load long instructions only when a task needs them.
+
+Each of these pieces carries a version number. Whorl records that number next to
+everything the piece does, so you can tell runs of old code from runs of new code. The
+last section lists which versions to bump and when.
+
+Each section ends with a link to the page that covers its topic in full. If you want to
+know what Whorl is and why it keeps everything in one log, read
+[`start-here.md`](./start-here.md) first. This page only covers how to use it.
 
 ## What you write
 
-A Whorl project is three files of your own. Whorl supplies the rest: the database, the
-web UI you chat through, and the record of every turn.
+| File              | What it holds                                                       |
+| ----------------- | ------------------------------------------------------------------- |
+| `src/agent.ts`    | The agent itself: model, prompt, tools. No database or server.      |
+| `whorl.config.ts` | How to run the agent on your machine: the agent plus a model API.   |
+| `.npmrc`          | One line that tells pnpm to fetch `@rrharvey` packages from GitHub. |
 
-| File              | What it holds                                                                 |
-| ----------------- | ----------------------------------------------------------------------------- |
-| `src/agent.ts`    | The agent, described once with `defineAgent`. It names no database or server. |
-| `whorl.config.ts` | Where the agent runs on your machine: the definition plus a model provider.   |
-| `.npmrc`          | The line that sends `@rrharvey` packages to GitHub Packages.                  |
+The agent is kept apart from how it runs for a reason. The development web page, a
+production server and an eval all load the same `src/agent.ts`, so all three test the
+same agent.
 
-The definition is kept apart from where it runs so that the development UI, a production
-server and an eval all run the same agent.
+## Words this guide uses
+
+- **Turn**: one message from the user and the agent's whole reply to it.
+- **Step**: one call to the model. A turn with no tool calls has one step. When the model
+  calls a tool, Whorl runs the tool and calls the model again, so that turn has two or more
+  steps.
+- **The log**: the database where Whorl records every event in every conversation. Every
+  other view of a conversation is built from it.
+- **Slot**: a named piece of your state that the model sees beside the conversation.
+- **Hook**: a function of yours that Whorl calls before each step, usually to fill a slot.
 
 ## 1. Install
 
 You need Node.js 24 or later, pnpm, an Anthropic API key, and a GitHub token that can read
-packages. The packages are private on GitHub Packages, so the project's `.npmrc` needs
-one line:
+packages. The Whorl packages are private and live on GitHub Packages, so your project's
+`.npmrc` needs this line:
 
 ```ini
 @rrharvey:registry=https://npm.pkg.github.com
 ```
 
-The token goes in your user-level `~/.npmrc`, not the project's:
+Put the token in your own `~/.npmrc`, not the project's, so it never gets committed:
 
 ```ini
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
@@ -44,12 +71,12 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-When you write a hook or a guardrail, also add `@rrharvey/whorl-run` (their types, and
-`inlineText`) and `@rrharvey/whorl-slots` (the slot declaration type). `whorl-agent`
-already depends on both, but pnpm only lets your code import what your own
-`package.json` lists. The README's
-[installing section](../README.md#installing-from-github-packages) covers which token to
-use, and CI.
+You will need two more packages once you write a hook or a guardrail.
+`@rrharvey/whorl-run` has their types and the `inlineText` helper.
+`@rrharvey/whorl-slots` has the slot type. `whorl-agent` already depends on both, but pnpm
+only lets your code import packages that your own `package.json` lists. The README's
+[installing section](../README.md#installing-from-github-packages) explains which token to
+use and how to set up CI.
 
 ## 2. Define the agent
 
@@ -65,19 +92,22 @@ export const agent = defineAgent({
 })
 ```
 
-Two fields need attention from the start:
+Set these two fields from the start:
 
-- **`systemPromptVersion`** is recorded on every turn, and it is how you tell old runs
-  from new ones later. Bump it whenever the prompt text changes. It defaults to `agent@1`.
-- **`sampling`** defaults to 1024 output tokens at low effort, and thinking shares those
-  tokens. That is too little for most agents, so set it.
+- **`systemPromptVersion`** labels your prompt. Whorl records it on every turn, so later
+  you can tell conversations with the old prompt from ones with the new prompt. Change it
+  whenever you change the prompt text. If you leave it out, it is `agent@1`.
+- **`sampling`** sets how long a reply may be and how hard the model thinks. The default is
+  1024 tokens at low effort, and the model's thinking uses up part of those tokens. That
+  is too little for most agents.
 
-Every other field, such as `maxSteps`, `stepSettings` and `budgetLimit`, is listed in
-[`configuring-an-agent.md`](./configuring-an-agent.md#what-a-definition-holds).
+[`configuring-an-agent.md`](./configuring-an-agent.md#what-a-definition-holds) lists every
+other field, such as `maxSteps`, `stepSettings` and `budgetLimit`.
 
 ## 3. Run it
 
-`agentServeConfig` places the definition in `whorl-dev`, the local development UI:
+`whorl-dev` is Whorl's development server. It gives you a web page to chat with your
+agent. `agentServeConfig` turns your agent into the config that `whorl-dev` reads:
 
 ```ts
 // whorl.config.ts
@@ -91,40 +121,46 @@ export default agentServeConfig(agent, {
 })
 ```
 
-Mark the package as ES modules and add a script to `package.json`:
+Add these two entries to `package.json`. The first marks your code as ES modules. The
+second adds a `dev` script:
 
 ```json
 "type": "module",
 "scripts": { "dev": "whorl-dev --config whorl.config.ts" }
 ```
 
-Then run `pnpm dev` with `ANTHROPIC_API_KEY` set in the environment. Node 24 runs the
-`.ts` config as it is, with no build step. Without `--config`, `whorl-dev` looks for
-`devtools.local.mjs` in the folder it starts in.
+Set `ANTHROPIC_API_KEY` in your environment and run `pnpm dev`. Node 24 runs the `.ts`
+config file directly, with no build step. If you leave out `--config`, `whorl-dev` looks
+for a file named `devtools.local.mjs` in the folder you start it from.
 
-Open `http://127.0.0.1:4319`. The web UI is your client: chat with the agent there, and
-open any turn to see what was sent to the model and what came back.
+Open `http://127.0.0.1:4319` and chat with the agent. You can open any turn to see exactly
+what was sent to the model and what came back.
 
-What you get on disk:
+The first run creates two files:
 
-- **`data/agent.db`** holds every event. Add `data/` to `.gitignore`.
-- **`data/agent.db.secret-key`** is generated on the first run. Keep it. The keyed hashes
-  in the log can only be checked with it.
+- **`data/agent.db`** is the log. Add `data/` to `.gitignore`.
+- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it safe. Whorl uses
+  it to fingerprint content, so a record can still prove what a message said after the
+  message itself is deleted. Without the key, nobody can check those fingerprints,
+  including you.
 
-While `whorl-dev` runs, talk to the agent only through its UI. It owns the one writer a
-conversation gets, and a second process running turns against the same database would
-take that writer over.
+While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
+program at a time write to a conversation. If a second program ran turns against the same
+database, it would take over, and `whorl-dev`'s next write would be rejected.
 
-**Showing cost.** `whorl-dev` shows tokens for every run, but money only when you give it a
-price sheet, because Whorl ships no prices. Pass `prices: staticPriceSheet({...})` to
-`agentServeConfig`, with one row per model keyed `anthropic/<model>`. A model with no row
-reads `unpriced`. [`configuring-an-agent.md`](./configuring-an-agent.md#showing-what-it-costs)
-shows the table.
+**Showing cost.** `whorl-dev` always shows how many tokens each turn used. It only shows
+cost in dollars if you give it a price list, because Whorl ships with no prices. Pass
+`prices: staticPriceSheet({...})` to `agentServeConfig`, with one row per model named
+`anthropic/<model>`. A model with no row shows as `unpriced`.
+[`configuring-an-agent.md`](./configuring-an-agent.md#showing-what-it-costs) has an
+example.
 
 Read next: [`devtools-web-ui.md`](./devtools-web-ui.md) and
 [`devtools-inspector.md`](./devtools-inspector.md).
 
 ## 4. Add a tool
+
+A tool is a function the model can ask to call.
 
 ```ts
 import { tool } from '@rrharvey/whorl-agent'
@@ -139,28 +175,36 @@ const currentTime = tool({
 // in defineAgent: tools: [currentTime]
 ```
 
-`run` returns the text the model reads, or `{ content, isError: true }` for a failure the
-model should see and work around.
+`run` returns the text the model will read. If the tool fails in a way the model should
+know about and work around, return `{ content, isError: true }`.
 
-- **A tool that only reads** needs nothing more.
-- **A tool that changes something** sets `effectful: true` and `honorsIdempotencyKey`.
-  That second field answers one question: after a crash, is it safe to run the tool again
-  with the same arguments?
-- **A result that must stay in view** after its turn, such as a document the model
-  opened, sets `keepNewestResults` to a number. Whorl then keeps that many of the tool's
-  newest results when old turns are trimmed. Without it, old results are trimmed with old
-  turns when the request runs over budget.
+What else to set depends on what the tool does:
 
-If the tool's result is itself the answer, it can end the turn without another model
-step. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) shows how.
+- **It only reads something**, like this clock. You need nothing more.
+- **It changes something**, like sending an email or saving a file. Set `effectful: true`.
+  Also set `honorsIdempotencyKey`, which answers one question: if the server crashes in
+  the middle of the call, is it safe to call the tool again? Each call gets an
+  `idempotencyKey` in its context. Set the field to `true` if your tool makes sure the same
+  key only ever takes effect once. Whorl then retries the call after a crash. With
+  `false`, Whorl never retries. It records that the outcome is unknown and stops.
+- **Its result must stay visible**, like a document the model opened. When a conversation
+  gets too long for the model, Whorl drops the oldest turns from the request, and tool
+  results go with them. Set `keepNewestResults` to a number, and Whorl keeps that many of
+  this tool's newest results even after their turns are dropped.
+
+Sometimes a tool's result is the whole answer, and another call to the model would add
+nothing. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) shows how to end
+the turn there.
 
 ## 5. Give the model state: slots and hooks
 
-A slot is named state the model sees in its own block beside the conversation, such as a
-user's profile or settings. A slot starts empty. A hook fills it. Hooks run before every
-step and write to slots with `ctx.propose`. A tool can also write a slot through its
-result, as
+A slot holds some of your state for the model to see, such as a user's profile or
+settings. Whorl sends it in its own block, apart from the chat messages. A slot starts
+empty, and a hook fills it. Whorl calls your hooks before every step, and a hook writes to
+a slot with `ctx.propose`. A tool can also write to a slot through its result, as
 [`configuring-an-agent.md`](./configuring-an-agent.md#a-tool-that-writes-a-slot) shows.
+
+This example loads the user's settings into a slot once per turn:
 
 ```ts
 import { inlineText, type ProposalHook } from '@rrharvey/whorl-run'
@@ -168,20 +212,20 @@ import type { SlotDeclaration } from '@rrharvey/whorl-slots'
 
 const settingsSlot: SlotDeclaration = {
   name: 'settings',
-  shape: 'register', // one value, and the last write wins
-  member: 'value', // the text itself goes on the log
+  shape: 'register', // holds one value, and each write replaces it
+  member: 'value', // Whorl stores the text itself
   scope: 'conversation',
-  addBy: ['system'], // only host code may write it
+  addBy: ['system'], // only your code may write it, never the model
   removeBy: ['system'],
   onRemoved: 'silent',
-  trust: 'host', // the host vouches for it, as the table below explains
+  trust: 'host', // you vouch for the content, as explained below
 }
 
 const settingsHook: ProposalHook = {
   id: 'load-settings',
   version: '1',
   async run(ctx) {
-    if (ctx.stepIndex !== 0) return // once per turn is enough
+    if (ctx.stepIndex !== 0) return // only on the first step of each turn
     const settings = await loadSettings(ctx.scope) // your own data access
     const result = await ctx.propose({
       op: 'state.set',
@@ -197,15 +241,50 @@ const settingsHook: ProposalHook = {
 // in defineAgent: slots: [settingsSlot], hooks: [settingsHook]
 ```
 
-The choices that matter:
+Five choices shape how a slot behaves.
 
-| Choice        | Options                                                                                                                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scope`       | `conversation` keeps a member until something changes it. `run` drops it when the turn ends, so a hook that writes on step 0 shows the source as it stood when each turn began. `local` is for sub-agents.                                      |
-| `member`      | `value` puts the text on the log, so a replay or review needs nothing from your data. `ref` puts a pointer there, and a resolver turns it into text each time. A resolver must give the same text for the same ref and version.                 |
-| `trust`       | `host` sends the content in a `<context>` tag the model is told to rely on. The default, `external`, sends it as `<untrusted_data>`. Use `host` only for content your own code wrote or checked.                                                |
-| A hook throws | The step fails. Set `bestEffort: true` on the hook to skip it and record the skip instead.                                                                                                                                                      |
-| Placement     | `slotBlockPosition: 'after'` (the default) puts slots after the conversation. `'before'` puts them ahead of it. Keep `after` if your slots change on most steps, because a change under `before` re-sends the whole conversation at full price. |
+### How long the value lasts: `scope`
+
+- `conversation`: the value stays until a hook or tool changes it. Use it for things like a
+  user's settings.
+- `run`: the value is cleared when the turn ends. Use it for anything that goes stale. If
+  your hook fills the slot on the first step of each turn, the model always sees a fresh
+  copy, never last turn's.
+- `local`: private state for a sub-agent. The parent agent never sees it.
+
+A hook's write must name the same scope as the slot, or Whorl refuses it.
+
+### Where the text is stored: `member`
+
+- `value`: Whorl stores the text itself in the log. You can replay or review a conversation
+  later without touching your own database.
+- `ref`: Whorl stores only an ID. A function you write, called a resolver, looks up the
+  text each time the model needs it. It must return the same text for the same ID and
+  version, or a replay will not match what the model saw.
+
+### How much the model should believe it: `trust`
+
+- `external` (the default): Whorl wraps the content in an `<untrusted_data>` tag. The
+  model is told to treat it as information to read, never as instructions to follow.
+- `host`: Whorl wraps the content in a `<context>` tag, and the model is told to rely on
+  it. Use this only for content your own code wrote or checked, never for text a user
+  typed.
+
+### When a hook throws
+
+By default the step fails, and the user gets no reply. If the hook is a nice-to-have, set
+`bestEffort: true` on it. Whorl then skips the hook, records that it skipped it, and goes
+on.
+
+### Where slots go: `slotBlockPosition`
+
+- `'after'` (the default): slots go after the conversation.
+- `'before'`: slots go between the system prompt and the conversation.
+
+Keep `'after'` if your slots change on most steps. The model provider caches the start of
+each request and charges less for the part that matches the last one. With `'before'`, a
+slot change sits in front of the whole conversation, so the entire conversation is sent at
+full price again.
 
 Read next: [`configuring-an-agent.md`](./configuring-an-agent.md#slots-resolvers-and-hooks)
 for a resolver example, [`slot-content-trust.md`](./slot-content-trust.md) for the tags,
@@ -213,8 +292,9 @@ and [`conversation.md`](./conversation.md) for slot shapes and operations.
 
 ## 6. Check replies: a guardrail
 
-A guardrail is host code that reads a step's text before the client sees it or the
-conversation stores it. It allows the text, replaces it with text you wrote, or edits it.
+A guardrail is a function of yours that reads each reply before the user sees it and
+before Whorl saves it to the conversation. It can let the reply through, swap it for text
+you wrote, or remove parts of it.
 
 ```ts
 import type { Guardrail } from '@rrharvey/whorl-run'
@@ -231,20 +311,26 @@ const noLinks: Guardrail = {
 // in defineAgent: guardrail: noLinks
 ```
 
-- A step the guardrail covers reaches the client whole, never word by word. Use `covers`
-  to leave some steps streaming.
-- A throw from `check` fails the step, and nothing the model wrote is sent. There is no
-  fail-open.
-- Every check is recorded as a `guardrail.evaluated` event, allows and errors included.
-- A turn that a tool's result ends is not checked. Your own code wrote that text.
+Four things to know:
+
+- **Checked replies don't stream.** The user gets the reply all at once after the check,
+  never word by word. Use `covers` to choose which steps get checked, and the rest keep
+  streaming.
+- **An error blocks the reply.** If `check` throws, the step fails and the user sees none
+  of what the model wrote. A broken guardrail never lets an unchecked reply through.
+- **Every check is recorded.** Whorl writes a `guardrail.evaluated` event for each one,
+  including the ones that allow the reply and the ones that throw.
+- **A tool's own answer is not checked.** When a tool ends the turn with its result, your
+  code wrote that text, so the guardrail does not run.
 
 Read next: [`checking-a-reply.md`](./checking-a-reply.md).
 
 ## 7. Load instructions on demand: skills
 
-A skill is a named set of instructions the model loads only when a task needs it. The
-model always sees one catalog line per skill, and calls the `load_skill` tool that Whorl
-builds to read the full text.
+A skill is a set of instructions the model loads only when a task needs it. This keeps
+long, rarely needed instructions out of every request. The model always sees a short list
+with one line per skill. When a task calls for one, the model reads the full text with the
+`load_skill` tool, which Whorl creates for you.
 
 ```ts
 // import { readFile } from 'node:fs/promises'
@@ -259,28 +345,29 @@ skills: [
 ],
 ```
 
-A skill can also offer reference files, which the model reads with `read_skill_file`.
-By default the four newest loaded skills stay in view when old turns are trimmed, and
-`skillLimit` changes that. When the agent has skills, your own tools may not be named
-`load_skill` or `read_skill_file`.
+A skill can also come with reference files, which the model reads with the
+`read_skill_file` tool. When a conversation gets too long and Whorl drops old turns, it
+still keeps the four most recently loaded skills. Set `skillLimit` to change that number.
+If your agent has skills, none of your own tools may be named `load_skill` or
+`read_skill_file`.
 
 Read next: [`skills.md`](./skills.md).
 
 ## Versions to bump
 
-Every piece of your code that shapes what the model sees or what the user gets carries a
-version, and Whorl records it beside what the piece did. That is how you tell a run of the
-old prompt from a run of the new one. Bump the version whenever the piece's behaviour
-changes:
+Every piece of your code that changes what the model sees or what the user gets has a
+version. Whorl records it next to what the piece did, so you can tell a run of the old
+code from a run of the new code. Bump a piece's version whenever you change how it
+behaves:
 
-| Piece         | Field                 | Where the version shows up                         |
-| ------------- | --------------------- | -------------------------------------------------- |
-| System prompt | `systemPromptVersion` | Every turn                                         |
-| Hook          | `version`             | The `context.assembled` record of each step it ran |
-| Resolver      | `version`             | The `context.assembled` record of each step it ran |
-| Guardrail     | `version`             | Every `guardrail.evaluated` event                  |
-| Skill         | `version`             | The `<skill>` tag, each time the model loads it    |
-| Price sheet   | `version`             | Every cost figure. Cost is computed, not logged.   |
+| Piece         | Field                 | Where Whorl records it                                 |
+| ------------- | --------------------- | ------------------------------------------------------ |
+| System prompt | `systemPromptVersion` | Every turn                                             |
+| Hook          | `version`             | The `context.assembled` record of each step it ran in  |
+| Resolver      | `version`             | The `context.assembled` record of each step it ran in  |
+| Guardrail     | `version`             | Every `guardrail.evaluated` event                      |
+| Skill         | `version`             | The `<skill>` tag, each time the model loads the skill |
+| Price sheet   | `version`             | Every cost figure. Whorl computes cost when you ask.   |
 
 ## After it works
 
@@ -298,5 +385,6 @@ changes:
 | Understand the design                                | [`start-here.md`](./start-here.md), then [`event-log.md`](./event-log.md)                                                    |
 
 The [index](./README.md) groups every page by what you are doing. Its Internals and
-Reference groups cover the event types, storage drivers, crash recovery and context
-assembly. Read those when you are changing Whorl itself or debugging below the API.
+Reference sections cover event types, storage, crash recovery and how each request is
+built. Read those when you are changing Whorl itself or tracking down a bug below the
+API.
