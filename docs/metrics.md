@@ -146,7 +146,7 @@ sheet)` answers with one of four results:
 | only `costUsd`                                          | `stated`                                    |
 | none of these                                           | `none`                                      |
 
-The sheet wins over `costUsd`. We chose that because tokens and quantities are facts. A
+The sheet wins over `costUsd`, because tokens and quantities are facts. A
 new sheet then reprices old records the same way it reprices whorl's own model calls. One
 missing rate refuses the whole record, tokens and meters together, for the same reason
 `priceUsage` refuses a whole response. A stated amount is always in US dollars.
@@ -200,37 +200,24 @@ customer is a bigger error than showing nothing, because somebody will believe i
 also go stale on the provider's schedule, which would turn the framework's release
 cadence into a pricing dependency.
 
-## Three corrections the build made
+## Suspended, cancelled and abandoned runs
 
-The design predated the code, and building the projection corrected it in three places.
-They are recorded here because each one is the kind of thing a reader would otherwise
-trust the older wording about.
+**The wait while a run is suspended.** No `run.resumed` event exists. When a run resumes,
+Whorl writes a `tool.call.completed` whose `durationMs` is the wait, plus a
+`run.status.changed` marker on the conversation stream. The projection reads the wait
+from that tool call.
 
-**There is no `run.resumed` event.** An earlier version of the table derived suspension
-wait time from `run.paused.ts → run.resumed.ts`, and no such event exists. What resume
-actually writes is a `tool.call.completed` whose `durationMs` is the wait, plus a
-`run.status.changed` marker on the conversation stream. The wait is recoverable, from a
-different event on a different stream, and the projection reads it there.
+**Cancelled runs.** `run.cancelled` has usage fields, but Whorl never writes the event. A
+cancelled turn shows up as `model.response.failed` followed by `run.failed`.
 
-**`run.cancelled` did not carry usage until the metrics work went in.** The field was
-specified and never on the payload. Nothing had ever written a `run.cancelled`, because
-cancellation surfaces as `model.response.failed` plus `run.failed`, so the fields went on
-while the shape was still free to change, and the version stayed at 1 because no old
-records existed to contradict it.
-
-**A run whose process died mid-request used to be invisible spend.** Run events sat in
-the buffer until the step's next flush, so a process killed mid-request left no durable
-record that the request ever went out. The projection emitted nothing, and no cap could
-see the spend. We rejected a staleness timeout as the fix, because it would replace a
-fact with a clock and start inventing spend that may not have happened.
-
-Two changes close it. The loop now flushes `model.request.started` to disk before the
-request goes out, because a request is spend. And a host calls
+**A request whose process died.** The loop flushes `model.request.started` to disk before
+the request goes out, because a request is spend. A host calls
 `recoverAbandonedRequests` for a conversation when it starts, before it runs a turn
 there. Each request still open in a run that never ended gets a
 `model.request.abandoned`, then `step.failed` and `run.failed`, all with the code
 `request-abandoned`. `whorl-dev` does this the first time it opens each conversation's
-writer.
+writer. Whorl uses no staleness timeout for this, because a timeout would replace a fact
+with a clock and invent spend that may not have happened.
 
 The projection reads that event as a model-call row with outcome `abandoned`. The row
 carries no latency, because recovery's clock says when a later process noticed, which
@@ -245,13 +232,12 @@ knows no turn of its own is running yet. Recovery that runs while another proces
 has a turn going ends that turn: recovery takes over the run's stream, and the other
 process's next write is rejected. The second writer wins.
 
-One case left this list: a suspended run used to look identical to a dead one for hours,
-since neither had a terminal event. Now a suspension that runs out ends its run with
-`run.failed`, so those spans close, and an expired suspension meters as a long wait,
-never as a long model call. The step and the run carry the whole wait, because that is
-how long they really lasted. The model call closed on `model.response.completed` before
-the tool call started, so no cost figure moves. What tells the wait apart from ordinary
-slowness is the failure code both rows carry, `suspension-expired`.
+**A suspension that runs out.** Whorl ends its run with `run.failed`, so its spans close,
+and the expired suspension meters as a long wait, never as a long model call. The step
+and the run carry the whole wait, because that is how long they really lasted. The model
+call closed on `model.response.completed` before the tool call started, so no cost
+figure moves. Both rows carry the failure code `suspension-expired`, which tells the wait
+apart from ordinary slowness.
 
 ## Retention and rollups belong to the host
 
@@ -265,12 +251,12 @@ needs monthly, what its regulator wants kept. Those differ enough between hosts 
 shipped default would be wrong for most, and wrong in a way nobody notices until they
 need the thing that was dropped. Summaries are also the hardest decision to change your
 mind about: add a field to a summary next year and there is nothing to fill it from,
-because the detail it would have come from is what the summary replaced.
+because the detail it would come from is what the summary replaced.
 
 What the framework does owe is a store a host can build on. Rows carry their source
 event's id, a timestamp, and the correlation ids, so grouping by any window is a query.
 Whatever a host builds reads rows and never events, because a projection emitting
-summaries directly would have to hold a running total across restarts, and the fold stays
+summaries directly would need to hold a running total across restarts, and the fold stays
 one record per source event, keyed on that event, so reprocessing overwrites instead of
 double-counting.
 

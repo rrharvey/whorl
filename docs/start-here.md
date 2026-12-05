@@ -14,8 +14,8 @@ The fastest way to try it is `@rrharvey/whorl-agent` plus `whorl-dev`. One `crea
 call turns a system prompt, a model, and your tools into a running agent with a web UI, a
 SQLite file, and the full paper trail. The five-minute path below walks through it.
 
-Status, honestly: 1.0. The packages are published privately to GitHub Packages,
-and never to the public npm registry. All seven build stages are done and tested. "Built" means the pieces exist and do what the design says. It does not mean
+Status: Whorl 1.8.0. The packages are published privately to GitHub Packages,
+and never to the public npm registry. Every package is built and tested. "Built" means the pieces exist and do what the design says. It does not mean
 finished, and the section at the bottom says what is not built.
 
 Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
@@ -191,10 +191,6 @@ That claim has honest edges, recorded here so nobody discovers them the hard way
 Open questions, unbuilt features, and known bugs live in
 [GitHub issues](https://github.com/rrharvey/whorl/issues), never in these docs. A doc's
 "Open issues" section links the ones that touch it.
-
-The full build history, stage by stage, used to live in `docs/implementation-plan.md`.
-We deleted it once the build caught up with it. Git history keeps the final text
-(`git show 57b6005:docs/implementation-plan.md`).
 
 ## Where next
 

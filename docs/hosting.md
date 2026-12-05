@@ -60,6 +60,15 @@ routes for `node:http` and Express. We wrote the routes once, against `Request` 
 `Response`. The Node listener copies each Node request into a `Request` and copies the
 `Response` back out, so the two shapes cannot drift apart.
 
+<!-- docs-check setup
+import { createServer } from 'node:http'
+import { createHttpHost, type HttpHostOptions, type IdentityResolver } from '@rrharvey/whorl-http'
+declare const options: Omit<HttpHostOptions, 'identity' | 'basePath'>
+declare const identity: IdentityResolver
+declare const Bun: { serve(options: { fetch: (request: Request) => Promise<Response> }): void }
+declare const app: { all(path: string, handler: (c: { req: { raw: Request } }) => Promise<Response>): void }
+-->
+
 ```ts
 const host = createHttpHost({ ...options, identity, basePath: '/whorl' })
 

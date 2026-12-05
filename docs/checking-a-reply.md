@@ -23,6 +23,10 @@ so there is no model output to judge.
 
 ## Declaring one
 
+<!-- docs-check setup
+import type { Guardrail } from '@rrharvey/whorl-run'
+-->
+
 ```ts
 const noLinks: Guardrail = {
   id: 'no-links',
@@ -41,8 +45,8 @@ bumped.
 
 `covers` gets the same context `stepSettings` gets: the step index, the names of the tool
 calls the run has asked for so far, and the path. It is asked once per step. `resumeTurn`
-asks it with a context rebuilt from the log, so a resumed run covers the same steps the
-live run would have. Left out, every step is covered.
+asks it with a context rebuilt from the log, so a resumed run covers the same steps as the
+live run. Left out, every step is covered.
 
 `runTurn`, `resumeTurn`, `replayRun`, `replayCase` and `createHttpHost` all take
 `guardrail`. `agentRunOptions` never sets it. A check is host code, often one that records

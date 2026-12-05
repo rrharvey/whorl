@@ -48,7 +48,7 @@ read it yet," never as "does not care."
   how long each has waited, so "did a deletion get stuck?" always has an answer. When to
   ask is the host's call, like every other schedule in the framework.
 - **Destruction writes no event.** It removes every stream in the conversation,
-  including the stream that would have to hold the record. What survives: audit's copy
+  including the stream that would need to hold the record. What survives: audit's copy
   of the mark, and the tombstone the driver keeps so the destroyed streams can never
   come back. The trail proves a deletion was requested and names who asked for it. The
   bytes being gone follows mechanically from the gate.

@@ -52,7 +52,7 @@ reader writes or where. It saves the number it is handed. That is why the rule i
 written down.
 
 **The two writes are separate, so a crash can land between them.** The output is on
-disk, but the checkpoint still names an earlier position. After the restart, the reader
+disk, but the checkpoint still names the position before it. After the restart, the reader
 handles those events a second time. We made this trade on purpose. A reader can be built
 to handle duplicates. A hole in an audit trail is a problem nobody can fix, because
 nothing knows it is there.
@@ -164,7 +164,7 @@ The register's rules:
   a default cannot tell the two apart, so there is no default.
 - **To retire a reader, remove it from the register.** The driver needs no change. Its
   old row stops counting at once. Removal does not stop the reader. It only means
-  deletion no longer waits for it.
+  deletion stops waiting for it.
 - **Register only readers that save checkpoints.** Diagnostics and the client stream keep no checkpoint. A registered reader with no checkpoint counts as position 0, so registering one of them would hold up every deletion in the tenant.
 - **Never reuse a retired name.** Its old row would let the new reader with that name
   resume from a place it never read.
@@ -181,8 +181,8 @@ how long it has waited, and which readers are holding the gate. The deadline cha
 name of the outcome and nothing else. Whorl destroys nothing and skips no reader.
 
 Whorl does not skip a reader because of what it would cost. If Whorl destroyed a
-conversation that a gating reader never read, that reader would have a hole the log can
-no longer fill. The records it would rebuild from are the ones being destroyed. Whether
+conversation that a gating reader never read, that reader would be left with a hole the log
+cannot fill. The records it would rebuild from are the ones being destroyed. Whether
 that trade is ever worth it depends on what the reader is for and what the host has
 promised. Whorl knows neither. Letting the deletion through is therefore a person's decision. That person removes the reader from the register, as described above. That is why the overdue
 outcome names the readers. A force flag beside it would give one decision two owners.

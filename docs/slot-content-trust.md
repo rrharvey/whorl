@@ -135,8 +135,8 @@ The policy writes the tags and the notice, and the renderer adds nothing. We mov
 tags out of the Anthropic renderer for two reasons.
 
 The first reason is that a developer reading the dev tools has to see what the model saw.
-When the renderer added the tag, the record and the dev tools showed slot text without
-it, and the escaping would have been invisible too.
+If the renderer added the tag, the record and the dev tools would show slot text
+without it, and the escaping would be invisible too.
 
 The second reason is that no provider has a marking of its own for data inside a
 message. Anthropic, OpenAI and Google each suggest plain-text delimiters, so one tag

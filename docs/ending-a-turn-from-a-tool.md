@@ -69,7 +69,7 @@ It may still be an `isError` result, because a refusal can deserve a fixed answe
 A client-side tool suspends the run until `resumeTurn` brings the client's answer. The
 result passed to `resumeTurn` is a `ToolResult`, so it can carry `endTurn` the same way.
 When a call earlier in the paused step already offered an answer, that call wins, as it
-would have in a run that never suspended. `resumeTurn` reads that offer off the log,
+does in a run that never suspends. `resumeTurn` reads that offer off the log,
 because the process that ran the earlier call may be gone. The `TurnSucceeded` it returns
 carries the paused step's response, rebuilt from `model.response.completed` and the
 assistant node that asked for the call.

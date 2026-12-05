@@ -12,7 +12,7 @@
 //
 //   node scripts/packages.mjs check              check every manifest
 //   node scripts/packages.mjs check --tag v0.2.0 also check the version matches a git tag
-//   node scripts/packages.mjs version 0.2.0      set every package to 0.2.0
+//   node scripts/packages.mjs version 0.2.0      set every package, and the docs' version text, to 0.2.0
 //   node scripts/packages.mjs guard-publish      refuse a publish not run by pnpm
 //
 // `guard-publish` is every package's `prepublishOnly` script. pnpm always
@@ -23,6 +23,7 @@
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setDocsVersion } from './docs.mjs'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const SCOPE = '@rrharvey'
@@ -106,6 +107,9 @@ function setVersion(version) {
     writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`)
   }
   console.log(`set ${manifestsIn('packages').length} packages to ${version}`)
+  // The docs write the current release as "Whorl x.y.z", and the docs check
+  // fails when that text and the packages disagree.
+  console.log(`set the version text in ${setDocsVersion(version)} docs to ${version}`)
 }
 
 function guardPublish() {

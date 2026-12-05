@@ -31,7 +31,7 @@ positions and rebuilds, lives in
 The framework buffers events and hands the driver batches. When `append` returns, the
 records are on disk. There is no separate "now make it durable" call.
 
-An earlier design split the two. We rejected it because two calls means two buffers: a
+The two steps are one call. Two calls would mean two buffers: a
 driver that accepts records without persisting them is holding unflushed records itself,
 and the no-holes property would then depend on two buffers both being right. The
 framework owns buffering, so the driver gets none.
@@ -43,6 +43,11 @@ argument for splitting fails too: N inserts cost microseconds against a millisec
 fsync (the call that puts buffered bytes on the physical disk).
 
 ## The interface
+
+<!-- docs-check setup
+import type { ContentHash, ConversationId, RunId, TenantId } from '@rrharvey/whorl-events'
+import type { ConversationQuery, ConversationScope } from '@rrharvey/whorl-log'
+-->
 
 ```ts
 export type StreamId =
@@ -122,7 +127,7 @@ inserts sit in one transaction, and a mismatch rolls the whole thing back. A rej
 write throws a distinguishable error carrying the current epoch, so the old writer halts
 and diagnostics can say what happened.
 
-We rejected making the epoch an opaque token. A token would let a driver backed by etcd
+The epoch is a number, never an opaque token. A token would let a driver backed by etcd
 or S3 return its own native lease id, but then only that driver would know what "stale"
 means, and the conformance kit could never test the ordering that makes the rule work.
 
@@ -199,7 +204,7 @@ check-then-apply-atomically move the epoch uses, pointed at a different race.
 
 **Destruction leaves a marker row, never a hole.** The stream row survives, holding its
 final epoch and the fact of destruction. Its records go. `open` on a destroyed stream
-fails, `read` returns nothing, and the listings no longer name it. Without the surviving
+fails, `read` returns nothing, and the listings do not name it. Without the surviving
 row, a writer stalled since before the deletion would append, find no stream, and
 recreate the conversation from whatever it still held. That `read` returns nothing is a
 contract readers rely on, and the conformance kit holds every driver to it. The deletion
@@ -208,7 +213,7 @@ log cannot ask a destroyed conversation whether it was deleted. An empty read is
 answer, and anything that needs proof has to bring its own.
 
 **The checkpoint rows for a destroyed stream go with it**, because a saved position on a
-stream that no longer exists reads as a reader fully caught up on data nobody can
+stream that does not exist reads as a reader fully caught up on data nobody can
 produce. By the time destruction runs, the gate has already read those rows and decided.
 
 `destroyConversation` is required, never optional. A driver that cannot remove bytes

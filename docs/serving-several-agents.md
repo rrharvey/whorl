@@ -39,6 +39,19 @@ version stayed at 1.
 
 `createHttpHost` takes either one agent inline or a map of them:
 
+<!-- docs-check setup
+import { agentRunOptions, type AgentDefinition, type AgentProvider } from '@rrharvey/whorl-agent'
+import type { SecretHashKey } from '@rrharvey/whorl-conversation'
+import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl-http'
+import type { StorageDriver } from '@rrharvey/whorl-log'
+declare const driver: StorageDriver
+declare const identity: IdentityResolver
+declare const secretHashKey: SecretHashKey
+declare const weatherAgent: AgentDefinition
+declare const notesAgent: AgentDefinition
+declare const provider: AgentProvider
+-->
+
 ```ts
 const host = createHttpHost({
   driver,
@@ -110,7 +123,7 @@ end, and a page shorter than `limit` means there are no more. With the default
 default, because a recency listing cannot be paged.
 
 The driver's index holds no agent. The Postgres and SQLite schemas have no migration path,
-so a new column would have meant dropping every store. Reading seq 1 needed no schema
+so a new column would mean dropping every store. Reading seq 1 needed no schema
 change.
 
 ## Metrics and the dev tools

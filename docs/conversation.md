@@ -135,7 +135,7 @@ and renders no removal marker ([#61](https://github.com/rrharvey/whorl/issues/61
 **Ordering is declared, never smuggled.** Position in a prompt matters: a file list wants
 newest first, retrieved documents want relevance order. A resolver cannot carry the
 ordering, because each resolver sees one member. Without the `order` field, the first
-coding-agent host would have hidden its ordering inside resolver output, invisible to any
+coding-agent host would hide its ordering inside resolver output, invisible to any
 rebuild. The field is a declared, versioned ordering the framework applies, and its
 version lands on the context record. Today only `insertion` actually runs. `recency` and
 `rank` are declared, carried, and refused at assembly instead of silently mis-sorted.
@@ -201,7 +201,7 @@ drops the result also drops the write. A conversation-scope write names the call
 
 **A client-fulfilled result cannot write slots.** Its content becomes the tool's result
 message, but a result that carries `slots` is refused. A client that could write slots
-would have write access to the prompt.
+could write the prompt.
 
 ## When an operation lands
 

@@ -93,8 +93,8 @@ data: {"id":"evt_14","type":"message.appended","durability":"durable",...}
 
 The `id:` line carries the event's `seq`, and a client never resumes from it. The
 conversation and every run number their events separately from 1, so two frames on one
-connection can carry the same `id:`. We rejected the SSE standard's `Last-Event-ID` resume
-header for the same reason. It cannot say which stream it means.
+connection can carry the same `id:`. Whorl does not use the SSE standard's `Last-Event-ID`
+resume header, for the same reason. It cannot say which stream it means.
 
 One frame breaks the pattern. `caught-up`, with `data: {"protocol":1}`, arrives once per
 connection, after the host has replayed everything since the client's positions. Its

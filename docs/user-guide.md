@@ -2,7 +2,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.7.0.
+written against Whorl 1.8.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -209,6 +209,11 @@ a slot with `ctx.propose`. A tool can also write to a slot through its result, a
 
 This example loads the user's settings into a slot once per turn:
 
+<!-- docs-check setup
+import type { ConversationScope } from '@rrharvey/whorl-log'
+declare function loadSettings(scope: ConversationScope): Promise<{ units: string }>
+-->
+
 ```ts
 import { inlineText, type ProposalHook } from '@rrharvey/whorl-run'
 import type { SlotDeclaration } from '@rrharvey/whorl-slots'
@@ -353,7 +358,7 @@ long, rarely needed instructions out of every request. The model always sees a s
 with one line per skill. When a task calls for one, the model reads the full text with the
 `load_skill` tool, which Whorl creates for you.
 
-```ts
+```ts partial
 // import { readFile } from 'node:fs/promises'
 // in defineAgent:
 skills: [

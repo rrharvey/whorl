@@ -141,23 +141,21 @@ where a value is kept and never what a reader has to do.
 
 ## Why the prompt and the tools are recorded in full
 
-The system prompt used to be the one input to assembly that the log only named instead of
-containing. The tree was in the log, the deviations were, the sampling parameters were,
-and the prompt was a version string a rebuild had to resolve somewhere else.
+The context record holds the system prompt's text, the same way the log holds the tree,
+the deviations and the sampling parameters. A rebuild then needs nothing from outside the
+log.
 
-That made `systemPromptVersion` load-bearing in a way no other field is. It had to
-identify the exact bytes, so a host that templated anything into its prompt, a user name,
-a tenant, a date, had to bump the version with every change or lose the ability to
-rebuild. Every part of that failure is quiet. Nothing throws, `contextIntegrity` still
-says `reconstructible`, and it surfaces months later as a hash that will not verify, with
-no way left to tell whether the log is wrong or the template moved. Prompt templating is
-ordinary practice, and a design that turns it into a correctness trap is the design's
-problem. So the text went into the record.
+If the record held only a version string, `systemPromptVersion` would need to identify
+the exact bytes. A host that templated anything into its prompt, such as a user name, a
+tenant or a date, would need to bump the version with every change or lose the ability
+to rebuild. That failure is quiet. Nothing throws, `contextIntegrity` still says
+`reconstructible`, and months later a hash will not verify, with no way to tell whether
+the log is wrong or the template moved. Prompt templating is ordinary practice, so the
+record holds the text.
 
 The tools are recorded for the same reason. Their schemas go out in the request, so they
-are bytes `renderedHash` covers, and a version string alone would put rebuilding right
-back where the prompt used to be: dependent on a registry, with a forgotten version bump
-as the quiet failure. The record states the request-facing slice of each declaration,
+are bytes `renderedHash` covers, and a version string alone would make rebuilding depend on
+a registry, with a forgotten version bump as the quiet failure. The record states the request-facing slice of each declaration,
 name, description, and input schema, and nothing else, because the matching and effect
 fields never reach the provider. Restatement is triggered by the hash, so an edited
 schema restates itself, bump or no bump.
@@ -183,7 +181,7 @@ the rebuild would report a mismatch.
 ## What a rebuild promises
 
 `contextIntegrity: reconstructible` describes write time. A blob can go missing later,
-or a resolver's source can change, and then the step can no longer be rebuilt. That is
+or a resolver's source can change, and then the step cannot be rebuilt. That is
 why inputs unavailable exists as an outcome.
 
 The development tools rebuild only steps written by the default policy and renderer
