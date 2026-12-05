@@ -250,8 +250,10 @@ export { readStream } from './read.js'
 
 export {
   GUARDRAIL_FAILED,
+  resolveGuardrails,
   type Guardrail,
   type GuardrailInput,
+  type GuardrailSource,
   type GuardrailVerdict,
 } from './guardrail.js'
 

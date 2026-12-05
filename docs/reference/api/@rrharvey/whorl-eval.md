@@ -3628,16 +3628,26 @@ readonly trialIndex?: number;
 readonly variantId?: string;
 ```
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-The host's guardrail, which runs on every replayed step the way it ran
-live. It is host code that reads only what it is handed, so a replay
-checks the new model text with the same rules, and its
-`guardrail.evaluated` events say what this run's check decided.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+The host's guardrails, which run on every replayed step the way they ran
+live, in the same order. They are host code that reads only what it is
+handed, so a replay checks the new model text with the same rules, and its
+`guardrail.evaluated` events say what this run's checks decided.
 
 ##### into
 
@@ -3905,16 +3915,26 @@ readonly eval?: EvalFields;
 
 The experiment, variant, trial, or case this replay belongs to, when it belongs to one.
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-The host's guardrail, which runs on every replayed step the way it ran
-live. It is host code that reads only what it is handed, so a replay
-checks the new model text with the same rules, and its
-`guardrail.evaluated` events say what this run's check decided.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+The host's guardrails, which run on every replayed step the way they ran
+live, in the same order. They are host code that reads only what it is
+handed, so a replay checks the new model text with the same rules, and its
+`guardrail.evaluated` events say what this run's checks decided.
 
 ##### into
 

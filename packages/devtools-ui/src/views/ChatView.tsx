@@ -146,13 +146,14 @@ export function ChatView(props: {
                 <button
                   type="button"
                   class="link-button"
-                  title="A guardrail checked this reply. Open the model call to see the check."
+                  title={`${checked.checks.map((check) => `${check.guardrailId}: ${check.verdict}`).join('\n')}\nOpen the model call to see the checks.`}
                   onClick={() => {
                     if (call !== undefined) props.onInspect(call)
                   }}
                 >
                   <Badge kind={guardrailBadge(checked.verdict).kind}>
                     {guardrailBadge(checked.verdict).word}
+                    {checked.checks.length > 1 ? ` · ${checked.checks.length} checks` : ''}
                     {checked.reasons.length === 0 ? '' : ` · ${checked.reasons.join(', ')}`}
                   </Badge>
                 </button>

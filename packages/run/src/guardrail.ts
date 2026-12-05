@@ -10,6 +10,12 @@
  * its place, or the text with parts taken out. Each check writes
  * `guardrail.evaluated`, an allow as much as a refusal.
  *
+ * A run may have several guardrails. The loop asks them in the order the host
+ * listed them, and each one judges the text the one before it let through. An
+ * allow passes the text on unchanged, and an edit passes on the edited text. A
+ * replace ends the chain, because the host wrote that text and nothing is left
+ * of the model's to judge. A throw ends it too, and fails the step.
+ *
  * A text a tool result ends the turn with is not checked. The host wrote that
  * text itself, so there is no model output to judge.
  *
@@ -92,3 +98,33 @@ export interface Guardrail {
 
 /** The failure code for a check that threw. */
 export const GUARDRAIL_FAILED = 'guardrail-failed'
+
+/** Where a run's guardrails come from: a list, or the single check a host set before lists. */
+export interface GuardrailSource {
+  readonly guardrails?: readonly Guardrail[]
+  /** @deprecated Use `guardrails`. A single check is read as a list of one. */
+  readonly guardrail?: Guardrail
+}
+
+/**
+ * The guardrails a run asks, in the order it asks them.
+ *
+ * Throws a `TypeError` when both `guardrails` and `guardrail` are set, because
+ * nothing would say which goes first. Throws one too when two guardrails share
+ * an `id`, because every `guardrail.evaluated` names its check by `id`, and two
+ * checks with one name could not be told apart in the log.
+ */
+export function resolveGuardrails(source: GuardrailSource): readonly Guardrail[] {
+  if (source.guardrails !== undefined && source.guardrail !== undefined) {
+    throw new TypeError('set guardrails or guardrail, not both')
+  }
+  const list = source.guardrails ?? (source.guardrail === undefined ? [] : [source.guardrail])
+  const seen = new Set<string>()
+  for (const guardrail of list) {
+    if (seen.has(guardrail.id)) {
+      throw new TypeError(`two guardrails are declared with the id ${guardrail.id}`)
+    }
+    seen.add(guardrail.id)
+  }
+  return list
+}

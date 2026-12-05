@@ -162,9 +162,13 @@ describe('previousCall', () => {
   })
 })
 
-const checked = (verdict: string, reasons: readonly string[] = []): TimelineEvent => ({
+const checked = (
+  verdict: string,
+  reasons: readonly string[] = [],
+  guardrailId = 'no-links',
+): TimelineEvent => ({
   ...event(9, 215, 'guardrail.evaluated', { runId: 'r1', stepIndex: 1 }),
-  payload: { verdict, reasons },
+  payload: { guardrailId, verdict, reasons },
 })
 
 describe('a guardrail check in the chat', () => {
@@ -191,6 +195,7 @@ describe('a guardrail check in the chat', () => {
     expect(reply?.kind === 'message' ? reply.guardrail : undefined).toStrictEqual({
       verdict: 'replace',
       reasons: ['link'],
+      checks: [{ guardrailId: 'no-links', verdict: 'replace', reasons: ['link'] }],
     })
     const question = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n1')
     expect(question?.kind === 'message' ? question.guardrail : 'absent').toBeUndefined()
@@ -208,6 +213,39 @@ describe('a guardrail check in the chat', () => {
     const line = chat.at(-1)
     const steps = line?.kind === 'run' ? line.run.steps : []
     expect(steps.map((step) => step.guardrail?.verdict)).toStrictEqual([undefined, 'error'])
+  })
+
+  it('keeps every check on a step, and shows the verdict that changed the reply most', () => {
+    const both = [
+      ...turn.slice(0, -2),
+      checked('edit', ['phone'], 'no-phones'),
+      checked('allow', [], 'polite'),
+      replied,
+      ended,
+    ]
+    const chat = buildChat(items(both), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail : undefined).toStrictEqual({
+      verdict: 'edit',
+      reasons: ['phone'],
+      checks: [
+        { guardrailId: 'no-phones', verdict: 'edit', reasons: ['phone'] },
+        { guardrailId: 'polite', verdict: 'allow', reasons: [] },
+      ],
+    })
+  })
+
+  it('shows a verdict a newer build wrote over an allow', () => {
+    const both = [
+      ...turn.slice(0, -2),
+      checked('allow', [], 'first'),
+      checked('quarantine', [], 'second'),
+      replied,
+      ended,
+    ]
+    const chat = buildChat(items(both), nodes)
+    const reply = chat.find((item) => item.kind === 'message' && item.node.nodeId === 'n4')
+    expect(reply?.kind === 'message' ? reply.guardrail?.verdict : undefined).toBe('quarantine')
   })
 
   it('gives each verdict a badge', () => {

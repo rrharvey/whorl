@@ -122,6 +122,7 @@ import {
 import type { ToolFulfiller } from './fulfil.js'
 import {
   GUARDRAIL_FAILED,
+  resolveGuardrails,
   type Guardrail,
   type GuardrailInput,
   type GuardrailVerdict,
@@ -198,9 +199,12 @@ export interface TurnRequest {
   readonly hooks?: ProposalHookRegistry
   /**
    * Checks each covered step's final text before the client sees it or the
-   * conversation stores it, and writes `guardrail.evaluated` for every check.
-   * Absent means no step is checked and every text streams as it arrives.
+   * conversation stores it, in the order listed, and writes
+   * `guardrail.evaluated` for every check asked. Absent or empty means no step
+   * is checked and every text streams as it arrives.
    */
+  readonly guardrails?: readonly Guardrail[]
+  /** @deprecated Use `guardrails`. A single check is read as a list of one. */
   readonly guardrail?: Guardrail
   readonly policy?: AssemblyPolicy
   /**
@@ -274,6 +278,7 @@ export type AgentRunConfig = Pick<
   | 'tools'
   | 'slots'
   | 'hooks'
+  | 'guardrails'
   | 'guardrail'
 >
 
@@ -417,6 +422,8 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
     ...request.assembly,
     tools: request.assembly.tools ?? registry.declarations,
   })
+  // Checked before `openRun`, so a bad list fails the call and writes nothing.
+  resolveGuardrails(request)
   const now = request.now ?? Date.now
 
   // Before `openRun`, which would mint a fresh run stream under a conversation
@@ -512,6 +519,7 @@ export async function runSteps(
   let seq = start.seq
   let response: ModelResponse | undefined
   const toolCalls: string[] = [...start.toolCalls]
+  const guardrails = resolveGuardrails(request)
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -536,9 +544,10 @@ export async function runSteps(
     let headBefore: NodeId | undefined
     let decision
     let step: ResolvedStepSettings<ToolDeclaration>
-    // Set with the step settings, from the same context: whether the guardrail
-    // checks this step, and the path it would read.
-    let covered = false
+    // Set with the step settings, from the same context: the guardrails that
+    // check this step, in the order the host listed them, and the path they
+    // would read. A step any of them covers is held back from the client.
+    let coveredBy: readonly Guardrail[] = []
     let stepPath: readonly MessageNode[] = []
     try {
       if (hooks.length > 0) {
@@ -625,7 +634,7 @@ export async function runSteps(
       const stepContext = { stepIndex, toolCalls: [...toolCalls], path }
       // Asked after the hooks, so the function sees the path assembly sees.
       step = resolveStepSettings(request, request.stepSettings?.(stepContext) ?? {}, config.tools)
-      covered = request.guardrail !== undefined && (request.guardrail.covers?.(stepContext) ?? true)
+      coveredBy = guardrails.filter((guardrail) => guardrail.covers?.(stepContext) ?? true)
       stepPath = path
       decision = policy.decide(
         {
@@ -729,6 +738,8 @@ export async function runSteps(
       )
     }
 
+    const covered = coveredBy.length > 0
+
     // How many attempts the adapter retried before the response events below.
     // The count rides on the closing event so a reader scanning for slow calls
     // sees it without pairing up the retried rows.
@@ -823,11 +834,11 @@ export async function runSteps(
     }
 
     let judged: Judged = { response, initiator: 'model' }
-    if (covered && request.guardrail !== undefined) {
+    if (covered) {
       try {
-        judged = await judge(
+        judged = await judgeChain(
           run,
-          request.guardrail,
+          coveredBy,
           response,
           refs,
           {
@@ -841,7 +852,11 @@ export async function runSteps(
           now,
         )
       } catch (error) {
-        return await fail(GUARDRAIL_FAILED, `the guardrail threw: ${errorMessage(error)}`)
+        if (!(error instanceof GuardrailThrew)) throw error
+        return await fail(
+          GUARDRAIL_FAILED,
+          `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
+        )
       }
     }
     response = judged.response
@@ -992,9 +1007,58 @@ function withheldPartial<T extends { readonly parts: readonly ContentPart[] }>(p
   return { ...partial, parts: asInternal(partial.parts) }
 }
 
+/** A guardrail's check threw. Carries which guardrail, so the failure can name it. */
+class GuardrailThrew extends Error {
+  readonly guardrailId: string
+  constructor(guardrailId: string, cause: unknown) {
+    super(`the guardrail ${guardrailId} threw`, { cause })
+    this.guardrailId = guardrailId
+  }
+}
+
 /**
- * Runs the guardrail over one step's text, writes `guardrail.evaluated`, and
- * hands back the response the step stores.
+ * Asks each guardrail that covers the step, in the order the host listed them,
+ * and hands back the response the step stores.
+ *
+ * Each guardrail judges the text the one before it let through. An allow
+ * passes the text on unchanged and an edit passes on the edited text, so a
+ * later check judges what would be sent. A replace ends the chain, because the
+ * host wrote that text. A throw ends it too, and goes on up. A guardrail after
+ * the one that ended the chain is never asked and writes nothing. When an edit
+ * leaves no text, the guardrails after it have nothing to judge and write
+ * nothing either.
+ *
+ * The stored text is the host's, appended with `initiator: system`, when any
+ * guardrail replaced or edited it.
+ */
+async function judgeChain(
+  run: RunWriter,
+  guardrails: readonly Guardrail[],
+  response: ModelResponse,
+  refs: StageRefs,
+  input: Omit<GuardrailInput, 'text'>,
+  now: () => number,
+): Promise<Judged> {
+  let judged: Judged = { response, initiator: 'model' }
+  for (const guardrail of guardrails) {
+    let next
+    try {
+      next = await judge(run, guardrail, judged.response, refs, input, now)
+    } catch (error) {
+      throw new GuardrailThrew(guardrail.id, error)
+    }
+    judged = {
+      response: next.judged.response,
+      initiator: judged.initiator === 'system' ? 'system' : next.judged.initiator,
+    }
+    if (next.final) break
+  }
+  return judged
+}
+
+/**
+ * Runs one guardrail over one step's text, writes `guardrail.evaluated`, and
+ * hands back the response the step stores, and whether the chain ends here.
  *
  * A step with no text has nothing to judge, so it is stored as it came and no
  * event is written. On a replace or an edit the stored text is the verdict's,
@@ -1012,9 +1076,9 @@ async function judge(
   refs: StageRefs,
   input: Omit<GuardrailInput, 'text'>,
   now: () => number,
-): Promise<Judged> {
+): Promise<{ readonly judged: Judged; readonly final: boolean }> {
   const text = responseText(response.parts)
-  if (text === '') return { response, initiator: 'model' }
+  if (text === '') return { judged: { response, initiator: 'model' }, final: true }
   const head = input.path.at(-1)
   const base = {
     guardrailId: guardrail.id,
@@ -1045,7 +1109,7 @@ async function judge(
   const durationMs = now() - startedAt
   if (verdict.verdict === 'allow') {
     run.stage(GUARDRAIL_EVALUATED, { ...base, verdict: 'allow', durationMs }, refs)
-    return { response, initiator: 'model' }
+    return { judged: { response, initiator: 'model' }, final: false }
   }
   run.stage(
     GUARDRAIL_EVALUATED,
@@ -1061,7 +1125,10 @@ async function judge(
     refs,
   )
   const parts = verdict.text === '' ? [] : [inlineText(verdict.text, ['model-output'])]
-  return { response: { ...response, parts }, initiator: 'system' }
+  return {
+    judged: { response: { ...response, parts }, initiator: 'system' },
+    final: verdict.verdict === 'replace',
+  }
 }
 
 /**

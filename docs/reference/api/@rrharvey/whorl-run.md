@@ -2519,6 +2519,30 @@ The calls the model asked for beside the text. Empty on a step that answers.
 
 ***
 
+### GuardrailSource
+
+Where a run's guardrails come from: a list, or the single check a host set before lists.
+
+#### Properties
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+***
+
 ### ModelAdapter
 
 A callback plus a promise, not an async iterable.
@@ -4473,19 +4497,34 @@ calls a handler sits in a branch this one returns before.
 
 [`TurnRequest`](#turnrequest).[`fulfiller`](#fulfiller-1)
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-Checks each covered step's final text before the client sees it or the
-conversation stores it, and writes `guardrail.evaluated` for every check.
-Absent means no step is checked and every text streams as it arrives.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`guardrail`](#guardrail-2)
+[`TurnRequest`](#turnrequest).[`guardrail`](#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`guardrails`](#guardrails-2)
 
 ##### hooks?
 
@@ -6066,15 +6105,26 @@ run a replay of a recorded one. Absent for every normal turn.
 A tool that changes the world cannot run while this is set: the line that
 calls a handler sits in a branch this one returns before.
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
 Checks each covered step's final text before the client sees it or the
-conversation stores it, and writes `guardrail.evaluated` for every check.
-Absent means no step is checked and every text streams as it arrives.
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
 
 ##### hooks?
 
@@ -6317,6 +6367,7 @@ type AgentRunConfig = Pick<TurnRequest,
   | "tools"
   | "slots"
   | "hooks"
+  | "guardrails"
 | "guardrail">;
 ```
 
@@ -9504,6 +9555,31 @@ Checks an [AssemblyConfig](#assemblyconfig), fills in its defaults, and throws a
 #### Returns
 
 [`ResolvedConfig`](#resolvedconfig)
+
+***
+
+### resolveGuardrails()
+
+```ts
+function resolveGuardrails(source): readonly Guardrail[];
+```
+
+The guardrails a run asks, in the order it asks them.
+
+Throws a `TypeError` when both `guardrails` and `guardrail` are set, because
+nothing would say which goes first. Throws one too when two guardrails share
+an `id`, because every `guardrail.evaluated` names its check by `id`, and two
+checks with one name could not be told apart in the log.
+
+#### Parameters
+
+##### source
+
+[`GuardrailSource`](#guardrailsource)
+
+#### Returns
+
+readonly [`Guardrail`](#guardrail)[]
 
 ***
 

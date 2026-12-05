@@ -180,6 +180,31 @@ describe('runReport', () => {
     expect(run.signals.guardrailVerdicts).toStrictEqual({ allow: 1 })
   })
 
+  it('shows each of several reply checks on one step, in the order they ran', async () => {
+    const clock = steppingClock(2_500_000)
+    const check = (id: string, ms: number) => ({
+      id,
+      version: '1',
+      check: () => {
+        clock.skip(ms)
+        return { verdict: 'allow' as const }
+      },
+    })
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'sunny' }]), 'forecast?', {
+      now: clock.now,
+      guardrails: [check('tone', 10), check('no-links', 15)],
+    })
+
+    const { report: run } = await report(driver, runId)
+    const checks = children(run).filter((node) => node.kind === 'guardrail')
+    expect(checks.map((node) => node.kind === 'guardrail' && node.guardrailId)).toStrictEqual([
+      'tone',
+      'no-links',
+    ])
+    expect(run.signals.guardrailVerdicts).toStrictEqual({ allow: 2 })
+    expect(bucketSum(run.time)).toBe(run.time.elapsedMs)
+  })
+
   it('nests three host records under one tool call, sums their cost, and counts overlaps once', async () => {
     const clock = steppingClock(3_000_000)
     const tools = toolRegistry([

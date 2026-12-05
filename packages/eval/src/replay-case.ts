@@ -95,11 +95,13 @@ export interface ReplayCaseRequest {
    */
   readonly stepSettings?: StepSettingsFunction
   /**
-   * The host's guardrail, which runs on every replayed step the way it ran
-   * live. It is host code that reads only what it is handed, so a replay
-   * checks the new model text with the same rules, and its
-   * `guardrail.evaluated` events say what this run's check decided.
+   * The host's guardrails, which run on every replayed step the way they ran
+   * live, in the same order. They are host code that reads only what it is
+   * handed, so a replay checks the new model text with the same rules, and its
+   * `guardrail.evaluated` events say what this run's checks decided.
    */
+  readonly guardrails?: readonly Guardrail[]
+  /** @deprecated Use `guardrails`. A single check is read as a list of one. */
   readonly guardrail?: Guardrail
   readonly assembly: AssemblyConfig
   readonly policy?: AssemblyPolicy
@@ -248,6 +250,7 @@ export async function replayCase(request: ReplayCaseRequest): Promise<ReplayCase
       model: request.model,
       sampling: request.sampling,
       ...(request.stepSettings === undefined ? {} : { stepSettings: request.stepSettings }),
+      ...(request.guardrails === undefined ? {} : { guardrails: request.guardrails }),
       ...(request.guardrail === undefined ? {} : { guardrail: request.guardrail }),
       assembly: {
         ...request.assembly,

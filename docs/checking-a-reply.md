@@ -5,7 +5,7 @@
 A [guardrail](./glossary.md#guardrail) is host code that checks a [step](./glossary.md#step)'s final text before the client sees it or the
 conversation stores it. A weather app might refuse any reply that holds a link, because a
 forecast page in a tool result could talk the model into writing one. The [host](./glossary.md#host) passes a
-`Guardrail` with the [run](./glossary.md#run).
+list of `Guardrail` checks with the [run](./glossary.md#run), and Whorl asks them in that order.
 
 On a covered step the loop holds back the text [deltas](./glossary.md#delta). Once the model has answered, the
 loop hands the whole text to `check`, along with the calls the model asked for beside it
@@ -50,10 +50,34 @@ calls the run has asked for so far, and the path. It is asked once per step. `re
 asks it with a context rebuilt from the log, so a resumed run covers the same steps as the
 live run. Left out, every step is covered.
 
-`runTurn`, `resumeTurn`, `replayRun`, `replayCase` and `createHttpHost` all take
-`guardrail`. `agentRunOptions` never sets it. A check is host code, often one that records
-why it refused in the host's own tables, so a host adds it beside the spread the way it
-adds [hooks](./glossary.md#hook).
+`defineAgent`, `runTurn`, `resumeTurn`, `replayRun`, `replayCase` and `createHttpHost`
+all take `guardrails`, a list. `agentRunOptions` hands the agent's list on to the run.
+The older `guardrail` field still takes a single check, and Whorl reads it as a list of
+one. Setting both is an error, because nothing would say which check goes first.
+
+## Several checks
+
+A host can run more than one check on a step, such as one that removes phone numbers and
+one that refuses links. Whorl asks them in the order the list gives, and each check judges
+the text the check before it let through:
+
+- An `allow` passes the text on unchanged.
+- An `edit` passes the edited text on, so the next check judges what would be sent.
+- A `replace` ends the chain. The host wrote that text, so nothing of the model's is left
+  to judge.
+- A throw ends the chain and fails the step, as it does with one check.
+
+A check after the one that ended the chain is never asked and writes no event. An edit
+that leaves no text also ends it, because the next check has nothing to judge.
+Put a check that can replace the whole reply first when the checks after it only matter
+for a reply that survives.
+[Record 0045](./decisions/0045-guardrails-run-as-an-ordered-chain.md) explains why the
+checks run as a chain.
+
+Each check that ran writes its own `guardrail.evaluated`, named by its `id`. Two checks
+in one list may not share an `id`, and Whorl throws when they do, because the log could
+not tell their events apart. A check reads only `covers` for itself. A step is held back
+from the client when any check covers it, and only the checks that cover it are asked.
 
 ## What the check reads
 
@@ -68,8 +92,8 @@ becomes a message, and the loop records it on `model.response.completed` alone.
 
 A check may be async. A check that throws still writes `guardrail.evaluated`, with the
 verdict `error`, so the log shows the check ran and what it was given. The loop then fails
-the step with the code `guardrail-failed`, and nothing the model wrote on that step is
-stored or sent.
+the step with the code `guardrail-failed`, and a message that names the check's `id`.
+Nothing the model wrote on that step is stored or sent.
 
 ## What the log holds
 
@@ -79,6 +103,10 @@ stored or sent.
 | `replace` | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `edit`    | The guardrail's text, appended with `initiator: system` | `verdict`, `reasons`, `withheld` text |
 | `error`   | Nothing. The step fails with `guardrail-failed`         | `verdict: error`, `withheld` text     |
+
+With several checks, `withheld` on each event is the text that check was handed. A reader
+can follow the chain from the model's text to the stored message one event at a time.
+The message is appended with `initiator: system` when any check replaced or edited it.
 
 Every `guardrail.evaluated` also says what the check was given, by id. `headNodeId` is the
 last node of the path it read. `toolCallIds` names the calls the model asked for beside
@@ -110,7 +138,7 @@ is inside the event's `durationMs`, because the loop times the whole check.
 
 ## Replay
 
-A [replay](./glossary.md#replay) passes the same guardrail to the run it makes. The check is host code that reads
+A [replay](./glossary.md#replay) passes the same guardrails, in the same order, to the run it makes. A check is host code that reads
 only what it is handed, so it judges the replayed model text by the same rules it judged
 the recorded text by. The replay's own `guardrail.evaluated` events say what this run's
 check decided, and a comparison of the two runs shows where the verdicts differ.

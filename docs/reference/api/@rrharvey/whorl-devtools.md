@@ -1317,19 +1317,34 @@ readonly assembly: AssemblyConfig;
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-Checks each covered step's final text before the client sees it or the
-conversation stores it, and writes `guardrail.evaluated` for every check.
-Absent means no step is checked and every text streams as it arrives.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-2)
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
 
 ##### hooks?
 

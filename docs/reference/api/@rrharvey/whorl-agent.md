@@ -102,11 +102,13 @@ readonly budgetLimit: number;
 readonly dataNotice: boolean;
 ```
 
-##### guardrail?
+##### guardrails
 
 ```ts
-readonly guardrail?: Guardrail;
+readonly guardrails: readonly Guardrail[];
 ```
+
+The checks each covered step's text goes through, in order. Empty when there are none.
 
 ##### hooks
 
@@ -228,13 +230,25 @@ Turn it off only when the system prompt already explains this in its own
 words. Without an explanation, the model sees the tags around slot content
 and has to guess what they mean.
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-Checks each covered step's text before it is sent or stored.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's text before it is sent or stored, in the order
+listed. An allow or an edit passes the text to the next check, and a
+replace ends the chain. Two guardrails may not share an `id`.
 
 ##### hooks?
 
@@ -418,19 +432,34 @@ readonly assembly: AssemblyConfig;
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-Checks each covered step's final text before the client sees it or the
-conversation stores it, and writes `guardrail.evaluated` for every check.
-Absent means no step is checked and every text streams as it arrives.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-2)
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
 
 ##### hooks?
 
@@ -707,17 +736,33 @@ Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the pro
 
 [`AgentServeOptions`](#agentserveoptions).[`db`](#db-1)
 
-##### guardrail?
+##### ~~guardrail?~~
 
 ```ts
 readonly guardrail?: Guardrail;
 ```
 
-Checks each covered step's text before it is sent or stored.
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`AgentDefinitionOptions`](#agentdefinitionoptions).[`guardrail`](#guardrail-1)
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`guardrail`](#guardrail)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's text before it is sent or stored, in the order
+listed. An allow or an edit passes the text to the next check, and a
+replace ends the chain. Two guardrails may not share an `id`.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`guardrails`](#guardrails-1)
 
 ##### hooks?
 

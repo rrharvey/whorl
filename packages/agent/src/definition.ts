@@ -25,6 +25,7 @@
 import {
   proposalHookRegistry,
   resolverRegistry,
+  resolveGuardrails,
   type AgentRunConfig,
   type Guardrail,
   type ModelAdapter,
@@ -117,7 +118,13 @@ export interface AgentDefinitionOptions {
    * a message. A hook is how a slot gets members without the model asking.
    */
   readonly hooks?: readonly ProposalHook[]
-  /** Checks each covered step's text before it is sent or stored. */
+  /**
+   * Checks each covered step's text before it is sent or stored, in the order
+   * listed. An allow or an edit passes the text to the next check, and a
+   * replace ends the chain. Two guardrails may not share an `id`.
+   */
+  readonly guardrails?: readonly Guardrail[]
+  /** @deprecated Use `guardrails`. A single check is read as a list of one. */
   readonly guardrail?: Guardrail
   /**
    * Named sets of instructions the model loads only when a task needs them.
@@ -157,7 +164,8 @@ export interface AgentDefinition {
   readonly dataNotice: boolean
   readonly resolvers: readonly Resolver[]
   readonly hooks: readonly ProposalHook[]
-  readonly guardrail?: Guardrail
+  /** The checks each covered step's text goes through, in order. Empty when there are none. */
+  readonly guardrails: readonly Guardrail[]
   readonly skills: readonly Skill[]
   readonly skillLimit: number
 }
@@ -272,7 +280,7 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     dataNotice,
     resolvers,
     hooks,
-    ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
+    guardrails: resolveGuardrails(options),
     skills,
     skillLimit,
   })
@@ -320,6 +328,6 @@ export function agentRunOptions(
           },
         }),
     ...(definition.hooks.length === 0 ? {} : { hooks: proposalHookRegistry(definition.hooks) }),
-    ...(definition.guardrail === undefined ? {} : { guardrail: definition.guardrail }),
+    ...(definition.guardrails.length === 0 ? {} : { guardrails: definition.guardrails }),
   }
 }

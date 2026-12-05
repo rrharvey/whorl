@@ -44,6 +44,7 @@ import {
 } from './loop.js'
 import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '@rrharvey/whorl-tools'
+import { resolveGuardrails } from './guardrail.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
 import { reconcile } from './resume.js'
@@ -192,6 +193,9 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     ...request.assembly,
     tools: request.assembly.tools ?? registry.declarations,
   })
+  // Checked here, before the run is touched, so a bad list fails the call and
+  // leaves the run as it was.
+  resolveGuardrails(request)
   const now = request.now ?? Date.now
 
   const fail = (code: string, message: string): TurnFailed => ({
