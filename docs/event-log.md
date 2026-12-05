@@ -1,319 +1,188 @@
 # The event log
 
-Everything whorl records goes into one place: a single, ordered, durable event log.
-Conversation history, the audit trail, metrics, diagnostics, and the live client stream
-are all views derived from that log, the way a checked-out working tree in git is a
-convenient copy you can delete and rebuild from the commit history. When a view and the
-log disagree, the log wins and the view gets rebuilt. The docs call these views
-**projections**. When you see that word, think "a view computed from the log."
+Whorl keeps one record of everything that happens: the event log. An event is a short
+record of one fact, such as "the user sent a message" or "a tool call finished". The log
+is the ordered list of those events, kept on disk. Every other record Whorl keeps is
+built by reading the log. The conversation history, the audit trail, metrics,
+diagnostics and what a connected client sees are all built this way.
 
-We built it this way because separate recorders drift. Five systems each keeping their
-own record of what happened will eventually disagree, and you end up debugging why the
-trace says one thing and the UI says another. One log and five readers can't disagree.
+Whorl calls each of those records a projection. A projection works like a checked-out
+working tree in git. It is a convenient copy you can delete and rebuild from the commit
+history. If a projection and the log ever disagree, the log is right and the projection
+gets rebuilt.
 
-What falls out:
+Read this page to learn who writes the log, who reads it, and what each reader keeps.
+Four facts carry most of it:
 
-- **Only a failed log write can stop a run.** Everything else is a reader that catches
-  up later.
-- **Token-by-token streaming never enters the log.** Deltas ride a separate, best-effort
-  channel, and every fact that matters reappears in a logged event.
-- **Projections strip sensitive content on the way out. The log keeps everything.** So
-  reading the raw log directly is treated as a security problem.
-- **Audit scope is a filter on the audit view.** Widen it later and re-apply it to
-  history you already have.
-- **Deletion takes two steps.** The mark hides the conversation instantly. The destroy
-  step erases it once every view has caught up, so audit keeps its evidence.
+- **One writer per stream, many readers.** A writer adds events to the log. Readers
+  follow the log at their own pace. A reader that is down or behind never stops a run.
+  A failed write to the log does.
+- **Streamed text stays out of the log.** The small pieces of a reply that stream in as
+  the model writes go to connected clients only. The finished reply is logged.
+- **The log keeps everything, and readers strip what they must not pass on.** The
+  client reader hides system prompts and tool arguments. So code that reads the raw log
+  directly needs a security review.
+- **Audit is a filter over the log.** Widen the filter and rebuild, and audit picks up
+  past events the old filter skipped.
 
-## One log, and no separate bus
+The reasons behind these choices are in the decision records listed at the end of this page.
 
-The shape of an event lives in [`events-reference.md`](./events-reference.md), and the
-storage interface a host implements lives in [`storage.md`](./storage.md).
-This document covers everything between the two. Here is the mental model:
+## Streams, `seq` and epochs
 
+The log is split into streams. Each conversation has one stream for its messages and
+branches. Each run gets a stream of its own. A run is the work Whorl does to answer one
+user message: the model calls, the tool calls, and the final reply.
+
+The `LogWriter` in `packages/log` adds events to a stream. It gives each event a `seq`,
+a number that counts up from 1 within that stream with no gaps. A reader remembers the
+last `seq` it handled, and asks for everything after it.
+
+Only one writer may add to a stream at a time. When a writer opens a stream, the storage
+driver gives it a new epoch number. The driver rejects any write made under an older
+epoch. If two processes both try to write one stream, the newer one takes over and the
+older one's next write is rejected. [`surviving-a-crash.md`](./surviving-a-crash.md)
+covers what happens to a run when that occurs.
+
+## Who reads the log
+
+```mermaid
+flowchart TD
+    run[A run] -->|durable events| log[(The event log)]
+    run -->|streamed text| live[Live channel]
+    log --> conv[Conversation]
+    log --> audit[Audit trail]
+    log --> metrics[Metrics]
+    log --> diag[Diagnostics]
+    log --> client[Client stream]
+    live --> client
+    live -.->|optional| diag
 ```
-                     Agent run
-                    /         \
-     durable events           transient events
-           |                  (deltas, echoes)
-    Durable event log                |
-    (single writer per epoch,        |
-     source of truth)                |
-           |                         |
-   +-------+-------+---------+       |
-   |       |       |         |       |
- Audit  Conversation  Diagnostics  Client stream
- append-only  canonical  sampled   lossy, live
-                                   (reads log + transient channel)
-```
 
-One writer appends durable events to the log. Every other component reads the log, either
-from the start or by following its end as new events land. There is no message bus in the
-middle. Most systems put a
-broker there to handle **fan-out**, the job of getting one event to many consumers: the
-producer publishes once, and the broker delivers a copy to every subscriber. Whorl skips
-that component. Getting an event to five consumers just means five readers each read the
-same log, and audit is one more downstream reader with no special standing.
+Five readers follow the log. Each keeps what its own job needs.
 
-The framework calls a destination for events a **sink**. The five across the bottom of
-that diagram are the five sinks this document keeps coming back to. The client stream is
-**lossy**, meaning its messages may be dropped or merged in transit, and that is fine for
-reasons the next section covers.
+| Reader        | Package                      | What it keeps                                    | Can it lose events? |
+| ------------- | ---------------------------- | ------------------------------------------------ | ------------------- |
+| Conversation  | `whorl-conversation`         | The message tree, rebuilt by reading the stream  | No                  |
+| Audit trail   | `whorl-audit`                | Tool calls, decisions and deletions, with actors | No                  |
+| Metrics       | `whorl-metrics`              | Token counts, timings and costs, never content   | No                  |
+| Diagnostics   | `whorl-diagnostics`          | Sampled traces, shape only, never content        | Yes, by sampling    |
+| Client stream | `whorl-client`, `whorl-http` | What a user may see, live                        | Streamed text, yes  |
 
-Two more words before the details. The log is divided into **streams**: one for the
-conversation itself, plus one for every run. Each stream numbers its own events with
-`seq`, its own sequence counter. When a doc says **scope**, that is all it means: which
-stream, a conversation's or a run's.
+Nothing sits between the writer and the readers. Whorl has no message bus. Five readers
+each read the same log, and the `StreamHub` in `packages/log` keeps that cheap. It runs
+one shared loop per stream however many readers watch it. A writer in the same process
+wakes the loop when it adds events, and a slow poll catches anything the wake missed.
 
-Transient events skip the log entirely. Token deltas and partial tool arguments go to the
-client on a separate channel with no durability, and optionally to diagnostics. That is
-safe because every transient event repeats something a later durable event carries.
+A reader that stores records, such as audit or metrics, saves its place in the log as a
+checkpoint. Deleting a conversation waits until every such reader has read past the
+deleted events. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) explains
+checkpoints, and [`deleting-a-conversation.md`](./deleting-a-conversation.md) explains
+deletion.
 
-Three good things follow:
+## What a client sees
 
-1. The `LogWriter` assigns every `seq` number, so ordering has exactly one authority.
-2. Durability lives at the log, so no subscriber gets favored treatment.
-3. Only a failed durable write at a barrier can halt a run. (A barrier is a point where
-   the run waits for the log to confirm its writes reached disk before proceeding.) A
-   sink being down never halts anything.
+A client is a browser or app that shows the conversation to a user. The HTTP host in
+`packages/http` gives each conversation one stream of server-sent events. That stream
+merges two sources:
 
-The design costs one hop of latency: a durable event reaches the client after its durable
-write completes. Eager echoes pay that back.
+- **Durable events**, read from the log. These are the milestones: a message was added,
+  a step started, a tool ran, the run finished.
+- **Transient events**, from the live channel. These are the pieces of a reply as the
+  model writes it, and the pieces of a tool call's arguments. Each one carries
+  `durability: 'transient'`, so a client can tell them apart.
 
-The single-writer rule is enforced, never assumed. The writer holds an **epoch**, a
-number the driver mints each time a stream opens for writing, and the driver rejects any
-write made under an older one. Two processes that both think they own a stream find out
-fast.
+A transient event may be dropped or merged with the next one, because the finished reply
+reaches the log as a durable event. [`streaming-and-interruption.md`](./streaming-and-interruption.md)
+explains how a client orders them.
 
-### Eager echoes
+The client is the least trusted reader, so `packages/client` strips each event before
+it goes out. By default a client sees only the user's own words and the model's reply.
+System prompts, tool arguments and results, and the model's reasoning are hidden. The
+log itself keeps all of it, because audit and the dev tools need it.
 
-The user should see "step started" the moment it happens, and the durable write takes
-time. So the run may push a durable event down the transient channel the moment it
-creates the event, before the disk write. The echo carries the same `id` and the same
-payload, and clients dedupe on `id`, so nothing renders twice.
+## Reconnecting after a dropped connection
 
-An echo is provisional. A crash after the echo and before the flush leaves an echo that
-described something that never became a fact. Only the durable copy counts. Clients
-render optimistically on echoes and reconcile on reconnect, which they already do for
-dropped deltas.
+A client that loses its connection reconnects and catches up. It sends the last `seq`
+it saw on the conversation stream as `sinceConversationSeq`, and on the run stream as
+`sinceRunSeq`. The host sends every durable event after those positions, then joins the
+client to the live stream.
 
-### Who is authoritative, the log or the projections?
+- **Streamed text is not replayed.** A transient event has no `seq`, so there is no
+  position to resume from. The client gets the finished reply when it is logged.
+- **The client skips events it already has.** `packages/browser` remembers event `id`s
+  around the reconnect and drops repeats.
+- **Only deletion shortens what a client can catch up on.** A client that comes back
+  after its conversation was deleted finds it gone.
 
-While the log is retained, the conversation store is a projection: you could delete it
-and rebuild it from the log. Once old stretches of the log age out, or deletion punches
-holes in it, each projection stands on its own and becomes authoritative.
+## The audit trail
 
-The rule we settled on: keep the log at least as long as your resume window and your
-reconstruction window, whichever is longer. That one rule quietly decides your backup
-policy, and it bounds how far back a widened audit filter can ever reach.
+Audit answers one question: what did the system do, and on whose behalf? It is a reader
+like the others, so an audit store that is down never stops a run. It catches up later.
 
-## The five sinks
+- **What it keeps.** Every tool call, decisions to allow or deny a tool call, human
+  approvals, configuration changes, and the mark that starts a deletion. Nothing writes
+  approval or configuration events yet. Audit is ready for them when something does.
+- **Who acted.** Each record carries `initiator`, `principal` and `parentRunId` from the
+  event. A principal is a stand-in ID the host issues for a person. The record never
+  holds a name or an email, and only the host can map the ID back to a person.
+- **Why a record is missing.** Each record carries `auditFilterVersion`, the version of
+  the filter that let it in. Widen the filter and rebuild the audit store, and it picks
+  up past events from the log.
 
-Every design question in this document resolves to one question: which of these five
-consumers are you serving?
+The run also writes a record before any tool with outside effects runs. A tool declares
+itself `effectful` when it changes something outside Whorl, such as sending an email.
+Whorl writes its `tool.call.started` event to disk before the tool runs. After a crash,
+the log can always say whether the tool was attempted.
 
-|                   | Fidelity                | Retention                | Redaction                         | Delivery guarantee              |
-| ----------------- | ----------------------- | ------------------------ | --------------------------------- | ------------------------------- |
-| **Client stream** | Partial, mergeable      | Ephemeral                | Heaviest — least trusted consumer | At-most-once acceptable         |
-| **Audit trail**   | Structured subset       | Longest / regulatory     | Minimal, but content by reference | At-least-once, durable          |
-| **Conversation**  | Authoritative, complete | User-controlled          | Tenant-scoped                     | Safe to apply twice, crash-safe |
-| **Diagnostics**   | Sampled                 | Short                    | Metadata only, never content      | Best effort                     |
-| **Metrics**       | Aggregated              | Long; thinned as it ages | Counts only, no content           | At-least-once, additive         |
+## Commands that change a conversation
 
-(On the delivery column: "at-least-once" means a record may arrive twice and never zero
-times, so consumers dedupe on `id`. "At-most-once" means a record may be dropped.)
+Four commands change a conversation: append a message, create a branch, move the path,
+and mark the conversation deleted. Each one that moves the head carries
+`expectedHeadNodeId`. The head is the message the conversation currently ends on. If the
+head has moved since the client last looked, the command is rejected and the client
+retries with the new head.
 
-Look at how different those rows are. Audit's guarantees would make diagnostics absurdly
-expensive. The client stream's guarantees would make audit useless. The log-first split
-lets each reader take exactly the guarantee it needs, because the log already handled
-durability for everyone.
+`packages/http` gives each command a route. Cancelling a run and sending a client-side
+tool's result have routes of their own. Every route takes the tenant and principal from
+the host's identity resolver, never from the request body.
+[`hosting.md`](./hosting.md#who-is-calling) explains the resolver.
 
-## What the client sees
+## Reading the raw log directly
 
-The client stream is the public API, so it is the hardest surface to change later. Three
-rules protect it.
+The log holds everything the readers strip out: system prompts, tool arguments, message
+text, and every tenant's data side by side. Code that reads the storage driver directly
+gets none of the stripping. So a new reader either goes through an existing projection
+or gets a security review before it ships. The review asks three questions:
 
-**There are two kinds of event, and consumers subscribe to them separately.** Durable
-events are the milestones: step began, tool called, run finished. Stable, low-volume,
-cheap. Transient events are the firehose: token deltas and partial tool arguments. A CLI
-wants both. A dashboard wants only the milestones. One combined stream would force every
-consumer to pay for the most expensive case.
+1. Which payload fields does it read, by name?
+2. Does it ever copy a whole payload into a record it stores?
+3. Does the place it writes to strip content to the same standard as the projection?
 
-**Projections redact. The source never does.** The client is the least trusted consumer,
-so system prompts, raw tool arguments, internal reasoning, and other tenants' data (a
-tenant is one customer's isolated space) must not reach it by default. Redacting at write time would poison every other sink, because audit
-needs content the client must never see. So the framework writes everything, and each
-projection strips on the way out.
+## Where next
 
-**Only the client stream is allowed to fall behind.** When a consumer cannot keep up
-with arriving events (the usual name for this is backpressure), something has to give,
-and here it is always the client stream: dropping and merging transient events, echoes
-included, is already legal. Audit and conversation never shed anything, and a slow client
-is a tuning problem the rest of the system never notices.
+- [`events-reference.md`](./events-reference.md): the fields every event carries.
+- [`storage.md`](./storage.md): the storage driver a host implements.
+- [`surviving-a-crash.md`](./surviving-a-crash.md): what reaches disk, and when.
+- [`how-a-turn-runs.md`](./how-a-turn-runs.md): every event one turn writes, in order.
 
-## Auditing
+## Decisions behind this page
 
-Audit answers one question: what did the system do, and on whose authority? Diagnostics
-answers a different one: why is it broken? The two have different schemas, retention, and
-failure behavior. Teams collapse them into one system all the time, and it is always a
-mistake.
-
-**An audit record carries the whole actor chain.** A tool call is never the act of one
-actor. The real chain runs `user → agent → (sub-agent) → tool → external system`, and the
-record carries all of it, never a bare user ID. "Acting on behalf of" is the property a
-security review looks for. The envelope already carries the chain, through `initiator`,
-`principal`, and `parentRunId`. A `principal` is a stand-in ID the host issues. The
-record never stores a name or an email. The host keeps the mapping from stand-in ID to
-person outside the event system, where the host can delete it.
-
-**The run records intent before an effect, then records the outcome.** Anything with an
-external consequence gets a "we are about to do this" event first: mutating a record,
-spending money, touching personal data. Without the intent record, a crash mid-tool-call
-leaves nobody able to say whether the effect happened. Note the failure direction, too:
-the log's barrier failure halts a run, and the audit sink's failure never does. Audit is
-a reader, and readers catch up.
-
-**Audit captures the conditions of a model decision, because the decision itself is not
-reproducible.** Model and version, system prompt version, tool schema versions, the
-guardrail policy in effect, retrieved context IDs, and sampling parameters. You cannot
-re-run a model and get the same output, so the goal is that you can reconstruct the
-conditions that produced it.
-
-### Audit scope is a filter, and that makes it retroactive
-
-The log records everything, and audit reads it. So we made "what is in scope for audit" a
-versioned filter on the projection instead of a decision about what to emit. The
-framework records broadly, the projection filters, and every projected record carries
-`auditFilterVersion`. "Why is this missing from audit?" always has an answer.
-
-The payoff: a filter change is retroactive. Widen the filter, and the projection re-reads
-the retained log and rebuilds. An event that was never emitted is gone forever. An event
-that was emitted and then filtered out can be recovered next quarter. The limit: widening
-reaches back only as far as log retention.
-
-The default filter covers mutating tool calls, authorization decisions (allowed and
-denied), human approvals, and `config.changed`. `packages/audit` actually keeps every
-tool call, read-only ones included: filtering the read-only ones out would mean carrying
-per-call state across restarts, and a restart that lost that state would leave a hole in
-the trail. The extra cost is a few rows about read-only calls.
-
-## Two facts about durability
-
-[`surviving-a-crash.md`](./surviving-a-crash.md) owns the core rules: what a step is, the three
-barrier tiers, and the gapless-prefix property (every event up to some `seq` is on disk,
-with no holes before it). Two things belong here because they concern the log itself.
-
-**Cleaning up blobs is part of deleting a conversation, and nothing else.** A blob is a
-stored chunk of content, such as a large message body, kept outside the event that
-references it. Every blob address starts with the conversation it belongs to, so no event
-outside that conversation can reference its blobs, and destroying the conversation
-removes them all in the same stroke. No reference scan, no reference counting, no grace
-window. A crash between the blob write and the event write leaves an orphan blob:
-unreferenced, invisible, rare, and it lingers until the conversation dies. That costs a
-few bytes and saves an entire subsystem.
-
-Partial redaction, when it lands, will reopen this: destroying one message's content
-while the conversation lives asks "does anything else still reference this blob?" The
-answer we settled on is a per-conversation reference index, a projection built from the
-conversation's own streams.
-
-**The conversation writer applies commands atomically.** Each conversation has one
-writer, and every command that moves the head (the node the conversation currently ends
-on) carries `expectedHeadNodeId`.
-
-## Deleting a conversation
-
-Deletion earned its own page:
-[`deleting-a-conversation.md`](./deleting-a-conversation.md). The short version: deletion
-happens in two steps. The mark hides the conversation instantly and freezes it. The
-destroy step physically erases it later, and it waits until every registered projection
-has read past everything being deleted, so a lagging audit reader never loses records the
-audit policy expected to capture. What survives is audit's copy of the mark, under
-stand-in IDs with no names or emails in it, plus the tombstone that keeps the destroyed
-streams from coming back.
-
-## Diagnostics
-
-**The framework does not own the logger.** It accepts an injected logger, defaults to a
-no-op, and lets the host pick level and destination. Libraries that install their own
-logging are the ones everybody fights.
-
-That hands-off posture stops at the event log. A lost diagnostic line is harmless. The
-event log is different: resume reads it, intent records live in it, and a restarted run
-consults it to tell whether a tool already ran. The framework owns the log's logic, and
-the host supplies only a storage driver.
-
-**Correlation IDs thread through every signal, client events included.** Trace ID, then
-run ID, then step ID, then tool call ID. When a user reports "it did something weird,"
-the event they saw has to resolve to a trace. That single thread is worth more than any
-amount of log detail.
-
-**Metrics are their own signal.** Token counts, retries, latency, and cost get stored,
-grouped, and aged out differently from text logs, so the framework never emits them as
-log lines.
-[`metrics.md`](./metrics.md) covers them.
-
-## Reading the raw log is a security boundary
-
-Remember where redaction happens: on the way out of a projection. So the raw log carries
-everything the projections strip. System prompts, tool arguments, message text, and every
-tenant's data sit side by side in it, and a reader attached straight to the driver gets
-none of the redaction.
-
-The rule: a new consumer goes through an existing projection, or it gets a security
-review before it ships. Ad-hoc debug taps and analytics scripts on the raw log are
-prohibited, including the one-off script somebody swears they will run once.
-
-There is no exemption for a reader that touches no content. Consider the metrics and
-scoring folds. (A **fold** is the function a projection runs over the log: it reads
-events in order and accumulates a view, like `reduce` over an array.) Both read specific
-payload fields by name and never copy a whole payload into a record, so neither has ever
-leaked content. The scoring fold reads tool content only for a scorer that declares it,
-and no content reaches a score row. But that is a property of the code as written, and no promise about the
-code after the next edit. A rule that trusted it would have no way to notice when it
-stopped being true.
-
-The review is small, though: which fields does the fold read by name, does it ever copy
-a whole payload into a record, and does the destination store redact to the projection's
-standard. A fold that passes all three is the cheap case.
-
-## Reconnecting mid-run
-
-A client that drops mid-run reconnects and catches up. Everything this needs has existed
-since stage 1: per-scope `seq`, a durable log to replay from, and echoes and deltas that
-are safe to lose.
-
-- **The resume contract is one saved position per stream.** `packages/browser` sends
-  `sinceConversationSeq` and `sinceRunSeq`, tracked from each event's own `seq` field. We
-  rejected the built-in resume header of the browser's streaming standard
-  (`Last-Event-ID`, in Server-Sent Events), because it does not say which stream it
-  belongs to, so a client would have to inspect payloads to learn which position to move
-  anyway.
-- **Deltas never replay.** A delta carries no `seq`, so there is nothing to resume from,
-  and a token delivered twice renders twice. A reconnecting client gets the durable
-  events it missed and rejoins the live stream partway through whatever is in flight.
-- **The replay window is the log itself.** Only deletion shortens it. A client gone
-  longer than the conversation's retention comes back to a conversation that is gone,
-  which is the honest answer.
-- **Dedupe on event `id` absorbs the seam around a reconnect.** The dedupe set stays
-  small, because the saved positions already stop the server from replaying old events.
-  It only has to cover the overlap.
-- **`StreamHub` settles fan-out to several live subscribers.** Multi-tab, human
-  takeover, and supervisor views all watch one stream. `StreamHub` in `packages/log`
-  holds one shared tail per stream and fans records out to every subscriber. Writer
-  pokes wake it, and a slow poll backstops the pokes.
-
-## The inbound command surface
-
-Four commands move a conversation: append a message, create a branch, move the path, and
-mark deleted. Two parts of their shape are fixed and must never be redesigned: every
-head-touching command carries `expectedHeadNodeId`, and the conversation writer applies
-it atomically under the current epoch, so a superseded writer's commands get rejected.
-
-All four commands have an HTTP route in `packages/http`. Cancellation and tool results
-are run-scoped and have routes of their own. Neither touches the head, so neither
-carries a head guard.
-Every one of those routes takes its tenant and principal from the identity resolver the
-host supplies, never from the request body ([`hosting.md`](./hosting.md#who-is-calling)).
+- [0001](./decisions/0001-one-log-every-record-is-a-view.md): one log, and every other
+  record is a view built from it.
+- [0002](./decisions/0002-one-writer-per-stream.md): one writer per stream, enforced by
+  the storage driver.
+- [0003](./decisions/0003-streamed-text-stays-out-of-the-log.md): streamed text goes to
+  clients only.
+- [0004](./decisions/0004-redact-on-the-way-out.md): the log keeps everything, and
+  readers strip what they pass on.
+- [0005](./decisions/0005-audit-scope-is-a-filter.md): audit scope is a versioned
+  filter.
+- [0006](./decisions/0006-record-intent-before-an-effect.md): the intent reaches disk
+  before a tool's outside effect.
+- [0007](./decisions/0007-blobs-live-and-die-with-their-conversation.md): blobs are
+  removed only with their conversation.
+- [0008](./decisions/0008-resume-from-a-position-per-stream.md): a client resumes from
+  one position per stream.
 
 ## Open issues
 

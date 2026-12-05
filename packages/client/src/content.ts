@@ -54,9 +54,9 @@ export type ClientContent = VisibleInlineContent | VisibleRefContent | RedactedC
 /**
  * What a client sees with no host override: the user's own words and the
  * model's own output. Everything else — reasoning, system prompts, tool
- * arguments and results, dropped secrets — is redacted by default, per
- * `docs/event-log.md`: "system prompts, raw tool arguments, internal
- * reasoning, and cross-tenant data must not reach it by default."
+ * arguments and results, dropped secrets — is redacted by default. The client
+ * is the least trusted reader of the log, so anything not known to be safe
+ * for it stays hidden unless the host says otherwise.
  */
 export const DEFAULT_REVEAL_TAGS: ReadonlySet<ContentTag> = new Set([
   'user-content',

@@ -23,7 +23,8 @@ the host's business too. The framework computes rows.
 
 ## Metrics is the fifth projection
 
-Its row in the table from [`event-log.md`](./event-log.md):
+Metrics is one of the five readers of the log described in
+[`event-log.md`](./event-log.md). This is what it keeps, and how:
 
 |             | Fidelity                                                  | Retention                          | Redaction                                                           | Delivery guarantee                      |
 | ----------- | --------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- | --------------------------------------- |

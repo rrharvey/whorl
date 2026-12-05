@@ -385,5 +385,5 @@ surface small on purpose, so these stay out of the diagrams:
   chat only prints the suspended case, and never produces it.
 - **Branching and deletion over HTTP.** The chat is a terminal program holding its own
   writer. [`packages/http`](../packages/http) exposes all four conversation commands as
-  routes for real clients. [`event-log.md`](./event-log.md#the-inbound-command-surface)
+  routes for real clients. [`event-log.md`](./event-log.md#commands-that-change-a-conversation)
   covers the command surface.

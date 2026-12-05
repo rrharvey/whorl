@@ -58,7 +58,7 @@ How whorl works inside. Read these to change whorl or to debug below the API.
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | [`start-here.md`](./start-here.md)                                 | What whorl is, the package map, the five-minute path, where the project stands |
 | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                       | One message in, one answer out, with every event it writes                     |
-| [`event-log.md`](./event-log.md)                                   | The log, the projections, redaction, and auditing                              |
+| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps                   |
 | [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                   |
 | [`context-assembly.md`](./context-assembly.md)                     | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
 | [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                              |
@@ -69,6 +69,7 @@ How whorl works inside. Read these to change whorl or to debug below the API.
 | [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers      |
 | [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream             |
 | [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection               |
+| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision                 |
 
 ## Reference
 
