@@ -153,7 +153,8 @@ An `inline` part holds them in `data`, a `ref` part points at a stored [blob](./
 a `redacted` part means the host withheld them. All three carry `mediaType`, `bytes`,
 `hash`, and `tags`. By default a client
 sees the user's words and the model's output, and every tool argument and tool result
-arrives redacted. [`content-parts.md`](./content-parts.md) has the [tags](./glossary.md#tag).
+arrives redacted. So does the `endTurn` text on `tool.call.completed` while a guardrail
+checks endings, because it is tagged `internal` until the check passes. [`content-parts.md`](./content-parts.md) has the [tags](./glossary.md#tag).
 
 ## Building the tree
 

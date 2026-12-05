@@ -53,7 +53,8 @@ does not have.
 Opening a run line in the chat shows the run as a table, read from the run's report
 ([`run-report.md`](./run-report.md)). Each step gives a row for the work before its
 request, one for its model call, one for its reply check, and one for each tool call. A
-tool call's [host records](./glossary.md#host-record) sit one level in, under the call. A run the run started sits
+check of a tool's ending reads `ending check`, and a retry says whether the model was
+asked again or which fallback applied. A tool call's [host records](./glossary.md#host-record) sit one level in, under the call. A run the run started sits
 under the tool call or step it ran in, with its own rows one level further in. A row shows
 the name, how it came out, its four token counts, its cost and how long it took.
 
@@ -125,7 +126,8 @@ The provider's usage object shows as the provider sent it. A [guardrail](./gloss
 step shows here too, with its verdict, reasons and timing. When several checks ran, each
 shows in the order it ran, numbered, such as `check 1 of 2`. A retry also shows what the
 loop did with it, `retried` or `fallback` with the verdict it applied and why, how many
-retries the check had used, and the note it sent the model. The tab has no raw response
+retries the check had used, and the note it sent the model. A check of a tool's ending
+reads `subject ending from` the call, which opens that call. The tab has no raw response
 body, because Whorl never records one.
 
 ### Usage

@@ -79,6 +79,27 @@ assistant node that asked for the call.
 The HTTP host's tool-result route still takes only `content` and `isError`. A client
 that wants to end a turn this way needs a host that calls `resumeTurn` itself.
 
+## Checking an ending
+
+A [guardrail](./glossary.md#guardrail) judges the model's replies, and by default it leaves an ending
+alone, because the tool's own code wrote that text. A tool can still pass on text from a
+source the host does not control, such as a web page's summary. A guardrail that sets
+`checksEndTurn: true` is asked about every ending too:
+
+- It gets `subject: 'ending'` and `fromToolCall` on its input, and the path holds every
+  tool result of the step. `covers` is not asked, because an ending is not a model step.
+- An allow ends the turn with the text. A replace or an edit ends it with the host's
+  text. The checks run as a chain, as they do on a reply.
+- A verdict that leaves no text drops the ending. So does a `retry`, and its note goes
+  in the next request. Either way the model writes the answer on a step of its own.
+- A check that throws fails the run with `guardrail-failed`, and no answer is written.
+
+While any guardrail checks endings, `tool.call.completed` carries the offered text tagged
+`internal`, so a client never reads it before the checks pass. The answer the user reads
+is the assistant message. Each check writes `guardrail.evaluated` with `subject: ending`
+and the call's id. `resumeTurn` checks an ending a client's result offers the same way
+([Checking a reply](./checking-a-reply.md#a-tools-ending)).
+
 ## Who wrote the answer
 
 A reader can tell a host-written answer from a model's in three places. The [node](./glossary.md#node) carries
@@ -90,7 +111,8 @@ its assistant nodes would suggest.
 marks a node as the result that pairs with a call. The [assembly policy](./glossary.md#assembly-policy) reads it that
 way, and an assistant node carrying it would count as that call's result.
 
-The answer's text is tagged `model-output`, though no model wrote it. A [tag](./glossary.md#tag) says what
+The answer's text is tagged `model-output`, though no model wrote it, on the node and,
+unless a guardrail checks endings, on `tool.call.completed`. A [tag](./glossary.md#tag) says what
 content is for, and this is the answer the user reads, so it reaches the same readers a
 model's answer would. A client that hides `tool-io` still shows it.
 

@@ -21,8 +21,8 @@ only the text the guardrail chose, so a later turn never reads the withheld text
 The cost is streaming. A covered step's text reaches the client whole, once checked. A
 host covers only some steps through `covers`.
 
-A text a tool result ends the [turn](./glossary.md#turn) with is not checked. The host wrote that text itself,
-so there is no model output to judge.
+A text a tool result ends the [turn](./glossary.md#turn) with is checked only by a guardrail that sets
+`checksEndTurn`, because the tool's own code wrote it.
 
 ## Declaring one
 
@@ -213,6 +213,25 @@ A [replay](./glossary.md#replay) passes the same guardrails, in the same order, 
 only what it is handed, so it judges the replayed model text by the same rules it judged
 the recorded text by. The replay's own `guardrail.evaluated` events say what this run's
 check decided, and a comparison of the two runs shows where the verdicts differ.
+
+## A tool's ending
+
+A guardrail with `checksEndTurn: true` also judges the text a tool's result offers to end
+the turn with. A tool that passes on a source's words, such as a web page's summary, can
+carry the same link a reply check refuses. The check's input says `subject: 'ending'`
+and names the call in `fromToolCall`, and `toolCalls` is empty.
+
+- An allow, a replace or an edit ends the turn with the chosen text.
+- A verdict that leaves no text drops the ending, and the model answers on its own step.
+- A retry drops the ending too, and the model's step carries the note. The fallback
+  applies under the same limits as on a reply. A step that asked for tools is not one of
+  them, because the ending is judged after its tools ran.
+
+While any guardrail checks endings, the text stays `internal` on `tool.call.completed`.
+[Ending a turn from a tool](./ending-a-turn-from-a-tool.md#checking-an-ending) covers
+the rest, and
+[record 0047](./decisions/0047-a-guardrail-checks-a-tools-ending-only-when-it-opts-in.md)
+explains why the check is opt-in.
 
 ## One seam or two
 
