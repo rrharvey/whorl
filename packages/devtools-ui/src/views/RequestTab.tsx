@@ -218,7 +218,7 @@ function AsConfigured(props: {
  * and a `strict` chip on a tool whose arguments the provider had to match to
  * the schema.
  */
-function ToolsOffered(props: {
+export function ToolsOffered(props: {
   readonly tools: readonly {
     readonly name: string
     readonly description: string

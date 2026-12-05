@@ -52,8 +52,8 @@ describe('strictSchemaIssues', () => {
   })
 
   it('leaves keyword limits to the provider', () => {
-    // `minimum` is refused by some providers in strict mode. They name it when
-    // they refuse, so Whorl does not track it.
+    // Some providers do not support `minimum` in strict mode. The limits differ
+    // between providers, so Whorl does not track them.
     expect(strictSchemaIssues(closed({ days: { type: 'integer', minimum: 1 } }))).toStrictEqual([])
   })
 })

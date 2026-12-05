@@ -8,8 +8,8 @@
  * catches it when the tool is defined. The host then learns about it at
  * startup, not from a refused request mid-conversation.
  *
- * Other limits, such as refusing `minimum` or `maxLength`, differ between
- * providers. The provider checks those and names the keyword when it refuses.
+ * Other limits, such as not supporting `minimum` or `maxLength`, differ between
+ * providers, so Whorl leaves them to the provider.
  */
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -29,9 +29,8 @@ strict mode.
 
 - The commonest mistake fails when the agent is defined, never during a turn.
 - `defineAgent` gets the check for free, because it builds a registry.
-- The other limits of strict mode, such as refusing `minimum` or `maxLength`, still fail
-  at the provider. The provider names the keyword, so the error is clear, but it comes
-  later.
+- The other limits of strict mode, such as not supporting `minimum` or `maxLength`, are
+  the host's to respect. Whorl does not catch them at startup.
 - Whorl still never validates a call's arguments at run time. With `strict`, the
   provider does it.
 

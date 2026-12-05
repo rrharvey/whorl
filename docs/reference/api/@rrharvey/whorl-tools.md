@@ -483,9 +483,9 @@ the model.
 Providers that offer this need every object in the schema to set
 `additionalProperties: false`. `toolRegistry` and `parseToolDeclaration`
 refuse a strict tool whose schema has an object without it. Providers also
-refuse some keywords in strict mode, such as `minimum` or `maxLength`.
-Whorl leaves those to the provider, which rejects the request and names
-the keyword.
+do not support some keywords in strict mode, such as `minimum` or
+`maxLength`. Whorl does not check those, so leave them out of a strict
+schema.
 
 It goes out in the request, so changing it moves `schemaVersion`.
 
@@ -789,9 +789,9 @@ the model.
 Providers that offer this need every object in the schema to set
 `additionalProperties: false`. `toolRegistry` and `parseToolDeclaration`
 refuse a strict tool whose schema has an object without it. Providers also
-refuse some keywords in strict mode, such as `minimum` or `maxLength`.
-Whorl leaves those to the provider, which rejects the request and names
-the keyword.
+do not support some keywords in strict mode, such as `minimum` or
+`maxLength`. Whorl does not check those, so leave them out of a strict
+schema.
 
 It goes out in the request, so changing it moves `schemaVersion`.
 

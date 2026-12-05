@@ -262,9 +262,9 @@ A strict schema has rules, because the provider has to be able to enforce it:
   objects nested inside properties, array items and `anyOf` lists. `defineAgent` throws
   at startup when one does not, and names where the open object sits. Without this
   check, the provider would refuse every request that offered the tool.
-- Providers refuse some keywords in strict mode, such as `minimum` or `maxLength` on
-  Anthropic. Whorl does not check those. The provider rejects the request and names the
-  keyword, and the step fails with the provider's message.
+- Providers do not support some keywords in strict mode, such as `minimum` or
+  `maxLength` on Anthropic. Whorl does not check those, so leave them out of a strict
+  schema and check those limits in the tool's own code.
 
 The Anthropic [renderer](./glossary.md#renderer) sends `strict: true` beside the
 schema. A tool without `strict`, or with `strict: false`, sends the same bytes it always
