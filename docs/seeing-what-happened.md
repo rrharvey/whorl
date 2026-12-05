@@ -3,13 +3,15 @@
 <!-- covers: packages/devtools/src/** packages/metrics/src/** packages/diagnostics/src/** packages/audit/src/** -->
 
 After a [turn](./glossary.md#turn) runs, you will want to know what the model saw, what it cost, how long it
-took, and why it failed when it did. Whorl answers all of these from the same log. The
-log is the ordered record of every [event](./glossary.md#event) in a [conversation](./glossary.md#conversation), stored in a database and
-never edited. This page shows which tool answers which question, and how each one gets
-its answer from the [log](./glossary.md#log).
+took, and why it failed when it did. Whorl answers all of these from the same
+[log](./glossary.md#log): the ordered record of every [event](./glossary.md#event) in a
+[conversation](./glossary.md#conversation), stored in a database and never edited. This
+page shows which tool answers which question, and how each one gets its answer from the
+log.
 
-Four readers do the work. Each one is a [projection](./glossary.md#projection): a view built from the log, the way a
-git working tree is a copy built from the commit history. You can delete a projection
+Four readers do the work. Each one reads the log and keeps no facts of its own. Metrics
+and audit are [projections](./glossary.md#projection): views built from the log, the way
+a git working tree is a copy built from the commit history. You can delete a projection
 and rebuild it from the log, and the log wins every disagreement.
 
 - **Metrics** counts tokens, time and cost for every model call and tool call.
@@ -20,8 +22,8 @@ and rebuild it from the log, and the log wins every disagreement.
   library that both of them call.
 
 Two things make the answers trustworthy. Every reader computes from the same events, so
-two screens cannot disagree about what a [run](./glossary.md#run) cost. And the dev tools can rebuild the
-exact request any step sent, then compare its hash with the hash Whorl recorded when the
+two screens cannot disagree about what a [run](./glossary.md#run) cost. And the dev tools
+can rebuild the exact request any [step](./glossary.md#step) sent to the model, then compare its hash with the hash Whorl recorded when the
 request went out.
 
 This is page 5 of the [reading path](./start-here.md#the-reading-path), and the last.
@@ -47,6 +49,9 @@ The [host](./glossary.md#host) is the program that runs Whorl. It keeps its own 
 spent on outside services, because Whorl never sees inside a tool.
 
 ## Which tool answers which question
+
+The inspector is the side panel of the dev tools web UI. The run report is one turn's
+full cost and time. The sections after the table cover both.
 
 | Question                             | Where to look                                        |
 | ------------------------------------ | ---------------------------------------------------- |

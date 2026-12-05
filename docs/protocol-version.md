@@ -2,16 +2,19 @@
 
 <!-- covers: packages/client/src/protocol.ts packages/http/src/host.ts packages/browser/src/transport.ts -->
 
-The client protocol in [`client-protocol.md`](./client-protocol.md) has a version
-number, so a [host](./glossary.md#host) knows which protocol each client speaks. The
+A Whorl [host](./glossary.md#host) talks to client apps, such as a web page or a phone
+app, over HTTP. That client protocol, described in
+[`client-protocol.md`](./client-protocol.md), has a version number, so the host knows
+which protocol each client speaks. The
 number is a plain whole number, and today it is 1. A client names it on every request and
 every [stream](./glossary.md#stream) connection in one header, `Whorl-Protocol: 1`. The
-host answers every request with the same header, and the stream repeats the version in
-its `caught-up` frame.
+host answers every request with the same header. The stream also repeats the version in
+its `caught-up` message, which it sends once it has replayed everything the client
+missed.
 
 The version matters once a native client ships. An installed iOS or Android app keeps
 running old code for months. Without a version, the only safe change to the protocol is
-one every old client already ignores, and an old app that met any other change would see
+one every old client already ignores. An old app that met any other change would see
 [events](./glossary.md#event) it cannot read.
 
 A host refuses a request that names no version, or one it cannot speak, with a 406 and a
@@ -22,8 +25,9 @@ user to update.
 
 The version stays the same for a change every client already ignores, such as a new field
 or a new event type. It goes up when a field is removed or renamed, or when an event
-comes to mean something else. The JSON Schema describes version 1, and every fixture names
-the version it proves.
+comes to mean something else. The protocol's JSON Schema describes version 1. Each
+recorded test conversation that a client can check itself against names the version it
+proves.
 
 ## The header
 
