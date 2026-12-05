@@ -149,36 +149,42 @@ explains them.
 ### A tool that writes a slot
 
 A hook fills a slot from the host's records before each step. A tool fills one from what
-the model asked for. A notes tool that opens a note returns the change on its result, in
-`slots`, and the run writes it once the result is on the conversation:
+the model asked for. Say the notes app keeps a `draft` slot for the note the model is
+writing. The model may set it and clear it:
 
 ```js
-const openNote = tool({
-  name: 'open_note',
-  description: 'Opens one of the user’s notes',
-  inputSchema: { type: 'object', properties: { id: { type: 'string' } } },
-  run: async ({ id }) => {
-    const note = await readNoteHead(id)
-    return {
-      content: `Opened ${note.title}.`,
-      slots: [
-        {
-          op: 'state.set',
-          slot: 'open-note',
-          member: { kind: 'ref', ref: id, versionId: note.version },
-        },
-      ],
-    }
-  },
+{
+  name: 'draft',
+  shape: 'register',
+  member: 'value',
+  scope: 'conversation',
+  addBy: ['model'],
+  removeBy: ['model'],
+  onRemoved: 'silent',
+}
+```
+
+A `save_draft` tool returns the change on its result, in `slots`, and the run writes it
+once the result is on the conversation:
+
+```js
+const saveDraft = tool({
+  name: 'save_draft',
+  description: 'Saves the note being written, so it stays in view',
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } } },
+  run: async ({ text }) => ({
+    content: 'Draft saved.',
+    slots: [{ op: 'state.set', slot: 'draft', member: { kind: 'value', value: inlineText(text) } }],
+  }),
 })
 ```
 
 The run writes each change as the model, because the model chose the arguments that led
 to it. So the slot's `addBy` must list `model` for the tool to set it, and `removeBy` must
 list it for the tool to clear it. A write the slot does not allow is recorded as refused,
-and the model still gets the result. The same goes for a write to a slot the agent does
-not declare. The change shows from the next step. A tool that also ends the turn still
-writes, and the next turn shows the change.
+and the model still gets the result. So is a write to a slot the agent does not declare,
+and a `ref` member whose resolver fails. The change shows from the next step. A tool that
+also ends the turn still writes, and the next turn shows the change.
 
 `defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`. So a slot a
 tool fills always reaches the model in an `<untrusted_data>` tag. To show content the

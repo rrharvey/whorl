@@ -13,7 +13,15 @@
  * make that change. A handler cannot claim to be the host.
  */
 
-import type { CommandContext, ConversationWriter } from '@rrharvey/whorl-conversation'
+// Each slot write is checked against the state the one before it left, so
+// every await below has to sit inside its loop.
+/* oxlint-disable eslint/no-await-in-loop */
+
+import {
+  ConversationDeletedError,
+  type CommandContext,
+  type ConversationWriter,
+} from '@rrharvey/whorl-conversation'
 import type { EventId } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
 import { foldSlotOperation, type SlotDeclaration, type SlotOperation } from '@rrharvey/whorl-slots'
@@ -52,7 +60,9 @@ export interface ToolSlotWriteOptions {
  * refused.
  *
  * A refused write is recorded as `context.state.denied` and the rest still
- * go ahead. The tool already ran, so failing the call would tell the model
+ * go ahead. That covers a write the slot does not allow from the model, a
+ * write to a slot the agent does not declare, and a `ref` member whose
+ * resolver failed. The tool already ran, so failing the call would tell the model
  * that something which happened did not.
  */
 export async function applyToolSlotWrites(
@@ -64,62 +74,93 @@ export async function applyToolSlotWrites(
   const state = await foldDeclaredSlots(driver, conversation, run, declarations)
   const emitted: EventId[] = []
 
+  // A refusal goes where the write would have gone, with the same links back
+  // to the call that asked for it.
+  const refuse = async (
+    write: ToolSlotWrite,
+    scope: SlotOperation['scope'],
+    reason: string,
+  ): Promise<EventId> => {
+    const payload = deniedPayload(run, write, scope, conversation.head, reason)
+    if (scope === 'conversation') {
+      const recorded = await conversation.recordEvent(
+        CONTEXT_STATE_DENIED,
+        CONTEXT_STATE_DENIED_VERSION,
+        payload,
+        { ...context, initiator: 'model', causedBy: options.completedEventId },
+      )
+      return recorded.eventId
+    }
+    return run.recordEvent(
+      CONTEXT_STATE_DENIED,
+      CONTEXT_STATE_DENIED_VERSION,
+      'model',
+      payload,
+      refs,
+    ).event.id
+  }
+
+  // Each write has to see the one before it, so these run one at a time.
   for (const write of writes) {
     const declaration = byName.get(write.slot)
     if (declaration === undefined) {
-      emitted.push(undeclared(run, write, conversation, refs))
+      // With no declaration there is no scope to file it under, so it goes on
+      // the run's own stream, where the call that asked for it also sits.
+      emitted.push(await refuse(write, 'run', `no slot named "${write.slot}" is declared`))
       continue
     }
     const operation: SlotOperation = { ...write, scope: declaration.scope, initiator: 'model' }
     const current = state.get(declaration.name)
     if (current === undefined) continue
-    // Each write has to see the one before it, so these run one at a time.
-    const result =
-      declaration.scope === 'conversation'
-        ? // oxlint-disable-next-line eslint/no-await-in-loop
-          await appendSlotOperation(
-            conversation,
-            declaration,
-            current,
-            operation,
-            { ...context, initiator: 'model', causedBy: options.completedEventId },
-            resolvers,
-          )
-        : // oxlint-disable-next-line eslint/no-await-in-loop
-          await appendSlotOperationToRun(
-            run,
-            declaration,
-            current,
-            operation,
-            'model',
-            conversation.head,
-            resolvers,
-            refs,
-          )
+    let result
+    try {
+      result =
+        declaration.scope === 'conversation'
+          ? await appendSlotOperation(
+              conversation,
+              declaration,
+              current,
+              operation,
+              { ...context, initiator: 'model', causedBy: options.completedEventId },
+              resolvers,
+            )
+          : await appendSlotOperationToRun(
+              run,
+              declaration,
+              current,
+              operation,
+              'model',
+              conversation.head,
+              resolvers,
+              refs,
+            )
+    } catch (error) {
+      if (error instanceof ConversationDeletedError) throw error
+      // A `ref` member whose resolver failed. The tool already ran, so this is
+      // a refused write like any other, not a failed run.
+      const message = error instanceof Error ? error.message : String(error)
+      emitted.push(
+        await refuse(write, declaration.scope, `the member could not be read: ${message}`),
+      )
+      continue
+    }
     emitted.push(result.eventId)
     if (result.ok) state.set(declaration.name, foldSlotOperation(current, operation))
   }
   return emitted
 }
 
-/**
- * Records a write to a slot the agent does not declare as refused.
- *
- * With no declaration there is no scope to file it under, so it goes on the
- * run's own stream, under the run's scope, where the call that asked for it
- * also sits.
- */
-function undeclared(
+/** What a refused tool write records: the write as it was asked for, and why. */
+function deniedPayload(
   run: RunWriter,
   write: ToolSlotWrite,
-  conversation: ConversationWriter,
-  refs: StageRefs,
-): EventId {
-  const reason = `no slot named "${write.slot}" is declared`
-  const anchor = conversation.head
+  scope: SlotOperation['scope'],
+  anchor: ConversationWriter['head'],
+  reason: string,
+): ContextStateDeniedPayload {
   const base = {
     slot: write.slot,
-    scope: 'run' as const,
+    scope,
     initiator: 'model' as const,
     ...(anchor === undefined ? {} : { anchor }),
     reason,
@@ -128,14 +169,11 @@ function undeclared(
     attempted.kind === 'value'
       ? { kind: 'value', value: run.dropIfSecret(attempted.value) }
       : { kind: 'ref', ref: attempted.ref, versionId: attempted.versionId }
-  const payload: ContextStateDeniedPayload =
-    write.op === 'state.set'
-      ? { ...base, op: 'state.set', member: member(write.member) }
-      : write.op === 'state.add'
-        ? { ...base, op: 'state.add', key: write.key, member: member(write.member) }
-        : write.op === 'state.remove'
-          ? { ...base, op: 'state.remove', key: write.key }
-          : { ...base, op: 'state.clear' }
-  return run.recordEvent(CONTEXT_STATE_DENIED, CONTEXT_STATE_DENIED_VERSION, 'model', payload, refs)
-    .event.id
+  return write.op === 'state.set'
+    ? { ...base, op: 'state.set', member: member(write.member) }
+    : write.op === 'state.add'
+      ? { ...base, op: 'state.add', key: write.key, member: member(write.member) }
+      : write.op === 'state.remove'
+        ? { ...base, op: 'state.remove', key: write.key }
+        : { ...base, op: 'state.clear' }
 }

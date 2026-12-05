@@ -42,6 +42,7 @@ import type { Fulfilment, ToolFulfiller } from './fulfil.js'
 import { runTurn, type TurnRequest, type TurnResult } from './loop.js'
 import { readStream } from './read.js'
 import type { ProviderRequest, RenderInput, Renderer } from './render.js'
+import { resolverRegistry, type Resolver } from './resolver.js'
 import { resumeTurn } from './resume-turn.js'
 import { foldConversationSlotState } from './state-reader.js'
 
@@ -98,6 +99,27 @@ const PINNED: SlotDeclaration = {
   addBy: ['model'],
   removeBy: ['model'],
   onRemoved: 'silent',
+}
+
+/** A note the model links by reference. The `notes` resolver reads it. */
+const LINKED_NOTE: SlotDeclaration = {
+  name: 'linked-note',
+  shape: 'register',
+  member: 'ref',
+  resolver: 'notes',
+  scope: 'conversation',
+  addBy: ['model'],
+  removeBy: ['model'],
+  onRemoved: 'silent',
+}
+
+const NOTES: Resolver = {
+  id: 'notes',
+  version: '1',
+  resolve: async (ref, versionId) => {
+    if (ref !== 'groceries') throw new Error(`no note "${ref}"`)
+    return inlineText(`eggs, flour (${versionId})`)
+  },
 }
 
 /** Settings only the host writes. */
@@ -405,6 +427,75 @@ describe('a tool that writes slots', () => {
       slots: { declarations: [OPEN_NOTE] },
     })
     expect(new TextDecoder().decode(adapter.sent[0]?.body)).toContain('eggs')
+  })
+
+  it('pins a ref member through the slot’s resolver, and the next step shows its text', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([{ toolCalls: [call('call_1')] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([
+        notesTool(() => [
+          {
+            op: 'state.set',
+            slot: 'linked-note',
+            member: { kind: 'ref', ref: 'groceries', versionId: 'v2' },
+          },
+        ]),
+      ]),
+      slots: { declarations: [LINKED_NOTE], resolvers: resolverRegistry([NOTES]) },
+    })
+    expect(result.ok).toBe(true)
+
+    expect(new TextDecoder().decode(adapter.sent[1]?.body)).toContain('eggs, flour (v2)')
+    const appended = ofType(await readStream(store, conversation.stream), 'context.state.appended')
+    expect(appended[0]?.payload).toMatchObject({
+      op: 'state.set',
+      member: {
+        kind: 'ref',
+        ref: 'groceries',
+        versionId: 'v2',
+        contentHash: inlineText('eggs, flour (v2)').hash,
+      },
+    })
+  })
+
+  it('records a ref member whose resolver fails as refused, and the run goes on', async () => {
+    const store = driver()
+    const { conversation, causedBy } = await asked(store)
+    const adapter = fakeModel([{ toolCalls: [call('call_1')] }, {}])
+
+    const result = await take(store, conversation, causedBy, {
+      adapter,
+      tools: toolRegistry([
+        notesTool(() => [
+          {
+            op: 'state.set',
+            slot: 'linked-note',
+            member: { kind: 'ref', ref: 'missing', versionId: 'v1' },
+          },
+          { op: 'state.set', slot: 'open-note', member: value('kept') },
+        ]),
+      ]),
+      slots: {
+        declarations: [LINKED_NOTE, OPEN_NOTE],
+        resolvers: resolverRegistry([NOTES]),
+      },
+    })
+    expect(result.ok).toBe(true)
+    expect(adapter.sent).toHaveLength(2)
+
+    const conversationEvents = await readStream(store, conversation.stream)
+    const denied = ofType(conversationEvents, 'context.state.denied')
+    expect(denied).toHaveLength(1)
+    expect(denied[0]?.payload).toMatchObject({
+      slot: 'linked-note',
+      scope: 'conversation',
+      reason: 'the member could not be read: no note "missing"',
+    })
+    expect(ofType(conversationEvents, 'context.state.appended')).toHaveLength(1)
   })
 
   it('applies the writes a replayed result carries', async () => {
