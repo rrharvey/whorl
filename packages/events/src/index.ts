@@ -57,3 +57,12 @@ export type {
 export { parseEnvelope, type ParseFailure, type ParseResult, type ParseSuccess } from './parse.js'
 
 export { decodeEvent, encodeEvent } from './codec.js'
+
+export {
+  EVENT_TYPES,
+  isEventType,
+  type EventDurability,
+  type EventStream,
+  type EventType,
+  type EventTypeInfo,
+} from './event-types.js'

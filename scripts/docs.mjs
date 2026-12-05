@@ -3,6 +3,7 @@
 //
 //   node scripts/docs.mjs check            run every check, exit 1 on any failure
 //   node scripts/docs.mjs version 1.9.0    rewrite "Whorl x.y.z" in the docs
+//   node scripts/docs.mjs generate         rebuild the generated sections
 //
 // `pnpm lint` runs the check, so a doc that drifts from the code fails the
 // build the way a type error does. Each failure names the file, the line, and
@@ -20,6 +21,9 @@
 //   fails the docs that still use the old name.
 // - Version text. "Whorl 1.8.0" in a doc matches the packages' version.
 //   `pnpm packages:version` rewrites it.
+// - Generated sections. A table built from the code, such as the list of event
+//   types, matches what its generator builds now. `pnpm docs:generate`
+//   rebuilds them. scripts/docs-generated.mjs has the generators.
 // - History phrases. Pages describe what the code does today. Phrases like
 //   "used to" or "no longer" tell the story of how it got here, and that story
 //   belongs in a decision record under docs/decisions/.
@@ -30,6 +34,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { generatedSections, regenerate, sameTable } from './docs-generated.mjs'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const VERSION_TEXT = /\bWhorl (\d+\.\d+\.\d+)\b/g
@@ -412,7 +417,45 @@ function packagesVersion() {
   return JSON.parse(readFileSync(join(ROOT, 'packages', 'events', 'package.json'), 'utf8')).version
 }
 
-function check() {
+async function checkGenerated(file) {
+  const problems = []
+  for (const section of await generatedSections(ROOT, readFileSync(file, 'utf8'))) {
+    if (section.error !== undefined) {
+      problems.push({
+        file,
+        line: section.startLine,
+        message: section.error,
+        fix: 'fix the markers',
+      })
+    } else if (!sameTable(section.current, section.wanted)) {
+      problems.push({
+        file,
+        line: section.startLine,
+        message: `the generated section "${section.name}" no longer matches the code`,
+        fix: 'run pnpm docs:generate, and never edit a generated section by hand',
+      })
+    }
+  }
+  return problems
+}
+
+async function generate() {
+  const formatter = join(ROOT, 'node_modules', '.bin', 'oxfmt')
+  const files = markdownFiles().filter((file) =>
+    readFileSync(file, 'utf8').includes('<!-- generated: '),
+  )
+  const before = files.map((file) => readFileSync(file, 'utf8'))
+  const rebuilt = await Promise.all(before.map((text) => regenerate(ROOT, text)))
+  let changed = 0
+  files.forEach((file, index) => {
+    writeFileSync(file, rebuilt[index])
+    spawnSync(formatter, [file], { encoding: 'utf8' })
+    if (readFileSync(file, 'utf8') !== before[index]) changed += 1
+  })
+  console.log(`rebuilt the generated sections, ${changed} files changed`)
+}
+
+async function check() {
   const version = packagesVersion()
   const corpus = sourceCorpus()
   const problems = []
@@ -431,6 +474,8 @@ function check() {
     }
   }
   checkExamples(examples, problems)
+  const generated = await Promise.all(markdownFiles().map((file) => checkGenerated(file)))
+  problems.push(...generated.flat())
 
   for (const { file, line, message, fix } of problems) {
     console.error(`${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)
@@ -464,11 +509,13 @@ if (
 ) {
   const [command, ...rest] = process.argv.slice(2)
   if (command === 'check') {
-    check()
+    await check()
+  } else if (command === 'generate') {
+    await generate()
   } else if (command === 'version' && rest[0] !== undefined) {
     console.log(`set the version text in ${setDocsVersion(rest[0])} docs to ${rest[0]}`)
   } else {
-    console.error('usage: node scripts/docs.mjs check | version <x.y.z>')
+    console.error('usage: node scripts/docs.mjs check | generate | version <x.y.z>')
     process.exit(1)
   }
 }

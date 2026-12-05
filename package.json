@@ -26,6 +26,7 @@
     "test:coverage": "vitest run --coverage",
     "packages:check": "node scripts/packages.mjs check",
     "docs:check": "node scripts/docs.mjs check",
+    "docs:generate": "node scripts/docs.mjs generate",
     "packages:version": "node scripts/packages.mjs version",
     "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm lint:types && pnpm test"
   },

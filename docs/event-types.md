@@ -1,10 +1,11 @@
 # Event types
 
 Whorl writes a fixed set of event types, grouped here by the thing each one describes:
-runs, steps, context, model calls, messages, the conversation tree, deletion, tools,
-guardrails, configuration, scores, and approvals. A few transient types carry streamed
-text as it arrives and are never stored. The table below lists every type, and the notes
-under it explain the ones whose shape needed a decision.
+runs, steps, context, model calls, messages, the conversation tree, the conversation
+itself, tools, and guardrails. A few transient types carry streamed text as it arrives
+and are never stored. The table below lists every type. It is built from `EVENT_TYPES`
+in the events package, so it always matches the code. The notes under it explain the
+ones whose shape needed a decision.
 
 The notes keep coming back to one idea. An event is written once and never edited, so it
 has to say everything a reader will need years later. A failure is a payload on the
@@ -25,22 +26,46 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 
 ## The type list
 
-| Entity        | Events                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Run           | `run.started`, `run.completed`, `run.failed`, `run.cancelled`, `run.paused`, `run.resumed`, `run.status.changed`                                       |
-| Step          | `step.started`, `step.completed`, `step.failed`                                                                                                        |
-| Context       | `context.assembled`, `context.compacted`                                                                                                               |
-| Context state | `context.state.appended`, `context.state.denied`                                                                                                       |
-| Model         | `model.request.started`, `model.request.retried`, `model.request.abandoned`, `model.response.completed`, `model.response.failed`                       |
-| Message       | `message.appended`                                                                                                                                     |
-| Tree          | `branch.created`, `path.moved`                                                                                                                         |
-| Conversation  | `conversation.agent.bound`, `conversation.deletion.marked`                                                                                             |
-| Tool          | `tool.call.requested`, `tool.call.authorized`, `tool.call.denied`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `tool.call.expired` |
-| Guardrail     | `guardrail.evaluated`                                                                                                                                  |
-| Config        | `config.changed`                                                                                                                                       |
-| Score         | `score.evaluated` — currently stored as a row, see below                                                                                               |
-| Approval      | `approval.requested`, `approval.granted`, `approval.denied`, `approval.expired`                                                                        |
-| _Transient_   | `model.output.delta`, `model.reasoning.delta`, `tool.arguments.delta` — each carries `anchorId` and `deltaIndex`, and no `seq`                         |
+<!-- generated: event-types. Run pnpm docs:generate to update it, never edit it by hand. -->
+
+| Event                          | About         | Stream               | What it records                                                                         |
+| ------------------------------ | ------------- | -------------------- | --------------------------------------------------------------------------------------- |
+| `run.started`                  | Run           | run                  | A run began, with its kind, its agent, and its parent run if it has one                 |
+| `run.completed`                | Run           | run                  | A run finished with an answer                                                           |
+| `run.failed`                   | Run           | run                  | A run ended without an answer, with the reason                                          |
+| `run.cancelled`                | Run           | run                  | A run was cancelled. A cancelled turn is written as `run.failed`. Whorl never writes it |
+| `run.paused`                   | Run           | run                  | A run stopped to wait for a client-side tool result                                     |
+| `run.status.changed`           | Run           | conversation         | A marker on the conversation that one of its runs changed state                         |
+| `step.started`                 | Step          | run                  | One model call and its tool calls began                                                 |
+| `step.completed`               | Step          | run                  | A step finished                                                                         |
+| `step.failed`                  | Step          | run                  | A step ended without finishing, with the reason                                         |
+| `context.assembled`            | Context       | run                  | The prompt a step sent, recorded so it can be rebuilt and checked                       |
+| `context.compacted`            | Context       | run                  | Old turns were replaced by a summary to fit the context budget                          |
+| `context.state.appended`       | Context state | run or conversation  | A hook, tool, or the host changed a slot                                                |
+| `context.state.denied`         | Context state | run or conversation  | A slot change was refused by the slot's rules                                           |
+| `model.request.started`        | Model         | run                  | A request to the model is about to go out                                               |
+| `model.request.retried`        | Model         | run                  | A request failed with a retriable error and is going out again                          |
+| `model.request.abandoned`      | Model         | run                  | A request whose process died was closed by recovery                                     |
+| `model.response.completed`     | Model         | run                  | The model's full answer, with its usage                                                 |
+| `model.response.failed`        | Model         | run                  | A request ended in an error, with any partial usage                                     |
+| `model.output.delta`           | Model         | none, sent live only | A piece of answer text as it streams in                                                 |
+| `model.reasoning.delta`        | Model         | none, sent live only | A piece of the model's reasoning as it streams in                                       |
+| `message.appended`             | Message       | conversation         | A user or assistant message joined the conversation tree                                |
+| `branch.created`               | Tree          | conversation         | An edit, regenerate, retry, or fork started a new branch                                |
+| `path.moved`                   | Tree          | conversation         | The head moved to another message without adding one                                    |
+| `conversation.agent.bound`     | Conversation  | conversation         | The conversation was bound to one named agent                                           |
+| `conversation.deletion.marked` | Conversation  | conversation         | The conversation was marked for deletion                                                |
+| `tool.call.requested`          | Tool          | run                  | The model asked for a tool call                                                         |
+| `tool.call.authorized`         | Tool          | run                  | A tool call was allowed to run                                                          |
+| `tool.call.denied`             | Tool          | run                  | A tool call was refused before it ran                                                   |
+| `tool.call.started`            | Tool          | run                  | A tool call is about to run, saved first for a tool with outside effects                |
+| `tool.call.completed`          | Tool          | run                  | A tool call's result                                                                    |
+| `tool.call.failed`             | Tool          | run                  | A tool call threw or timed out                                                          |
+| `tool.call.expired`            | Tool          | conversation         | A client-side tool call got no result in time                                           |
+| `tool.arguments.delta`         | Tool          | none, sent live only | A piece of a tool call's arguments as they stream in                                    |
+| `guardrail.evaluated`          | Guardrail     | run                  | A reply check's verdict on a step's text                                                |
+
+<!-- end generated -->
 
 Notes on the types that need them:
 
@@ -166,11 +191,6 @@ Notes on the types that need them:
   `withheld`, tagged `internal`. On a replace or an edit the assistant message holds the
   guardrail's text with `initiator: system`. The client projection drops the event
   ([`checking-a-reply.md`](./checking-a-reply.md)).
-- **`config.changed` records configuration changes mid-conversation.** A run behaving
-  differently because a setting flipped is exactly what audit exists to catch.
-- **`approval.*` and `tool.call.authorized` are sequential.** The approval events record
-  the human or policy decision. `tool.call.authorized` records the framework acting on
-  that decision, linked by `causedBy`.
 - **`context.state.denied` records rejected slot operations**: permission failures, stale
   removals, and members outside the offered candidate set. A stale client is a bug worth
   surfacing, never a silent no-op.
@@ -188,13 +208,10 @@ Notes on the types that need them:
   refused by the freeze is answered with a rejection the caller reads, never recorded as
   an event, because writing onto a conversation to record that it is closed to writes
   contradicts itself.
-- **`score.evaluated` is currently a row, not an event.** The eval package stores each
-  score in its own table, with exactly this payload shape
-  ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)). The reason: a stream
-  is named by a conversation or by a run, and a score belongs to neither, because it is
-  written after the fact, possibly again later under a new scorer version, by somebody
-  who must not reopen a finished run's stream. If a score ever becomes an event, its
-  shape is already settled.
+- **A score is a row, never an event.** The eval package stores each score in its own
+  table ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)), because a score
+  belongs to no run or conversation stream
+  ([0011](./decisions/0011-scores-are-rows-not-events.md)).
 
 ## Open issues
 
