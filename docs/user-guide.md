@@ -155,7 +155,7 @@ cost in dollars if you give it a price list, because Whorl ships with no prices.
 [`configuring-an-agent.md`](./configuring-an-agent.md#showing-what-it-costs) has an
 example.
 
-Read next: [`devtools-web-ui.md`](./devtools-web-ui.md) and
+Read next: [`devtools.md`](./devtools.md) and
 [`devtools-inspector.md`](./devtools-inspector.md).
 
 ## 4. Add a tool
@@ -392,18 +392,18 @@ behaves:
 
 ## After it works
 
-| When you want to…                                    | Read                                                                                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                                 |
-| Serve real users over HTTP                           | [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service), then [`hosting.md`](./hosting.md)            |
-| Run several agents from one host                     | [`serving-several-agents.md`](./serving-several-agents.md)                                                                   |
-| Move from SQLite to Postgres                         | [`postgres.md`](./postgres.md) and [`scaling.md`](./scaling.md)                                                              |
-| Test a prompt change against recorded conversations  | [`eval-replay.md`](./eval-replay.md), [`eval-scoring.md`](./eval-scoring.md), [`eval-experiments.md`](./eval-experiments.md) |
-| Track tokens and cost                                | [`metrics.md`](./metrics.md)                                                                                                 |
-| Delete a user's data                                 | [`deleting-a-conversation.md`](./deleting-a-conversation.md)                                                                 |
-| Know what Whorl records and what your host must keep | [`what-whorl-records.md`](./what-whorl-records.md)                                                                           |
-| Write a client in another language                   | [`client-protocol.md`](./client-protocol.md)                                                                                 |
-| Understand the design                                | [`start-here.md`](./start-here.md), then [`event-log.md`](./event-log.md)                                                    |
+| When you want to…                                    | Read                                                                                                              |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                      |
+| Serve real users over HTTP                           | [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service), then [`hosting.md`](./hosting.md) |
+| Run several agents from one host                     | [`serving-several-agents.md`](./serving-several-agents.md)                                                        |
+| Move from SQLite to Postgres                         | [`postgres.md`](./postgres.md) and [`running-on-several-machines.md`](./running-on-several-machines.md)           |
+| Test a prompt change against recorded conversations  | [`evals.md`](./evals.md)                                                                                          |
+| Track tokens and cost                                | [`metrics.md`](./metrics.md)                                                                                      |
+| Delete a user's data                                 | [`deleting-a-conversation.md`](./deleting-a-conversation.md)                                                      |
+| Know what Whorl records and what your host must keep | [`what-whorl-records.md`](./what-whorl-records.md)                                                                |
+| Write a client in another language                   | [`client-protocol.md`](./client-protocol.md)                                                                      |
+| Understand the design                                | [`start-here.md`](./start-here.md), then [`event-log.md`](./event-log.md)                                         |
 
 The [index](./README.md) groups every page by what you are doing. Its Internals and
 Reference sections cover event types, storage, crash recovery and how each request is

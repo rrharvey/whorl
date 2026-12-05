@@ -16,8 +16,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay        |
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
-| [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                       |
-| [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                        |
+| [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |
 | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
 | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |
 | [`host-records.md`](./host-records.md)                           | Recording a tool's outside calls, where the rows go, and erasing them              |
@@ -26,29 +25,24 @@ Write the agent, give it tools and state, and run it on your machine.
 
 Serve real users, store the log, track cost, and delete data.
 
-| Document                                                     | What it covers                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| [`hosting.md`](./hosting.md)                                 | The HTTP host, the browser client, and the agent package                 |
-| [`serving-several-agents.md`](./serving-several-agents.md)   | Naming agents, binding a conversation to one, and one host for several   |
-| [`what-whorl-records.md`](./what-whorl-records.md)           | What the log holds, what the host keeps, and who enforces a spend cap    |
-| [`deleting-a-conversation.md`](./deleting-a-conversation.md) | The two-step deletion lifecycle, and what survives it                    |
-| [`postgres.md`](./postgres.md)                               | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests |
-| [`scaling.md`](./scaling.md)                                 | The ladder from one SQLite file to many nodes, and what swaps            |
-| [`metrics.md`](./metrics.md)                                 | Token counts, timings, and where dollar figures come from                |
-| [`diagnostics.md`](./diagnostics.md)                         | The three inputs, the fault channel, and the host's destination          |
-| [`diagnostics-sampling.md`](./diagnostics-sampling.md)       | Which traces are kept, content as shape only, and derived severity       |
+| Document                                                             | What it covers                                                           |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [`hosting.md`](./hosting.md)                                         | The HTTP host, the browser client, and the agent package                 |
+| [`serving-several-agents.md`](./serving-several-agents.md)           | Naming agents, binding a conversation to one, and one host for several   |
+| [`what-whorl-records.md`](./what-whorl-records.md)                   | What the log holds, what the host keeps, and who enforces a spend cap    |
+| [`deleting-a-conversation.md`](./deleting-a-conversation.md)         | The two-step deletion lifecycle, and what survives it                    |
+| [`postgres.md`](./postgres.md)                                       | The Postgres driver and stores: locks, `LISTEN/NOTIFY`, costs, and tests |
+| [`running-on-several-machines.md`](./running-on-several-machines.md) | Going from one process to several, and routing a conversation            |
+| [`metrics.md`](./metrics.md)                                         | Token counts, timings, and where dollar figures come from                |
+| [`diagnostics.md`](./diagnostics.md)                                 | What went wrong in a run, sampling, and where records go                 |
 
 ## Evals
 
 Test a change against recorded conversations before it ships.
 
-| Document                                       | What it covers                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------- |
-| [`eval-replay.md`](./eval-replay.md)           | Replaying a recorded run: the shim, fixtures, impurities, comparing |
-| [`eval-matching.md`](./eval-matching.md)       | Matching calls to recordings, miss policy, and marking a departure  |
-| [`eval-scoring.md`](./eval-scoring.md)         | Scorers, score rows, and reading results                            |
-| [`eval-datasets.md`](./eval-datasets.md)       | Capturing cases, and how deletion reaches the copies                |
-| [`eval-experiments.md`](./eval-experiments.md) | Variants, trials, the spend ceiling, and fail-fast                  |
+| Document                 | What it covers                                                        |
+| ------------------------ | --------------------------------------------------------------------- |
+| [`evals.md`](./evals.md) | Scoring runs, replaying a run, keeping cases, and running experiments |
 
 ## Internals
 
@@ -86,7 +80,8 @@ The exact shapes: events, content, the context record, and the wire protocol.
 
 ## Removed documents
 
-Seven documents left `docs/` during the reorganization, and git history keeps them all:
+These documents left `docs/`, and git history keeps them all. Read any of them with
+`git show <commit>:docs/<name>`.
 
 - `event-taxonomy.md` was split into four pages, so each topic could be read on its own:
   [`events-reference.md`](./events-reference.md),
@@ -102,10 +97,20 @@ Seven documents left `docs/` during the reorganization, and git history keeps th
   `git show 75dc80a:docs/conversation-and-context.md`.
 - `metrics-and-cost.md` was rewritten as [`metrics.md`](./metrics.md), matching the
   package name. Read the final text with `git show 75dc80a:docs/metrics-and-cost.md`.
-- `eval-harness.md` was split into [`eval-replay.md`](./eval-replay.md),
-  [`eval-scoring.md`](./eval-scoring.md), [`eval-datasets.md`](./eval-datasets.md), and
-  [`eval-experiments.md`](./eval-experiments.md). Read the final text with
+- `eval-harness.md` was split into four pages, which later became
+  [`evals.md`](./evals.md). Read the final text with
   `git show 75dc80a:docs/eval-harness.md`.
+- `eval-replay.md`, `eval-matching.md`, `eval-scoring.md`, `eval-datasets.md` and
+  `eval-experiments.md` were mostly design. They became [`evals.md`](./evals.md) and
+  decision records 0009 to 0014. Read the final text with `git show 8d6c7a8:docs/<name>`.
+- `devtools-web-ui.md` was folded into [`devtools.md`](./devtools.md), with decision
+  records 0015 to 0017. Read the final text with `git show 8d6c7a8:docs/devtools-web-ui.md`.
+- `diagnostics-sampling.md` was folded into [`diagnostics.md`](./diagnostics.md), with
+  decision records 0018 to 0020. Read the final text with
+  `git show 8d6c7a8:docs/diagnostics-sampling.md`.
+- `scaling.md` became
+  [`running-on-several-machines.md`](./running-on-several-machines.md) and decision
+  records 0021 and 0022. Read the final text with `git show 8d6c7a8:docs/scaling.md`.
 - `implementation-plan.md` was the build plan and became a historical record once all
   seven stages shipped. Its "what each stage settled" sections were mined into the
   current docs. Read the final text with `git show 57b6005:docs/implementation-plan.md`.
