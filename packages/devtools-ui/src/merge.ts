@@ -48,6 +48,10 @@ export interface TimelineBatch {
   /** Every model call priced on its own, as the server has them now. */
   readonly calls?: ConversationTimeline['calls']
   readonly priceSheet?: ConversationTimeline['priceSheet']
+  /** The report of every run no other run started, as the server built them on this look. */
+  readonly reports?: ConversationTimeline['reports']
+  /** Whether the server could read the host's records into the reports. */
+  readonly hostRecords?: ConversationTimeline['hostRecords']
 }
 
 /**
@@ -73,16 +77,37 @@ export function mergeTimeline(
     batch.priceSheet === undefined || sameJson(current.priceSheet, batch.priceSheet)
       ? current.priceSheet
       : batch.priceSheet
+  // The reports and the state of the host's records also arrive whole. A
+  // record can finish or a run can end with no new event on screen, so these
+  // are compared by what they hold, not by whether the events moved.
+  const reports =
+    batch.reports === undefined || sameJson(current.reports, batch.reports)
+      ? current.reports
+      : batch.reports
+  const hostRecords =
+    batch.hostRecords === undefined || sameJson(current.hostRecords, batch.hostRecords)
+      ? current.hostRecords
+      : batch.hostRecords
   if (
     events === current.events &&
     runs === current.runs &&
     metrics === current.metrics &&
     calls === current.calls &&
-    priceSheet === current.priceSheet
+    priceSheet === current.priceSheet &&
+    reports === current.reports &&
+    hostRecords === current.hostRecords
   ) {
     return current
   }
-  return { events, runs, metrics, calls, ...(priceSheet === undefined ? {} : { priceSheet }) }
+  return {
+    events,
+    runs,
+    metrics,
+    calls,
+    ...(priceSheet === undefined ? {} : { priceSheet }),
+    ...(reports === undefined ? {} : { reports }),
+    ...(hostRecords === undefined ? {} : { hostRecords }),
+  }
 }
 
 function mergeEvents(

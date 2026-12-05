@@ -454,7 +454,15 @@ export function rootReports(
   const roots: RunReport[] = []
   for (const run of runs) {
     const parent = run.listing.parentRunId
-    if (parent !== undefined && known.has(String(parent))) continue
+    // A run that names itself as its parent is still a root. Nothing else
+    // would hold it, and leaving it out would drop its cost.
+    if (
+      parent !== undefined &&
+      known.has(String(parent)) &&
+      String(parent) !== String(run.listing.runId)
+    ) {
+      continue
+    }
     const report = reports.get(String(run.listing.runId))
     if (report !== undefined) roots.push(report)
   }

@@ -188,7 +188,13 @@ export function RunTraceTable(props: {
               role="row"
               class="trace-row"
               classList={{
-                selected: row.thing !== undefined && sameThing(props.selected, row.thing),
+                // The rows around a request open the same call as the model row. Only
+                // the model row is marked, so one open call lights one row.
+                selected:
+                  row.kind !== 'before' &&
+                  row.kind !== 'guardrail' &&
+                  row.thing !== undefined &&
+                  sameThing(props.selected, row.thing),
                 bad: row.bad,
                 tool: row.kind === 'tool',
                 quiet: row.kind === 'before' || row.kind === 'guardrail',
