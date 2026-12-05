@@ -436,6 +436,26 @@ describe('following a conversation', () => {
     await metrics.stop()
   })
 
+  it('skips an expiry written before it named its call, and keeps folding', async () => {
+    const driver = newDriver()
+    const expired: ToolCallExpiredPayload = {
+      name: 'ask_the_user',
+      runId: RUN_ID,
+      waitedMs: 90_000,
+      timeoutMs: 60_000,
+    }
+    await append(driver, CONVERSATION_STREAM, [
+      encoded(conversationEvent(TOOL_CALL_EXPIRED, 1, expired)),
+    ])
+
+    const store = new MemoryMetricsStore()
+    const metrics = createMetricsProjection({ driver, hub: newHub(driver), store })
+    await metrics.follow(CONVERSATION_STREAM)
+
+    expect(store.records().filter((record) => record.kind === 'tool-call')).toStrictEqual([])
+    await metrics.stop()
+  })
+
   it('meters an expired tool call from the duration the event states', async () => {
     const driver = newDriver()
     const expired: ToolCallExpiredPayload = {

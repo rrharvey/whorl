@@ -275,6 +275,10 @@ then needs no Postgres client of its own. A driver that fails to open exits 2 wi
 reason, like any command that could not run. The same bin is where a host passes its
 price sheet, its scorers, its renderer for `verify`, and its host records provider.
 
+**`whorl runs report` prints one turn's time and full cost.** `--config` reads the file
+`whorl-dev --config` reads, for the price sheet, the host records and the database.
+[`run-report.md`](./run-report.md) describes the report and the flag.
+
 No review skill ships beside the bin
 ([#73](https://github.com/rrharvey/whorl/issues/73)).
 

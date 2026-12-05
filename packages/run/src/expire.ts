@@ -204,6 +204,9 @@ export async function expireSuspension(request: ExpireRequest): Promise<void> {
     TOOL_CALL_EXPIRED_VERSION,
     payload,
     request.context,
+    // On the envelope, the way every other tool call event names its call, so
+    // a client can tell which pending call expired.
+    { toolCallId: request.expired.toolCallId },
   )
 
   const run = await openRun(request.driver, request.conversation, request.context, {

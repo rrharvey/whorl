@@ -210,6 +210,9 @@ button that copies it. A coding agent reading a run gets what the screen shows.
   and rates, and the price sheet's version and currency.
 - `whorl runs trace <runId> --step N` and `--tool-call ID` narrow a run's trace to one
   step or one tool call.
+- `GET /runs/:id/report` and `whorl runs report` return one turn's time split and full
+  cost, with host records and runs beneath nested.
+  [`run-report.md`](./run-report.md) describes the report.
 
 ## Open issues
 

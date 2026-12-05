@@ -323,6 +323,23 @@ describe('createDevtoolsServer', () => {
     }
   })
 
+  it('answers a run report, and 404 for a run the conversation does not hold', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'sunny' }]), 'forecast?')
+    const { status, body } = await get(
+      `/runs/${runId}/report?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(status).toBe(200)
+    expect(body).toMatchObject({
+      report: { runId, outcome: 'completed' },
+      hostRecords: { state: 'none' },
+    })
+
+    const missing = await get(
+      `/runs/run_missing/report?conversation=${SCOPE.conversationId}&tenant=${TENANT}`,
+    )
+    expect(missing.status).toBe(404)
+  })
+
   it('an unknown route answers 404 as JSON', async () => {
     const { status, body } = await get('/nonsense')
     expect(status).toBe(404)

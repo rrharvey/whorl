@@ -508,7 +508,7 @@
       }
     },
     "ToolCallExpiredEvent": {
-      "description": "A client-side tool call waited too long for its answer, and its run fails next. Conversation-scoped because its run may be gone. It names the run and the tool's name, and carries no toolCallId today.",
+      "description": "A client-side tool call waited too long for its answer, and its run fails next. Conversation-scoped because its run may be gone. It names the run and the tool's name in its payload, and the call in toolCallId. Events in older logs carry no toolCallId.",
       "$ref": "#/$defs/ConversationScope",
       "properties": {
         "payload": {

@@ -31,11 +31,10 @@
 
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { createDevtoolsServer } from './server.js'
-import type { HostOptions } from './host.js'
-import { checkHostOptions, checkServeConfig, type ServeConfig } from './serve-config.js'
+import { loadConfig, loadHost } from './config-file.js'
+import type { ServeConfig } from './serve-config.js'
 import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
 
 export type { ServeConfig }
@@ -51,26 +50,6 @@ function readFlag(argv: readonly string[], name: string): string | undefined {
     throw new Error(`--${name} needs a value`)
   }
   return value
-}
-
-function hasDefaultExport(module: unknown): module is { default: unknown } {
-  return typeof module === 'object' && module !== null && 'default' in module
-}
-
-async function importDefault(path: string): Promise<unknown> {
-  const imported: unknown = await import(pathToFileURL(resolve(process.cwd(), path)).href)
-  if (!hasDefaultExport(imported) || imported.default === undefined) {
-    throw new Error(`${path} has no default export`)
-  }
-  return imported.default
-}
-
-async function loadHost(modulePath: string): Promise<HostOptions> {
-  return checkHostOptions(await importDefault(modulePath), modulePath)
-}
-
-async function loadConfig(configPath: string): Promise<ServeConfig> {
-  return checkServeConfig(await importDefault(configPath), configPath)
 }
 
 async function main(): Promise<void> {

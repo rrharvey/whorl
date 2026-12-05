@@ -29,6 +29,7 @@ import { toolRegistry, type ToolDeclaration } from '@rrharvey/whorl-tools'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'
+import { TOOL_CALL_EXPIRED } from './events.js'
 import { expireSuspension, findExpiredSuspensions, type SuspensionWait } from './expire.js'
 import { fakeModel } from './fake-model.js'
 import { CONVERSATION_DELETED, runTurn, type TurnRequest, type TurnResult } from './loop.js'
@@ -613,6 +614,16 @@ describe('sweeping for suspensions nobody answered', () => {
     })
     expect(types(events).slice(-2)).toStrictEqual(['step.failed', 'run.failed'])
     expect(reconcile(runId, events).finished).toBe(true)
+
+    // The expiry names its call on the envelope, so a client can tell which
+    // pending call gave up.
+    const onConversation = await readStream(store, {
+      scope: 'conversation',
+      tenantId: SCOPE.tenantId,
+      conversationId: SCOPE.conversationId,
+    })
+    const expiry = onConversation.find((event) => event.type === TOOL_CALL_EXPIRED)
+    expect(expiry?.toolCallId).toBe(found.toolCallId)
   })
 
   it('does not find the same call again once it has been expired', async () => {

@@ -77,6 +77,25 @@ export {
 
 export { conversationCost, runCost, type CostOptions, type CostReport } from './cost.js'
 
+export {
+  buildRunReports,
+  runReport,
+  type Breakdown,
+  type CostRollup,
+  type HostRecordsState,
+  type ReportInput,
+  type ReportNode,
+  type ReportRunInput,
+  type ReportStep,
+  type RunReport,
+  type RunReportAnswer,
+  type RunReportOptions,
+  type RunSignals,
+  type Span,
+  type TimeBucket,
+  type TimeSplit,
+} from './report.js'
+
 export { scoreRun, type ScoreOptions } from './score.js'
 
 export {

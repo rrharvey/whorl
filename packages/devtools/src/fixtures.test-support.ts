@@ -26,6 +26,7 @@ import {
   type RenderInput,
   type Renderer,
   type AgentRunConfig,
+  type Guardrail,
   type SamplingParams,
   type StepSettingsFunction,
 } from '@rrharvey/whorl-run'
@@ -199,6 +200,11 @@ export async function recordTurn(
     readonly hooks?: AgentRunConfig['hooks']
     readonly slotBlockPosition?: 'before' | 'after'
     readonly skills?: readonly { readonly name: string; readonly description: string }[]
+    /** The clock every event of the turn is stamped with. */
+    readonly now?: () => number
+    readonly guardrail?: Guardrail
+    /** Records the turn as a run beneath this one. */
+    readonly parentRunId?: RunId
   } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
@@ -233,6 +239,9 @@ export async function recordTurn(
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
     ...(options.slots === undefined ? {} : { slots: options.slots }),
     ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.guardrail === undefined ? {} : { guardrail: options.guardrail }),
+    ...(options.parentRunId === undefined ? {} : { parentRunId: options.parentRunId }),
   })
   return result.runId
 }

@@ -37,6 +37,7 @@ import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { Renderer } from '@rrharvey/whorl-run'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
+import { runReport } from './report.js'
 import { stepRequest, verifyRun } from './context.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
@@ -135,6 +136,7 @@ const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
+const RUN_REPORT_ROUTE = /^\/runs\/([^/]+)\/report$/
 const RUN_VERIFY_ROUTE = /^\/runs\/([^/]+)\/verify$/
 const RUN_SLOTS_ROUTE = /^\/runs\/([^/]+)\/slots$/
 const RUN_STEP_REQUEST_ROUTE = /^\/runs\/([^/]+)\/steps\/(\d+)\/request$/
@@ -322,6 +324,19 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         runHostRecords(driver, scope, runId(traceMatch[1]), options.hostRecords),
       ])
       writeJson(res, 200, { ...trace, hostRecords })
+      return true
+    }
+
+    const reportMatch = req.method === 'GET' ? RUN_REPORT_ROUTE.exec(pathname) : null
+    if (reportMatch?.[1] !== undefined) {
+      const scope = await requireScope(query)
+      // The same object `whorl runs report` prints.
+      const answer = await runReport(driver, scope, runId(reportMatch[1]), {
+        ...(options.prices === undefined ? {} : { prices: options.prices }),
+        ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
+      })
+      if (answer === undefined) throw new HttpError(404, `no run ${reportMatch[1]} here`)
+      writeJson(res, 200, answer)
       return true
     }
 
