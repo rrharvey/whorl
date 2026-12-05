@@ -322,6 +322,20 @@ describe('createDevtoolsServer', () => {
         reports: [{ cost: { hostRecords: { stated: 1 } } }],
       })
 
+      // The conversation's report route answers with the rollup the timeline carries.
+      const rolled = await getFrom(
+        keepingPort,
+        `/conversations/${SCOPE.conversationId}/report?tenant=${TENANT}`,
+      )
+      expect(rolled.status).toBe(200)
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test-only narrowing
+      expect(rolled.body).toEqual((timeline.body as { report: unknown }).report)
+      expect(rolled.body).toMatchObject({
+        hostRecords: { state: 'read', records: 1 },
+        cost: { hostRecords: { stated: 1 } },
+        runs: [{ sequence: 1 }],
+      })
+
       // The trace route answers what `whorl runs trace` prints, records and all.
       const traced = await getFrom(
         keepingPort,

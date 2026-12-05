@@ -37,7 +37,7 @@ import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { Renderer } from '@rrharvey/whorl-run'
 import { conversationTree, listConversations } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
-import { runReport } from './report.js'
+import { conversationReport, runReport } from './report.js'
 import { stepRequest, verifyRun } from './context.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
@@ -130,6 +130,7 @@ function errorMessage(error: unknown): string {
 const CONVERSATION_ROUTE = /^\/conversations\/([^/]+)$/
 const CONVERSATION_RUNS_ROUTE = /^\/conversations\/([^/]+)\/runs$/
 const CONVERSATION_COST_ROUTE = /^\/conversations\/([^/]+)\/cost$/
+const CONVERSATION_REPORT_ROUTE = /^\/conversations\/([^/]+)\/report$/
 const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
 const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
@@ -250,6 +251,26 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       }
       const costOptions = options.prices === undefined ? {} : { prices: options.prices }
       writeJson(res, 200, await conversationCost(driver, scope, costOptions))
+      return true
+    }
+
+    const conversationReportMatch =
+      req.method === 'GET' ? CONVERSATION_REPORT_ROUTE.exec(pathname) : null
+    if (conversationReportMatch?.[1] !== undefined) {
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(conversationReportMatch[1]),
+      }
+      // The same object `whorl conversations report` prints, and the timeline's `report`.
+      writeJson(
+        res,
+        200,
+        await conversationReport(driver, scope, {
+          ...(options.prices === undefined ? {} : { prices: options.prices }),
+          ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
+        }),
+      )
       return true
     }
 

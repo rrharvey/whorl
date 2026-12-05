@@ -36,6 +36,7 @@ what the model said.
 | Chat            | Messages, tool calls as one-line cards, one summary line per run     | Opening a conversation                        |
 | Opened in place | A tool call's arguments and result, a run's calls, a fork's ways     | Clicking the card, the run line or the marker |
 | Side panel      | One message, tool call, model call or run, in full                   | "Inspect" on a thing, or clicking a call      |
+| Summary         | The whole conversation's cost and time, run by run                   | Clicking the cost in the header               |
 | Event stream    | Every event on the path, with run lanes, lenses and each raw payload | "Events" in the header, or "show events"      |
 
 **The chat draws replies as Markdown.** The UI parses a reply into plain objects and
@@ -68,11 +69,13 @@ lists everything the run did as a table, with each tool call's host records and 
 inside it nested where they ran.
 
 **The header shows what the whole conversation spent.** It counts every branch, because
-a branch nobody is looking at was still paid for. It adds up the runs that no other run
-started. Each of those figures already holds the runs inside it and the host's records,
-so adding only those counts every run once. The header also shows the time those runs
-took, added up. When the server could not read the host's records, the header says so
-with a badge, so a missing figure never reads as a zero.
+a branch nobody is looking at was still paid for. The server adds the conversation up and
+sends it with the timeline. It adds only the runs that no other run started, because each
+of those already holds the runs inside it and the host's records. The header also shows
+the time those runs took, added up. Clicking it opens the whole conversation in the side
+panel, run by run, with where the money went by model, by tool and by kind of host
+record. When the server could not read the host's records, the header says so with a
+badge, so a missing figure never reads as a zero.
 
 **Cost arrives with the timeline.** The timeline route already reads every run's events.
 So the server builds each run's report from those same events and returns the reports
@@ -86,8 +89,8 @@ reads `unpriced` and the tokens still show.
 set prices. A figure that some calls could not be priced for names how many it left
 out.
 
-**The side panel shows one thing in full.** A model call and a tool call have tabs, and a
-run and a message have sections. Labels are the record's field names, and text shows
+**The side panel shows one thing in full.** A model call and a tool call have tabs. A run,
+a message and the whole conversation have sections. Labels are the record's field names, and text shows
 exactly as recorded. [`devtools-inspector.md`](./devtools-inspector.md) covers each panel.
 
 **Only the event stream counts "as of this event".** The side panel for an event shows

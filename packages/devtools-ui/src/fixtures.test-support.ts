@@ -10,6 +10,7 @@
 
 import type { Place } from './router.js'
 import type {
+  ConversationReport,
   ConversationTimeline,
   ConversationTreeView,
   CostRollup,
@@ -115,7 +116,7 @@ export function timelineOf(
   spent: Partial<Metrics> = {},
   calls: ConversationTimeline['calls'] = [],
   /** The reports and the state of the host's records, when a test needs them. */
-  extra: Pick<ConversationTimeline, 'reports' | 'hostRecords' | 'priceSheet'> = {},
+  extra: Pick<ConversationTimeline, 'reports' | 'hostRecords' | 'priceSheet' | 'report'> = {},
 ): ConversationTimeline {
   return { events, runs, metrics: metrics(spent), calls, ...extra }
 }
@@ -285,6 +286,72 @@ export function report(
     })),
     loose: [],
     ...extra,
+  }
+}
+
+/**
+ * The conversation added up from its root reports, the way the server adds
+ * it: each row is one report, the totals and parts are sums, and the whole is
+ * complete only when every row is. Run numbers count from 1 unless
+ * `sequences` says otherwise.
+ */
+export function conversationReport(
+  roots: readonly RunReport[],
+  extra: Partial<ConversationReport> & { readonly sequences?: readonly number[] } = {},
+): ConversationReport {
+  const { sequences, ...rest } = extra
+  const sum = (pick: (cost: CostRollup) => number): number =>
+    roots.reduce((total, root) => total + pick(root.cost), 0)
+  const priced = roots.filter((root) => root.cost.total !== undefined)
+  const counts = (key: keyof CostRollup['hostRecords']): number =>
+    sum((cost) => cost.hostRecords[key])
+  return {
+    runs: roots.map((root, index) => ({
+      runId: root.runId,
+      sequence: sequences?.[index] ?? index + 1,
+      outcome: root.outcome,
+      span: root.span,
+      cost: root.cost,
+      elapsedMs: root.time.elapsedMs,
+      activeMs: root.time.activeMs,
+    })),
+    wallMs: roots.reduce((total, root) => total + root.time.elapsedMs, 0),
+    runMs: roots.reduce((total, root) => total + root.time.elapsedMs, 0),
+    activeMs: roots.reduce((total, root) => total + root.time.activeMs, 0),
+    cost: {
+      ...(priced.length === 0
+        ? {}
+        : {
+            total: {
+              currency: 'USD',
+              amount: sum((cost) => cost.total?.amount ?? 0),
+              priceSheetVersions: ['test@1'],
+            },
+          }),
+      parts: {
+        modelCalls: sum((cost) => cost.parts.modelCalls),
+        hostRecords: sum((cost) => cost.parts.hostRecords),
+        hostStated: sum((cost) => cost.parts.hostStated),
+        subRuns: sum((cost) => cost.parts.subRuns),
+      },
+      apart: roots.flatMap((root) => root.cost.apart),
+      unpricedModelCalls: sum((cost) => cost.unpricedModelCalls),
+      unmeteredModelCalls: sum((cost) => cost.unmeteredModelCalls),
+      hostRecords: {
+        priced: counts('priced'),
+        stated: counts('stated'),
+        unpriced: counts('unpriced'),
+        uncosted: counts('uncosted'),
+      },
+      complete: roots.every((root) => root.cost.complete),
+    },
+    breakdown: {
+      byModel: roots.flatMap((root) => root.breakdown.byModel),
+      byTool: roots.flatMap((root) => root.breakdown.byTool),
+      byHostRecordKind: roots.flatMap((root) => root.breakdown.byHostRecordKind),
+    },
+    hostRecords: { state: 'none' },
+    ...rest,
   }
 }
 

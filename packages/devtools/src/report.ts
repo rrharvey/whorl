@@ -61,7 +61,7 @@ import {
 } from '@rrharvey/whorl-run'
 import { metricsOf, type ReadStream } from './cost.js'
 import { runsBeneath } from './host-records.js'
-import { listRuns, type RunListing } from './runs.js'
+import { inStartOrder, listRuns, type RunListing } from './runs.js'
 
 /** When something started and ended. An open span has no end and is never timed against the wall clock. */
 export interface Span {
@@ -331,6 +331,46 @@ export interface RunReportAnswer {
   readonly priceSheet?: { readonly version: string; readonly currency: string }
 }
 
+/** One row of the conversation report: a run no other run started, with everything beneath it. */
+export interface ConversationRunRow {
+  readonly runId: RunId
+  /** The run's number in the conversation, the same one the timeline gives it. */
+  readonly sequence: number
+  readonly outcome: RunOutcome
+  readonly span: Span
+  /** This run and every run beneath it. */
+  readonly cost: CostRollup
+  readonly elapsedMs: number
+  readonly activeMs: number
+}
+
+/**
+ * The whole conversation added up, from the reports of the runs no other run
+ * started. A run beneath another sits inside its parent's row, so nothing is
+ * counted twice.
+ */
+export interface ConversationReport {
+  /** In the order the runs started. */
+  readonly runs: readonly ConversationRunRow[]
+  /** The conversation's first event to its last, on every stream. */
+  readonly wallMs: number
+  /** Each row's elapsed time, added up. Time between runs is not in it. */
+  readonly runMs: number
+  /** Each row's active time, added up: elapsed less the waits on a client. */
+  readonly activeMs: number
+  /** Every row's cost added up. Its parts add up the rows' parts. */
+  readonly cost: CostRollup
+  /**
+   * Every row's breakdown, merged. In `byTool`, a tool call's amount holds
+   * any run beneath it, and that run's own tool calls have rows too. So the
+   * tool amounts can add up to more than the total.
+   */
+  readonly breakdown: Breakdown
+  readonly hostRecords: HostRecordsState
+  /** The price sheet the figures came from. Absent when none was given. */
+  readonly priceSheet?: { readonly version: string; readonly currency: string }
+}
+
 /** One run's stream, already read, beside its listing. */
 export interface ReportRunInput {
   readonly listing: RunListing
@@ -415,6 +455,128 @@ export async function runReport(
 }
 
 /**
+ * Reads every run in a conversation, asks the host for their records, and
+ * adds the conversation up. A conversation with no runs gives an empty report.
+ *
+ * A provider that throws does not fail the report. The report comes back
+ * without host records, and `hostRecords` says the read failed.
+ */
+export async function conversationReport(
+  driver: StorageDriver,
+  scope: ConversationScope,
+  options: RunReportOptions = {},
+): Promise<ConversationReport> {
+  const [conversationEvents, listings] = await Promise.all([
+    readStream(driver, { scope: 'conversation', ...scope }),
+    listRuns(driver, scope),
+  ])
+  const streams: ReadStream[] = []
+  const runs: ReportRunInput[] = []
+  for (const listing of inStartOrder(listings)) {
+    const stream = { scope: 'run', ...scope, runId: listing.runId } as const
+    // One run at a time, the same reason `listRuns` gives for its own walk:
+    // a conversation holds few of them.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const events = await readStream(driver, stream)
+    streams.push({ stream, events })
+    runs.push({ listing, events })
+  }
+  const prices = options.prices === undefined ? {} : { prices: options.prices }
+  const [metrics, host] = await Promise.all([
+    metricsOf(driver, streams, prices),
+    readHostRecords(
+      options.hostRecords,
+      scope,
+      runs.map((run) => run.listing.runId),
+    ),
+  ])
+  const roots = rootReports(
+    runs,
+    buildRunReports({ runs, conversationEvents, metrics, hostRecords: host.records, ...prices }),
+  )
+  return summarizeConversation({
+    runs,
+    conversationEvents,
+    roots,
+    hostRecords: host.state,
+    ...prices,
+  })
+}
+
+/**
+ * Adds up the reports of the runs no other run started. `runs` is every run
+ * in the order they started, which gives each row its number. The conversation
+ * report and the timeline both build it here, so the two answer alike.
+ */
+export function summarizeConversation(input: {
+  readonly runs: readonly ReportRunInput[]
+  readonly conversationEvents: readonly DurableEvent[]
+  readonly roots: readonly RunReport[]
+  readonly hostRecords: HostRecordsState
+  readonly prices?: PriceSheet
+}): ConversationReport {
+  const sequence = new Map(
+    input.runs.map((run, index) => [String(run.listing.runId), index + 1] as const),
+  )
+  const rows = input.roots.map(
+    (report): ConversationRunRow => ({
+      runId: report.runId,
+      sequence: sequence.get(String(report.runId)) ?? 0,
+      outcome: report.outcome,
+      span: report.span,
+      cost: report.cost,
+      elapsedMs: report.time.elapsedMs,
+      activeMs: report.time.activeMs,
+    }),
+  )
+
+  let first: number | undefined
+  let last: number | undefined
+  for (const events of [input.conversationEvents, ...input.runs.map((run) => run.events)]) {
+    const start = events[0]?.ts
+    const end = events.at(-1)?.ts
+    if (start !== undefined && (first === undefined || start < first)) first = start
+    if (end !== undefined && (last === undefined || end > last)) last = end
+  }
+
+  const sheet = input.prices
+  return {
+    runs: rows,
+    wallMs: first === undefined || last === undefined ? 0 : last - first,
+    runMs: sum(rows.map((row) => row.elapsedMs)),
+    activeMs: sum(rows.map((row) => row.activeMs)),
+    cost: addRollups(
+      rows.map((row) => row.cost),
+      sheet,
+    ),
+    breakdown: mergeBreakdowns(input.roots.map((report) => report.breakdown)),
+    hostRecords: input.hostRecords,
+    ...(sheet === undefined
+      ? {}
+      : { priceSheet: { version: sheet.version, currency: sheet.currency } }),
+  }
+}
+
+/**
+ * Adds rollups that sit side by side, such as the rows of a conversation.
+ * `rollup` would count each one as a run beneath and put its whole amount in
+ * `subRuns`. Here each part adds up the same part of every rollup, so the
+ * parts still say where the money went.
+ */
+function addRollups(costs: readonly CostRollup[], sheet: PriceSheet | undefined): CostRollup {
+  const added = rollup({ records: [], children: costs }, sheet)
+  return {
+    ...added,
+    parts: {
+      modelCalls: sum(costs.map((cost) => cost.parts.modelCalls)),
+      hostRecords: sum(costs.map((cost) => cost.parts.hostRecords)),
+      hostStated: sum(costs.map((cost) => cost.parts.hostStated)),
+      subRuns: sum(costs.map((cost) => cost.parts.subRuns)),
+    },
+  }
+}
+
+/**
  * Asks the host for the records of the runs named, and says whether it could.
  *
  * With no provider the answer is no records and the state `none`. A provider
@@ -479,7 +641,15 @@ export function buildRunReports(input: ReportInput): ReadonlyMap<string, RunRepo
   const childrenOf = new Map<string, ReportRunInput[]>()
   for (const run of input.runs) {
     const parent = run.listing.parentRunId
-    if (parent === undefined || !byId.has(String(parent))) continue
+    // A run that names itself as its parent is not beneath itself. Nesting it
+    // would put a second copy inside the first and count its cost twice.
+    if (
+      parent === undefined ||
+      !byId.has(String(parent)) ||
+      String(parent) === String(run.listing.runId)
+    ) {
+      continue
+    }
     const list = childrenOf.get(String(parent))
     if (list === undefined) childrenOf.set(String(parent), [run])
     else list.push(run)

@@ -209,18 +209,30 @@ export function RunSections(props: {
  * and not the bill. A failed read of the host's records is said out loud, so
  * a missing figure never reads as a zero.
  */
-function CostSection(props: {
+/**
+ * A cost added up: the total, the parts it is made of, the host's records by
+ * how each was costed, and what the total leaves out. The run panel shows one
+ * run's. The conversation panel shows the whole conversation's, where each
+ * part adds up that part of every run.
+ */
+export function CostSection(props: {
   readonly cost: RunReport['cost']
   readonly hostRecordsState: HostRecordsState | undefined
   readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
+  /** What the cost is of. It changes only the hover text. */
+  readonly of?: 'run' | 'conversation'
 }) {
+  const whole = () => props.of ?? 'run'
   const money = (amount: number): string =>
     `${amount.toFixed(6)} ${props.cost.total?.currency ?? ''}`.trim()
   const parts = () =>
     [
       {
         label: 'model calls',
-        hint: "This run's own model calls, priced by the server's price sheet.",
+        hint:
+          whole() === 'run'
+            ? "This run's own model calls, priced by the server's price sheet."
+            : "Each run's own model calls, priced by the server's price sheet.",
         amount: props.cost.parts.modelCalls,
       },
       {
@@ -235,7 +247,10 @@ function CostSection(props: {
       },
       {
         label: 'runs beneath',
-        hint: 'Every run this run started, their host records included.',
+        hint:
+          whole() === 'run'
+            ? 'Every run this run started, their host records included.'
+            : 'Every run another run started, such as a compaction, their host records included.',
         amount: props.cost.parts.subRuns,
       },
     ].filter((part) => part.amount > 0)
@@ -250,7 +265,11 @@ function CostSection(props: {
       <Section title="cost">
         <Fact
           label="total"
-          hint="The whole run: its model calls, the host's records and every run beneath."
+          hint={
+            whole() === 'run'
+              ? "The whole run: its model calls, the host's records and every run beneath."
+              : "The whole conversation: every run's model calls, the host's records and every run beneath."
+          }
         >
           <span class="mono" classList={{ 'cost-floor': !props.cost.complete }}>
             {spent() ?? '—'}
@@ -266,7 +285,7 @@ function CostSection(props: {
         <Show when={recordCount() > 0}>
           <Fact
             label="records"
-            hint="The host's records under this run and the runs beneath, by how each was costed."
+            hint={`The host's records under this ${whole()} and the runs beneath, by how each was costed.`}
           >
             <span class="mono">
               {[

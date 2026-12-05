@@ -33,12 +33,15 @@ export type Thing =
   | { readonly kind: 'tool'; readonly toolCallId: string }
   | { readonly kind: 'call'; readonly runId: string; readonly stepIndex: number }
   | { readonly kind: 'run'; readonly runId: string }
+  /** The whole conversation added up: its runs, its cost and where the money went. */
+  | { readonly kind: 'conversation' }
 
 export function sameThing(a: Thing | undefined, b: Thing | undefined): boolean {
   if (a === undefined || b === undefined || a.kind !== b.kind) return false
   if (a.kind === 'message') return b.kind === 'message' && a.nodeId === b.nodeId
   if (a.kind === 'tool') return b.kind === 'tool' && a.toolCallId === b.toolCallId
   if (a.kind === 'run') return b.kind === 'run' && a.runId === b.runId
+  if (a.kind === 'conversation') return true
   return b.kind === 'call' && a.runId === b.runId && a.stepIndex === b.stepIndex
 }
 
@@ -416,6 +419,8 @@ export function firstEventOf<E extends ChatEvent>(
     }
     if (thing.kind === 'tool') return event.toolCallId === thing.toolCallId
     if (thing.kind === 'run') return runId === thing.runId
+    // The whole conversation starts at its first event.
+    if (thing.kind === 'conversation') return true
     return event.runId === thing.runId && event.stepIndex === thing.stepIndex
   })
 }

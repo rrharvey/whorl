@@ -334,9 +334,30 @@ code,
 }
 
 .page-spend {
+  appearance: none;
+  padding: 0;
+  background: none;
+  border: none;
+  border-bottom: 1px dotted transparent;
+  border-radius: 0;
   font-size: 12px;
   color: var(--text-dim);
   min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The spend opens the whole conversation in the side panel. */
+.page-spend:hover:enabled,
+.page-spend.on {
+  background: none;
+  color: var(--text);
+  border-bottom-color: currentColor;
+}
+
+.page-spend:disabled {
+  opacity: 1;
+  cursor: default;
 }
 
 .page-meta {

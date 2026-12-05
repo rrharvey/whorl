@@ -25,11 +25,13 @@ import {
   buildRunReports,
   readHostRecords,
   rootReports,
+  summarizeConversation,
+  type ConversationReport,
   type HostRecordsState,
   type ReportRunInput,
   type RunReport,
 } from './report.js'
-import { listRuns, traceOf, type RunListing } from './runs.js'
+import { inStartOrder, listRuns, traceOf, type RunListing } from './runs.js'
 
 export interface TimelineEvent {
   /** Its position in its own stream. Unique with `runId`, not on its own. */
@@ -143,6 +145,12 @@ export interface ConversationTimeline {
   readonly reports?: readonly RunReport[]
   /** Whether the host's records were read into the reports. */
   readonly hostRecords?: HostRecordsState
+  /**
+   * The whole conversation added up: a row for each of `reports`, the
+   * conversation's cost and time, and where the money went. The same object
+   * `GET /conversations/:id/report` answers with.
+   */
+  readonly report?: ConversationReport
 }
 
 export interface TimelineOptions extends CostOptions {
@@ -161,7 +169,8 @@ export interface TimelineOptions extends CostOptions {
  * It also builds the report of every run no other run started, from the same
  * streams and rows, with the host's records from `options.hostRecords`. A
  * provider that throws does not fail the timeline. The reports then hold no
- * records, and `hostRecords` says the read failed.
+ * records, and `hostRecords` says the read failed. `report` adds those reports
+ * up for the whole conversation, the same object `conversationReport` answers.
  */
 export async function conversationTimeline(
   driver: StorageDriver,
@@ -173,9 +182,8 @@ export async function conversationTimeline(
     listRuns(driver, scope),
   ])
 
-  // Numbered by when each run started. A run whose stream recorded no window
-  // keeps the place `listRuns` gave it.
-  const ordered = listings.toSorted((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+  // Numbered by when each run started.
+  const ordered = inStartOrder(listings)
 
   const events: TimelineEvent[] = []
   // Which run wrote each run event, so a conversation event that names one as
@@ -254,6 +262,13 @@ export async function conversationTimeline(
       ...prices,
     }),
   )
+  const report = summarizeConversation({
+    runs: reportInputs,
+    conversationEvents,
+    roots: reports,
+    hostRecords: host.state,
+    ...prices,
+  })
   const calls: TimelineModelCall[] = []
   for (const record of records) {
     if (record.kind !== 'model-call' || record.runId === undefined) continue
@@ -292,6 +307,7 @@ export async function conversationTimeline(
     metrics: totalUp(records),
     reports,
     hostRecords: host.state,
+    report,
   }
 }
 

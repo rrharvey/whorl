@@ -52,6 +52,8 @@ export interface TimelineBatch {
   readonly reports?: ConversationTimeline['reports']
   /** Whether the server could read the host's records into the reports. */
   readonly hostRecords?: ConversationTimeline['hostRecords']
+  /** The whole conversation added up, as the server built it on this look. */
+  readonly report?: ConversationTimeline['report']
 }
 
 /**
@@ -88,6 +90,10 @@ export function mergeTimeline(
     batch.hostRecords === undefined || sameJson(current.hostRecords, batch.hostRecords)
       ? current.hostRecords
       : batch.hostRecords
+  const report =
+    batch.report === undefined || sameJson(current.report, batch.report)
+      ? current.report
+      : batch.report
   if (
     events === current.events &&
     runs === current.runs &&
@@ -95,7 +101,8 @@ export function mergeTimeline(
     calls === current.calls &&
     priceSheet === current.priceSheet &&
     reports === current.reports &&
-    hostRecords === current.hostRecords
+    hostRecords === current.hostRecords &&
+    report === current.report
   ) {
     return current
   }
@@ -107,6 +114,7 @@ export function mergeTimeline(
     ...(priceSheet === undefined ? {} : { priceSheet }),
     ...(reports === undefined ? {} : { reports }),
     ...(hostRecords === undefined ? {} : { hostRecords }),
+    ...(report === undefined ? {} : { report }),
   }
 }
 

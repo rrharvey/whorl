@@ -95,38 +95,3 @@ export function costGaps(cost: CostRollup): readonly string[] {
   }
   return gaps
 }
-
-/** A conversation's total, added up from the reports of its runs that no other run started. */
-export interface ConversationCost {
-  readonly amount: number
-  readonly currency: string
-  /** False when any run's figure is a floor. */
-  readonly complete: boolean
-}
-
-/**
- * Adds the root reports' totals. Each holds the runs beneath it, so adding
- * only the roots counts every run once. Answers `undefined` when no run has a
- * total.
- */
-export function conversationCost(
-  reports: readonly RunReport[] | undefined,
-): ConversationCost | undefined {
-  let amount = 0
-  let currency: string | undefined
-  let complete = true
-  for (const report of reports ?? []) {
-    const total = report.cost.total
-    if (!report.cost.complete) complete = false
-    if (total === undefined) continue
-    // The server prices every run with the one sheet it was given, so the
-    // currencies agree. A mismatch would mean a figure could not be added.
-    if (currency !== undefined && total.currency !== currency) {
-      complete = false
-      continue
-    }
-    currency = total.currency
-    amount += total.amount
-  }
-  return currency === undefined ? undefined : { amount, currency, complete }
-}

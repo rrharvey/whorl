@@ -2,13 +2,14 @@
 
 The run report answers two questions about one turn: how long it took, and what it cost
 in full. The dev tools server builds it, and `GET /runs/:id/report` and
-`whorl runs report` print the same object. The web UI draws it too, because the
-conversation's timeline carries the report of every run.
+`whorl runs report` print the same object. The conversation report adds a whole
+conversation up from the same reports. The web UI draws both from the conversation's
+timeline.
 
 The report joins three sources. The run's own stream says when each step, model call,
 reply check and tool call started and ended. The metrics rows say what each model call
 cost under the price sheet. The host's records say what each tool spent on outside calls,
-such as a paid search or a small model the tool called. The report puts all three into
+such as a paid search or a small model. The report puts all three into
 one tree. A run that the run started, such as a compaction, sits inside the step it ran
 in.
 
@@ -20,7 +21,7 @@ exactly to the run's elapsed time.
 
 The report never guesses. A total that left something out says so, by count, and marks
 itself as a floor. A dollar amount a host stated joins a total only when the price sheet
-is in dollars. The report never adds two currencies together.
+is in dollars.
 
 ## What the report holds
 
@@ -126,6 +127,42 @@ tool call. A wait on a client is never the slowest tool call.
 `breakdown` adds up the run and every run beneath it by model, by tool, and by the kind
 of host record. A model row says whether whorl or the host made the call.
 
+## The whole conversation
+
+`conversationReport(driver, scope, options)` adds a conversation up. It reads every run,
+asks the host for their records once, and builds the report of each run that no other
+run started. We call those the root runs. A run beneath another sits inside its parent's
+report, so adding only the root runs counts every run once.
+`GET /conversations/:id/report` and `whorl conversations report <conversationId>` answer
+with the same object, and the conversation's timeline carries it as `report`.
+
+The answer holds these fields:
+
+- `runs`: one row for each root run, in the order the runs started. A row has the run's
+  id, number, outcome, span, cost, and elapsed and active time.
+- `wallMs`: the conversation's first event to its last, on every stream. It includes the
+  time between runs, such as a person typing.
+- `runMs`: each row's elapsed time, added up.
+- `activeMs`: each row's active time, added up. A run's active time is its elapsed time
+  less the wait on a client.
+- `cost`: every row's cost added up. The total is a floor when any row's is.
+- `breakdown`: every row's breakdown, merged by model, by tool and by kind of host record.
+- `hostRecords` and `priceSheet`, as in the run report.
+
+**A row's number is the timeline's.** The timeline numbers every run in the order it
+started, runs beneath included. The conversation report uses the same numbers, so "run 3"
+names the same run in the chat and in the report. The rows can skip a number where a run
+beneath started between two root runs.
+
+**Each part of the cost adds up the same part of every row.** The conversation's
+`modelCalls` part holds the root runs' own model calls, and its `subRuns` part holds the
+runs beneath them. We kept the parts apart because a single sum would hide where the
+money went.
+
+**The tool rows can add up to more than the total.** A tool call's amount holds every run
+it started, and that run's own tool calls have rows too. The model rows and the kind rows
+count each call and each record once.
+
 ## Reading it from the shell
 
 `whorl runs report <runId> --conversation <id>` prints the answer. `--config <path>`
@@ -135,6 +172,8 @@ config file's own directory, and `--db` wins over it. The config's `hostOptions`
 unused, so `verify` and `replay` still need a bin that passes a host. A bin that embeds
 `runCli` and passes its own options keeps them, and the config fills only what is
 missing. Without `--config` the report still prints, unpriced and without records.
+`whorl conversations report <conversationId>` prints the conversation report and takes
+the same flags.
 
 ## Reading it in the web UI
 
@@ -150,6 +189,9 @@ for the same run. We put the reports on the timeline because the screen already 
 it every time the conversation grows. A second route would have meant a second request on
 every change.
 
-The header adds up only the root reports, because each one already holds the runs beneath
-it. A host records provider that throws does not fail the timeline. The reports then hold
-no records, and the header shows a badge that says the records were not read.
+The timeline also carries `report`, the conversation report. The header shows its cost
+and the time spent in runs. Clicking the header opens the whole conversation in the side
+panel: a row for each root run, the cost and its parts, and the three breakdowns. A row
+opens its run. A host records provider that throws does not fail the timeline. The
+reports then hold no records, and the header shows a badge that says the records were not
+read.

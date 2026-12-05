@@ -8,7 +8,7 @@ import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clockTools, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { conversationCost, runCost } from './cost.js'
-import { runReport } from './report.js'
+import { runReport, type ReportNode, type RunReport } from './report.js'
 import { conversationTimeline } from './timeline.js'
 
 describe('conversationTimeline', () => {
@@ -214,6 +214,20 @@ describe('conversationTimeline', () => {
   })
 })
 
+/** The ids of the runs directly beneath a report, wherever in it they sit. */
+function subRunsOf(report: RunReport | undefined): readonly RunId[] {
+  if (report === undefined) return []
+  const found: RunId[] = []
+  const walk = (nodes: readonly ReportNode[]): void => {
+    for (const node of nodes) {
+      if (node.kind === 'sub-run') found.push(node.report.runId)
+      else if ('children' in node) walk(node.children)
+    }
+  }
+  walk([...report.steps.flatMap((step) => step.children), ...report.loose])
+  return found
+}
+
 describe('conversationTimeline reports', () => {
   let driver: SqliteDriver
 
@@ -289,8 +303,10 @@ describe('conversationTimeline reports', () => {
 
     expect(timeline.reports?.map((report) => report.runId)).toStrictEqual([parent, other])
     expect(timeline.hostRecords).toStrictEqual({ state: 'read', records: 2 })
-    const nested = timeline.reports?.[0]?.loose.find((node) => node.kind === 'sub-run')
-    expect(nested?.kind === 'sub-run' ? nested.report.runId : undefined).toBe(child)
+    // The run beneath is in the parent's report. With the real clock it can
+    // start in the same millisecond as the parent's last step, which places it
+    // in that step. Otherwise it is loose. Either place is right.
+    expect(subRunsOf(timeline.reports?.[0])).toStrictEqual([child])
   })
 
   it('adds the root reports up to every model call plus the host records', async () => {

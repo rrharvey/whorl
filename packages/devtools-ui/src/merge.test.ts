@@ -1,6 +1,6 @@
 import type { ConversationTimeline, TimelineEvent, TimelineRun } from '@rrharvey/whorl-devtools'
 import { describe, expect, it } from 'vitest'
-import { event, metrics, report, rollup, run } from './fixtures.test-support.js'
+import { conversationReport, event, metrics, report, rollup, run } from './fixtures.test-support.js'
 import { mergeTimeline } from './merge.js'
 
 const said = (seq: number, ts: number, runId?: string): TimelineEvent =>
@@ -109,6 +109,26 @@ describe('mergeTimeline', () => {
     const merged = mergeTimeline(before, { events: [said(1, 100)], reports: changed })
     expect(merged).not.toBe(before)
     expect(merged.reports).toBe(changed)
+  })
+
+  it('takes a changed conversation report even when nothing else moved', () => {
+    const reports = [report('r1', 0, 10, [], { cost: rollup({ amount: 0.5 }) })]
+    const before: ConversationTimeline = {
+      ...timeline([said(1, 100)]),
+      reports,
+      report: conversationReport(reports),
+    }
+    const changed = conversationReport(reports, { wallMs: 99 })
+    const merged = mergeTimeline(before, { events: [said(1, 100)], reports, report: changed })
+    expect(merged).not.toBe(before)
+    expect(merged.report).toBe(changed)
+
+    const same = mergeTimeline(merged, {
+      events: [said(1, 100)],
+      reports,
+      report: conversationReport(reports, { wallMs: 99 }),
+    })
+    expect(same).toBe(merged)
   })
 
   it('changes nothing when the reports and the read state are the same', () => {

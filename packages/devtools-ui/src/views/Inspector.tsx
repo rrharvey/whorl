@@ -1,6 +1,6 @@
 /**
  * The side panel for one thing picked in the chat: a message, a tool call, a
- * model call, or a run.
+ * model call, a run, or the whole conversation.
  *
  * A model call and a tool call each get a panel with tabs, in `CallPanel` and
  * `ToolPanel`. A run and a message have less to say, so each is one panel a
@@ -38,6 +38,7 @@ import {
 import { costGaps, findReport, findToolCall } from '../run-report.js'
 import type { StreamItem } from '../stream.js'
 import { buildTrace } from '../trace.js'
+import { ConversationPanel } from './ConversationPanel.jsx'
 import { CallPanel, type CallTab } from './CallPanel.jsx'
 import type { StepRef } from './DiffTab.jsx'
 import {
@@ -280,6 +281,17 @@ export function Inspector(props: {
               frame={props.frame}
               onInspect={props.onInspect}
               onShowEvents={props.onShowEvents}
+            />
+          )}
+        </Match>
+
+        <Match when={props.thing.kind === 'conversation' && props.timeline.report} keyed>
+          {(report) => (
+            <ConversationPanel
+              conversationId={props.conversationId}
+              report={report}
+              frame={props.frame}
+              onInspect={props.onInspect}
             />
           )}
         </Match>
