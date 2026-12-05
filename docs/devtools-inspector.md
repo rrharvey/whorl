@@ -227,6 +227,9 @@ button that copies it. A coding agent reading a run gets what the screen shows.
 - `GET /runs/:id/report` and `whorl runs report` return one turn's time split and full
   cost, with host records and runs beneath nested.
   [`run-report.md`](./run-report.md) describes the report.
+- `GET /conversations/:id/report` and `whorl conversations report` return the whole
+  conversation added up, with a row for each run no other run started. The conversation
+  panel shows it.
 
 ## Open issues
 

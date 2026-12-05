@@ -775,6 +775,20 @@ Status: done. Where the code differs from the design:
 
 ### Stage 5: the conversation rollup
 
+Status: done. Where the code differs from the design:
+
+- `ConversationReport` also carries `priceSheet`, as `RunReportAnswer` does.
+- `summarizeConversation` builds it from the root reports, so `conversationReport` and
+  the timeline answer alike. The timeline carries it as `report`, and the web UI reads
+  the header and the panel from there with no second request.
+- The conversation's cost parts add up each part of every row. `rollup` alone would have
+  put the whole amount under `subRuns`.
+- `inStartOrder` in `runs.ts` numbers runs for both the timeline and the report.
+- `buildRunReports` no longer nests a run that names itself as its parent inside itself.
+  It had counted that run's cost twice.
+- The panel opens from the header as a new side panel subject, `conversation`, which the
+  URL carries.
+
 - `conversationReport` in `report.ts`, `GET /conversations/:id/report`,
   `whorl conversations report`, and the summary panel.
 - Docs: `docs/devtools.md`, `docs/devtools-web-ui.md`.
