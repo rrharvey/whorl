@@ -1,12 +1,12 @@
 # Finding and watching streams
 
-A storage driver answers two kinds of question beyond reading and writing a stream. A
-stream is one ordered list of events. Each conversation has one, and each run inside it
+A storage driver answers two kinds of question beyond reading and writing a [stream](./glossary.md#stream). A
+stream is one ordered list of [events](./glossary.md#event). Each [conversation](./glossary.md#conversation) has one, and each [run](./glossary.md#run) inside it
 has its own. A run is everything the agent does to answer one message.
 
 The first question is "what do you hold". `listStreams` returns a conversation's
 streams, `listConversations` returns a person's conversations, and `listTenants` returns
-every tenant. Whorl learns everything else by reading the log. It cannot learn which
+every [tenant](./glossary.md#tenant). Whorl learns everything else by reading the [log](./glossary.md#log). It cannot learn which
 streams exist that way, because it needs to know a stream before it can read it. The
 driver already knows, so the driver answers.
 
@@ -32,24 +32,24 @@ reports a run that opened its stream and crashed before writing anything, which 
 can announce.
 
 The driver only answers which streams exist. How runs relate, such as which run started
-a sub-run, comes from the log, through each run's `parentRunId`. The driver never
+a [sub-run](./glossary.md#sub-run), comes from the log, through each run's `parentRunId`. The driver never
 decodes a record, so it never becomes a second source of truth.
 
 Pass `after` with a stream to get only the streams created after it. A long conversation
-gains a run stream every turn, and a reader that checks for new runs would otherwise
+gains a run stream every [turn](./glossary.md#turn), and a reader that checks for new runs would otherwise
 read the whole list each time. A driver given a cursor it does not hold, because the
 stream never existed or was destroyed, returns the whole list. The conformance kit
 checks the order and the cursor on every driver.
 
 Two streams opened at the same moment can commit in the other order, so a stream can
-appear after a newer one. A projection, a view built by reading the log, keeps the 17
+appear after a newer one. A [projection](./glossary.md#projection), a view built by reading the log, keeps the 17
 newest streams it has seen. It passes the oldest of them as `after`, lists the rest
 again on each pass, and skips the ones it already started.
 
 ## Finding a person's conversations: `listConversations`
 
-`listConversations` takes a tenant and an optional principal, and returns that
-principal's conversations. A principal is the stand-in id for a user that the host
+`listConversations` takes a tenant and an optional [principal](./glossary.md#principal), and returns that
+principal's conversations. A principal is the stand-in id for a user that the [host](./glossary.md#host)
 issues. Records store stand-in ids, never names or emails, and only the host holds the
 mapping to a person. [`events-reference.md`](./events-reference.md) has more on ids.
 

@@ -1,9 +1,20 @@
 # Whorl documentation
 
-The pages are grouped by what you are doing. Start with [`start-here.md`](./start-here.md)
-to learn what whorl is, then [`user-guide.md`](./user-guide.md) to build an agent on it.
-Every page opens with a short summary that carries the key points, and the body explains
-the rest in plain language.
+The pages are grouped by what you are doing. If you are new to Whorl, read the five
+pages of the reading path below in order. Together they explain what Whorl is and how it
+works, in about 6,500 words. Then [`user-guide.md`](./user-guide.md) walks you through
+building an agent. Every page opens with a short summary that carries the key points.
+[`glossary.md`](./glossary.md) defines the words Whorl uses.
+
+## Learn how Whorl works
+
+| Step | Document                                               | What it covers                                                     |
+| ---- | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| 1    | [`start-here.md`](./start-here.md)                     | What Whorl is, the one idea behind it, a five-minute try, packages |
+| 2    | [`how-a-turn-runs.md`](./how-a-turn-runs.md)           | One message in, one answer out, with every event it writes         |
+| 3    | [`context-assembly.md`](./context-assembly.md)         | How the prompt is built for each model call                        |
+| 4    | [`surviving-a-crash.md`](./surviving-a-crash.md)       | What is stored, and how a conversation survives a crash            |
+| 5    | [`seeing-what-happened.md`](./seeing-what-happened.md) | The dev tools, the run report, cost, diagnostics and audit         |
 
 ## Build an agent
 
@@ -15,6 +26,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`configuring-an-agent.md`](./configuring-an-agent.md)           | One agent definition, and how whorl-dev, a server, and an eval place it            |
 | [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay        |
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
+| [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
 | [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |
 | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
@@ -46,24 +58,21 @@ Test a change against recorded conversations before it ships.
 
 ## Internals
 
-How whorl works inside. Read these to change whorl or to debug below the API.
+How Whorl works inside, beyond the reading path. Read these to change Whorl or to debug below the API.
 
-| Document                                                           | What it covers                                                                 |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| [`start-here.md`](./start-here.md)                                 | What whorl is, the package map, the five-minute path, where the project stands |
-| [`how-a-turn-runs.md`](./how-a-turn-runs.md)                       | One message in, one answer out, with every event it writes                     |
-| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps                   |
-| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                   |
-| [`context-assembly.md`](./context-assembly.md)                     | How the prompt gets built: the purity rule, resolvers, budgets, rendering      |
-| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                              |
-| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why                |
-| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags      |
-| [`surviving-a-crash.md`](./surviving-a-crash.md)                   | Durability tiers, resume, stalled writers, and races on the head               |
-| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped                 |
-| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers      |
-| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream             |
-| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection               |
-| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision                 |
+| Document                                                           | What it covers                                                            |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps              |
+| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay              |
+| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                         |
+| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why           |
+| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags |
+| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped            |
+| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers |
+| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream        |
+| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection          |
+| [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                         |
+| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision            |
 
 ## Reference
 

@@ -1,24 +1,24 @@
 # Recording a tool's outside calls
 
 A tool handler often calls services whorl never sees, such as a paid forecast search, an
-embedding API or a small model that writes a summary. Whorl records only what the run
-observes, so those calls stay out of the log. A host that keeps its own table of them
-hands the dev tools a `hostRecords` provider, and the run report nests each row under the
+embedding API or a small model that writes a summary. Whorl records only what the [run](./glossary.md#run)
+observes, so those calls stay out of the [log](./glossary.md#log). A [host](./glossary.md#host) that keeps its own table of them
+hands the dev tools a `hostRecords` provider, and the [run report](./glossary.md#run-report) nests each row under the
 tool call that made it. A host with no table of its own can use the recorder whorl ships
 instead.
 
 `createHostRecorder` in `whorl-metrics` builds the recorder. A handler wraps each outside
 call in `recorder.record`, which times the call, notes whether it finished or threw, and
-writes one host record keyed on the run and the tool call. Inside the call, the handler
+writes one [host record](./glossary.md#host-record) keyed on the run and the tool call. Inside the call, the handler
 reports its cost the way the service bills: token counts for a model, a quantity for a
-metered service, or a dollar amount the service already stated. The price sheet prices
+metered service, or a dollar amount the service already stated. The [price sheet](./glossary.md#price-sheet) prices
 the first two when the report is read, so a corrected price reprices every old record.
 
 The rows go in a store beside the log. The recorder keeps them in memory until it is
 given a store. `whorl-dev` gives it the SQLite store in its own database, and a host on
 Postgres passes the Postgres store when it creates the recorder. A store that fails never
 fails the tool. Whorl's destroy step does not reach these rows, so a host that destroys
-a conversation calls `recorder.erase` for it too.
+a [conversation](./glossary.md#conversation) calls `recorder.erase` for it too.
 
 ## Recording a call
 
@@ -68,10 +68,10 @@ const weather = tool({
 
 `record` hands back whatever the work returned, so wrapping a call changes nothing about
 the handler's own logic. A throw is recorded as `failed` and thrown again. The handler
-passes its own `context` as it is. A tool's context, a reply check's input and a hook's
+passes its own `context` as it is. A tool's context, a reply check's input and a [hook](./glossary.md#hook)'s
 context each hold the `scope`, `runId` and `stepIndex` the recorder reads, and a tool's
 context also holds the `toolCallId`. The recorder copies those four fields and nothing
-else, so the principal and the conversation path never land in a row.
+else, so the [principal](./glossary.md#principal) and the conversation path never land in a row.
 
 `kind` is any short word the host picks, and `label` is the line the report shows. The
 recorder is not tied to model calls. A record carries whichever cost shape fits how the
@@ -158,7 +158,7 @@ The dev tools bind only a recorder that has no store, so they leave this one alo
 because the rows already in memory would be lost. `recorder.canBind` says whether a call
 would succeed.
 
-Each durable store keeps one table, `host_records`, keyed on tenant, conversation and the
+Each durable store keeps one table, `host_records`, keyed on [tenant](./glossary.md#tenant), conversation and the
 record's id. The run id has its own column, because a reader asks for the rows of a set
 of runs. The rest of the record is JSON. Each store creates its table with
 `CREATE TABLE IF NOT EXISTS`, so a database written before the table existed gains it
@@ -173,7 +173,7 @@ The recorder writes each record twice. A `running` row goes in before the work s
 A process that crashes mid-call then still leaves a row saying the money may have been
 spent. The final row replaces it when the work ends, with the end time, the outcome and
 the line items. Both writes are awaited. A reader that wakes on the tool call's closing
-event therefore finds the final row.
+[event](./glossary.md#event) therefore finds the final row.
 
 A store that fails never fails the tool. The recorder hands the error to `onError` and
 carries on, and the work's own answer comes back as usual. `onError` defaults to
@@ -187,12 +187,12 @@ quote the request it failed on, and a row is no place for a credential.
 
 The recorder stamps times with `Date.now` unless it is given `now`. An event's `ts` comes
 from the same kind of clock, so a record's time lines up with its tool call's. A host
-that passes its own clock to a turn passes the same one to the recorder. The report clips
+that passes its own clock to a [turn](./glossary.md#turn) passes the same one to the recorder. The report clips
 a record's time to its run, so a clock that drifts never adds time the run did not take.
 
 ## Erasing a conversation's records
 
-`destroyMarkedConversation` removes a conversation's streams and blobs. It does not reach
+`destroyMarkedConversation` removes a conversation's streams and [blobs](./glossary.md#blob). It does not reach
 any store's tables, the recorder's included. The metrics and audit stores behave the same
 way. Their rows hold no content, though, and a host record can, in its label, its facts
 and a kept payload. So a host that destroys a conversation also calls:
@@ -214,5 +214,5 @@ const removed = await recorder.erase(scope)
 ## Open issues
 
 - Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
-- A run id for slot resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
+- A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#163](https://github.com/rrharvey/whorl/issues/163))
 - The destroy step calling erasers ([#167](https://github.com/rrharvey/whorl/issues/167))

@@ -1,39 +1,31 @@
 # How the prompt is built
 
 This is the third page of the reading path in [`start-here.md`](./start-here.md). Read it
-to learn what Whorl sends the model on each step, where each part comes from, and how
-Whorl can later prove what it sent. It also matters if you write a hook, a resolver or
-your own assembly policy.
+to learn what Whorl sends the model on each [step](./glossary.md#step), where each part comes from, and how
+Whorl can later prove what it sent. It also matters if you write a [hook](./glossary.md#hook), a [resolver](./glossary.md#resolver) or
+your own [assembly policy](./glossary.md#assembly-policy).
 
-A turn is one user message and the agent's reply. Each step of a turn makes one call to
+A [turn](./glossary.md#turn) is one user message and the agent's reply. Each step of a turn makes one call to
 the model. Before that call, Whorl assembles the request from three sources:
 
 - the system prompt the agent declared
-- the messages on the conversation's current branch
-- the slots, named pieces of host state the model sees beside the messages, such as a
+- the messages on the [conversation](./glossary.md#conversation)'s current branch
+- the [slots](./glossary.md#slot), named pieces of host state the model sees beside the messages, such as a
   user's settings or the files open in an editor
 
 An assembly policy decides what goes in and in what order. Whorl's default policy,
 `whorl/default`, covers most agents ([`default-assembly-policy.md`](./default-assembly-policy.md)).
-A renderer then turns the policy's choices into the bytes one provider expects.
+A [renderer](./glossary.md#renderer) then turns the policy's choices into the bytes one provider expects.
 
-Whorl asks every policy to follow one rule: build the request only from what the log
+Whorl asks every policy to follow one rule: build the request only from what the [log](./glossary.md#log)
 recorded, with code whose version the log also records. The log is where Whorl writes
-every event. When a policy keeps the rule, the dev tools can rebuild any past request
+every [event](./glossary.md#event). When a policy keeps the rule, the dev tools can rebuild any past request
 byte for byte and check it against the hash Whorl recorded when it was sent.
 
 Work that needs the network or the clock runs before assembly, in a proposal hook. A hook
 changes the request only through recorded writes, such as a slot write. A resolver turns
 a slot's stored reference into text, and Whorl checks its output against a hash recorded
 when the reference was written.
-
-## Words on this page
-
-- **Step:** one call to the model, and the tool calls its answer asks for.
-- **Run:** Whorl's work on one turn. A run has one or more steps.
-- **Path:** the messages from the start of the conversation to the current one, along
-  the current branch.
-- **Slot member:** one item a slot shows the model, such as one open file.
 
 ## One step, start to finish
 
@@ -49,11 +41,11 @@ flowchart LR
 ```
 
 1. Proposal hooks run and write what they found to the log.
-2. Whorl reads the path and replays the slot writes along it to get each slot's current
+2. Whorl reads the [path](./glossary.md#path) and replays the slot writes along it to get each slot's current
    members ([`conversation.md`](./conversation.md#slot-state-is-computed-from-the-log)).
 3. Resolvers turn each reference member into text.
-4. The policy's `decide` picks the blocks to send and records every choice the messages
-   alone do not explain, such as a dropped old message, as a deviation.
+4. The policy's `decide` picks the [blocks](./glossary.md#block) to send and records every choice the messages
+   alone do not explain, such as a dropped old message, as a [deviation](./glossary.md#deviation).
 5. The renderer turns the blocks into the provider's request.
 6. Whorl writes `context.assembled`, the record of everything that decided the request,
    with a hash of the exact bytes sent. [`context-record.md`](./context-record.md)
@@ -95,9 +87,9 @@ slot members. The log then records exactly what the hook found.
 If a hook throws, the step fails. A hook with `bestEffort: true` is skipped instead, and
 Whorl records a `proposal-hook-skipped` deviation.
 
-One set of hooks serves every turn a host runs, so each hook gets a
+One set of hooks serves every turn a [host](./glossary.md#host) runs, so each hook gets a
 [`ProposalHookContext`](./reference/api/@rrharvey/whorl-run.md#proposalhookcontext) that
-says whose turn it is: the tenant and conversation, the run, the step index, the clock
+says whose turn it is: the [tenant](./glossary.md#tenant) and conversation, the [run](./glossary.md#run), the step index, the clock
 value and the path. An agent definition holds its hooks beside its tools
 ([`configuring-an-agent.md`](./configuring-an-agent.md)).
 
@@ -132,7 +124,7 @@ outside edit writes a slot operation as `system`.
 ## Fitting the budget
 
 The policy has to decide what to cut before the request goes out, and the provider's
-token count arrives only after. So the policy measures with an estimator, which gets a
+token count arrives only after. So the policy measures with an [estimator](./glossary.md#estimator), which gets a
 byte count and returns a size. The default, `whorl/chars-4@1`, divides bytes by four.
 The policy drops whole old messages until the request fits, and records each drop as an
 `evicted` deviation, so a rebuild repeats the cut without measuring again. If the

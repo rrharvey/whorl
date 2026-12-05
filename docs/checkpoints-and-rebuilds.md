@@ -1,18 +1,18 @@
 # Checkpoints and rebuilds
 
-Read this page if you write a projection, run one in production, or need to know why a
-deletion is waiting. Whorl records every event in a log, an ordered list of events kept
+Read this page if you write a [projection](./glossary.md#projection), run one in production, or need to know why a
+deletion is waiting. Whorl records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept
 on disk. A projection is a view built from the log, the way a checked-out working tree in
 git is a copy you can delete and rebuild from the commit history. Audit, metrics and eval
 scores are projections. Each one reads the log at its own pace.
 
-A checkpoint is a projection's saved bookmark. It says "this reader has handled this
+A [checkpoint](./glossary.md#checkpoint) is a projection's saved bookmark. It says "this reader has handled this
 stream up to this position." The storage driver saves the bookmarks, and two things
 depend on them:
 
 - **Restarts.** A restarted projection carries on from its bookmark. It does not replay
   everything from the start, which can be the difference between a second and an hour.
-- **Deletion.** Whorl destroys a conversation only after every registered reader's
+- **Deletion.** Whorl destroys a [conversation](./glossary.md#conversation) only after every registered reader's
   bookmark has passed everything being deleted. No reader is left with a hole it can
   never fill.
 
@@ -26,8 +26,8 @@ The driver methods behind this page are in [`storage.md`](./storage.md).
 
 ## What a checkpoint is
 
-A checkpoint holds a reader name, a stream and a `seq`. A stream is one ordered list of
-events. Each conversation has its own stream, and so does each run, Whorl's work on one
+A checkpoint holds a reader name, a [stream](./glossary.md#stream) and a `seq`. A stream is one ordered list of
+events. Each conversation has its own stream, and so does each [run](./glossary.md#run), Whorl's work on one
 turn of the conversation. `seq` is an event's position in its stream, counting from 1.
 The checkpoint holds no other data. Each reader stores its own output.
 
@@ -71,7 +71,7 @@ A projection that depends on the single transaction works only on these two driv
 - **A checkpoint may move backwards.** The driver allows it, because it cannot tell a
   rebuild from a mistake. Never do it to a reader that something is reading from. The
   rebuild section explains why.
-- **Checkpoints take no epoch.** An epoch lets a new writer take over a stream, and a
+- **Checkpoints take no [epoch](./glossary.md#epoch).** An epoch lets a new writer take over a stream, and a
   reader does not write. Two processes that share a reader name overwrite each other's
   checkpoints, so a reader name must name one reader and stay the same across restarts.
 
@@ -87,7 +87,7 @@ before reaching the position.
 
 `followConversation` tells a projection to read a conversation's own stream and every
 run stream under it. It checks for new run streams about once a second. Calling it again
-for a conversation already followed starts nothing new, so a host can call it on every
+for a conversation already followed starts nothing new, so a [host](./glossary.md#host) can call it on every
 request.
 
 `unfollowConversation` lets go of one conversation:
@@ -128,7 +128,7 @@ every deletion, which is the safe direction.
 - **The register has no default.** A host that runs no projections passes an empty one
   on purpose. A default could not tell that host from one that forgot its projections.
 - **Register only readers that save checkpoints.** Diagnostics and the client stream keep
-  none, and registering one would hold up every deletion in the tenant.
+  none, and registering one would hold up every deletion in the [tenant](./glossary.md#tenant).
 - **To retire a reader, remove it from the register.** Deletion stops waiting for it at
   once. The reader itself keeps running until you stop it.
 - **Never reuse a retired name.** The new reader would resume from the old one's
@@ -167,7 +167,7 @@ Rebuild this way instead:
 
 1. Build the new version under a second reader name, registered as catching up.
 2. Let it catch up.
-3. Move reads over to it, and register it as a normal reader, in one step.
+3. Move reads over to it, and register it as a normal reader, in one [step](./glossary.md#step).
 
 A projection cannot be rebuilt from the log across a destruction. A destroyed
 conversation's records are gone, so a rebuilt reader has a hole where it was. For audit,

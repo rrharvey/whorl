@@ -2,7 +2,7 @@
 
 This is the fourth page of the reading path in [`start-here.md`](./start-here.md). Read it
 to learn what Whorl writes to disk, when, and what a crash can and cannot lose. Whorl
-records every event in a log, an ordered list of events kept on disk. An event is one
+records every [event](./glossary.md#event) in a [log](./glossary.md#log), an ordered list of events kept on disk. An event is one
 fact, such as "the model answered" or "a tool started".
 
 Whorl sends two kinds of event. Durable events go into the log. Transient events, such as
@@ -13,27 +13,17 @@ harmless.
 Whorl makes four promises about the log:
 
 - It never has holes. An event reaches disk only after every event before it.
-- A crash loses at most what the run wrote since its last flush to disk. Whorl flushes
-  at least once per step, before each call to the model.
+- A crash loses at most what the [run](./glossary.md#run) wrote since its last [flush](./glossary.md#flush) to disk. Whorl flushes
+  at least once per [step](./glossary.md#step), before each call to the model.
 - A crash never loses the record of a tool that changes something outside Whorl. Whorl
   waits for the disk before such a tool runs.
-- Only one process writes to a stream at a time. When a stalled process wakes up, a new
+- Only one process writes to a [stream](./glossary.md#stream) at a time. When a stalled process wakes up, a new
   writer has already taken over, and the old writer's next write is rejected.
 
 A process that resumes a run reads its position from the log and needs nothing from the
 process that crashed. A run that pauses to wait on the browser resumes the same way. When
 two browser tabs race to change the same conversation, the one that is behind gets its
 command rejected and learns the real state.
-
-## Words on this page
-
-- **Run:** Whorl's work on one turn, from the user's message to the agent's answer.
-- **Step:** one request to the model, its response, and the tool calls that response
-  asked for. A run has one or more steps.
-- **Stream:** one ordered list of events. Each conversation has one, and each run has its
-  own.
-- **`seq`:** an event's position in its stream, counting up from 1.
-- **Flush:** writing buffered events and waiting until the disk confirms them.
 
 ## Durable and transient events
 
@@ -45,16 +35,16 @@ flowchart LR
   loop -->|transient delta| live[Connected clients]
 ```
 
-Durable events are few per step and stable. One writer numbers each with `seq`, and
+Durable events are few per step and stable. One [writer](./glossary.md#writer) numbers each with `seq`, and
 every reader reads them from the log. Transient events are the many small pieces of
-streamed text and tool arguments, called deltas. They skip the log and never take a
+streamed text and tool arguments, called [deltas](./glossary.md#delta). They skip the log and never take a
 `seq`. Nothing that might be dropped ever took a number, so the log has no gaps, and a
 resumed process finds the next number by reading the end of the log.
 
 Every transient fact appears again in a durable event. That covers timing too:
 `model.response.completed` carries `firstTokenAt` and `lastTokenAt`, which only the
 stream saw. So Whorl may drop deltas freely, a reconnecting client replays only durable
-events, and the conversation builds its messages from `message.appended` alone.
+events, and the [conversation](./glossary.md#conversation) builds its messages from `message.appended` alone.
 [Record 0003](./decisions/0003-streamed-text-stays-out-of-the-log.md) has the reasoning,
 and [`streaming-and-interruption.md`](./streaming-and-interruption.md) covers the order
 of deltas and text the user saw before a response stopped.
@@ -77,7 +67,7 @@ The loop flushes and waits at each of these events:
 - `tool.call.started` for a tool that pauses the run to wait on the client. The client
   now holds work the log must know about.
 - `model.request.started`, before the request goes out. The provider may bill a request
-  nobody reads, and a host's recovery must be able to find it.
+  nobody reads, and a [host](./glossary.md#host)'s recovery must be able to find it.
   [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs) covers recovery.
 - `message.appended` for a completed model response. The user has read it, so a crash
   must not let resume write a different answer.
@@ -102,7 +92,7 @@ Transient events never reach the log.
 
 A run pauses, its process stalls, and a new process resumes the run. If the old process
 then wakes up, both would write to the same stream from the same `seq`. Whorl stops this
-with an epoch, a number saved with the stream. Opening a stream gives the new writer a
+with an [epoch](./glossary.md#epoch), a number saved with the stream. Opening a stream gives the new writer a
 higher epoch, and the storage driver rejects any write with an older one. The new writer
 takes over and the old writer's next write is rejected.
 [Record 0002](./decisions/0002-one-writer-per-stream.md) covers the choice, and
@@ -110,7 +100,7 @@ takes over and the old writer's next write is rejected.
 
 The epoch stops duplicate writes. It does not stop a duplicate effect: a stalled process
 may have started a tool before it stalled. A tool guards against that with its
-idempotency key, a value that stays the same each time the same call runs.
+[idempotency key](./glossary.md#idempotency-key), a value that stays the same each time the same call runs.
 
 Each run, including each sub-agent run, has its own stream and its own `seq` numbers. One
 run's flushes never wait on another's, so sub-agents running side by side stay side by
@@ -141,7 +131,7 @@ waiting from the log. Pausing and crash recovery are one mechanism.
 
 ## Races on the head
 
-The head is the message where the conversation's current branch ends. Two tabs, a person
+The [head](./glossary.md#head) is the message where the conversation's current branch ends. Two tabs, a person
 taking over from the agent, or a resumed run can all try to move it at once.
 
 Every command that moves the head or adds a message carries `expectedHeadNodeId`. The

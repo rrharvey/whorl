@@ -1,6 +1,6 @@
 # The client protocol
 
-A whorl host talks to its clients over one stream per conversation and a handful of
+A whorl host talks to its clients over one [stream](./glossary.md#stream) per [conversation](./glossary.md#conversation) and a handful of
 HTTP routes. This page is the contract for a client written in any language. It says
 what goes over the wire, how a client rebuilds the conversation from it, how it resumes
 after a dropped connection, and what it may and may not assume. `whorl-browser` is the
@@ -8,17 +8,17 @@ reference client, and the rules here are the ones it follows.
 
 The contract has three parts, all in
 [`packages/browser/protocol/`](../packages/browser/protocol). A JSON Schema describes
-every event, frame, and HTTP body. Seven fixtures record whole conversations as a client
+every [event](./glossary.md#event), frame, and HTTP body. Seven fixtures record whole conversations as a client
 sees them, with the state the reference client is in at chosen points. A fixture schema
 describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
-the fixtures and matching every checkpoint.
+the fixtures and matching every [checkpoint](./glossary.md#checkpoint).
 
 The core rules, up front. Every request names protocol version 1 in a `Whorl-Protocol`
 header. The client builds its message tree from durable events alone.
-Token deltas show the answer early, may be dropped, and never replay, so a client throws
+Token [deltas](./glossary.md#delta) show the answer early, may be dropped, and never replay, so a client throws
 away everything provisional on each new connection. The client saves one position per
 stream, read from each event's own `seq`, and sends both when it reconnects. It drops a
-second copy of any event id. Every write names the head the client believes is current,
+second copy of any event id. Every write names the [head](./glossary.md#head) the client believes is current,
 and a stale one gets a 409 with the real head. Unknown event types and unknown fields
 get ignored.
 
@@ -36,9 +36,9 @@ The schema describes protocol version 1, and `ProtocolVersion` holds that number
 
 The published schema allows fields and event types it does not list, because a client
 ignores what it does not recognize. The tests in `packages/browser` load a strict copy
-that refuses both, so a field the host sends and the schema forgot fails the build. They
+that refuses both, so a field the [host](./glossary.md#host) sends and the schema forgot fails the build. They
 hold three sources to it. The first is one raw event of every forwarded type, typed
-against the TypeScript event types and run through the real projection. The second is
+against the TypeScript event types and run through the real [projection](./glossary.md#projection). The second is
 every frame and HTTP answer from a real host running real turns. The third is the
 fixtures. A last check pins the type list. Every type the framework writes is either
 listed or comes out of the projection dropped.
@@ -68,11 +68,11 @@ a request that proves no identity with 401, and one that may not use the route w
 before the route runs. A refused stream answers with a JSON body and no events.
 whorl-browser reports it and retries like a dropped connection, so a header function
 that refreshes a token gets another chance. The schema leaves identity out of every
-request shape. The reference host's `identity` resolver is in [`hosting.md`](./hosting.md).
+request shape. The reference host's `identity` [resolver](./glossary.md#resolver) is in [`hosting.md`](./hosting.md).
 
 The protocol's own query parameters are three:
 
-- `runId`: one run to watch besides the conversation. A connection watches at most one.
+- `runId`: one [run](./glossary.md#run) to watch besides the conversation. A connection watches at most one.
 - `sinceConversationSeq`: the highest `seq` seen on the conversation stream.
 - `sinceRunSeq`: the highest `seq` seen on the watched run's stream.
 
@@ -147,8 +147,8 @@ with a `runId` counts on that run's stream, and one without counts on the conver
 when the event arrives. Events in older logs carry no `toolCallId`.
 
 The host's projection drops everything else before it reaches the stream. The prompt
-recipe (`context.assembled`), the request record (`model.request.started`), provider
-retries, slot writes, and the deletion mark never go out. Neither do reasoning deltas or
+[recipe](./glossary.md#recipe) (`context.assembled`), the request record (`model.request.started`), provider
+retries, [slot](./glossary.md#slot) writes, and the deletion mark never go out. Neither do reasoning deltas or
 partial tool arguments. Tool arguments are tagged `tool-io` and redacted by default, and a
 delta carries no tags to redact by, so `toClientEvent` keeps argument deltas off the
 stream entirely.
@@ -164,20 +164,20 @@ The dropped events still took their numbers, so a run's `seq` jumps on the clien
 gap in `seq` as loss.
 
 Content rides events as a list of parts, and each part's `kind` says where its bytes are.
-An `inline` part holds them in `data`, a `ref` part points at a stored blob by `uri`, and
+An `inline` part holds them in `data`, a `ref` part points at a stored [blob](./glossary.md#blob) by `uri`, and
 a `redacted` part means the host withheld them. All three carry `mediaType`, `bytes`,
 `hash`, and `tags`. By default a client
 sees the user's words and the model's output, and every tool argument and tool result
-arrives redacted. [`content-parts.md`](./content-parts.md) has the tags.
+arrives redacted. [`content-parts.md`](./content-parts.md) has the [tags](./glossary.md#tag).
 
 ## Building the tree
 
 A fold is a function that reads events in order and builds up a view, like `reduce` over
 an array. The client folds the tree from three durable events and nothing else.
 
-- `message.appended` adds the node under `parentNodeId` and moves the head to it. A node
+- `message.appended` adds the [node](./glossary.md#node) under `parentNodeId` and moves the head to it. A node
   already in the tree, or a parent the client has never seen, leaves the tree unchanged.
-- `branch.created` records that the next message starts a branch at `fromNodeId`. It is
+- `branch.created` records that the next message starts a [branch](./glossary.md#branch) at `fromNodeId`. It is
   descriptive, because the fork already shows as a node with two children. Its `reason`
   is `edit`, `regenerate`, `retry`, or `fork`, and the list may grow.
 - `path.moved` moves the head to a node that already exists. It appends nothing.
@@ -186,7 +186,7 @@ The current path runs from a root down through parents to the head.
 
 Nothing orders events across streams. The answer's `message.appended` travels on the
 conversation stream and its `model.response.completed` on the run stream, and either can
-arrive first. In a replay, the reference host sends the conversation's events before the
+arrive first. In a [replay](./glossary.md#replay), the reference host sends the conversation's events before the
 run's.
 
 An assistant message with `fromToolCall` set has no model response at all. A tool's
@@ -200,7 +200,7 @@ Two things are in flight until a durable event settles them.
 **Streamed text.** Each `model.output.delta` carries `anchorId`, `deltaIndex`, and
 `text`. The client joins the text per `anchorId` in arrival order. `anchorId` names an
 event the client never receives, so it is only a grouping key. A gap in `deltaIndex`
-means a delta was dropped or merged, and both are legal. The streamed text for a step
+means a delta was dropped or merged, and both are legal. The streamed text for a [step](./glossary.md#step)
 clears when `model.response.completed` or `model.response.failed` arrives with the same
 `runId` and `stepId`.
 

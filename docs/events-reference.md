@@ -1,6 +1,6 @@
 # Events reference
 
-Every event Whorl writes is an envelope plus a payload. The envelope answers, years
+Every [event](./glossary.md#event) Whorl writes is an envelope plus a payload. The envelope answers, years
 later, who did this, in which conversation, and in what order. The payload carries the
 fact itself. Events are never edited after they are written, so a field that cannot be
 filled in later has to be in the envelope from the start.
@@ -10,8 +10,8 @@ Type names follow `entity.lifecycle`, lowercase and dotted: `tool.call.started`,
 subscribe by prefix, such as `tool.*`, and handle every type in a family the same way.
 
 Every event belongs to one of two scopes. A run-scoped event carries a `runId` and is
-numbered on that run's own stream. A run is Whorl's work on one turn. A
-conversation-scoped event has no `runId` and is numbered on the conversation's stream.
+numbered on that run's own stream. A [run](./glossary.md#run) is Whorl's work on one [turn](./glossary.md#turn). A
+conversation-scoped event has no `runId` and is numbered on the [conversation](./glossary.md#conversation)'s stream.
 Some facts, such as a user editing a message while the agent is idle, have no run to
 belong to.
 
@@ -54,7 +54,7 @@ policy does.
 `initiator` and `principal` exist for audit. A tool call the model asked for and one the
 user asked for run the same code, and they are different facts. `initiator` names the
 kind of actor, and `principal` names which one. Whorl never looks inside `principal`,
-just as it never looks inside `tenantId`. The host defines identity.
+just as it never looks inside `tenantId`. The [host](./glossary.md#host) defines identity.
 
 ### Stand-in ids
 
@@ -86,14 +86,14 @@ nonsense.
   stream. `branch.created`, `path.moved`, `context.state.*`, `message.appended` and the
   `conversation.*` events live here.
 
-Which scope a type may use is fixed by the type, never chosen by the writer.
+Which scope a type may use is fixed by the type, never chosen by the [writer](./glossary.md#writer).
 `message.appended` and `context.state.*` appear in both. `tool.call.expired` and
 `run.status.changed` also appear on the conversation stream: the first for a pause whose
 run is gone, the second to tell a conversation reader which run to follow.
 `conversation.agent.bound` may appear only at `seq` 1.
 
 Nothing orders events across streams, and nothing needs to. `causedBy` links cause and
-effect, and each stream has no gaps within itself.
+effect, and each [stream](./glossary.md#stream) has no gaps within itself.
 [Record 0035](./decisions/0035-events-have-two-scopes.md) explains why there is no
 stand-in "session run" for conversation events.
 
@@ -122,9 +122,9 @@ list is closed.
 No payload may hold a collection that grows with the length of the run. A turn-start
 event that carried the whole history would store every message once per turn: a 100-turn
 run with 2 KB messages would write about 10 MB of events for 200 KB of content. The
-context record restates large fields only now and then
+[context record](./glossary.md#context-record) restates large fields only now and then
 ([`context-record.md`](./context-record.md#full-statements-and-pointers)), and large
-content goes to the blob store ([`content-parts.md`](./content-parts.md)).
+content goes to the [blob](./glossary.md#blob) store ([`content-parts.md`](./content-parts.md)).
 
 ## Reader rules
 

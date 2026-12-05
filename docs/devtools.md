@@ -6,33 +6,24 @@ ways:
 
 - **The web UI**, started with `whorl-dev`. It is your agent's client while you develop.
   You type in the browser, and the answer arrives on the same screen that shows every
-  event the turn recorded. It ships as `@rrharvey/whorl-devtools-ui`.
+  [event](./glossary.md#event) the [turn](./glossary.md#turn) recorded. It ships as `@rrharvey/whorl-devtools-ui`.
 - **The `whorl` CLI**, which prints JSON. It is built for coding agents that read your
   agent's runs: what failed, what it cost, what the model saw.
 - **A function library**, which both of the above call. The web UI and the CLI never
-  compute an answer of their own, so they cannot disagree about what a run cost.
+  compute an answer of their own, so they cannot disagree about what a [run](./glossary.md#run) cost.
 
-Almost everything here reads. The log and the stores already hold every answer, and the
+Almost everything here reads. The [log](./glossary.md#log) and the stores already hold every answer, and the
 dev tools lay them out. The one deep check is the context rebuild: the dev tools rebuild
 the exact request the model was sent at any step and compare its hash with the recorded
 one.
 
-Two safety rules matter. The dev tools never take over the writer of a conversation a
+Two safety rules matter. The dev tools never take over the [writer](./glossary.md#writer) of a [conversation](./glossary.md#conversation) a
 live application owns. And trying a change against a recorded run always goes through a
 replay, so the recorded run is never touched.
 
 [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-under-whorl-dev) shows
 how to start `whorl-dev` with your agent. [`devtools-inspector.md`](./devtools-inspector.md)
 covers the side panel that shows one model call, tool call or run in full.
-
-## Words this page uses
-
-- **Run:** the work Whorl does to answer one user message, recorded on a stream of its
-  own.
-- **Step:** one call to the model within a run, with any tool calls it makes.
-- **Event:** a record of one fact, such as "a tool call finished". The log is the ordered
-  list of events.
-- **Tenant:** one customer's isolated space. A tenant id is a stand-in the host issues.
 
 ## The web UI
 
@@ -47,8 +38,8 @@ steps.
 | Side panel      | One message, tool call, model call or run, in full       | "Inspect", or clicking a call |
 | Event stream    | Every event, with one lane per run and each raw payload  | "Events" in the header        |
 
-The header shows what the whole conversation spent, across every branch. Clicking it
-shows the cost run by run, and by model, tool and kind of host record.
+The header shows what the whole conversation spent, across every [branch](./glossary.md#branch). Clicking it
+shows the cost run by run, and by model, tool and kind of [host record](./glossary.md#host-record).
 
 ### Talking to your agent
 
@@ -71,15 +62,15 @@ does. What you watch while you chat is the record itself.
 
 A run line sits under the last thing the run produced. It shows how the run ended, its
 steps, its time, its tokens and its full cost. Full cost counts the run's model calls,
-the host's records of outside calls, and every run inside it, such as a compaction. A
+the [host](./glossary.md#host)'s records of outside calls, and every run inside it, such as a [compaction](./glossary.md#compaction). A
 cost that leaves something out reads "at least". Failed tool calls and retried model
 requests show on the line, so you never have to dig to learn something went wrong.
 
-Money shows only when you give `whorl-dev` a price sheet. Without one, cost reads
+Money shows only when you give `whorl-dev` a [price sheet](./glossary.md#price-sheet). Without one, cost reads
 `unpriced` and the tokens still show. [`run-report.md`](./run-report.md) explains how the
 cost and time add up.
 
-A reply a guardrail checked wears a badge: `checked`, `replaced`, `edited` or
+A reply a [guardrail](./glossary.md#guardrail) checked wears a badge: `checked`, `replaced`, `edited` or
 `check failed`. A guardrail is your code that checks a reply before the user sees it.
 
 ### Live updates
@@ -115,7 +106,7 @@ Three rules make it easy for a program to drive:
 
 - **It prints JSON only.** The objects match what the server returns, field for field.
 - **Each output carries the ids the next command takes.** A list of failed runs gives
-  run ids a replay accepts. A replay gives a run id a compare accepts.
+  run ids a [replay](./glossary.md#replay) accepts. A replay gives a run id a compare accepts.
 - **The exit code is the answer.** 0 means it ran and the answer is clean. 1 means it ran
   and the answer is not, such as a replay that diverged. 2 means it could not run.
 
@@ -136,7 +127,7 @@ call. A record still running at the last update shows its end on the next event.
 
 ## Naming tenants
 
-The dev tools only know tenant ids. Pass `labelTenant` to `createDevtoolsServer` to show
+The dev tools only know [tenant](./glossary.md#tenant) ids. Pass `labelTenant` to `createDevtoolsServer` to show
 a name beside each id. A request that names no tenant gets the database's only tenant. With
 none or several, the server answers 400 with `code` set to `no-tenants` or
 `ambiguous-tenant`, and the request must pass `?tenant=`. On an empty database the
@@ -174,5 +165,5 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 - Auth beyond loopback ([#35](https://github.com/rrharvey/whorl/issues/35))
 - Interactive chat in the CLI ([#36](https://github.com/rrharvey/whorl/issues/36))
 - Missing dev tools views, promote to case, and annotate ([#72](https://github.com/rrharvey/whorl/issues/72))
-- Review skill for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))
+- Review [skill](./glossary.md#skill) for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))
 - Request diff in the CLI ([#144](https://github.com/rrharvey/whorl/issues/144))

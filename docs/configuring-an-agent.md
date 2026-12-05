@@ -2,8 +2,8 @@
 
 `defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
 definition holds the model, the system prompt and its version, sampling, per-step
-settings, the step ceiling, the budget, the tools, the slots, the resolvers, the
-pre-assembly hooks, the skills, and the guardrail. Every host reads the same definition, so the
+settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
+pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrail](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
 development UI, a production server, and an eval suite all run the same agent.
 
 A definition leaves out five things, because each one belongs to where the agent runs.
@@ -133,21 +133,21 @@ export const notesAgent = defineAgent({
 the same text for the same `ref` and `versionId` every time, because a later rebuild of
 the prompt relies on that. So a reference names a version of the note, and the resolver
 reads that version. A hook reads `context.scope` to learn whose turn it is, because one
-hook serves every conversation. `addBy` lists who may write a slot. A hook writes as
+hook serves every [conversation](./glossary.md#conversation). `addBy` lists who may write a slot. A hook writes as
 `system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
-**The log keeps a reference's hash, never its text.** For a `ref` member, the step's
+**The [log](./glossary.md#log) keeps a reference's hash, never its text.** For a `ref` member, the step's
 record holds the `ref`, the `versionId` and a hash of the text the resolver returned. The
 host's store is the only place that text lives. A resolver that reads the current state of
 a file or a row breaks the contract the first time that source changes. After that,
 resolving the old version gives different text, and the step cannot be rebuilt.
 Whorl notices only when it runs the resolver again and the hash does not match. It then
-records a `slot-member-drifted` deviation and marks the step `snapshot-only`.
+records a `slot-member-drifted` [deviation](./glossary.md#deviation) and marks the step `snapshot-only`.
 
 So pick the member kind by where the content's history lives. Use a `ref` when the host
 already keeps every version, such as a notes app with revision history, and the content is
-too large to copy into every run. Use a `value` when the host has only the current state,
+too large to copy into every [run](./glossary.md#run). Use a `value` when the host has only the current state,
 such as a settings file that is edited in place. A hook can read the source, render it,
 and propose the text as a `value`, and the log then holds exactly what the model saw.
 
@@ -156,7 +156,7 @@ own records. Its member reaches the model in a `<context>` tag, which the model 
 to rely on. The `open-note` slot leaves `trust` out, so it is `external`. A person wrote
 the note, and the note could hold text that tries to give the model orders. Its member
 goes out in an `<untrusted_data>` tag.
-[`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice that
+[`slot-content-trust.md`](./slot-content-trust.md) covers the [tags](./glossary.md#tag) and the notice that
 explains them.
 
 ### A tool that writes a slot
@@ -197,7 +197,7 @@ to it. So the slot's `addBy` must list `model` for the tool to set it, and `remo
 list it for the tool to clear it. A write the slot does not allow is recorded as refused,
 and the model still gets the result. So is a write to a slot the agent does not declare,
 and a `ref` member whose resolver fails. The change shows from the next step. A tool that
-also ends the turn still writes, and the next turn shows the change.
+also ends the [turn](./glossary.md#turn) still writes, and the next turn shows the change.
 
 `defineAgent` refuses a `trust: 'host'` slot whose `addBy` lists `model`. So a slot a
 tool fills always reaches the model in an `<untrusted_data>` tag. To show content the
@@ -250,7 +250,7 @@ const openNote = tool({
 ```
 
 The policy keeps each kept result with the call that asked for it. A result marked
-`isError` takes no place. A compaction that summarizes the turns around a kept result
+`isError` takes no place. A [compaction](./glossary.md#compaction) that summarizes the turns around a kept result
 keeps the result right after the summary. A result past the count becomes an ordinary
 turn again, so the kept text stays bounded.
 [`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
@@ -311,7 +311,7 @@ as it is, so `whorl-dev --config whorl.config.ts` needs no build step. `whorl-de
 config with a plain `import()`, so any file Node can import works.
 
 The paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
-file's own folder, so a path in the file means the same thing wherever
+file's own folder, so a [path](./glossary.md#path) in the file means the same thing wherever
 `whorl-dev` starts. The secret key file is the exception. `agentServeConfig` places it
 beside `db` as seen from the folder `whorl-dev` starts in. So run `whorl-dev` from the
 config's folder, or give `db` as an absolute path.
@@ -334,7 +334,7 @@ can hold the same `hostOptions` beside everything else.
 ### Showing what it costs
 
 `whorl-dev` shows tokens for every run. It shows money only when the config hands it a
-price sheet, because whorl ships no prices. Provider prices change and contracts differ,
+[price sheet](./glossary.md#price-sheet), because whorl ships no prices. Provider prices change and contracts differ,
 so a table inside whorl would be wrong for someone within a quarter. Without a sheet,
 every figure reads `unpriced`.
 
@@ -402,7 +402,7 @@ the SQLite file ([`host-records.md`](./host-records.md)).
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it
-can supply. The identity resolver says who is calling and which tenant they belong to.
+can supply. The identity resolver says who is calling and which [tenant](./glossary.md#tenant) they belong to.
 The driver says where the log lives. The secret key comes from the host's secret store:
 
 <!-- docs-check setup
@@ -445,7 +445,7 @@ of code, which is the server above written less plainly.
 `replayCase` takes `agentRunOptions(definition, provider)` too. It writes the slot members
 the case recorded into the eval conversation before the turn starts, so it runs no hooks.
 It still reads the slot declarations from the definition. A declaration is configuration,
-and configuration is what an experiment's variants change.
+and configuration is what an [experiment](./glossary.md#experiment)'s variants change.
 [`evals.md`](./evals.md) covers the rest.
 
 ## Open issues

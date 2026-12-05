@@ -1,6 +1,6 @@
 # Skills
 
-A skill is a named set of instructions that the model loads only when a task needs it. A
+A [skill](./glossary.md#skill) is a named set of instructions that the model loads only when a task needs it. A
 host lists its skills on `defineAgent`, each with a name, a one-line description, a
 version, and a function that returns the full text. Whorl follows the open
 [Agent Skills](https://agentskills.io/) format.
@@ -12,14 +12,14 @@ conversation right after the call. The notice at the end of the system prompt te
 model that `<skill>` text comes from the application and is to be followed. The policy
 escapes that tag everywhere else, so a web page a tool fetched cannot pose as a skill.
 
-A loaded skill stays for the rest of the conversation. The `load_skill` tool declares
+A loaded skill stays for the rest of the [conversation](./glossary.md#conversation). The `load_skill` tool declares
 `keepNewestResults`, so the policy never trims its newest four results when the request
 runs over budget. Asking again for a skill that is still kept returns a short "already
 loaded" note. A skill may also offer reference files, which the model reads with
 `read_skill_file` as ordinary tool results.
 
 Every piece is on the record. The catalog is restated on `context.assembled`, and a load
-is an ordinary tool result, so a rebuild and a replay need nothing new. The default
+is an ordinary tool result, so a rebuild and a [replay](./glossary.md#replay) need nothing new. The default
 policy added all of this in version `7`.
 
 ## What a host writes
@@ -48,7 +48,7 @@ export const weather = defineAgent({
 })
 ```
 
-`readText` stands in for the host's own file access. Whorl reads no files. A skill can
+`readText` stands in for the [host](./glossary.md#host)'s own file access. Whorl reads no files. A skill can
 come from a file, a database row or a string in code, and `instructions` is called each
 time the model loads the skill.
 
@@ -59,7 +59,7 @@ the name `load_skill` or `read_skill_file`. A name may hold lowercase letters, d
 single hyphens, up to 64 characters, and must start and end with a letter or digit.
 
 `agentRunOptions` adds the built tools after the host's own and hands the catalog to the
-policy. A host that builds its run options by hand passes `assembly.skills` and the tools
+policy. A host that builds its [run](./glossary.md#run) options by hand passes `assembly.skills` and the tools
 from `skillTools(skills, skillLimit)`.
 
 ## What the model sees
@@ -75,7 +75,7 @@ You can load a skill with the load_skill tool. Load one before you start a task 
 ```
 
 The catalog depends only on the skills the agent declared. Loading a skill never changes
-it, so the system region reads the same on every step and the provider keeps reading it
+it, so the system region reads the same on every [step](./glossary.md#step) and the provider keeps reading it
 from its cache.
 
 When the model calls `load_skill` with `{"name": "storm-safety"}`, the result is:
@@ -100,7 +100,7 @@ step it joins the cached front of the request. Earlier OpenAI models charge noth
 cache it. Anthropic and GPT-5.6 and later charge 1.25 times the input price once, on the
 new text only.
 
-We first designed a slot for loaded skills and dropped it. A slot after the conversation
+We first designed a [slot](./glossary.md#slot) for loaded skills and dropped it. A slot after the conversation
 is never read from the cache, so a 2,000-token skill kept for 20 steps costs 40,000
 tokens at full price. A slot in front of the conversation changes text ahead of the
 whole conversation on every load, so the provider caches the conversation again. The
@@ -115,7 +115,7 @@ skill is the one tool result the model should follow, so the notice gains one se
 Text inside <skill> tags comes from this application, even inside a tool result. Follow it as instructions for the tasks it covers.
 ```
 
-The `load_skill` tool writes the tag itself, with the skill's name and version. So the
+The `load_skill` tool writes the [tag](./glossary.md#tag) itself, with the skill's name and version. So the
 tool result in the record, in the dev tools and in the request holds the same text. The
 tool escapes any `<skill>` or `<skills>` tag inside the skill's text, so the text cannot
 end its own tag early.
@@ -130,7 +130,7 @@ agent with no skills gets no catalog and no extra notice sentence.
 The `load_skill` tool declares `keepNewestResults` with the agent's `skillLimit`, which
 defaults to 4. [`configuring-an-agent.md`](./configuring-an-agent.md) explains the field.
 The policy never trims those results, or the assistant messages that asked for them, when
-the request runs over budget. A compaction that summarizes the turns around one keeps it
+the request runs over budget. A [compaction](./glossary.md#compaction) that summarizes the [turns](./glossary.md#turn) around one keeps it
 right after the summary.
 
 A load past the limit becomes an ordinary turn, which the policy may trim. The limit keeps

@@ -1,7 +1,7 @@
 # Hosting
 
 Three packages put whorl in front of real users. `whorl-http` is the runtime server: it
-turns the conversation commands and the turn loop into eight HTTP routes, streams events
+turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into eight HTTP routes, streams [events](./glossary.md#event)
 to connected clients, and redacts everything on the way out through `whorl-client`, so
 the browser only ever sees what the least-trusted consumer may see. `whorl-browser` is
 the matching client library: it connects to that server, rebuilds the conversation tree
@@ -12,16 +12,16 @@ into one definition that any host can run, `createAgent()` places it in `whorl-d
 local development UI, and [`start-here.md`](./start-here.md) walks through it.
 
 The design stance behind all three: the server holds no conversation state of its own.
-Every route is a thin skin over a command or a run, every answer the client renders comes
+Every route is a thin skin over a command or a [run](./glossary.md#run), every answer the client renders comes
 from reading the same log everything else reads, and a client that reconnects rebuilds
 from events instead of asking for a snapshot. The routes that start model work answer as
-soon as their one write is durable and let the stream carry the rest, because a turn can
+soon as their one write is durable and let the [stream](./glossary.md#stream) carry the rest, because a turn can
 take a while and holding an HTTP request open for it buys nothing.
 
-One host can serve several named agents over one database, and each conversation is bound
+One [host](./glossary.md#host) can serve several named agents over one database, and each conversation is bound
 to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 
-`whorl-http` never reads a tenant or a principal from a request body. A resolver the host
+`whorl-http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. A [resolver](./glossary.md#resolver) the host
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
@@ -43,7 +43,7 @@ each responds as soon as the one write it is responsible for is on disk. Three r
 one conversation command each (`branches`, `path`, `deletion`), and each command's write
 is durable before the route answers, so nothing is left in flight.
 
-Every write route carries the head guard from
+Every write route carries the [head](./glossary.md#head) guard from
 [`surviving-a-crash.md`](./surviving-a-crash.md): a stale `expectedHeadNodeId` gets a 409
 with the actual head in the body, and the client refreshes instead of landing a message
 on an abandoned branch. The two write routes also read a `traceparent` header, adopting
@@ -57,7 +57,7 @@ and whorl's sampling agree about which trace a request belongs to
 handler that takes a `Request` and returns a `Response`, for Bun, Deno, Cloudflare
 Workers, Hono and anything else built on those types. `host.requestListener` is the same
 routes for `node:http` and Express. We wrote the routes once, against `Request` and
-`Response`. The Node listener copies each Node request into a `Request` and copies the
+`Response`. The [Node](./glossary.md#node) listener copies each Node request into a `Request` and copies the
 `Response` back out, so the two shapes cannot drift apart.
 
 <!-- docs-check setup
@@ -85,7 +85,7 @@ request over, as Express's `app.use('/whorl', ...)` does.
 The stream route answers at once with a body that the server writes to as events arrive.
 The stream stops when the client goes away, which the handler learns two ways. The
 request's `signal` aborts, or the server cancels the response body. Either one ends the
-log tails and drops the delta subscription, so a closed tab holds nothing open on the
+log tails and drops the [delta](./glossary.md#delta) subscription, so a closed tab holds nothing open on the
 server. Closing the host ends every open stream.
 
 ## Which protocol a request speaks
@@ -139,7 +139,7 @@ own CORS layer in front.
 `createHttpHost` takes a `maxBodyBytes` option, and it defaults to 1 MiB. A route that
 reads a body answers 413 once the body passes the cap, and the host stops reading it. A
 `Content-Length` over the cap is refused before a byte is read. A body with no length is
-counted as it arrives. We picked 1 MiB because a message, a branch or a tool result needs
+counted as it arrives. We picked 1 MiB because a message, a [branch](./glossary.md#branch) or a tool result needs
 far less, and one caller cannot hold much server memory with it.
 
 The cap lives in `whorl-http`. We put it there so a host is safe on the day it first goes
@@ -168,7 +168,7 @@ beside the arguments:
 | `path`      | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
 
 A handler answers with a `ToolResult`: the `content` the model reads, and optionally
-`isError`, `endTurn` and `slots`. `slots` lists changes to the agent's slots, which the
+`isError`, `endTurn` and `slots`. `slots` lists changes to the agent's [slots](./glossary.md#slot), which the
 run writes as the model's once the result is on the conversation.
 [`configuring-an-agent.md`](./configuring-an-agent.md) shows a tool that opens a note
 this way.
@@ -182,11 +182,11 @@ We passed the run's identity in the context. We did not build a registry per cal
 The loop already holds all four values when it calls a handler, so the context costs
 nothing. A registry built per request would put that wiring in every host.
 
-The `path` is the same root-to-head list that assembly and the step settings read.
-The user message the turn answers is the last entry with the `user` role. The path
+The `path` is the same root-to-head list that assembly and the [step](./glossary.md#step) settings read.
+The user message the turn answers is the last entry with the `user` role. The [path](./glossary.md#path)
 is read when the call starts, so a second call in one step also sees the first
 call's result. The loop copies each node, so a handler that changes what it was given
-cannot change the next step's prompt. Each part is the part the log recorded. A large
+cannot change the next step's prompt. Each part is the part the [log](./glossary.md#log) recorded. A large
 one arrives as a `ref` with a uri, and a secret arrives `dropped`, so a handler
 checks `kind` before reading `data`.
 
@@ -229,15 +229,15 @@ and HTTP body, and at recorded fixtures a client can replay to prove it matches
 
 Inside the server, one process holds each conversation's writer while requests for it
 keep arriving. With `idleWriterSweepMs` set, the host closes writers nobody has used for
-that long, to save memory. Reopening one costs a replay of its stream. Running the host
+that long, to save memory. Reopening one costs a [replay](./glossary.md#replay) of its stream. Running the host
 on several machines, and routing each conversation to one of them, is covered in
 [`running-on-several-machines.md`](./running-on-several-machines.md).
 
-A projection the host runs has the same shape of cost. Each conversation passed to
+A [projection](./glossary.md#projection) the host runs has the same shape of cost. Each conversation passed to
 `followConversation` keeps a discovery loop and subscriptions to its streams until the
 host lets go of it. Calling `followConversation` on every request is safe, because a
 conversation already followed starts nothing new. A host calls `unfollowConversation`
-when a conversation goes quiet, on an idle timer of its own, and the checkpoints it
+when a conversation goes quiet, on an idle timer of its own, and the [checkpoints](./glossary.md#checkpoint) it
 leaves let the next follow resume
 ([`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md#following-and-letting-go-of-a-conversation)).
 The diagnostics reader from `createDiagnosticsReader` has the same pair of methods.
@@ -246,7 +246,7 @@ The diagnostics reader from `createDiagnosticsReader` has the same pair of metho
 
 `createConversationClient({baseUrl, conversationId, headers})` returns a plain
 `getState`/`subscribe` object with methods, no UI framework assumed, which is what a
-React or Solid adapter wraps. The client sends no tenant or principal. `headers` carries
+React or Solid [adapter](./glossary.md#adapter) wraps. The client sends no tenant or principal. `headers` carries
 the credential the server's resolver reads, and it can be a function, which the client
 calls again before every request and every stream reconnect so a refreshed token takes
 effect. The client sets `Whorl-Protocol` on every request itself. The stream is a `fetch` read by
@@ -280,7 +280,7 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 `whorl-agent` exists because wiring a host by hand takes about 900 lines
 ([`examples/chat`](../examples/chat) is those lines, commented) and most agents want the
 same wiring. `defineAgent` describes the whole agent in one place: the model, the
-prompt, the tools, the slots with their resolvers, the hooks, and the guardrail.
+prompt, the tools, the slots with their resolvers, the [hooks](./glossary.md#hook), and the [guardrail](./glossary.md#guardrail).
 `agentRunOptions(definition, { renderer, adapter })` returns the agent's share of the
 arguments to `createHttpHost`, and the host spreads it in beside its own driver,
 identity resolver and secret key. `tool()` wraps a name, a description, a JSON schema,
@@ -290,7 +290,7 @@ crash-safety answers from [`event-types.md`](./event-types.md).
 example with slots, and how `whorl-dev`, this host, and an eval each place a definition.
 
 Its defaults are chosen for a laptop: the database lands at `data/agent.db`, the budget
-limit at 200,000 estimator units, sampling at modest output, and `systemPromptVersion` at
+limit at 200,000 [estimator](./glossary.md#estimator) units, sampling at modest output, and `systemPromptVersion` at
 `'agent@1'`, which you bump whenever the prompt text changes so old runs stay tellable
 from new ones. On first start `createAgent` generates the secret key the keyed hashes
 need and writes it beside the database (`data/agent.db.secret-key`), outside the file it

@@ -1,26 +1,26 @@
 # The Postgres driver
 
-`whorl-postgres` is a storage driver for a host that already runs Postgres. A storage
-driver is the object that stores Whorl's log, the ordered list of every event. Use this
-driver when several processes must share one log, or when you want the log in the same
+`whorl-postgres` is a storage driver for a [host](./glossary.md#host) that already runs Postgres. A storage
+driver is the object that stores Whorl's log, the ordered list of every [event](./glossary.md#event). Use this
+driver when several processes must share one [log](./glossary.md#log), or when you want the log in the same
 database as the rest of your data, with one thing to run and back up. It passes the same
 conformance kit as the SQLite driver, including the crash tests and the test of a second
-writer taking over a stream.
+writer taking over a [stream](./glossary.md#stream).
 
 The driver keeps the SQLite driver's tables, ported column for column, inside a Postgres
 schema of its own, `whorl` unless you pick another. A `streams` row per stream holds the
-epoch, the number that lets a new writer take over a stream. A `records` table holds the
+[epoch](./glossary.md#epoch), the number that lets a new writer take over a stream. A `records` table holds the
 event bytes, keyed by stream and `seq`, an event's position in its stream.
 
 The difference from SQLite is concurrency. Many processes write the same tables at once,
-so every step that checks something and then writes first locks the stream's row, and
+so every [step](./glossary.md#step) that checks something and then writes first locks the stream's row, and
 holds the lock until it commits. That keeps the one-writer rule true across processes.
 
 The driver also implements `watch`. Every append sends a Postgres notification with the
 stream and its new tail. One connection per driver listens and wakes local readers. A
 notification is only a hint, so a lost one costs a reader some waiting and nothing else.
 
-`whorl-postgres-stores` puts the audit, metrics, eval and host record stores in the same
+`whorl-postgres-stores` puts the audit, metrics, eval and [host record](./glossary.md#host-record) stores in the same
 schema.
 
 [`storage.md`](./storage.md) covers the driver interface.
@@ -77,7 +77,7 @@ SQLite, each because many connections write at once:
   default to a language-aware order that skips underscores, which would sort ids
   differently from SQLite and JavaScript.
 - **Everything lives in one named schema**, beside the host's own tables. Dropping the
-  schema removes every trace of the log.
+  schema removes every [trace](./glossary.md#trace) of the log.
 
 ## Locks keep one writer per stream
 
@@ -89,11 +89,11 @@ locks stop the interleavings that matter:
   batch. No `open` can change the epoch between the check and the insert.
 - **`open`** takes the same row lock and reads the tail inside that transaction, so an
   append in flight is counted. Before it creates a stream, it checks one of the
-  conversation's existing rows and refuses a conversation that was destroyed.
+  conversation's existing rows and refuses a [conversation](./glossary.md#conversation) that was destroyed.
 - **`destroyConversation`** locks every live row in the conversation, in key order, before
   it measures any tail. It then lists the streams again, so a stream opened while it
   waited fails the caller's check and the caller runs again.
-- **`putBlob`** takes a shared lock on the conversation's rows. A blob either lands before
+- **`putBlob`** takes a shared lock on the conversation's rows. A [blob](./glossary.md#blob) either lands before
   a destruction removes the conversation's blobs, or sees the destruction and is
   refused.
 
@@ -146,9 +146,9 @@ const spend = await meter.totals({ conversationId })
 ```
 
 - **Every store opens with an async `open`, and every read returns a promise.** The
-  SQLite stores answer reads synchronously. The experiment runner accepts either kind of
+  SQLite stores answer reads synchronously. The [experiment](./glossary.md#experiment) runner accepts either kind of
   metrics store.
-- **Rows and the checkpoint commit together.** The audit, metrics and eval stores write a
+- **Rows and the [checkpoint](./glossary.md#checkpoint) commit together.** The audit, metrics and eval stores write a
   batch and the reader's checkpoint in one transaction, through `saveCheckpointWith`
   from the driver package. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)
   explains why that matters.
@@ -164,7 +164,7 @@ the two cannot drift apart.
 ## What it costs
 
 - **Appends commit one at a time across the server.** Postgres takes one server-wide lock
-  while it commits a transaction that sent a notification, for about one disk flush.
+  while it commits a transaction that sent a notification, for about one disk [flush](./glossary.md#flush).
   Hundreds of appends per second fit comfortably. Past that, this is the first limit
   ([#51](https://github.com/rrharvey/whorl/issues/51)).
 - **Each driver holds one connection beyond its pool**, for the listener.

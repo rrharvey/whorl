@@ -1,23 +1,23 @@
 # The context record
 
-Every step writes one `context.assembled` event: the record of everything that decided
+Every [step](./glossary.md#step) writes one `context.assembled` [event](./glossary.md#event): the record of everything that decided
 what the model saw. Read this page when you need to know what that record holds, or why
 a rebuild of a past request matched, failed, or could not run.
 
-The log never stores the request bytes. It stores the identity of every input, plus a
+The [log](./glossary.md#log) never stores the request bytes. It stores the identity of every input, plus a
 hash of the exact bytes sent. To check a step, the dev tools rebuild the request from the
 record, hash it, and compare. A match proves the rebuilt bytes are exactly what the model
 received. A mismatch means the record and the code have drifted apart, a failure that
 would otherwise go unnoticed. The `/verify` walkthrough in
 [`how-a-turn-runs.md`](./how-a-turn-runs.md) shows the check.
 
-A rebuild has a third outcome: inputs unavailable. The rebuild reports it when a blob or
-a full statement a pointer names is missing, when a slot reference cannot be resolved, or when the
-step was written by a policy or renderer version this build does not carry. The dev
+A rebuild has a third outcome: inputs unavailable. The rebuild reports it when a [blob](./glossary.md#blob) or
+a full statement a pointer names is missing, when a [slot](./glossary.md#slot) reference cannot be resolved, or when the
+step was written by a policy or [renderer](./glossary.md#renderer) version this build does not carry. The dev
 tools report that as "can't check", never as tampering.
 
-Two things keep the record small. Choices the assembly policy made that the messages do
-not explain are recorded as deviations, and a rebuild repeats each one. Fields too large
+Two things keep the record small. Choices the [assembly policy](./glossary.md#assembly-policy) made that the messages do
+not explain are recorded as [deviations](./glossary.md#deviation), and a rebuild repeats each one. Fields too large
 to write on every step, such as the system prompt and the tool declarations, are written
 in full now and then, with a short pointer on the steps between.
 
@@ -41,7 +41,7 @@ A few fields need a sentence:
 - `substitutions[]` says which summaries stood in for which ranges of messages.
 - `assembledAt` is the clock value assembly used. A date in the prompt comes from this
   field.
-- `systemPromptVersion` and `toolSchemaVersions` answer "did this run use the prompt we
+- `systemPromptVersion` and `toolSchemaVersions` answer "did this [run](./glossary.md#run) use the prompt we
   shipped on Tuesday" without comparing text. A rebuild does not need them.
 - `rngSeed` is reserved. No policy samples, so nothing writes it.
 
@@ -58,7 +58,7 @@ stay off the record. The drops they cause are recorded as deviations.
 ## Deviations
 
 A deviation is a choice the policy made that the messages do not explain. The policy's
-`decide` returns the blocks with the deviations, and a rebuild calls the policy's
+`decide` returns the [blocks](./glossary.md#block) with the deviations, and a rebuild calls the policy's
 `replay`, which builds the blocks from the recorded deviations with the same code.
 [Record 0033](./decisions/0033-assembly-decides-then-renders.md) explains the split.
 
@@ -97,20 +97,20 @@ pointer always names a full statement, never another pointer, and the reader che
 hash where it lands.
 
 Each run states every field in full at least once, because a pointer names a position in
-one run's stream. A large full statement moves to the conversation's blob store, the
+one run's stream. A large full statement moves to the [conversation](./glossary.md#conversation)'s blob store, the
 same way large message content does.
 
 ## What a rebuild promises
 
 `contextIntegrity: reconstructible` describes the moment the step was written. A blob can
-go missing later, or a resolver's source can change, and then the rebuild reports inputs
+go missing later, or a [resolver](./glossary.md#resolver)'s source can change, and then the rebuild reports inputs
 unavailable.
 
 The dev tools rebuild only steps written by the default policy and renderer versions this
 build carries. The system prompt never needs an old version kept, because its text is in
-the record. The estimator never does either, because its drops are recorded and a rebuild
+the record. The [estimator](./glossary.md#estimator) never does either, because its drops are recorded and a rebuild
 does not measure.
 
 ## Open issues
 
-- Historical recipe version window ([#25](https://github.com/rrharvey/whorl/issues/25))
+- Historical [recipe](./glossary.md#recipe) version window ([#25](https://github.com/rrharvey/whorl/issues/25))

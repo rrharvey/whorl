@@ -1,13 +1,13 @@
 # The default assembly policy
 
-Whorl ships one assembly policy, `whorl/default`, so an agent works without any assembly
+Whorl ships one [assembly policy](./glossary.md#assembly-policy), `whorl/default`, so an agent works without any assembly
 code of its own. An assembly policy decides what goes into each request to the model and
 in what order. This page lists what the default policy does, rule by rule. Read
-[`context-assembly.md`](./context-assembly.md) first. It explains the steps the policy
+[`context-assembly.md`](./context-assembly.md) first. It explains the [steps](./glossary.md#step) the policy
 runs inside.
 
-The request has three regions: the system region, the transcript, and the slot block.
-The system region holds the system prompt, then the skill catalog when the agent has
+The request has three regions: the system region, the transcript, and the [slot](./glossary.md#slot) block.
+The system region holds the system prompt, then the [skill](./glossary.md#skill) catalog when the agent has
 skills, then an optional date line, then a notice on how to read tagged content. The
 transcript is the messages on the current branch, oldest first. The slot block holds the
 current slot content, one tagged part per member, after the transcript unless the agent
@@ -25,18 +25,9 @@ It uses no randomness.
 The current version is `8`. The policy's id and version go on every `context.assembled`
 record, and any change to any rule below bumps the version.
 
-## Words on this page
-
-- **Node:** one message in the conversation tree.
-- **Block:** one unit of the request, such as the system region or one message.
-- **Deviation:** a recorded choice the messages alone do not explain, such as a dropped
-  message.
-- **Estimator:** the code that measures sizes. The default divides a part's UTF-8 byte
-  count by four and rounds up.
-
 ## Configuration
 
-Every field the host can set, with its default, is in
+Every field the [host](./glossary.md#host) can set, with its default, is in
 [`AssemblyConfig`](./reference/api/@rrharvey/whorl-run.md#assemblyconfig). An agent sets
 most of them through `defineAgent`. The ones that shape the request most:
 
@@ -59,14 +50,14 @@ missing value fails at startup instead.
 
 - **It is one user-role block, separate from the system prompt.** Slot content can come
   from users and outside sources, and text in the system prompt reads as instructions.
-- **Each member is its own part**, wrapped in a tag that names its source:
+- **Each member is its own part**, wrapped in a [tag](./glossary.md#tag) that names its source:
   `<untrusted_data>` for an external slot and `<context>` for a slot the host vouches
   for. [`slot-content-trust.md`](./slot-content-trust.md) covers the tags and the notice.
 - **It goes after the transcript by default.** Slot content changes between steps, and
   the provider caches the unchanged front of the request, so the changing part goes last.
   Set `slotBlockPosition: 'before'` to put state nearer the instructions.
 - **A slot's own `position` overrides the agent's setting for that slot.** Slots in front
-  form one block and slots after form another, in declaration order. Slots that hold
+  form one [block](./glossary.md#block) and slots after form another, in declaration order. Slots that hold
   still cache best in front.
 - **A slot may declare a member renderer**, host code that renders each member its own
   way, such as a table row. It gets only the member's key and content, and must answer
@@ -74,7 +65,7 @@ missing value fails at startup instead.
 
 ## What reaches the provider
 
-- **The transcript is the path from the first message to the current one.** Abandoned
+- **The transcript is the [path](./glossary.md#path) from the first message to the current one.** Abandoned
   branches never enter it.
 - **A message marked `interrupted` is left out** unless `includeInterrupted` is set.
 - **A `secret` part renders a fixed marker**, `[secret removed: <media type>, <bytes>
@@ -88,13 +79,13 @@ bytes]`.
   ([`skills.md`](./skills.md)).
 
 Leaving out an interrupted message, the secret marker and the reasoning rule are fixed
-rules that always fire the same way, so the policy records no deviation for them.
+rules that always fire the same way, so the policy records no [deviation](./glossary.md#deviation) for them.
 
 ## Fitting the budget
 
 The policy measures every block on every step and adds up the sizes. It drops messages
 until the total fits under `budgetLimit` minus the headroom. The headroom covers the
-estimator's error.
+[estimator](./glossary.md#estimator)'s error.
 
 What it never drops:
 
@@ -114,7 +105,7 @@ damage.
 After rendering, the loop measures the finished request once. If it is still over
 `budgetLimit`, the step fails with `over-hard-limit`. There is no second round of drops.
 A single message that is too big on its own, such as a huge user message, also fails the
-step, because cutting it would send text the conversation does not contain.
+step, because cutting it would send text the [conversation](./glossary.md#conversation) does not contain.
 
 When a summary replaces a range of old messages, the summary goes where the range was.
 A kept tool result inside that range stays, right after the summary, and the policy
@@ -150,8 +141,8 @@ again in its place.
 ## What it does not do
 
 No retrieval, reordering, deduplication or summarizing. A host that wants them writes a
-slot, a proposal hook or its own policy. Summaries run as child runs, started by a hook's
-`compact` call, because a policy that started a run would stop being a pure function of
+slot, a proposal [hook](./glossary.md#hook) or its own policy. Summaries run as child runs, started by a hook's
+`compact` call, because a policy that started a [run](./glossary.md#run) would stop being a pure function of
 its input.
 
 ## Open issues
@@ -159,4 +150,4 @@ its input.
 - Headroom at 5% ([#27](https://github.com/rrharvey/whorl/issues/27))
 - Accurate estimator as an opt-in ([#28](https://github.com/rrharvey/whorl/issues/28))
 - Where `includeDate` belongs ([#29](https://github.com/rrharvey/whorl/issues/29))
-- Secret marker in member renderers ([#30](https://github.com/rrharvey/whorl/issues/30))
+- Secret marker in member [renderers](./glossary.md#renderer) ([#30](https://github.com/rrharvey/whorl/issues/30))

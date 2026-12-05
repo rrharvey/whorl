@@ -1,8 +1,8 @@
 # Streaming and interruption
 
 Read this page if you build a client that shows a reply as the model writes it. Whorl sends two kinds
-of events. Durable events go into the log, the ordered list of events Whorl keeps on
-disk. Transient events go only to clients connected right now. They are deltas, the small
+of [events](./glossary.md#event). Durable events go into the [log](./glossary.md#log), the ordered list of events Whorl keeps on
+disk. Transient events go only to clients connected right now. They are [deltas](./glossary.md#delta), the small
 pieces of model output that stream in as the model writes. A transient event may be
 dropped, because a later durable event repeats every fact it carries.
 [`surviving-a-crash.md`](./surviving-a-crash.md) explains that rule.
@@ -59,31 +59,31 @@ the user's screen would disagree about what the user saw.
 
 Whorl repairs it like this. The `model.response.failed` event carries:
 
-- the partial output, as content parts
-- `deltaCount`, the number of deltas the adapter received from the provider
+- the partial output, as [content parts](./glossary.md#content-part)
+- `deltaCount`, the number of deltas the [adapter](./glossary.md#adapter) received from the provider
 
 A client can compare that number with what it displayed. The partial output is bounded
-by one response, never by the length of the run.
+by one response, never by the length of the [run](./glossary.md#run).
 
-**The partial output also becomes a message in the conversation, marked
+**The partial output also becomes a message in the [conversation](./glossary.md#conversation), marked
 `interrupted`.** Whorl appends that message only when some output arrived. We did this
 for two reasons. "Continue where you stopped" is a normal thing for a user to say, and
 content that lives only on an event cannot go into a prompt. And the conversation store
 builds message content from `message.appended` alone. If the content lived only on the
 failure event, the store would also have to read that event.
 
-The assembly policy is the code that builds each request to the model. The default
-policy leaves an interrupted message out. A host turns it on with `includeInterrupted`
+The [assembly policy](./glossary.md#assembly-policy) is the code that builds each request to the model. The default
+policy leaves an interrupted message out. A [host](./glossary.md#host) turns it on with `includeInterrupted`
 in the policy's configuration, and Whorl records that setting. The copy on the event
 stays either way. The record of what the user saw therefore does not depend on the
 conversation keeping the message.
 
-On a step that a guardrail checks, the user saw no streamed text. A guardrail is host
+On a [step](./glossary.md#step) that a [guardrail](./glossary.md#guardrail) checks, the user saw no streamed text. A guardrail is host
 code that checks each reply before the user sees it. On such a step, Whorl keeps the
 partial text off the message and stores it only on the event, tagged `internal`.
 
 **Signed reasoning.** Some providers require a signed reasoning block, the model's
-thinking plus the provider's signature, to continue a turn. A turn is one user message
-and the agent's reply. For those providers, the block is part of the conversation. It
+thinking plus the provider's signature, to continue a [turn](./glossary.md#turn). A turn is one user message
+and the agent's reply. For those providers, the [block](./glossary.md#block) is part of the conversation. It
 travels on `message.appended`, in the message's `reasoning` field, labelled with the
 provider it belongs to. `model.reasoning.delta` then repeats nothing new.

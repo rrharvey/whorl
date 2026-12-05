@@ -1,20 +1,20 @@
 # The run report
 
-The run report answers two questions about one turn: how long it took, and what it cost
+The [run report](./glossary.md#run-report) answers two questions about one [turn](./glossary.md#turn): how long it took, and what it cost
 in full. The dev tools server builds it, and `GET /runs/:id/report` and
-`whorl runs report` print the same object. The conversation report adds a whole
+`whorl runs report` print the same object. The [conversation](./glossary.md#conversation) report adds a whole
 conversation up from the same reports. The web UI draws both from the conversation's
 timeline.
 
-The report joins three sources. The run's own stream says when each step, model call,
+The report joins three sources. The [run](./glossary.md#run)'s own stream says when each [step](./glossary.md#step), model call,
 reply check and tool call started and ended. The metrics rows say what each model call
-cost under the price sheet. The host's records say what each tool spent on outside calls,
+cost under the [price sheet](./glossary.md#price-sheet). The [host](./glossary.md#host)'s records say what each tool spent on outside calls,
 such as a paid search or a small model. The report puts all three into
-one tree. A run that the run started, such as a compaction, sits inside the step it ran
+one tree. A run that the run started, such as a [compaction](./glossary.md#compaction), sits inside the step it ran
 in.
 
 Two rules shape the numbers. Cost adds up the tree, so a run's total holds its own model
-calls, its host records, and every run beneath it. Time nests, so a host record's time
+calls, its [host records](./glossary.md#host-record), and every run beneath it. Time nests, so a host record's time
 sits inside its tool call and is never added a second time. The time split gives each
 millisecond of the run to the innermost thing that held it. Its seven buckets add up
 exactly to the run's elapsed time.
@@ -58,7 +58,7 @@ cancelled run's partial spend.
 Every run and every tool call carries a `CostRollup`. Its `parts` add up to
 `total.amount`:
 
-- `modelCalls`, the run's own model calls, priced by the metrics projection.
+- `modelCalls`, the run's own model calls, priced by the metrics [projection](./glossary.md#projection).
 - `hostRecords`, the host records the price sheet priced. `priceHostRecord` in
   [`metrics.md`](./metrics.md) decides how a record is priced.
 - `hostStated`, the amounts the host stated in `costUsd`, when the sheet is in dollars.
@@ -79,7 +79,7 @@ amounts go in `apart`, so the report still shows what the host stated.
 
 ## How time is split
 
-`time.elapsedMs` runs from the run's first event to its last. The report cuts that window
+`time.elapsedMs` runs from the run's first [event](./glossary.md#event) to its last. The report cuts that window
 at every start and end it knows, and gives each piece to the innermost span that held it.
 A run beneath wins over the tool call it ran in. Where two spans at one level overlap, a
 fixed order picks one: the reply check, the model call, the tool call, the wait on a
@@ -120,7 +120,7 @@ event.
 `signals` counts over the run's own events: steps, time to the first token, the
 cache-read share of request tokens, request size step by step, stop reasons, missed tool
 calls, retries, tool errors, failures, denials and expiries, calls no handler ran, reply
-check verdicts, assembly deviations, compactions, output speed, and the slowest model or
+check verdicts, assembly [deviations](./glossary.md#deviation), compactions, output speed, and the slowest model or
 tool call. A wait on a client is never the slowest tool call.
 
 `breakdown` adds up the run and every run beneath it by model, by tool, and by the kind
@@ -139,7 +139,7 @@ The answer holds these fields:
 
 - `runs`: one row for each root run, in the order the runs started. A row has the run's
   id, number, outcome, span, cost, and elapsed and active time.
-- `wallMs`: the conversation's first event to its last, on every stream. It includes the
+- `wallMs`: the conversation's first event to its last, on every [stream](./glossary.md#stream). It includes the
   time between runs, such as a person typing.
 - `runMs`: each row's elapsed time, added up.
 - `activeMs`: each row's active time, added up. A run's active time is its elapsed time
@@ -198,8 +198,8 @@ read.
 ## Open issues
 
 - Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
-- Time for each hook and resolver ([#162](https://github.com/rrharvey/whorl/issues/162))
-- A run id for slot resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
+- Time for each [hook](./glossary.md#hook) and [resolver](./glossary.md#resolver) ([#162](https://github.com/rrharvey/whorl/issues/162))
+- A run id for [slot](./glossary.md#slot) resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
 - Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))
 - The tool call that started a run beneath ([#165](https://github.com/rrharvey/whorl/issues/165))
 - Two runs side by side ([#166](https://github.com/rrharvey/whorl/issues/166))

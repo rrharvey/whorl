@@ -1,17 +1,17 @@
 # Content parts
 
-Everywhere content appears in an event, one type carries it: `ContentPart`. A message
+Everywhere content appears in an [event](./glossary.md#event), one type carries it: `ContentPart`. A message
 body, a tool's arguments and a tool's result are all lists of parts. Read this page to
-learn how content is stored, what the tags on it mean, and how a secret stays out of the
+learn how content is stored, what the [tags](./glossary.md#tag) on it mean, and how a secret stays out of the
 log.
 
-A part either holds its bytes inline or points at a blob, content stored beside the log
+A part either holds its bytes inline or points at a [blob](./glossary.md#blob), content stored beside the [log](./glossary.md#log)
 and referred to by address. Both kinds carry the same metadata: the size, a hash, the
 media type, and a list of tags that say what kind of content it is.
 
 The tags drive redaction. Every reader treats content with no tags as sensitive and
 withholds it until a tag says otherwise. Whorl stamps five tags when it writes an event,
-so redaction never depends on a host remembering to tag. A part tagged `secret` keeps its
+so redaction never depends on a [host](./glossary.md#host) remembering to tag. A part tagged `secret` keeps its
 metadata and a keyed hash, and Whorl throws the value away before the event is written,
 so a credential never enters the log.
 
@@ -34,7 +34,7 @@ ContentPart =
   without reading a blob.
 - **The size that decides inline or blob is host policy.** It is not part of the type, so
   it can change in any release.
-- **Readers branch on the kind once, in a resolver,** never at every place content is
+- **Readers branch on the kind once, in a [resolver](./glossary.md#resolver),** never at every place content is
   used.
 - **`preview` is for debugging only.** It holds the first few characters of a blob, so a
   log stays readable in development. Never build state from it.
@@ -50,7 +50,7 @@ reference has the full type.
 - **A blob never changes, and its address is the hash of its content.** An event's
   meaning cannot change after the fact, and the hash in the event proves what the blob
   held.
-- **Every blob belongs to one conversation.** The same content is stored once within a
+- **Every blob belongs to one [conversation](./glossary.md#conversation).** The same content is stored once within a
   conversation and never shared across conversations. Deleting the conversation deletes
   its blobs. Content repeated across conversations, such as a shared prompt, is stored
   once per conversation.

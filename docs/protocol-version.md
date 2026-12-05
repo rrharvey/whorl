@@ -1,15 +1,15 @@
 # The protocol version
 
 The client protocol in [`client-protocol.md`](./client-protocol.md) has a version
-number, so a host knows which protocol each client speaks. The number is a plain whole
-number, and today it is 1. A client names it on every request and every stream
+number, so a [host](./glossary.md#host) knows which protocol each client speaks. The number is a plain whole
+number, and today it is 1. A client names it on every request and every [stream](./glossary.md#stream)
 connection in one header, `Whorl-Protocol: 1`. The host answers every request with the
 same header, and the stream repeats the version in its `caught-up` frame.
 
 The version matters once a native client ships. An installed iOS or Android app keeps
 running old code for months. Without a version, the only safe change to the protocol is
 one every old client already ignores, and an old app that met any other change would just
-see events it cannot fold.
+see [events](./glossary.md#event) it cannot fold.
 
 A host refuses a request that names no version, or one it cannot speak, with a 406 and a
 body listing the versions it can. It checks the header before it asks who is calling and
@@ -98,7 +98,7 @@ changes keep the version:
 
 - A new field on an event, a frame, or an HTTP body.
 - A new event type.
-- A new value in a list the protocol says may grow, such as a branch `reason`.
+- A new value in a list the protocol says may grow, such as a [branch](./glossary.md#branch) `reason`.
 - A new route.
 
 Any change an old client would misread needs a new version:

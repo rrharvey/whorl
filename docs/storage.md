@@ -1,15 +1,15 @@
 # Storage
 
-Whorl keeps every event in a log, and the log lives in storage the host picks. The host
+Whorl keeps every [event](./glossary.md#event) in a [log](./glossary.md#log), and the log lives in storage the [host](./glossary.md#host) picks. The host
 picks it by choosing a storage driver: an object that implements Whorl's
 `StorageDriver` interface. Whorl does everything else itself. It buffers events, numbers
-them in order, decides when to write them to disk, and makes sure only one writer adds to
-a stream at a time. A host never rebuilds any of that, because a small mistake there
+them in order, decides when to write them to disk, and makes sure only one [writer](./glossary.md#writer) adds to
+a [stream](./glossary.md#stream) at a time. A host never rebuilds any of that, because a small mistake there
 breaks crash recovery without any visible sign.
 
 The driver has a short list of jobs. It opens a stream for writing, reads a stream
 forward, lists the streams and conversations it holds, saves each reader's position,
-stores large content, and destroys a conversation when asked.
+stores large content, and destroys a [conversation](./glossary.md#conversation) when asked.
 
 Four packages implement or test the interface:
 
@@ -31,15 +31,6 @@ This page covers the interface and the SQLite and memory drivers.
 [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md) covers saved reader
 positions.
 
-## Words on this page
-
-- **Stream:** one ordered list of events. Each conversation has one stream, and each run
-  inside it has its own. A run is everything the agent does to answer one message.
-- **`seq`:** an event's position in its stream, counting up from 1.
-- **Epoch:** a number the driver hands each new writer of a stream. It lets the driver
-  reject writes from an older writer.
-- **Blob:** content too large to sit inside an event, stored beside the log.
-
 ## The interface
 
 The full interface, with a comment on every method, is
@@ -49,7 +40,7 @@ reference. The rules below are the ones a driver author must get right.
 ### A write is durable when `append` returns
 
 Whorl buffers events and hands the driver a batch. When `append` returns, the batch is on
-disk. The driver keeps no buffer of its own, and there is no separate "flush" call.
+disk. The driver keeps no buffer of its own, and there is no separate "[flush](./glossary.md#flush)" call.
 Whorl keeps all buffering in one place, so the guarantee that a crash never leaves a gap
 depends on one buffer. [Record 0023](./decisions/0023-append-is-durable-in-one-call.md)
 has the reasoning.
@@ -62,13 +53,13 @@ forward from a saved position and build what they need as they go.
 
 ### The stream key carries the tenant
 
-Every `StreamId` names its tenant, its conversation and, for a run stream, its run. A
+Every `StreamId` names its [tenant](./glossary.md#tenant), its conversation and, for a [run](./glossary.md#run) stream, its run. A
 driver can send each tenant to its own database or disk without reading a record.
 
 ## Only one writer per stream
 
 Opening a stream gives the caller a handle and the stream's current tail, the highest
-`seq` already stored. The driver bumps the stream's epoch and reads the tail in one step,
+`seq` already stored. The driver bumps the stream's [epoch](./glossary.md#epoch) and reads the tail in one [step](./glossary.md#step),
 so a resumed writer always starts from a consistent pair.
 
 The handle carries the epoch, so `append` takes no epoch argument and no caller can pass
@@ -93,7 +84,7 @@ A few rules follow from that design:
 ## Blobs
 
 Content too large for an event goes to `putBlob`, and the event holds the address it
-returns. [`content-parts.md`](./content-parts.md) shows how an event refers to a blob.
+returns. [`content-parts.md`](./content-parts.md) shows how an event refers to a [blob](./glossary.md#blob).
 The driver stores blobs because erasing a conversation must remove its records and its
 blobs together, and only the code that removes the records can promise that.
 
@@ -137,7 +128,7 @@ about that conversation.
 ## The SQLite driver
 
 `SqliteDriver` stores every stream in one file, `data/whorl.db` by default. Tests pass
-`:memory:` as the path. The driver keys records by stream and `seq`. It turns on SQLite's
+`:memory:` as the [path](./glossary.md#path). The driver keys records by stream and `seq`. It turns on SQLite's
 write-ahead log and `synchronous=FULL`, so each commit waits for the disk.
 
 One file holds every conversation because metrics and evals read across conversations,

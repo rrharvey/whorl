@@ -1,24 +1,24 @@
 # Checking a reply before it is sent
 
-A guardrail is host code that checks a step's final text before the client sees it or the
+A [guardrail](./glossary.md#guardrail) is host code that checks a [step](./glossary.md#step)'s final text before the client sees it or the
 conversation stores it. A weather app might refuse any reply that holds a link, because a
-forecast page in a tool result could talk the model into writing one. The host passes a
-`Guardrail` with the run.
+forecast page in a tool result could talk the model into writing one. The [host](./glossary.md#host) passes a
+`Guardrail` with the [run](./glossary.md#run).
 
-On a covered step the loop holds back the text deltas. Once the model has answered, the
+On a covered step the loop holds back the text [deltas](./glossary.md#delta). Once the model has answered, the
 loop hands the whole text to `check`, along with the calls the model asked for beside it
-and the path the step was assembled from. The verdict is `allow`, `replace` or `edit`. An
+and the [path](./glossary.md#path) the step was assembled from. The verdict is `allow`, `replace` or `edit`. An
 allow stores and sends the text as the model wrote it. A replace sends a text the host
 wrote in its place. An edit sends the model's text with parts taken out or changed.
 
-Every check writes `guardrail.evaluated`, an allow as much as a refusal. On a replace or an edit the event keeps what
-the model wrote, tagged `internal` so no client is ever sent it. The conversation holds
+Every check writes `guardrail.evaluated`, an allow as much as a refusal. On a replace or an edit the [event](./glossary.md#event) keeps what
+the model wrote, tagged `internal` so no client is ever sent it. The [conversation](./glossary.md#conversation) holds
 only the text the guardrail chose, so a later turn never reads the withheld text.
 
 The cost is streaming. A covered step's text reaches the client whole, once checked. A
 host that wants streaming on some steps covers only the others, through `covers`.
 
-A text a tool result ends the turn with is not checked. The host wrote that text itself,
+A text a tool result ends the [turn](./glossary.md#turn) with is not checked. The host wrote that text itself,
 so there is no model output to judge.
 
 ## Declaring one
@@ -39,7 +39,7 @@ const noLinks: Guardrail = {
 }
 ```
 
-`id` and `version` go on every `guardrail.evaluated`, so a log says which check ran and
+`id` and `version` go on every `guardrail.evaluated`, so a [log](./glossary.md#log) says which check ran and
 under which rules. Bump the version when the rules change, the way a prompt's version is
 bumped.
 
@@ -51,7 +51,7 @@ live run. Left out, every step is covered.
 `runTurn`, `resumeTurn`, `replayRun`, `replayCase` and `createHttpHost` all take
 `guardrail`. `agentRunOptions` never sets it. A check is host code, often one that records
 why it refused in the host's own tables, so a host adds it beside the spread the way it
-adds hooks.
+adds [hooks](./glossary.md#hook).
 
 ## What the check reads
 
@@ -89,11 +89,11 @@ way.
 
 The event is staged after `model.response.completed` and before the assistant message, on
 the run's stream, with the step's refs. `reasons` holds the short codes the host gave, such
-as `link` or `phone`, as written. The client projection drops the event, because it holds
+as `link` or `phone`, as written. The client [projection](./glossary.md#projection) drops the event, because it holds
 the withheld text and the host's reasons. A client reads the result on the assistant
 message alone.
 
-A stream that breaks on a covered step leaves no text in the conversation, because the
+A [stream](./glossary.md#stream) that breaks on a covered step leaves no text in the conversation, because the
 user read none of it and nothing checked it. `model.response.failed` still keeps the
 partial text, tagged `internal`. A half-streamed tool call still becomes part of the
 interrupted message, the same as on a step with no guardrail.
@@ -113,7 +113,7 @@ is inside the event's `durationMs`, because the loop times the whole check.
 
 ## Replay
 
-A replay passes the same guardrail to the run it makes. The check is host code that reads
+A [replay](./glossary.md#replay) passes the same guardrail to the run it makes. The check is host code that reads
 only what it is handed, so it judges the replayed model text by the same rules it judged
 the recorded text by. The replay's own `guardrail.evaluated` events say what this run's
 check decided, and a comparison of the two runs shows where the verdicts differ.

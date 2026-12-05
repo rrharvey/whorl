@@ -1,8 +1,8 @@
 # Event types
 
-Whorl writes a fixed set of event types, grouped here by the thing each one describes:
-runs, steps, context, model calls, messages, the conversation tree, the conversation
-itself, tools, and guardrails. A few transient types carry streamed text as it arrives
+Whorl writes a fixed set of [event](./glossary.md#event) types, grouped here by the thing each one describes:
+runs, steps, context, model calls, messages, the [conversation](./glossary.md#conversation) tree, the conversation
+itself, tools, and [guardrails](./glossary.md#guardrail). A few transient types carry streamed text as it arrives
 and are never stored. The table below lists every type. It is built from `EVENT_TYPES`
 in the events package, so it always matches the code. The notes under it explain the
 ones whose shape needed a decision.
@@ -14,7 +14,7 @@ ground. A sub-agent is an ordinary run with a parent, because a second set of ty
 have to be kept in step forever.
 
 Some events are written before the work they describe. `model.request.started` goes out
-before the request does. `tool.call.started` is flushed to disk before an effectful tool
+before the request does. `tool.call.started` is [flushed](./glossary.md#flush) to disk before an [effectful tool](./glossary.md#effectful-tool)
 runs, so an effect can never happen without a record that it was attempted.
 
 Two kinds of record look like events and are not. `score.evaluated` is stored as a row,
@@ -69,12 +69,12 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 
 Notes on the types that need them:
 
-- **`run.started` carries `runKind` and, on an eval run, a block saying what the run
+- **`run.started` carries `runKind` and, on an eval run, a [block](./glossary.md#block) saying what the [run](./glossary.md#run)
   re-ran.** The kinds are `conversation` and `eval`. A replayed run holds
   `sourceRunId` and `sourceConversationId`. A case-sourced
   run holds `sourceCaseRef`. Both may add experiment fields. Two shapes instead of one
   all-optional shape, so a record cannot say "this is an eval" without saying of what.
-  It also carries `agent`, the name of the agent that ran, when the host named one
+  It also carries `agent`, the name of the agent that ran, when the [host](./glossary.md#host) named one
   ([`serving-several-agents.md`](./serving-several-agents.md)).
 - **A sub-agent is `run.started` with `parentRunId` set.** Sub-agents get no types of
   their own, because a parallel vocabulary would need maintaining in lockstep forever.
@@ -83,15 +83,15 @@ Notes on the types that need them:
 - **There is no generic `error` event.** Errors are a payload shape on the `*.failed`
   types, which keeps each failure attached to the thing that failed. A standalone error
   type becomes the dumping ground for everything nobody modeled.
-- **`message.appended` places the message and moves the head.** It carries
+- **`message.appended` places the message and moves the [head](./glossary.md#head).** It carries
   `parentNodeId`, so it positions the message in the tree instead of implying a flat
   list. A send at the current head writes this one event, with no `path.moved` chaser
   saying the obvious. An assistant message may also carry provider-bound parts: where a
-  provider requires a signed reasoning block to continue a turn, the block is stored
-  verbatim on the node, tagged `internal`.
+  provider requires a signed reasoning block to continue a [turn](./glossary.md#turn), the block is stored
+  verbatim on the [node](./glossary.md#node), tagged `internal`.
 - **`path.moved` covers moves that append nothing**: a rewind, or a switch between two
   branches that both already have messages. Its payload is `{fromNodeId?, toNodeId}`.
-  `fromNodeId` could be derived by replaying the stream, and it is carried anyway so
+  `fromNodeId` could be derived by replaying the [stream](./glossary.md#stream), and it is carried anyway so
   audit reads "moved from X to Y" off a single record.
 - **`branch.created` carries a `reason`**: `edit`, `regenerate`, `retry`, or `fork`. The
   four moves are the same write, so the reason is the only thing that tells them apart
@@ -103,7 +103,7 @@ Notes on the types that need them:
 - **`context.compacted` carries ranged substitutions**, an ordered list of
   non-overlapping `{fromNodeId, toNodeId, summaryNodeId}` entries, because real sessions
   get summarized repeatedly and partially, and a single node id could only describe one
-  summary standing in for one prefix. It also names the `runId` of the sub-run that wrote
+  summary standing in for one prefix. It also names the `runId` of the [sub-run](./glossary.md#sub-run) that wrote
   the summaries, because summarization is a model call and its spend gets metered like
   any other run's.
 - **`model.request.started` is written before the request goes out.** It carries the
@@ -113,7 +113,7 @@ Notes on the types that need them:
   tried again.** A rate limit, an overload, a server error, a dropped connection. The
   payload carries the attempt number, the failure's `code` and `message`, the HTTP
   `status` where the provider gave one, `retryAfterMs` where the provider named a wait,
-  and `delayMs`, the wait the adapter actually took. Those waits sit inside the gap
+  and `delayMs`, the wait the [adapter](./glossary.md#adapter) actually took. Those waits sit inside the gap
   between `model.request.started` and the response event, so this is the record that
   explains a slow response. The response events carry an optional `retries` count, so a
   reader scanning for slow calls sees it without pairing up the retried rows. A request
@@ -131,8 +131,8 @@ Notes on the types that need them:
   first witnessed those times is allowed to drop. The output is not here, because it
   rides `message.appended`.
 - **`model.response.failed` and `run.cancelled` carry the partial output** the user
-  already saw, the count of streamed deltas, and whatever partial usage the provider
-  reported. A number the provider never sent stays absent, and the metrics projection
+  already saw, the count of streamed [deltas](./glossary.md#delta), and whatever partial usage the provider
+  reported. A number the provider never sent stays absent, and the metrics [projection](./glossary.md#projection)
   labels any estimate as an estimate. The event never fakes a fact.
   [`streaming-and-interruption.md`](./streaming-and-interruption.md) covers what happens
   to the partial text.
@@ -144,7 +144,7 @@ Notes on the types that need them:
   means retrying is safe because the external system drops the duplicate, so a crash
   between intent and outcome reconciles to exactly-once. An unhonored key means resume
   must not blindly retry, so the outcome is recorded as unknown and surfaced to a
-  status-check hook or a human. That is the limit: effectful tools that ignore the key
+  status-check [hook](./glossary.md#hook) or a human. That is the limit: effectful tools that ignore the key
   get at-least-once with unknown-outcome detection, never exactly-once.
 - **`tool.call.completed` carries what the harness saw of the call**: the tool's name,
   the `result` the model read, `isError`, `durationMs`, and `fulfilledBy`. Nothing the
@@ -159,8 +159,8 @@ Notes on the types that need them:
   three fields are optional, so no version moved, and a record without them is a run a
   model's answer ended
   ([`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md)).
-- **A tool's result can change slots.** `tool.call.completed` carries `slots`, the
-  writes the result asked for, so a replay can ask for them again. Each write then has
+- **A tool's result can change [slots](./glossary.md#slot).** `tool.call.completed` carries `slots`, the
+  writes the result asked for, so a [replay](./glossary.md#replay) can ask for them again. Each write then has
   its own `context.state.appended` or `context.state.denied`, written as `model`. On the
   run stream it carries the call's `toolCallId`. On the conversation stream its
   `causedBy` is the `tool.call.completed` event. A write to a slot the agent does not
@@ -184,7 +184,7 @@ Notes on the types that need them:
   declared stand-in result, or a failure saying nothing recorded matched.
 - **`guardrail.evaluated` records allow and deny both.** A security review asks for proof
   the check ran, and an event that only fires on deny cannot provide it. It carries the
-  guardrail's `id` and `version`, the step index, the `verdict` (`allow`, `replace`,
+  guardrail's `id` and `version`, the [step](./glossary.md#step) index, the `verdict` (`allow`, `replace`,
   `edit`, or `error` for a check that threw) and the host's `reasons`. It names what the
   check was given by id: `headNodeId` and `toolCallIds`. It also holds `durationMs`, how
   long the check took. On a replace, an edit or an error it keeps the model's text as

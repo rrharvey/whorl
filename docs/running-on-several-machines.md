@@ -6,9 +6,9 @@ route requests.
 
 The same host code runs on a laptop and on many servers. You change up to three pieces
 underneath it, and each one is an option to `createHttpHost`. The `driver` stores the
-log. The `notifier` tells readers that a writer saved new records. The `bus` carries
+log. The `notifier` tells readers that a [writer](./glossary.md#writer) saved new records. The `bus` carries
 streamed text to viewers while a model is still answering. Everything else stays the same
-at every size: the writers, the views built from the log, their saved positions, and the
+at every size: the writers, the views built from the [log](./glossary.md#log), their saved positions, and the
 tests every storage driver must pass.
 
 Most hosts grow in two steps:
@@ -17,21 +17,13 @@ Most hosts grow in two steps:
   driver blocks the process briefly on every save, which caps how many people one
   process can serve.
 - **Several processes on one Postgres database.** Swap in the Postgres driver, and route
-  every request for one conversation to the same process. The driver tells processes
+  every request for one [conversation](./glossary.md#conversation) to the same process. The driver tells processes
   about each other's saves, so you need no new infrastructure.
 
-Two rules make this work. A notice that a stream grew is only a hint, and the records
+Two rules make this work. A notice that a [stream](./glossary.md#stream) grew is only a hint, and the records
 always come from the log, so a lost notice only makes a reader wait. And routing a
 conversation to one process is for speed, never for correctness. When routing breaks,
 the new writer takes over and the old writer's next write is rejected.
-
-## Words this page uses
-
-- **Stream:** one ordered list of records in the log. Each conversation has one, and so
-  does each run of the model.
-- **Writer:** the one object allowed to append to a stream at a time.
-- **Streamed deltas:** the pieces of text a model sends while it answers. They go to
-  viewers and never to the log, because the finished answer is saved as one event.
 
 ## The three pieces you can swap
 
@@ -41,14 +33,14 @@ the new writer takes over and the old writer's next write is rejected.
 | `notifier` | Wakes readers when a writer saves  | `LocalLogNotifier`, this process only        |
 | `bus`      | Carries streamed deltas to viewers | `RunBus`, this process only                  |
 
-A `notifier` or `bus` that reaches other processes is something a host writes for its
+A `notifier` or `bus` that reaches other processes is something a [host](./glossary.md#host) writes for its
 own message service. Whorl ships only the in-process ones.
 
 ## How live readers find new records
 
 Each process runs one `StreamHub`, from `whorl-log`. The hub reads each followed stream
 once for all its viewers. Three browser tabs on one conversation cost one database read
-per new event.
+per new [event](./glossary.md#event).
 
 The hub reads when something wakes it:
 
@@ -72,7 +64,7 @@ Send every request for one conversation to the same process. That covers
 `POST /conversations/:id/*` and `GET /conversations/:id/stream`. Any load balancer with
 consistent hashing or sticky routing can do it. You get two things:
 
-- **Viewers see streamed text.** Streamed deltas exist only in the process running the
+- **Viewers see streamed text.** Streamed [deltas](./glossary.md#delta) exist only in the process running the
   turn. With routing, every viewer's stream connects to that process.
 - **The writer stays put.** A conversation's writer stays open in one process. Without
   routing, two processes would keep taking the writer from each other, and each switch
@@ -88,7 +80,7 @@ see the finished answer when it is saved.
 
 A storage driver qualifies by passing the conformance tests in `whorl-conformance`. They
 include crash tests and a test where a second writer takes over from a live one. SQLite and Postgres are built.
-Every stream name carries the tenant id, so a driver can send each tenant to its own
+Every stream name carries the [tenant](./glossary.md#tenant) id, so a driver can send each tenant to its own
 database without reading any record. Store the log in a database, never a message broker
 such as Kafka. The reasons are in the records below.
 

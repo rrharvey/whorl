@@ -1,14 +1,14 @@
 # Caching the front of the request
 
 Providers charge less for the front of a request when it matches the front of the
-previous one. The default assembly policy, `whorl/default`, marks where that stable front
-ends on each step, and each provider's renderer turns the marks into that provider's own
+previous one. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`, marks where that stable front
+ends on each [step](./glossary.md#step), and each provider's [renderer](./glossary.md#renderer) turns the marks into that provider's own
 cache markings. The policy places the marks because only the code that laid out the
 request knows which part will stay the same.
 
-Two things decide where the stable front ends: where the slot block sits, and whether
+Two things decide where the stable front ends: where the [slot](./glossary.md#slot) block sits, and whether
 the policy dropped any old messages this step to fit the budget. The slot block is the
-part of the request that holds slot content, the host state the model sees beside the
+part of the request that holds slot content, the [host](./glossary.md#host) state the model sees beside the
 messages. [`default-assembly-policy.md`](./default-assembly-policy.md) covers it.
 
 The policy uses at most two marks. Anthropic accepts four.
@@ -32,7 +32,7 @@ The policy uses at most two marks. Anthropic accepts four.
 - **Slot block in front.** The policy bets that the slots hold still. When they do, the
   provider reads everything through the transcript from its cache. When they change, the
   transcript is cached again, and on Anthropic a cache write costs a quarter more than
-  plain input. A host whose slots change on most steps should keep the block after.
+  plain input. A host whose slots change on most steps should keep the [block](./glossary.md#block) after.
 - **Slots split by `position`.** Slots that hold still go in front and slots that change
   go after. A change to a slot after the transcript costs only that block.
 

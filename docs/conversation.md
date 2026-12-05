@@ -6,42 +6,35 @@ sub-agent all work the same way: Whorl adds a new branch and moves the pointer t
 current path. One mechanism gives four features and destroys nothing.
 
 Whorl stores messages in its own shape and turns them into a provider's format only when
-it builds a request, so a conversation can switch models part way.
+it builds a request, so a [conversation](./glossary.md#conversation) can switch models part way.
 
-Beside the messages sit slots: named pieces of state that are true right now, such as the
+Beside the messages sit [slots](./glossary.md#slot): named pieces of state that are true right now, such as the
 files open in a coding agent or a selected item. Messages are only ever added. Slot
 members come and go. The two use separate mechanisms, so removing a slot member can never
 reach into the message history.
 
 Whorl never stores slot state as a table. It computes it by replaying the recorded slot
-writes along the path from the first message to the current one. A write recorded on
-one branch is not on another branch's path, so forking needs no cleanup.
+writes along the [path](./glossary.md#path) from the first message to the current one. A write recorded on
+one [branch](./glossary.md#branch) is not on another branch's path, so forking needs no cleanup.
 
 This page covers the tree and slot state.
 [`context-assembly.md`](./context-assembly.md) covers what is sent to the model.
 
-## Words on this page
-
-- **Node:** one message in the tree.
-- **Head:** the node where the current branch ends.
-- **Path:** the nodes from the first message to the head.
-- **Run:** Whorl's work on one turn. A turn is one user message and the agent's answer.
-
 ## Storing messages
 
-- **Whorl keeps its own message shape.** The renderer turns it into a provider's format
+- **Whorl keeps its own message shape.** The [renderer](./glossary.md#renderer) turns it into a provider's format
   for each request. [Record 0029](./decisions/0029-messages-are-stored-in-whorls-own-shape.md)
   covers the alternative.
-- **Reasoning a provider must get back goes on the node.** Some providers require their
+- **Reasoning a provider must get back goes on the [node](./glossary.md#node).** Some providers require their
   signed reasoning blocks to be sent back word for word, especially across tool calls.
   An assistant node keeps that block in its own `reasoning` field, apart from `parts`,
   tagged `internal`. The default policy leaves it out of requests to other providers.
 - **A response the user stopped becomes a node marked `interrupted`**, because "continue
   where you stopped" needs it in the tree. The default policy leaves it out of requests
-  unless the host sets `includeInterrupted`.
-- **Large content is stored by reference** in the blob store
+  unless the [host](./glossary.md#host) sets `includeInterrupted`.
+- **Large content is stored by reference** in the [blob](./glossary.md#blob) store
   ([`content-parts.md`](./content-parts.md)), so message records stay small.
-- **Every record is scoped to a tenant**, including blob addresses. A tenant is one of the
+- **Every record is scoped to a tenant**, including blob addresses. A [tenant](./glossary.md#tenant) is one of the
   host's customers, kept apart from the others.
 
 ## Summaries
@@ -49,7 +42,7 @@ This page covers the tree and slot state.
 A summary is a new assistant node, and the messages it covers stay in the tree.
 `context.compacted` records which ranges the summary replaces, as a list, because a long
 conversation gets summarized repeatedly and in layers. The summary runs as a child run,
-with its own `run.started`, model events and usage, so its cost is metered like any other
+with its own `run.started`, model [events](./glossary.md#event) and usage, so its cost is metered like any other
 run.
 
 ## Slot state is computed from the log
@@ -58,14 +51,14 @@ run.
 state(node) = replay(slot writes along the path from the first message to node)
 ```
 
-Whorl owns the operations, the order, the path and the replay. Removing a member is an
+Whorl owns the operations, the order, the path and the [replay](./glossary.md#replay). Removing a member is an
 operation too, never a deletion of the earlier write, because that write is still true on
 the branches where the member was present.
 [Record 0030](./decisions/0030-slot-state-is-replayed-along-the-path.md) explains why.
 
 - **Conversation-scoped writes** go on the conversation's stream and are replayed along
   the path.
-- **Run-scoped and local writes** go on the run's own stream. A step reads only its own
+- **Run-scoped and local writes** go on the [run](./glossary.md#run)'s own stream. A [step](./glossary.md#step) reads only its own
   run's stream, so a run's state never reaches the next run.
 - **There is no snapshot cache.** Each step reads the conversation's stream and replays.
   The replay functions are pure and nodes never change, so a cache could be added later
@@ -126,13 +119,13 @@ and audit work for any slot.
 
 ## Scope
 
-A slot's declaration fixes its scope, and Whorl refuses a write that names another. Pick
+A slot's declaration fixes its [scope](./glossary.md#scope), and Whorl refuses a write that names another. Pick
 by how long the state stays true:
 
 - `conversation`: until something changes it. Use it for things like a user's settings.
   A member stays on every later turn of the branch.
-- `run`: one turn. Members are dropped when the run ends. Use it for anything that goes
-  stale. A hook that fills the slot on each turn's first step shows a fresh copy every
+- `run`: one [turn](./glossary.md#turn). Members are dropped when the run ends. Use it for anything that goes
+  stale. A [hook](./glossary.md#hook) that fills the slot on each turn's first step shows a fresh copy every
   turn.
 - `local`: a sub-agent's own working state, which its parent never sees. Whorl stores and
   replays it the same way as `run`.
@@ -146,7 +139,7 @@ by how long the state stays true:
 | Direct user action | user      | in the client | is idle   |
 | Proposal hook      | system    | in the host   | continues |
 
-Every writer goes through one path, so pinning, hashing and audit happen in one place.
+Every [writer](./glossary.md#writer) goes through one path, so pinning, hashing and audit happen in one place.
 
 - **A server-side tool writes slots by returning `slots` on its result.** The run marks
   each write `model`, so a tool cannot claim to be the host. It writes them after the
@@ -156,7 +149,7 @@ Every writer goes through one path, so pinning, hashing and audit happen in one 
 
 ## When a write lands
 
-- **No run in progress.** `appendSlotOperation` attaches the write at the head, and the
+- **No run in progress.** `appendSlotOperation` attaches the write at the [head](./glossary.md#head), and the
   next turn sees it.
 - **A hook's write** lands before assembly, so the same step sees it.
 - **A tool's write** lands after its result message, so the next step sees it.

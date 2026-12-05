@@ -1,14 +1,14 @@
 # Metrics and cost
 
-The metrics projection, `whorl-metrics`, reads the log and works out the numbers a host
-wants to watch: latency per model call and per tool call, steps per run, token counts,
+The metrics [projection](./glossary.md#projection), `whorl-metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
+wants to watch: latency per model call and per tool call, steps per [run](./glossary.md#run), token counts,
 cache hits, failure rates and time to first token. A projection is a view built from the
 log, the way a checked-out working tree is a copy you can delete and rebuild from git's
 history. Metrics has no measuring code of its own inside the run loop. Every number comes
-from events the log already holds, so a metric can never disagree with the trace.
+from [events](./glossary.md#event) the log already holds, so a metric can never disagree with the [trace](./glossary.md#trace).
 
 Cost follows one rule: events record tokens, never dollars. The projection multiplies
-recorded token counts by a price sheet the host supplies, and stamps every cost with the
+recorded token counts by a [price sheet](./glossary.md#price-sheet) the host supplies, and stamps every cost with the
 sheet's version. Any figure can be worked out again, and a pricing correction is a re-run.
 Without a sheet, a host gets every token count and latency, and every cost reads
 `unpriced` with a named reason. The projection never guesses. A model the sheet does not
@@ -17,15 +17,8 @@ that looks whole and is not would be believed.
 
 The projection counts what Whorl observes: its own model calls and the timing of each
 tool call. What a tool spends inside its handler, such as a paid search call, never
-reaches the log, so the host records it and adds it. Dashboards, alerts, retention, and
+reaches the log, so the [host records](./glossary.md#host-record) it and adds it. Dashboards, alerts, retention, and
 sending numbers to Prometheus or OTLP are also the host's job. Whorl computes rows.
-
-## Words on this page
-
-- **Run:** Whorl's work on one turn. A sub-run is a run another run started, such as a
-  summary.
-- **Row:** one record the projection writes, for one model call, tool call, step or run.
-- **Price sheet:** the host's rates per model and per meter, with a version.
 
 ## Where each number comes from
 
@@ -59,12 +52,12 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
 
 `MetricsStore.totals` adds rows up by run, conversation, agent or experiment.
 
-- **A run's total includes its sub-runs**, found through `parentRunId`, because a sub-run's
+- **A run's total includes its sub-runs**, found through `parentRunId`, because a [sub-run](./glossary.md#sub-run)'s
   spend is part of its parent's bill.
 - **An agent's total** uses the `agent` name on each run's `run.started`. A summary's run
   names no agent, so its rows fall outside that total
   ([`serving-several-agents.md`](./serving-several-agents.md)).
-- **An experiment's total** reads only the runs its `experimentRef` reaches. Production
+- **An [experiment](./glossary.md#experiment)'s total** reads only the runs its `experimentRef` reaches. Production
   metrics never include eval runs. Experiment totals miss sub-run spend
   ([#55](https://github.com/rrharvey/whorl/issues/55)).
 
@@ -116,15 +109,15 @@ The sheet wins over `costUsd`, because tokens and quantities are facts, and a ne
 reprices old records. One missing rate refuses the whole record. A stated amount is
 always in US dollars.
 
-The dev tools' run report adds the two kinds of spend for a turn
+The dev tools' [run report](./glossary.md#run-report) adds the two kinds of spend for a [turn](./glossary.md#turn)
 ([`run-report.md`](./run-report.md)). A spend cap that adds both is the host's policy.
 
 ## Paused, cancelled and abandoned runs
 
 - **A paused run.** When it resumes, Whorl writes a `tool.call.completed` whose
-  `durationMs` is the wait, plus a `run.status.changed` marker on the conversation
+  `durationMs` is the wait, plus a `run.status.changed` marker on the [conversation](./glossary.md#conversation)
   stream. There is no `run.resumed` event.
-- **A pause that runs out** ends its run with `run.failed`. The step and the run carry the
+- **A pause that runs out** ends its run with `run.failed`. The [step](./glossary.md#step) and the run carry the
   whole wait, the model call is already closed, and both rows carry the code
   `suspension-expired`.
 - **A cancelled turn** shows up as `model.response.failed` and `run.failed`. Whorl never
@@ -140,7 +133,7 @@ The dev tools' run report adds the two kinds of spend for a turn
   timeout does this.
 
 The projection turns an abandoned request into a model-call row with outcome `abandoned`
-and no latency. A host estimator gets `outcome: 'abandoned'` and the request's
+and no latency. A host [estimator](./glossary.md#estimator) gets `outcome: 'abandoned'` and the request's
 `renderedBytes`, and what it returns is marked `estimated`. Without an estimate, the
 totals count the row as `unmetered`. A spend cap should treat `unmetered` like
 `unpriced`, and the eval runner's ceiling does.
@@ -149,7 +142,7 @@ totals count the row as `unmetered`. A spend cap should treat `unmetered` like
 
 A conversation that compacts often gains a run stream for each summary.
 `followConversation` keeps one loop per conversation, asks only for streams newer than
-the last it saw, and lets go of each stream once it has read the run's ending. The cost
+the last it saw, and lets go of each [stream](./glossary.md#stream) once it has read the run's ending. The cost
 of following stays flat as streams pile up. A restart reads every stream once. A host that
 knows a run's id can pass it to `follow` instead.
 
