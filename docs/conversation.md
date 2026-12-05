@@ -165,6 +165,21 @@ Without scoping, sub-agents either see nothing, which breaks delegation, or shar
 state with the parent, which breaks isolation and forking. Backfilling a scope onto
 existing operations later would be guesswork, which is why the field exists from day one.
 
+**Choosing a scope.** A slot's declaration fixes its scope, and the framework refuses a
+write that names a different one. Pick it by how long the state stays true:
+
+- `conversation` is for state that holds until something changes it, such as a user's
+  profile or settings. A member stays on every later turn of the branch.
+- `run` is for state that is true only for one turn. Its members drop when the run ends.
+  A hook that writes the slot on step 0 then shows its source as it stood when each turn
+  began, and a stale value never reaches the next turn.
+- `local` is for a sub-agent's own working state, which its parent never sees. Today the
+  framework stores and replays it exactly like `run`, on the run's own stream.
+
+A run-scope write stays on the conversation path after its run ends. The replay skips them
+because it reads the path from a viewpoint, as
+[the section on replay](#state-is-computed-by-replay) explains.
+
 ## Who may write, and through what
 
 Two independent axes: who initiated an operation, and where it executes.

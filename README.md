@@ -4,7 +4,8 @@ An agent framework built on an append-only event log.
 
 > **Status: 1.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
-> [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md).
+> [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
+> is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
 
 The core premise is that the event log is the source of truth, not a side effect of it.
 Conversation state, audit records, metrics, and the client stream are all projections of
@@ -12,19 +13,20 @@ one ordered, durable log — so they can never quietly disagree with each other.
 
 ## Docs
 
-[`docs/README.md`](./docs/README.md) is the index and the reading order. The first three
-are the ones to start with:
+[`docs/README.md`](./docs/README.md) is the index, grouped by what you are doing. These
+four are the ones to start with:
 
 | Document                                          | What it covers                                              |
 | ------------------------------------------------- | ----------------------------------------------------------- |
 | [`start-here.md`](./docs/start-here.md)           | What whorl is, the package map, and a five-minute first run |
+| [`user-guide.md`](./docs/user-guide.md)           | Building an agent: tools, slots, hooks, guardrails, skills  |
 | [`how-a-turn-runs.md`](./docs/how-a-turn-runs.md) | One message in, one answer out, with every event it writes  |
 | [`event-log.md`](./docs/event-log.md)             | The log, the projections, redaction, auditing, and deletion |
 
 The rest of `docs/` covers the events reference, storage, the Postgres driver, the
 conversation tree, context assembly, metrics, diagnostics, the eval harness, hosting,
-what whorl records, the client protocol, scaling, and the dev tools. The index lists all
-twenty-six pages.
+what whorl records, the client protocol, scaling, and the dev tools. The index lists every
+page.
 
 ## Packages
 

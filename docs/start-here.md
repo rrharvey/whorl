@@ -19,7 +19,7 @@ and never to the public npm registry. All seven build stages are done and tested
 finished, and the section at the bottom says what is not built.
 
 Read this page, then [`how-a-turn-runs.md`](./how-a-turn-runs.md), then
-[`event-log.md`](./event-log.md). The full reading order lives in [`README.md`](./README.md).
+[`event-log.md`](./event-log.md). [`README.md`](./README.md) indexes every page, grouped by task.
 
 ## The one big idea
 
@@ -92,7 +92,11 @@ pnpm --filter @rrharvey/whorl-devtools-ui build
 ```
 
 **2. Describe your agent.** `whorl-dev` reads a `devtools.local.mjs` from the directory
-you run it in. `createAgent` builds the shape that file exports:
+you run it in. That name is only the default. `whorl-dev --config <path>` loads any other
+file, and on Node 24 that file can be a `.ts` file with no build step. Paths inside the
+config resolve from the config file's own folder.
+[`configuring-an-agent.md`](./configuring-an-agent.md#running-it-under-whorl-dev) lists
+every flag. `createAgent` builds the shape that file exports:
 
 ```js
 // devtools.local.mjs
@@ -198,4 +202,4 @@ We deleted it once the build caught up with it. Git history keeps the final text
   with every event it writes along the way.
 - [`event-log.md`](./event-log.md) explains the log, the projections, redaction,
   deletion, and why the whole design hangs together.
-- [`README.md`](./README.md) has the full reading order.
+- [`README.md`](./README.md) lists every page, grouped by what you are doing.
