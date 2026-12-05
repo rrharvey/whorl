@@ -1,215 +1,165 @@
 # The conversation
 
-A whorl conversation is a tree of messages, never a flat list, and the tree is append-only:
-nothing in it is ever edited or removed. Editing a message, regenerating an answer, retrying
-a failed turn, and forking off a sub-agent are all the same operation, a new branch plus a
-moved current-path pointer, so one mechanism buys four features and destroys nothing.
+A Whorl conversation is a tree of messages, and nothing in it is ever edited or removed.
+Editing a message, regenerating an answer, retrying a failed turn and starting a
+sub-agent all work the same way: Whorl adds a new branch and moves the pointer to the
+current path. One mechanism gives four features and destroys nothing.
 
-The tree stores messages in whorl's own shape and renders them into a provider's wire
-format only at request time, so a conversation is never locked to the vendor that started
-it. Beside the transcript sits a second kind of content: slots, named pieces of state
-that are in effect right now, like the open files in a coding agent or a selected item.
-Messages append forever. Slot members come and go freely. The two must not share a
-mechanism, because slot-style removal reaching into the transcript is exactly what the
-append-only tree exists to prevent.
+Whorl stores messages in its own shape and turns them into a provider's format only when
+it builds a request, so a conversation can switch models part way.
 
-Slot state is never stored as a table. It is computed by replaying the recorded slot
-operations along the path from the root to wherever you are standing, the same way every
-other view in whorl is computed from the log. That is the whole forking story: an
-operation recorded on one branch never enters another branch's replay, so nothing needs
-undoing, because nothing was ever applied there.
+Beside the messages sit slots: named pieces of state that are true right now, such as the
+files open in a coding agent or a selected item. Messages are only ever added. Slot
+members come and go. The two use separate mechanisms, so removing a slot member can never
+reach into the message history.
 
-This page covers the tree and slot state. What gets sent to the model is the next page,
-[`context-assembly.md`](./context-assembly.md).
+Whorl never stores slot state as a table. It computes it by replaying the recorded slot
+writes along the path from the first message to the current one. A write recorded on
+one branch is not on another branch's path, so forking needs no cleanup.
+
+This page covers the tree and slot state.
+[`context-assembly.md`](./context-assembly.md) covers what is sent to the model.
+
+## Words on this page
+
+- **Node:** one message in the tree.
+- **Head:** the node where the current branch ends.
+- **Path:** the nodes from the first message to the head.
+- **Run:** Whorl's work on one turn. A turn is one user message and the agent's answer.
 
 ## Storing messages
 
-**Whorl persists its own message shape and renders to the provider's format at request
-time.** Persisting one vendor's format would lock the conversation to that vendor and
-block switching models mid-thread.
+- **Whorl keeps its own message shape.** The renderer turns it into a provider's format
+  for each request. [Record 0029](./decisions/0029-messages-are-stored-in-whorls-own-shape.md)
+  covers the alternative.
+- **Reasoning a provider must get back goes on the node.** Some providers require their
+  signed reasoning blocks to be sent back word for word, especially across tool calls.
+  An assistant node keeps that block in its own `reasoning` field, apart from `parts`,
+  tagged `internal`. The default policy leaves it out of requests to other providers.
+- **A response the user stopped becomes a node marked `interrupted`**, because "continue
+  where you stopped" needs it in the tree. The default policy leaves it out of requests
+  unless the host sets `includeInterrupted`.
+- **Large content is stored by reference** in the blob store
+  ([`content-parts.md`](./content-parts.md)), so message records stay small.
+- **Every record is scoped to a tenant**, including blob addresses. A tenant is one of the
+  host's customers, kept apart from the others.
 
-**One deliberate dent: provider-bound reasoning.** Some providers require an assistant
-turn's signed reasoning blocks to be sent back word for word when the conversation
-continues, most critically across tool use. For those providers, reasoning is conversation state. An assistant node carries it in its
-own `reasoning` field, apart from `parts`. The field names the provider and holds the
-provider's block, stored inline and tagged `internal`. It cannot be rebuilt from streamed
-deltas, because the signature would be missing. The default assembly policy leaves the
-block out when the request goes to a different provider, so switching models mid-thread
-still works.
+## Summaries
 
-**Interrupted output becomes a tree node**, marked `interrupted`, because "continue where
-you stopped" is a normal user move and content that lives only on an event cannot be
-assembled into a prompt. The node is excluded from what the provider sees by default, and
-an assembly policy can include it.
+A summary is a new assistant node, and the messages it covers stay in the tree.
+`context.compacted` records which ranges the summary replaces, as a list, because a long
+conversation gets summarized repeatedly and in layers. The summary runs as a child run,
+with its own `run.started`, model events and usage, so its cost is metered like any other
+run.
 
-**Large content is stored by reference.** Files, images, and big tool outputs live in the
-blob store ([`content-parts.md`](./content-parts.md)), so message records stay small
-enough to query.
-
-**The tenant is in the schema from day one**, including blob addressing: a blob address
-lives inside its conversation, which lives inside its tenant. Encrypting content is
-optional host policy. The schema decision is the scoping, never the cipher.
-
-## Summaries are derived, and they cost real money
-
-Summarizing old history is a context-assembly concern, never a storage one. A summary is a new assistant node, and the originals remain, so storage is never lossy
-on the model's behalf. The `context.compacted` event records which range the summary
-replaces.
-
-The record of it, `context.compacted`, carries a list of ranged substitutions instead of
-a single node id, because a long session gets summarized repeatedly, partially, and in
-layers, and one id could only describe one summary standing in for one prefix.
-
-Summarization is a model call, so it runs as one: a sub-run with its own `run.started`,
-normal `model.*` events, metered usage, and failures recorded instead of swallowed. `context.compacted` names the run that produced the summary. Nothing about it is
-unaudited spend.
-
-## State is computed by replay
+## Slot state is computed from the log
 
 ```
-state(node) = replay(operations along the path from root to node)
+state(node) = replay(slot writes along the path from the first message to node)
 ```
 
-The framework owns the operations, the ordering, the path, and the replay. An operation
-recorded on a branch you did not take is simply not on your path, so a fork needs no
-cleanup. The alternative, a side table keyed by conversation id, survives the fork and
-leaks state onto a path the user never took. For the same reason, removal is an
-operation, never a deletion: deleting the record of an addition would break the branch
-where the item was legitimately present.
+Whorl owns the operations, the order, the path and the replay. Removing a member is an
+operation too, never a deletion of the earlier write, because that write is still true on
+the branches where the member was present.
+[Record 0030](./decisions/0030-slot-state-is-replayed-along-the-path.md) explains why.
 
-**Run-scoped state lives on the run's own stream.** Conversation-scoped operations are
-written to the conversation's stream and replayed along the path. Run- and local-scoped
-operations are written to the run's own stream, and a step reads only its current run's
-stream. An expired run's state therefore never reaches the next run.
+- **Conversation-scoped writes** go on the conversation's stream and are replayed along
+  the path.
+- **Run-scoped and local writes** go on the run's own stream. A step reads only its own
+  run's stream, so a run's state never reaches the next run.
+- **There is no snapshot cache.** Each step reads the conversation's stream and replays.
+  The replay functions are pure and nodes never change, so a cache could be added later
+  without changing any contract.
 
-**Snapshots would be a cache, never a requirement.** Whorl has no snapshot cache. Each
-step reads the conversation's whole stream and replays the operations on the path. Four
-properties hold so a snapshot cache can be added without changing any contract: the
-replay functions are pure, nodes are immutable, state is serializable, and `reducerVersion` is recorded on every `context.assembled` event. Because nodes are immutable, a snapshot at a node is valid
-forever and shared by every branch descending from it.
+## Operations
 
-## The operation set
+The operations are fixed. Hosts choose the values, never new operation types, so any
+reader can read any stream.
 
-The operations are closed and domain-neutral. Hosts extend the value space, never the
-type space. Otherwise no generic consumer could read an unfamiliar stream.
-
-| Shape    | Operations                                 | Semantics                       |
+| Shape    | Operations                                 | What wins                       |
 | -------- | ------------------------------------------ | ------------------------------- |
-| register | `state.set`, `state.clear`                 | last write on the path wins     |
-| set      | `state.add`, `state.remove`, `state.clear` | membership; safe to apply twice |
-| sequence | `state.insert`, `state.remove_at`          | ordered, positional, not built  |
+| register | `state.set`, `state.clear`                 | The last write on the path      |
+| set      | `state.add`, `state.remove`, `state.clear` | Membership, safe to apply twice |
 
-Domain gestures map onto these. Selecting an item is `state.add` on a set slot. A user
-preference is `state.set` on a register. The framework never learns what the item is.
+Selecting an item is `state.add` on a set slot. A user preference is `state.set` on a
+register. `state.clear` empties a slot without naming keys, so "dismiss everything" is
+one write.
 
-`state.clear` empties a slot of either shape and names no keys, so "dismiss everything"
-is one blind write instead of a read-the-members-then-remove-each round trip. Register
-and set are built. Declared slot ordering (below) covers the common need that a sequence
-would serve ([#26](https://github.com/rrharvey/whorl/issues/26)).
+The reducer, the code that applies each operation, belongs to Whorl. There is one,
+`whorl/reducer@1`, and a host cannot replace it, so replay stays pure.
 
 ## Slot declarations
 
-All domain specificity lives in host-supplied declarations. The reducers stay framework
-code. A declaration may also name host code for rendering members, and resolvers are host
-code:
+A host declares each slot. The declaration carries everything specific to the host's
+domain:
 
 ```
 slot "<name>" {
   shape:     register | set
   member:    ref<...> | value<...>
   resolver:  <resolver id>
-  order:     insertion | recency | rank(<member field>)   // versioned; see below
+  order:     insertion | recency | rank(<member field>)
   scope:     conversation | run | local
   addBy:     [model, user, system]
   removeBy:  [user]
   budget:    { maxMembers, evict }
+  trust:     external | host
+  position:  before | after
   onRemoved: tombstone | silent
 }
 ```
 
-Because the framework understands shape without understanding meaning, budget
-enforcement, eviction, permission checks, replay inspection, and uniform audit records
-all work for slots the framework has never heard of. Assembly does not read `onRemoved`
-and renders no removal marker ([#61](https://github.com/rrharvey/whorl/issues/61)).
+Whorl understands the shape without the meaning, so budgets, permission checks, replay
+and audit work for any slot.
 
-**Ordering is declared, never smuggled.** Position in a prompt matters: a file list wants
-newest first, retrieved documents want relevance order. A resolver cannot carry the
-ordering, because each resolver sees one member. Without the `order` field, the first
-coding-agent host would hide its ordering inside resolver output, invisible to any
-rebuild. The field is a declared, versioned ordering the framework applies, and its
-version lands on the context record. Today only `insertion` actually runs. `recency` and
-`rank` are declared, carried, and refused at assembly instead of silently mis-sorted.
-`rank` names a member field, and a member has no field to name, because a member is a
-reference and a version, or a piece of content whose only fields are its media type,
-size, hash, and tags ([#62](https://github.com/rrharvey/whorl/issues/62)).
+- **`order` sets the order members appear in.** Only `insertion` is built. `recency` and
+  `rank` parse, and assembly refuses them so nothing is silently mis-sorted
+  ([#62](https://github.com/rrharvey/whorl/issues/62)).
+- **`budget` limits what is shown, never what is stored.** `maxMembers` decides how many
+  of a set slot's members reach the request, newest first. Every write still stays in the
+  log and is replayed on every step.
+- **`onRemoved` is not read.** Assembly renders no marker where a member was
+  ([#61](https://github.com/rrharvey/whorl/issues/61)).
+- **`trust` and `position`** are covered in
+  [`slot-content-trust.md`](./slot-content-trust.md) and
+  [`default-assembly-policy.md`](./default-assembly-policy.md).
 
-**A budget bounds what renders, never what is stored.** `maxMembers` decides how many of
-a set slot's members reach the prompt, and `evict: oldest`, the only ordering there is,
-keeps the newest that many. Every accepted operation still lives on the log and every
-step still replays all of them, so a slot that grows without bound costs a growing replay
-forever. The budget only stops it costing a growing prompt. An evicted member is not a
-removed one: it comes back the moment something newer leaves, so `onRemoved` has nothing
-to say about it.
+## Scope
 
-**Reducers belong to the framework, never the host.** (A reducer is the code that applies
-one operation to the running state.) If hosts supplied reducer functions, purity would be
-an honor system, and the rebuild guarantee would die the first time someone read a clock
-inside one. With a closed shape set, the framework owns the reducers and purity is true by ownership.
-There is one reducer, `whorl/reducer@1`, and no host can supply another.
+A slot's declaration fixes its scope, and Whorl refuses a write that names another. Pick
+by how long the state stays true:
 
-## Scoping
+- `conversation`: until something changes it. Use it for things like a user's settings.
+  A member stays on every later turn of the branch.
+- `run`: one turn. Members are dropped when the run ends. Use it for anything that goes
+  stale. A hook that fills the slot on each turn's first step shows a fresh copy every
+  turn.
+- `local`: a sub-agent's own working state, which its parent never sees. Whorl stores and
+  replays it the same way as `run`.
 
-Every operation declares a scope at write time: `conversation`, `run`, or `local`. Whorl has no sub-agents, and the `local` scope is reserved for them. Without scoping, sub-agents would either see nothing, which breaks delegation, or share mutable state with
-the parent, which breaks isolation and forking. Backfilling a scope onto
-existing operations later would be guesswork, which is why the field exists from day one.
+## Who may write
 
-**Choosing a scope.** A slot's declaration fixes its scope, and the framework refuses a
-write that names a different one. Pick it by how long the state stays true:
+| Writer             | Initiator | Where it runs | The run   |
+| ------------------ | --------- | ------------- | --------- |
+| Server-side tool   | model     | in the host   | continues |
+| Client-side tool   | model     | in the client | pauses    |
+| Direct user action | user      | in the client | is idle   |
+| Proposal hook      | system    | in the host   | continues |
 
-- `conversation` is for state that holds until something changes it, such as a user's
-  profile or settings. A member stays on every later turn of the branch.
-- `run` is for state that is true only for one turn. Its members drop when the run ends.
-  A hook that writes the slot on step 0 then shows its source as it stood when each turn
-  began, and a stale value never reaches the next turn.
-- `local` is for a sub-agent's own working state, which its parent never sees. Today the
-  framework stores and replays it exactly like `run`, on the run's own stream.
+Every writer goes through one path, so pinning, hashing and audit happen in one place.
 
-A run-scope write lives on the run's own stream, so the next run never reads it, as
-[the section on replay](#state-is-computed-by-replay) explains.
+- **A server-side tool writes slots by returning `slots` on its result.** The run marks
+  each write `model`, so a tool cannot claim to be the host. It writes them after the
+  result message, so a fork that drops the result drops the writes too.
+- **A result fulfilled by the client cannot write slots.** A client that could write slots
+  could write the prompt.
 
-## Who may write, and through what
+## When a write lands
 
-Two independent axes: who initiated an operation, and where it executes.
-
-|                    | Initiator | Execution  | Run lifecycle     |
-| ------------------ | --------- | ---------- | ----------------- |
-| Server-side tool   | model     | in-process | continues         |
-| Client-side tool   | model     | remote     | suspends, resumes |
-| Direct user action | user      | remote     | idle              |
-
-**There is no separate extension point for proposing state.** Every one of these,
-including the pre-assembly hook in [`context-assembly.md`](./context-assembly.md), emits
-recorded operations through one path. A plain tool emits one. A tool that also updates a
-slot emits two. One code path, one audit story, one place where pinning and hashing
-happen.
-
-A server-side tool updates a slot by returning `slots` on its result. The run stamps
-every such write `model`, on both the operation and the event, so a handler cannot claim
-to be the host. It writes them after the result node, anchored there, so a fork that
-drops the result also drops the write. A conversation-scope write names the call's
-`tool.call.completed` event as its cause. A run-scope write carries the call's id.
-
-**A client-fulfilled result cannot write slots.** Its content becomes the tool's result
-message, but a result that carries `slots` is refused. A client that could write slots
-could write the prompt.
-
-## When an operation lands
-
-- **Run idle.** `appendSlotOperation` anchors the operation at the head, and the next
-  replay picks it up.
-- **Inside a run.** A hook or a tool anchors its write at the head when it writes. A
-  hook's write lands before assembly, so the same step sees it. A tool's write lands
-  after its result message, so the next step sees it.
+- **No run in progress.** `appendSlotOperation` attaches the write at the head, and the
+  next turn sees it.
+- **A hook's write** lands before assembly, so the same step sees it.
+- **A tool's write** lands after its result message, so the next step sees it.
 
 ## Open issues
 

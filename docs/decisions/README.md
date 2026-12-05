@@ -62,3 +62,9 @@ below. Link the record from the page that describes the behavior.
 | [0026](./0026-deletion-waits-for-a-register-of-readers.md)       | Deletion waits for a register of readers, with no default and no force flag |
 | [0027](./0027-each-run-has-its-own-sequence.md)                  | Each run has its own stream and its own sequence                            |
 | [0028](./0028-commands-carry-the-expected-head.md)               | Commands carry the head they expect                                         |
+| [0029](./0029-messages-are-stored-in-whorls-own-shape.md)        | Messages are stored in Whorl's own shape                                    |
+| [0030](./0030-slot-state-is-replayed-along-the-path.md)          | Slot state is replayed along the path, with Whorl's own reducer             |
+| [0031](./0031-slot-content-goes-out-as-tagged-data.md)           | Slot content goes out as tagged data, written by the policy                 |
+| [0032](./0032-the-record-holds-the-prompt-and-tools-in-full.md)  | The context record holds the prompt and the tools in full                   |
+| [0033](./0033-assembly-decides-then-renders.md)                  | Assembly decides first, renders second, and records its choices             |
+| [0034](./0034-the-cache-mark-follows-this-steps-layout.md)       | The cache mark follows only this step's layout                              |
