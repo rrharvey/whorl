@@ -27,17 +27,17 @@ priority. The work lands in seven stages, each one pull request.
 
 ### How each kind of work is tracked today
 
-| Work                                                                            | Recorded by                                                                                                             | Time                                                               | Cost                                                                                    | Ids it can be joined on                         |
-| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Whorl's own model calls                                                         | `model.request.started`, `model.request.retried`, `model.response.completed` or `failed`                                | latency, retries, retry wait, first and last token                 | tokens on the event, priced by the host's price sheet in `packages/metrics/src/fold.ts` | `runId`, `stepId`, `traceId`                    |
-| Tool calls                                                                      | `tool.call.requested`, `started`, `completed`, `failed`, `denied`, and `tool.call.expired` on the conversation's stream | `durationMs` on the closing event                                  | none                                                                                    | `runId`, `stepId`, `toolCallId`                 |
-| Outside calls inside a tool, such as a paid search or the tool's own model call | not in the log, by decision (`docs/what-whorl-records.md`)                                                              | only if the host records it                                        | only as `HostRecord.costUsd`                                                            | `runId` and `toolCallId`, handed to the handler |
-| Reply checks (`Guardrail.check`)                                                | `guardrail.evaluated` holds the verdict                                                                                 | derivable: the verdict event's `ts` less the model response's `ts` | none                                                                                    | `runId`, `stepIndex`                            |
-| Pre-assembly hooks (`ProposalHook.run`)                                         | `context.assembled.proposalHookVersions`                                                                                | none of their own                                                  | none                                                                                    | `runId`, `stepIndex`                            |
-| Slot resolvers (`Resolver.resolve(ref, versionId)`)                             | `context.assembled.resolverVersions`                                                                                    | none of their own                                                  | none                                                                                    | none. The resolver gets no run id               |
-| Compaction                                                                      | a real run beneath its parent, linked by `parentRunId`, plus `context.compacted` on the parent                          | full model events on its own stream                                | priced like any model call                                                              | `parentRunId`                                   |
-| Client-side tools                                                               | `tool.call.started`, `run.paused`, then `tool.call.completed` with `fulfilledBy: client`                                | `durationMs` is the wait for the client                            | none                                                                                    | `toolCallId`                                    |
-| Replayed tool calls                                                             | `tool.call.completed` with `fulfilledBy: system`                                                                        | how long the stand-in took                                         | none. The handler never ran                                                             | `toolCallId`                                    |
+| Work                                                                            | Recorded by                                                                                                             | Time                                               | Cost                                                                                    | Ids it can be joined on                         |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Whorl's own model calls                                                         | `model.request.started`, `model.request.retried`, `model.response.completed` or `failed`                                | latency, retries, retry wait, first and last token | tokens on the event, priced by the host's price sheet in `packages/metrics/src/fold.ts` | `runId`, `stepId`, `traceId`                    |
+| Tool calls                                                                      | `tool.call.requested`, `started`, `completed`, `failed`, `denied`, and `tool.call.expired` on the conversation's stream | `durationMs` on the closing event                  | none                                                                                    | `runId`, `stepId`, `toolCallId`                 |
+| Outside calls inside a tool, such as a paid search or the tool's own model call | not in the log, by decision (`docs/what-whorl-records.md`)                                                              | only if the host records it                        | only as `HostRecord.costUsd`                                                            | `runId` and `toolCallId`, handed to the handler |
+| Reply checks (`Guardrail.check`)                                                | `guardrail.evaluated` holds the verdict                                                                                 | `durationMs` on `guardrail.evaluated`              | none                                                                                    | `runId`, `stepIndex`                            |
+| Pre-assembly hooks (`ProposalHook.run`)                                         | `context.assembled.proposalHookVersions`                                                                                | none of their own                                  | none                                                                                    | `runId`, `stepIndex`                            |
+| Slot resolvers (`Resolver.resolve(ref, versionId)`)                             | `context.assembled.resolverVersions`                                                                                    | none of their own                                  | none                                                                                    | none. The resolver gets no run id               |
+| Compaction                                                                      | a real run beneath its parent, linked by `parentRunId`, plus `context.compacted` on the parent                          | full model events on its own stream                | priced like any model call                                                              | `parentRunId`                                   |
+| Client-side tools                                                               | `tool.call.started`, `run.paused`, then `tool.call.completed` with `fulfilledBy: client`                                | `durationMs` is the wait for the client            | none                                                                                    | `toolCallId`                                    |
+| Replayed tool calls                                                             | `tool.call.completed` with `fulfilledBy: system`                                                                        | how long the stand-in took                         | none. The handler never ran                                                             | `toolCallId`                                    |
 
 Host code the turn loop calls, in order within one step (`packages/run/src/loop.ts`):
 `step.started` (513), hooks and any compaction they ask for (541-594), slot resolvers
@@ -372,8 +372,9 @@ How the report is built:
   to the innermost span. A tool's window is its closing event's `ts` less `durationMs`.
   A child run's window is clipped to its parent. An open span stays open and is never
   timed against the wall clock.
-- **Reply check time** is the `guardrail.evaluated` event's `ts` less the model
-  response's `ts`. It is absent when the step had no text or the check threw.
+- **Reply check time** is the `durationMs` that `guardrail.evaluated` states, ending at
+  the event's `ts`. A log written before that field existed falls back to the event's
+  `ts` less the model response's `ts`.
 - **Retry wait** is shown as a part of model time, taken from the metrics row. It is the
   delay the adapter planned, so the report never draws it as a measured stretch.
 - **A tool call answered with `fulfilledBy: system`** ran no handler, so it has no host
@@ -659,6 +660,22 @@ to use it.
   when the report first calls the helper.
 
 ### Stage 2: the run report, its route and its command
+
+Status: built. What changed from the design above:
+
+- `runReport` answers with `{ report, hostRecords, priceSheet? }`, so the
+  `HostRecordsState` has a home. `Breakdown` is defined in `report.ts` in this stage.
+- The `--config` loader moved to `packages/devtools/src/config-file.ts`, because
+  `serve.ts` starts a server on import. `runCli` handles the flag. The config's `db`
+  resolves against its own directory, `--db` wins, and options a bin passes win over the
+  config. `hostOptions` stays unused.
+- The report does not fold the conversation's stream. It reads that stream only for
+  expiries.
+- The same pull request closes [#20](https://github.com/rrharvey/whorl/issues/20).
+  `tool.call.expired` now names its call, and the metrics fold no longer throws on an
+  older expiry that does not.
+- The docs are a new page, `docs/run-report.md`, with pointers from `devtools.md` and
+  `devtools-inspector.md`. `devtools.md` was already over the length limit.
 
 - Create `packages/devtools/src/report.ts` with `buildRunReports` (pure, over streams
   already read) and `runReport` (reads, then builds). Export from `index.ts`.

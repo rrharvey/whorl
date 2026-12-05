@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openConversation } from '@rrharvey/whorl-conversation'
@@ -164,6 +164,89 @@ describe('runCli', () => {
     expect(parsed.runId).toBe(runId)
     expect(parsed.outcome).toBe('completed')
     expect(parsed.hostRecords).toEqual([])
+  })
+
+  async function firstRunId(): Promise<string> {
+    const runs = JSON.parse(
+      (await runCli(['runs', 'list', SCOPE.conversationId, '--db', dbPath, '--tenant', TENANT]))
+        .stdout,
+    )
+    return runs.runs[0].runId
+  }
+
+  it('runs report prints the report the route answers with', async () => {
+    await seed()
+    const runId = await firstRunId()
+    const report = (id: string) =>
+      runCli([
+        'runs',
+        'report',
+        id,
+        '--conversation',
+        SCOPE.conversationId,
+        '--db',
+        dbPath,
+        '--tenant',
+        TENANT,
+      ])
+    const found = await report(runId)
+    expect(found.exitCode).toBe(0)
+    const parsed = JSON.parse(found.stdout)
+    expect(parsed.report.runId).toBe(runId)
+    expect(parsed.hostRecords).toEqual({ state: 'none' })
+    expect(parsed.priceSheet).toBeUndefined()
+
+    expect((await report('run_missing')).exitCode).toBe(2)
+  })
+
+  it('--config supplies the price sheet, the host records and the database', async () => {
+    await seed()
+    const runId = await firstRunId()
+    // A config beside the database, naming it relative to itself, the way a
+    // `devtools.local.mjs` for `whorl-dev` does.
+    const configPath = join(dir, 'devtools.config.mjs')
+    await writeFile(
+      configPath,
+      [
+        'export default {',
+        "  db: './test.db',",
+        '  prices: {',
+        "    version: 'cli-1',",
+        "    currency: 'USD',",
+        '    priceFor: (providerId, model) =>',
+        "      providerId === 'fake' && model === 'fake-model'",
+        '        ? { inputPerMillion: 1000, outputPerMillion: 1000 }',
+        '        : undefined,',
+        '  },',
+        '  hostRecords: async (_scope, runIds) =>',
+        '    runIds.map((runId) => ({',
+        "      id: 'r1', ts: 0, runId, kind: 'search', label: 'forecast', costUsd: 0.25,",
+        '    })),',
+        '}',
+        '',
+      ].join('\n'),
+    )
+
+    const report = await runCli([
+      'runs',
+      'report',
+      runId,
+      '--conversation',
+      SCOPE.conversationId,
+      '--config',
+      configPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(report.exitCode).toBe(0)
+    const parsed = JSON.parse(report.stdout)
+    expect(parsed.priceSheet).toEqual({ version: 'cli-1', currency: 'USD' })
+    expect(parsed.hostRecords).toEqual({ state: 'read', records: 1 })
+    expect(parsed.report.cost.parts.hostStated).toBe(0.25)
+    expect(parsed.report.cost.total.amount).toBeGreaterThan(0.25)
+
+    const noConfig = await runCli(['tenants', '--config', join(dir, 'missing.mjs')])
+    expect(noConfig.exitCode).toBe(2)
   })
 
   it('runs trace --step keeps one step, and --tool-call keeps one call', async () => {

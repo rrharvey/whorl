@@ -44,6 +44,7 @@ and the body explains the rest in plain language.
 | 37  | [`devtools.md`](./devtools.md)                                   | The dev tools: a function library, an HTTP server, and a CLI                   |
 | 38  | [`devtools-web-ui.md`](./devtools-web-ui.md)                     | The web UI as your agent's client, and what each view shows                    |
 | 39  | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing    |
+| 40  | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested       |
 
 ## Removed documents
 

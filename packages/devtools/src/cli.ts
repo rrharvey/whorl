@@ -20,6 +20,7 @@
  */
 
 import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
@@ -32,6 +33,7 @@ import {
   ulid,
 } from '@rrharvey/whorl-events'
 import { conversationTree, listConversations } from './conversations.js'
+import { loadConfig } from './config-file.js'
 import { conversationCost, runCost } from './cost.js'
 import { stepRequest, verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
@@ -39,8 +41,10 @@ import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
 import { runHostRecords, type HostRecordsProvider } from './host-records.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
+import { runReport } from './report.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
 import { scoreRun } from './score.js'
+import type { ServeConfig } from './serve-config.js'
 import { runSlots } from './slots.js'
 import { listTenants, resolveTenant } from './tenant.js'
 
@@ -133,8 +137,39 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
     return fail(error)
   }
 
+  // `--config` reads the same file `whorl-dev --config` reads. The CLI takes
+  // its price sheet, its host-records provider and its database path. Its
+  // `hostOptions` stay unused, so `verify` and `replay` still need a bin that
+  // passes a host. Anything the embedding bin passed in `deps` wins.
+  const configFlag = args.flags.get('config')
+  let config: ServeConfig = {}
+  if (configFlag !== undefined) {
+    if (!existsSync(resolve(process.cwd(), configFlag))) {
+      return fail(new Error(`no config at ${configFlag}`))
+    }
+    try {
+      config = await loadConfig(configFlag)
+    } catch (error) {
+      return fail(error)
+    }
+  }
+  const configDir =
+    configFlag === undefined ? undefined : dirname(resolve(process.cwd(), configFlag))
+  const withConfig: CliDeps = {
+    ...deps,
+    ...(deps.prices === undefined && config.prices !== undefined ? { prices: config.prices } : {}),
+    ...(deps.hostRecords === undefined && config.hostRecords !== undefined
+      ? { hostRecords: config.hostRecords }
+      : {}),
+  }
+
+  // `--db` wins over the config's `db`, which resolves against the config
+  // file's own directory, the same way `whorl-dev` resolves it.
   const dbFlag = args.flags.get('db')
-  const dbPath = resolveDatabasePath(dbFlag === undefined ? {} : { path: dbFlag })
+  const dbPath =
+    dbFlag === undefined && config.db !== undefined && configDir !== undefined
+      ? resolve(configDir, config.db)
+      : resolveDatabasePath(dbFlag === undefined ? {} : { path: dbFlag })
 
   // `SqliteDriver` creates a missing file rather than refusing it — right for
   // a host starting fresh, wrong for a typo'd `--db` that would otherwise
@@ -154,7 +189,7 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
 
   try {
-    return await dispatch(driver, args, deps)
+    return await dispatch(driver, args, withConfig)
   } catch (error) {
     return fail(error)
   } finally {
@@ -248,6 +283,17 @@ async function dispatch(
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
       const costOptions = deps.prices === undefined ? {} : { prices: deps.prices }
       return ok(await runCost(driver, scope, toRunId(runId), costOptions))
+    }
+    if (args.sub === 'report') {
+      const runId = requirePositional(args, 0, 'runId')
+      const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
+      const answer = await runReport(driver, scope, toRunId(runId), {
+        ...(deps.prices === undefined ? {} : { prices: deps.prices }),
+        ...(deps.hostRecords === undefined ? {} : { hostRecords: deps.hostRecords }),
+      })
+      if (answer === undefined)
+        throw new Error(`no run ${runId} in conversation ${scope.conversationId}`)
+      return ok(answer)
     }
     if (args.sub === 'score') {
       const runId = requirePositional(args, 0, 'runId')

@@ -108,7 +108,10 @@ export interface TimelineModelCall {
   readonly retryCount?: number
   /** Time spent waiting between attempts. It sits inside `latencyMs`. */
   readonly retryWaitMs?: number
-  /** The provider's time to its first token, measured on the last attempt. */
+  /**
+   * Request sent to the first token. It counts from `model.request.started`,
+   * so retries and their waits are inside it.
+   */
   readonly ttftMs?: number
   readonly outputTokensPerSecond?: number
 }

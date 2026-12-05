@@ -129,6 +129,8 @@ token counts, and `priceSpend` prices quantities such as search queries through 
 sheet's `meters`. Both are exported from `whorl-metrics`. A host that records its tools'
 outside calls prices them with these, then adds the figures to the totals this projection
 reports. A spend cap that adds both is the host's own policy.
+The dev tools' run report adds the two for a turn, as
+[`run-report.md`](./run-report.md) describes.
 
 **`priceHostRecord` prices one host record.** A `HostRecord` can carry `modelUsage`, the
 token counts of a model call the host made, and `spend`, a list of meter quantities. It
