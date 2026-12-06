@@ -30,6 +30,7 @@ import {
   ulid,
   type RunId,
 } from '@rrharvey/whorl-events'
+import type { ConversationEraser } from '@rrharvey/whorl-conversation'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
@@ -38,13 +39,14 @@ import type { Renderer } from '@rrharvey/whorl-run'
 import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,
-  parseArchivedFilter,
+  parseMarkFilter,
   parseLimit,
   parseTime,
   searchConversations,
   type SearchConversationsOptions,
 } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
+import { destroyWhenReady, markForDeletion } from './deletion.js'
 import { conversationReport, runReport } from './report.js'
 import { stepRequest, verifyRun } from './context.js'
 import { healthReport } from './health.js'
@@ -99,8 +101,17 @@ export interface DevtoolsServerOptions {
    * The readers the host runs against its log, by checkpoint name. `/health`
    * lists one that has never saved a place as not started. Omit it and
    * `/health` reports only the readers that have saved a place.
+   *
+   * Naming them, even as an empty list, also turns on delete. A deleted
+   * conversation is erased once every one of these has read past it. Omit it
+   * and `/delete` answers 501.
    */
   readonly readers?: readonly string[]
+  /**
+   * Stores a delete erases after the conversation's streams are gone, such as
+   * the host recorder's. Omit it and a delete leaves every store's rows alone.
+   */
+  readonly erasers?: readonly ConversationEraser[]
   /** Built files to serve for everything that is not an API route. No default — omit to serve no UI. */
   readonly uiDir?: string
   /**
@@ -149,6 +160,7 @@ const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
 const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records$/
 const CONVERSATION_ARCHIVE_ROUTE = /^\/conversations\/([^/]+)\/(archive|unarchive)$/
+const CONVERSATION_DELETE_ROUTE = /^\/conversations\/([^/]+)\/delete$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_REPORT_ROUTE = /^\/runs\/([^/]+)\/report$/
@@ -159,6 +171,9 @@ const RUN_SCORE_ROUTE = /^\/runs\/([^/]+)\/score$/
 const RUN_SUSPENDED_ROUTE = /^\/runs\/([^/]+)\/suspended$/
 const RUN_RESUME_ROUTE = /^\/runs\/([^/]+)\/resume$/
 const RUN_HOST_RECORDS_ROUTE = /^\/runs\/([^/]+)\/host-records$/
+
+/** How long a delete waits for readers before it answers that they are behind. */
+const DELETE_PATIENCE = { attempts: 6, delayMs: 500 }
 
 /**
  * Creates the dev tools HTTP server. It serves the web UI and the JSON routes
@@ -336,9 +351,9 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         body,
       )
       // A refused message is not an error the server made: the head moved, or
-      // the conversation is gone. 409 says "look again and try", which is what
+      // the conversation is gone, or its id belonged to one that was erased. 409 says "look again and try", which is what
       // a second window on the same conversation should do.
-      writeJson(res, outcome.ok ? 202 : outcome.reason === 'deleted' ? 410 : 409, outcome)
+      writeJson(res, outcome.ok ? 202 : outcome.reason === 'stale-head' ? 409 : 410, outcome)
       return true
     }
 
@@ -370,6 +385,62 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         setArchived(writer, context, archive),
       )
       writeJson(res, outcome.ok ? 200 : 410, outcome)
+      return true
+    }
+
+    const deleteMatch = req.method === 'POST' ? CONVERSATION_DELETE_ROUTE.exec(pathname) : null
+    if (deleteMatch?.[1] !== undefined) {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+      if (options.readers === undefined)
+        throw new HttpError(
+          501,
+          'delete needs the readers it waits for — pass `readers`, an empty list to wait for none',
+        )
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(deleteMatch[1]),
+      }
+      const body = await readJsonBody(req)
+      if (!isRecord(body) || typeof body['principal'] !== 'string') {
+        throw new HttpError(400, '"principal" is required')
+      }
+      if (!(await conversationExists(driver, scope))) {
+        writeJson(res, 404, { ok: false, reason: 'not-found' })
+        return true
+      }
+      const context = {
+        traceId: traceId(`trace_${ulid()}`),
+        initiator: 'user' as const,
+        principal: principalId(body['principal']),
+      }
+      await writers(options.host).using(scope, context.principal, (writer) =>
+        markForDeletion(writer, context),
+      )
+      // The conversation takes no more writes, so the writer this server kept
+      // for it has nothing left to do.
+      await writers(options.host).release(scope)
+      // A reader in this process usually reads past the mark within a second,
+      // so a few short looks save the person a second click.
+      const outcome = await destroyWhenReady(
+        driver,
+        scope,
+        {
+          readers: options.readers,
+          ...(options.erasers === undefined ? {} : { erasers: options.erasers }),
+        },
+        DELETE_PATIENCE,
+      )
+      writeJson(res, 200, { ok: true, ...outcome })
+      return true
+    }
+
+    if (pathname === '/capabilities' && req.method === 'GET') {
+      writeJson(res, 200, {
+        write: options.host !== undefined,
+        delete: options.host !== undefined && options.readers !== undefined,
+      })
       return true
     }
 
@@ -669,18 +740,20 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 }
 
 /**
- * The filters `GET /conversations` takes: `archived` (`exclude`, `include` or
- * `only`), `principal`, `q` for text, `since` as an ISO date or epoch
+ * The filters `GET /conversations` takes: `archived` and `deleted` (each
+ * `exclude`, `include` or `only`), `principal`, `q` for text, `since` as an ISO date or epoch
  * milliseconds, and `limit`.
  */
 function searchOptions(query: URLSearchParams): SearchConversationsOptions {
   const archived = query.get('archived')
+  const deleted = query.get('deleted')
   const principal = query.get('principal')
   const search = query.get('q')
   const since = query.get('since')
   const limit = query.get('limit')
   return {
-    ...(archived === null ? {} : { archived: parseArchivedFilter(archived, 'archived') }),
+    ...(archived === null ? {} : { archived: parseMarkFilter(archived, 'archived') }),
+    ...(deleted === null ? {} : { deleted: parseMarkFilter(deleted, 'deleted') }),
     ...(principal === null ? {} : { principal }),
     ...(search === null ? {} : { search }),
     ...(since === null ? {} : { since: parseTime(since, 'since') }),

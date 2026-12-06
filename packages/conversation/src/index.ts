@@ -81,8 +81,10 @@ export { conversationAgent, listAgentConversations, type AgentConversationQuery 
 export {
   destroyMarkedConversation,
   findMarkedConversations,
+  type ConversationEraser,
   type DestroyOutcome,
   type DestroyRequest,
+  type ErasedRows,
   type MarkedConversation,
   type MarkedConversationQuery,
 } from './destroy.js'

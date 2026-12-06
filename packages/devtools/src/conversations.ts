@@ -99,10 +99,21 @@ export const DEFAULT_SEARCH_LIMIT = 100
  */
 export type ArchivedFilter = 'exclude' | 'include' | 'only'
 
+/**
+ * Which conversations a search keeps by whether they are marked deleted, with
+ * the same three choices as {@link ArchivedFilter}.
+ */
+export type DeletedFilter = 'exclude' | 'include' | 'only'
+
 /** Filters and a row limit for {@link searchConversations}. */
 export interface SearchConversationsOptions {
   /** Defaults to `exclude`, so an archived conversation stays out of sight until asked for. */
   readonly archived?: ArchivedFilter
+  /**
+   * Defaults to `exclude`. A deleted conversation is frozen and on its way to
+   * being erased, so a listing leaves it out unless asked.
+   */
+  readonly deleted?: DeletedFilter
   /** Only conversations this principal opened a stream on. */
   readonly principal?: string
   /**
@@ -156,6 +167,7 @@ export async function searchConversations(
   }
   const needle = options.search?.trim().toLowerCase() ?? ''
   const archived = options.archived ?? 'exclude'
+  const deleted = options.deleted ?? 'exclude'
   const principal =
     options.principal === undefined ? {} : { principal: principalId(options.principal) }
 
@@ -177,7 +189,8 @@ export async function searchConversations(
       if (options.since !== undefined && (listing.lastActivity ?? -Infinity) < options.since) {
         continue
       }
-      if (!keepArchived(archived, listing.archived)) continue
+      if (!keepMarked(archived, listing.archived)) continue
+      if (!keepMarked(deleted, listing.deleted)) continue
       if (needle.length > 0 && !text.toLowerCase().includes(needle)) continue
       matches.push(listing)
     }
@@ -193,16 +206,16 @@ export async function searchConversations(
   return { conversations: matches.slice(0, limit), matched: matches.length }
 }
 
-function keepArchived(filter: ArchivedFilter, archived: boolean): boolean {
+function keepMarked(filter: ArchivedFilter | DeletedFilter, marked: boolean): boolean {
   if (filter === 'include') return true
-  return filter === 'only' ? archived : !archived
+  return filter === 'only' ? marked : !marked
 }
 
 /**
- * Reads an `archived` filter a person typed. Throws a `TypeError` unless it is
- * `exclude`, `include` or `only`.
+ * Reads an `archived` or `deleted` filter a person typed. Throws a `TypeError`
+ * unless it is `exclude`, `include` or `only`.
  */
-export function parseArchivedFilter(value: string, name: string): ArchivedFilter {
+export function parseMarkFilter(value: string, name: string): ArchivedFilter {
   if (value === 'exclude' || value === 'include' || value === 'only') return value
   throw new TypeError(`${name} must be exclude, include or only, got "${value}"`)
 }

@@ -664,6 +664,126 @@ describe('archiving a conversation', () => {
   })
 })
 
+describe('deleting a conversation', () => {
+  let driver: SqliteDriver
+
+  const host = {
+    renderer: jsonRenderer,
+    adapter: scriptedModel([{ text: 'hi there' }]),
+    model: 'fake-model',
+    sampling: SAMPLING,
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+    },
+    secretHashKey: SECRET_HASH_KEY,
+  }
+
+  beforeEach(() => {
+    driver = new SqliteDriver({ path: ':memory:' })
+  })
+
+  afterEach(async () => {
+    await driver.close()
+  })
+
+  async function serve(
+    options: Partial<Parameters<typeof createDevtoolsServer>[0]>,
+    use: (port: number) => Promise<void>,
+  ): Promise<void> {
+    const server = createDevtoolsServer({ driver, ...options })
+    try {
+      await use(addressOf(await server.listen(0)).port)
+    } finally {
+      await server.close()
+    }
+  }
+
+  async function seed(port: number): Promise<void> {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await settledHead(port)
+  }
+
+  it('marks, erases the streams and calls the erasers when nothing is behind', async () => {
+    const erased: string[] = []
+    const erasers = [
+      {
+        name: 'notes',
+        erase: (scope: { conversationId: string }) => {
+          erased.push(scope.conversationId)
+          return Promise.resolve(2)
+        },
+      },
+    ]
+    await serve({ host, readers: [], erasers }, async (port) => {
+      await seed(port)
+      expect((await getFrom(port, '/capabilities')).body).toEqual({ write: true, delete: true })
+
+      const deleted = await postTo(port, path('delete'), { principal: PRINCIPAL })
+      expect(deleted).toEqual({
+        status: 200,
+        body: { ok: true, destroyed: true, erased: [{ name: 'notes', removed: 2 }] },
+      })
+      expect(erased).toEqual([SCOPE.conversationId])
+      expect(await driver.listStreams(SCOPE)).toEqual([])
+      const listed = await getFrom(port, `/conversations?tenant=${TENANT}&deleted=include`)
+      expect(listed.body).toEqual({ conversations: [], matched: 0 })
+
+      // Gone, so a second delete has nothing to find.
+      const again = await postTo(port, path('delete'), { principal: PRINCIPAL })
+      expect(again.status).toBe(404)
+
+      // The id cannot start a new conversation, and the answer says why.
+      const reused = await postTo(port, path('messages'), {
+        principal: PRINCIPAL,
+        text: 'hello again',
+        expectedHeadNodeId: null,
+      })
+      expect(reused.status).toBe(410)
+      expect(reused.body).toMatchObject({ ok: false, reason: 'destroyed' })
+      expect(JSON.stringify(reused.body)).toContain('cannot be used again')
+    })
+  })
+
+  it('leaves the conversation marked and hidden while a reader is behind', async () => {
+    await serve({ host, readers: ['audit'] }, async (port) => {
+      await seed(port)
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      const answer = postTo(port, path('delete'), { principal: PRINCIPAL })
+      // The server looks a few times, half a second apart, before it answers.
+      for (let look = 0; look < 6; look += 1) {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await vi.advanceTimersByTimeAsync(500)
+      }
+      vi.useRealTimers()
+      expect(await answer).toEqual({
+        status: 200,
+        body: { ok: true, destroyed: false, waitingOn: ['audit'] },
+      })
+      expect(await getFrom(port, `/conversations?tenant=${TENANT}`)).toMatchObject({
+        body: { matched: 0 },
+      })
+      expect(await getFrom(port, `/conversations?tenant=${TENANT}&deleted=only`)).toMatchObject({
+        body: { matched: 1, conversations: [{ deleted: true }] },
+      })
+    })
+  })
+
+  it('answers 501 until the readers are named, and says delete is off', async () => {
+    await serve({ host }, async (port) => {
+      await seed(port)
+      expect((await getFrom(port, '/capabilities')).body).toEqual({ write: true, delete: false })
+      const refused = await postTo(port, path('delete'), { principal: PRINCIPAL })
+      expect(refused.status).toBe(501)
+      expect(await driver.listStreams(SCOPE)).not.toEqual([])
+    })
+  })
+})
+
 describe('sending a message to an agent with slots', () => {
   let driver: SqliteDriver
   let devtools: DevtoolsServer

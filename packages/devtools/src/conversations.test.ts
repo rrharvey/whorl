@@ -265,6 +265,28 @@ describe('searchConversations', () => {
     expect(await ids('include')).toEqual(['conv_kept', 'conv_put_away'])
   })
 
+  it('leaves deleted conversations out unless asked', async () => {
+    await appendUserMessage(driver, 'conv_kept', 'kept')
+    await appendUserMessage(driver, 'conv_gone', 'gone')
+    const writer = await openConversation(
+      driver,
+      { tenantId: TENANT, conversationId: conversationId('conv_gone') },
+      { secretHashKey: SECRET_HASH_KEY, principal: PRINCIPAL },
+    )
+    await writer.markDeleted({ ...context(), reason: 'user-request' })
+    await writer.close()
+
+    const ids = async (deleted?: 'exclude' | 'include' | 'only') =>
+      (
+        await searchConversations(driver, TENANT, deleted === undefined ? {} : { deleted })
+      ).conversations
+        .map((c) => c.conversationId)
+        .toSorted()
+    expect(await ids()).toEqual(['conv_kept'])
+    expect(await ids('only')).toEqual(['conv_gone'])
+    expect(await ids('include')).toEqual(['conv_gone', 'conv_kept'])
+  })
+
   it('refuses a limit below 1', async () => {
     await expect(searchConversations(driver, TENANT, { limit: 0 })).rejects.toThrow(RangeError)
   })

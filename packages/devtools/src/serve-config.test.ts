@@ -54,6 +54,15 @@ describe('checking what whorl-dev loads', () => {
     )
   })
 
+  it('takes a list of reader names, and refuses anything else', () => {
+    const config = { db: 'data/agent.db', readers: ['metrics', 'audit'] }
+    expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
+    expect(checkServeConfig({ readers: [] }, 'devtools.local.mjs')).toEqual({ readers: [] })
+    expect(() => checkServeConfig({ readers: 'metrics' }, 'devtools.local.mjs')).toThrow(
+      /readers must be a list of reader names/,
+    )
+  })
+
   it('takes a host recorder, and refuses anything that is not one', () => {
     const config = { db: 'data/agent.db', hostRecorder: createHostRecorder() }
     expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)

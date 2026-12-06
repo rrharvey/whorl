@@ -1,5 +1,5 @@
 import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { fetchConversations } from '../api.js'
+import { fetchConversations, fetchConversationTree } from '../api.js'
 import { formatRelative, formatTimestamp } from '../format.js'
 import { randomConversationName } from '../names.js'
 import type { Route } from '../router.js'
@@ -25,6 +25,33 @@ interface ListQuery {
 /** Which conversations the list covers by when they were last active. */
 type TimeWindow = 'all' | '30d'
 
+/** An id already in use, and whether that conversation is hidden from the list. */
+interface TakenId {
+  readonly conversationId: string
+  readonly archived: boolean
+  readonly deleted: boolean
+}
+
+/**
+ * Whether a conversation already holds messages under this id. A failed look
+ * answers "free", because a warning that could not be checked is no reason to
+ * stop someone starting a conversation.
+ */
+async function takenId(
+  tenant: string | undefined,
+  conversationId: string,
+): Promise<TakenId | undefined> {
+  try {
+    const tree = await fetchConversationTree(
+      tenant === undefined ? { conversationId } : { tenant, conversationId },
+    )
+    if (tree.nodes.length === 0) return undefined
+    return { conversationId, archived: tree.archived, deleted: tree.deleted }
+  } catch {
+    return undefined
+  }
+}
+
 /** Rows asked for at first, and how many more each "Show more" adds. */
 const PAGE_SIZE = 50
 
@@ -42,6 +69,33 @@ export function Sidebar(props: {
   readonly onToggle?: () => void
 }) {
   const [newId, setNewId] = createSignal('')
+  // A typed id that already names a conversation. Start warns instead of
+  // quietly opening it, and "Open it" is there for when continuing it is the point.
+  const [taken, setTaken] = createSignal<TakenId | undefined>(undefined)
+  const open = (conversationId: string) => {
+    location.hash = routeHref({ view: 'conversation', conversationId })
+    setNewId('')
+    setTaken(undefined)
+  }
+  const start = async () => {
+    const typed = newId().trim()
+    if (typed.length === 0) {
+      // A made-up name that happens to be in use gets another draw.
+      for (let draw = 0; draw < 5; draw += 1) {
+        const name = randomConversationName()
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        if ((await takenId(props.tenant, name)) === undefined) {
+          open(name)
+          return
+        }
+      }
+      open(randomConversationName())
+      return
+    }
+    const found = await takenId(props.tenant, typed)
+    if (found === undefined) open(typed)
+    else setTaken(found)
+  }
   const [tenantInput, setTenantInput] = createSignal('')
   // The search box and the applied search are two signals, so the server is
   // asked once typing pauses instead of on every keystroke.
@@ -239,10 +293,7 @@ export function Sidebar(props: {
               onSubmit={(submit) => {
                 submit.preventDefault()
                 // An empty box starts a conversation under a made-up name.
-                const typed = newId().trim()
-                const conversationId = typed.length > 0 ? typed : randomConversationName()
-                location.hash = routeHref({ view: 'conversation', conversationId })
-                setNewId('')
+                void start()
               }}
             >
               <input
@@ -251,10 +302,39 @@ export function Sidebar(props: {
                 placeholder="id (optional)"
                 title="Leave it empty for a made-up name"
                 value={newId()}
-                onInput={(event) => setNewId(event.currentTarget.value)}
+                onInput={(event) => {
+                  setNewId(event.currentTarget.value)
+                  setTaken(undefined)
+                }}
               />
               <button type="submit">Start</button>
             </form>
+            <Show when={taken()}>
+              {(found) => (
+                <div class="id-taken" role="alert">
+                  <span>
+                    <span class="mono">{found().conversationId}</span> is already a conversation
+                    {found().deleted ? ', deleted' : found().archived ? ', archived' : ''}. Open it
+                    to continue it, or pick another id.
+                  </span>
+                  <span class="id-taken-buttons">
+                    <button type="button" onClick={() => open(found().conversationId)}>
+                      Open it
+                    </button>
+                    <button
+                      type="button"
+                      class="ghost-button"
+                      onClick={() => {
+                        setNewId('')
+                        setTaken(undefined)
+                      }}
+                    >
+                      Pick another
+                    </button>
+                  </span>
+                </div>
+              )}
+            </Show>
             {/* Nothing is written yet — opening this screen only reads an empty
               tree. The conversation exists once the composer sends the first
               message, the same as any other conversation. */}

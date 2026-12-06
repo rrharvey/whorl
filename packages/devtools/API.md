@@ -33,6 +33,12 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer`: Creates the dev tools HTTP server.
 - interface `DatabaseOptions`: Which SQLite database the dev tools open.
 - const `DEFAULT_SEARCH_LIMIT: 100`: How many rows searchConversations returns when no `limit` is given.
+- type `DeletedFilter`: Which conversations a search keeps by whether they are marked deleted, with the same three choices as ArchivedFilter.
+- type `DeleteOutcome`: How a delete ended.
+- interface `DeletionRetry`: One conversation `retryDeletions` looked at, and how it ended.
+- interface `DeletionSettings`: What deleting needs from the host: the readers to wait for, and the stores to erase.
+- interface `DestroyPatience`: How many times to look again, and how long to wait between, while readers catch up.
+- function `destroyWhenReady(driver: StorageDriver, scope: ConversationScope, settings: DeletionSettings, patience: DestroyPatience): Promise<DeleteOutcome>`: Runs the destroy step on a marked conversation, looking again up to `patience.attempts` times while a reader catches up or a late write races the removal.
 - interface `DevtoolsServer`: The dev tools HTTP server: a request listener, and a way to start listening.
 - interface `DevtoolsServerOptions`: What the dev tools server reads and runs: the driver, and the host's agent when it should send, replay or rebuild.
 - function `editPrompt(driver: StorageDriver, host: HostOptions, source: RunAddress, into: ConversationScope, context: Omit<CommandContext, "causedBy">, prompt: { text: string; version: string }): Promise<ReplayResult>`: The one-delta shortcut: replay a recorded run with the system prompt's text swapped for `prompt`, everything else held as the host's own configuration.
@@ -50,6 +56,8 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `listRuns(driver: StorageDriver, scope: ConversationScope): Promise<readonly RunListing[]>`: Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
 - function `listTenants(driver: StorageDriver, options: ListTenantsOptions): Promise<readonly TenantListing[]>`: Every tenant the driver holds a stream for, in the driver's order (by id), each with its label from the host and when it was last active.
 - interface `ListTenantsOptions`: How to label each tenant.
+- function `markForDeletion(conversation: ConversationWriter, context: CommandContext): Promise<void>`: Marks the conversation deleted, with reason `user-request`.
+- const `NO_PATIENCE: DestroyPatience`: Looks once and answers.
 - function `openDriver(options: DatabaseOptions): SqliteDriver`: Opens the reference driver on the resolved path.
 - const `PREVIEW_LENGTH: 120`: How many characters of a message a listing's `preview` keeps.
 - function `readHostRecords(provider: HostRecordsProvider | undefined, scope: ConversationScope, runIds: readonly RunId[]): Promise<{ records: readonly HostRecord[]; state: HostRecordsState }>`: Asks the host for the records of the runs named, and says whether it could.
@@ -64,6 +72,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `resolveDatabasePath(options: DatabaseOptions): string`: `--db` (as `path`), then `WHORL_DB`, then the reference driver's own default.
 - function `resolveTenant(driver: StorageDriver, explicit?: string): Promise<TenantId>`: An explicit tenant wins.
 - function `resumeSuspendedCall(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, target: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<TurnResult>`: Submits a client's result for a run suspended on a client-side tool call, and continues it if there is more to do.
+- function `retryDeletions(driver: StorageDriver, tenantId: TenantId, settings: DeletionSettings): Promise<readonly DeletionRetry[]>`: Runs the destroy step on every conversation in the tenant that is marked deleted and still stored, longest wait first.
 - function `rootReports(runs: readonly ReportRunInput[], reports: ReadonlyMap<string, RunReport>): readonly RunReport[]`: The reports of the runs no other run in the conversation started, in the order given.
 - re-export `RunAddress`
 - function `runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult>`: Runs one `whorl` command and returns its exit code and output.

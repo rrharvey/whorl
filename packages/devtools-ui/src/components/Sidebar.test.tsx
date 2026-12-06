@@ -235,7 +235,61 @@ describe('Sidebar', () => {
     )
     expect(start?.hasAttribute('disabled')).toBe(false)
     start?.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
     expect(decodeURIComponent(location.hash)).toMatch(/^#\/c\/[a-z]+-[a-z]+-\d{4}$/)
+  })
+
+  it('warns when a typed id is already a conversation, and Open it continues it', async () => {
+    history.replaceState(null, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input) =>
+        Promise.resolve(
+          (typeof input === 'string' ? input : '').startsWith('/conversations/conv_old')
+            ? answer({ archived: true, deleted: false, branches: [], nodes: [{ nodeId: 'n1' }] })
+            : answer(CONVERSATIONS),
+        ),
+      ),
+    )
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    const box = container.querySelector<HTMLInputElement>('input[placeholder="id (optional)"]')!
+    fireEvent.input(box, { target: { value: 'conv_old' } })
+    box.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+
+    expect(location.hash).toBe('')
+    const warning = container.querySelector('.id-taken')
+    expect(warning?.textContent).toContain('conv_old is already a conversation, archived')
+    ;[...container.querySelectorAll('button')].find((b) => b.textContent === 'Open it')?.click()
+    expect(location.hash).toBe('#/c/conv_old')
+    expect(container.querySelector('.id-taken')).toBeNull()
+  })
+
+  it('starts a typed id nobody has used', async () => {
+    history.replaceState(null, '', '/')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input) =>
+        Promise.resolve(
+          (typeof input === 'string' ? input : '').startsWith('/conversations/conv_new')
+            ? answer({ archived: false, deleted: false, branches: [], nodes: [] })
+            : answer(CONVERSATIONS),
+        ),
+      ),
+    )
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    const box = container.querySelector<HTMLInputElement>('input[placeholder="id (optional)"]')!
+    fireEvent.input(box, { target: { value: 'conv_new' } })
+    box.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+    expect(location.hash).toBe('#/c/conv_new')
+    expect(container.querySelector('.id-taken')).toBeNull()
   })
 
   it('folds to a strip that opens it again', () => {

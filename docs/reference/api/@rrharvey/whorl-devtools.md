@@ -96,6 +96,25 @@ A turn started and not yet finished, so shutdown can wait for it.
 
 `void`
 
+##### release()
+
+```ts
+release(scope): Promise<void>;
+```
+
+Closes this conversation's writer and forgets it, for a conversation that
+takes no more writes, such as one just deleted.
+
+###### Parameters
+
+###### scope
+
+[`ConversationScope`](whorl-log.md#conversationscope)
+
+###### Returns
+
+`Promise`\<`void`\>
+
 ##### using()
 
 ```ts
@@ -450,6 +469,15 @@ asynchronous, and devtools takes no dependency on any database's client.
 ```ts
 readonly prices?: PriceSheet;
 ```
+
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
+```
+
+The readers a delete waits for, by checkpoint name. Naming them, even as an
+empty list, turns on `conversations delete` and `conversations destroy`.
 
 ##### renderer?
 
@@ -1130,6 +1158,79 @@ Wins over the environment.
 
 ***
 
+### DeletionRetry
+
+One conversation `retryDeletions` looked at, and how it ended.
+
+#### Properties
+
+##### conversationId
+
+```ts
+readonly conversationId: ConversationId;
+```
+
+##### markedAt
+
+```ts
+readonly markedAt: number;
+```
+
+When it was marked, in epoch milliseconds.
+
+##### outcome
+
+```ts
+readonly outcome: DeleteOutcome;
+```
+
+***
+
+### DeletionSettings
+
+What deleting needs from the host: the readers to wait for, and the stores to erase.
+
+#### Properties
+
+##### erasers?
+
+```ts
+readonly erasers?: readonly ConversationEraser[];
+```
+
+Stores that copied the conversation's content out of the log, such as a host recorder.
+
+##### readers
+
+```ts
+readonly readers: readonly string[];
+```
+
+The readers destruction waits for, by the name each saves its checkpoints
+under. An empty list waits for none, and has to be given on purpose.
+
+***
+
+### DestroyPatience
+
+How many times to look again, and how long to wait between, while readers catch up.
+
+#### Properties
+
+##### attempts
+
+```ts
+readonly attempts: number;
+```
+
+##### delayMs
+
+```ts
+readonly delayMs: number;
+```
+
+***
+
 ### DevtoolsServer
 
 The dev tools HTTP server: a request listener, and a way to start listening.
@@ -1202,6 +1303,15 @@ The rotating JSONL file a `JsonlDiagnosticSink` writes, if the host runs one. Fe
 readonly driver: StorageDriver;
 ```
 
+##### erasers?
+
+```ts
+readonly erasers?: readonly ConversationEraser[];
+```
+
+Stores a delete erases after the conversation's streams are gone, such as
+the host recorder's. Omit it and a delete leaves every store's rows alone.
+
 ##### host?
 
 ```ts
@@ -1244,6 +1354,10 @@ readonly readers?: readonly string[];
 The readers the host runs against its log, by checkpoint name. `/health`
 lists one that has never saved a place as not started. Omit it and
 `/health` reports only the readers that have saved a place.
+
+Naming them, even as an empty list, also turns on delete. A deleted
+conversation is erased once every one of these has read past it. Omit it
+and `/delete` answers 501.
 
 ##### renderer?
 
@@ -1368,6 +1482,16 @@ readonly faultLines?: number;
 
 How many fault lines to read back. Defaults to 20.
 
+##### markedForDeletion?
+
+```ts
+readonly markedForDeletion?: boolean;
+```
+
+Also list the tenant's conversations that are marked deleted and still
+stored. Off by default, because finding them reads every conversation in
+the tenant.
+
 ##### now?
 
 ```ts
@@ -1416,6 +1540,16 @@ The tail of the fault channel, when a `diagnosticsFile` was given.
 Absent, not empty, when none was — faults have no store of their own, so
 "nothing to show" and "nobody told this function where to look" are
 different answers and this keeps them apart.
+
+##### markedForDeletion?
+
+```ts
+readonly markedForDeletion?: readonly object[];
+```
+
+Every conversation in the tenant that is marked deleted and still stored,
+longest wait first, when `markedForDeletion` was asked for. Each one is
+frozen and hidden, waiting for its readers or for someone to ask again.
 
 ##### notStarted
 
@@ -2558,6 +2692,15 @@ readonly archived?: ArchivedFilter;
 
 Defaults to `exclude`, so an archived conversation stays out of sight until asked for.
 
+##### deleted?
+
+```ts
+readonly deleted?: DeletedFilter;
+```
+
+Defaults to `exclude`. A deleted conversation is frozen and on its way to
+being erased, so a listing leaves it out unless asked.
+
 ##### limit?
 
 ```ts
@@ -3373,7 +3516,7 @@ readonly outcome: RunOutcome;
 
 ###### Inherited from
 
-[`RunListing`](#runlisting).[`outcome`](#outcome-2)
+[`RunListing`](#runlisting).[`outcome`](#outcome-3)
 
 ##### parentRunId?
 
@@ -3815,6 +3958,85 @@ type ContentSummary =
 
 A content part as the dev tools show it: inline text, a stored reference, or
 a dropped secret.
+
+***
+
+### DeletedFilter
+
+```ts
+type DeletedFilter = "exclude" | "include" | "only";
+```
+
+Which conversations a search keeps by whether they are marked deleted, with
+the same three choices as [ArchivedFilter](#archivedfilter).
+
+***
+
+### DeleteOutcome
+
+```ts
+type DeleteOutcome = 
+  | {
+  destroyed: true;
+  erased?: readonly ErasedRows[];
+}
+  | {
+  destroyed: false;
+  waitingOn: readonly string[];
+};
+```
+
+How a delete ended.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  destroyed: true;
+  erased?: readonly ErasedRows[];
+}
+```
+
+###### destroyed
+
+```ts
+readonly destroyed: true;
+```
+
+###### erased?
+
+```ts
+readonly erased?: readonly ErasedRows[];
+```
+
+What each eraser removed. Absent when the host named none.
+
+***
+
+##### Type Literal
+
+```ts
+{
+  destroyed: false;
+  waitingOn: readonly string[];
+}
+```
+
+###### destroyed
+
+```ts
+readonly destroyed: false;
+```
+
+Marked, so it is frozen and hidden, and erased once these readers catch up.
+
+###### waitingOn
+
+```ts
+readonly waitingOn: readonly string[];
+```
 
 ***
 
@@ -4393,10 +4615,66 @@ type SendMessageOutcome =
   | {
   ok: false;
   reason: "deleted";
+}
+  | {
+  error: string;
+  ok: false;
+  reason: "destroyed";
 };
 ```
 
 Whether the message was written, and if not, why.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  head: string;
+  ok: true;
+  runId: string;
+  seq: number;
+}
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  actualHead?: string;
+  ok: false;
+  reason: "stale-head";
+}
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  ok: false;
+  reason: "deleted";
+}
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  error: string;
+  ok: false;
+  reason: "destroyed";
+}
+```
+
+The id belonged to a conversation that was deleted and erased. The id
+cannot be used again, so a new conversation needs a new one.
 
 ***
 
@@ -4751,6 +5029,16 @@ How many rows [searchConversations](#searchconversations) returns when no `limit
 
 ***
 
+### NO\_PATIENCE
+
+```ts
+const NO_PATIENCE: DestroyPatience;
+```
+
+Looks once and answers. The CLI's default, since a reader in another process may take a while.
+
+***
+
 ### PREVIEW\_LENGTH
 
 ```ts
@@ -5031,6 +5319,45 @@ the UI and the CLI share.
 
 ***
 
+### destroyWhenReady()
+
+```ts
+function destroyWhenReady(
+   driver, 
+   scope, 
+   settings, 
+   patience?
+): Promise<DeleteOutcome>;
+```
+
+Runs the destroy step on a marked conversation, looking again up to
+`patience.attempts` times while a reader catches up or a late write races
+the removal.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](whorl-log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](whorl-log.md#conversationscope)
+
+##### settings
+
+[`DeletionSettings`](#deletionsettings)
+
+##### patience?
+
+[`DestroyPatience`](#destroypatience) = `NO_PATIENCE`
+
+#### Returns
+
+`Promise`\<[`DeleteOutcome`](#deleteoutcome)\>
+
+***
+
 ### editPrompt()
 
 ```ts
@@ -5235,6 +5562,32 @@ driver already sorts first.
 
 ***
 
+### markForDeletion()
+
+```ts
+function markForDeletion(conversation, context): Promise<void>;
+```
+
+Marks the conversation deleted, with reason `user-request`. A conversation
+that is already marked stays as it is, so a second delete goes straight on
+to the destroy step.
+
+#### Parameters
+
+##### conversation
+
+[`ConversationWriter`](whorl-conversation.md#conversationwriter)
+
+##### context
+
+[`CommandContext`](whorl-conversation.md#commandcontext)
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
 ### openDriver()
 
 ```ts
@@ -5407,6 +5760,40 @@ refusals on the floor; the caller has to see them.
 #### Returns
 
 `Promise`\<[`TurnResult`](whorl-run.md#turnresult)\>
+
+***
+
+### retryDeletions()
+
+```ts
+function retryDeletions(
+   driver, 
+   tenantId, 
+   settings
+): Promise<readonly DeletionRetry[]>;
+```
+
+Runs the destroy step on every conversation in the tenant that is marked
+deleted and still stored, longest wait first. Reads every conversation's own
+stream to find them, so it suits a command, not a request path.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](whorl-log.md#storagedriver)
+
+##### tenantId
+
+[`TenantId`](whorl-events.md#tenantid)
+
+##### settings
+
+[`DeletionSettings`](#deletionsettings)
+
+#### Returns
+
+`Promise`\<readonly [`DeletionRetry`](#deletionretry)[]\>
 
 ***
 

@@ -39,6 +39,13 @@ To start a conversation, type an id under "New conversation" and press Start. Wi
 box left empty, Start makes up a name such as `amber-heron-4821`. Nothing is written
 until you send the first message.
 
+An id that already names a conversation gets a warning in place of a new screen, saying
+whether that conversation is archived or deleted. "Open it" continues it. A deleted and
+erased conversation's id can never start a new one: the database keeps a tombstone
+there, and the first message is refused with that reason. A [tenant](./glossary.md#tenant)
+never sees another tenant's conversation under the same id, because every record is
+keyed by tenant as well as id.
+
 | Part         | What it shows                                               | How you get there             |
 | ------------ | ----------------------------------------------------------- | ----------------------------- |
 | Chat         | Messages, tool calls as one-line cards, one line per run    | Opening a conversation        |
@@ -81,6 +88,26 @@ until you tick "Show archived", and Unarchive brings it back. Nothing is lost, a
 conversation still works: a message you send to an archived conversation unarchives it,
 the way a mail app does. The archive is an event on the conversation
 ([`conversation.md`](./conversation.md#archiving-a-conversation)), so the CLI sees it too.
+
+### Deleting a conversation
+
+Delete erases a conversation for good, with its runs, its [blobs](./glossary.md#blob) and
+the host's records of it. Use it for a conversation you never want back, and Archive for
+one you might.
+
+- **Delete asks first.** The confirm names the conversation by its first line and says
+  it cannot be undone.
+- **The conversation is hidden at once.** It is marked deleted, which freezes it and
+  keeps it out of every prompt and the list from then on.
+- **It is erased once your readers catch up.** The server waits a few seconds for them.
+  If one is still behind, the header says which, and "Finish erasing" tries again.
+- **Delete is on only when you name your readers.** Pass `readers` to `createAgent`,
+  even as an empty list, so a deletion never skips a reader you forgot to name. Without
+  it the button is hidden and the route answers 501.
+- **The host recorder's rows go too.** `whorl-dev` hands the recorder's `erase` to the
+  destroy step.
+
+[`deleting-a-conversation.md`](./deleting-a-conversation.md) explains the two steps.
 
 ### Talking to your agent
 
@@ -154,8 +181,11 @@ Three rules make it easy for a program to drive:
 
 `whorl conversations list` takes `--search <text>`, `--since <date>` and `--limit <n>`,
 the same filters as the sidebar, and `--archived include` or `--archived only` to list
-archived conversations. `whorl conversations archive <id>` and `unarchive <id>` write as
-`--principal`, which defaults to `devtools`. `--since` takes an ISO date or epoch milliseconds, and
+archived conversations, or `--deleted include` for ones marked deleted.
+`whorl conversations archive <id>`, `unarchive <id>` and `delete <id>` write as
+`--principal`, which defaults to `devtools`. `delete` and `destroy` need `readers` in the
+config. They exit 1 while a reader holds a deletion up, and `whorl health` lists every
+conversation still waiting. `--since` takes an ISO date or epoch milliseconds, and
 `--limit` defaults to 100. The output carries `matched`, the count before the limit, so a
 script can tell when it saw only part of the list.
 
@@ -189,9 +219,9 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 - **It never takes over a live application's conversation.** Opening a writer on a
   conversation makes the old writer's next write fail. So the dev tools only read other
   hosts' conversations, and only write to conversations they created.
-- **Writes need a host.** Sending, resuming, replaying and archiving through the server
-  need the `host` option and answer 501 without it.
-- **The CLI takes a conversation's writer only for the moment it archives.** That makes a
+- **Writes need a host.** Sending, resuming, replaying, archiving and deleting through
+  the server need the `host` option and answer 501 without it.
+- **The CLI takes a conversation's writer only for the moment it archives or deletes.** That makes a
   running `whorl-dev`'s writer on the same conversation stale. `whorl-dev` notices on its
   next write and opens a fresh writer, so the message still lands. A run that is writing
   at that moment fails, so archive from the CLI when no run is going.

@@ -37,7 +37,7 @@ import {
 import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,
-  parseArchivedFilter,
+  parseMarkFilter,
   parseLimit,
   parseTime,
   searchConversations,
@@ -48,7 +48,18 @@ import { stepRequest, verifyRun } from './context.js'
 import { openDriver, resolveDatabasePath } from './db.js'
 import { healthReport } from './health.js'
 import type { HostOptions } from './host.js'
-import { hostRecordsFrom, runHostRecords, type HostRecordsProvider } from './host-records.js'
+import {
+  hostRecordErasers,
+  hostRecordsFrom,
+  runHostRecords,
+  type HostRecordsProvider,
+} from './host-records.js'
+import {
+  destroyWhenReady,
+  markForDeletion,
+  retryDeletions,
+  type DeletionSettings,
+} from './deletion.js'
 import { compareRuns, editPrompt, runReplay } from './replay.js'
 import { conversationReport, runReport } from './report.js'
 import { listRuns, runTrace, suspendedCall } from './runs.js'
@@ -87,6 +98,11 @@ export interface CliDeps {
   readonly hostRecorder?: HostRecorder
   readonly prices?: PriceSheet
   readonly scorers?: readonly AnyScorer[]
+  /**
+   * The readers a delete waits for, by checkpoint name. Naming them, even as an
+   * empty list, turns on `conversations delete` and `conversations destroy`.
+   */
+  readonly readers?: readonly string[]
 }
 
 /** What a CLI command produced: its exit code and the text for standard output. */
@@ -189,6 +205,9 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
     ...(deps.hostRecorder === undefined && config.hostRecorder !== undefined
       ? { hostRecorder: config.hostRecorder }
       : {}),
+    ...(deps.readers === undefined && config.readers !== undefined
+      ? { readers: config.readers }
+      : {}),
   }
 
   // `--db` wins over the config's `db`, which resolves against the config
@@ -238,6 +257,22 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
 }
 
+/**
+ * The readers and erasers a delete uses. Refuses when no readers were named,
+ * because an empty list and a forgotten one look the same.
+ */
+function deletionSettings(deps: CliDeps, driver: StorageDriver): DeletionSettings {
+  if (deps.readers === undefined) {
+    throw new Error(
+      'delete needs the readers it waits for — name `readers` in the config (an empty list waits for none)',
+    )
+  }
+  // Gives a recorder made without a store its SQLite store, so its erase
+  // reaches the rows `whorl-dev` wrote.
+  hostRecordsFrom(deps, driver)
+  return { readers: deps.readers, erasers: hostRecordErasers(deps) }
+}
+
 /** Who the CLI writes as when a command names no `--principal`. */
 const CLI_PRINCIPAL = 'devtools'
 
@@ -281,15 +316,15 @@ async function dispatch(
     if (args.sub === 'list') {
       const tenant = await resolveTenant(driver, args.flags.get('tenant'))
       const archived = args.flags.get('archived')
+      const deleted = args.flags.get('deleted')
       const principal = args.flags.get('principal')
       const search = args.flags.get('search')
       const since = args.flags.get('since')
       const limit = args.flags.get('limit')
       return ok(
         await searchConversations(driver, tenant, {
-          ...(archived === undefined
-            ? {}
-            : { archived: parseArchivedFilter(archived, '--archived') }),
+          ...(archived === undefined ? {} : { archived: parseMarkFilter(archived, '--archived') }),
+          ...(deleted === undefined ? {} : { deleted: parseMarkFilter(deleted, '--deleted') }),
           ...(principal === undefined ? {} : { principal }),
           ...(search === undefined ? {} : { search }),
           ...(since === undefined ? {} : { since: parseTime(since, '--since') }),
@@ -338,6 +373,45 @@ async function dispatch(
         return ok(outcome)
       } finally {
         await conversation.close()
+      }
+    }
+    if (args.sub === 'delete') {
+      const settings = deletionSettings(deps, driver)
+      const id = requirePositional(args, 0, 'conversationId')
+      const scope = await scopeFrom(driver, args, id)
+      if (!(await conversationExists(driver, scope))) {
+        throw new Error(`no conversation ${id} in tenant ${scope.tenantId}`)
+      }
+      const principal = principalId(args.flags.get('principal') ?? CLI_PRINCIPAL)
+      const conversation = await openConversation(driver, scope, {
+        secretHashKey: unusedSecretHashKey(),
+        principal,
+      })
+      try {
+        await markForDeletion(conversation, {
+          traceId: traceId(`trace_${ulid()}`),
+          initiator: 'user',
+          principal,
+        })
+      } finally {
+        await conversation.close()
+      }
+      const outcome = await destroyWhenReady(driver, scope, settings)
+      // 1 when the conversation is marked and still waits on a reader, the
+      // same "ran, and the answer is not clean" as `verify`.
+      return {
+        exitCode: outcome.destroyed ? 0 : 1,
+        stdout: `${JSON.stringify(outcome, undefined, 2)}\n`,
+      }
+    }
+    if (args.sub === 'destroy') {
+      const settings = deletionSettings(deps, driver)
+      const tenant = await resolveTenant(driver, args.flags.get('tenant'))
+      const retried = await retryDeletions(driver, tenant, settings)
+      const waiting = retried.some((retry) => !retry.outcome.destroyed)
+      return {
+        exitCode: waiting ? 1 : 0,
+        stdout: `${JSON.stringify({ conversations: retried }, undefined, 2)}\n`,
       }
     }
     throw new UsageError(`unknown "conversations" subcommand: ${args.sub ?? '(none)'}`)
@@ -465,7 +539,12 @@ async function dispatch(
     const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
     const diagnosticsFile = args.flags.get('diagnostics-file')
     return ok(
-      await healthReport(driver, scope, diagnosticsFile === undefined ? {} : { diagnosticsFile }),
+      await healthReport(driver, scope, {
+        ...(diagnosticsFile === undefined ? {} : { diagnosticsFile }),
+        ...(deps.readers === undefined ? {} : { readers: deps.readers }),
+        // A command run by hand can afford to read the whole tenant.
+        markedForDeletion: true,
+      }),
     )
   }
 

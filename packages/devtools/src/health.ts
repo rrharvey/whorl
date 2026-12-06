@@ -10,6 +10,8 @@ import {
   readJsonlTail,
   type DiagnosticRecord,
 } from '@rrharvey/whorl-diagnostics'
+import { findMarkedConversations } from '@rrharvey/whorl-conversation'
+import type { ConversationId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import { readerLag, type ReaderLag } from '@rrharvey/whorl-log'
 import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl-run'
@@ -51,6 +53,16 @@ export interface HealthReport {
    * different answers and this keeps them apart.
    */
   readonly faults?: readonly DiagnosticRecord[]
+  /**
+   * Every conversation in the tenant that is marked deleted and still stored,
+   * longest wait first, when `markedForDeletion` was asked for. Each one is
+   * frozen and hidden, waiting for its readers or for someone to ask again.
+   */
+  readonly markedForDeletion?: readonly {
+    readonly conversationId: ConversationId
+    readonly markedAt: number
+    readonly waitedMs: number
+  }[]
 }
 
 /** Which readers to report on, and when a run counts as stalled. */
@@ -67,6 +79,12 @@ export interface HealthOptions {
   readonly diagnosticsFile?: string
   /** How many fault lines to read back. Defaults to 20. */
   readonly faultLines?: number
+  /**
+   * Also list the tenant's conversations that are marked deleted and still
+   * stored. Off by default, because finding them reads every conversation in
+   * the tenant.
+   */
+  readonly markedForDeletion?: boolean
 }
 
 const DEFAULT_FAULT_LINES = 20
@@ -92,7 +110,7 @@ export async function healthReport(
   const readers = expected.filter((reader) => started.includes(reader))
   const notStarted = expected.filter((reader) => !started.includes(reader))
 
-  const [lags, stalled, expired, faults] = await Promise.all([
+  const [lags, stalled, expired, faults, marked] = await Promise.all([
     Promise.all(readers.map((reader) => readerLag(driver, reader, stream))),
     findStalledRuns({ driver, scope, openSpanTypes: [MODEL_REQUEST_STARTED] }),
     findExpiredSuspensions({ driver, scope, now }),
@@ -101,6 +119,9 @@ export async function healthReport(
       : readJsonlTail(options.diagnosticsFile, options.faultLines ?? DEFAULT_FAULT_LINES).then(
           (records) => records.filter((record) => record.kind === 'fault'),
         ),
+    options.markedForDeletion === true
+      ? findMarkedConversations({ driver, tenantId: scope.tenantId, now })
+      : undefined,
   ])
 
   return {
@@ -113,5 +134,14 @@ export async function healthReport(
     })),
     expiredSuspensions: expired,
     ...(faults === undefined ? {} : { faults }),
+    ...(marked === undefined
+      ? {}
+      : {
+          markedForDeletion: marked.map((waiting) => ({
+            conversationId: waiting.scope.conversationId,
+            markedAt: waiting.markedAt,
+            waitedMs: waiting.waitedMs,
+          })),
+        }),
   }
 }

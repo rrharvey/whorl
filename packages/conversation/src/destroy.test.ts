@@ -196,8 +196,92 @@ describe('marking a conversation deleted', () => {
   })
 })
 
+/** An eraser over a made-up notes table, keyed by conversation id. */
+function notesEraser(rows: Map<string, number>, failing = false) {
+  const calls: string[] = []
+  return {
+    calls,
+    eraser: {
+      name: 'notes',
+      erase: (scope: ConversationScope): Promise<number> => {
+        calls.push(scope.conversationId)
+        if (failing) return Promise.reject(new Error('notes store is offline'))
+        const count = rows.get(scope.conversationId) ?? 0
+        rows.delete(scope.conversationId)
+        return Promise.resolve(count)
+      },
+    },
+  }
+}
+
 describe('destroyMarkedConversation', () => {
   const register = [{ reader: 'audit' }]
+
+  it('calls each eraser after the streams are gone, and reports what each removed', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.appendMessage(send(undefined, 'hello'))
+    const marked = await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    await store.saveCheckpoint('audit', STREAM, marked.ok ? marked.seq : 0)
+    const rows = new Map([[SCOPE.conversationId as string, 3]])
+    const notes = notesEraser(rows)
+    const broken = notesEraser(new Map(), true)
+
+    const outcome = await destroyMarkedConversation({
+      driver: store,
+      register,
+      scope: SCOPE,
+      erasers: [{ ...broken.eraser, name: 'labels' }, notes.eraser],
+    })
+    expect(outcome).toStrictEqual({
+      destroyed: true,
+      erased: [
+        { name: 'labels', error: 'notes store is offline' },
+        { name: 'notes', removed: 3 },
+      ],
+    })
+    expect(rows.size).toBe(0)
+
+    // A second call finds the conversation gone and runs the erasers again, so
+    // the one that failed gets another go.
+    const again = await destroyMarkedConversation({
+      driver: store,
+      register,
+      scope: SCOPE,
+      erasers: [notes.eraser],
+    })
+    expect(again).toStrictEqual({
+      destroyed: false,
+      reason: 'not-marked',
+      erased: [{ name: 'notes', removed: 0 }],
+    })
+  })
+
+  it('never calls an eraser before the gate opens, or for a live conversation', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.appendMessage(send(undefined, 'hello'))
+    const notes = notesEraser(new Map([[SCOPE.conversationId as string, 1]]))
+
+    expect(
+      await destroyMarkedConversation({
+        driver: store,
+        register,
+        scope: SCOPE,
+        erasers: [notes.eraser],
+      }),
+    ).toStrictEqual({ destroyed: false, reason: 'not-marked' })
+
+    await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    const waiting = await destroyMarkedConversation({
+      driver: store,
+      register,
+      scope: SCOPE,
+      erasers: [notes.eraser],
+    })
+    expect(waiting).toMatchObject({ reason: 'readers-behind' })
+    expect(notes.calls).toEqual([])
+  })
 
   it('does nothing for a conversation that was never marked', async () => {
     const store = driver()

@@ -79,11 +79,45 @@ function conversationStream(scope: ConversationScope): StreamId {
   }
 }
 
+/**
+ * Removes one store's rows for a conversation, such as a host recorder's. The
+ * destroy step calls it after the conversation's streams are gone, so content
+ * the store copied out of the log goes with the conversation.
+ */
+export interface ConversationEraser {
+  /** Names the store in the outcome, such as `host-records`. */
+  readonly name: string
+  /**
+   * Removes every row the store holds for the conversation and answers with
+   * how many there were. It must be safe to call again, because a retry calls
+   * it a second time.
+   */
+  erase(scope: ConversationScope): Promise<number>
+}
+
+/** What one eraser did: how many rows it removed, or why it failed. */
+export type ErasedRows =
+  | { readonly name: string; readonly removed: number }
+  | { readonly name: string; readonly error: string }
+
 /** Whether a destroy removed the conversation, and the reason when it did not. */
 export type DestroyOutcome =
-  | { readonly destroyed: true }
-  /** No `conversation.deletion.marked` on the conversation's stream. */
-  | { readonly destroyed: false; readonly reason: 'not-marked' }
+  | {
+      readonly destroyed: true
+      /** One entry per eraser, in the order given. Absent when the request named no erasers. */
+      readonly erased?: readonly ErasedRows[]
+    }
+  /**
+   * No `conversation.deletion.marked` on the conversation's stream. When the
+   * conversation has no streams at all, because it was destroyed before or never
+   * existed, the erasers still run and `erased` says what they did. That is how a
+   * call after a failed eraser finishes the job.
+   */
+  | {
+      readonly destroyed: false
+      readonly reason: 'not-marked'
+      readonly erased?: readonly ErasedRows[]
+    }
   /** At least one registered reader has not folded to the end yet. */
   | {
       readonly destroyed: false
@@ -149,20 +183,37 @@ export interface DestroyRequest {
    * It is the wait that is allowed, so exactly this long is not yet overdue.
    */
   readonly overdueAfterMs?: number
+  /**
+   * Stores that copied the conversation's content out of the log, such as a
+   * host recorder. Each one is called after the streams are removed. One that
+   * throws does not stop the others, and the outcome reports its error.
+   */
+  readonly erasers?: readonly ConversationEraser[]
   /** Injectable so a test gets fixed timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
 }
 
 /**
- * Destroys a deleted conversation if every registered reader has caught up.
+ * Destroys a deleted conversation if every registered reader has caught up,
+ * then calls each eraser.
  *
  * Safe to call repeatedly. A conversation that is already gone reports
  * `not-marked`, because a destroyed stream reads as empty and an empty stream
- * carries no mark — there is nothing left to delete either way.
+ * carries no mark — there is nothing left to delete either way. Its erasers
+ * still run, so a retry after an eraser failed removes what that one left.
  */
 export async function destroyMarkedConversation(request: DestroyRequest): Promise<DestroyOutcome> {
   const tree = await foldStream(request.driver, conversationStream(request.scope))
-  if (!tree.deleted) return { destroyed: false, reason: 'not-marked' }
+  if (!tree.deleted) {
+    // Only a conversation with no streams left. One that still has streams and
+    // no mark is live, and its stores' rows are not this call's to remove.
+    const gone =
+      request.erasers !== undefined &&
+      (await request.driver.listStreams(request.scope)).length === 0
+    return gone
+      ? { destroyed: false, reason: 'not-marked', erased: await runErasers(request) }
+      : { destroyed: false, reason: 'not-marked' }
+  }
 
   const gate = await checkDeletionGate(request.driver, request.register, request.scope)
   if (!gate.open) {
@@ -199,7 +250,30 @@ export async function destroyMarkedConversation(request: DestroyRequest): Promis
     if (error instanceof DestroyRacedError) return { destroyed: false, reason: 'raced' }
     throw error
   }
-  return { destroyed: true }
+  return request.erasers === undefined
+    ? { destroyed: true }
+    : { destroyed: true, erased: await runErasers(request) }
+}
+
+/**
+ * Calls each eraser in turn. One that throws is reported and the rest still
+ * run, because a store that failed is no reason to keep another store's rows.
+ */
+async function runErasers(request: DestroyRequest): Promise<readonly ErasedRows[]> {
+  const erased: ErasedRows[] = []
+  for (const eraser of request.erasers ?? []) {
+    try {
+      // One store at a time, in the order the host named them.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      erased.push({ name: eraser.name, removed: await eraser.erase(request.scope) })
+    } catch (error) {
+      erased.push({
+        name: eraser.name,
+        error: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  return erased
 }
 
 /** A conversation that was marked deleted and whose bytes are still here. */
