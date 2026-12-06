@@ -242,12 +242,9 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 
 ## Open issues
 
-- Reading a live database ([#32](https://github.com/rrharvey/whorl/issues/32))
-- Human annotator identity ([#33](https://github.com/rrharvey/whorl/issues/33))
 - Live token relay ([#34](https://github.com/rrharvey/whorl/issues/34))
 - A listing table if the conversation list gets slow ([#186](https://github.com/rrharvey/whorl/issues/186))
 - Auth beyond loopback ([#35](https://github.com/rrharvey/whorl/issues/35))
-- Interactive chat in the CLI ([#36](https://github.com/rrharvey/whorl/issues/36))
 - Missing dev tools views, promote to case, and annotate ([#72](https://github.com/rrharvey/whorl/issues/72))
 - Review [skill](./glossary.md#skill) for the CLI ([#73](https://github.com/rrharvey/whorl/issues/73))
 - Request diff in the CLI ([#144](https://github.com/rrharvey/whorl/issues/144))

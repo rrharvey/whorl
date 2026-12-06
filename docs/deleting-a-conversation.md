@@ -93,7 +93,3 @@ has the screen and the commands.
 - **Blob cleanup is the destroy step itself.** Every blob address starts with the
   conversation it belongs to, so destroying the conversation removes its blobs in the
   same stroke.
-
-## Open issues
-
-- Erasure and stand-in-ID audit records ([#31](https://github.com/rrharvey/whorl/issues/31))

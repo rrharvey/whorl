@@ -115,7 +115,3 @@ Support in the built drivers:
 
 [Record 0021](./decisions/0021-a-wake-is-a-hint-never-data.md) explains why a wake is
 only a hint.
-
-## Open issues
-
-- Cost of a cold-start walk ([#54](https://github.com/rrharvey/whorl/issues/54))

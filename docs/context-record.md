@@ -117,7 +117,3 @@ The dev tools rebuild only steps written by the default policy and renderer vers
 build carries. The system prompt never needs an old version kept, because its text is in
 the record. The [estimator](./glossary.md#estimator) never does either, because its drops are recorded and a rebuild
 does not measure.
-
-## Open issues
-
-- Historical [recipe](./glossary.md#recipe) version window ([#25](https://github.com/rrharvey/whorl/issues/25))

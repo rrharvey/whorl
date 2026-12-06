@@ -179,5 +179,4 @@ why archive is an event and how it differs from delete.
 
 ## Open issues
 
-- Sequence shape ([#26](https://github.com/rrharvey/whorl/issues/26))
 - Where a member's rank is written ([#62](https://github.com/rrharvey/whorl/issues/62))

@@ -164,5 +164,4 @@ Next on the reading path: [`surviving-a-crash.md`](./surviving-a-crash.md).
 
 ## Open issues
 
-- Resolver verification sampling rate ([#24](https://github.com/rrharvey/whorl/issues/24))
 - Removal markers ([#61](https://github.com/rrharvey/whorl/issues/61))

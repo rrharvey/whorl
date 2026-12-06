@@ -186,4 +186,4 @@ or gets a security review before it ships. The review asks three questions:
 
 ## Open issues
 
-- Cross-process [delta](./glossary.md#delta) transport ([#44](https://github.com/rrharvey/whorl/issues/44))
+- Live tokens from a run in another process ([#34](https://github.com/rrharvey/whorl/issues/34))
