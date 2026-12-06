@@ -32,7 +32,7 @@ import {
   traceId,
   ulid,
 } from '@rrharvey/whorl-events'
-import { conversationTree, listConversations } from './conversations.js'
+import { conversationTree, parseLimit, parseTime, searchConversations } from './conversations.js'
 import { loadConfig } from './config-file.js'
 import { conversationCost, runCost } from './cost.js'
 import { stepRequest, verifyRun } from './context.js'
@@ -260,13 +260,17 @@ async function dispatch(
     if (args.sub === 'list') {
       const tenant = await resolveTenant(driver, args.flags.get('tenant'))
       const principal = args.flags.get('principal')
-      return ok({
-        conversations: await listConversations(
-          driver,
-          tenant,
-          principal === undefined ? {} : { principal },
-        ),
-      })
+      const search = args.flags.get('search')
+      const since = args.flags.get('since')
+      const limit = args.flags.get('limit')
+      return ok(
+        await searchConversations(driver, tenant, {
+          ...(principal === undefined ? {} : { principal }),
+          ...(search === undefined ? {} : { search }),
+          ...(since === undefined ? {} : { since: parseTime(since, '--since') }),
+          ...(limit === undefined ? {} : { limit: parseLimit(limit, '--limit') }),
+        }),
+      )
     }
     if (args.sub === 'show') {
       const id = requirePositional(args, 0, 'conversationId')

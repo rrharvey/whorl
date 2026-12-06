@@ -29,11 +29,15 @@ export { summarizeContent, type ContentSummary } from './shape.js'
 
 export {
   listConversations,
+  searchConversations,
   conversationTree,
   lastActivityOf,
   PREVIEW_LENGTH,
+  DEFAULT_SEARCH_LIMIT,
   type ConversationListing,
   type ListConversationsOptions,
+  type SearchConversationsOptions,
+  type ConversationSearchResult,
   type ConversationNodeView,
   type ConversationTreeView,
 } from './conversations.js'

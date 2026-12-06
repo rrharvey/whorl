@@ -18,6 +18,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `conversationReport(driver: StorageDriver, scope: ConversationScope, options: RunReportOptions): Promise<ConversationReport>`: Reads every run in a conversation, asks the host for their records, and adds the conversation up.
 - interface `ConversationReport`: The whole conversation added up, from the reports of the runs no other run started.
 - interface `ConversationRunRow`: One row of the conversation report: a run no other run started, with everything beneath it.
+- interface `ConversationSearchResult`: The rows a search kept, and how many matched before the limit cut them.
 - function `conversationTimeline(driver: StorageDriver, scope: ConversationScope, options: TimelineOptions): Promise<ConversationTimeline>`: The conversation's stream and every run's stream, merged and ordered by time.
 - interface `ConversationTimeline`: Everything that happened in a conversation, in order: its events, its runs and each model call's cost.
 - function `conversationTree(driver: StorageDriver, scope: ConversationScope): Promise<ConversationTreeView>`: The whole tree, every node marked with whether the live head still reaches it, and stamped with when its `message.appended` event was written.
@@ -28,6 +29,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `CostRollup`: What a run, a tool call or a conversation cost, with the parts that add up to it and the gaps that keep it from being a bill.
 - function `createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer`: Creates the dev tools HTTP server.
 - interface `DatabaseOptions`: Which SQLite database the dev tools open.
+- const `DEFAULT_SEARCH_LIMIT: 100`: How many rows searchConversations returns when no `limit` is given.
 - interface `DevtoolsServer`: The dev tools HTTP server: a request listener, and a way to start listening.
 - interface `DevtoolsServerOptions`: What the dev tools server reads and runs: the driver, and the host's agent when it should send, replay or rebuild.
 - function `editPrompt(driver: StorageDriver, host: HostOptions, source: RunAddress, into: ConversationScope, context: Omit<CommandContext, "causedBy">, prompt: { text: string; version: string }): Promise<ReplayResult>`: The one-delta shortcut: replay a recorded run with the system prompt's text swapped for `prompt`, everything else held as the host's own configuration.
@@ -79,6 +81,8 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `RunVerification`: Whether each step of a run can be rebuilt from the log to the same bytes it sent.
 - interface `ScoreOptions`: The scorers to run.
 - function `scoreRun(driver: StorageDriver, scope: ConversationScope, runId: RunId, options: ScoreOptions): Promise<readonly ScoreRecord[]>`: Every row this run's own set of scorers wrote for it.
+- function `searchConversations(driver: StorageDriver, tenantId: TenantId, options: SearchConversationsOptions): Promise<ConversationSearchResult>`: Every conversation in the tenant that matches the filters, most recently active first.
+- interface `SearchConversationsOptions`: Filters and a row limit for searchConversations.
 - function `sendMessage(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, input: SendMessageInput): Promise<SendMessageOutcome>`: Appends the message — or, with `fork`, cuts a branch at an older node and appends there — and starts a run, then answers without waiting for it.
 - interface `SendMessageInput`: A message to send from the dev tools, with the head it follows.
 - type `SendMessageOutcome`: Whether the message was written, and if not, why.

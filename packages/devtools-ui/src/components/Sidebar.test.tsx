@@ -11,6 +11,7 @@ import { noteConversationChanged, selectedTenant, setSelectedTenant } from '../s
 import { Sidebar } from './Sidebar.jsx'
 
 const CONVERSATIONS = {
+  matched: 2,
   conversations: [
     {
       conversationId: 'conv_named',
@@ -112,12 +113,12 @@ describe('Sidebar', () => {
     expect(selectedTenant()).toBe('local')
     expect(container.querySelector('input[placeholder="id (optional)"]')).not.toBeNull()
     expect(container.querySelector('.tenant-note')?.textContent).toContain('local')
-    expect(fetch).toHaveBeenCalledWith('/conversations?tenant=local')
+    expect(fetch).toHaveBeenCalledWith('/conversations?tenant=local&limit=50')
   })
 
   it('lists a conversation that was just started without a reload', async () => {
     const fetched = vi.fn<() => Promise<Response>>(() =>
-      Promise.resolve(answer({ conversations: [] })),
+      Promise.resolve(answer({ conversations: [], matched: 0 })),
     )
     vi.stubGlobal('fetch', fetched)
     const { container } = render(() => (
@@ -133,6 +134,68 @@ describe('Sidebar', () => {
 
     expect(fetched).toHaveBeenCalledTimes(2)
     expect(container.querySelectorAll('.convo-item')).toHaveLength(2)
+  })
+
+  it('searches on the server once typing pauses, and Enter sends it at once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const { container } = render(() => (
+        <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+      ))
+      const box = container.querySelector<HTMLInputElement>('input[type="search"]')!
+      fireEvent.input(box, { target: { value: 'din' } })
+      fireEvent.input(box, { target: { value: 'dinner ' } })
+      expect(fetch).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(300)
+      expect(fetch).toHaveBeenLastCalledWith('/conversations?tenant=t1&q=dinner&limit=50')
+      expect(fetch).toHaveBeenCalledTimes(2)
+
+      fireEvent.input(box, { target: { value: 'lunch' } })
+      fireEvent.keyDown(box, { key: 'Enter' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetch).toHaveBeenLastCalledWith('/conversations?tenant=t1&q=lunch&limit=50')
+      // The timer the typing set was cleared, so it does not ask a third time.
+      await vi.advanceTimersByTimeAsync(300)
+      expect(fetch).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks only for the last 30 days when that window is picked', async () => {
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    const picker = container.querySelector<HTMLSelectElement>('.window-select')!
+    expect(picker.value).toBe('all')
+    const before = Date.now()
+    fireEvent.change(picker, { target: { value: '30d' } })
+    await settle()
+
+    const asked = vi.mocked(fetch).mock.lastCall?.[0]
+    if (typeof asked !== 'string') throw new Error('expected a fetch by URL')
+    const url = new URL(asked, 'http://localhost')
+    const since = Number(url.searchParams.get('since'))
+    expect(since).toBeGreaterThanOrEqual(before - 30 * 24 * 60 * 60 * 1000)
+    expect(since).toBeLessThanOrEqual(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  })
+
+  it('says how many matched, and Show more asks for the next 50', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(answer({ ...CONVERSATIONS, matched: 120 }))),
+    )
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+
+    expect(container.querySelector('.convo-count')?.textContent).toContain('2 of 120 shown')
+    container.querySelector<HTMLButtonElement>('.show-more')?.click()
+    await settle()
+    expect(fetch).toHaveBeenLastCalledWith('/conversations?tenant=t1&limit=100')
   })
 
   it('starts a conversation under a made-up name when no id is typed', async () => {

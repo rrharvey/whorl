@@ -2,8 +2,15 @@ import { openConversation } from '@rrharvey/whorl-conversation'
 import { conversationId } from '@rrharvey/whorl-events'
 import { inlineText } from '@rrharvey/whorl-run'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { conversationTree, listConversations, PREVIEW_LENGTH } from './conversations.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  conversationTree,
+  listConversations,
+  parseLimit,
+  parseTime,
+  PREVIEW_LENGTH,
+  searchConversations,
+} from './conversations.js'
 import {
   clockTools,
   context,
@@ -133,5 +140,125 @@ describe('listConversations / conversationTree', () => {
     ])
     expect(tree.nodes[2]?.toolCallId).toBe('toolu_1')
     expect(tree.nodes[0]?.toolCalls).toBeUndefined()
+  })
+})
+
+describe('searchConversations', () => {
+  let driver: SqliteDriver
+
+  beforeEach(() => {
+    driver = new SqliteDriver({ path: ':memory:' })
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    await driver.close()
+  })
+
+  /** Writes one conversation per entry, each a minute after the last. */
+  async function seedAt(entries: readonly (readonly [string, string, number])[]): Promise<void> {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (const [id, text, at] of entries) {
+      vi.setSystemTime(at)
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      await appendUserMessage(driver, id, text)
+    }
+    vi.useRealTimers()
+  }
+
+  it('lists every conversation, most recently active first, and counts them', async () => {
+    await seedAt([
+      ['conv_a', 'oldest', 1_000],
+      ['conv_c', 'newest', 3_000],
+      ['conv_b', 'middle', 2_000],
+    ])
+
+    const found = await searchConversations(driver, TENANT)
+    expect(found.matched).toBe(3)
+    expect(found.conversations.map((c) => c.conversationId)).toEqual(['conv_c', 'conv_b', 'conv_a'])
+  })
+
+  it('looks past the first page of the driver, and limit cuts only the rows', async () => {
+    const entries = Array.from(
+      { length: 130 },
+      (_, i) => [`conv_${String(i).padStart(3, '0')}`, `message ${i}`, 1_000 + i] as const,
+    )
+    await seedAt(entries)
+
+    const all = await searchConversations(driver, TENANT, { limit: 200 })
+    expect(all.matched).toBe(130)
+    expect(all.conversations).toHaveLength(130)
+    expect(all.conversations[0]?.conversationId).toBe('conv_129')
+
+    const first = await searchConversations(driver, TENANT, { limit: 50 })
+    expect(first.matched).toBe(130)
+    expect(first.conversations).toHaveLength(50)
+
+    // The default cuts at 100 and still says how many there were.
+    const cut = await searchConversations(driver, TENANT)
+    expect(cut.conversations).toHaveLength(100)
+    expect(cut.matched).toBe(130)
+  })
+
+  it('search matches any user or assistant message on the live path, ignoring case', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'The Forecast says rain' }]), 'hello')
+    await appendUserMessage(driver, 'conv_other', 'first line\nsecond line mentions forecast')
+    await appendUserMessage(driver, 'conv_unrelated', 'nothing to see')
+
+    const byReply = await searchConversations(driver, TENANT, { search: 'FORECAST' })
+    expect(byReply.conversations.map((c) => c.conversationId).toSorted()).toEqual([
+      SCOPE.conversationId,
+      'conv_other',
+    ])
+    expect(byReply.matched).toBe(2)
+
+    const byId = await searchConversations(driver, TENANT, { search: 'unrelat' })
+    expect(byId.conversations.map((c) => c.conversationId)).toEqual(['conv_unrelated'])
+
+    const blank = await searchConversations(driver, TENANT, { search: '   ' })
+    expect(blank.matched).toBe(3)
+  })
+
+  it('since keeps conversations active at or after the time, and drops ones with no events', async () => {
+    await seedAt([
+      ['conv_old', 'old', 1_000],
+      ['conv_new', 'new', 5_000],
+    ])
+    await openConversation(
+      driver,
+      { tenantId: TENANT, conversationId: conversationId('conv_empty') },
+      { secretHashKey: SECRET_HASH_KEY, principal: PRINCIPAL },
+    )
+
+    const recent = await searchConversations(driver, TENANT, { since: 5_000 })
+    expect(recent.conversations.map((c) => c.conversationId)).toEqual(['conv_new'])
+    expect((await searchConversations(driver, TENANT)).matched).toBe(3)
+  })
+
+  it('narrows by principal', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    expect((await searchConversations(driver, TENANT, { principal: PRINCIPAL })).matched).toBe(1)
+    expect((await searchConversations(driver, TENANT, { principal: 'usr_other' })).matched).toBe(0)
+  })
+
+  it('refuses a limit below 1', async () => {
+    await expect(searchConversations(driver, TENANT, { limit: 0 })).rejects.toThrow(RangeError)
+  })
+})
+
+describe('parseTime / parseLimit', () => {
+  it('reads an ISO date or epoch milliseconds, and refuses anything else', () => {
+    expect(parseTime('2026-12-01', 'since')).toBe(Date.UTC(2026, 11, 1))
+    expect(parseTime('1700000000000', 'since')).toBe(1_700_000_000_000)
+    expect(() => parseTime('last tuesday', 'since')).toThrow(TypeError)
+    expect(() => parseTime('', 'since')).toThrow(TypeError)
+  })
+
+  it('reads a whole number of 1 or more', () => {
+    expect(parseLimit('50', 'limit')).toBe(50)
+    expect(() => parseLimit('0', 'limit')).toThrow(TypeError)
+    expect(() => parseLimit('2.5', 'limit')).toThrow(TypeError)
+    expect(() => parseLimit('ten', 'limit')).toThrow(TypeError)
   })
 })

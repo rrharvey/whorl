@@ -137,6 +137,40 @@ describe('runCli', () => {
     })
   })
 
+  it('conversations list takes --search, --since and --limit, and counts every match', async () => {
+    await seed()
+
+    const listed = await runCli([
+      'conversations',
+      'list',
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+      '--search',
+      'HELLO',
+      '--limit',
+      '1',
+    ])
+    expect(listed.exitCode).toBe(0)
+    expect(JSON.parse(listed.stdout)).toMatchObject({ matched: 1 })
+
+    const future = await runCli([
+      'conversations',
+      'list',
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+      '--since',
+      '2999-01-01',
+    ])
+    expect(JSON.parse(future.stdout)).toEqual({ conversations: [], matched: 0 })
+
+    const bad = await runCli(['conversations', 'list', '--db', dbPath, '--limit', 'all'])
+    expect(bad.exitCode).toBe(2)
+  })
+
   it('conversations list -> runs list -> runs trace is a working pipeline of ids', async () => {
     await seed()
 

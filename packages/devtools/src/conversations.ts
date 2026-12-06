@@ -60,7 +60,11 @@ export interface ListConversationsOptions {
   readonly after?: ConversationId
 }
 
-/** Most recently active first, unless `order: 'id'` asks for a page instead. */
+/**
+ * Most recently active first, unless `order: 'id'` asks for a page instead.
+ * One page of the driver's own listing, so it stops at the driver's limit (100
+ * by default). {@link searchConversations} reads the whole tenant and filters it.
+ */
 export async function listConversations(
   driver: StorageDriver,
   tenantId: TenantId,
@@ -76,29 +80,152 @@ export async function listConversations(
 
   const listings: ConversationListing[] = []
   for (const conversationId of ids) {
-    const scope: ConversationScope = { tenantId, conversationId }
     // One conversation at a time. Listing already bounds how many of these run.
     // oxlint-disable-next-line eslint/no-await-in-loop
-    const [streams, events] = await Promise.all([
-      driver.listStreams(scope),
-      readStream(driver, { scope: 'conversation', ...scope }),
-    ])
-    // Folded from the events already in hand, so the stream is read once for
-    // the tree, the activity time and the preview together.
-    const tree = events.reduce(applyEvent, EMPTY_TREE)
-    const lastActivity = events.at(-1)?.ts
-    const preview = previewOf(tree)
-    listings.push({
-      conversationId,
-      streamCount: streams.length,
-      runCount: streams.filter((stream) => stream.scope === 'run').length,
-      messageCount: tree.nodes.size,
-      deleted: tree.deleted,
-      ...(lastActivity === undefined ? {} : { lastActivity }),
-      ...(preview === undefined ? {} : { preview }),
-    })
+    listings.push(await listingOf(driver, { tenantId, conversationId }))
   }
   return listings
+}
+
+/** How many rows {@link searchConversations} returns when no `limit` is given. */
+export const DEFAULT_SEARCH_LIMIT = 100
+
+/** Filters and a row limit for {@link searchConversations}. */
+export interface SearchConversationsOptions {
+  /** Only conversations this principal opened a stream on. */
+  readonly principal?: string
+  /**
+   * Text to look for, ignoring case. A conversation matches when its id, or
+   * the text of any user or assistant message on its live path, contains it.
+   * Blank text matches every conversation.
+   */
+  readonly search?: string
+  /**
+   * Only conversations last active at or after this time, in milliseconds
+   * since the epoch. A conversation with no events yet has no activity time,
+   * so it never matches.
+   */
+  readonly since?: number
+  /** At most this many rows, newest first. Defaults to {@link DEFAULT_SEARCH_LIMIT}. */
+  readonly limit?: number
+}
+
+/** The rows a search kept, and how many matched before the limit cut them. */
+export interface ConversationSearchResult {
+  /** Most recently active first, then by id. At most `limit` of them. */
+  readonly conversations: readonly ConversationListing[]
+  /** How many conversations matched the filters, counting those past `limit`. */
+  readonly matched: number
+}
+
+/** How many ids one driver page asks for while walking the whole tenant. */
+const SCAN_PAGE = 100
+
+/**
+ * Every conversation in the tenant that matches the filters, most recently
+ * active first.
+ *
+ * It walks the whole tenant in id order, folds each conversation, filters,
+ * then sorts by activity. A filter can only be honest about conversations it
+ * has read, so nothing here stops at the driver's page size. Raising `limit`
+ * is how a screen shows more rows. Asking again from an offset in an activity
+ * order could skip a row that moved while the reader looked.
+ *
+ * The walk reads every conversation's own stream on each call, which is fine
+ * for hundreds of conversations. `limit` must be a whole number of 1 or more.
+ */
+export async function searchConversations(
+  driver: StorageDriver,
+  tenantId: TenantId,
+  options: SearchConversationsOptions = {},
+): Promise<ConversationSearchResult> {
+  const limit = options.limit ?? DEFAULT_SEARCH_LIMIT
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new RangeError(`limit must be a whole number of 1 or more, got ${limit}`)
+  }
+  const needle = options.search?.trim().toLowerCase() ?? ''
+  const principal =
+    options.principal === undefined ? {} : { principal: principalId(options.principal) }
+
+  const matches: ConversationListing[] = []
+  let after: ConversationId | undefined
+  for (;;) {
+    // Each page names where the last one ended, so the pages run in order.
+    // oxlint-disable-next-line eslint/no-await-in-loop
+    const page = await driver.listConversations({
+      tenantId,
+      ...principal,
+      order: 'id',
+      limit: SCAN_PAGE,
+      ...(after === undefined ? {} : { after }),
+    })
+    for (const conversationId of page) {
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const { listing, text } = await readConversation(driver, { tenantId, conversationId })
+      if (options.since !== undefined && (listing.lastActivity ?? -Infinity) < options.since) {
+        continue
+      }
+      if (needle.length > 0 && !text.toLowerCase().includes(needle)) continue
+      matches.push(listing)
+    }
+    after = page.at(-1)
+    if (page.length < SCAN_PAGE || after === undefined) break
+  }
+
+  matches.sort(
+    (a, b) =>
+      (b.lastActivity ?? -Infinity) - (a.lastActivity ?? -Infinity) ||
+      (a.conversationId < b.conversationId ? -1 : a.conversationId > b.conversationId ? 1 : 0),
+  )
+  return { conversations: matches.slice(0, limit), matched: matches.length }
+}
+
+async function listingOf(
+  driver: StorageDriver,
+  scope: ConversationScope,
+): Promise<ConversationListing> {
+  return (await readConversation(driver, scope)).listing
+}
+
+/**
+ * One conversation's listing, and the text a search looks through: its id and
+ * every user and assistant message on the live path, one per line.
+ */
+async function readConversation(
+  driver: StorageDriver,
+  scope: ConversationScope,
+): Promise<{ readonly listing: ConversationListing; readonly text: string }> {
+  const [streams, events] = await Promise.all([
+    driver.listStreams(scope),
+    readStream(driver, { scope: 'conversation', ...scope }),
+  ])
+  // Folded from the events already in hand, so the stream is read once for
+  // the tree, the activity time and the preview together.
+  const tree = events.reduce(applyEvent, EMPTY_TREE)
+  const lastActivity = events.at(-1)?.ts
+  const preview = previewOf(tree)
+  const listing: ConversationListing = {
+    conversationId: scope.conversationId,
+    streamCount: streams.length,
+    runCount: streams.filter((stream) => stream.scope === 'run').length,
+    messageCount: tree.nodes.size,
+    deleted: tree.deleted,
+    ...(lastActivity === undefined ? {} : { lastActivity }),
+    ...(preview === undefined ? {} : { preview }),
+  }
+  return { listing, text: [scope.conversationId, ...messageTexts(tree)].join('\n') }
+}
+
+/** The text parts of every user and assistant message on the live path. */
+function messageTexts(tree: ConversationTree): string[] {
+  const texts: string[] = []
+  for (const node of pathTo(tree, tree.head)) {
+    if (node.role !== 'user' && node.role !== 'assistant') continue
+    for (const part of node.parts) {
+      if (part.kind === 'inline' && part.mediaType.startsWith('text/')) texts.push(part.data)
+    }
+  }
+  return texts
 }
 
 /**
@@ -242,4 +369,32 @@ function toNodeView(
     onPath: onPath.has(node.nodeId),
     ...(ts === undefined ? {} : { ts }),
   }
+}
+
+/**
+ * Reads a time a person typed: an ISO 8601 date or date-time, or milliseconds
+ * since the epoch. Throws a `TypeError` for anything else, so a server answers
+ * 400 and the CLI exits 2.
+ */
+export function parseTime(value: string, name: string): number {
+  const trimmed = value.trim()
+  const ms = /^\d+$/.test(trimmed) ? Number(trimmed) : Date.parse(trimmed)
+  if (trimmed.length === 0 || !Number.isFinite(ms)) {
+    throw new TypeError(
+      `${name} must be an ISO date or milliseconds since the epoch, got "${value}"`,
+    )
+  }
+  return ms
+}
+
+/**
+ * Reads a row limit a person typed. Throws a `TypeError` unless it is a whole
+ * number of 1 or more.
+ */
+export function parseLimit(value: string, name: string): number {
+  const limit = /^\d+$/.test(value.trim()) ? Number(value) : Number.NaN
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new TypeError(`${name} must be a whole number of 1 or more, got "${value}"`)
+  }
+  return limit
 }
