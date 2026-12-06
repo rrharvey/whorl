@@ -166,3 +166,23 @@ export type MarkDeletedResult =
       readonly ok: false
       readonly reason: 'deleted'
     }
+
+/**
+ * What `archive` and `unarchive` answer with.
+ *
+ * Archiving a conversation that is already archived writes nothing and answers
+ * `already-archived`, and unarchiving one that is not archived answers
+ * `not-archived`. Neither is an error: the conversation is already where the
+ * caller wanted it. A deleted conversation takes no writes, so both answer
+ * `deleted`.
+ */
+export type ArchiveResult =
+  | {
+      readonly ok: true
+      readonly seq: number
+      readonly eventId: EventId
+    }
+  | {
+      readonly ok: false
+      readonly reason: 'already-archived' | 'not-archived' | 'deleted'
+    }

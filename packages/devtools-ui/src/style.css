@@ -260,6 +260,15 @@ code,
   border-radius: var(--radius);
 }
 
+/* "Show archived": a checkbox and its words on one line. */
+.side-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 .side-filter::placeholder {
   color: var(--text-dim);
 }
@@ -321,6 +330,16 @@ code,
 .convo-meta {
   font-size: 11.5px;
   color: var(--text-dim);
+}
+
+/* The header's Archive, Unarchive and Delete buttons, and what went wrong. */
+.convo-action {
+  font-size: 12px;
+}
+
+.convo-action-error {
+  font-size: 12px;
+  color: var(--danger);
 }
 
 /* Under the last row: how many matched, and a way to load the next page. */

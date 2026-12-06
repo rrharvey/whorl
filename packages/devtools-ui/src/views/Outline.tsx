@@ -560,6 +560,8 @@ const CONVERSATION_EVENTS: Readonly<Record<string, readonly string[]>> = {
   'conversation.agent.bound': ['agent'],
   'branch.created': ['fromNodeId', 'reason'],
   'path.moved': ['fromNodeId', 'toNodeId'],
+  'conversation.archived': [],
+  'conversation.unarchived': [],
   'conversation.deletion.marked': ['reason'],
 }
 

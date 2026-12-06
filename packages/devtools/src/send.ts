@@ -36,7 +36,12 @@ import {
   type RunId,
   type ToolCallId,
 } from '@rrharvey/whorl-events'
-import type { ConversationScope, LogNotifier, StorageDriver } from '@rrharvey/whorl-log'
+import {
+  StaleEpochError,
+  type ConversationScope,
+  type LogNotifier,
+  type StorageDriver,
+} from '@rrharvey/whorl-log'
 import {
   inlineText,
   recoverAbandonedRequests,
@@ -96,6 +101,31 @@ export class ConversationWriters {
       if (this.#open.get(key) === opening) this.#open.delete(key)
     })
     return opening
+  }
+
+  /**
+   * Runs `use` with this conversation's writer. When another process opened a
+   * writer on the conversation since this one was opened, such as the `whorl`
+   * CLI archiving it, the old writer's write is rejected and the writer stays
+   * broken. So this drops it and runs `use` once more on a fresh writer. The
+   * rejected write wrote nothing, and the fresh writer reads the log again
+   * before it accepts anything.
+   */
+  async using<T>(
+    scope: ConversationScope,
+    principal: CommandContext['principal'],
+    use: (conversation: ConversationWriter) => Promise<T>,
+  ): Promise<T> {
+    const held = await this.writer(scope, principal)
+    try {
+      return await use(held)
+    } catch (error) {
+      if (!(error instanceof StaleEpochError)) throw error
+      const key = `${scope.tenantId} ${scope.conversationId}`
+      if (this.#open.get(key) !== undefined) this.#open.delete(key)
+      await held.close().catch(() => undefined)
+      return use(await this.writer(scope, principal))
+    }
   }
 
   /**
@@ -179,7 +209,7 @@ export type SendMessageOutcome =
  * appends there — and starts a run, then answers without waiting for it. The
  * message is on disk by the time this returns; what the run does next shows
  * up in the conversation's recorded events, which is where the UI reads it
- * from.
+ * from. A message to an archived conversation unarchives it.
  */
 export async function sendMessage(
   driver: StorageDriver,
@@ -189,26 +219,33 @@ export async function sendMessage(
   context: CommandContext,
   input: SendMessageInput,
 ): Promise<SendMessageOutcome> {
-  const conversation = await writers.writer(scope, context.principal)
   const draft = {
     ...context,
     expectedHeadNodeId: input.expectedHeadNodeId,
     role: 'user' as const,
     parts: [inlineText(input.text, ['user-content'])],
   }
-  const asked =
-    input.fork === undefined
-      ? await conversation.appendMessage(draft)
-      : await conversation.createBranch({
-          ...draft,
-          fromNodeId: input.fork.fromNodeId,
-          reason: input.fork.reason,
-        })
+  const { conversation, asked } = await writers.using(scope, context.principal, async (writer) => ({
+    conversation: writer,
+    asked:
+      input.fork === undefined
+        ? await writer.appendMessage(draft)
+        : await writer.createBranch({
+            ...draft,
+            fromNodeId: input.fork.fromNodeId,
+            reason: input.fork.reason,
+          }),
+  }))
   if (!asked.ok) {
     return asked.reason === 'stale-head'
       ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }
       : { ok: false, reason: 'deleted' }
   }
+
+  // A message sent to an archived conversation brings it back to the list,
+  // the way a mail app treats a reply in an archived thread. The archive is the
+  // dev tools' listing choice, so the dev tools undo it here.
+  if (conversation.archived) await conversation.unarchive(context)
 
   const startedRunId = runId(`run_${ulid()}`)
   const turn = runTurn({

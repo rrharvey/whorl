@@ -19,10 +19,18 @@ const CONVERSATIONS = {
       runCount: 1,
       messageCount: 2,
       deleted: false,
+      archived: false,
       lastActivity: Date.now() - 5 * 60_000,
       preview: 'what is for dinner',
     },
-    { conversationId: 'conv_bare', streamCount: 1, runCount: 0, messageCount: 0, deleted: false },
+    {
+      conversationId: 'conv_bare',
+      streamCount: 1,
+      runCount: 0,
+      messageCount: 0,
+      deleted: false,
+      archived: true,
+    },
   ],
 }
 
@@ -180,6 +188,24 @@ describe('Sidebar', () => {
     const since = Number(url.searchParams.get('since'))
     expect(since).toBeGreaterThanOrEqual(before - 30 * 24 * 60 * 60 * 1000)
     expect(since).toBeLessThanOrEqual(Date.now() - 30 * 24 * 60 * 60 * 1000)
+  })
+
+  it('asks for archived conversations too once "Show archived" is ticked, and marks them', async () => {
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    const box = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+      (input) => input.parentElement?.textContent?.includes('Show archived'),
+    )
+    expect(box?.checked).toBe(false)
+    fireEvent.change(box!, { target: { checked: true } })
+    await settle()
+
+    expect(fetch).toHaveBeenLastCalledWith('/conversations?tenant=t1&archived=include&limit=50')
+    const items = [...container.querySelectorAll('.convo-item')]
+    expect(items[0]?.textContent).not.toContain('archived')
+    expect(items[1]?.textContent).toContain('archived')
   })
 
   it('says how many matched, and Show more asks for the next 50', async () => {

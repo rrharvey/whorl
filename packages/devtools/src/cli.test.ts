@@ -171,6 +171,54 @@ describe('runCli', () => {
     expect(bad.exitCode).toBe(2)
   })
 
+  it('conversations archive and unarchive move a conversation in and out of the list', async () => {
+    await seed()
+    const list = async (...extra: string[]) =>
+      JSON.parse(
+        (await runCli(['conversations', 'list', '--db', dbPath, '--tenant', TENANT, ...extra]))
+          .stdout,
+      )
+
+    const archived = await runCli([
+      'conversations',
+      'archive',
+      SCOPE.conversationId,
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(archived.exitCode).toBe(0)
+    expect(JSON.parse(archived.stdout)).toEqual({ ok: true, archived: true, changed: true })
+    expect(await list()).toEqual({ conversations: [], matched: 0 })
+    expect(await list('--archived', 'only')).toMatchObject({ matched: 1 })
+
+    const back = await runCli([
+      'conversations',
+      'unarchive',
+      SCOPE.conversationId,
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(JSON.parse(back.stdout)).toEqual({ ok: true, archived: false, changed: true })
+    expect(await list()).toMatchObject({ matched: 1 })
+
+    const missing = await runCli([
+      'conversations',
+      'archive',
+      'conv_nowhere',
+      '--db',
+      dbPath,
+      '--tenant',
+      TENANT,
+    ])
+    expect(missing.exitCode).toBe(2)
+    const bad = await runCli(['conversations', 'list', '--db', dbPath, '--archived', 'yes'])
+    expect(bad.exitCode).toBe(2)
+  })
+
   it('conversations list -> runs list -> runs trace is a working pipeline of ids', async () => {
     await seed()
 

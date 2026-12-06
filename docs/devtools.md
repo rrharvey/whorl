@@ -66,11 +66,21 @@ message, with its last activity and its run and message counts.
   match is found however old it is. The search goes out once you pause typing, or at once
   on Enter.
 - **The window** picks "All" or "Last 30 days", by last activity. "All" is the default.
+- **Show archived** adds archived conversations to the list, each with an `archived`
+  badge. They are hidden by default.
 - **Show more** loads 50 more rows. The list starts at 50 and says how many matched, so
   nothing drops out of sight without a count.
 
 The server reads every conversation in the tenant on each list, which stays quick for
 hundreds of conversations.
+
+### Archiving a conversation
+
+The conversation header has an Archive button. An archived conversation leaves the list
+until you tick "Show archived", and Unarchive brings it back. Nothing is lost, and the
+conversation still works: a message you send to an archived conversation unarchives it,
+the way a mail app does. The archive is an event on the conversation
+([`conversation.md`](./conversation.md#archiving-a-conversation)), so the CLI sees it too.
 
 ### Talking to your agent
 
@@ -121,17 +131,18 @@ name it in `readers`.
 The `whorl` CLI opens the database itself and calls the same functions as the server. It
 works without a server running.
 
-| Command                                 | What it prints                                   |
-| --------------------------------------- | ------------------------------------------------ |
-| `whorl tenants`                         | Tenants, with names and last activity            |
-| `whorl conversations list`, `show`      | Conversations, or one conversation's tree        |
-| `whorl conversations cost`, `report`    | A conversation's spend and time                  |
-| `whorl runs list`, `trace`              | A conversation's runs, or one run step by step   |
-| `whorl runs cost`, `report`, `score`    | One run's spend, time and scores                 |
-| `whorl runs request`, `verify`, `slots` | What the model was sent, and whether it rebuilds |
-| `whorl runs suspended`                  | What a waiting run is waiting for                |
-| `whorl health`                          | Stuck runs, expired waits and lagging readers    |
-| `whorl replay`, `whorl compare`         | Replay a run, and compare two runs               |
+| Command                                    | What it prints                                   |
+| ------------------------------------------ | ------------------------------------------------ |
+| `whorl tenants`                            | Tenants, with names and last activity            |
+| `whorl conversations list`, `show`         | Conversations, or one conversation's tree        |
+| `whorl conversations cost`, `report`       | A conversation's spend and time                  |
+| `whorl conversations archive`, `unarchive` | Hide a conversation from the list, or show it    |
+| `whorl runs list`, `trace`                 | A conversation's runs, or one run step by step   |
+| `whorl runs cost`, `report`, `score`       | One run's spend, time and scores                 |
+| `whorl runs request`, `verify`, `slots`    | What the model was sent, and whether it rebuilds |
+| `whorl runs suspended`                     | What a waiting run is waiting for                |
+| `whorl health`                             | Stuck runs, expired waits and lagging readers    |
+| `whorl replay`, `whorl compare`            | Replay a run, and compare two runs               |
 
 Three rules make it easy for a program to drive:
 
@@ -142,7 +153,9 @@ Three rules make it easy for a program to drive:
   and the answer is not, such as a replay that diverged. 2 means it could not run.
 
 `whorl conversations list` takes `--search <text>`, `--since <date>` and `--limit <n>`,
-the same filters as the sidebar. `--since` takes an ISO date or epoch milliseconds, and
+the same filters as the sidebar, and `--archived include` or `--archived only` to list
+archived conversations. `whorl conversations archive <id>` and `unarchive <id>` write as
+`--principal`, which defaults to `devtools`. `--since` takes an ISO date or epoch milliseconds, and
 `--limit` defaults to 100. The output carries `matched`, the count before the limit, so a
 script can tell when it saw only part of the list.
 
@@ -176,8 +189,12 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 - **It never takes over a live application's conversation.** Opening a writer on a
   conversation makes the old writer's next write fail. So the dev tools only read other
   hosts' conversations, and only write to conversations they created.
-- **Writes need a host.** Sending, resuming and replaying need the `host` option and
-  answer 501 without it.
+- **Writes need a host.** Sending, resuming, replaying and archiving through the server
+  need the `host` option and answer 501 without it.
+- **The CLI takes a conversation's writer only for the moment it archives.** That makes a
+  running `whorl-dev`'s writer on the same conversation stale. `whorl-dev` notices on its
+  next write and opens a fresh writer, so the message still lands. A run that is writing
+  at that moment fails, so archive from the CLI when no run is going.
 - **Secrets never show.** A secret is dropped before the event is written, so no reader
   can show it.
 
@@ -189,6 +206,8 @@ sidebar offers a tenant id field, and your first message creates that tenant.
   own server, apart from the runtime routes.
 - [0017](./decisions/0017-the-dev-tools-server-is-a-host.md): the dev tools server is an
   ordinary host, and the web UI is the development client.
+- [0050](./decisions/0050-archive-is-an-event-and-changes-only-listing.md): archive is an
+  event, and it changes only listing.
 
 ## Open issues
 

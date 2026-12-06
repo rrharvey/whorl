@@ -1,6 +1,7 @@
 /**
  * The three conversation-scoped events that build the tree, the one that names
- * the agent a conversation belongs to, and the one that ends it.
+ * the agent a conversation belongs to, the two that archive and unarchive it,
+ * and the one that ends it.
  *
  * All of them are conversation-scoped: they are facts about the conversation
  * itself, not about any one run, and they outlive whatever run happened to be
@@ -137,6 +138,40 @@ export type ConversationAgentBound = ConversationScopedEvent<
  * gives: the binding builds no node and moves no head.
  */
 export const CONVERSATION_AGENT_BOUND_VERSION = 1
+
+/** The `conversation.archived` event type. */
+export const CONVERSATION_ARCHIVED = 'conversation.archived'
+/** The `conversation.unarchived` event type. */
+export const CONVERSATION_UNARCHIVED = 'conversation.unarchived'
+
+/**
+ * The payload of `conversation.archived` and `conversation.unarchived`: empty.
+ * Who did it is on the envelope as `principal`, and when is its `ts`.
+ */
+export type ConversationArchivePayload = Readonly<Record<never, never>>
+
+/**
+ * The conversation was archived: a person asked for it to be kept out of
+ * listings. Nothing else changes. It still takes messages and runs, and its
+ * messages still reach the model.
+ */
+export type ConversationArchived = ConversationScopedEvent<
+  typeof CONVERSATION_ARCHIVED,
+  ConversationArchivePayload
+>
+
+/** The conversation was unarchived, and is listed again. */
+export type ConversationUnarchived = ConversationScopedEvent<
+  typeof CONVERSATION_UNARCHIVED,
+  ConversationArchivePayload
+>
+
+/**
+ * The `v` both archive events write. Its own constant for the reason
+ * {@link CONVERSATION_DELETION_MARKED_VERSION} gives: neither builds a node or
+ * moves the head.
+ */
+export const CONVERSATION_ARCHIVE_VERSION = 1
 
 /** Any event that changes the conversation tree or the conversation itself. */
 export type TreeEvent = MessageAppended | BranchCreated | PathMoved

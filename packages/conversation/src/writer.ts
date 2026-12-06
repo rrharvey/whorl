@@ -47,6 +47,7 @@ import {
 import type {
   AppendMessageCommand,
   ApplyResult,
+  ArchiveResult,
   CommandContext,
   CreateBranchCommand,
   MarkDeletedCommand,
@@ -59,12 +60,16 @@ import {
   BRANCH_CREATED,
   CONVERSATION_AGENT_BOUND,
   CONVERSATION_AGENT_BOUND_VERSION,
+  CONVERSATION_ARCHIVE_VERSION,
+  CONVERSATION_ARCHIVED,
   CONVERSATION_DELETION_MARKED,
   CONVERSATION_DELETION_MARKED_VERSION,
   MESSAGE_APPENDED,
+  CONVERSATION_UNARCHIVED,
   PATH_MOVED,
   TREE_EVENT_VERSIONS,
   type BranchCreatedPayload,
+  type ConversationArchivePayload,
   type ConversationAgentBoundPayload,
   type ConversationDeletionMarkedPayload,
   type PathMovedPayload,
@@ -178,6 +183,11 @@ export class ConversationWriter {
   /** True once this conversation has been deleted. It never goes back. */
   get deleted(): boolean {
     return this.#tree.deleted
+  }
+
+  /** True while this conversation is archived. */
+  get archived(): boolean {
+    return this.#tree.archived
   }
 
   /** The agent this conversation is bound to, or undefined when it has no binding. */
@@ -298,6 +308,42 @@ export class ConversationWriter {
       this.#tree = applyEvent(this.#tree, marked.event)
       return { ok: true, seq: marked.seq, eventId: marked.event.id }
     })
+  }
+
+  /**
+   * Archives the conversation, so a listing leaves it out unless asked.
+   *
+   * Archiving changes nothing else. The conversation still takes messages and
+   * runs, and {@link unarchive} undoes it at any time. Whether a new message
+   * should bring a conversation back is the host's choice, so this writer
+   * never unarchives on its own.
+   */
+  archive(command: CommandContext): Promise<ArchiveResult> {
+    return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
+      if (this.#tree.archived) return { ok: false, reason: 'already-archived' }
+      return this.#writeArchive(CONVERSATION_ARCHIVED, command)
+    })
+  }
+
+  /** Unarchives the conversation, so listings show it again. */
+  unarchive(command: CommandContext): Promise<ArchiveResult> {
+    return this.#serialize(async () => {
+      if (this.#tree.deleted) return DELETED
+      if (!this.#tree.archived) return { ok: false, reason: 'not-archived' }
+      return this.#writeArchive(CONVERSATION_UNARCHIVED, command)
+    })
+  }
+
+  async #writeArchive(
+    type: typeof CONVERSATION_ARCHIVED | typeof CONVERSATION_UNARCHIVED,
+    command: CommandContext,
+  ): Promise<ArchiveResult> {
+    const payload: ConversationArchivePayload = {}
+    const written = this.#write(type, CONVERSATION_ARCHIVE_VERSION, command, payload)
+    await this.#log.flushThrough(written.seq)
+    this.#tree = applyEvent(this.#tree, written.event)
+    return { ok: true, seq: written.seq, eventId: written.event.id }
   }
 
   /**

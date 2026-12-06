@@ -10,6 +10,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-conversation.md) h
 - function `applyEvent(tree: ConversationTree, event: DurableEvent): ConversationTree`: Folds one durable event into the tree, returning the tree it produces.
 - function `applyRecords(tree: ConversationTree, records: readonly LogRecord[]): ConversationTree`: Folds a batch of records, skipping any this build cannot read.
 - type `ApplyResult`: What a command answers with.
+- type `ArchiveResult`: What `archive` and `unarchive` answer with.
 - const `BRANCH_CREATED: "branch.created"`: The `branch.created` event type.
 - type `BranchCreated`: The `branch.created` event.
 - interface `BranchCreatedPayload`: A fork was cut at `fromNodeId`.
@@ -18,15 +19,21 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-conversation.md) h
 - interface `CommandContext`: Who is acting and under what trace.
 - const `CONVERSATION_AGENT_BOUND: "conversation.agent.bound"`: The `conversation.agent.bound` event type.
 - const `CONVERSATION_AGENT_BOUND_VERSION: 1`: Its own constant for the reason CONVERSATION_DELETION_MARKED_VERSION gives: the binding builds no node and moves no head.
+- const `CONVERSATION_ARCHIVE_VERSION: 1`: The `v` both archive events write.
+- const `CONVERSATION_ARCHIVED: "conversation.archived"`: The `conversation.archived` event type.
 - const `CONVERSATION_DELETION_MARKED: "conversation.deletion.marked"`: The `conversation.deletion.marked` event type.
 - const `CONVERSATION_DELETION_MARKED_VERSION: 1`: Its own constant rather than a row in TREE_EVENT_VERSIONS, because that table is keyed by `TreeEventType` and this is not a tree event — it builds no node and moves no head.
+- const `CONVERSATION_UNARCHIVED: "conversation.unarchived"`: The `conversation.unarchived` event type.
 - function `conversationAgent(driver: StorageDriver, scope: ConversationScope): Promise<string | undefined>`: The agent a conversation is bound to, read off seq 1 of its stream.
 - type `ConversationAgentBound`: The `conversation.agent.bound` event.
 - interface `ConversationAgentBoundPayload`: The conversation belongs to one named agent.
+- type `ConversationArchived`: The conversation was archived: a person asked for it to be kept out of listings.
+- type `ConversationArchivePayload`: The payload of `conversation.archived` and `conversation.unarchived`: empty.
 - class `ConversationDeletedError`: Thrown by ConversationWriter.recordEvent when the conversation has been deleted.
 - type `ConversationDeletionMarked`: The `conversation.deletion.marked` event.
 - interface `ConversationDeletionMarkedPayload`: A conversation was deleted.
-- interface `ConversationTree`: The conversation as the log records it: every message node, how they connect, the head, and whether it is marked deleted.
+- interface `ConversationTree`: The conversation as the log records it: every message node, how they connect, the head, and whether it is archived or marked deleted.
+- type `ConversationUnarchived`: The conversation was unarchived, and is listed again.
 - class `ConversationWriter`: The one writer for a conversation's own stream.
 - interface `ConversationWriterOptions`: Settings for a ConversationWriter.
 - interface `CreateBranchCommand`: A fork at an older node, plus the first message on it.

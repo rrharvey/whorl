@@ -33,6 +33,8 @@ export interface ConversationListing {
   readonly runCount: number
   readonly messageCount: number
   readonly deleted: boolean
+  /** Archived conversations are left out of a search unless it asks for them. */
+  readonly archived: boolean
   /**
    * When the conversation last changed: the timestamp of the newest event in
    * its own stream. A run's end lands there as `run.status.changed`, so a
@@ -90,8 +92,17 @@ export async function listConversations(
 /** How many rows {@link searchConversations} returns when no `limit` is given. */
 export const DEFAULT_SEARCH_LIMIT = 100
 
+/**
+ * Which conversations a search keeps by whether they are archived: `exclude`
+ * leaves archived ones out, `include` keeps every one, and `only` keeps only
+ * archived ones.
+ */
+export type ArchivedFilter = 'exclude' | 'include' | 'only'
+
 /** Filters and a row limit for {@link searchConversations}. */
 export interface SearchConversationsOptions {
+  /** Defaults to `exclude`, so an archived conversation stays out of sight until asked for. */
+  readonly archived?: ArchivedFilter
   /** Only conversations this principal opened a stream on. */
   readonly principal?: string
   /**
@@ -144,6 +155,7 @@ export async function searchConversations(
     throw new RangeError(`limit must be a whole number of 1 or more, got ${limit}`)
   }
   const needle = options.search?.trim().toLowerCase() ?? ''
+  const archived = options.archived ?? 'exclude'
   const principal =
     options.principal === undefined ? {} : { principal: principalId(options.principal) }
 
@@ -165,6 +177,7 @@ export async function searchConversations(
       if (options.since !== undefined && (listing.lastActivity ?? -Infinity) < options.since) {
         continue
       }
+      if (!keepArchived(archived, listing.archived)) continue
       if (needle.length > 0 && !text.toLowerCase().includes(needle)) continue
       matches.push(listing)
     }
@@ -178,6 +191,20 @@ export async function searchConversations(
       (a.conversationId < b.conversationId ? -1 : a.conversationId > b.conversationId ? 1 : 0),
   )
   return { conversations: matches.slice(0, limit), matched: matches.length }
+}
+
+function keepArchived(filter: ArchivedFilter, archived: boolean): boolean {
+  if (filter === 'include') return true
+  return filter === 'only' ? archived : !archived
+}
+
+/**
+ * Reads an `archived` filter a person typed. Throws a `TypeError` unless it is
+ * `exclude`, `include` or `only`.
+ */
+export function parseArchivedFilter(value: string, name: string): ArchivedFilter {
+  if (value === 'exclude' || value === 'include' || value === 'only') return value
+  throw new TypeError(`${name} must be exclude, include or only, got "${value}"`)
 }
 
 async function listingOf(
@@ -210,6 +237,7 @@ async function readConversation(
     runCount: streams.filter((stream) => stream.scope === 'run').length,
     messageCount: tree.nodes.size,
     deleted: tree.deleted,
+    archived: tree.archived,
     ...(lastActivity === undefined ? {} : { lastActivity }),
     ...(preview === undefined ? {} : { preview }),
   }
@@ -290,6 +318,7 @@ export interface ConversationNodeView {
 export interface ConversationTreeView {
   readonly head?: string
   readonly deleted: boolean
+  readonly archived: boolean
   readonly branches: readonly { readonly fromNodeId: string; readonly reason: string }[]
   readonly nodes: readonly ConversationNodeView[]
 }
@@ -329,6 +358,7 @@ function toView(
   return {
     ...(tree.head === undefined ? {} : { head: tree.head }),
     deleted: tree.deleted,
+    archived: tree.archived,
     branches: tree.branches.map((branch) => ({
       fromNodeId: branch.fromNodeId,
       reason: branch.reason,

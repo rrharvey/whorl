@@ -10,6 +10,8 @@
  */
 
 import type {
+  ArchiveOutcome,
+  ArchivedFilter,
   ConversationSearchResult,
   ConversationTimeline,
   ConversationTreeView,
@@ -108,6 +110,8 @@ export function fetchTenants(): Promise<{ readonly tenants: readonly TenantListi
 
 /** The filters `GET /conversations` takes. */
 export interface ConversationFilters {
+  /** Archived conversations are left out unless this says `include` or `only`. */
+  readonly archived?: ArchivedFilter | undefined
   readonly principal?: string | undefined
   /** Text to look for in the id and the messages, ignoring case. */
   readonly q?: string | undefined
@@ -122,11 +126,29 @@ export function fetchConversations(
 ): Promise<ConversationSearchResult> {
   return getJson('/conversations', {
     tenant,
+    archived: filters.archived,
     principal: filters.principal,
     q: filters.q,
     since: filters.since === undefined ? undefined : String(filters.since),
     limit: filters.limit === undefined ? undefined : String(filters.limit),
   })
+}
+
+/**
+ * Archives the conversation, or with `archived: false` unarchives it. Asking
+ * for the state it is already in answers `changed: false` and writes nothing.
+ */
+export function setConversationArchived(
+  scope: Scope,
+  archived: boolean,
+  principal: string,
+): Promise<ArchiveOutcome> {
+  const verb = archived ? 'archive' : 'unarchive'
+  return postJson(
+    `/conversations/${encodeURIComponent(scope.conversationId)}/${verb}`,
+    { principal },
+    { tenant: scope.tenant },
+  )
 }
 
 export function fetchConversationTree(scope: Scope): Promise<ConversationTreeView> {
