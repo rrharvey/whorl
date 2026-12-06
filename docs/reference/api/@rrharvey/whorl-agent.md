@@ -337,6 +337,8 @@ It reads a skill's full text by calling the built `load_skill` tool, and a
 skill's reference files with `read_skill_file`. Whorl adds both tools to
 the ones in `tools`, so a host tool may not use either name.
 
+A skill may name some of `tools` that stay off until it is loaded.
+
 ##### slotBlockPosition?
 
 ```ts
@@ -593,7 +595,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-9)
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
 
 ***
 
@@ -972,6 +974,8 @@ The model always sees one catalog line per skill, after the system prompt.
 It reads a skill's full text by calling the built `load_skill` tool, and a
 skill's reference files with `read_skill_file`. Whorl adds both tools to
 the ones in `tools`, so a host tool may not use either name.
+
+A skill may name some of `tools` that stay off until it is loaded.
 
 ###### Inherited from
 
@@ -1355,6 +1359,20 @@ readonly name: string;
 
 How the model asks for the skill. Lowercase letters, digits and hyphens,
 at most 64 characters, as the Agent Skills format requires.
+
+##### tools?
+
+```ts
+readonly tools?: readonly string[];
+```
+
+The names of agent tools that stay off until this skill is loaded. Each
+must be a tool in the agent's `tools`.
+
+Fewer tools on offer means fewer wrong picks. The price is the cache:
+providers put the tool list at the front of the request, so the step
+after a load that turns tools on pays full price for the whole request
+once. A tool two skills name is offered when either one is loaded.
 
 ##### version
 

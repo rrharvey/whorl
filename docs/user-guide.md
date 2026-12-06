@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.13.0.
+written against Whorl 1.14.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -383,6 +383,7 @@ A skill can also come with reference files, which the model reads with the
 still keeps the four most recently loaded skills. Set `skillLimit` to change that number.
 If your agent has skills, none of your own tools may be named `load_skill` or
 `read_skill_file`.
+A skill can hold back tools until it loads, at some cost to the cache.
 
 Read next: [`skills.md`](./skills.md).
 

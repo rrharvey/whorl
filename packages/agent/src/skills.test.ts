@@ -138,6 +138,34 @@ describe('defineAgent with skills', () => {
     ).toThrow('the tool load_skill has the name of a tool Whorl builds for skills')
   })
 
+  it('refuses a skill that holds back a tool the agent does not have, or a built one', () => {
+    expect(() =>
+      defineAgent({
+        model: 'm',
+        systemPrompt: 'p',
+        tools: [getForecast],
+        skills: [{ ...TRIP, tools: ['book_cabin', 'read_skill_file'] }],
+      }),
+    ).toThrow(
+      [
+        'invalid skill tools:',
+        '- skill "trip-planner" names the tool book_cabin, and the agent declares no tool by that name',
+        '- skill "trip-planner" holds back read_skill_file, which skills need from the start',
+      ].join('\n'),
+    )
+  })
+
+  it('refuses a tool listed twice in one skill', () => {
+    expect(() =>
+      defineAgent({
+        model: 'm',
+        systemPrompt: 'p',
+        tools: [getForecast],
+        skills: [{ ...TRIP, tools: ['get_forecast', 'get_forecast'] }],
+      }),
+    ).toThrow('skill "trip-planner" lists the tool get_forecast twice')
+  })
+
   it('lets a host tool use the name when the agent has no skills', () => {
     const own = tool({ ...getForecast.declaration, name: 'load_skill', run: () => 'x' })
     expect(defineAgent({ model: 'm', systemPrompt: 'p', tools: [own] }).tools).toStrictEqual([own])
@@ -158,6 +186,25 @@ describe('agentRunOptions with skills', () => {
     expect(options.assembly.skills).toStrictEqual([
       { name: 'storm-safety', description: STORM.description },
       { name: 'trip-planner', description: TRIP.description },
+    ])
+  })
+
+  it('hands the policy the tools each skill holds back', () => {
+    const options = agentRunOptions(
+      defineAgent({
+        model: 'm',
+        systemPrompt: 'p',
+        tools: [getForecast],
+        skills: [
+          { ...TRIP, tools: ['get_forecast'] },
+          { ...STORM, tools: [] },
+        ],
+      }),
+      PROVIDER,
+    )
+    expect(options.assembly.skills).toStrictEqual([
+      { name: 'trip-planner', description: TRIP.description, tools: ['get_forecast'] },
+      { name: 'storm-safety', description: STORM.description },
     ])
   })
 

@@ -97,6 +97,12 @@ the record states only those. A call to a run tool the step left out is denied w
 and not the one that searches. A name the run does not declare fails the step with
 `tool-not-declared`.
 
+The list narrows what the step would offer and never widens it. A tool that a
+[skill](./glossary.md#skill) holds back stays off until the skill is loaded, even when the
+list names it, so one list can serve the steps before and after a load. The function sees
+what the step would offer in `offeredTools`. A forced call to a held-back tool fails the
+step with `tool-choice-not-offered`. [`skills.md`](./skills.md) covers held-back tools.
+
 ## Turning thinking off for one step
 
 Put `thinking: 'off'` in a step's sampling to turn thinking off for that step. A short

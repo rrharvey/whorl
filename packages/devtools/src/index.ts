@@ -83,6 +83,7 @@ export {
   type RequestBlock,
   type RequestPart,
   type StepRecord,
+  type HeldTool,
   type StepRequest,
   type VerifyOptions,
   type StepVerification,

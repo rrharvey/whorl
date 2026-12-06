@@ -624,7 +624,9 @@ export interface ContextAssembledPayload {
    *
    * Recorded because the catalog enters the payload, and because whether it
    * was there decides which tool results the policy left unescaped. Absent
-   * when the agent declares no skills. A new optional field is why
+   * when the agent declares no skills. An entry lists the tools that skill
+   * holds back, so a reader can tell why a step's `tools` left one out. A
+   * new optional field is why
    * `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
    * ignores a key it does not recognize.
    */

@@ -17,6 +17,7 @@
  */
 
 import {
+  keptSkillLoads,
   LOAD_SKILL_TOOL,
   markSkill,
   READ_SKILL_FILE_TOOL,
@@ -68,6 +69,16 @@ export interface Skill {
   readonly instructions: () => string | Promise<string>
   /** Reference files the instructions may point the model to. */
   readonly files?: readonly SkillFile[]
+  /**
+   * The names of agent tools that stay off until this skill is loaded. Each
+   * must be a tool in the agent's `tools`.
+   *
+   * Fewer tools on offer means fewer wrong picks. The price is the cache:
+   * providers put the tool list at the front of the request, so the step
+   * after a load that turns tools on pays full price for the whole request
+   * once. A tool two skills name is offered when either one is loaded.
+   */
+  readonly tools?: readonly string[]
 }
 
 /**
@@ -124,6 +135,22 @@ export function checkSkills(skills: readonly Skill[], skillLimit: number): void 
         issues.push(`${fileLabel}: load must be a function that returns the file's text`)
       }
     }
+    if (skill.tools !== undefined) {
+      if (!Array.isArray(skill.tools)) {
+        issues.push(`${label}: tools must be a list of tool names`)
+      } else {
+        const named = new Set<string>()
+        for (const entry of skill.tools as readonly unknown[]) {
+          if (typeof entry !== 'string' || entry.trim() === '') {
+            issues.push(`${label}: each entry in tools must be a tool name`)
+          } else if (named.has(entry)) {
+            issues.push(`${label} lists the tool ${entry} twice`)
+          } else {
+            named.add(entry)
+          }
+        }
+      }
+    }
   }
   if (issues.length > 0) throw new TypeError(`invalid skills:\n- ${issues.join('\n- ')}`)
 }
@@ -134,7 +161,11 @@ function isSkillName(name: string): boolean {
 
 /** The catalog entries the default policy writes into the system part. */
 export function skillCatalogEntries(skills: readonly Skill[]): readonly SkillCatalogEntry[] {
-  return skills.map(({ name, description }) => ({ name, description }))
+  return skills.map(({ name, description, tools }) => ({
+    name,
+    description,
+    ...(tools === undefined || tools.length === 0 ? {} : { tools }),
+  }))
 }
 
 /** The names of the tools Whorl builds for skills. A host tool may not use them. */
@@ -205,39 +236,16 @@ function withFileList(skill: Skill, instructions: string): string {
 }
 
 /**
- * Whether this version of the skill is among the newest `skillLimit`
- * successful `load_skill` results on the path.
+ * Whether this version of the skill is among the kept loads on the path: the
+ * newest `skillLimit` successful `load_skill` results.
  *
  * The same count the default policy keeps from trimming, so a skill this
  * reports as loaded is one the model can still see. A load that has fallen out
  * of the newest ones may be trimmed, so the skill loads again.
  */
 function isLoaded(path: readonly ToolPathMessage[], skill: Skill, skillLimit: number): boolean {
-  const loads = new Set<string>()
-  for (const message of path) {
-    for (const call of message.toolCalls ?? []) {
-      if (call.name === LOAD_SKILL_TOOL) loads.add(call.toolCallId)
-    }
-  }
   const opening = skillOpening(skill.name, skill.version)
-  let counted = 0
-  for (const message of path.toReversed()) {
-    if (counted >= skillLimit) return false
-    if (message.role !== 'tool' || message.toolCallId === undefined) continue
-    if (!loads.has(message.toolCallId) || message.isError === true) continue
-    counted += 1
-    if (textOf(message).startsWith(opening)) return true
-  }
-  return false
-}
-
-/** The text a message's first part starts with: inline data, or the preview of a large part. */
-function textOf(message: ToolPathMessage): string {
-  const part = message.parts[0]
-  if (part === undefined) return ''
-  if (part.kind === 'inline') return part.data
-  if (part.kind === 'ref') return part.preview ?? ''
-  return ''
+  return keptSkillLoads(path, skillLimit).some((text) => text.startsWith(opening))
 }
 
 function readSkillFileTool(skills: readonly Skill[]): ToolHandler {

@@ -1,7 +1,7 @@
 import { runId as toRunId } from '@rrharvey/whorl-events'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { toolRegistry } from '@rrharvey/whorl-tools'
+import { toolRegistry, type ReadOnlyTool } from '@rrharvey/whorl-tools'
 import { stepRequest, verifyRun } from './context.js'
 import {
   CLOCK,
@@ -12,6 +12,16 @@ import {
   SCOPE,
 } from './fixtures.test-support.js'
 import type { RenderInput, ProviderRequest, Renderer } from '@rrharvey/whorl-run'
+
+/** A read-only tool declaration, kept from trimming when `keepNewestResults` is given. */
+const declaration = (name: string, keepNewestResults?: number): ReadOnlyTool => ({
+  name,
+  description: `The ${name} tool.`,
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: false,
+  ...(keepNewestResults === undefined ? {} : { keepNewestResults }),
+})
 
 describe('verifyRun', () => {
   let driver: SqliteDriver
@@ -324,6 +334,48 @@ describe('stepRequest', () => {
     const loaded = request.blocks.at(-1)
     expect(loaded?.parts[0]?.text).toBe(skill)
     expect(loaded?.kept).toBe(true)
+  })
+
+  it('lists a tool a skill held back on the steps before the skill loaded', async () => {
+    const skill = '<skill name="storm-safety" version="3">\nLead with the warning.\n</skill>'
+    const registry = toolRegistry([
+      // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
+      { declaration: declaration('load_skill', 4), run: async () => ({ content: skill }) },
+      // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
+      { declaration: declaration('find_shelter'), run: async () => ({ content: 'the library' }) },
+    ])
+    const runId = await recordTurn(
+      driver,
+      scriptedModel([
+        {
+          text: '',
+          toolCalls: [{ id: 'call_1', name: 'load_skill', args: { name: 'storm-safety' } }],
+        },
+        { text: 'Take care.' },
+      ]),
+      'is it safe?',
+      {
+        tools: registry,
+        skills: [
+          {
+            name: 'storm-safety',
+            description: 'Advice on severe weather warnings.',
+            tools: ['find_shelter'],
+          },
+        ],
+      },
+    )
+
+    const options = { renderer: jsonRenderer, tools: registry.declarations }
+    const before = await stepRequest(driver, SCOPE, runId, 0, options)
+    if (before.status !== 'match') throw new Error(`expected a match, got ${before.status}`)
+    expect(before.tools.map((tool) => tool.name)).toStrictEqual(['load_skill'])
+    expect(before.heldTools).toStrictEqual([{ name: 'find_shelter', skills: ['storm-safety'] }])
+
+    const after = await stepRequest(driver, SCOPE, runId, 1, options)
+    if (after.status !== 'match') throw new Error(`expected a match, got ${after.status}`)
+    expect(after.tools.map((tool) => tool.name)).toStrictEqual(['load_skill', 'find_shelter'])
+    expect(after).not.toHaveProperty('heldTools')
   })
 
   it('says which system parts the agent configured and which assembly added', async () => {
