@@ -1,4 +1,4 @@
-# 0051. A skill holds tools back until it loads, worked out from the conversation
+# 0052. A skill holds tools back until it loads, worked out from the conversation
 
 **Status:** accepted. Recorded on 2026-12-06, when skills gained `tools`
 ([#146](https://github.com/rrharvey/whorl/issues/146)).

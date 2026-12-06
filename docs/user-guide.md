@@ -131,10 +131,11 @@ what was sent to the model and what came back.
 The first run creates two files:
 
 - **`data/agent.db`** is the log. Add `data/` to `.gitignore`.
-- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it safe. Whorl uses
-  it to fingerprint content, so a record can still prove what a message said after the
-  message itself is deleted. Without the key, nobody can check those fingerprints,
-  including you.
+- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it as long as you
+  keep the database, and never delete it on its own. Whorl uses it to fingerprint
+  content, so a record can still prove what a message said after the message itself is
+  deleted. A lost key cannot be rebuilt, and nobody can check those fingerprints without
+  it. [`secret-key.md`](./secret-key.md) says how to keep it safe.
 
 While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
 program at a time write to a [conversation](./glossary.md#conversation). If a second program ran turns against the same

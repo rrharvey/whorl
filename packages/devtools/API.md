@@ -12,6 +12,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `CliDeps`: What the `whorl` CLI needs from outside: how to open the log, and the host's config.
 - interface `CliResult`: What a CLI command produced: its exit code and the text for standard output.
 - function `compareRuns(driver: StorageDriver, replay: RunAddress, source: RunAddress): Promise<RunTaint>`: Where a replay stopped being comparable to the recording it came from.
+- interface `ConfigHostOptions`: A host as a `--config` or `--host-module` file gives it.
 - type `ContentSummary`: A content part as the dev tools show it: inline text, a stored reference, or a dropped secret.
 - function `conversationCost(driver: StorageDriver, scope: ConversationScope, options: CostOptions): Promise<CostReport>`: Everything a conversation has spent, sub-runs included.
 - function `conversationExists(driver: StorageDriver, scope: ConversationScope): Promise<boolean>`: True when the conversation has any stream at all.

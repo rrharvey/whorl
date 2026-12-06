@@ -72,10 +72,15 @@ describe('checking what whorl-dev loads', () => {
   })
 
   it('names each required host field that is missing', () => {
-    const { model: _, secretHashKey: __, ...partial } = HOST
+    const { model: _, sampling: __, ...partial } = HOST
     expect(() => checkHostOptions(partial, 'host.mjs')).toThrow(
-      /the default export\.model is missing\n- the default export\.secretHashKey is missing/,
+      /the default export\.model is missing\n- the default export\.sampling is missing/,
     )
+  })
+
+  it('takes a host with no secret key, which whorl-dev keeps beside the database', () => {
+    const { secretHashKey: _, ...keyless } = HOST
+    expect(checkHostOptions(keyless, 'host.mjs')).toBe(keyless)
   })
 
   it('refuses a default export that is not an object', () => {

@@ -51,7 +51,6 @@ import {
   type AgentDefinitionOptions,
   type AgentProvider,
 } from './definition.js'
-import { loadOrCreateSecretHashKey } from './secret-key.js'
 
 export {
   agentRunOptions,
@@ -98,7 +97,11 @@ export interface CreateAgentOptions extends AgentDefinitionOptions, AgentServeOp
 
 /** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
 export interface AgentServeOptions extends AgentProvider {
-  /** Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd. */
+  /**
+   * Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+   * reads a relative path from the config file's folder, and keeps the secret
+   * key beside the database as `<db>.secret-key`.
+   */
   readonly db?: string
   /**
    * What each model costs, so `whorl-dev` shows money beside tokens. Build it
@@ -128,12 +131,14 @@ export interface AgentServeOptions extends AgentProvider {
 }
 
 /**
- * What `whorl-dev` runs turns with: the agent's run options, plus the key the
- * keyed hashes need. It has the same shape as `HostOptions` in
+ * What `whorl-dev` runs turns with: the agent's run options and, when the host
+ * keeps its own, the key the keyed hashes need. Without a key, `whorl-dev`
+ * reads it from `<db>.secret-key` beside the database it opens, and generates
+ * that file on the first run. It has the same shape as `ConfigHostOptions` in
  * `@rrharvey/whorl-devtools`.
  */
 export interface AgentHostOptions extends AgentRunConfig {
-  readonly secretHashKey: SecretHashKey
+  readonly secretHashKey?: SecretHashKey
 }
 
 /**
@@ -153,8 +158,9 @@ export interface AgentConfig {
 /**
  * Places a definition in `whorl-dev`.
  *
- * On first use it generates the secret key the keyed hashes need and writes
- * it beside the database, as `<db>.secret-key`. Later calls read it back.
+ * It reads and writes no files. `whorl-dev` finds the secret key the keyed
+ * hashes need once it knows which database it opens, in `<db>.secret-key`
+ * beside it.
  */
 export function agentServeConfig(
   definition: AgentDefinition,
@@ -163,10 +169,7 @@ export function agentServeConfig(
   const db = options.db ?? DEFAULT_DB
   return {
     db,
-    hostOptions: {
-      ...agentRunOptions(definition, options),
-      secretHashKey: loadOrCreateSecretHashKey(db),
-    },
+    hostOptions: agentRunOptions(definition, options),
     ...(options.prices === undefined ? {} : { prices: options.prices }),
     ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
     ...(options.hostRecorder === undefined ? {} : { hostRecorder: options.hostRecorder }),

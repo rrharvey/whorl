@@ -27,15 +27,21 @@
  *   relative to the config file's own directory, not the caller's cwd, so
  *   its author can write paths that mean what they look like they mean
  *   regardless of where `whorl-dev` is invoked from.
+ *
+ * A host without a `secretHashKey` gets the key from `<database>.secret-key`,
+ * beside whichever database `--db` or the config's `db` resolved to. The
+ * first run generates that file.
  */
 
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { openDriver, resolveDatabasePath } from './db.js'
+import type { HostOptions } from './host.js'
 import { hostRecordErasers, hostRecordsFrom } from './host-records.js'
 import { createDevtoolsServer } from './server.js'
 import { loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
+import { loadOrCreateSecretKeyFile } from './secret-key.js'
 import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
 
 export type { ServeConfig }
@@ -96,7 +102,25 @@ async function main(): Promise<void> {
     throw new Error(`no built UI at ${uiDir} — check --ui or the config's uiDir`)
   }
 
-  const hostOptions = hostModule !== undefined ? await loadHost(hostModule) : config.hostOptions
+  const configured = hostModule !== undefined ? await loadHost(hostModule) : config.hostOptions
+  const databaseExisted = dbPath !== ':memory:' && existsSync(dbPath)
+  let hostOptions: HostOptions | undefined
+  if (configured !== undefined) {
+    const { secretHashKey, ...runConfig } = configured
+    hostOptions = {
+      ...runConfig,
+      secretHashKey:
+        secretHashKey ??
+        loadOrCreateSecretKeyFile(dbPath, {
+          databaseExisted,
+          // The config's `db` read from the folder whorl-dev started in. A key
+          // left there with no database beside it belongs to this log.
+          ...(dbFlag === undefined && config.db !== undefined
+            ? { strayKeyDbPath: resolve(process.cwd(), config.db) }
+            : {}),
+        }),
+    }
+  }
 
   const driver = openDriver({ path: dbPath })
   // The config loaded before the database opened, so a recorder it created

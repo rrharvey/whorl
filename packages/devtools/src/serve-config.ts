@@ -9,7 +9,7 @@
  */
 
 import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
-import type { HostOptions } from './host.js'
+import type { ConfigHostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
 export interface ServeConfig {
@@ -18,7 +18,12 @@ export interface ServeConfig {
   readonly bindAddress?: string
   readonly uiDir?: string
   readonly diagnosticsFile?: string
-  readonly hostOptions?: HostOptions
+  /**
+   * The host `whorl-dev` runs turns with. Leave out its `secretHashKey` and
+   * `whorl-dev` keeps the key in `<database>.secret-key`, beside the database
+   * it opens.
+   */
+  readonly hostOptions?: ConfigHostOptions
   /**
    * What each model costs, so the screen can show money beside tokens.
    * `staticPriceSheet` in `@rrharvey/whorl-metrics` builds one from a plain
@@ -76,16 +81,9 @@ const HOST_OPTION_FIELDS = {
   guardrails: true,
   guardrail: true,
   secretHashKey: true,
-} as const satisfies Record<keyof HostOptions, true>
+} as const satisfies Record<keyof ConfigHostOptions, true>
 
-const REQUIRED_HOST_OPTIONS = [
-  'renderer',
-  'adapter',
-  'model',
-  'sampling',
-  'assembly',
-  'secretHashKey',
-] as const
+const REQUIRED_HOST_OPTIONS = ['renderer', 'adapter', 'model', 'sampling', 'assembly'] as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -169,9 +167,9 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
 }
 
 /** Checks a `--host-module` file's default export. */
-export function checkHostOptions(value: unknown, source: string): HostOptions {
+export function checkHostOptions(value: unknown, source: string): ConfigHostOptions {
   const issues = hostIssues(value, 'the default export')
   if (issues.length > 0) fail(source, issues, HINT)
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- checked just above
-  return value as HostOptions
+  return value as ConfigHostOptions
 }
