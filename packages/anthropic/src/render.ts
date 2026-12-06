@@ -18,7 +18,9 @@
  *   the flag to the last content block that marked block produced.
  * - **A step that forces a tool call goes out with thinking off.** The API
  *   refuses `tool_choice` `any` or `tool` while thinking is on. A step whose
- *   sampling says `thinking: 'off'` goes out the same way.
+ *   sampling says `thinking: 'off'` goes out the same way. Models name "off"
+ *   differently: most take `disabled`, and Claude Sonnet 5.5 takes only
+ *   `between_tools`.
  * - **A strict tool carries `strict: true` beside its schema.** The API then
  *   guarantees the call's arguments match the schema. Some models refuse a
  *   forced `tool_choice`. On those, a strict tool with `auto` and a step that
@@ -46,7 +48,7 @@ export const PROVIDER_ID = 'anthropic'
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
  */
-export const RENDERER_VERSION = 'anthropic/messages@6'
+export const RENDERER_VERSION = 'anthropic/messages@7'
 
 /** What the model is called when the caller does not say. */
 export const DEFAULT_MODEL = 'claude-sonnet-5'
@@ -223,6 +225,28 @@ function forcesCall(choice: ToolChoice | undefined): boolean {
 }
 
 /**
+ * The `thinking` value that turns thinking off on this model.
+ *
+ * Claude Sonnet 5.5 refuses `disabled` with a 400 and turns thinking off with
+ * `between_tools` instead. The model then does no thinking before it answers,
+ * and the short notes it writes between tool calls come back as thinking
+ * blocks. Every other model refuses `between_tools`, so it goes out for that
+ * model alone.
+ *
+ * Both forms keep their limits, and the API names them in its 400 rather than
+ * this function guessing a substitute. `between_tools` is refused at effort
+ * `xhigh` or `max`. Claude Opus 5.5 and the Fable and Mythos models cannot
+ * turn thinking off at all, so a step that asks for it there is refused.
+ *
+ * The id is matched anywhere in the string, so a platform prefix such as
+ * `anthropic.` still finds it. `claude-sonnet-5-5` is never a prefix of an
+ * earlier Sonnet's id, so `claude-sonnet-5` keeps `disabled`.
+ */
+function thinkingOff(model: string): OpaqueContent {
+  return model.includes('claude-sonnet-5-5') ? { type: 'between_tools' } : { type: 'disabled' }
+}
+
+/**
  * Consecutive blocks with the same role merge into one message.
  *
  * The API takes alternating turns, and the transcript can hold two assistant
@@ -313,10 +337,10 @@ function body(input: RenderInput): Record<string, unknown> {
   // `effort` is the dial. A token budget would be a number we invented. Two
   // things turn it off. A step that forces a tool call has to, because the API
   // refuses one while thinking is on. A step whose sampling says `off` asked
-  // to. Models that cannot turn thinking off refuse the request either way.
+  // to. How "off" is spelled depends on the model.
   built['thinking'] =
     forcesCall(input.toolChoice) || sampling.thinking === 'off'
-      ? { type: 'disabled' }
+      ? thinkingOff(input.model)
       : { type: 'adaptive' }
   if (sampling.effort !== undefined) built['output_config'] = { effort: sampling.effort }
 
