@@ -1,6 +1,6 @@
 # Caching the front of the request
 
-<!-- covers: packages/run/src/default.ts packages/anthropic/src/render.ts -->
+<!-- covers: packages/run/src/default.ts packages/anthropic/src/render.ts packages/openai/src/render.ts -->
 
 Providers charge less for the front of a request when it matches the front of the
 previous one. The default [assembly policy](./glossary.md#assembly-policy), `whorl/default`, marks where that stable front
@@ -13,7 +13,12 @@ the policy dropped any old messages this step to fit the budget. The slot block 
 part of the request that holds slot content, the [host](./glossary.md#host) state the model sees beside the
 messages. [`default-assembly-policy.md`](./default-assembly-policy.md) covers it.
 
-The policy uses at most two marks. Anthropic accepts four.
+The policy uses at most two marks, and each provider takes at least that many:
+
+- **Anthropic** takes four, as `cache_control` on a content block.
+- **OpenAI** takes four on GPT-5.6 and later, as `prompt_cache_breakpoint` on a content
+  block. Earlier models refuse marks and cache on their own, so the OpenAI renderer
+  leaves the marks out for them. [`openai.md`](./openai.md#caching) has the details.
 
 ## Where the marks go
 

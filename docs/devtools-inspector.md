@@ -134,7 +134,8 @@ part exactly as recorded, any reasoning, and where it sits on the
 
 The record keeps a hash of each request and never its bytes. So the server rebuilds the
 request from the record with the agent's [renderer](./glossary.md#renderer) and compares
-hashes. The section opens with the outcome.
+hashes. A step another renderer wrote is rebuilt with that one, when the config lists it
+under `renderers`. The section opens with the outcome.
 
 | Outcome     | What the section shows                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |

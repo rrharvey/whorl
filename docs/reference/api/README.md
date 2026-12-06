@@ -17,6 +17,7 @@
 - [@rrharvey/whorl-log](@rrharvey/whorl-log.md)
 - [@rrharvey/whorl-memory](@rrharvey/whorl-memory.md)
 - [@rrharvey/whorl-metrics](@rrharvey/whorl-metrics.md)
+- [@rrharvey/whorl-openai](@rrharvey/whorl-openai.md)
 - [@rrharvey/whorl-postgres-stores](@rrharvey/whorl-postgres-stores.md)
 - [@rrharvey/whorl-postgres](@rrharvey/whorl-postgres.md)
 - [@rrharvey/whorl-run](@rrharvey/whorl-run.md)

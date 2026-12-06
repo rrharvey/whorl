@@ -10,6 +10,7 @@ catalog:
   '@types/node': ^24.13.3
   '@types/pg': ^8.23.1
   ajv: ^8.20.0
+  openai: ^7.71.0
   pg: ^8.23.1
   solid-js: ^1.9.14
   typedoc: ^0.28.20
