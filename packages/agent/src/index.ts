@@ -118,6 +118,13 @@ export interface AgentServeOptions extends AgentProvider {
    * created without one, and reads its rows when `hostRecords` is not given.
    */
   readonly hostRecorder?: HostRecorder
+  /**
+   * The readers the host runs against its log, by the name each saves its
+   * checkpoints under. A Delete in `whorl-dev` erases a conversation once
+   * every one of them has read past it. Omit it and Delete waits for every
+   * reader that has saved a place in the database.
+   */
+  readonly readers?: readonly string[]
 }
 
 /**
@@ -131,8 +138,8 @@ export interface AgentHostOptions extends AgentRunConfig {
 
 /**
  * The shape `whorl-dev --config` loads: a database path, a host to run turns
- * with and, when given, the price sheet, the host records provider and the
- * recorder.
+ * with and, when given, the price sheet, the host records provider, the
+ * recorder and the readers a delete waits for.
  */
 export interface AgentConfig {
   readonly db: string
@@ -140,6 +147,7 @@ export interface AgentConfig {
   readonly prices?: PriceSheet
   readonly hostRecords?: HostRecordsProvider
   readonly hostRecorder?: HostRecorder
+  readonly readers?: readonly string[]
 }
 
 /**
@@ -162,6 +170,7 @@ export function agentServeConfig(
     ...(options.prices === undefined ? {} : { prices: options.prices }),
     ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
     ...(options.hostRecorder === undefined ? {} : { hostRecorder: options.hostRecorder }),
+    ...(options.readers === undefined ? {} : { readers: options.readers }),
   }
 }
 

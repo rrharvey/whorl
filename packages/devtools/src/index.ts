@@ -38,12 +38,25 @@ export {
   type ListConversationsOptions,
   type SearchConversationsOptions,
   type ArchivedFilter,
+  type DeletedFilter,
   type ConversationSearchResult,
   type ConversationNodeView,
   type ConversationTreeView,
 } from './conversations.js'
 
 export { setArchived, conversationExists, type ArchiveOutcome } from './archive.js'
+
+export {
+  markForDeletion,
+  destroyWhenReady,
+  retryDeletions,
+  readersSeen,
+  NO_PATIENCE,
+  type DeletionSettings,
+  type DeleteOutcome,
+  type DeletionRetry,
+  type DestroyPatience,
+} from './deletion.js'
 
 export {
   listRuns,

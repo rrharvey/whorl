@@ -30,7 +30,8 @@ function saying(error: unknown): string {
     return 'The conversation moved on while you were typing. It is up to date now — send again.'
   }
   if (error instanceof DevtoolsApiError && error.status === 410) {
-    return 'This conversation has been deleted.'
+    // An erased conversation's id comes back with its own explanation.
+    return error.message === 'unknown error' ? 'This conversation has been deleted.' : error.message
   }
   return error instanceof Error ? error.message : String(error)
 }

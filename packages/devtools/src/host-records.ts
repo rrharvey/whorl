@@ -16,6 +16,7 @@
  */
 
 import type { RunId } from '@rrharvey/whorl-events'
+import type { ConversationEraser } from '@rrharvey/whorl-conversation'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import type { HostRecord, HostRecorder, HostRecordsProvider } from '@rrharvey/whorl-metrics'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
@@ -117,4 +118,18 @@ export function hostRecordsFrom(
     recorder.bind(new SqliteHostRecordStore(driver))
   }
   return sources.hostRecords ?? recorder?.provider
+}
+
+/**
+ * The erasers a delete calls for the host's records: the recorder's own
+ * `erase`, when the host gave a recorder. A host that keeps its records in a
+ * table of its own erases them itself. Call it after {@link hostRecordsFrom},
+ * which gives the recorder its store.
+ */
+export function hostRecordErasers(
+  sources: Pick<HostRecordSources, 'hostRecorder'>,
+): readonly ConversationEraser[] {
+  const recorder = sources.hostRecorder
+  if (recorder === undefined) return []
+  return [{ name: 'host-records', erase: (scope) => recorder.erase(scope) }]
 }

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import {
   conversationHostRecords,
+  hostRecordErasers,
   hostRecordsFrom,
   runHostRecords,
   runsBeneath,
@@ -132,5 +133,17 @@ describe('hostRecordsFrom', () => {
 
   it('answers with nothing when there is neither a provider nor a recorder', () => {
     expect(hostRecordsFrom({}, driver)).toBeUndefined()
+  })
+
+  it("gives a delete the recorder's erase, which reaches the rows in the SQLite file", async () => {
+    const recorder = createHostRecorder()
+    hostRecordsFrom({ hostRecorder: recorder }, driver)
+    await recorder.record(where, { kind: 'search', label: 'forecast' }, () => undefined)
+
+    const [eraser] = hostRecordErasers({ hostRecorder: recorder })
+    expect(eraser?.name).toBe('host-records')
+    expect(await eraser?.erase(SCOPE)).toBe(1)
+    expect(await new SqliteHostRecordStore(driver).read(SCOPE, [where.runId])).toHaveLength(0)
+    expect(hostRecordErasers({})).toEqual([])
   })
 })

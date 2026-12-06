@@ -19,8 +19,8 @@ the first two when the report is read, so a corrected price reprices every old r
 The rows go in a store beside the log. The recorder keeps them in memory until it is
 given a store. `whorl-dev` gives it the SQLite store in its own database, and a host on
 Postgres passes the Postgres store when it creates the recorder. A store that fails never
-fails the tool. Whorl's destroy step does not reach these rows, so a host that destroys
-a [conversation](./glossary.md#conversation) calls `recorder.erase` for it too.
+fails the tool. A host that destroys a [conversation](./glossary.md#conversation) hands
+the recorder's `erase` to the destroy step, so its rows go with the conversation.
 
 ## Recording a call
 
@@ -182,27 +182,36 @@ a record's time to its run, so a clock that drifts never adds time the run did n
 
 ## Erasing a conversation's records
 
-`destroyMarkedConversation` removes a conversation's streams and
-[blobs](./glossary.md#blob), and does not reach the recorder's table. A host record can
-hold content in its label, its facts and a kept payload. So a host that destroys a
-conversation also calls:
+A host record can hold content in its label, its facts and a kept payload, so it has to
+go when its conversation is destroyed. `destroyMarkedConversation` removes the
+conversation's streams and [blobs](./glossary.md#blob), then calls each eraser it was
+given. Pass the recorder's `erase` as one:
 
 <!-- docs-check setup
+import { destroyMarkedConversation } from '@rrharvey/whorl-conversation'
 import type { HostRecorder } from '@rrharvey/whorl-metrics'
-import type { ConversationScope } from '@rrharvey/whorl-log'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+declare const driver: StorageDriver
 declare const recorder: HostRecorder
 declare const scope: ConversationScope
 -->
 
 ```ts
-const removed = await recorder.erase(scope)
+const outcome = await destroyMarkedConversation({
+  driver,
+  register: [{ reader: 'metrics' }],
+  scope,
+  erasers: [{ name: 'host-records', erase: (gone) => recorder.erase(gone) }],
+})
 ```
 
-`erase` removes every record of that conversation and answers with how many it removed.
+The outcome's `erased` lists how many rows each eraser removed, or the error one threw.
+An eraser that fails does not stop the others. Calling the destroy step again for a
+conversation that is already gone runs the erasers again, so a retry removes what a
+failed one left. `whorl-dev` passes the recorder's `erase` on its own.
 [`deleting-a-conversation.md`](./deleting-a-conversation.md) covers the destroy step.
 
 ## Open issues
 
 - Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
 - A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#163](https://github.com/rrharvey/whorl/issues/163))
-- The destroy step calling erasers ([#167](https://github.com/rrharvey/whorl/issues/167))

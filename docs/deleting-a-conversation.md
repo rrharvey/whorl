@@ -1,6 +1,6 @@
 # Deleting a conversation
 
-<!-- covers: packages/conversation/src/destroy.ts packages/log/src/gate.ts packages/eval/src/erasure.ts -->
+<!-- covers: packages/conversation/src/destroy.ts packages/log/src/gate.ts packages/eval/src/erasure.ts packages/devtools/src/deletion.ts -->
 
 Deletion is where "the [log](./glossary.md#log) is forever" collides with "someone asked us to erase their
 data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
@@ -36,6 +36,22 @@ Destruction waits on the slowest reader's **checkpoint**, its saved bookmark of 
 through the log it has read. A reader that never saved a bookmark counts as "has not
 read it yet," never as "does not care."
 
+## Deleting from the dev tools
+
+The dev tools run both steps back to back. The conversation header's Delete button asks
+first, then marks the conversation with reason `user-request` and destroys it as soon as
+every reader has read past the mark. `whorl conversations delete <id>` does the same
+from the CLI, and `whorl conversations destroy` tries again for every conversation that
+is still marked. `whorl health` lists them.
+
+The register the dev tools pass is the host's `readers` option, from `createAgent` or the
+dev tools config. When the host names none, it is every reader that has saved a place on
+any stream in the database, so a reader nobody listed still holds the deletion up. A
+reader that has never saved a place is not seen, and one the host has retired keeps
+holding deletions up until the host names the readers it still runs. An empty list
+waits for none. [`devtools.md`](./devtools.md#deleting-a-conversation)
+has the screen and the commands.
+
 ## The details
 
 - **A deadline changes the label, and nothing else.** You can tell step 2 how long to
@@ -67,11 +83,13 @@ read it yet," never as "does not care."
   refuses a blob, because the tombstones on the conversation's other streams answer for
   a stream that never existed. A run that starts after the destroy cannot put records
   back.
-- **The destroy step leaves stores' tables alone.** It removes the driver's streams and
-  blobs. The metrics and audit stores keep their rows, and those hold no content. A host
-  recorder's rows can hold content, in a label, a fact or a kept payload. So a host that
-  uses the recorder calls `recorder.erase(scope)` when it destroys a conversation
-  ([`host-records.md`](./host-records.md)).
+- **The destroy step calls the host's erasers after the streams are gone.** A store that
+  copied content out of the log, such as a host recorder, goes in `erasers`, and each one
+  removes its rows for the conversation. The outcome's `erased` says how many rows each
+  removed, or the error one threw, and one failure does not stop the rest. Calling the
+  destroy step again on a conversation already gone runs the erasers again, so a retry
+  finishes what a failed one left. The metrics and audit stores keep their rows, because
+  those hold no content ([`host-records.md`](./host-records.md)).
 - **Blob cleanup is the destroy step itself.** Every blob address starts with the
   conversation it belongs to, so destroying the conversation removes its blobs in the
   same stroke.
@@ -79,4 +97,3 @@ read it yet," never as "does not care."
 ## Open issues
 
 - Erasure and stand-in-ID audit records ([#31](https://github.com/rrharvey/whorl/issues/31))
-- The destroy step calling erasers ([#167](https://github.com/rrharvey/whorl/issues/167))

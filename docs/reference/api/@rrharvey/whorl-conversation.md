@@ -1027,6 +1027,46 @@ readonly reason: DeletionReason;
 
 ***
 
+### ConversationEraser
+
+Removes one store's rows for a conversation, such as a host recorder's. The
+destroy step calls it after the conversation's streams are gone, so content
+the store copied out of the log goes with the conversation.
+
+#### Properties
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+Names the store in the outcome, such as `host-records`.
+
+#### Methods
+
+##### erase()
+
+```ts
+erase(scope): Promise<number>;
+```
+
+Removes every row the store holds for the conversation and answers with
+how many there were. It must be safe to call again, because a retry calls
+it a second time.
+
+###### Parameters
+
+###### scope
+
+[`ConversationScope`](whorl-log.md#conversationscope)
+
+###### Returns
+
+`Promise`\<`number`\>
+
+***
+
 ### ConversationTree
 
 The conversation as the log records it: every message node, how they connect,
@@ -1358,6 +1398,16 @@ wait for, and the conversation.
 ```ts
 readonly driver: StorageDriver;
 ```
+
+##### erasers?
+
+```ts
+readonly erasers?: readonly ConversationEraser[];
+```
+
+Stores that copied the conversation's content out of the log, such as a
+host recorder. Each one is called after the streams are removed. One that
+throws does not stop the others, and the outcome reports its error.
 
 ##### now?
 
@@ -2207,9 +2257,11 @@ the conversation as deleted, because the reason is not what makes it true.
 type DestroyOutcome = 
   | {
   destroyed: true;
+  erased?: readonly ErasedRows[];
 }
   | {
   destroyed: false;
+  erased?: readonly ErasedRows[];
   reason: "not-marked";
 }
   | {
@@ -2239,8 +2291,23 @@ Whether a destroy removed the conversation, and the reason when it did not.
 ```ts
 {
   destroyed: true;
+  erased?: readonly ErasedRows[];
 }
 ```
+
+###### destroyed
+
+```ts
+readonly destroyed: true;
+```
+
+###### erased?
+
+```ts
+readonly erased?: readonly ErasedRows[];
+```
+
+One entry per eraser, in the order given. Absent when the request named no erasers.
 
 ***
 
@@ -2249,11 +2316,15 @@ Whether a destroy removed the conversation, and the reason when it did not.
 ```ts
 {
   destroyed: false;
+  erased?: readonly ErasedRows[];
   reason: "not-marked";
 }
 ```
 
-No `conversation.deletion.marked` on the conversation's stream.
+No `conversation.deletion.marked` on the conversation's stream. When the
+conversation has no streams at all, because it was destroyed before or never
+existed, the erasers still run and `erased` says what they did. That is how a
+call after a failed eraser finishes the job.
 
 ***
 
@@ -2342,6 +2413,24 @@ Something was written between the gate's check and the removal, so the
 driver refused and nothing was destroyed. Ask again: the ordinary cause is
 a run that was still finishing when the conversation was deleted, and it
 stops on its own within a step.
+
+***
+
+### ErasedRows
+
+```ts
+type ErasedRows = 
+  | {
+  name: string;
+  removed: number;
+}
+  | {
+  error: string;
+  name: string;
+};
+```
+
+What one eraser did: how many rows it removed, or why it failed.
 
 ***
 
@@ -2679,11 +2768,13 @@ readonly [`MessageNode`](#messagenode)[]
 function destroyMarkedConversation(request): Promise<DestroyOutcome>;
 ```
 
-Destroys a deleted conversation if every registered reader has caught up.
+Destroys a deleted conversation if every registered reader has caught up,
+then calls each eraser.
 
 Safe to call repeatedly. A conversation that is already gone reports
 `not-marked`, because a destroyed stream reads as empty and an empty stream
-carries no mark — there is nothing left to delete either way.
+carries no mark — there is nothing left to delete either way. Its erasers
+still run, so a retry after an eraser failed removes what that one left.
 
 #### Parameters
 

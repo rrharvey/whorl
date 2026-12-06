@@ -37,6 +37,14 @@ export interface ServeConfig {
    * not given, the screen reads the recorder's rows.
    */
   readonly hostRecorder?: HostRecorder
+  /**
+   * The readers the host runs against its log, by the name each saves its
+   * checkpoints under. A deleted conversation is erased once every one of them
+   * has read past it. Omit it and Delete waits for every reader that has saved
+   * a place in the database.
+   * The health strip also lists one that never started.
+   */
+  readonly readers?: readonly string[]
 }
 
 // `satisfies` makes the compiler list every field of each type here, so a new
@@ -51,6 +59,7 @@ const SERVE_CONFIG_FIELDS = {
   prices: true,
   hostRecords: true,
   hostRecorder: true,
+  readers: true,
 } as const satisfies Record<keyof ServeConfig, true>
 
 const HOST_OPTION_FIELDS = {
@@ -146,6 +155,13 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
     issues.push(
       'hostRecorder must be a recorder, such as one createHostRecorder() in @rrharvey/whorl-metrics builds',
     )
+  }
+  const readers = value['readers']
+  if (
+    readers !== undefined &&
+    !(Array.isArray(readers) && readers.every((reader) => typeof reader === 'string'))
+  ) {
+    issues.push('readers must be a list of reader names, such as ["metrics", "audit"]')
   }
   if (issues.length > 0) fail(source, issues, HINT)
   // Every field was checked against the type's own field list just above.

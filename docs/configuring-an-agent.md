@@ -405,6 +405,12 @@ export default agentServeConfig(notesAgent, {
 no table of its own passes `hostRecorder` instead
 ([`host-records.md`](./host-records.md)).
 
+`readers` names the readers the host runs against its log, by the name each saves its
+checkpoints under. A Delete in `whorl-dev` erases a conversation once every one of them
+has read past it. Leave it out and Delete waits for every reader that has saved a place
+in the database. Name them when a reader you have retired still has a place saved
+([`devtools.md`](./devtools.md#deleting-a-conversation)).
+
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it

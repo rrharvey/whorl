@@ -19,7 +19,7 @@
  *   export is a `HostOptions` value.
  * - `--config <path>` (default: `./devtools.local.mjs`, loaded only if it
  *   exists) dynamically `import()`s a file whose default export is a
- *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`/`hostRecorder`
+ *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`/`hostRecorder`/`readers`
  *   alongside `hostOptions`, so one gitignored file holds everything a
  *   local run needs. Both files are checked when they load, and any field
  *   `whorl-dev` would not use stops it with the field named. CLI flags win over the config file when both are
@@ -32,7 +32,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { openDriver, resolveDatabasePath } from './db.js'
-import { hostRecordsFrom } from './host-records.js'
+import { hostRecordErasers, hostRecordsFrom } from './host-records.js'
 import { createDevtoolsServer } from './server.js'
 import { loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
@@ -109,6 +109,8 @@ async function main(): Promise<void> {
     ...(hostOptions === undefined ? {} : { host: hostOptions }),
     ...(config.prices === undefined ? {} : { prices: config.prices }),
     ...(hostRecords === undefined ? {} : { hostRecords }),
+    ...(config.readers === undefined ? {} : { readers: config.readers }),
+    erasers: hostRecordErasers(config),
   })
   await server.listen(port, host)
   console.log(

@@ -38,6 +38,7 @@ import {
 } from '@rrharvey/whorl-events'
 import {
   StaleEpochError,
+  StreamDestroyedError,
   type ConversationScope,
   type LogNotifier,
   type StorageDriver,
@@ -50,7 +51,7 @@ import {
   type TurnResult,
 } from '@rrharvey/whorl-run'
 import type { ToolResult } from '@rrharvey/whorl-tools'
-import type { BranchReason, CommandContext } from '@rrharvey/whorl-conversation'
+import type { ApplyResult, BranchReason, CommandContext } from '@rrharvey/whorl-conversation'
 import { agentRunConfig, type HostOptions } from './host.js'
 
 /**
@@ -129,6 +130,18 @@ export class ConversationWriters {
   }
 
   /**
+   * Closes this conversation's writer and forgets it, for a conversation that
+   * takes no more writes, such as one just deleted.
+   */
+  async release(scope: ConversationScope): Promise<void> {
+    const key = `${scope.tenantId} ${scope.conversationId}`
+    const held = this.#open.get(key)
+    if (held === undefined) return
+    this.#open.delete(key)
+    await held.then((writer) => writer.close()).catch(() => undefined)
+  }
+
+  /**
    * Closes any model request a process that died left open in this
    * conversation, before the writer is handed out.
    *
@@ -203,6 +216,11 @@ export type SendMessageOutcome =
   | { readonly ok: true; readonly runId: string; readonly head: string; readonly seq: number }
   | { readonly ok: false; readonly reason: 'stale-head'; readonly actualHead?: string | undefined }
   | { readonly ok: false; readonly reason: 'deleted' }
+  /**
+   * The id belonged to a conversation that was deleted and erased. The id
+   * cannot be used again, so a new conversation needs a new one.
+   */
+  | { readonly ok: false; readonly reason: 'destroyed'; readonly error: string }
 
 /**
  * Appends the message — or, with `fork`, cuts a branch at an older node and
@@ -225,17 +243,30 @@ export async function sendMessage(
     role: 'user' as const,
     parts: [inlineText(input.text, ['user-content'])],
   }
-  const { conversation, asked } = await writers.using(scope, context.principal, async (writer) => ({
-    conversation: writer,
-    asked:
-      input.fork === undefined
-        ? await writer.appendMessage(draft)
-        : await writer.createBranch({
-            ...draft,
-            fromNodeId: input.fork.fromNodeId,
-            reason: input.fork.reason,
-          }),
-  }))
+  let opened: { conversation: ConversationWriter; asked: ApplyResult }
+  try {
+    opened = await writers.using(scope, context.principal, async (writer) => ({
+      conversation: writer,
+      asked:
+        input.fork === undefined
+          ? await writer.appendMessage(draft)
+          : await writer.createBranch({
+              ...draft,
+              fromNodeId: input.fork.fromNodeId,
+              reason: input.fork.reason,
+            }),
+    }))
+  } catch (error) {
+    // The driver keeps a tombstone where a destroyed conversation was, and
+    // refuses to open it again. Said plainly, because the screen shows it.
+    if (!(error instanceof StreamDestroyedError)) throw error
+    return {
+      ok: false,
+      reason: 'destroyed',
+      error: `conversation ${scope.conversationId} was deleted and erased, so its id cannot be used again. Start a new conversation under another id.`,
+    }
+  }
+  const { conversation, asked } = opened
   if (!asked.ok) {
     return asked.reason === 'stale-head'
       ? { ok: false, reason: 'stale-head', actualHead: asked.actualHead }

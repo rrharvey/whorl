@@ -5,7 +5,7 @@ Every export of this package, with its signature and the first sentence of its c
 date. Do not edit it by hand.
 The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the full comments.
 
-- interface `AgentConfig`: The shape `whorl-dev --config` loads: a database path, a host to run turns with and, when given, the price sheet, the host records provider and the recorder.
+- interface `AgentConfig`: The shape `whorl-dev --config` loads: a database path, a host to run turns with and, when given, the price sheet, the host records provider, the recorder and the readers a delete waits for.
 - interface `AgentDefinition`: A definition with every default filled in.
 - interface `AgentDefinitionOptions`: Everything an agent definition holds.
 - interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options, plus the key the keyed hashes need.

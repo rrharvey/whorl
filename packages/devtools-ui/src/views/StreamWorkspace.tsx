@@ -105,6 +105,19 @@ function storedRailWidth(): number {
   }
 }
 
+/** The first line of the first user message on the live path, as the sidebar names it. */
+function conversationTitle(tree: ConversationTreeView): string | undefined {
+  for (const node of tree.nodes) {
+    if (!node.onPath || node.role !== 'user') continue
+    for (const part of node.parts) {
+      if (part.kind !== 'inline') continue
+      const line = part.text.split('\n', 1)[0]?.trim() ?? ''
+      if (line.length > 0) return line
+    }
+  }
+  return undefined
+}
+
 export function StreamWorkspace(props: {
   readonly scope: Scope
   readonly conversationId: string
@@ -670,6 +683,7 @@ export function StreamWorkspace(props: {
               </Show>
               <ConversationActions
                 scope={props.scope}
+                title={conversationTitle(props.tree) ?? props.conversationId}
                 archived={props.tree.archived}
                 deleted={props.tree.deleted}
                 empty={props.tree.nodes.length === 0}

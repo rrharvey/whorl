@@ -219,6 +219,59 @@ describe('runCli', () => {
     expect(bad.exitCode).toBe(2)
   })
 
+  it('conversations delete waits for the readers seen in the database by default', async () => {
+    await seed()
+    const at = ['--db', dbPath, '--tenant', TENANT]
+    // A reader that has read only the first event of the conversation.
+    const store = new SqliteDriver({ path: dbPath })
+    try {
+      const [stream] = await store.listStreams(SCOPE)
+      if (stream === undefined) throw new Error('seed wrote no stream')
+      await store.saveCheckpoint('audit', stream, 1)
+    } finally {
+      await store.close()
+    }
+
+    const waiting = await runCli(['conversations', 'delete', SCOPE.conversationId, ...at])
+    expect(waiting.exitCode).toBe(1)
+    expect(JSON.parse(waiting.stdout)).toEqual({ destroyed: false, waitingOn: ['audit'] })
+
+    // An empty list waits for none.
+    const destroyed = await runCli(['conversations', 'destroy', ...at], { readers: [] })
+    expect(destroyed.exitCode).toBe(0)
+    const listed = await runCli(['conversations', 'list', ...at, '--deleted', 'include'])
+    expect(JSON.parse(listed.stdout)).toEqual({ conversations: [], matched: 0 })
+  })
+
+  it('a delete a reader holds up waits, shows in health, and destroy finishes it', async () => {
+    await seed()
+    const at = ['--db', dbPath, '--tenant', TENANT]
+
+    const waiting = await runCli(['conversations', 'delete', SCOPE.conversationId, ...at], {
+      readers: ['audit'],
+    })
+    expect(waiting.exitCode).toBe(1)
+    expect(JSON.parse(waiting.stdout)).toEqual({ destroyed: false, waitingOn: ['audit'] })
+
+    const health = await runCli(['health', '--conversation', SCOPE.conversationId, ...at], {
+      readers: ['audit'],
+    })
+    expect(JSON.parse(health.stdout)).toMatchObject({
+      markedForDeletion: [{ conversationId: SCOPE.conversationId }],
+    })
+
+    // Still held up, so destroy says so with exit 1.
+    const held = await runCli(['conversations', 'destroy', ...at], { readers: ['audit'] })
+    expect(held.exitCode).toBe(1)
+
+    // With the reader taken out of the list, destroy lets it through.
+    const destroyed = await runCli(['conversations', 'destroy', ...at], { readers: [] })
+    expect(destroyed.exitCode).toBe(0)
+    expect(JSON.parse(destroyed.stdout)).toMatchObject({
+      conversations: [{ conversationId: SCOPE.conversationId, outcome: { destroyed: true } }],
+    })
+  })
+
   it('conversations list -> runs list -> runs trace is a working pipeline of ids', async () => {
     await seed()
 

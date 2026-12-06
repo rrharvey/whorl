@@ -195,6 +195,19 @@ describe('createAgent', () => {
     expect('hostRecorder' in createAgent(base)).toBe(false)
   })
 
+  it('carries the readers a delete waits for, even an empty list', () => {
+    const base = {
+      renderer: RENDERER,
+      adapter: ADAPTER,
+      model: 'fake-model',
+      systemPrompt: 'p',
+      db,
+    }
+    expect(createAgent({ ...base, readers: ['metrics'] }).readers).toEqual(['metrics'])
+    expect(createAgent({ ...base, readers: [] }).readers).toEqual([])
+    expect('readers' in createAgent(base)).toBe(false)
+  })
+
   it('places a definition in whorl-dev the same way createAgent does', () => {
     const weather = defineAgent({ model: 'fake-model', systemPrompt: 'be terse', maxSteps: 3 })
     const config = agentServeConfig(weather, { renderer: RENDERER, adapter: ADAPTER, db })

@@ -32,6 +32,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-conversation.md) h
 - class `ConversationDeletedError`: Thrown by ConversationWriter.recordEvent when the conversation has been deleted.
 - type `ConversationDeletionMarked`: The `conversation.deletion.marked` event.
 - interface `ConversationDeletionMarkedPayload`: A conversation was deleted.
+- interface `ConversationEraser`: Removes one store's rows for a conversation, such as a host recorder's.
 - interface `ConversationTree`: The conversation as the log records it: every message node, how they connect, the head, and whether it is archived or marked deleted.
 - type `ConversationUnarchived`: The conversation was unarchived, and is listed again.
 - class `ConversationWriter`: The one writer for a conversation's own stream.
@@ -39,11 +40,12 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-conversation.md) h
 - interface `CreateBranchCommand`: A fork at an older node, plus the first message on it.
 - function `currentPath(tree: ConversationTree): readonly MessageNode[]`: The path down to the head.
 - type `DeletionReason`: Why a conversation was deleted: a person asked, a retention clock ran out, or an operator acted.
-- function `destroyMarkedConversation(request: DestroyRequest): Promise<DestroyOutcome>`: Destroys a deleted conversation if every registered reader has caught up.
+- function `destroyMarkedConversation(request: DestroyRequest): Promise<DestroyOutcome>`: Destroys a deleted conversation if every registered reader has caught up, then calls each eraser.
 - type `DestroyOutcome`: Whether a destroy removed the conversation, and the reason when it did not.
 - interface `DestroyRequest`: What destroying one marked conversation needs: the driver, the readers to wait for, and the conversation.
 - function `dropSecretAtEmit(part: ContentPart, hashSecret: SecretHasher): ContentPart`: Drops a secret without tagging anything, for content going into an event whose shape this package cannot see into.
 - const `EMPTY_TREE: ConversationTree`: The tree of a conversation with no events.
+- type `ErasedRows`: What one eraser did: how many rows it removed, or why it failed.
 - function `findMarkedConversations(query: MarkedConversationQuery): Promise<readonly MarkedConversation[]>`: Every conversation in a tenant that is marked deleted and still stored, longest wait first.
 - function `foldStream(driver: StorageDriver, stream: StreamId, through: number, batchSize: number): Promise<ConversationTree>`: Reads a stream from the start and folds it, stopping after `through`.
 - function `listAgentConversations(driver: StorageDriver, query: AgentConversationQuery): Promise<readonly ConversationId[]>`: A tenant's conversations that belong to one agent, in the order the driver lists them.

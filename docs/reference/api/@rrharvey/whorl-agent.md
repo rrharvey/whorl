@@ -44,8 +44,8 @@ without a model SDK or an API key.
 ### AgentConfig
 
 The shape `whorl-dev --config` loads: a database path, a host to run turns
-with and, when given, the price sheet, the host records provider and the
-recorder.
+with and, when given, the price sheet, the host records provider, the
+recorder and the readers a delete waits for.
 
 #### Properties
 
@@ -77,6 +77,12 @@ readonly hostRecords?: HostRecordsProvider;
 
 ```ts
 readonly prices?: PriceSheet;
+```
+
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
 ```
 
 ***
@@ -675,6 +681,17 @@ What each model costs, so `whorl-dev` shows money beside tokens. Build it
 with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
 cost reads as unpriced and only tokens show.
 
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
+```
+
+The readers the host runs against its log, by the name each saves its
+checkpoints under. A Delete in `whorl-dev` erases a conversation once
+every one of them has read past it. Omit it and Delete waits for every
+reader that has saved a place in the database.
+
 ##### renderer
 
 ```ts
@@ -872,6 +889,21 @@ cost reads as unpriced and only tokens show.
 ###### Inherited from
 
 [`AgentServeOptions`](#agentserveoptions).[`prices`](#prices-1)
+
+##### readers?
+
+```ts
+readonly readers?: readonly string[];
+```
+
+The readers the host runs against its log, by the name each saves its
+checkpoints under. A Delete in `whorl-dev` erases a conversation once
+every one of them has read past it. Omit it and Delete waits for every
+reader that has saved a place in the database.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`readers`](#readers-1)
 
 ##### renderer
 

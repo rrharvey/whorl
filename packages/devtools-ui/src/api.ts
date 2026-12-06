@@ -11,6 +11,7 @@
 
 import type {
   ArchiveOutcome,
+  DeleteOutcome,
   ArchivedFilter,
   ConversationSearchResult,
   ConversationTimeline,
@@ -146,6 +147,32 @@ export function setConversationArchived(
   const verb = archived ? 'archive' : 'unarchive'
   return postJson(
     `/conversations/${encodeURIComponent(scope.conversationId)}/${verb}`,
+    { principal },
+    { tenant: scope.tenant },
+  )
+}
+
+/** What this server lets the screen do: send and archive (`write`), and delete. */
+export interface Capabilities {
+  readonly write: boolean
+  readonly delete: boolean
+}
+
+export function fetchCapabilities(): Promise<Capabilities> {
+  return getJson('/capabilities')
+}
+
+/**
+ * Deletes the conversation for good: marks it, then erases it once the
+ * server's readers have read past the mark. `destroyed: false` means it is
+ * marked and hidden, and asking again finishes it.
+ */
+export function deleteConversation(
+  scope: Scope,
+  principal: string,
+): Promise<DeleteOutcome & { readonly ok: true }> {
+  return postJson(
+    `/conversations/${encodeURIComponent(scope.conversationId)}/delete`,
     { principal },
     { tenant: scope.tenant },
   )
