@@ -57,6 +57,7 @@ import {
 import {
   destroyWhenReady,
   markForDeletion,
+  readersSeen,
   retryDeletions,
   type DeletionSettings,
 } from './deletion.js'
@@ -99,8 +100,9 @@ export interface CliDeps {
   readonly prices?: PriceSheet
   readonly scorers?: readonly AnyScorer[]
   /**
-   * The readers a delete waits for, by checkpoint name. Naming them, even as an
-   * empty list, turns on `conversations delete` and `conversations destroy`.
+   * The readers a delete waits for, by checkpoint name. Omit it and a delete
+   * waits for every reader that has saved a place on any stream in the
+   * database. An empty list waits for none.
    */
   readonly readers?: readonly string[]
 }
@@ -258,19 +260,17 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
 }
 
 /**
- * The readers and erasers a delete uses. Refuses when no readers were named,
- * because an empty list and a forgotten one look the same.
+ * The readers and erasers a delete uses. With no readers named it waits for
+ * every reader that has saved a place in the database.
  */
-function deletionSettings(deps: CliDeps, driver: StorageDriver): DeletionSettings {
-  if (deps.readers === undefined) {
-    throw new Error(
-      'delete needs the readers it waits for — name `readers` in the config (an empty list waits for none)',
-    )
-  }
+async function deletionSettings(deps: CliDeps, driver: StorageDriver): Promise<DeletionSettings> {
   // Gives a recorder made without a store its SQLite store, so its erase
   // reaches the rows `whorl-dev` wrote.
   hostRecordsFrom(deps, driver)
-  return { readers: deps.readers, erasers: hostRecordErasers(deps) }
+  return {
+    readers: deps.readers ?? (await readersSeen(driver)),
+    erasers: hostRecordErasers(deps),
+  }
 }
 
 /** Who the CLI writes as when a command names no `--principal`. */
@@ -376,7 +376,7 @@ async function dispatch(
       }
     }
     if (args.sub === 'delete') {
-      const settings = deletionSettings(deps, driver)
+      const settings = await deletionSettings(deps, driver)
       const id = requirePositional(args, 0, 'conversationId')
       const scope = await scopeFrom(driver, args, id)
       if (!(await conversationExists(driver, scope))) {
@@ -405,7 +405,7 @@ async function dispatch(
       }
     }
     if (args.sub === 'destroy') {
-      const settings = deletionSettings(deps, driver)
+      const settings = await deletionSettings(deps, driver)
       const tenant = await resolveTenant(driver, args.flags.get('tenant'))
       const retried = await retryDeletions(driver, tenant, settings)
       const waiting = retried.some((retry) => !retry.outcome.destroyed)

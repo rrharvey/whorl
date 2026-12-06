@@ -719,7 +719,8 @@ describe('deleting a conversation', () => {
         },
       },
     ]
-    await serve({ host, readers: [], erasers }, async (port) => {
+    // No reader has saved a place, so the default list waits for none.
+    await serve({ host, erasers }, async (port) => {
       await seed(port)
       expect((await getFrom(port, '/capabilities')).body).toEqual({ write: true, delete: true })
 
@@ -773,13 +774,25 @@ describe('deleting a conversation', () => {
     })
   })
 
-  it('answers 501 until the readers are named, and says delete is off', async () => {
+  it('waits for every reader that has saved a place when none are named', async () => {
     await serve({ host }, async (port) => {
       await seed(port)
-      expect((await getFrom(port, '/capabilities')).body).toEqual({ write: true, delete: false })
-      const refused = await postTo(port, path('delete'), { principal: PRINCIPAL })
-      expect(refused.status).toBe(501)
-      expect(await driver.listStreams(SCOPE)).not.toEqual([])
+      // A reader of the host's that has read only the first event.
+      const [stream] = await driver.listStreams(SCOPE)
+      if (stream === undefined) throw new Error('seed wrote no stream')
+      await driver.saveCheckpoint('audit', stream, 1)
+
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      const answer = postTo(port, path('delete'), { principal: PRINCIPAL })
+      for (let look = 0; look < 6; look += 1) {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await vi.advanceTimersByTimeAsync(500)
+      }
+      vi.useRealTimers()
+      expect(await answer).toEqual({
+        status: 200,
+        body: { ok: true, destroyed: false, waitingOn: ['audit'] },
+      })
     })
   })
 })

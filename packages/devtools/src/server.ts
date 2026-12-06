@@ -46,7 +46,7 @@ import {
   type SearchConversationsOptions,
 } from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
-import { destroyWhenReady, markForDeletion } from './deletion.js'
+import { destroyWhenReady, markForDeletion, readersSeen } from './deletion.js'
 import { conversationReport, runReport } from './report.js'
 import { stepRequest, verifyRun } from './context.js'
 import { healthReport } from './health.js'
@@ -102,9 +102,9 @@ export interface DevtoolsServerOptions {
    * lists one that has never saved a place as not started. Omit it and
    * `/health` reports only the readers that have saved a place.
    *
-   * Naming them, even as an empty list, also turns on delete. A deleted
-   * conversation is erased once every one of these has read past it. Omit it
-   * and `/delete` answers 501.
+   * A deleted conversation is erased once every one of these has read past
+   * it. Omit it and a delete waits for every reader that has saved a place on
+   * any stream in the database. An empty list waits for none.
    */
   readonly readers?: readonly string[]
   /**
@@ -392,11 +392,6 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     if (deleteMatch?.[1] !== undefined) {
       if (options.host === undefined)
         throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
-      if (options.readers === undefined)
-        throw new HttpError(
-          501,
-          'delete needs the readers it waits for — pass `readers`, an empty list to wait for none',
-        )
       const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
       const scope: ConversationScope = {
         tenantId: tenant,
@@ -427,7 +422,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
         driver,
         scope,
         {
-          readers: options.readers,
+          readers: options.readers ?? (await readersSeen(driver)),
           ...(options.erasers === undefined ? {} : { erasers: options.erasers }),
         },
         DELETE_PATIENCE,
@@ -439,7 +434,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     if (pathname === '/capabilities' && req.method === 'GET') {
       writeJson(res, 200, {
         write: options.host !== undefined,
-        delete: options.host !== undefined && options.readers !== undefined,
+        delete: options.host !== undefined,
       })
       return true
     }

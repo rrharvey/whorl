@@ -39,8 +39,9 @@ export interface ServeConfig {
   readonly hostRecorder?: HostRecorder
   /**
    * The readers the host runs against its log, by the name each saves its
-   * checkpoints under. Naming them, even as an empty list, turns on Delete: a
-   * deleted conversation is erased once every one of them has read past it.
+   * checkpoints under. A deleted conversation is erased once every one of them
+   * has read past it. Omit it and Delete waits for every reader that has saved
+   * a place in the database.
    * The health strip also lists one that never started.
    */
   readonly readers?: readonly string[]

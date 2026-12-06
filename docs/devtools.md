@@ -101,9 +101,10 @@ one you might.
   keeps it out of every prompt and the list from then on.
 - **It is erased once your readers catch up.** The server waits a few seconds for them.
   If one is still behind, the header says which, and "Finish erasing" tries again.
-- **Delete is on only when you name your readers.** Pass `readers` to `createAgent`,
-  even as an empty list, so a deletion never skips a reader you forgot to name. Without
-  it the button is hidden and the route answers 501.
+- **It waits for every reader your database has seen.** Unless you name `readers` in
+  `createAgent`, a delete waits for each reader that has saved a place on any stream, so
+  one you forgot to list still holds it up. A reader you have retired holds it up too,
+  until you name the ones you still run. An empty list waits for none.
 - **The host recorder's rows go too.** `whorl-dev` hands the recorder's `erase` to the
   destroy step.
 
@@ -183,8 +184,8 @@ Three rules make it easy for a program to drive:
 the same filters as the sidebar, and `--archived include` or `--archived only` to list
 archived conversations, or `--deleted include` for ones marked deleted.
 `whorl conversations archive <id>`, `unarchive <id>` and `delete <id>` write as
-`--principal`, which defaults to `devtools`. `delete` and `destroy` need `readers` in the
-config. They exit 1 while a reader holds a deletion up, and `whorl health` lists every
+`--principal`, which defaults to `devtools`. `delete` and `destroy` wait for the config's
+`readers`, or every reader the database has seen when it names none. They exit 1 while a reader holds a deletion up, and `whorl health` lists every
 conversation still waiting. `--since` takes an ISO date or epoch milliseconds, and
 `--limit` defaults to 100. The output carries `matched`, the count before the limit, so a
 script can tell when it saw only part of the list.

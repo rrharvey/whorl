@@ -60,6 +60,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - const `NO_PATIENCE: DestroyPatience`: Looks once and answers.
 - function `openDriver(options: DatabaseOptions): SqliteDriver`: Opens the reference driver on the resolved path.
 - const `PREVIEW_LENGTH: 120`: How many characters of a message a listing's `preview` keeps.
+- function `readersSeen(driver: StorageDriver): Promise<readonly string[]>`: Every reader that has saved a place on any stream in the database, by name, sorted.
 - function `readHostRecords(provider: HostRecordsProvider | undefined, scope: ConversationScope, runIds: readonly RunId[]): Promise<{ records: readonly HostRecord[]; state: HostRecordsState }>`: Asks the host for the records of the runs named, and says whether it could.
 - type `ReplayInput`: Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`.
 - re-export `ReplayResult`

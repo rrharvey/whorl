@@ -50,6 +50,7 @@ export {
   markForDeletion,
   destroyWhenReady,
   retryDeletions,
+  readersSeen,
   NO_PATIENCE,
   type DeletionSettings,
   type DeleteOutcome,

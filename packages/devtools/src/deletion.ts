@@ -7,9 +7,10 @@
  * once every reader in the register has read past the mark. A reader that is
  * behind leaves the conversation marked, and asking again finishes it.
  *
- * Delete is on only when the host names the readers it waits for, even as an
- * empty list. Whorl will not guess that list, because a host running no
- * readers and a host that forgot to name them look the same.
+ * The host may name the readers it waits for. When it does not,
+ * {@link readersSeen} supplies every reader that has saved a place in the
+ * database. That never skips a reader that has run here, and a reader that has
+ * never run has nothing of this conversation to lose.
  */
 
 import {
@@ -147,4 +148,41 @@ export async function retryDeletions(
     })
   }
   return retried
+}
+
+/** How many conversations one driver page asks for while looking for readers. */
+const READER_SCAN_PAGE = 100
+
+/**
+ * Every reader that has saved a place on any stream in the database, by name,
+ * sorted. It is the register a delete waits for when the host names none.
+ *
+ * It reads every stream's checkpoints, which is fine for a development
+ * database and is only done when a delete asks.
+ */
+export async function readersSeen(driver: StorageDriver): Promise<readonly string[]> {
+  const seen = new Set<string>()
+  for (const tenantId of await driver.listTenants()) {
+    let after: ConversationId | undefined
+    for (;;) {
+      // Each page names where the last one ended, so the pages run in order.
+      // oxlint-disable-next-line eslint/no-await-in-loop
+      const page = await driver.listConversations({
+        tenantId,
+        order: 'id',
+        limit: READER_SCAN_PAGE,
+        ...(after === undefined ? {} : { after }),
+      })
+      for (const conversationId of page) {
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        for (const stream of await driver.listStreams({ tenantId, conversationId })) {
+          // oxlint-disable-next-line eslint/no-await-in-loop
+          for (const checkpoint of await driver.listCheckpoints(stream)) seen.add(checkpoint.reader)
+        }
+      }
+      after = page.at(-1)
+      if (page.length < READER_SCAN_PAGE || after === undefined) break
+    }
+  }
+  return [...seen].toSorted()
 }

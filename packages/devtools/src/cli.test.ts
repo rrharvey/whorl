@@ -219,20 +219,26 @@ describe('runCli', () => {
     expect(bad.exitCode).toBe(2)
   })
 
-  it('conversations delete erases a conversation once its readers are named', async () => {
+  it('conversations delete waits for the readers seen in the database by default', async () => {
     await seed()
     const at = ['--db', dbPath, '--tenant', TENANT]
+    // A reader that has read only the first event of the conversation.
+    const store = new SqliteDriver({ path: dbPath })
+    try {
+      const [stream] = await store.listStreams(SCOPE)
+      if (stream === undefined) throw new Error('seed wrote no stream')
+      await store.saveCheckpoint('audit', stream, 1)
+    } finally {
+      await store.close()
+    }
 
-    const refused = await runCli(['conversations', 'delete', SCOPE.conversationId, ...at])
-    expect(refused.exitCode).toBe(2)
-    expect(refused.stdout).toContain('readers')
+    const waiting = await runCli(['conversations', 'delete', SCOPE.conversationId, ...at])
+    expect(waiting.exitCode).toBe(1)
+    expect(JSON.parse(waiting.stdout)).toEqual({ destroyed: false, waitingOn: ['audit'] })
 
-    const deleted = await runCli(['conversations', 'delete', SCOPE.conversationId, ...at], {
-      readers: [],
-    })
-    expect(deleted.exitCode).toBe(0)
-    expect(JSON.parse(deleted.stdout)).toEqual({ destroyed: true, erased: [] })
-
+    // An empty list waits for none.
+    const destroyed = await runCli(['conversations', 'destroy', ...at], { readers: [] })
+    expect(destroyed.exitCode).toBe(0)
     const listed = await runCli(['conversations', 'list', ...at, '--deleted', 'include'])
     expect(JSON.parse(listed.stdout)).toEqual({ conversations: [], matched: 0 })
   })

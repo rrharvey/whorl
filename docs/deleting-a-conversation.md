@@ -44,9 +44,12 @@ every reader has read past the mark. `whorl conversations delete <id>` does the 
 from the CLI, and `whorl conversations destroy` tries again for every conversation that
 is still marked. `whorl health` lists them.
 
-Delete is on only when the host names its readers, in the `readers` option of
-`createAgent` or the dev tools config. An empty list waits for none, and it has to be
-given on purpose, for the reason step 2 gives. [`devtools.md`](./devtools.md#deleting-a-conversation)
+The register the dev tools pass is the host's `readers` option, from `createAgent` or the
+dev tools config. When the host names none, it is every reader that has saved a place on
+any stream in the database, so a reader nobody listed still holds the deletion up. A
+reader that has never saved a place is not seen, and one the host has retired keeps
+holding deletions up until the host names the readers it still runs. An empty list
+waits for none. [`devtools.md`](./devtools.md#deleting-a-conversation)
 has the screen and the commands.
 
 ## The details

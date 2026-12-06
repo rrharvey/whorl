@@ -120,9 +120,9 @@ export interface AgentServeOptions extends AgentProvider {
   readonly hostRecorder?: HostRecorder
   /**
    * The readers the host runs against its log, by the name each saves its
-   * checkpoints under. Naming them, even as an empty list, turns on Delete in
-   * `whorl-dev`: a deleted conversation is erased once every one of them has
-   * read past it.
+   * checkpoints under. A Delete in `whorl-dev` erases a conversation once
+   * every one of them has read past it. Omit it and Delete waits for every
+   * reader that has saved a place in the database.
    */
   readonly readers?: readonly string[]
 }

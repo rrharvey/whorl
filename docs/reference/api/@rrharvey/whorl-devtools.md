@@ -476,8 +476,9 @@ readonly prices?: PriceSheet;
 readonly readers?: readonly string[];
 ```
 
-The readers a delete waits for, by checkpoint name. Naming them, even as an
-empty list, turns on `conversations delete` and `conversations destroy`.
+The readers a delete waits for, by checkpoint name. Omit it and a delete
+waits for every reader that has saved a place on any stream in the
+database. An empty list waits for none.
 
 ##### renderer?
 
@@ -1355,9 +1356,9 @@ The readers the host runs against its log, by checkpoint name. `/health`
 lists one that has never saved a place as not started. Omit it and
 `/health` reports only the readers that have saved a place.
 
-Naming them, even as an empty list, also turns on delete. A deleted
-conversation is erased once every one of these has read past it. Omit it
-and `/delete` answers 501.
+A deleted conversation is erased once every one of these has read past
+it. Omit it and a delete waits for every reader that has saved a place on
+any stream in the database. An empty list waits for none.
 
 ##### renderer?
 
@@ -5605,6 +5606,30 @@ Opens the reference driver on the resolved path. The caller closes it.
 #### Returns
 
 [`SqliteDriver`](whorl-sqlite.md#sqlitedriver)
+
+***
+
+### readersSeen()
+
+```ts
+function readersSeen(driver): Promise<readonly string[]>;
+```
+
+Every reader that has saved a place on any stream in the database, by name,
+sorted. It is the register a delete waits for when the host names none.
+
+It reads every stream's checkpoints, which is fine for a development
+database and is only done when a delete asks.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](whorl-log.md#storagedriver)
+
+#### Returns
+
+`Promise`\<readonly `string`[]\>
 
 ***
 
