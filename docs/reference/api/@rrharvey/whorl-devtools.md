@@ -742,6 +742,30 @@ readonly span: Span;
 
 ***
 
+### ConversationSearchResult
+
+The rows a search kept, and how many matched before the limit cut them.
+
+#### Properties
+
+##### conversations
+
+```ts
+readonly conversations: readonly ConversationListing[];
+```
+
+Most recently active first, then by id. At most `limit` of them.
+
+##### matched
+
+```ts
+readonly matched: number;
+```
+
+How many conversations matched the filters, counting those past `limit`.
+
+***
+
 ### ConversationTimeline
 
 Everything that happened in a conversation, in order: its events, its runs
@@ -2462,6 +2486,50 @@ The scorers to run. Defaults to the eval package's default scorers.
 ```ts
 readonly scorers?: readonly AnyScorer[];
 ```
+
+***
+
+### SearchConversationsOptions
+
+Filters and a row limit for [searchConversations](#searchconversations).
+
+#### Properties
+
+##### limit?
+
+```ts
+readonly limit?: number;
+```
+
+At most this many rows, newest first. Defaults to [DEFAULT\_SEARCH\_LIMIT](#default_search_limit).
+
+##### principal?
+
+```ts
+readonly principal?: string;
+```
+
+Only conversations this principal opened a stream on.
+
+##### search?
+
+```ts
+readonly search?: string;
+```
+
+Text to look for, ignoring case. A conversation matches when its id, or
+the text of any user or assistant message on its live path, contains it.
+Blank text matches every conversation.
+
+##### since?
+
+```ts
+readonly since?: number;
+```
+
+Only conversations last active at or after this time, in milliseconds
+since the epoch. A conversation with no events yet has no activity time,
+so it never matches.
 
 ***
 
@@ -4534,6 +4602,16 @@ cannot fully check this run."
 
 ## Variables
 
+### DEFAULT\_SEARCH\_LIMIT
+
+```ts
+const DEFAULT_SEARCH_LIMIT: 100 = 100;
+```
+
+How many rows [searchConversations](#searchconversations) returns when no `limit` is given.
+
+***
+
 ### PREVIEW\_LENGTH
 
 ```ts
@@ -4919,6 +4997,8 @@ function listConversations(
 ```
 
 Most recently active first, unless `order: 'id'` asks for a page instead.
+One page of the driver's own listing, so it stops at the driver's limit (100
+by default). [searchConversations](#searchconversations) reads the whole tenant and filters it.
 
 #### Parameters
 
@@ -5480,6 +5560,48 @@ Every row this run's own set of scorers wrote for it. Empty for a run that never
 #### Returns
 
 `Promise`\<readonly [`ScoreRecord`](whorl-eval.md#scorerecord)[]\>
+
+***
+
+### searchConversations()
+
+```ts
+function searchConversations(
+   driver, 
+   tenantId, 
+   options?
+): Promise<ConversationSearchResult>;
+```
+
+Every conversation in the tenant that matches the filters, most recently
+active first.
+
+It walks the whole tenant in id order, folds each conversation, filters,
+then sorts by activity. A filter can only be honest about conversations it
+has read, so nothing here stops at the driver's page size. Raising `limit`
+is how a screen shows more rows. Asking again from an offset in an activity
+order could skip a row that moved while the reader looked.
+
+The walk reads every conversation's own stream on each call, which is fine
+for hundreds of conversations. `limit` must be a whole number of 1 or more.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](whorl-log.md#storagedriver)
+
+##### tenantId
+
+[`TenantId`](whorl-events.md#tenantid)
+
+##### options?
+
+[`SearchConversationsOptions`](#searchconversationsoptions) = `{}`
+
+#### Returns
+
+`Promise`\<[`ConversationSearchResult`](#conversationsearchresult)\>
 
 ***
 

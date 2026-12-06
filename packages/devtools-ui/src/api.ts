@@ -10,7 +10,7 @@
  */
 
 import type {
-  ConversationListing,
+  ConversationSearchResult,
   ConversationTimeline,
   ConversationTreeView,
   CostReport,
@@ -106,11 +106,27 @@ export function fetchTenants(): Promise<{ readonly tenants: readonly TenantListi
   return getJson('/tenants')
 }
 
+/** The filters `GET /conversations` takes. */
+export interface ConversationFilters {
+  readonly principal?: string | undefined
+  /** Text to look for in the id and the messages, ignoring case. */
+  readonly q?: string | undefined
+  /** Only conversations active at or after this time, in epoch milliseconds. */
+  readonly since?: number | undefined
+  readonly limit?: number | undefined
+}
+
 export function fetchConversations(
   tenant: string | undefined,
-  principal?: string,
-): Promise<{ readonly conversations: readonly ConversationListing[] }> {
-  return getJson('/conversations', { tenant, principal })
+  filters: ConversationFilters = {},
+): Promise<ConversationSearchResult> {
+  return getJson('/conversations', {
+    tenant,
+    principal: filters.principal,
+    q: filters.q,
+    since: filters.since === undefined ? undefined : String(filters.since),
+    limit: filters.limit === undefined ? undefined : String(filters.limit),
+  })
 }
 
 export function fetchConversationTree(scope: Scope): Promise<ConversationTreeView> {

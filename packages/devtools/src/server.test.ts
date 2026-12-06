@@ -151,7 +151,7 @@ describe('createDevtoolsServer', () => {
     // Naming a tenant is all an empty database needs.
     const named = await get('/conversations?tenant=t_first')
     expect(named.status).toBe(200)
-    expect(named.body).toEqual({ conversations: [] })
+    expect(named.body).toEqual({ conversations: [], matched: 0 })
 
     vi.spyOn(driver, 'listTenants').mockResolvedValue([TENANT, tenantId('t_other')])
     const several = await get('/conversations')
@@ -192,7 +192,24 @@ describe('createDevtoolsServer', () => {
           lastActivity: expect.any(Number),
         }),
       ],
+      matched: 1,
     })
+  })
+
+  it('a conversation listing takes text, a time and a limit', async () => {
+    await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const found = await get(`/conversations?tenant=${TENANT}&q=HI%20THERE&limit=5`)
+    expect(found.body).toMatchObject({ matched: 1 })
+
+    const missed = await get(`/conversations?tenant=${TENANT}&q=goodbye`)
+    expect(missed.body).toEqual({ conversations: [], matched: 0 })
+
+    const future = await get(`/conversations?tenant=${TENANT}&since=2999-01-01`)
+    expect(future.body).toEqual({ conversations: [], matched: 0 })
+
+    const bad = await get(`/conversations?tenant=${TENANT}&limit=none`)
+    expect(bad.status).toBe(400)
   })
 
   it('serves a conversation tree', async () => {

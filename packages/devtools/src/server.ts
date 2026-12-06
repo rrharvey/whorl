@@ -35,7 +35,13 @@ import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { Renderer } from '@rrharvey/whorl-run'
-import { conversationTree, listConversations } from './conversations.js'
+import {
+  conversationTree,
+  parseLimit,
+  parseTime,
+  searchConversations,
+  type SearchConversationsOptions,
+} from './conversations.js'
 import { conversationCost, runCost } from './cost.js'
 import { conversationReport, runReport } from './report.js'
 import { stepRequest, verifyRun } from './context.js'
@@ -216,14 +222,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     if (pathname === '/conversations' && req.method === 'GET') {
       const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
-      const principal = query.get('principal')
-      writeJson(res, 200, {
-        conversations: await listConversations(
-          driver,
-          tenant,
-          principal === null ? {} : { principal },
-        ),
-      })
+      writeJson(res, 200, await searchConversations(driver, tenant, searchOptions(query)))
       return true
     }
 
@@ -632,6 +631,23 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       )
       owned.clear()
     },
+  }
+}
+
+/**
+ * The filters `GET /conversations` takes: `principal`, `q` for text, `since`
+ * as an ISO date or epoch milliseconds, and `limit`.
+ */
+function searchOptions(query: URLSearchParams): SearchConversationsOptions {
+  const principal = query.get('principal')
+  const search = query.get('q')
+  const since = query.get('since')
+  const limit = query.get('limit')
+  return {
+    ...(principal === null ? {} : { principal }),
+    ...(search === null ? {} : { search }),
+    ...(since === null ? {} : { since: parseTime(since, 'since') }),
+    ...(limit === null ? {} : { limit: parseLimit(limit, 'limit') }),
   }
 }
 

@@ -1,5 +1,4 @@
-import type { ConversationListing } from '@rrharvey/whorl-devtools'
-import { createEffect, createResource, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createResource, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { fetchConversations } from '../api.js'
 import { formatRelative, formatTimestamp } from '../format.js'
 import { randomConversationName } from '../names.js'
@@ -17,7 +16,21 @@ import { WhorlMark } from './WhorlMark.jsx'
 interface ListQuery {
   readonly tenant: string
   readonly principal: string | undefined
+  readonly search: string | undefined
+  readonly window: TimeWindow
+  readonly limit: number
 }
+
+/** Which conversations the list covers by when they were last active. */
+type TimeWindow = 'all' | '30d'
+
+/** Rows asked for at first, and how many more each "Show more" adds. */
+const PAGE_SIZE = 50
+
+/** How long typing has to pause before the search goes to the server. */
+const SEARCH_DELAY_MS = 300
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export function Sidebar(props: {
   readonly route: Route
@@ -29,23 +42,56 @@ export function Sidebar(props: {
 }) {
   const [newId, setNewId] = createSignal('')
   const [tenantInput, setTenantInput] = createSignal('')
-  const [idFilter, setIdFilter] = createSignal('')
-  // Two signals so typing in the principal box doesn't refetch per
-  // keystroke — the applied value only moves on Enter or blur.
+  // The search box and the applied search are two signals, so the server is
+  // asked once typing pauses instead of on every keystroke.
+  const [searchInput, setSearchInput] = createSignal('')
+  const [searchApplied, setSearchApplied] = createSignal<string | undefined>(undefined)
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+  const applySearch = () => {
+    clearTimeout(searchTimer)
+    const trimmed = searchInput().trim()
+    setSearchApplied(trimmed.length > 0 ? trimmed : undefined)
+  }
+  onCleanup(() => clearTimeout(searchTimer))
+  const [timeWindow, setTimeWindow] = createSignal<TimeWindow>('all')
+  // The principal box applies on Enter or blur, for the same reason.
   const [principalInput, setPrincipalInput] = createSignal('')
   const [principalApplied, setPrincipalApplied] = createSignal<string | undefined>(undefined)
   const applyPrincipal = () => {
     const trimmed = principalInput().trim()
     setPrincipalApplied(trimmed.length > 0 ? trimmed : undefined)
   }
+  // "Show more" asks again for more rows. The list is sorted by activity, which
+  // moves while you read, so asking for the next page from an offset could
+  // skip a row. A changed filter starts again from one page.
+  const [limit, setLimit] = createSignal(PAGE_SIZE)
+  createEffect(
+    on(
+      [() => props.tenant, principalApplied, searchApplied, timeWindow],
+      () => setLimit(PAGE_SIZE),
+      { defer: true },
+    ),
+  )
 
   const [listing, { refetch: refetchListing }] = createResource(
     (): ListQuery | undefined =>
       props.tenant === undefined
         ? undefined
-        : { tenant: props.tenant, principal: principalApplied() },
-    async (query: ListQuery) =>
-      (await fetchConversations(query.tenant, query.principal)).conversations,
+        : {
+            tenant: props.tenant,
+            principal: principalApplied(),
+            search: searchApplied(),
+            window: timeWindow(),
+            limit: limit(),
+          },
+    (query: ListQuery) =>
+      fetchConversations(query.tenant, {
+        principal: query.principal,
+        q: query.search,
+        // Worked out on each fetch, so a list left open keeps its window current.
+        since: query.window === '30d' ? Date.now() - 30 * DAY_MS : undefined,
+        limit: query.limit,
+      }),
   )
 
   // The list is fetched once per tenant, so it has to be asked again when the
@@ -61,16 +107,8 @@ export function Sidebar(props: {
     ),
   )
 
-  const filtered = (): readonly ConversationListing[] => {
-    const conversations = listing() ?? []
-    const needle = idFilter().trim().toLowerCase()
-    if (needle.length === 0) return conversations
-    return conversations.filter(
-      (c) =>
-        c.conversationId.toLowerCase().includes(needle) ||
-        (c.preview?.toLowerCase().includes(needle) ?? false),
-    )
-  }
+  const rows = () => listing()?.conversations ?? []
+  const matched = () => listing()?.matched ?? 0
 
   const labeled = (): TenantSummary | undefined =>
     props.tenants?.find((tenant) => tenant.tenantId === props.tenant && tenant.label !== undefined)
@@ -221,12 +259,30 @@ export function Sidebar(props: {
           <div class="side-section">
             <span class="micro-label">Conversations</span>
             <input
-              type="text"
+              type="search"
               class="side-filter"
-              placeholder="filter by id or text"
-              value={idFilter()}
-              onInput={(event) => setIdFilter(event.currentTarget.value)}
+              placeholder="search ids and messages"
+              value={searchInput()}
+              onInput={(event) => {
+                setSearchInput(event.currentTarget.value)
+                clearTimeout(searchTimer)
+                searchTimer = setTimeout(applySearch, SEARCH_DELAY_MS)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') applySearch()
+              }}
             />
+            <select
+              class="side-filter window-select"
+              aria-label="Which conversations, by last activity"
+              value={timeWindow()}
+              onChange={(event) =>
+                setTimeWindow(event.currentTarget.value === '30d' ? '30d' : 'all')
+              }
+            >
+              <option value="all">All</option>
+              <option value="30d">Last 30 days</option>
+            </select>
             <input
               type="text"
               class="side-filter"
@@ -241,11 +297,8 @@ export function Sidebar(props: {
           </div>
           <nav class="convo-list">
             <Show when={!listing.loading || listing() !== undefined}>
-              <Show
-                when={filtered().length > 0}
-                fallback={<p class="side-note">No conversations.</p>}
-              >
-                <For each={filtered()}>
+              <Show when={rows().length > 0} fallback={<p class="side-note">No conversations.</p>}>
+                <For each={rows()}>
                   {(conversation) => (
                     <a
                       class="convo-item"
@@ -285,6 +338,22 @@ export function Sidebar(props: {
                     </a>
                   )}
                 </For>
+                <div class="convo-count">
+                  <span>
+                    {rows().length < matched()
+                      ? `${rows().length} of ${matched()} shown`
+                      : `${matched()} ${matched() === 1 ? 'conversation' : 'conversations'}`}
+                  </span>
+                  <Show when={rows().length < matched()}>
+                    <button
+                      type="button"
+                      class="ghost-button show-more"
+                      onClick={() => setLimit((current) => current + PAGE_SIZE)}
+                    >
+                      Show more
+                    </button>
+                  </Show>
+                </div>
               </Show>
             </Show>
           </nav>

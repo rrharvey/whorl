@@ -55,6 +55,23 @@ The header shows what the whole conversation spent, across every
 with the cost run by run, and by model, tool and kind of
 [host record](./glossary.md#host-record).
 
+### Finding a conversation
+
+The conversations column lists the [tenant](./glossary.md#tenant)'s conversations, most
+recently active first. Each row names a conversation by the first line of its first user
+message, with its last activity and its run and message counts.
+
+- **Search** looks through the id and every user and assistant message on the
+  conversation's live path, ignoring case. The server searches the whole tenant, so a
+  match is found however old it is. The search goes out once you pause typing, or at once
+  on Enter.
+- **The window** picks "All" or "Last 30 days", by last activity. "All" is the default.
+- **Show more** loads 50 more rows. The list starts at 50 and says how many matched, so
+  nothing drops out of sight without a count.
+
+The server reads every conversation in the tenant on each list, which stays quick for
+hundreds of conversations.
+
 ### Talking to your agent
 
 You do not write a chat loop. The web UI gives you four actions:
@@ -124,6 +141,11 @@ Three rules make it easy for a program to drive:
 - **The exit code is the answer.** 0 means it ran and the answer is clean. 1 means it ran
   and the answer is not, such as a replay that diverged. 2 means it could not run.
 
+`whorl conversations list` takes `--search <text>`, `--since <date>` and `--limit <n>`,
+the same filters as the sidebar. `--since` takes an ISO date or epoch milliseconds, and
+`--limit` defaults to 100. The output carries `matched`, the count before the limit, so a
+script can tell when it saw only part of the list.
+
 `--config` reads the same file `whorl-dev --config` reads, for the database, the price
 sheet and host records. A host whose log lives in Postgres writes a short bin that calls
 `runCli` with an `openDriver` function that opens its own driver.
@@ -173,6 +195,7 @@ sidebar offers a tenant id field, and your first message creates that tenant.
 - Reading a live database ([#32](https://github.com/rrharvey/whorl/issues/32))
 - Human annotator identity ([#33](https://github.com/rrharvey/whorl/issues/33))
 - Live token relay ([#34](https://github.com/rrharvey/whorl/issues/34))
+- A listing table if the conversation list gets slow ([#186](https://github.com/rrharvey/whorl/issues/186))
 - Auth beyond loopback ([#35](https://github.com/rrharvey/whorl/issues/35))
 - Interactive chat in the CLI ([#36](https://github.com/rrharvey/whorl/issues/36))
 - Missing dev tools views, promote to case, and annotate ([#72](https://github.com/rrharvey/whorl/issues/72))
