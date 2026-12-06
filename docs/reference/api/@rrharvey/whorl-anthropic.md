@@ -474,7 +474,7 @@ The provider id this package writes on every request and response it handles.
 ### RENDERER\_VERSION
 
 ```ts
-const RENDERER_VERSION: "anthropic/messages@6" = 'anthropic/messages@6';
+const RENDERER_VERSION: "anthropic/messages@7" = 'anthropic/messages@7';
 ```
 
 Lands on `context.assembled` as `rendererVersion`.

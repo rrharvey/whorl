@@ -104,6 +104,30 @@ answer step needs this. With a small output limit, the model can spend every tok
 thinking and stop before it writes any text. The sampling's `effort` setting still goes
 out with thinking off, because it also shapes how long the answer runs.
 
+Anthropic models spell "off" differently, so the renderer picks the form the step's model
+accepts:
+
+| Model                                   | What `thinking: 'off'` sends          |
+| --------------------------------------- | ------------------------------------- |
+| Claude Sonnet 5.5                       | `{ "type": "between_tools" }`         |
+| Claude Sonnet 5, Opus 5, Haiku 5.5, 4.x | `{ "type": "disabled" }`              |
+| Claude Opus 5.5, Fable, Mythos          | `{ "type": "disabled" }`, which fails |
+
+- **Claude Sonnet 5.5 refuses `disabled`.** With `between_tools` it does no thinking before
+  it answers. The short notes it writes between tool calls still come back as thinking
+  blocks. Whorl keeps the first one in each response and sends it back on the next step.
+- **Some models cannot turn thinking off at any effort.** Claude Opus 5.5 and the Fable and
+  Mythos models refuse the step with a 400 that names the fix. Leave `thinking` unset there
+  and lower `effort` instead. Whorl does not quietly turn thinking back on, because a short
+  step's output limit was sized for no thinking.
+- **"Off" has an effort ceiling on some models.** Claude Sonnet 5.5, Opus 5 and Haiku 5.5
+  turn thinking off only at effort `high` or below. At `xhigh` or `max` the API refuses the
+  step.
+
+A step that forces a tool call goes out with thinking off in the same form.
+[Forcing a tool call](#forcing-a-tool-call) covers the newer models, Claude Sonnet 5.5
+among them, that refuse a forced call at any setting.
+
 ## After a pause
 
 `resumeTurn` calls the function for the steps after a [suspension](./glossary.md#suspension), the pause while a tool
@@ -112,3 +136,7 @@ runs outside the process. It rebuilds the tool call names from the run's
 
 [Configuring an agent](./configuring-an-agent.md) shows where `stepSettings` sits in an
 agent definition.
+
+## Open issues
+
+- [#191](https://github.com/rrharvey/whorl/issues/191): keep every thinking block a response returns, in order.
