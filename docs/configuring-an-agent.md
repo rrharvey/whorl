@@ -332,9 +332,12 @@ file when it starts, and stops on a field it would not use, with the field named
 `--config <path>` names another file, which can be a `.ts` file on Node 24.
 
 Paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
-file's own folder. The secret key file is the exception. `agentServeConfig` places it
-beside `db` as seen from the folder `whorl-dev` starts in, so run `whorl-dev` from the
-config's folder or give `db` as an absolute path.
+file's own folder, so `whorl-dev` finds the same files from any folder you start it in.
+The secret key sits beside the database it opens, as `<db>.secret-key`, whether `db` or
+`--db` named it. Keep that file with the database and never delete it on its own:
+without it, nobody can check the hashes of secrets the log dropped.
+[`secret-key.md`](./secret-key.md) covers what it protects and what to do if it goes
+missing.
 
 Flags on the command line win over the same field in the config:
 
@@ -457,7 +460,3 @@ the case recorded into the eval conversation before the [turn](./glossary.md#tur
 It still reads the slot declarations from the definition, because an
 [experiment](./glossary.md#experiment)'s variants may change them.
 [`evals.md`](./evals.md) covers the rest.
-
-## Open issues
-
-- The secret key file does not follow the database path ([#154](https://github.com/rrharvey/whorl/issues/154))

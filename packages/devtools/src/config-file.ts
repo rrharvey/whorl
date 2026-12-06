@@ -7,7 +7,7 @@
 
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { HostOptions } from './host.js'
+import type { ConfigHostOptions } from './host.js'
 import { checkHostOptions, checkServeConfig, type ServeConfig } from './serve-config.js'
 
 function hasDefaultExport(module: unknown): module is { default: unknown } {
@@ -24,7 +24,7 @@ export async function importDefault(path: string): Promise<unknown> {
 }
 
 /** Imports a `--host-module` file and checks its default export. */
-export async function loadHost(modulePath: string): Promise<HostOptions> {
+export async function loadHost(modulePath: string): Promise<ConfigHostOptions> {
   return checkHostOptions(await importDefault(modulePath), modulePath)
 }
 

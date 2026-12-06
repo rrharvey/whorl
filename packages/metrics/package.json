@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-metrics",
-  "version": "1.12.1",
+  "version": "1.13.0",
   "description": "The metrics projection: tokens, latency and cost derived from the log, never recorded in it",
   "repository": {
     "type": "git",
