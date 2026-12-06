@@ -8,7 +8,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - interface `AgentConfig`: The shape `whorl-dev --config` loads: a database path, a host to run turns with and, when given, the price sheet, the host records provider, the recorder and the readers a delete waits for.
 - interface `AgentDefinition`: A definition with every default filled in.
 - interface `AgentDefinitionOptions`: Everything an agent definition holds.
-- interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options, plus the key the keyed hashes need.
+- interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options and, when the host keeps its own, the key the keyed hashes need.
 - interface `AgentProvider`: The model provider a run talks to.
 - function `agentRunOptions(definition: AgentDefinition, provider: AgentProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
 - type `AgentRunOptions`: The agent's share of a run's arguments.

@@ -25,7 +25,8 @@ All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/
 `defineAgent` checks the slots and the skills. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
 named. So do two skills with one name, a skill name the Agent Skills format does not allow,
-and a host tool named `load_skill` or `read_skill_file` on an agent with skills. `whorl-dev` checks its config file the same way when it starts.
+a host tool named `load_skill` or `read_skill_file` on an agent with skills, and a skill
+whose `tools` names a tool the agent does not have. `whorl-dev` checks its config file the same way when it starts.
 
 ## What a definition holds
 
@@ -306,8 +307,11 @@ export const weather = defineAgent({
 })
 ```
 
-[`skills.md`](./skills.md) explains where each piece goes in the request and how long a
-loaded skill stays.
+A skill can also hold back some of the agent's tools with `tools: ['find_shelter']`. The
+model is offered those only once it has loaded the skill. Fewer tools on offer means fewer
+wrong picks, and the price is one full re-read of the request each time the offered tools
+change. [`skills.md`](./skills.md) explains where each piece goes in the request, how long
+a loaded skill stays, and when holding tools back pays.
 
 ## Running it under whorl-dev
 
@@ -332,9 +336,12 @@ file when it starts, and stops on a field it would not use, with the field named
 `--config <path>` names another file, which can be a `.ts` file on Node 24.
 
 Paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
-file's own folder. The secret key file is the exception. `agentServeConfig` places it
-beside `db` as seen from the folder `whorl-dev` starts in, so run `whorl-dev` from the
-config's folder or give `db` as an absolute path.
+file's own folder, so `whorl-dev` finds the same files from any folder you start it in.
+The secret key sits beside the database it opens, as `<db>.secret-key`, whether `db` or
+`--db` named it. Keep that file with the database and never delete it on its own:
+without it, nobody can check the hashes of secrets the log dropped.
+[`secret-key.md`](./secret-key.md) covers what it protects and what to do if it goes
+missing.
 
 Flags on the command line win over the same field in the config:
 
@@ -461,7 +468,3 @@ the case recorded into the eval conversation before the [turn](./glossary.md#tur
 It still reads the slot declarations from the definition, because an
 [experiment](./glossary.md#experiment)'s variants may change them.
 [`evals.md`](./evals.md) covers the rest.
-
-## Open issues
-
-- The secret key file does not follow the database path ([#154](https://github.com/rrharvey/whorl/issues/154))

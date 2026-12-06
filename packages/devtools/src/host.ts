@@ -13,10 +13,20 @@ import type { AgentRunConfig } from '@rrharvey/whorl-run'
 
 /**
  * The agent's run options, plus the key every conversation write needs.
- * `createAgent` and `agentServeConfig` in `@rrharvey/whorl-agent` build this.
  */
 export interface HostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
+}
+
+/**
+ * A host as a `--config` or `--host-module` file gives it. The key may be left
+ * out: `whorl-dev` then reads it from `<database>.secret-key` beside the
+ * database it opens, and generates that file on the first run.
+ * `createAgent` and `agentServeConfig` in `@rrharvey/whorl-agent` build this
+ * without a key.
+ */
+export interface ConfigHostOptions extends AgentRunConfig {
+  readonly secretHashKey?: SecretHashKey
 }
 
 /** The agent's share of a turn: every field of `host` but the secret key. */

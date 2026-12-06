@@ -846,8 +846,16 @@ function toolFields(input: AssemblyInput, config: ResolvedConfig): Partial<Polic
  */
 function skillFields(input: AssemblyInput, config: ResolvedConfig): Partial<PolicyRecipe> {
   if (config.skills.length === 0) return {}
+  // A skill's held-back tools are stated too, so a reader of the record can
+  // tell which tools a step left off and why. Only when there are some, so a
+  // catalog with none hashes the same as one written before skills could
+  // hold tools back.
   const entries = config.skills.map(
-    ({ name, description }): SkillCatalogEntry => ({ name, description }),
+    ({ name, description, tools }): SkillCatalogEntry => ({
+      name,
+      description,
+      ...(tools === undefined || tools.length === 0 ? {} : { tools }),
+    }),
   )
   return {
     skills: restated(

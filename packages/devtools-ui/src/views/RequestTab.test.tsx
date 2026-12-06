@@ -32,4 +32,20 @@ describe('the tools a request offered', () => {
     expect(names).toStrictEqual(['get_forecast strict', 'clock'])
     expect(container.querySelectorAll('.chip')).toHaveLength(1)
   })
+
+  it('lists a tool a skill held back after the offered ones, greyed out with its skill', () => {
+    const { container } = render(() => (
+      <ToolsOffered
+        tools={[{ name: 'load_skill', description: 'Loads a skill.', inputSchema: schema }]}
+        held={[{ name: 'find_shelter', skills: ['storm-safety'] }]}
+      />
+    ))
+    const summary = container.querySelector('summary')
+    if (summary === null) throw new Error('no tools fold')
+    expect(summary.textContent).toBe('tools · 1 offered · 1 held back')
+    fireEvent.click(summary)
+    const held = container.querySelector('.held-tool')
+    expect(held?.textContent).toContain('find_shelter')
+    expect(held?.textContent).toContain('Offered once this skill is loaded: storm-safety')
+  })
 })

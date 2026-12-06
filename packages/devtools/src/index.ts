@@ -83,6 +83,7 @@ export {
   type RequestBlock,
   type RequestPart,
   type StepRecord,
+  type HeldTool,
   type StepRequest,
   type VerifyOptions,
   type StepVerification,
@@ -137,7 +138,7 @@ export {
   type StalledRunView,
 } from './health.js'
 
-export type { HostOptions } from './host.js'
+export type { ConfigHostOptions, HostOptions } from './host.js'
 
 export {
   conversationHostRecords,

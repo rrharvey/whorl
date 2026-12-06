@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type {
@@ -42,7 +42,6 @@ describe('createAgent', () => {
   let db: string
 
   beforeEach(async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     dir = await mkdtemp(join(tmpdir(), 'whorl-agent-create-'))
     db = join(dir, 'agent.db')
   })
@@ -129,22 +128,16 @@ describe('createAgent', () => {
     expect(withTool.hostOptions.tools?.declarations).toHaveLength(1)
   })
 
-  it('generates a secret hash key beside the db and reuses it on a second call', () => {
-    const first = createAgent({
+  it('leaves the secret key to whorl-dev and writes no file', async () => {
+    const config = createAgent({
       renderer: RENDERER,
       adapter: ADAPTER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       db,
     })
-    const second = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
-      model: 'fake-model',
-      systemPrompt: 'be terse',
-      db,
-    })
-    expect(second.hostOptions.secretHashKey.id).toBe(first.hostOptions.secretHashKey.id)
+    expect('secretHashKey' in config.hostOptions).toBe(false)
+    expect(await readdir(dir)).toEqual([])
   })
 
   it('hands whorl-dev the price sheet, and leaves it out without one', () => {
@@ -214,8 +207,7 @@ describe('createAgent', () => {
     expect(config.db).toBe(db)
     expect(config.hostOptions.renderer).toBe(RENDERER)
     expect(config.hostOptions.assembly.maxSteps).toBe(3)
-    const { secretHashKey: _, ...rest } = config.hostOptions
-    const { secretHashKey: __, ...viaCreate } = createAgent({
+    const viaCreate = createAgent({
       renderer: RENDERER,
       adapter: ADAPTER,
       model: 'fake-model',
@@ -223,7 +215,7 @@ describe('createAgent', () => {
       maxSteps: 3,
       db,
     }).hostOptions
-    expect(rest).toEqual(viaCreate)
+    expect(config.hostOptions).toEqual(viaCreate)
   })
 
   it('carries the name, the slots and the hooks into what whorl-dev loads', () => {

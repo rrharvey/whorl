@@ -30,6 +30,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
 | [`running-tools-at-once.md`](./running-tools-at-once.md)         | Read-only tool calls that run at the same time, and what a handler then sees       |
 | [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |
+| [`secret-key.md`](./secret-key.md)                               | The key file beside the database, what it protects, and keeping it safe            |
 | [`devtools-inspector.md`](./devtools-inspector.md)               | The side panel: the run trace, and a model call's request, usage and timing        |
 | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |
 | [`host-records.md`](./host-records.md)                           | Recording a tool's outside calls, where the rows go, and erasing them              |

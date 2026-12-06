@@ -112,9 +112,13 @@ crash.
 records as you go.
 
 **4. Look at what you got.** `data/agent.db` now holds every event. Beside it,
-`data/agent.db.secret-key` holds a key Whorl generated on the first run. Keep that file.
-Whorl uses it to make hashes that let you check later what a dropped secret was, and it
-lives outside the database because it must not sit inside the thing it protects.
+`data/agent.db.secret-key` holds a key Whorl generated on the first run.
+
+> **Keep the key file, and never delete it without the database.** Whorl uses it to
+> make hashes that let you check later what a dropped secret was. If the key is lost,
+> nobody can check those hashes again, and nothing in the database can bring it back. It
+> lives outside the database because it must not sit inside the thing it protects.
+> [`secret-key.md`](./secret-key.md) says how to keep it safe.
 
 Two defaults are worth knowing:
 

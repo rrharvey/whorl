@@ -13,7 +13,7 @@
  */
 
 import { textHash } from './content.js'
-import type { ContentHash } from '@rrharvey/whorl-events'
+import type { ContentHash, ContentPart } from '@rrharvey/whorl-events'
 
 /** The tool the model calls to read a skill's full text. */
 export const LOAD_SKILL_TOOL = 'load_skill'
@@ -35,6 +35,12 @@ export const SKILL_CATALOG_TAG = 'skills'
 export interface SkillCatalogEntry {
   readonly name: string
   readonly description: string
+  /**
+   * The names of the agent's tools that stay off until this skill is loaded.
+   * Absent when the skill holds back no tool. The catalog line does not show
+   * them, so the model learns of a tool only once it may call it.
+   */
+  readonly tools?: readonly string[]
 }
 
 /**
@@ -106,4 +112,114 @@ export function skillCatalog(entries: readonly SkillCatalogEntry[]): string | un
 /** The hash a restated `skills` carries, over exactly what the record states. */
 export function skillsHash(entries: readonly SkillCatalogEntry[]): ContentHash {
   return textHash(JSON.stringify(entries))
+}
+
+/** A message on the conversation path, with only what finding skill loads reads. */
+export interface SkillPathMessage {
+  readonly role: string
+  readonly parts: readonly ContentPart[]
+  readonly toolCalls?: readonly { readonly toolCallId: string; readonly name: string }[]
+  readonly toolCallId?: string
+  readonly isError?: boolean
+}
+
+/**
+ * The text of each kept `load_skill` result on the path, newest first.
+ *
+ * Kept means among the newest `limit` results that are not errors. That is
+ * the count the default policy keeps from trimming, so a skill whose load is
+ * here is one the model can still read. An older load may have been trimmed.
+ */
+export function keptSkillLoads(
+  path: readonly SkillPathMessage[],
+  limit: number,
+): readonly string[] {
+  const loads = new Set<string>()
+  for (const message of path) {
+    for (const call of message.toolCalls ?? []) {
+      if (call.name === LOAD_SKILL_TOOL) loads.add(call.toolCallId)
+    }
+  }
+  const kept: string[] = []
+  for (const message of path.toReversed()) {
+    if (kept.length >= limit) break
+    if (message.role !== 'tool' || message.toolCallId === undefined) continue
+    if (!loads.has(message.toolCallId) || message.isError === true) continue
+    kept.push(leadingText(message.parts))
+  }
+  return kept
+}
+
+/** The text a message's first part starts with: inline data, or the preview of a large part. */
+function leadingText(parts: readonly ContentPart[]): string {
+  const part = parts[0]
+  if (part === undefined) return ''
+  if (part.kind === 'inline') return part.data
+  if (part.kind === 'ref') return part.preview ?? ''
+  return ''
+}
+
+/**
+ * The tools that skills hold back on this step, each with the names of the
+ * skills that would offer it.
+ *
+ * A tool is held back when at least one skill names it and none of the
+ * skills that name it has a kept load on the path. Two skills may name the
+ * same tool, and a kept load of either one offers it. `limit` is how many
+ * loads are kept, which is the `keepNewestResults` of the `load_skill` tool.
+ */
+export function skillHeldTools(
+  skills: readonly SkillCatalogEntry[],
+  path: readonly SkillPathMessage[],
+  limit: number,
+): ReadonlyMap<string, readonly string[]> {
+  if (!skills.some((skill) => (skill.tools ?? []).length > 0)) return new Map()
+  const loads = keptSkillLoads(path, limit)
+  const loaded = (name: string): boolean => {
+    const prefix = `<${SKILL_TAG} name=${escapeSkillTags(JSON.stringify(name))} `
+    return loads.some((text) => text.startsWith(prefix))
+  }
+  const owners = new Map<string, string[]>()
+  const offered = new Set<string>()
+  for (const skill of skills) {
+    const open = loaded(skill.name)
+    for (const tool of skill.tools ?? []) {
+      if (open) offered.add(tool)
+      const list = owners.get(tool) ?? []
+      list.push(skill.name)
+      owners.set(tool, list)
+    }
+  }
+  const held = new Map<string, readonly string[]>()
+  for (const [tool, names] of owners) {
+    if (!offered.has(tool)) held.set(tool, names)
+  }
+  return held
+}
+
+/**
+ * Throws a `TypeError` when a skill holds back a tool the run does not
+ * declare, or one of the two tools Whorl builds for skills.
+ *
+ * Checked before a run starts, because a misspelled name would otherwise
+ * leave a tool the model can never be offered, and nothing would say why.
+ */
+export function checkSkillTools(
+  skills: readonly SkillCatalogEntry[],
+  declared: readonly string[],
+): void {
+  const issues: string[] = []
+  const names = new Set(declared)
+  for (const skill of skills) {
+    for (const tool of skill.tools ?? []) {
+      if (tool === LOAD_SKILL_TOOL || tool === READ_SKILL_FILE_TOOL) {
+        issues.push(`skill "${skill.name}" holds back ${tool}, which skills need from the start`)
+      } else if (!names.has(tool)) {
+        issues.push(
+          `skill "${skill.name}" names the tool ${tool}, and the agent declares no tool by that name`,
+        )
+      }
+    }
+  }
+  if (issues.length > 0) throw new TypeError(`invalid skill tools:\n- ${issues.join('\n- ')}`)
 }

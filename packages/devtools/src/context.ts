@@ -32,6 +32,8 @@ import {
   renderedHash,
   resolveConfig,
   RUN_EVENT_VERSIONS,
+  skillHeldTools,
+  LOAD_SKILL_TOOL,
   systemRegion,
   unknownPart,
   utf8Bytes,
@@ -277,7 +279,18 @@ interface RebuiltRequest {
   readonly blocks: readonly RequestBlock[]
   /** The tools the request offered. */
   readonly tools: readonly OfferedTool[]
+  /**
+   * The agent's tools a skill held back on this step, because the skill was
+   * not loaded. Absent when no skill held one back.
+   */
+  readonly heldTools?: readonly HeldTool[]
   readonly record: StepRecord
+}
+
+/** A tool a skill held back on one step: its name, and the skills whose load would offer it. */
+export interface HeldTool {
+  readonly name: string
+  readonly skills: readonly string[]
 }
 
 /**
@@ -340,6 +353,9 @@ export async function stepRequest(
       system: step.system ?? [],
       blocks: step.blocks ?? [],
       tools: step.tools ?? [],
+      ...(step.heldTools === undefined || step.heldTools.length === 0
+        ? {}
+        : { heldTools: step.heldTools }),
       record,
     }
     if (verification.status === 'match') return { stepIndex, status: 'match', ...request }
@@ -387,6 +403,8 @@ interface RebuiltStep {
   readonly blocks?: readonly RequestBlock[]
   /** The tools the record states the request offered. */
   readonly tools?: readonly OfferedTool[]
+  /** The tools a skill held back on this step. */
+  readonly heldTools?: readonly HeldTool[]
   /** What the record states. Absent only when the record is a version this build cannot read. */
   readonly record?: StepRecord
   /** On a step that could not be rebuilt: its system section, when the record gives it. */
@@ -580,6 +598,7 @@ async function rebuildStep(
       keptOnPath(tree, recipe, options.tools),
     ),
     tools: tools ?? [],
+    heldTools: heldOnPath(tree, recipe, skills ?? [], tools ?? [], options.tools),
     record,
   }
   const hash = renderedHash(rebuilt.body)
@@ -723,6 +742,32 @@ function describeBlocks(
  * results of each tool that declares `keepNewestResults`, with the messages
  * that asked for them. The same rule the policy runs, over the same path.
  */
+/**
+ * The tools a skill held back on the step, worked out the way the run loop
+ * does: from the skills the record lists and the kept loads on the path.
+ *
+ * How many loads stay kept is the `load_skill` tool's `keepNewestResults`,
+ * which only the agent's own tools carry. Without them every load counts. A
+ * tool the step offered is never listed, whatever the count says.
+ */
+function heldOnPath(
+  tree: Awaited<ReturnType<typeof foldStream>>,
+  recipe: ContextAssembledPayload,
+  skills: Parameters<typeof skillHeldTools>[0],
+  offered: readonly OfferedTool[],
+  tools: VerifyOptions['tools'],
+): readonly HeldTool[] {
+  if (!skills.some((skill) => (skill.tools ?? []).length > 0)) return []
+  const limit =
+    tools?.find((tool) => tool.name === LOAD_SKILL_TOOL)?.keepNewestResults ??
+    Number.POSITIVE_INFINITY
+  const held = skillHeldTools(skills, pathTo(tree, recipe.headNodeId), limit)
+  const names = new Set(offered.map((tool) => tool.name))
+  return [...held]
+    .filter(([name]) => !names.has(name))
+    .map(([name, owners]) => ({ name, skills: owners }))
+}
+
 function keptOnPath(
   tree: Awaited<ReturnType<typeof foldStream>>,
   recipe: ContextAssembledPayload,

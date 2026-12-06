@@ -337,6 +337,8 @@ It reads a skill's full text by calling the built `load_skill` tool, and a
 skill's reference files with `read_skill_file`. Whorl adds both tools to
 the ones in `tools`, so a host tool may not use either name.
 
+A skill may name some of `tools` that stay off until it is loaded.
+
 ##### slotBlockPosition?
 
 ```ts
@@ -409,8 +411,10 @@ readonly tools?: readonly ToolHandler[];
 
 ### AgentHostOptions
 
-What `whorl-dev` runs turns with: the agent's run options, plus the key the
-keyed hashes need. It has the same shape as `HostOptions` in
+What `whorl-dev` runs turns with: the agent's run options and, when the host
+keeps its own, the key the keyed hashes need. Without a key, `whorl-dev`
+reads it from `<db>.secret-key` beside the database it opens, and generates
+that file on the first run. It has the same shape as `ConfigHostOptions` in
 `@rrharvey/whorl-devtools`.
 
 #### Extends
@@ -529,10 +533,10 @@ The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2)
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
 
-##### secretHashKey
+##### secretHashKey?
 
 ```ts
-readonly secretHashKey: SecretHashKey;
+readonly secretHashKey?: SecretHashKey;
 ```
 
 ##### slots?
@@ -591,7 +595,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-9)
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
 
 ***
 
@@ -649,7 +653,9 @@ readonly adapter: ModelAdapter;
 readonly db?: string;
 ```
 
-Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+reads a relative path from the config file's folder, and keeps the secret
+key beside the database as `<db>.secret-key`.
 
 ##### hostRecorder?
 
@@ -763,7 +769,9 @@ and has to guess what they mean.
 readonly db?: string;
 ```
 
-Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+reads a relative path from the config file's folder, and keeps the secret
+key beside the database as `<db>.secret-key`.
 
 ###### Inherited from
 
@@ -966,6 +974,8 @@ The model always sees one catalog line per skill, after the system prompt.
 It reads a skill's full text by calling the built `load_skill` tool, and a
 skill's reference files with `read_skill_file`. Whorl adds both tools to
 the ones in `tools`, so a host tool may not use either name.
+
+A skill may name some of `tools` that stay off until it is loaded.
 
 ###### Inherited from
 
@@ -1350,6 +1360,20 @@ readonly name: string;
 How the model asks for the skill. Lowercase letters, digits and hyphens,
 at most 64 characters, as the Agent Skills format requires.
 
+##### tools?
+
+```ts
+readonly tools?: readonly string[];
+```
+
+The names of agent tools that stay off until this skill is loaded. Each
+must be a tool in the agent's `tools`.
+
+Fewer tools on offer means fewer wrong picks. The price is the cache:
+providers put the tool list at the front of the request, so the step
+after a load that turns tools on pays full price for the whole request
+once. A tool two skills name is offered when either one is loaded.
+
 ##### version
 
 ```ts
@@ -1486,8 +1510,9 @@ function agentServeConfig(definition, options): AgentConfig;
 
 Places a definition in `whorl-dev`.
 
-On first use it generates the secret key the keyed hashes need and writes
-it beside the database, as `<db>.secret-key`. Later calls read it back.
+It reads and writes no files. `whorl-dev` finds the secret key the keyed
+hashes need once it knows which database it opens, in `<db>.secret-key`
+beside it.
 
 #### Parameters
 

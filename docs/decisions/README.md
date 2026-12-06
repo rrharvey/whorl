@@ -84,4 +84,6 @@ below. Link the record from the page that describes the behavior.
 | [0048](./0048-tools-run-at-once-only-when-they-opt-in.md)                | Tool calls run at the same time only when each tool opts in                 |
 | [0049](./0049-the-inspector-is-one-outline.md)                           | The inspector is one outline of every run, with every recorded field on it  |
 | [0050](./0050-archive-is-an-event-and-changes-only-listing.md)           | Archive is an event, and it changes only listing                            |
+| [0051](./0051-whorl-dev-finds-the-key-beside-its-database.md)            | whorl-dev finds the secret key beside the database it opens                 |
+| [0052](./0052-a-skill-holds-tools-back-until-it-loads.md)                | A skill holds tools back until it loads, worked out from the conversation   |
 | [0053](./0053-openai-runs-on-the-responses-api.md)                       | OpenAI runs on the Responses API, with nothing stored at OpenAI             |

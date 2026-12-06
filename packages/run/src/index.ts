@@ -335,16 +335,20 @@ export {
 } from './data-marking.js'
 
 export {
+  checkSkillTools,
   escapeSkillTags,
+  keptSkillLoads,
   LOAD_SKILL_TOOL,
   markSkill,
   READ_SKILL_FILE_TOOL,
   SKILL_CATALOG_TAG,
   SKILL_TAG,
   skillCatalog,
+  skillHeldTools,
   skillOpening,
   skillsHash,
   type SkillCatalogEntry,
+  type SkillPathMessage,
 } from './skills.js'
 
 export type {

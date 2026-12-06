@@ -1088,6 +1088,9 @@ skills also offers the `load_skill` tool, whose results the policy then
 leaves unescaped. Left out, the agent has no skills and the request reads
 as it would without the feature.
 
+An entry's `tools` are held back until that skill is loaded. The run
+loop works out which, and hands the policy only the tools it offers.
+
 ##### slotBlockPosition?
 
 ```ts
@@ -1670,7 +1673,9 @@ and on the same cadence, because the catalog is part of the system part.
 
 Recorded because the catalog enters the payload, and because whether it
 was there decides which tool results the policy left unescaped. Absent
-when the agent declares no skills. A new optional field is why
+when the agent declares no skills. An entry lists the tools that skill
+holds back, so a reader can tell why a step's `tools` left one out. A
+new optional field is why
 `CONTEXT_ASSEMBLED`'s version does not bump for it: an older reader
 ignores a key it does not recognize.
 
@@ -5022,7 +5027,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`tools`](#tools-9)
+[`TurnRequest`](#turnrequest).[`tools`](#tools-10)
 
 ***
 
@@ -5527,6 +5532,54 @@ readonly description: string;
 readonly name: string;
 ```
 
+##### tools?
+
+```ts
+readonly tools?: readonly string[];
+```
+
+The names of the agent's tools that stay off until this skill is loaded.
+Absent when the skill holds back no tool. The catalog line does not show
+them, so the model learns of a tool only once it may call it.
+
+***
+
+### SkillPathMessage
+
+A message on the conversation path, with only what finding skill loads reads.
+
+#### Properties
+
+##### isError?
+
+```ts
+readonly isError?: boolean;
+```
+
+##### parts
+
+```ts
+readonly parts: readonly ContentPart[];
+```
+
+##### role
+
+```ts
+readonly role: string;
+```
+
+##### toolCallId?
+
+```ts
+readonly toolCallId?: string;
+```
+
+##### toolCalls?
+
+```ts
+readonly toolCalls?: readonly object[];
+```
+
 ***
 
 ### SlotBudgetEviction
@@ -5626,6 +5679,16 @@ that reads anything else, a clock or a counter of its own, gives a resumed
 run different choices with nothing on the record to say why.
 
 #### Properties
+
+##### offeredTools
+
+```ts
+readonly offeredTools: readonly string[];
+```
+
+The names of the tools this step offers unless the function narrows
+them, in the run's order. Every declared tool, less the ones a skill
+holds back because it is not loaded. The same list `tools` may narrow.
 
 ##### path
 
@@ -5782,7 +5845,8 @@ readonly tools?: readonly string[];
 ```
 
 The names of the tools this step offers, from the run's own. Left out,
-the step offers every tool the run declares.
+the step offers every tool the run declares, less the ones a skill holds
+back because it is not loaded.
 
 A turn whose steps do different jobs offers each step the tools for its
 job. A step that answers about one note, say, offers the tool that edits
@@ -5793,6 +5857,10 @@ the step didn't offer is denied with `tool-not-offered`.
 Every name must be one the run declares, or the step fails with
 `tool-not-declared`. An empty list offers no tools, as `none` does, but
 leaves them out of the request entirely.
+
+The list narrows the step's offer and never widens it. A tool a skill
+holds back stays off even when the list names it, so one list can serve
+steps before and after the skill loads.
 
 ***
 
@@ -8819,6 +8887,34 @@ a tool did. A hook's write leaves them out.
 
 ***
 
+### checkSkillTools()
+
+```ts
+function checkSkillTools(skills, declared): void;
+```
+
+Throws a `TypeError` when a skill holds back a tool the run does not
+declare, or one of the two tools Whorl builds for skills.
+
+Checked before a run starts, because a misspelled name would otherwise
+leave a tool the model can never be offered, and nothing would say why.
+
+#### Parameters
+
+##### skills
+
+readonly [`SkillCatalogEntry`](#skillcatalogentry)[]
+
+##### declared
+
+readonly `string`[]
+
+#### Returns
+
+`void`
+
+***
+
 ### compactRange()
 
 ```ts
@@ -9506,6 +9602,34 @@ readonly [`MessageNode`](whorl-conversation.md#messagenode)[]
 #### Returns
 
 `ReadonlySet`\<[`NodeId`](whorl-events.md#nodeid)\>
+
+***
+
+### keptSkillLoads()
+
+```ts
+function keptSkillLoads(path, limit): readonly string[];
+```
+
+The text of each kept `load_skill` result on the path, newest first.
+
+Kept means among the newest `limit` results that are not errors. That is
+the count the default policy keeps from trimming, so a skill whose load is
+here is one the model can still read. An older load may have been trimmed.
+
+#### Parameters
+
+##### path
+
+readonly [`SkillPathMessage`](#skillpathmessage)[]
+
+##### limit
+
+`number`
+
+#### Returns
+
+readonly `string`[]
 
 ***
 
@@ -10243,6 +10367,44 @@ readonly [`SkillCatalogEntry`](#skillcatalogentry)[]
 #### Returns
 
 `string` \| `undefined`
+
+***
+
+### skillHeldTools()
+
+```ts
+function skillHeldTools(
+   skills, 
+   path, 
+   limit
+): ReadonlyMap<string, readonly string[]>;
+```
+
+The tools that skills hold back on this step, each with the names of the
+skills that would offer it.
+
+A tool is held back when at least one skill names it and none of the
+skills that name it has a kept load on the path. Two skills may name the
+same tool, and a kept load of either one offers it. `limit` is how many
+loads are kept, which is the `keepNewestResults` of the `load_skill` tool.
+
+#### Parameters
+
+##### skills
+
+readonly [`SkillCatalogEntry`](#skillcatalogentry)[]
+
+##### path
+
+readonly [`SkillPathMessage`](#skillpathmessage)[]
+
+##### limit
+
+`number`
+
+#### Returns
+
+`ReadonlyMap`\<`string`, readonly `string`[]\>
 
 ***
 

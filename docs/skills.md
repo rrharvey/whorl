@@ -1,6 +1,6 @@
 # Skills
 
-<!-- covers: packages/run/src/skills.ts packages/agent/src/skills.ts -->
+<!-- covers: packages/run/src/skills.ts packages/agent/src/skills.ts packages/run/src/loop.ts -->
 
 A [skill](./glossary.md#skill) is a named set of instructions that the model loads only when a task needs it. A
 host lists its skills on `defineAgent`, each with a name, a one-line description, a
@@ -20,9 +20,9 @@ runs over budget. Asking again for a skill that is still kept returns a short "a
 loaded" note. A skill may also offer reference files, which the model reads with
 `read_skill_file` as ordinary tool results.
 
-Every piece is on the record. The catalog is restated on `context.assembled`, and a load
-is an ordinary tool result, so a rebuild and a [replay](./glossary.md#replay) need nothing new. The default
-policy added all of this in version `7`.
+A skill may also hold back some of the agent's tools until it loads. That trades one full
+re-read of the request for fewer wrong picks. Every piece is on the record, so a rebuild
+and a [replay](./glossary.md#replay) need nothing new.
 
 ## What a host writes
 
@@ -155,6 +155,83 @@ would change the tool list, which providers put at the very front of the request
 load would reset the cache. A file is trimmed like any other turn. Reference files are long
 and usually read once, so keeping them would waste the budget.
 
+## Tools a skill holds back
+
+Some tools matter only for one kind of task. A tool that books a storm shelter is noise
+while the model answers a question about tomorrow's sunshine, and a model with many
+similar tools on offer picks the wrong one more often. A skill's `tools` names agent tools
+that stay off until the skill loads:
+
+```js
+skills: [
+  {
+    name: 'storm-safety',
+    description: 'How to advise someone when a forecast carries a severe weather warning.',
+    version: '3',
+    instructions: () => readText('skills/storm-safety.md'),
+    tools: ['find_shelter'],
+  },
+],
+```
+
+### How the offer is worked out
+
+- **From the conversation.** Before each step, the run loop offers every tool no skill
+  names, plus the tools of each skill with a kept load. A kept load is one of the newest
+  `skillLimit` loads that succeeded, the same ones the policy keeps from trimming. So a
+  skill's tools go off again when its load falls past the limit, at the point its text may
+  be trimmed.
+- **Either skill opens a shared tool.** A tool that two skills name is on offer while
+  either one is loaded.
+- **Step settings narrow it.** `stepSettings` sees the offer in `offeredTools` and may
+  narrow it. A list that names a held-back tool leaves it off.
+  [`step-settings.md`](./step-settings.md) has the rest.
+- **A call too early is denied.** A model that calls a held-back tool gets a
+  `tool-not-offered` denial that names the skills to load, so it can load one and try again.
+- **The catalog stays the same.** The catalog line does not mention the tools, so loading
+  a skill never changes the system part.
+- **Checked when the agent is defined.** `defineAgent` throws on a tool the agent lacks,
+  on a name listed twice, and on `load_skill` or `read_skill_file`, which the model needs
+  from the start.
+
+[Record 0052](./decisions/0052-a-skill-holds-tools-back-until-it-loads.md) gives the
+reasons, and the options that lost.
+
+### What it costs
+
+Every provider we checked puts the tool list ahead of the conversation. So the step after
+the offer changes reads none of the conversation from the cache.
+
+| Provider  | What a change in the offered tools sends at full price |
+| --------- | ------------------------------------------------------ |
+| Anthropic | The whole request, written to the cache at 1.25 times  |
+| OpenAI    | Everything after the system prompt                     |
+
+Anthropic's [caching docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching)
+say a change to the tool definitions invalidates the whole cache. For OpenAI we sent a
+7,400-token request twice, then once with one tool added. The repeat read 99% from the
+cache, and the request with the added tool read 34% to 38%, the share the system prompt
+took. The request after that read 99% again.
+
+The offer changes at most twice for each load: when the skill loads, and when its load
+falls past the limit.
+
+### When it pays
+
+- **It pays** when the held-back tools are many, or easy to confuse with tools other tasks
+  need, and the skill loads in few conversations. A wrong pick costs at least a step and
+  often a confused reply.
+- **It does not pay** for a few tools with clear names, or for a skill that loads early in
+  most conversations. Leave `tools` out, and the skill's instructions alone tell the model
+  when to call them.
+- **The arithmetic.** At Anthropic, a 20,000-token request read from the cache costs about
+  as much as 2,000 tokens of plain input, and a rewrite costs 25,000. So each change in the
+  offer costs about as much as a dozen cached steps of the same size.
+
+The dev tools show the trade. The Request view lists a held-back tool greyed out after the
+offered ones, with the skill that would offer it, and the step's cache figures show the
+re-read.
+
 ## On the record
 
 The catalog is a restated field, `skills`, on `context.assembled`. It goes out in full on a
@@ -165,6 +242,10 @@ unescaped, so a rebuild escapes the same ones.
 A load is an ordinary `tool` node. The record shows which skill loaded, at which step, at
 which version, and which call asked for it.
 
+Each catalog entry lists the tools that skill holds back, and each step's `tools` states
+only the tools it offered. So a reader of the record can tell which tools a step left off
+and why.
+
 The dev tools show the catalog as a system part that assembly added. A `load_skill` result
 shows its `<skill>` tag, and a message the policy keeps from trimming carries a `kept`
 mark when the dev tools were given the agent's tools.
@@ -174,11 +255,10 @@ mark when the dev tools were given the agent's tools.
 - It reads no folders. A host reads its own files and passes functions.
 - It runs no scripts. The Agent Skills format allows a `scripts/` folder, and Whorl runs no
   code on the model's behalf. A host that wants a script's behaviour writes a tool for it.
-- It does not turn tools on when a skill loads. Every tool is offered from the first step.
 
 ## Open issues
 
-- [#146](https://github.com/rrharvey/whorl/issues/146): offer a tool only once its skill
-  is loaded.
+- [#194](https://github.com/rrharvey/whorl/issues/194): keep the cache when a skill turns
+  its tools on, where the provider allows it.
 - [#147](https://github.com/rrharvey/whorl/issues/147): read skills from Agent Skills
   folders.

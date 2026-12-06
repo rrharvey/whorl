@@ -23,6 +23,7 @@
  */
 
 import {
+  checkSkillTools,
   proposalHookRegistry,
   resolverRegistry,
   resolveGuardrails,
@@ -139,6 +140,8 @@ export interface AgentDefinitionOptions {
    * It reads a skill's full text by calling the built `load_skill` tool, and a
    * skill's reference files with `read_skill_file`. Whorl adds both tools to
    * the ones in `tools`, so a host tool may not use either name.
+   *
+   * A skill may name some of `tools` that stay off until it is loaded.
    */
   readonly skills?: readonly Skill[]
   /**
@@ -245,6 +248,10 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
       )
     }
   }
+  checkSkillTools(
+    skillCatalogEntries(skills),
+    tools.map((handler) => handler.declaration.name),
+  )
   const slots = options.slots ?? []
   const resolvers = options.resolvers ?? []
   const hooks = options.hooks ?? []

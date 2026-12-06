@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-eval",
-  "version": "1.12.1",
+  "version": "1.14.0",
   "description": "Scorers as projections over recorded runs, and replaying one under a new configuration",
   "repository": {
     "type": "git",

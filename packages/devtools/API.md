@@ -12,6 +12,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `CliDeps`: What the `whorl` CLI needs from outside: how to open the log, and the host's config.
 - interface `CliResult`: What a CLI command produced: its exit code and the text for standard output.
 - function `compareRuns(driver: StorageDriver, replay: RunAddress, source: RunAddress): Promise<RunTaint>`: Where a replay stopped being comparable to the recording it came from.
+- interface `ConfigHostOptions`: A host as a `--config` or `--host-module` file gives it.
 - type `ContentSummary`: A content part as the dev tools show it: inline text, a stored reference, or a dropped secret.
 - function `conversationCost(driver: StorageDriver, scope: ConversationScope, options: CostOptions): Promise<CostReport>`: Everything a conversation has spent, sub-runs included.
 - function `conversationExists(driver: StorageDriver, scope: ConversationScope): Promise<boolean>`: True when the conversation has any stream at all.
@@ -46,6 +47,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `HealthOptions`: Which readers to report on, and when a run counts as stalled.
 - function `healthReport(driver: StorageDriver, scope: ConversationScope, options: HealthOptions): Promise<HealthReport>`: Reader lag on the conversation's own stream, stalled runs, suspensions past their deadline, and — when told where to look — the fault channel's own tail.
 - interface `HealthReport`: How far behind each reader is, which runs look stalled, and which suspended tool calls have expired.
+- interface `HeldTool`: A tool a skill held back on one step: its name, and the skills whose load would offer it.
 - interface `HostOptions`: The agent's run options, plus the key every conversation write needs.
 - re-export `HostRecord`
 - re-export `HostRecordsProvider`

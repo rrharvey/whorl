@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.12.1.
+written against Whorl 1.14.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -131,10 +131,11 @@ what was sent to the model and what came back.
 The first run creates two files:
 
 - **`data/agent.db`** is the log. Add `data/` to `.gitignore`.
-- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it safe. Whorl uses
-  it to fingerprint content, so a record can still prove what a message said after the
-  message itself is deleted. Without the key, nobody can check those fingerprints,
-  including you.
+- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it as long as you
+  keep the database, and never delete it on its own. Whorl uses it to fingerprint
+  content, so a record can still prove what a message said after the message itself is
+  deleted. A lost key cannot be rebuilt, and nobody can check those fingerprints without
+  it. [`secret-key.md`](./secret-key.md) says how to keep it safe.
 
 While `whorl-dev` runs, chat with the agent only through its web page. Whorl lets only one
 program at a time write to a [conversation](./glossary.md#conversation). If a second program ran turns against the same
@@ -382,6 +383,7 @@ A skill can also come with reference files, which the model reads with the
 still keeps the four most recently loaded skills. Set `skillLimit` to change that number.
 If your agent has skills, none of your own tools may be named `load_skill` or
 `read_skill_file`.
+A skill can hold back tools until it loads, at some cost to the cache.
 
 Read next: [`skills.md`](./skills.md).
 

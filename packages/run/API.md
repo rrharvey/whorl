@@ -24,6 +24,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - type `CacheBreakpoint`: Where the payload stops being the same as it will be next step, which is where a provider may cut its cache.
 - interface `CaseSourcedEval`: An eval run built from a written-out case, with no recorded run behind it.
 - const `CHARS_4: Estimator`: `whorl/chars-4`: byte length divided by four.
+- function `checkSkillTools(skills: readonly SkillCatalogEntry[], declared: readonly string[]): void`: Throws a `TypeError` when a skill holds back a tool the run does not declare, or one of the two tools Whorl builds for skills.
 - type `CompactionOutcome`: Whether a compaction wrote its summary, and the summary's node and run when it did.
 - interface `CompactionRangeRequest`: Which messages to summarize, and what to ask the summarizing model.
 - function `compactRange(parentRun: RunWriter, request: CompactionRangeRequest, turn: Omit<TurnRequest, "runId" | "parentRunId" | "eval" | "fulfiller" | "policy" | "tools" | "slots" | "hooks">): Promise<CompactionOutcome>`: Triggers compaction of `[request.fromNodeId..request.toNodeId]`: drives a whole child turn — a real sub-run, `run.started` with `parentRunId` set — through `runTurn`, asking the model to summarize the range, then appends the summary and records the substitution.
@@ -104,6 +105,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - function `isExpired(wait: SuspensionWait): boolean`: Whether a wait is over its deadline.
 - function `isStated(field: Restated<T>): field is RestatedBlob | RestatedValue<T>`: True when the field states its value rather than pointing back at a step that did — whether the value is in the event or in a blob beside it.
 - function `keptNodes(nodes: readonly MessageNode[], keep: ReadonlyMap<string, number>): ReadonlySet<NodeId>`: The nodes no trimming may drop, because a tool asked to keep its newest results with `keepNewestResults`.
+- function `keptSkillLoads(path: readonly SkillPathMessage[], limit: number): readonly string[]`: The text of each kept `load_skill` result on the path, newest first.
 - type `KeptThroughCompactionDeviation`: A compaction summarized a stretch of the conversation, and the policy kept some nodes from that stretch anyway, right after the summary.
 - const `LOAD_SKILL_TOOL: "load_skill"`: The tool the model calls to read a skill's full text.
 - function `markData(source: string, text: string, trust: SlotTrust): string`: One member's text, wrapped in the tag its trust calls for.
@@ -234,7 +236,9 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - const `SKILL_TAG: "skill"`: The tag around a loaded skill's instructions.
 - function `skillCatalog(entries: readonly SkillCatalogEntry[]): string | undefined`: The catalog the policy adds to the system part, or `undefined` when the agent declares no skills.
 - interface `SkillCatalogEntry`: One line of the catalog: what the model reads to decide whether to load a skill.
+- function `skillHeldTools(skills: readonly SkillCatalogEntry[], path: readonly SkillPathMessage[], limit: number): ReadonlyMap<string, readonly string[]>`: The tools that skills hold back on this step, each with the names of the skills that would offer it.
 - function `skillOpening(name: string, version: string): string`: The opening tag markSkill writes, which is how a reader finds an earlier load of the same skill.
+- interface `SkillPathMessage`: A message on the conversation path, with only what finding skill loads reads.
 - function `skillsHash(entries: readonly SkillCatalogEntry[]): `${string}:${string}``: The hash a restated `skills` carries, over exactly what the record states.
 - type `SlotBlockPosition`: Whether the slot block renders after the transcript or in front of it.
 - type `SlotBudgetEvictedDeviation`: A slot held more members than its declared budget renders, so the oldest ones stayed out of this step's prompt.
