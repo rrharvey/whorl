@@ -25,7 +25,8 @@ All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/
 `defineAgent` checks the slots and the skills. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
 named. So do two skills with one name, a skill name the Agent Skills format does not allow,
-and a host tool named `load_skill` or `read_skill_file` on an agent with skills. `whorl-dev` checks its config file the same way when it starts.
+a host tool named `load_skill` or `read_skill_file` on an agent with skills, and a skill
+whose `tools` names a tool the agent does not have. `whorl-dev` checks its config file the same way when it starts.
 
 ## What a definition holds
 
@@ -306,8 +307,11 @@ export const weather = defineAgent({
 })
 ```
 
-[`skills.md`](./skills.md) explains where each piece goes in the request and how long a
-loaded skill stays.
+A skill can also hold back some of the agent's tools with `tools: ['find_shelter']`. The
+model is offered those only once it has loaded the skill. Fewer tools on offer means fewer
+wrong picks, and the price is one full re-read of the request each time the offered tools
+change. [`skills.md`](./skills.md) explains where each piece goes in the request, how long
+a loaded skill stays, and when holding tools back pays.
 
 ## Running it under whorl-dev
 

@@ -146,6 +146,7 @@ import type { Renderer, SamplingParams } from './render.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
 import { applyToolSlotWrites } from './tool-slots.js'
+import { checkSkillTools, LOAD_SKILL_TOOL, skillHeldTools } from './skills.js'
 import {
   resolveStepSettings,
   type ResolvedStepSettings,
@@ -428,6 +429,10 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   })
   // Checked before `openRun`, so a bad list fails the call and writes nothing.
   resolveGuardrails(request)
+  checkSkillTools(
+    config.skills,
+    config.tools.map((tool) => tool.name),
+  )
   const now = request.now ?? Date.now
 
   // Before `openRun`, which would mint a fresh run stream under a conversation
@@ -564,6 +569,8 @@ export async function runSteps(
     let headBefore: NodeId | undefined
     let decision
     let step: ResolvedStepSettings<ToolDeclaration>
+    // The tools a skill holds back on this step, each with the skills that offer it.
+    let held: ReadonlyMap<string, readonly string[]> = new Map()
     // Set with the step settings, from the same context: the guardrails that
     // check this step, in the order the host listed them, and the path they
     // would read. A step any of them covers is held back from the client.
@@ -651,9 +658,20 @@ export async function runSteps(
         request.conversation.head,
       )
       const path = currentPath(request.conversation.tree)
-      const stepContext = { stepIndex, toolCalls: [...toolCalls], path }
+      // Worked out from the path alone, so a resumed run and a rebuild see
+      // the same tools held back that the live step did.
+      held = skillHeldTools(config.skills, path, skillLoadLimit(config.tools))
+      const offeredTools = config.tools
+        .map((tool) => tool.name)
+        .filter((name) => !held.has(name))
+      const stepContext = { stepIndex, toolCalls: [...toolCalls], path, offeredTools }
       // Asked after the hooks, so the function sees the path assembly sees.
-      step = resolveStepSettings(request, request.stepSettings?.(stepContext) ?? {}, config.tools)
+      step = resolveStepSettings(
+        request,
+        request.stepSettings?.(stepContext) ?? {},
+        config.tools,
+        new Set(held.keys()),
+      )
       // A guardrail that asked for a retry in this run checks every later step,
       // whatever its `covers` says, so the reply its note asked for is checked.
       coveredBy = guardrails.filter(
@@ -939,6 +957,7 @@ export async function runSteps(
       now,
       tools: config.tools,
       ...(step.named ? { offered: step.tools } : {}),
+      ...(held.size === 0 ? {} : { held }),
       conversation: request.conversation,
       principal: request.context.principal,
       ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
@@ -1494,6 +1513,12 @@ interface CallOptions {
    * any other is denied. Absent when the step offered every tool the run has.
    */
   readonly offered?: readonly ToolDeclaration[]
+  /**
+   * The tools a skill held back on the step that asked for this call, each
+   * with the skills that offer it. A denied call to one names those skills,
+   * so the model knows what to load.
+   */
+  readonly held?: ReadonlyMap<string, readonly string[]>
   /** The conversation head before this call runs. `run.paused` records it, if this one suspends. */
   readonly head: NodeId
   /** Where a handler's scope and path come from. Read only when a handler runs. */
@@ -1632,7 +1657,7 @@ function resolveCall(
   runId: RunId,
   registry: ToolRegistry,
   call: ToolCall,
-  options: Pick<CallOptions, 'tools' | 'offered' | 'stepIndex'>,
+  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'stepIndex'>,
 ): ResolvedCall | CallDenial {
   const handler = registry.get(call.name)
   const declared = handler?.declaration ?? options.tools.find((tool) => tool.name === call.name)
@@ -1645,8 +1670,15 @@ function resolveCall(
   if (options.offered !== undefined && !options.offered.some((tool) => tool.name === call.name)) {
     // Declared for the run, but this step left it out, so the model had no
     // business asking for it. Denied the same way, so the model hears of it.
+    const skills = options.held?.get(call.name)
     return {
-      denied: { code: 'tool-not-offered', message: `${call.name} is not offered on this step` },
+      denied: {
+        code: 'tool-not-offered',
+        message:
+          skills === undefined
+            ? `${call.name} is not offered on this step`
+            : `${call.name} is offered only once one of these skills is loaded: ${skills.join(', ')}. Load one with ${LOAD_SKILL_TOOL} first`,
+      },
     }
   }
 
@@ -1759,7 +1791,7 @@ function groupCalls(
   runId: RunId,
   registry: ToolRegistry,
   calls: readonly ToolCall[],
-  options: Pick<CallOptions, 'tools' | 'offered' | 'stepIndex' | 'fulfiller'>,
+  options: Pick<CallOptions, 'tools' | 'offered' | 'held' | 'stepIndex' | 'fulfiller'>,
   concurrency: number,
 ): CallGroup[] {
   if (options.fulfiller !== undefined || concurrency < 2) {
@@ -2145,3 +2177,15 @@ function failCall(
 /** Re-exported so a host can mint a call id for a tool it drives itself. */
 export { toToolCallId as toolCallId }
 export type { ToolCallId, ToolHandler }
+
+/**
+ * How many `load_skill` results stay kept, which is how many loads keep their
+ * skill's tools on offer. Every load counts when the tool keeps none, which
+ * only a host that built its own `load_skill` can arrange.
+ */
+function skillLoadLimit(tools: readonly ToolDeclaration[]): number {
+  return (
+    tools.find((tool) => tool.name === LOAD_SKILL_TOOL)?.keepNewestResults ??
+    Number.POSITIVE_INFINITY
+  )
+}

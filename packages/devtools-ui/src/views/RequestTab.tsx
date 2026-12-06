@@ -218,7 +218,8 @@ function AsConfigured(props: {
 /**
  * The tools a request offered: each one's name, description and input schema,
  * and a `strict` chip on a tool whose arguments the provider had to match to
- * the schema.
+ * the schema. After them, greyed out, the tools a skill held back on this
+ * step, each with the skills whose load would offer it.
  */
 export function ToolsOffered(props: {
   readonly tools: readonly {
@@ -227,11 +228,16 @@ export function ToolsOffered(props: {
     readonly inputSchema: unknown
     readonly strict?: boolean
   }[]
+  readonly held?: readonly { readonly name: string; readonly skills: readonly string[] }[]
 }) {
+  const held = () => props.held ?? []
   return (
-    <Show when={props.tools.length > 0}>
+    <Show when={props.tools.length > 0 || held().length > 0}>
       <details class="ctx-fold">
-        <summary class="mono">tools · {props.tools.length} offered</summary>
+        <summary class="mono">
+          tools · {props.tools.length} offered
+          <Show when={held().length > 0}>{` · ${held().length} held back`}</Show>
+        </summary>
         <For each={props.tools}>
           {(tool) => (
             <div class="ctx-msg">
@@ -256,6 +262,25 @@ export function ToolsOffered(props: {
                   <summary class="mono">inputSchema</summary>
                   <JsonView value={tool.inputSchema} label="inputSchema" />
                 </details>
+              </div>
+            </div>
+          )}
+        </For>
+        <For each={held()}>
+          {(tool) => (
+            <div
+              class="ctx-msg held-tool"
+              title="Not in this request. A skill holds the tool back until it is loaded."
+            >
+              <span class="ctx-role mono">tool</span>
+              <div class="ctx-body">
+                <p class="ctx-text mono">
+                  {tool.name} <span class="chip">held back</span>
+                </p>
+                <p class="ctx-text">
+                  Offered once {tool.skills.length === 1 ? 'this skill is' : 'one of these skills is'}{' '}
+                  loaded: {tool.skills.join(', ')}
+                </p>
               </div>
             </div>
           )}
@@ -842,7 +867,7 @@ export function RequestTab(props: {
                   />
                 )}
               </For>
-              <ToolsOffered tools={request.tools} />
+              <ToolsOffered tools={request.tools} held={request.heldTools ?? []} />
               <Deviations record={request.record} />
               <Settings record={request.record} />
             </Show>

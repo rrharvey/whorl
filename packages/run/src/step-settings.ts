@@ -39,6 +39,12 @@ export interface StepContext {
   readonly toolCalls: readonly string[]
   /** Root to head, oldest first. The same path the step's assembly reads. */
   readonly path: readonly MessageNode[]
+  /**
+   * The names of the tools this step offers unless the function narrows
+   * them, in the run's order. Every declared tool, less the ones a skill
+   * holds back because it is not loaded. The same list `tools` may narrow.
+   */
+  readonly offeredTools: readonly string[]
 }
 
 /** What a step may set. A field left out keeps the turn's own value. */
@@ -77,7 +83,8 @@ export interface StepSettings {
   readonly requireToolCall?: boolean
   /**
    * The names of the tools this step offers, from the run's own. Left out,
-   * the step offers every tool the run declares.
+   * the step offers every tool the run declares, less the ones a skill holds
+   * back because it is not loaded.
    *
    * A turn whose steps do different jobs offers each step the tools for its
    * job. A step that answers about one note, say, offers the tool that edits
@@ -88,6 +95,10 @@ export interface StepSettings {
    * Every name must be one the run declares, or the step fails with
    * `tool-not-declared`. An empty list offers no tools, as `none` does, but
    * leaves them out of the request entirely.
+   *
+   * The list narrows the step's offer and never widens it. A tool a skill
+   * holds back stays off even when the list names it, so one list can serve
+   * steps before and after the skill loads.
    */
   readonly tools?: readonly string[]
 }
@@ -112,13 +123,17 @@ export interface ResolvedStepSettings<T extends { readonly name: string } = Offe
   readonly systemPrompt: SystemPrompt | undefined
   /** The tools this step offers, in the run's order: all of them unless the step named some. */
   readonly tools: readonly T[]
-  /** Whether the step named its tools, so a call to any other is denied. */
+  /** Whether the step offers fewer tools than the run declares, so a call to any other is denied. */
   readonly named: boolean
 }
 
 /**
  * Fills in the turn's own values, narrows the run's tools to the ones the step
  * names, and checks the tool choice against what is left.
+ *
+ * `held` names the declared tools a skill holds back on this step. They are
+ * left out whatever the step names, and the step counts as having named its
+ * tools, so a call to one of them is denied.
  *
  * The check is here and not left to the provider. A request that names a tool
  * the run does not offer fails at the provider with an error that says nothing
@@ -129,6 +144,7 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
   turn: { readonly model: string; readonly sampling: SamplingParams },
   chosen: StepSettings,
   declared: readonly T[],
+  held: ReadonlySet<string> = new Set(),
 ): ResolvedStepSettings<T> {
   const { toolChoice } = chosen
   const unknown = chosen.tools?.find((name) => !declared.some((tool) => tool.name === name))
@@ -139,11 +155,15 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
     )
   }
   const named = chosen.tools === undefined ? undefined : new Set(chosen.tools)
-  const tools = named === undefined ? declared : declared.filter((tool) => named.has(tool.name))
+  const tools = declared.filter(
+    (tool) => !held.has(tool.name) && (named === undefined || named.has(tool.name)),
+  )
   if (toolChoice?.kind === 'tool' && !tools.some((tool) => tool.name === toolChoice.name)) {
     throw new AssemblyError(
       'tool-choice-not-offered',
-      `the step asked the model to call ${toolChoice.name}, and the run offers no tool by that name`,
+      held.has(toolChoice.name)
+        ? `the step asked the model to call ${toolChoice.name}, which stays off until its skill is loaded`
+        : `the step asked the model to call ${toolChoice.name}, and the run offers no tool by that name`,
     )
   }
   if (toolChoice?.kind === 'any' && tools.length === 0) {
@@ -168,6 +188,6 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
     requireToolCall,
     systemPrompt: chosen.systemPrompt,
     tools,
-    named: named !== undefined,
+    named: named !== undefined || tools.length < declared.length,
   }
 }

@@ -62,6 +62,7 @@ import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
 import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
+import { checkSkillTools } from './skills.js'
 import { reconcile } from './resume.js'
 import { openRun, type StageRefs } from './writer.js'
 
@@ -255,6 +256,10 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   // Checked here, before the run is touched, so a bad list fails the call and
   // leaves the run as it was.
   const guardrails = resolveGuardrails(request)
+  checkSkillTools(
+    config.skills,
+    config.tools.map((tool) => tool.name),
+  )
   const now = request.now ?? Date.now
 
   const fail = (code: string, message: string): TurnFailed => ({

@@ -199,7 +199,7 @@ export async function recordTurn(
     readonly slots?: AgentRunConfig['slots']
     readonly hooks?: AgentRunConfig['hooks']
     readonly slotBlockPosition?: 'before' | 'after'
-    readonly skills?: readonly { readonly name: string; readonly description: string }[]
+    readonly skills?: AgentRunConfig['assembly']['skills']
     /** The clock every event of the turn is stamped with. */
     readonly now?: () => number
     readonly guardrail?: Guardrail

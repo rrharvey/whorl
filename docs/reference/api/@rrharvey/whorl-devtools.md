@@ -1580,6 +1580,26 @@ readonly stalledRuns: readonly StalledRunView[];
 
 ***
 
+### HeldTool
+
+A tool a skill held back on one step: its name, and the skills whose load would offer it.
+
+#### Properties
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+##### skills
+
+```ts
+readonly skills: readonly string[];
+```
+
+***
+
 ### HostOptions
 
 The agent's run options, plus the key every conversation write needs.
@@ -1763,7 +1783,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-9)
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
 
 ***
 

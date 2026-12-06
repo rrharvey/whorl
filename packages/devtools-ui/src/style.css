@@ -749,6 +749,12 @@ code,
   background: var(--accent-dim);
 }
 
+/* A tool a skill held back on this step. It was not in the request, so it
+   reads dimmer than the tools that were. */
+.ctx-msg.held-tool {
+  opacity: 0.55;
+}
+
 .ctx-role {
   line-height: 1.5;
   padding: 0 4px;

@@ -171,6 +171,9 @@ export interface AssemblyConfig {
    * skills also offers the `load_skill` tool, whose results the policy then
    * leaves unescaped. Left out, the agent has no skills and the request reads
    * as it would without the feature.
+   *
+   * An entry's `tools` are held back until that skill is loaded. The run
+   * loop works out which, and hands the policy only the tools it offers.
    */
   readonly skills?: readonly SkillCatalogEntry[]
 }
