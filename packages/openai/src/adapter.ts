@@ -234,8 +234,7 @@ function paramsOf(request: ProviderRequest): OpenAI.Responses.ResponseCreatePara
   }
   // The renderer built these bytes and the renderer is in this package. There
   // is no untrusted input here to validate against.
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-  return { ...decoded, stream: true } as OpenAI.Responses.ResponseCreateParamsStreaming
+  return { ...decoded, stream: true }
 }
 
 /**

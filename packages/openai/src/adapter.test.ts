@@ -72,13 +72,14 @@ function fake(...scripts: readonly (readonly Event[] | Error)[]): Fake {
         const script = scripts[next] ?? []
         next += 1
         if (script instanceof Error) return Promise.reject(script)
+        const played: readonly Event[] = script
         async function* events(): AsyncGenerator<Event> {
-          yield* script as readonly Event[]
+          yield* played
         }
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- test events carry only the fields the adapter reads
-        return Promise.resolve(
-          events() as unknown as AsyncIterable<OpenAI.Responses.ResponseStreamEvent>,
-        )
+        // Test events carry only the fields the adapter reads.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const stream = events() as unknown as AsyncIterable<OpenAI.Responses.ResponseStreamEvent>
+        return Promise.resolve(stream)
       },
     },
   }
@@ -222,7 +223,7 @@ describe('openaiAdapter', () => {
       .catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(ModelStreamError)
     expect(failure).toMatchObject({ code: 'server_error', message: 'broke' })
-    expect((failure as ModelStreamError).partial.parts).toHaveLength(1)
+    expect(failure instanceof ModelStreamError ? failure.partial.parts : []).toHaveLength(1)
     expect(client.calls).toHaveLength(1)
   })
 
@@ -269,7 +270,7 @@ describe('openaiAdapter', () => {
       .send(REQUEST, {})
       .catch((error: unknown) => error)
     expect(failure).toMatchObject({ code: 'unsupported_parameter', retriable: false })
-    expect((failure as Error).message).toContain('temperature')
+    expect(failure instanceof Error ? failure.message : '').toContain('temperature')
     expect(client.calls).toHaveLength(1)
   })
 

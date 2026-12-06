@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-openai",
-  "version": "1.12.1",
+  "version": "1.15.0",
   "description": "The OpenAI renderer and model adapter",
   "repository": {
     "type": "git",
