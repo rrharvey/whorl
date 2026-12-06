@@ -30,6 +30,11 @@ export interface BlockChange {
   readonly after?: RequestBlock
   /** On a changed block: its text line by line. */
   readonly lines?: readonly DiffLine[]
+  /**
+   * On a changed block too long to compare line by line: every line of the
+   * earlier text shows as removed and every line of the later one as added.
+   */
+  readonly wholeText?: true
 }
 
 export interface RequestDiff {
@@ -106,6 +111,11 @@ function commonPairs<T>(a: readonly T[], b: readonly T[]): (readonly [number, nu
 /** Past this many line pairs the table would be too large, and the diff shows whole texts. */
 const MAX_LINE_PAIRS = 4_000_000
 
+/** Whether two texts are too long to compare line by line. */
+export function tooLongToCompare(before: string, after: string): boolean {
+  return before.split('\n').length * after.split('\n').length > MAX_LINE_PAIRS
+}
+
 /** Two texts compared line by line. */
 export function diffLines(before: string, after: string): readonly DiffLine[] {
   const a = before.split('\n')
@@ -175,6 +185,7 @@ export function diffRequests(before: RebuiltRequest, after: RebuiltRequest): Req
         before: was,
         after: now,
         lines: diffLines(blockText(was), blockText(now)),
+        ...(tooLongToCompare(blockText(was), blockText(now)) ? { wholeText: true as const } : {}),
       })
       i += 1
       j += 1

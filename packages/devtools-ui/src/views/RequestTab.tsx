@@ -27,7 +27,7 @@ import type {
 } from '@rrharvey/whorl-devtools'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { isNotConfigured } from '../api.js'
-import { textOf, type Thing } from '../chat.js'
+import { textsOf, type Thing } from '../chat.js'
 import { Badge } from '../components/Badge.jsx'
 import { callPreview, ContentParts } from '../components/ContentParts.jsx'
 import { CopyButton } from '../components/CopyButton.jsx'
@@ -36,7 +36,7 @@ import { errorMessage } from '../components/Notice.jsx'
 import type { Context } from '../folds.js'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'
 import type { RebuiltRequest } from '../request-diff.js'
-import { Callout, CliFoot, Exact } from './pieces.jsx'
+import { Callout, CliFoot, Exact, ExactParts } from './pieces.jsx'
 import { Fact } from './RunSections.jsx'
 
 /** What a slot member's pin says it is: the thing a `ref` points at, or that the value is on the record. */
@@ -192,11 +192,13 @@ function AsConfigured(props: {
             <div class="ctx-body">
               <Show when={message.node.parts.length > 0 || message.node.toolCalls === undefined}>
                 <Show
-                  when={textOf(message.node)}
+                  when={textsOf(message.node)}
                   keyed
                   fallback={<ContentParts parts={message.node.parts} />}
                 >
-                  {(words) => <Exact text={words} class="ctx-text" />}
+                  {(words) => (
+                    <For each={words}>{(text) => <Exact text={text} class="ctx-text" />}</For>
+                  )}
                 </Show>
               </Show>
               <For each={message.node.toolCalls}>
@@ -278,6 +280,8 @@ export function Block(props: {
   readonly block: RequestBlock
   readonly index: number
   readonly drifted: ReadonlySet<string>
+  /** The stretches of messages a summary stands in for, off the step's record. */
+  readonly substitutions?: StepRecord['substitutions'] | undefined
   readonly onInspect: (thing: Thing) => void
 }) {
   return (
@@ -313,6 +317,23 @@ export function Block(props: {
           >
             deviation
           </span>
+        </Show>
+        <Show
+          when={
+            props.block.nodeId === undefined
+              ? undefined
+              : props.substitutions?.find((each) => each.summaryNodeId === props.block.nodeId)
+          }
+          keyed
+        >
+          {(stretch) => (
+            <span
+              class="mark mark-dev"
+              title={`A summary. It stands in for the messages from ${stretch.fromNodeId} to ${stretch.toNodeId}, which the request does not carry. Read off substitutions on context.assembled.`}
+            >
+              summary of {stretch.fromNodeId} … {stretch.toNodeId}
+            </span>
+          )}
         </Show>
         <Show when={props.block.kept}>
           <span
@@ -373,10 +394,28 @@ export function Block(props: {
           </div>
         )}
       </For>
-      <Show when={props.block.reasoningBytes !== undefined}>
-        <p class="blk-part-meta mono">
-          stored reasoning · {formatExactBytes(props.block.reasoningBytes ?? 0)} · not shown
-        </p>
+      <Show
+        when={props.block.reasoning}
+        keyed
+        fallback={
+          <Show when={props.block.reasoningBytes !== undefined}>
+            <p class="blk-part-meta mono">
+              stored reasoning · {formatExactBytes(props.block.reasoningBytes ?? 0)} · its text is
+              not in this rebuild
+            </p>
+          </Show>
+        }
+      >
+        {(reasoning) => (
+          <div class="blk-part">
+            <p class="blk-part-meta mono">
+              stored reasoning · sent back to {reasoning.provider} ·{' '}
+              {formatExactBytes(reasoning.content.bytes)} · tagged{' '}
+              {reasoning.content.tags.join(', ') || 'none'}
+            </p>
+            <ExactParts parts={[reasoning.content]} />
+          </div>
+        )}
       </Show>
     </article>
   )
@@ -483,6 +522,11 @@ function Deviations(props: { readonly record: StepRecord }) {
   )
 }
 
+/** A recorded list of versions on one line. A list the step did not record says so. */
+function list(values: readonly string[] | undefined): string {
+  return values === undefined ? 'not recorded' : values.length === 0 ? 'none' : values.join(', ')
+}
+
 /** The recorded settings a request was built with, one line per field. */
 export function settingRows(
   record: StepRecord,
@@ -518,6 +562,32 @@ export function settingRows(
   if (record.cacheBreakpoint !== undefined) {
     rows.push({ label: 'cacheBreakpoint', value: JSON.stringify(record.cacheBreakpoint) })
   }
+  rows.push(
+    { label: 'reducerVersion', value: record.reducerVersion },
+    { label: 'resolverVersions', value: list(record.resolverVersions) },
+    { label: 'memberRendererVersions', value: list(record.memberRendererVersions) },
+    { label: 'toolSchemaVersions', value: list(record.toolSchemaVersions) },
+    { label: 'slotOrderingVersions', value: list(record.slotOrderingVersions) },
+    {
+      label: 'proposalHookVersions',
+      value:
+        record.proposalHookVersions === undefined
+          ? 'none'
+          : JSON.stringify(record.proposalHookVersions),
+    },
+    { label: 'placementPolicy', value: record.placementPolicy },
+    { label: 'restatementSteps', value: JSON.stringify(record.restatementSteps) },
+    { label: 'includeInterrupted', value: String(record.includeInterrupted) },
+    { label: 'rngSeed', value: record.rngSeed ?? 'not set' },
+    {
+      label: 'skills',
+      value: record.skills === undefined ? 'none' : JSON.stringify(record.skills),
+    },
+    {
+      label: 'substitutions',
+      value: record.substitutions.length === 0 ? 'none' : JSON.stringify(record.substitutions),
+    },
+  )
   rows.push(
     { label: 'headNodeId', value: record.headNodeId },
     { label: 'assembledAt', value: new Date(record.assembledAt).toISOString() },
@@ -767,6 +837,7 @@ export function RequestTab(props: {
                     block={block}
                     index={at()}
                     drifted={driftedSources(request.record)}
+                    substitutions={request.record.substitutions}
                     onInspect={props.onInspect}
                   />
                 )}

@@ -9,7 +9,7 @@
  * makes. Nothing here duplicates that walk.
  */
 
-import type { DurableEvent, RunId, ToolCallId } from '@rrharvey/whorl-events'
+import type { Actor, DurableEvent, Initiator, RunId, ToolCallId } from '@rrharvey/whorl-events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
 import { listRecordedRuns, type RecordedRun, type RunOutcome } from '@rrharvey/whorl-eval'
 import {
@@ -114,6 +114,44 @@ export interface TraceEntry {
   readonly durationMs?: number
   /** The event's own payload, verbatim. Content parts show as recorded. */
   readonly payload: unknown
+  readonly envelope: EventEnvelope
+}
+
+/**
+ * The envelope fields an event carries beside its payload that say who it is
+ * from and which rules read it. The ids that place an event, such as `seq`,
+ * `runId` and `toolCallId`, sit on the event itself.
+ */
+export interface EventEnvelope {
+  /** Envelope version. */
+  readonly ev: number
+  /** Payload schema version. */
+  readonly v: number
+  readonly traceId: string
+  readonly tenantId: string
+  readonly initiator: Initiator
+  readonly principal: string
+  /** The event that led to this one. */
+  readonly causedBy?: string
+  /** Who resolved a suspended call. */
+  readonly fulfilledBy?: Actor
+  /** On a run beneath another, the run that started it. */
+  readonly parentRunId?: string
+}
+
+/** An event's envelope fields, read off the stored event. */
+export function envelopeOf(event: DurableEvent): EventEnvelope {
+  return {
+    ev: event.ev,
+    v: event.v,
+    traceId: event.traceId,
+    tenantId: event.tenantId,
+    initiator: event.initiator,
+    principal: event.principal,
+    ...(event.causedBy === undefined ? {} : { causedBy: event.causedBy }),
+    ...(event.fulfilledBy === undefined ? {} : { fulfilledBy: event.fulfilledBy }),
+    ...(event.parentRunId === undefined ? {} : { parentRunId: event.parentRunId }),
+  }
 }
 
 /** Everything a run did, in order, with counts of steps, model calls and tool calls. */
@@ -177,6 +215,7 @@ export function traceOf(runId: RunId, events: readonly DurableEvent[]): RunTrace
       ...(name === undefined ? {} : { name }),
       ...(durationMs === undefined ? {} : { durationMs }),
       payload: event.payload,
+      envelope: envelopeOf(event),
     })
   }
 

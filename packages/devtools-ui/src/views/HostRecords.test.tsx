@@ -185,7 +185,7 @@ describe('host records on the conversation screen', () => {
     expect(rail?.textContent).not.toContain('made in')
   })
 
-  it("counts a record's cost in the run's total, and nests it under its call in the trace", () => {
+  it("counts a record's cost in the run's total, and nests it under its call in the outline", () => {
     const { container } = render(() => (
       <StreamWorkspace
         scope={{ conversationId: 'c1' }}
@@ -199,15 +199,22 @@ describe('host records on the conversation screen', () => {
     expect(line?.textContent).toContain('0.0021 USD')
     if (line === null) throw new Error('no run line')
     fireEvent.click(line)
-    const rows = [...container.querySelectorAll<HTMLElement>('.chat-view .trace-row')]
-    expect(rows.map((row) => `${row.dataset['kind']}:${row.dataset['depth']}`)).toStrictEqual([
-      'tool:0',
-      'record:1',
-    ])
+    const tool = container.querySelector<HTMLElement>('[data-row="tool:c1"]')
+    if (tool === null) throw new Error('no tool row')
+    fireEvent.click(tool)
+    const rows = [
+      ...container.querySelectorAll<HTMLElement>('.outline .ol-tool, .outline .ol-record'),
+    ]
+    expect(
+      rows.map(
+        (row) =>
+          `${row.classList[1] ?? ''}:${row.closest('.ol-node')?.getAttribute('data-depth') ?? ''}`,
+      ),
+    ).toStrictEqual(['ol-tool:1', 'ol-record:2'])
     expect(rows[1]?.textContent).toContain('0.002100')
   })
 
-  it("shows a tool call's outside time, own time and cost in its panel", () => {
+  it("shows a tool call's outside time, own time and cost in its Output", () => {
     const { container } = render(() => (
       <StreamWorkspace
         scope={{ conversationId: 'c1' }}
@@ -220,10 +227,12 @@ describe('host records on the conversation screen', () => {
     const line = container.querySelector<HTMLElement>('.chat-run-head')
     if (line === null) throw new Error('no run line')
     fireEvent.click(line)
-    const tool = container.querySelector<HTMLElement>('.chat-view .trace-row[data-kind="tool"]')
-    if (tool === null) throw new Error('no tool row')
-    fireEvent.click(tool)
-    const strip = container.querySelector('.rail .strip')?.textContent ?? ''
+    for (const id of ['tool:c1', 'tool:c1/output']) {
+      const row = container.querySelector<HTMLElement>(`[data-row="${id}"]`)
+      if (row === null) throw new Error(`no row ${id}`)
+      fireEvent.click(row)
+    }
+    const strip = container.querySelector('.outline .strip')?.textContent ?? ''
     expect(strip).toContain('100 msoutside')
     expect(strip).toContain('90 msown')
     expect(strip).toContain('0.0021 USDcost')

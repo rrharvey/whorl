@@ -170,13 +170,13 @@ the same flags.
 `GET /conversations/:id/events` answers with the conversation's timeline. The timeline
 carries `reports`, one report for each run that no other run started, and `hostRecords`,
 which says whether the host's records were read. A run beneath another sits inside its
-parent's report. So the screen draws every run line, trace, tool panel and run panel from
+parent's report. So the screen draws every run line and every row of the inspector from
 one request, and makes no request per run.
 
 The server builds these reports with the same function as `GET /runs/:id/report`, from
 the streams the timeline already reads, because the screen already asks for the timeline
 every time the conversation grows. The timeline also carries `report`, the conversation
-report, which the page header and the conversation panel show. A host records provider
+report, which the page header and the inspector's conversation row show. A host records provider
 that throws does not fail the timeline. The reports then hold no records, and the header
 says so.
 

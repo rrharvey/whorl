@@ -84,7 +84,7 @@ export function costGaps(cost: CostRollup): readonly string[] {
   }
   if (cost.unmeteredModelCalls > 0) {
     gaps.push(
-      `${plural(cost.unmeteredModelCalls, 'request', 'requests')} that died before reporting usage`,
+      `${plural(cost.unmeteredModelCalls, 'request', 'requests')} that may have been billed and reported no usage`,
     )
   }
   if (cost.hostRecords.unpriced > 0) {

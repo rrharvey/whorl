@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.10.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.11.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.

@@ -9,7 +9,7 @@
  */
 
 import type { JSX } from 'solid-js'
-import { createResource, ErrorBoundary, Show } from 'solid-js'
+import { createResource, createSignal, ErrorBoundary, Show } from 'solid-js'
 import type { Scope } from './api.js'
 import { fetchTenants } from './api.js'
 import { errorMessage, Notice } from './components/Notice.jsx'
@@ -20,8 +20,29 @@ import { resolveTenant } from './state.js'
 import { ConversationView } from './views/ConversationView.jsx'
 import { HomeView } from './views/HomeView.jsx'
 
+/** The key the sidebar's folded state is kept under, so it holds across reloads. */
+const SIDEBAR_SHUT_KEY = 'whorl.devtools.sidebar-shut'
+
+function storedSidebarShut(): boolean {
+  try {
+    return globalThis.localStorage.getItem(SIDEBAR_SHUT_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
 export function App() {
   const route = createRouteSignal()
+  const [sidebarShut, setSidebarShut] = createSignal(storedSidebarShut())
+  const toggleSidebar = (): void => {
+    const next = !sidebarShut()
+    setSidebarShut(next)
+    try {
+      globalThis.localStorage.setItem(SIDEBAR_SHUT_KEY, String(next))
+    } catch {
+      // A browser that refuses storage folds the sidebar for this visit only.
+    }
+  }
   const [tenants] = createResource(async () => (await fetchTenants()).tenants)
   const tenant = () => resolveTenant(tenants())
   const needsTenantPick = () => (tenants()?.length ?? 0) > 1 && tenant() === undefined
@@ -80,8 +101,14 @@ export function App() {
   }
 
   return (
-    <div class="shell">
-      <Sidebar route={route()} tenants={tenants()} tenant={tenant()} />
+    <div class="shell" classList={{ 'side-shut': sidebarShut() }}>
+      <Sidebar
+        route={route()}
+        tenants={tenants()}
+        tenant={tenant()}
+        shut={sidebarShut()}
+        onToggle={toggleSidebar}
+      />
       <main class="main">
         <Show
           when={tenants.error === undefined}

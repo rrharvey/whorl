@@ -42,6 +42,7 @@ export {
   listRuns,
   runTrace,
   suspendedCall,
+  type EventEnvelope,
   type RunListing,
   type TraceEntry,
   type RunTrace,

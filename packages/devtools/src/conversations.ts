@@ -145,6 +145,11 @@ export interface ConversationNodeView {
   /** Which call a `tool` message answers. */
   readonly toolCallId?: string
   readonly interrupted: boolean
+  /**
+   * The reasoning the model wrote with this reply, stored so it can be sent
+   * back to the provider that wrote it. Absent when the reply kept none.
+   */
+  readonly reasoning?: { readonly provider: string; readonly content: ContentSummary }
   readonly onPath: boolean
   /**
    * When the message was appended — the timestamp on its `message.appended`
@@ -226,6 +231,14 @@ function toNodeView(
         }),
     ...(node.toolCallId === undefined ? {} : { toolCallId: node.toolCallId }),
     interrupted: node.interrupted ?? false,
+    ...(node.reasoning === undefined
+      ? {}
+      : {
+          reasoning: {
+            provider: node.reasoning.provider,
+            content: summarizeContent(node.reasoning.block),
+          },
+        }),
     onPath: onPath.has(node.nodeId),
     ...(ts === undefined ? {} : { ts }),
   }

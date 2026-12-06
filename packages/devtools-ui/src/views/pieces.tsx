@@ -1,12 +1,12 @@
 /**
- * The parts every side panel is built from: the head with its close and
- * maximize buttons, the strip of headline figures, the tab row, and the foot
- * that names the command line for the same data.
+ * The parts the inspector's sections are built from: the strip of headline
+ * figures, the callout, exact text, and the foot that names the command line
+ * for the same data.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
-import type { ConversationTreeView, HostRecord } from '@rrharvey/whorl-devtools'
+import type { ContentSummary, ConversationTreeView, HostRecord } from '@rrharvey/whorl-devtools'
 import { createMemo, For, Show } from 'solid-js'
 import type { JSX } from 'solid-js'
 import { asJson, type ChatToolCall } from '../chat.js'
@@ -14,7 +14,7 @@ import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { ContentParts } from '../components/ContentParts.jsx'
 import { CopyButton } from '../components/CopyButton.jsx'
 import { JsonView } from '../components/JsonView.jsx'
-import { formatCost } from '../format.js'
+import { formatCost, formatExactBytes } from '../format.js'
 
 type Node = ConversationTreeView['nodes'][number]
 
@@ -77,49 +77,6 @@ export function toolBadge(call: ChatToolCall): string {
   return call.status === 'completed' && !call.isError ? 'ok' : 'error'
 }
 
-/** How the panel is sized and closed. The workspace owns both, so they outlive the panel. */
-export interface PanelFrame {
-  readonly maximized: boolean
-  readonly onMaximize: () => void
-  readonly onClose: () => void
-}
-
-/** The top of a panel: what kind of thing is open, its name, and where it sits. */
-export function PanelHead(props: {
-  readonly kind: string
-  readonly title: string
-  readonly hint?: string | undefined
-  readonly frame: PanelFrame
-}) {
-  return (
-    <header class="insp-head">
-      <div class="insp-title">
-        <p class="micro-label">{props.kind}</p>
-        <p class="detail-type mono">{props.title}</p>
-        <Show when={props.hint}>
-          <p class="rail-hint mono">{props.hint}</p>
-        </Show>
-      </div>
-      <button
-        type="button"
-        class="ghost-button"
-        aria-pressed={props.frame.maximized}
-        title={
-          props.frame.maximized
-            ? 'Put the chat back beside the panel'
-            : 'Give the panel the full width'
-        }
-        onClick={() => props.frame.onMaximize()}
-      >
-        {props.frame.maximized ? 'restore' : 'maximize'}
-      </button>
-      <button type="button" class="ghost-button" onClick={() => props.frame.onClose()}>
-        close
-      </button>
-    </header>
-  )
-}
-
 /** One headline figure: the value, with the field it came from under it. */
 export interface StripCell {
   readonly label: string
@@ -130,7 +87,7 @@ export interface StripCell {
   readonly bad?: boolean
 }
 
-/** The row of headline figures under a panel's head, the same on every tab. */
+/** A row of headline figures. */
 export function Strip(props: { readonly cells: readonly StripCell[] }) {
   return (
     <div class="strip">
@@ -148,44 +105,7 @@ export function Strip(props: { readonly cells: readonly StripCell[] }) {
   )
 }
 
-export interface PanelTab<Id extends string = string> {
-  readonly id: Id
-  readonly label: string
-}
-
-/**
- * The tab row of a panel. Each tab shows its number, because the number keys
- * switch tabs: `1` opens the first, `2` the second.
- */
-export function PanelTabs<Id extends string>(props: {
-  readonly tabs: readonly PanelTab<Id>[]
-  readonly active: Id
-  readonly onSelect: (id: Id) => void
-}) {
-  return (
-    <div class="ptabs" role="tablist">
-      <For each={props.tabs}>
-        {(tab, at) => (
-          <button
-            type="button"
-            role="tab"
-            class="ptab"
-            classList={{ active: props.active === tab.id }}
-            aria-selected={props.active === tab.id}
-            onClick={() => props.onSelect(tab.id)}
-          >
-            <span class="ptab-key" aria-hidden="true">
-              {at() + 1}
-            </span>
-            {tab.label}
-          </button>
-        )}
-      </For>
-    </div>
-  )
-}
-
-/** A line across the top of a tab that the reader must not miss. */
+/** A line across the top of a section that the reader must not miss. */
 export function Callout(props: {
   readonly kind: 'warn' | 'bad' | 'note'
   readonly children: JSX.Element
@@ -193,7 +113,7 @@ export function Callout(props: {
   return <div class={`callout callout-${props.kind}`}>{props.children}</div>
 }
 
-/** The command that prints the same data as the tab above it. */
+/** The command that prints the same data as the section above it. */
 export function CliFoot(props: { readonly command: string }) {
   return (
     <div class="cli-foot">
@@ -206,4 +126,31 @@ export function CliFoot(props: { readonly command: string }) {
 /** A block of exact text: every space and line break as recorded. */
 export function Exact(props: { readonly text: string; readonly class?: string }) {
   return <pre class={`exact mono ${props.class ?? ''}`}>{props.text}</pre>
+}
+
+/**
+ * Each part of a message apart, with its own size and tags. Inline text is
+ * shown exactly as recorded. Parts are never joined, because the separator a
+ * join would add was never recorded.
+ */
+export function ExactParts(props: { readonly parts: readonly ContentSummary[] }) {
+  return (
+    <For each={props.parts}>
+      {(part, at) => (
+        <div class="blk-part">
+          <p class="blk-part-meta mono">
+            part {at()} · {part.kind} · {part.mediaType} · {formatExactBytes(part.bytes)} · tags{' '}
+            {part.tags.length === 0 ? 'none (restricted)' : part.tags.join(', ')}
+          </p>
+          <Show
+            when={part.kind === 'inline' ? part : undefined}
+            keyed
+            fallback={<ContentParts parts={[part]} />}
+          >
+            {(inline) => <Exact text={inline.text} />}
+          </Show>
+        </div>
+      )}
+    </For>
+  )
 }

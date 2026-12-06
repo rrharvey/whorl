@@ -31,10 +31,19 @@ import {
   type ReportRunInput,
   type RunReport,
 } from './report.js'
-import { inStartOrder, listRuns, traceOf, type RunListing } from './runs.js'
+import {
+  envelopeOf,
+  inStartOrder,
+  listRuns,
+  traceOf,
+  type EventEnvelope,
+  type RunListing,
+} from './runs.js'
 
 /** One event on a conversation's timeline. */
 export interface TimelineEvent {
+  /** The event's own id. Other events point at it as their cause. */
+  readonly id: string
   /** Its position in its own stream. Unique with `runId`, not on its own. */
   readonly seq: number
   readonly ts: number
@@ -69,6 +78,8 @@ export interface TimelineEvent {
   readonly role?: string
   /** The event's own payload, verbatim. */
   readonly payload: unknown
+  /** Who the event is from and which rules read it. */
+  readonly envelope: EventEnvelope
 }
 
 export interface TimelineRun extends RunListing {
@@ -239,7 +250,14 @@ export async function conversationTimeline(
     const step = event.causedBy === undefined ? undefined : stepOfEvent.get(event.causedBy)
     events.push(
       Object.assign(
-        { seq: event.seq, ts: event.ts, type: event.type, payload: event.payload },
+        {
+          id: event.id,
+          seq: event.seq,
+          ts: event.ts,
+          type: event.type,
+          payload: event.payload,
+          envelope: envelopeOf(event),
+        },
         treeFields(event.type, event.payload),
         cause === undefined ? {} : { causedByRunId: cause },
         step === undefined ? {} : { stepIndex: step },

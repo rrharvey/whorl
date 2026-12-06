@@ -5,7 +5,7 @@ import {
   firstEventOf,
   guardrailBadge,
   previousCall,
-  textOf,
+  textsOf,
 } from './chat.js'
 import { event, node } from './fixtures.test-support.js'
 import type { StreamItem } from './stream.js'
@@ -25,6 +25,8 @@ const asks = {
         kind: 'inline' as const,
         mediaType: 'application/json',
         bytes: 20,
+        hash: 'sha256:00',
+        tags: [],
         text: '{"place":"Cedar Ridge","days":2}',
       },
     },
@@ -326,9 +328,9 @@ describe('a guardrail check in the chat', () => {
 })
 
 describe('reading a message for the chat', () => {
-  it('gives the text of a message that is all text', () => {
-    expect(textOf(node('n1', 'user'))).toBe('said by user')
-    expect(textOf(asks)).toBeUndefined()
+  it('gives each text part of a message that is all text, kept apart', () => {
+    expect(textsOf(node('n1', 'user'))).toEqual(['said by user'])
+    expect(textsOf(asks)).toBeUndefined()
   })
 
   it('puts JSON arguments on one line', () => {

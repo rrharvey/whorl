@@ -1250,9 +1250,10 @@ readonly toolCalls: number;
 readonly unmetered: number;
 ```
 
-Requests whose process died, closed by recovery, with no usage reported and
-none estimated. The provider may have billed each one in full, so a total
-with this above zero is a floor. A spend cap reading it should treat it the
+Model calls that may have been billed and have no usage, reported or
+estimated: a request whose process died, closed by recovery, and a failed
+call that had already streamed output. The provider may have billed each
+one, so a total with this above zero is a floor. A spend cap reading it should treat it the
 way it treats `unpriced`.
 
 ##### unpriced

@@ -1,15 +1,15 @@
 /**
- * What the side panel says about one whole run: how it came out, whether its
- * context checked out, what it cost, how it scored, and what it is waiting on.
- *
- * Each of these is a section, and a section with nothing to say is left out.
- * A run that nothing scored shows no scores heading over an empty space.
+ * The rows about a run as a whole, at the end of its rows in the outline: how
+ * it started and ended, where its time went, what it cost, what assembly did
+ * beyond the tree, whether its context checks out, how it scored, and what it
+ * is waiting on.
  *
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
 import type {
   HostRecordsState,
+  TimelineEvent,
   RunReport,
   RunSlots,
   RunVerification,
@@ -18,14 +18,20 @@ import type {
   SuspendedCallView,
   TimelineRun,
 } from '@rrharvey/whorl-devtools'
-import { createSignal, For, Show } from 'solid-js'
+import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
 import type { ScoreRecord } from '../api.js'
 import { isNotConfigured } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
 import { errorMessage } from '../components/Notice.jsx'
-import { formatRollup } from '../format.js'
+import type { Thing } from '../chat.js'
+import { JsonView } from '../components/JsonView.jsx'
+import { formatExactMs, formatRollup, formatShare, recordedText } from '../format.js'
+import type { RunSection } from '../outline.js'
+import { Callout, CliFoot, ExactParts } from './pieces.jsx'
+import { recordedPart } from '../components/ContentParts.jsx'
+import type { ContentSummary } from '@rrharvey/whorl-devtools'
 import { costGaps } from '../run-report.js'
 
 /** One titled block of the side panel. */
@@ -94,10 +100,117 @@ export type OnResume = (
   result: { readonly content: string; readonly isError?: boolean },
 ) => Promise<ResumeOutcome>
 
-export function RunSections(props: {
-  readonly run: TimelineRun
+/** One line on what a run-wide row holds, for the row while it is shut. */
+export function runSectionSummary(
+  section: RunSection,
+  report: RunReport | undefined,
+  events: readonly TimelineEvent[],
+  runId: string,
+): string {
+  if (section === 'facts') {
+    const facts = runFacts(events, runId)
+    return [
+      facts.runKind === undefined ? '' : `runKind ${facts.runKind}`,
+      facts.agent === undefined ? '' : `agent ${facts.agent}`,
+      facts.eval === undefined ? '' : 'eval run',
+      facts.failure === undefined
+        ? ''
+        : `run.failed · ${recordedText(facts.failure['code'], '?')} · ${recordedText(facts.failure['message'], '')}`,
+      facts.endedBy === undefined ? '' : `endedBy ${facts.endedBy}`,
+      facts.cancelled === undefined ? '' : 'run.cancelled',
+      facts.pauses.length === 0 ? '' : `${facts.pauses.length} run.paused`,
+    ]
+      .filter((part) => part !== '')
+      .join(' · ')
+  }
+  if (section === 'time') {
+    return report === undefined
+      ? ''
+      : timeLines(report.time)
+          .map((line) => `${line.label} ${formatExactMs(line.ms)}`)
+          .join(' · ')
+  }
+  if (section === 'cost') {
+    if (report === undefined) return ''
+    const spent = formatRollup(report.cost)
+    const gaps = costGaps(report.cost)
+    return [spent ?? 'nothing priced', gaps.length === 0 ? '' : `left out: ${gaps.join(', ')}`]
+      .filter((part) => part !== '')
+      .join(' · ')
+  }
+  if (section === 'deviations') {
+    const found = deviationsOf(events, runId)
+    if (found.length === 0) return 'none'
+    const kinds = [...new Set(found.map((each) => each.kind))]
+    return `${found.length} · ${kinds.join(', ')}`
+  }
+  if (section === 'waiting') return 'answer the tool the run is waiting on'
+  if (section === 'check') return 'rebuilds each request and checks its hash'
+  if (section === 'scores') return 'what scorers said about the run'
+  return 'replay the run under a changed prompt'
+}
+
+/** Recorded content parts, read off a payload. Undefined when there are none. */
+function partsOf(value: unknown): readonly ContentSummary[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const parts = value.map(recordedPart).filter((part) => part !== undefined)
+  return parts.length === 0 ? undefined : parts
+}
+
+/** What a run's start and end events record beyond its outcome. */
+export function runFacts(
+  events: readonly TimelineEvent[],
+  runId: string,
+): {
+  readonly runKind?: string
+  readonly agent?: string
+  readonly eval?: Record<string, unknown>
+  readonly failure?: Record<string, unknown>
+  readonly endedBy?: string
+  readonly started?: TimelineEvent
+  /** The `run.cancelled` payload, with what the model had sent before it stopped. */
+  readonly cancelled?: Record<string, unknown>
+  /** Each `run.paused`: the step it paused in and the conversation head then. */
+  readonly pauses: readonly Record<string, unknown>[]
+  /** Each `run.status.changed` about this run, which the conversation's stream carries. */
+  readonly statuses: readonly Record<string, unknown>[]
+} {
+  const own = events.filter((event) => String(event.runId) === runId)
+  const cancelled = own.find((event) => event.type === 'run.cancelled')
+  const started = own.find((event) => event.type === 'run.started')
+  const failed = own.find((event) => event.type === 'run.failed')
+  const completed = own.find((event) => event.type === 'run.completed')
+  const start = fields(started?.payload)
+  const evalBlock = start['eval']
+  const endedBy = fields(completed?.payload)['endedBy']
+  return {
+    ...(typeof start['runKind'] === 'string' ? { runKind: start['runKind'] } : {}),
+    ...(typeof start['agent'] === 'string' ? { agent: start['agent'] } : {}),
+    ...(typeof evalBlock === 'object' && evalBlock !== null ? { eval: fields(evalBlock) } : {}),
+    ...(failed === undefined ? {} : { failure: fields(failed.payload) }),
+    ...(typeof endedBy === 'string' ? { endedBy } : {}),
+    ...(started === undefined ? {} : { started }),
+    ...(cancelled === undefined ? {} : { cancelled: fields(cancelled.payload) }),
+    pauses: own
+      .filter((event) => event.type === 'run.paused')
+      .map((event) => fields(event.payload)),
+    statuses: events
+      .filter((event) => event.type === 'run.status.changed')
+      .map((event) => fields(event.payload))
+      .filter((payload) => String(payload['runId']) === runId),
+  }
+}
+
+/** The body of one run-wide row. */
+export function RunSectionBody(props: {
+  readonly section: RunSection
+  readonly conversationId: string
+  readonly run: TimelineRun | undefined
+  readonly runId: string
   /** The run's report, from the timeline. Absent from a server that sends none. */
   readonly report: RunReport | undefined
+  /** The events of the path on screen. */
+  readonly events: readonly TimelineEvent[]
   /** Whether the server could read the host's records into the reports. */
   readonly hostRecordsState: HostRecordsState | undefined
   readonly priceSheet: { readonly version: string; readonly currency: string } | undefined
@@ -105,99 +218,437 @@ export function RunSections(props: {
   readonly onResume: OnResume
   /** Open the panel that replays this run under a changed prompt. */
   readonly onTry: (runId: string) => void
+  readonly onInspect: (thing: Thing) => void
 }) {
+  const split = () => (props.report === undefined ? [] : timeLines(props.report.time))
+  const elapsed = () => props.report?.time.elapsedMs ?? 0
+  const facts = () => runFacts(props.events, props.runId)
   return (
-    <>
-      <Show when={props.answers.suspended} keyed>
-        {(waiting) => (
-          <Section title="waiting on a client-side call">
-            <ResumePanel runId={String(props.run.runId)} call={waiting} onResume={props.onResume} />
-          </Section>
-        )}
-      </Show>
-
-      <Show when={props.answers.suspendedLoading}>
-        <p class="rail-hint">Checking whether the run is waiting on anything…</p>
-      </Show>
-
-      <Section title="context check">
-        <Show
-          when={props.answers.verifyError === undefined}
-          fallback={
-            <p class="rail-hint">
-              {isNotConfigured(props.answers.verifyError)
-                ? 'No renderer on this server, so the context cannot be rebuilt to check.'
-                : `The check could not run: ${errorMessage(props.answers.verifyError)}`}
-            </p>
-          }
-        >
-          <Show
-            when={props.answers.verification}
-            keyed
-            fallback={<p class="rail-hint">{props.answers.verifyLoading ? 'Checking…' : ''}</p>}
-          >
-            {(report) => (
-              <>
-                <Fact
-                  label="status"
-                  hint="clean: every step's rebuilt request has its recorded hash. diverged: one does not. incomplete: a step could not be rebuilt."
+    <div class="tab-body">
+      <Switch>
+        <Match when={props.section === 'facts'}>
+          <Fact label="runId">{props.runId}</Fact>
+          <Show when={props.run?.parentRunId} keyed>
+            {(parent) => (
+              <Fact label="parentRunId" hint="The run that started this one.">
+                <button
+                  type="button"
+                  class="link-button mono"
+                  onClick={() => props.onInspect({ kind: 'run', runId: String(parent) })}
                 >
-                  <Badge kind={report.status === 'clean' ? 'ok' : 'error'}>{report.status}</Badge>
+                  {String(parent)}
+                </button>
+              </Fact>
+            )}
+          </Show>
+          <Show when={facts().runKind} keyed>
+            {(kind) => <Fact label="runKind">{kind}</Fact>}
+          </Show>
+          <Show when={facts().agent} keyed>
+            {(agent) => <Fact label="agent">{agent}</Fact>}
+          </Show>
+          <Show when={facts().started?.envelope} keyed>
+            {(envelope) => (
+              <>
+                <Fact label="initiator" hint="Who started the run, off run.started's envelope.">
+                  {envelope.initiator}
                 </Fact>
-                <For each={report.steps}>
-                  {(step) => (
-                    <Fact label={`step ${step.stepIndex}`}>
-                      <span title={stepDetail(step)}>
-                        <Badge kind={step.status}>{step.status}</Badge>
-                      </span>
-                    </Fact>
-                  )}
-                </For>
+                <Fact label="principal" hint="The identity the run acts for.">
+                  {envelope.principal}
+                </Fact>
+                <Fact label="traceId">{envelope.traceId}</Fact>
               </>
             )}
           </Show>
-        </Show>
-      </Section>
-
-      <Show when={props.report} keyed>
-        {(report) => (
-          <CostSection
-            cost={report.cost}
-            hostRecordsState={props.hostRecordsState}
-            priceSheet={props.priceSheet}
-          />
-        )}
-      </Show>
-
-      <Show when={props.answers.scores} keyed>
-        {(rows) => (
-          <Section title="scores">
-            <Show
-              when={rows.length > 0}
-              fallback={<p class="rail-hint">Nothing has scored this run.</p>}
-            >
-              <For each={rows}>
-                {(score) => (
-                  <div class="fact">
-                    <span class="fact-label mono">{score.scorerId}</span>
-                    <span class="fact-value">
-                      {score.outcome.state === 'scored'
-                        ? score.outcome.value
-                        : `${score.outcome.state} — ${score.outcome.message}`}
-                    </span>
-                  </div>
+          <Show when={facts().eval} keyed>
+            {(provenance) => (
+              <JsonView value={provenance} label="eval · where this eval run came from" />
+            )}
+          </Show>
+          <Show when={facts().failure} keyed>
+            {(failure) => (
+              <Callout kind="bad">
+                <span class="mono">run.failed · code {recordedText(failure['code'], '?')}</span>
+                <Show when={typeof failure['retriable'] === 'boolean'}>
+                  <span class="mono"> · retriable {recordedText(failure['retriable'])}</span>
+                </Show>
+                <span class="callout-detail">{recordedText(failure['message'], '')}</span>
+              </Callout>
+            )}
+          </Show>
+          <Show when={facts().endedBy} keyed>
+            {(toolCallId) => (
+              <Fact label="endedBy" hint="The tool call whose answer ended the run.">
+                <button
+                  type="button"
+                  class="link-button mono"
+                  onClick={() => props.onInspect({ kind: 'tool', toolCallId })}
+                >
+                  {toolCallId}
+                </button>
+              </Fact>
+            )}
+          </Show>
+          <Show when={facts().cancelled} keyed>
+            {(cancelled) => (
+              <div class="req-group">
+                <p class="mono req-group-title">
+                  run.cancelled · what the model had sent when the run stopped
+                </p>
+                <Fact label="deltaCount">{recordedText(cancelled['deltaCount'], '—')}</Fact>
+                <Show when={typeof cancelled['firstTokenAt'] === 'number'}>
+                  <Fact label="firstTokenAt">
+                    {new Date(Number(cancelled['firstTokenAt'])).toISOString()}
+                  </Fact>
+                </Show>
+                <Show when={typeof cancelled['lastTokenAt'] === 'number'}>
+                  <Fact label="lastTokenAt">
+                    {new Date(Number(cancelled['lastTokenAt'])).toISOString()}
+                  </Fact>
+                </Show>
+                <Show
+                  when={partsOf(cancelled['parts'])}
+                  keyed
+                  fallback={<p class="rail-hint">No partial output was recorded.</p>}
+                >
+                  {(parts) => <ExactParts parts={parts} />}
+                </Show>
+                <Show
+                  when={cancelled['usage']}
+                  keyed
+                  fallback={<Fact label="usage">not reported</Fact>}
+                >
+                  {(usage) => <JsonView value={usage} label="usage · as recorded" />}
+                </Show>
+              </div>
+            )}
+          </Show>
+          <For each={facts().pauses}>
+            {(pause) => (
+              <Fact label="run.paused" hint="The run stopped to wait on a client-side call.">
+                stepIndex {recordedText(pause['stepIndex'], '?')} · head{' '}
+                {recordedText(pause['head'], '?')}
+              </Fact>
+            )}
+          </For>
+          <For each={facts().statuses}>
+            {(status) => (
+              <Fact label="run.status.changed">
+                {recordedText(status['status'], '?')}
+                {status['toolCallId'] === undefined
+                  ? ''
+                  : ` · toolCallId ${recordedText(status['toolCallId'])}`}
+              </Fact>
+            )}
+          </For>
+          <Show when={props.run} keyed>
+            {(run) => (
+              <>
+                <Fact label="stepCount">{run.stepCount}</Fact>
+                <Fact label="modelCalls">{run.modelCalls}</Fact>
+                <Fact label="toolCalls">{run.toolCalls}</Fact>
+              </>
+            )}
+          </Show>
+        </Match>
+        <Match when={props.section === 'waiting'}>
+          <Show
+            when={props.answers.suspended}
+            keyed
+            fallback={
+              <p class="rail-hint">
+                {props.answers.suspendedLoading
+                  ? 'Checking whether the run is waiting on anything…'
+                  : 'The run is not waiting on anything.'}
+              </p>
+            }
+          >
+            {(waiting) => (
+              <ResumePanel runId={props.runId} call={waiting} onResume={props.onResume} />
+            )}
+          </Show>
+        </Match>
+        <Match when={props.section === 'time'}>
+          <Show
+            when={split().length > 0}
+            fallback={<p class="rail-hint">The server sent no time split for this run.</p>}
+          >
+            <div class="phasebar" aria-hidden="true">
+              <For each={split()}>
+                {(part) => (
+                  <span
+                    class={`phase phase-bucket-${part.key}`}
+                    style={{ 'flex-grow': String(Math.max(part.ms, 1)) }}
+                    title={`${part.label} · ${formatExactMs(part.ms)}`}
+                  />
                 )}
               </For>
+            </div>
+            <table class="ptable">
+              <tbody>
+                <For each={split()}>
+                  {(part) => (
+                    <tr title={part.hint}>
+                      <td>
+                        <span class={`phase-dot phase-bucket-${part.key}`} />
+                        {part.label}
+                      </td>
+                      <td class="num mono">{formatExactMs(part.ms)}</td>
+                      <td class="num mono">{formatShare(part.ms, elapsed())}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+            <Show when={props.report?.time.open === true}>
+              <p class="rail-hint">
+                The run has not ended. Its open calls are not timed against the clock yet.
+              </p>
             </Show>
-          </Section>
+          </Show>
+          <CliFoot
+            command={`whorl runs report ${props.runId} --conversation ${props.conversationId}`}
+          />
+        </Match>
+        <Match when={props.section === 'cost'}>
+          <Show
+            when={props.report}
+            keyed
+            fallback={<p class="rail-hint">The server sent no report for this run.</p>}
+          >
+            {(report) => (
+              <CostSection
+                cost={report.cost}
+                hostRecordsState={props.hostRecordsState}
+                priceSheet={props.priceSheet}
+              />
+            )}
+          </Show>
+          <CliFoot
+            command={`whorl runs cost ${props.runId} --conversation ${props.conversationId}`}
+          />
+        </Match>
+        <Match when={props.section === 'deviations'}>
+          <Show
+            when={deviationsOf(props.events, props.runId).length > 0}
+            fallback={
+              <p class="rail-hint">
+                None. Assembly did nothing in this run that the conversation tree does not imply.
+              </p>
+            }
+          >
+            <For each={deviationsOf(props.events, props.runId)}>
+              {(deviation) => (
+                <p class="req-deviation mono">
+                  <Show when={deviation.stepIndex !== undefined}>
+                    <button
+                      type="button"
+                      class="link-button mono"
+                      onClick={() =>
+                        props.onInspect({
+                          kind: 'call',
+                          runId: props.runId,
+                          stepIndex: deviation.stepIndex ?? 0,
+                        })
+                      }
+                    >
+                      step {deviation.stepIndex}
+                    </button>{' '}
+                  </Show>
+                  <span class="mark mark-dev">{deviation.kind}</span> {deviation.rest}
+                </p>
+              )}
+            </For>
+          </Show>
+        </Match>
+        <Match when={props.section === 'check'}>
+          <ContextCheck answers={props.answers} />
+          <CliFoot
+            command={`whorl runs verify ${props.runId} --conversation ${props.conversationId}`}
+          />
+        </Match>
+        <Match when={props.section === 'scores'}>
+          <Show when={props.answers.scores} keyed fallback={<p class="rail-hint">Loading…</p>}>
+            {(rows) => (
+              <Show
+                when={rows.length > 0}
+                fallback={<p class="rail-hint">Nothing has scored this run.</p>}
+              >
+                <For each={rows}>
+                  {(score) => (
+                    <div class="fact">
+                      <span class="fact-label mono">{score.scorerId}</span>
+                      <span class="fact-value">
+                        {score.outcome.state === 'scored'
+                          ? score.outcome.value
+                          : `${score.outcome.state} — ${score.outcome.message}`}
+                      </span>
+                    </div>
+                  )}
+                </For>
+              </Show>
+            )}
+          </Show>
+        </Match>
+        <Match when={props.section === 'try'}>
+          <button type="button" class="try-open" onClick={() => props.onTry(props.runId)}>
+            try this run again
+          </button>
+        </Match>
+      </Switch>
+    </div>
+  )
+}
+
+/** Whether every step's rebuilt request has its recorded hash. */
+function ContextCheck(props: { readonly answers: RunAnswers }) {
+  return (
+    <Show
+      when={props.answers.verifyError === undefined}
+      fallback={
+        <p class="rail-hint">
+          {isNotConfigured(props.answers.verifyError)
+            ? 'No renderer on this server, so the context cannot be rebuilt to check.'
+            : `The check could not run: ${errorMessage(props.answers.verifyError)}`}
+        </p>
+      }
+    >
+      <Show
+        when={props.answers.verification}
+        keyed
+        fallback={<p class="rail-hint">{props.answers.verifyLoading ? 'Checking…' : ''}</p>}
+      >
+        {(report) => (
+          <>
+            <Fact
+              label="status"
+              hint="clean: every step's rebuilt request has its recorded hash. diverged: one does not. incomplete: a step could not be rebuilt."
+            >
+              <Badge kind={report.status === 'clean' ? 'ok' : 'error'}>{report.status}</Badge>
+            </Fact>
+            <For each={report.steps}>
+              {(step) => (
+                <Fact label={`step ${step.stepIndex}`}>
+                  <span title={stepDetail(step)}>
+                    <Badge kind={step.status}>{step.status}</Badge>
+                  </span>
+                </Fact>
+              )}
+            </For>
+          </>
         )}
       </Show>
-
-      <button type="button" class="try-open" onClick={() => props.onTry(String(props.run.runId))}>
-        try this run again
-      </button>
-    </>
+    </Show>
   )
+}
+
+function fields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return {}
+  const found: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value)) found[key] = entry
+  return found
+}
+
+/** One thing assembly did in one step that the conversation tree does not imply. */
+interface StepDeviation {
+  readonly stepIndex: number | undefined
+  readonly kind: string
+  readonly rest: string
+}
+
+/** Every deviation the run's `context.assembled` events recorded, step by step. */
+export function deviationsOf(
+  events: readonly TimelineEvent[],
+  runId: string,
+): readonly StepDeviation[] {
+  const found: StepDeviation[] = []
+  for (const event of events) {
+    if (event.runId !== runId || event.type !== 'context.assembled') continue
+    const recorded = fields(event.payload)['deviations']
+    if (!Array.isArray(recorded)) continue
+    for (const deviation of recorded) {
+      const { kind, ...rest } = fields(deviation)
+      found.push({
+        stepIndex: event.stepIndex,
+        kind: typeof kind === 'string' ? kind : 'unknown',
+        rest: Object.keys(rest).length === 0 ? '' : JSON.stringify(rest),
+      })
+    }
+  }
+  return found
+}
+
+/** One line of the run's time split, as the server measured it. */
+interface TimeLine {
+  readonly key: string
+  readonly label: string
+  readonly hint: string
+  readonly ms: number
+}
+
+/** The part of a bucket the host's outside calls covered, as a sentence, or nothing. */
+function outside(ms: number | undefined): string {
+  return ms === undefined || ms === 0
+    ? ''
+    : ` ${formatExactMs(ms)} of it in the host's outside calls.`
+}
+
+/**
+ * Where a run's wall clock went, from the server's split. Each millisecond
+ * went to the innermost thing that held it, so the lines add up to the run's
+ * elapsed time exactly. A line with nothing in it is left out.
+ */
+function timeLines(time: RunReport['time']): readonly TimeLine[] {
+  const { buckets } = time
+  const lines: TimeLine[] = [
+    {
+      key: 'before',
+      label: 'before request',
+      hint: 'Hooks, slot resolvers, step settings and assembly, before each request went out.',
+      ms: buckets.beforeRequest.ms,
+    },
+    {
+      key: 'model',
+      label: 'model calls',
+      hint: `Request sent to response recorded.${
+        buckets.modelCalls.retryWaitMs > 0
+          ? ` ${formatExactMs(buckets.modelCalls.retryWaitMs)} of it planned as waits between retries.`
+          : ''
+      }`,
+      ms: buckets.modelCalls.ms,
+    },
+    {
+      key: 'guardrail',
+      label: 'reply checks',
+      hint: 'The host checking each step’s final text.',
+      ms: buckets.guardrail.ms,
+    },
+    {
+      key: 'tools',
+      label: 'tool calls',
+      hint: `Handlers the host ran, less any run beneath them.${outside(buckets.tools.hostRecordMs)}`,
+      ms: buckets.tools.ms,
+    },
+    {
+      key: 'client',
+      label: 'waiting on a client',
+      hint: 'Paused on a client-side tool. This is not counted as active time.',
+      ms: buckets.clientWait.ms,
+    },
+    {
+      key: 'subruns',
+      label: 'runs beneath',
+      hint: 'Runs this run started, such as a compaction or a sub-agent.',
+      ms: buckets.subRuns.ms,
+    },
+    {
+      key: 'other',
+      label: 'everything else',
+      hint: 'Writing events, and any stretch no call covered.',
+      ms: buckets.other.ms,
+    },
+  ]
+  return lines.filter((line) => line.ms > 0)
 }
 
 /**

@@ -1,14 +1,14 @@
 /**
  * The conversation as a chat, and the first thing a reader sees.
  *
- * Replies are drawn as Markdown. Tool calls sit in the same column as the
- * messages, each as a one-line card. Under each run's last message is one quiet
- * line that sums the run up.
+ * Replies are drawn as Markdown, one block per recorded part. Tool calls sit in
+ * the same column as the messages, each as a one-line card. Under each run's
+ * last message is one quiet line that sums the run up.
  *
- * Three things open in place, so the reader never loses their spot. A tool
- * card opens to its arguments and result. A run line opens to a table of its
- * model calls and tool calls. A fork marker opens to the other ways the conversation went. Anything deeper
- * goes to the side panel through "inspect", and from there to the event stream.
+ * A message opens in place to what was recorded about it. A tool card opens in
+ * place to its arguments and result. A fork marker opens to the other ways the
+ * conversation went. A run line, and "inspect" on a tool card, reveal their
+ * rows in the inspector beside the chat, which shows each run in full.
  *
  * Trouble is marked here and never left for a deeper level: a failed tool, a
  * model request sent again, a run still waiting. A reply a guardrail checked
@@ -29,7 +29,7 @@ import {
   argumentsLine,
   guardrailBadge,
   sameThing,
-  textOf,
+  textsOf,
   type ChatItem,
   type ChatRun,
   type ChatToolCall,
@@ -41,11 +41,10 @@ import { Markdown } from '../components/Markdown.jsx'
 import { spendUpTo } from '../folds.js'
 import { formatExactMs, formatRollup, formatSpend, formatTokens } from '../format.js'
 import { findReport } from '../run-report.js'
-import type { BranchOption } from '../stream.js'
-import { buildTrace } from '../trace.js'
+import type { BranchOption, StreamItem } from '../stream.js'
 import { HostRecordLine, Recorded, toolBadge, toolWord } from './pieces.jsx'
 import { runElapsed } from './RunSections.jsx'
-import { RunTraceTable } from './RunTrace.jsx'
+import { MessageDetail } from './MessageDetail.jsx'
 
 type Node = ConversationTreeView['nodes'][number]
 type MessageItem = Extract<ChatItem<TimelineEvent>, { kind: 'message' }>
@@ -73,11 +72,15 @@ export function ChatView(props: {
   readonly chat: readonly ChatItem<TimelineEvent>[]
   /** The events of the path on screen, which the run lines count over. */
   readonly events: readonly TimelineEvent[]
+  readonly items: readonly StreamItem<TimelineEvent>[]
+  readonly tree: ConversationTreeView
   readonly timeline: ConversationTimeline
   readonly nodeById: ReadonlyMap<string, Node>
   readonly hostRecords: readonly HostRecord[]
-  /** What the side panel has open, so its place in the chat is ringed. */
+  /** What holds the inspector's focused row, so its place in the chat is ringed. */
   readonly selected: Thing | undefined
+  /** The messages open in place, by node id. */
+  readonly openMessages: ReadonlySet<string>
   readonly onInspect: (thing: Thing) => void
   readonly onShowEvents: (thing: Thing) => void
   readonly onChoose: (atNodeId: string, nodeId: string) => void
@@ -102,7 +105,7 @@ export function ChatView(props: {
   const Message = (given: { readonly item: MessageItem }) => {
     const node = (): Node => given.item.node
     const thing: Thing = { kind: 'message', nodeId: given.item.node.nodeId }
-    const words = (): string | undefined => textOf(node())
+    const words = (): readonly string[] | undefined => textsOf(node())
     const fromModel = (): boolean => node().role === 'assistant'
     const call: Thing | undefined =
       given.item.runId !== undefined && given.item.stepIndex !== undefined
@@ -116,7 +119,9 @@ export function ChatView(props: {
           class="chat-msg"
           classList={{
             [`chat-msg-${node().role}`]: true,
-            selected: isSelected(thing) || (call !== undefined && isSelected(call)),
+            selected:
+              props.openMessages.has(given.item.node.nodeId) ||
+              (call !== undefined && isSelected(call)),
           }}
         >
           <Show when={node().role !== 'user' && node().role !== 'assistant'}>
@@ -125,12 +130,16 @@ export function ChatView(props: {
           <div class="chat-body">
             <Switch fallback={<ContentParts parts={node().parts} />}>
               <Match when={words() !== undefined && fromModel() && !raw().has(node().nodeId)}>
-                <Markdown source={words() ?? ''} />
+                <For each={words()}>{(text) => <Markdown source={text} />}</For>
               </Match>
               <Match when={words() !== undefined}>
-                <p class="chat-plain" classList={{ mono: fromModel() }}>
-                  {words()}
-                </p>
+                <For each={words()}>
+                  {(text) => (
+                    <p class="chat-plain" classList={{ mono: fromModel() }}>
+                      {text}
+                    </p>
+                  )}
+                </For>
               </Match>
               <Match when={node().parts.length === 0}>
                 <p class="dim">No content.</p>
@@ -150,7 +159,12 @@ export function ChatView(props: {
                   onClick={() => {
                     const held = steps.at(-1)
                     if (given.item.runId !== undefined && held !== undefined) {
-                      props.onInspect({ kind: 'call', runId: given.item.runId, stepIndex: held })
+                      props.onInspect({
+                        kind: 'call',
+                        runId: given.item.runId,
+                        stepIndex: held,
+                        section: 'response',
+                      })
                     }
                   }}
                 >
@@ -167,7 +181,10 @@ export function ChatView(props: {
                   class="link-button"
                   title={`${checked.checks.map((check) => `${check.guardrailId}${check.ending === true ? ' (a tool’s ending)' : ''}: ${check.verdict}`).join('\n')}\nOpen the model call to see the checks.`}
                   onClick={() => {
-                    if (call !== undefined) props.onInspect(call)
+                    const { runId, stepIndex } = given.item
+                    if (runId !== undefined && stepIndex !== undefined) {
+                      props.onInspect({ kind: 'call', runId, stepIndex, section: 'response' })
+                    }
                   }}
                 >
                   <Badge kind={guardrailBadge(checked.verdict).kind}>
@@ -193,10 +210,24 @@ export function ChatView(props: {
             <button type="button" onClick={() => props.onReplyHere(node().nodeId)}>
               reply here
             </button>
-            <button type="button" onClick={() => props.onInspect(thing)}>
-              inspect
+            <button
+              type="button"
+              aria-expanded={props.openMessages.has(node().nodeId)}
+              onClick={() => props.onInspect(thing)}
+            >
+              {props.openMessages.has(node().nodeId) ? 'close' : 'inspect'}
             </button>
           </div>
+          <Show when={props.openMessages.has(node().nodeId)}>
+            <MessageDetail
+              item={given.item}
+              events={props.events}
+              items={props.items}
+              tree={props.tree}
+              onInspect={props.onInspect}
+              onShowEvents={props.onShowEvents}
+            />
+          </Show>
         </article>
       </Show>
     )
@@ -274,15 +305,10 @@ export function ChatView(props: {
 
   const Run = (item: { readonly run: ChatRun }) => {
     const run = (): ChatRun => item.run
-    const key = `run:${item.run.runId}`
     const thing: Thing = { kind: 'run', runId: item.run.runId }
     const recorded = () => runOf(run().runId)
     const totals = () => spendUpTo(props.events, run().lastIndex).run
     const report = () => findReport(props.timeline.reports, run().runId)
-    const trace = createMemo(() => {
-      const found = report()
-      return found === undefined ? undefined : buildTrace(found)
-    })
     // Checks that changed or blocked a reply. An allow is already on the reply.
     const intervened = () =>
       run().steps.filter(
@@ -315,7 +341,17 @@ export function ChatView(props: {
       // Everything the run's requests sent, cache reads and writes included,
       // so the figure does not shrink when the cache is warm. The report's
       // counts take in the runs beneath and the model calls the host recorded.
-      const tokens = trace()?.tokens
+      const tokens = (() => {
+        const reported = report()
+        if (reported === undefined) return undefined
+        const { modelCalls, hostRecords } = reported.tokens
+        return {
+          inputTokens: modelCalls.inputTokens + hostRecords.inputTokens,
+          outputTokens: modelCalls.outputTokens + hostRecords.outputTokens,
+          cacheReadTokens: modelCalls.cacheReadTokens + hostRecords.cacheReadTokens,
+          cacheWriteTokens: modelCalls.cacheWriteTokens + hostRecords.cacheWriteTokens,
+        }
+      })()
       const counted = totals()
       if (tokens !== undefined && tokens.inputTokens + tokens.outputTokens > 0) {
         const sent = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens
@@ -337,16 +373,13 @@ export function ChatView(props: {
       return parts.join(' · ')
     }
     return (
-      <div class="chat-run" classList={{ open: opened().has(key), selected: isSelected(thing) }}>
+      <div class="chat-run" classList={{ selected: isSelected(thing) }}>
         <button
           type="button"
           class="chat-run-head"
-          aria-expanded={opened().has(key)}
-          onClick={() => toggle(key)}
+          title="Show this run in the inspector"
+          onClick={() => props.onInspect(thing)}
         >
-          <span class="chat-chevron" aria-hidden="true">
-            ›
-          </span>
           <span class="mono">run {recorded()?.sequence ?? run().runId}</span>
           <Show when={recorded()} keyed>
             {(found) => <Badge kind={outcomeKind(found.outcome)}>{found.outcome}</Badge>}
@@ -380,32 +413,13 @@ export function ChatView(props: {
             </Badge>
           </Show>
         </button>
-        <Show when={opened().has(key)}>
+        {/* With no report, the inspector has no row for a record made
+            outside a tool call, so it is listed here. */}
+        <Show when={report() === undefined && loose().length > 0}>
           <div class="chat-steps">
-            {/* Every model call and tool call of the run, each with what it
-                used and a bar for when it ran. A row opens that call. */}
-            <Show when={trace()} keyed>
-              {(built) => (
-                <RunTraceTable
-                  trace={built}
-                  selected={props.selected}
-                  onInspect={props.onInspect}
-                  onOpenRecord={props.onOpenRecord}
-                />
-              )}
-            </Show>
-            {/* With a report, the table already holds these records. */}
-            <For each={trace() === undefined ? loose() : []}>
+            <For each={loose()}>
               {(record) => <HostRecordLine record={record} onOpen={props.onOpenRecord} />}
             </For>
-            <div class="chat-links">
-              <button type="button" class="link-button" onClick={() => props.onInspect(thing)}>
-                inspect run
-              </button>
-              <button type="button" class="link-button" onClick={() => props.onShowEvents(thing)}>
-                show events
-              </button>
-            </div>
           </div>
         </Show>
       </div>

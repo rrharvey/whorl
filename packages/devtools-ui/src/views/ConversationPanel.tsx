@@ -1,5 +1,5 @@
 /**
- * The side panel for the whole conversation: what it cost and how long it
+ * The conversation row of the inspector, opened: what it cost and how long it
  * took, run by run, and where the money went by model, by tool and by kind of
  * host record.
  *
@@ -8,7 +8,7 @@
  * run started. A run that another run started, such as a compaction, is inside
  * its parent's row. That way each run's cost is counted once.
  *
- * A row opens its run in the panel. The panel ends with the `whorl` command
+ * A row reveals its run in the outline. The body ends with the `whorl` command
  * that prints the same report as JSON. Everything here is log content and
  * reaches the DOM as text nodes only.
  */
@@ -19,7 +19,7 @@ import type { Thing } from '../chat.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { formatExactMs, formatInt, formatRollup, formatTokens } from '../format.js'
 import { costGaps } from '../run-report.js'
-import { CliFoot, PanelHead, Strip, type PanelFrame, type StripCell } from './pieces.jsx'
+import { CliFoot, Strip, type StripCell } from './pieces.jsx'
 import { CostSection, Section } from './RunSections.jsx'
 
 type Breakdown = ConversationReport['breakdown']
@@ -45,7 +45,6 @@ function requestTokens(row: Breakdown['byModel'][number]): number {
 export function ConversationPanel(props: {
   readonly conversationId: string
   readonly report: ConversationReport
-  readonly frame: PanelFrame
   readonly onInspect: (thing: Thing) => void
 }) {
   const currency = () => props.report.cost.total?.currency
@@ -95,12 +94,6 @@ export function ConversationPanel(props: {
 
   return (
     <>
-      <PanelHead
-        kind="conversation"
-        title="the whole conversation"
-        hint={props.conversationId}
-        frame={props.frame}
-      />
       <Strip cells={strip()} />
       <Show when={props.report.runs.length > 0}>
         <Section title="runs">

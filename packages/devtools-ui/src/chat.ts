@@ -14,6 +14,7 @@
  * here" without a second lookup. Framework-free and unit-tested.
  */
 
+import type { CallSection } from './outline.js'
 import type { ConversationTreeView } from '@rrharvey/whorl-devtools'
 import { isEventType, type EventType } from '@rrharvey/whorl-events'
 import type { FoldEvent } from './folds.js'
@@ -32,7 +33,13 @@ export type ChatEvent = StreamEvent & FoldEvent
 export type Thing =
   | { readonly kind: 'message'; readonly nodeId: string }
   | { readonly kind: 'tool'; readonly toolCallId: string }
-  | { readonly kind: 'call'; readonly runId: string; readonly stepIndex: number }
+  | {
+      readonly kind: 'call'
+      readonly runId: string
+      readonly stepIndex: number
+      /** The part of the call to open, when the thing that led here is about one part. */
+      readonly section?: CallSection
+    }
   | { readonly kind: 'run'; readonly runId: string }
   /** The whole conversation added up: its runs, its cost and where the money went. */
   | { readonly kind: 'conversation' }
@@ -520,15 +527,19 @@ export function firstEventOf<E extends ChatEvent>(
   })
 }
 
-/** The text of a message, where every part of it is text. Anything else needs the parts view. */
-export function textOf(node: Node): string | undefined {
+/**
+ * The text of each part of a message, where every part is text. Anything else
+ * needs the parts view. The parts stay apart, because a separator between them
+ * was never recorded.
+ */
+export function textsOf(node: Node): readonly string[] | undefined {
   if (node.parts.length === 0) return undefined
   const words: string[] = []
   for (const part of node.parts) {
     if (part.kind !== 'inline' || !part.mediaType.startsWith('text/')) return undefined
     words.push(part.text)
   }
-  return words.join('\n\n')
+  return words
 }
 
 /** Arguments on one line, for the closed card. JSON is flattened to `key: value` pairs. */

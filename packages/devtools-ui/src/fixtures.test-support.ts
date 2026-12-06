@@ -33,7 +33,16 @@ export function node(
   return {
     nodeId: id(nodeId),
     role: id(role),
-    parts: [{ kind: 'inline', mediaType: 'text/plain', bytes: 12, text: `said by ${role}` }],
+    parts: [
+      {
+        kind: 'inline',
+        mediaType: 'text/plain',
+        bytes: 12,
+        hash: 'sha256:00',
+        tags: ['user-content'],
+        text: `said by ${role}`,
+      },
+    ],
     interrupted: false,
     onPath: true,
     ts: 100,
@@ -62,10 +71,19 @@ export function event(
 ): TimelineEvent {
   const { runId, causedByRunId, ...rest } = extra
   return {
+    id: `ev-${runId ?? 'conversation'}-${seq}`,
     seq,
     ts,
     type,
     payload: {},
+    envelope: {
+      ev: 1,
+      v: 1,
+      traceId: 'trace-1',
+      tenantId: 'tenant-1',
+      initiator: 'system',
+      principal: 'person-1',
+    },
     ...rest,
     ...(runId === undefined ? {} : { runId: id<TimelineEvent['runId'] & string>(runId) }),
     ...(causedByRunId === undefined

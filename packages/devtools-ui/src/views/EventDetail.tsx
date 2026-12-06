@@ -103,6 +103,7 @@ export function EventDetail(props: {
           {(node) => <ContentParts parts={node.parts} />}
         </Show>
         <JsonView value={props.event.payload} />
+        <JsonView value={{ id: props.event.id, ...props.event.envelope }} label="envelope" />
         {/* Only a row that appended a message is somewhere a reply can fork
             from. `branch.created` also carries a `nodeId`, but that is the
             node forked from and no message of its own, so the type is checked

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-tools",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "The tool declaration: what a tool is, and how a replay matches its calls",
   "repository": {
     "type": "git",

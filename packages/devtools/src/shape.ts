@@ -19,12 +19,16 @@ export type ContentSummary =
       readonly kind: 'inline'
       readonly mediaType: string
       readonly bytes: number
+      readonly hash: string
+      readonly tags: readonly string[]
       readonly text: string
     }
   | {
       readonly kind: 'ref'
       readonly mediaType: string
       readonly bytes: number
+      readonly hash: string
+      readonly tags: readonly string[]
       readonly uri: string
       readonly preview?: string
     }
@@ -39,13 +43,22 @@ export type ContentSummary =
 /** Turns a content part into what the dev tools show. */
 export function summarizeContent(part: ContentPart): ContentSummary {
   if (part.kind === 'inline') {
-    return { kind: 'inline', mediaType: part.mediaType, bytes: part.bytes, text: part.data }
+    return {
+      kind: 'inline',
+      mediaType: part.mediaType,
+      bytes: part.bytes,
+      hash: part.hash,
+      tags: part.tags,
+      text: part.data,
+    }
   }
   if (part.kind === 'ref') {
     return {
       kind: 'ref',
       mediaType: part.mediaType,
       bytes: part.bytes,
+      hash: part.hash,
+      tags: part.tags,
       uri: part.uri,
       ...(part.preview === undefined ? {} : { preview: part.preview }),
     }

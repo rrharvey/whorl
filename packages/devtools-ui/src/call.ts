@@ -83,8 +83,17 @@ export interface CallDetail<E extends TraceEvent = TraceEvent> {
   readonly usage?: Usage
   /** The provider's usage object as it sent it. */
   readonly providerUsage?: unknown
-  /** On a failed call: the failure's code, message and HTTP status. */
-  readonly failure?: { readonly code?: string; readonly message?: string; readonly status?: number }
+  /** On a failed or abandoned call: the failure's code, message, HTTP status and whether it could be retried. */
+  readonly failure?: {
+    readonly code?: string
+    readonly message?: string
+    readonly status?: number
+    readonly retriable?: boolean
+  }
+  /** The process that sent the request died, and recovery closed it later. */
+  readonly abandoned?: true
+  /** On a failed call: the output that streamed before it failed, as recorded. */
+  readonly partial?: readonly unknown[]
   /** Set when the model wrote something shaped like a tool call that could not be read as one. */
   readonly missedToolCall?: unknown
   readonly firstTokenAt?: number
@@ -140,9 +149,12 @@ export function callDetail<E extends TraceEvent>(
   const response =
     own.findLast(
       (event) =>
-        event.type === 'model.response.completed' || event.type === 'model.response.failed',
+        event.type === 'model.response.completed' ||
+        event.type === 'model.response.failed' ||
+        event.type === 'model.request.abandoned',
     ) ?? undefined
-  const failed = response?.type === 'model.response.failed'
+  const abandoned = response?.type === 'model.request.abandoned'
+  const failed = response?.type === 'model.response.failed' || abandoned
   const asked = fields(request?.payload)
   const answered = fields(response?.payload)
   const usageFields = fields(fields(answered['usage'])['normalized'])
@@ -175,6 +187,8 @@ export function callDetail<E extends TraceEvent>(
       ? undefined
       : calls.find((call) => String(call.runId) === runId && call.seq === response.seq)
 
+  const parts: unknown = answered['parts']
+  const streamed: readonly unknown[] = Array.isArray(parts) ? parts : []
   const failureCode = text(answered['code'])
   const failureMessage = text(answered['message'])
   const failureStatus = count(answered['status'])
@@ -203,8 +217,16 @@ export function callDetail<E extends TraceEvent>(
             ...kept('code', failureCode),
             ...kept('message', failureMessage),
             ...kept('status', failureStatus),
+            ...kept(
+              'retriable',
+              typeof answered['retriable'] === 'boolean' ? answered['retriable'] : undefined,
+            ),
           },
         }
+      : {}),
+    ...(abandoned ? { abandoned: true as const } : {}),
+    ...(response?.type === 'model.response.failed' && streamed.length > 0
+      ? { partial: streamed }
       : {}),
     ...kept('missedToolCall', answered['missedToolCall']),
     ...kept('firstTokenAt', firstTokenAt),

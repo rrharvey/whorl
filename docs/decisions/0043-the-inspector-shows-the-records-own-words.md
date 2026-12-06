@@ -1,7 +1,8 @@
 # 0043. The inspector shows the record's own words
 
-**Status:** accepted. Recorded on 2026-12-05 from the design notes in
-`devtools-inspector.md`.
+**Status:** accepted, except for the tabs, which
+[record 0049](./0049-the-inspector-is-one-outline.md) replaced. Recorded on 2026-12-05
+from the design notes in `devtools-inspector.md`.
 
 ## Context
 

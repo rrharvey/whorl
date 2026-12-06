@@ -48,6 +48,7 @@ import {
   type ToolChoice,
 } from '@rrharvey/whorl-run'
 import { resolveRestated } from './restated.js'
+import { summarizeContent, type ContentSummary } from './shape.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'
 
 /**
@@ -198,6 +199,8 @@ export interface RequestBlock {
   readonly estimatedTokens?: number
   /** Bytes of stored reasoning the block carries back to the provider that wrote it. */
   readonly reasoningBytes?: number
+  /** The stored reasoning itself, as recorded, and the provider it goes back to. */
+  readonly reasoning?: { readonly provider: string; readonly content: ContentSummary }
   /** The renderer was told to mark this block as the end of a stretch the provider may cache. */
   readonly cacheBreakpoint?: true
   /**
@@ -239,6 +242,22 @@ export interface StepRecord {
   readonly deviations: readonly RecordedDeviation[]
   /** The guardrail notes the loop added to the end of the request, as sent. Absent when there were none. */
   readonly guardrailNotes?: readonly GuardrailNote[]
+  /** Each stretch of messages a summary stood in for, by the ids of its first and last message and of the summary. */
+  readonly substitutions: ContextAssembledPayload['substitutions']
+  /** The proposal hooks that ran, as recorded. Absent when none did. */
+  readonly proposalHookVersions?: ContextAssembledPayload['proposalHookVersions']
+  readonly reducerVersion: string
+  readonly resolverVersions: readonly string[]
+  readonly memberRendererVersions?: readonly string[]
+  readonly toolSchemaVersions: readonly string[]
+  readonly placementPolicy: ContextAssembledPayload['placementPolicy']
+  readonly slotOrderingVersions: readonly string[]
+  readonly restatementSteps: ContextAssembledPayload['restatementSteps']
+  readonly includeInterrupted: boolean
+  /** The seed assembly drew from, when it drew from one. */
+  readonly rngSeed?: string
+  /** The skill catalog as the record holds it: the list, or a pointer back to the step that stated it. */
+  readonly skills?: ContextAssembledPayload['skills']
 }
 
 /** The parts of a rebuilt request that a match and a mismatch both carry. */
@@ -604,6 +623,22 @@ function recordOf(recipe: ContextAssembledPayload): StepRecord {
     renderedHash: recipe.renderedHash,
     deviations: recipe.deviations,
     ...(recipe.guardrailNotes === undefined ? {} : { guardrailNotes: recipe.guardrailNotes }),
+    substitutions: recipe.substitutions,
+    ...(recipe.proposalHookVersions === undefined
+      ? {}
+      : { proposalHookVersions: recipe.proposalHookVersions }),
+    reducerVersion: recipe.reducerVersion,
+    resolverVersions: recipe.resolverVersions,
+    ...(recipe.memberRendererVersions === undefined
+      ? {}
+      : { memberRendererVersions: recipe.memberRendererVersions }),
+    toolSchemaVersions: recipe.toolSchemaVersions,
+    placementPolicy: recipe.placementPolicy,
+    slotOrderingVersions: recipe.slotOrderingVersions,
+    restatementSteps: recipe.restatementSteps,
+    includeInterrupted: recipe.includeInterrupted,
+    ...(recipe.rngSeed === undefined ? {} : { rngSeed: recipe.rngSeed }),
+    ...(recipe.skills === undefined ? {} : { skills: recipe.skills }),
   }
 }
 
@@ -660,6 +695,14 @@ function describeBlocks(
       bytes,
       ...(estimatedTokens === undefined ? {} : { estimatedTokens }),
       ...(reasoningBytes === undefined ? {} : { reasoningBytes }),
+      ...(block.reasoning === undefined
+        ? {}
+        : {
+            reasoning: {
+              provider: block.reasoning.provider,
+              content: summarizeContent(block.reasoning.block),
+            },
+          }),
       ...(block.cacheBreakpoint === true ? { cacheBreakpoint: true as const } : {}),
       ...(block.nodeId !== undefined && kept.has(block.nodeId) ? { kept: true as const } : {}),
     }

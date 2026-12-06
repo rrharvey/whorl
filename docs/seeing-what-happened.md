@@ -50,19 +50,19 @@ spent on outside services, because Whorl never sees inside a tool.
 
 ## Which tool answers which question
 
-The inspector is the side panel of the dev tools web UI. The run report is one turn's
+The inspector is the column of the dev tools web UI that shows every run. The run report is one turn's
 full cost and time. The sections after the table cover both.
 
-| Question                             | Where to look                                        |
-| ------------------------------------ | ---------------------------------------------------- |
-| What did the model see on this step? | The inspector's Request tab, or `whorl runs request` |
-| Does the record match what was sent? | `whorl runs verify`, or the inspector's Request tab  |
-| What did this turn cost, in full?    | The run report, or `whorl runs report`               |
-| Where did the time go?               | The run report's time split                          |
-| What did a model call use?           | The inspector's Usage tab                            |
-| Why did a run fail?                  | The run trace, or a diagnostics trace                |
-| Is anything stuck?                   | `whorl health`                                       |
-| Who did this?                        | The audit trail                                      |
+| Question                             | Where to look                                              |
+| ------------------------------------ | ---------------------------------------------------------- |
+| What did the model see on this step? | A step's Request in the inspector, or `whorl runs request` |
+| Does the record match what was sent? | `whorl runs verify`, or a step's Request in the inspector  |
+| What did this turn cost, in full?    | The run report, or `whorl runs report`                     |
+| Where did the time go?               | The run report's time split                                |
+| What did a model call use?           | A step's Usage in the inspector                            |
+| Why did a run fail?                  | The run's row in the inspector, or a diagnostics trace     |
+| Is anything stuck?                   | `whorl health`                                             |
+| Who did this?                        | The audit trail                                            |
 
 ## The dev tools
 
@@ -70,9 +70,9 @@ full cost and time. The sections after the table cover both.
 client. You type in the browser, and the answer arrives on the same screen that shows
 every event the turn wrote. Each run gets a line with its outcome, tokens, cost and time.
 
-The inspector is the side panel that opens on a model call, a tool call or a run. It
-shows the record's own field names and values, with nothing summarized away. Its model
-call panel has five tabs: Request, Response, Usage, Timing and Diff. The Request tab
+The inspector is the column beside the chat that shows every run as an outline. It shows
+the record's own field names and values, with nothing summarized away. Each step opens
+into five sections: Request, Response, Usage, Timing and Diff. The Request section
 rebuilds the request from the log and says whether the rebuild matched the recorded hash.
 
 The `whorl` command line prints the same answers as JSON, for scripts and coding agents.

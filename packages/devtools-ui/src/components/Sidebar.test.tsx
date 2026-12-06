@@ -101,7 +101,7 @@ describe('Sidebar', () => {
     await settle()
 
     // Nothing to pick from, so there is no conversation form yet.
-    expect(container.querySelector('input[placeholder="conversation id"]')).toBeNull()
+    expect(container.querySelector('input[placeholder="id (optional)"]')).toBeNull()
     const input = container.querySelector<HTMLInputElement>('.tenant-input')
     expect(input).not.toBeNull()
 
@@ -110,7 +110,7 @@ describe('Sidebar', () => {
     await settle()
 
     expect(selectedTenant()).toBe('local')
-    expect(container.querySelector('input[placeholder="conversation id"]')).not.toBeNull()
+    expect(container.querySelector('input[placeholder="id (optional)"]')).not.toBeNull()
     expect(container.querySelector('.tenant-note')?.textContent).toContain('local')
     expect(fetch).toHaveBeenCalledWith('/conversations?tenant=local')
   })
@@ -133,5 +133,37 @@ describe('Sidebar', () => {
 
     expect(fetched).toHaveBeenCalledTimes(2)
     expect(container.querySelectorAll('.convo-item')).toHaveLength(2)
+  })
+
+  it('starts a conversation under a made-up name when no id is typed', async () => {
+    history.replaceState(null, '', '/')
+    const { container } = render(() => (
+      <Sidebar route={{ view: 'home' }} tenants={[{ tenantId: 't1' }]} tenant="t1" />
+    ))
+    await settle()
+    const start = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Start',
+    )
+    expect(start?.hasAttribute('disabled')).toBe(false)
+    start?.closest('form')?.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(decodeURIComponent(location.hash)).toMatch(/^#\/c\/[a-z]+-[a-z]+-\d{4}$/)
+  })
+
+  it('folds to a strip that opens it again', () => {
+    const toggled = vi.fn<() => void>()
+    const { container } = render(() => (
+      <Sidebar
+        route={{ view: 'home' }}
+        tenants={[{ tenantId: 't1' }]}
+        tenant="t1"
+        shut={true}
+        onToggle={toggled}
+      />
+    ))
+    expect(container.querySelector('.sidebar-shut')).not.toBeNull()
+    expect(container.querySelector('.convo-list')).toBeNull()
+    const open = container.querySelector<HTMLElement>('[aria-label="Show the conversations"]')
+    open?.click()
+    expect(toggled).toHaveBeenCalledTimes(1)
   })
 })

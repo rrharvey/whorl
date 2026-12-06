@@ -82,3 +82,4 @@ below. Link the record from the page that describes the behavior.
 | [0046](./0046-a-guardrail-retry-sends-a-note-never-the-draft.md)         | A guardrail's retry sends the model a note, never its rejected draft        |
 | [0047](./0047-a-guardrail-checks-a-tools-ending-only-when-it-opts-in.md) | A guardrail checks a tool's ending only when it opts in                     |
 | [0048](./0048-tools-run-at-once-only-when-they-opt-in.md)                | Tool calls run at the same time only when each tool opts in                 |
+| [0049](./0049-the-inspector-is-one-outline.md)                           | The inspector is one outline of every run, with every recorded field on it  |

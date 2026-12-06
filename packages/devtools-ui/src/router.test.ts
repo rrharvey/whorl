@@ -104,13 +104,15 @@ describe('a place in a conversation', () => {
     expect(roundTrip({ lenses: ['tools'] })?.events).toBeUndefined()
   })
 
-  it('carries the thing open in the side panel, and its tab', () => {
-    const call = { kind: 'call', runId: 'run_3', stepIndex: 2 } as const
-    const back = roundTrip({ thing: call, tab: 'usage', max: true })
-    expect(back?.thing).toEqual(call)
-    expect(back?.tab).toBe('usage')
+  it('carries the inspector row in focus, and whether the inspector is maximized', () => {
+    const back = roundTrip({ row: 'call:run%3A3:2/usage', max: true })
+    expect(back?.row).toBe('call:run%3A3:2/usage')
     expect(back?.max).toBe(true)
+  })
 
+  it('carries a thing named the way the chat names it', () => {
+    const call = { kind: 'call', runId: 'run_3', stepIndex: 2 } as const
+    expect(roundTrip({ thing: call })?.thing).toEqual(call)
     expect(roundTrip({ thing: { kind: 'tool', toolCallId: 'call:1' } })?.thing).toEqual({
       kind: 'tool',
       toolCallId: 'call:1',
@@ -128,10 +130,17 @@ describe('a place in a conversation', () => {
     })
   })
 
-  it('says nothing of a tab when no thing is open', () => {
-    expect(
-      routeHref({ view: 'conversation', conversationId: 'conv_1', place: place({ tab: 'usage' }) }),
-    ).toBe('#/c/conv_1')
+  it('ignores the tab a link from before the outline named', () => {
+    expect(parseRoute('#/c/conv_1?sel=run:run_3&tab=usage')).toEqual({
+      view: 'conversation',
+      conversationId: 'conv_1',
+      place: {
+        picks: new Map(),
+        lenses: [],
+        wide: false,
+        thing: { kind: 'run', runId: 'run_3' },
+      },
+    })
   })
 
   it('drops a thing it cannot read', () => {

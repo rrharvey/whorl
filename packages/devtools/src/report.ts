@@ -103,7 +103,7 @@ export interface CostRollup {
   }[]
   /** Model calls that used tokens the sheet could not price, here and beneath. */
   readonly unpricedModelCalls: number
-  /** Model calls whose process died before usage was reported, here and beneath. */
+  /** Model calls that may have been billed and have no usage: abandoned requests, and failed calls that streamed output. Here and beneath. */
   readonly unmeteredModelCalls: number
   /** Host records by how they were costed, here and beneath. */
   readonly hostRecords: {

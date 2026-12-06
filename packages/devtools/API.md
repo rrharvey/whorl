@@ -31,6 +31,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - interface `DevtoolsServer`: The dev tools HTTP server: a request listener, and a way to start listening.
 - interface `DevtoolsServerOptions`: What the dev tools server reads and runs: the driver, and the host's agent when it should send, replay or rebuild.
 - function `editPrompt(driver: StorageDriver, host: HostOptions, source: RunAddress, into: ConversationScope, context: Omit<CommandContext, "causedBy">, prompt: { text: string; version: string }): Promise<ReplayResult>`: The one-delta shortcut: replay a recorded run with the system prompt's text swapped for `prompt`, everything else held as the host's own configuration.
+- interface `EventEnvelope`: The envelope fields an event carries beside its payload that say who it is from and which rules read it.
 - interface `HealthOptions`: Which readers to report on, and when a run counts as stalled.
 - function `healthReport(driver: StorageDriver, scope: ConversationScope, options: HealthOptions): Promise<HealthReport>`: Reader lag on the conversation's own stream, stalled runs, suspensions past their deadline, and — when told where to look — the fault channel's own tail.
 - interface `HealthReport`: How far behind each reader is, which runs look stalled, and which suspended tool calls have expired.

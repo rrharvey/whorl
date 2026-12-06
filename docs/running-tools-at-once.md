@@ -107,9 +107,9 @@ nothing. [Surviving a crash](./surviving-a-crash.md) covers the labels.
 
 ## In the dev tools
 
-- The run trace draws a batch's bars side by side, with a bracket down the left of their
-  names. The first row says how many ran together.
-- A batched call's panel shows `batch` in its strip, such as `2 of 3`, and the Timing tab
+- The inspector draws a batch's bars side by side, and each row says its place in the
+  batch, such as `2/3`.
+- A batched call's Output shows `batch` in its strip, such as `2 of 3`, and its Timing
   lists the calls it ran beside.
 - The run report times a batched call from its own `tool.call.started`, because its
   outcome is written after the whole batch. `signals.toolBatches` counts the batches and

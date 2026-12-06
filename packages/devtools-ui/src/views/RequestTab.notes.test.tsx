@@ -26,6 +26,14 @@ const RECORD: StepRecord = {
   assembledAt: 490,
   renderedHash: 'sha256:recorded',
   deviations: [],
+  substitutions: [],
+  reducerVersion: 'whorl/reducer@1',
+  resolverVersions: [],
+  toolSchemaVersions: [],
+  placementPolicy: 'substitute',
+  slotOrderingVersions: [],
+  restatementSteps: { systemPrompt: 0, tools: 0, slots: 0 },
+  includeInterrupted: false,
 }
 
 describe('a guardrail note in the request', () => {

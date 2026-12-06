@@ -25,23 +25,35 @@ replay, so the recorded run is never touched.
 
 [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-under-whorl-dev) shows
 how to start `whorl-dev` with your agent. [`devtools-inspector.md`](./devtools-inspector.md)
-covers the side panel that shows one model call, tool call or run in full.
+covers the inspector, the column that shows every run, model call and tool call in full.
 
 ## The web UI
 
 `whorl-dev` starts a server that holds your agent, opens your database, and serves the
-web UI. The screen opens on a conversation as a chat, and shows more detail in four
-steps.
+web UI. The screen has three columns: your conversations, the conversation as a chat,
+and the inspector. The inspector is always on screen and takes most of the width, so what
+a run did is one click away from the chat. The conversations column folds to a thin strip
+with «, and » brings it back.
 
-| Level           | What it shows                                            | How you get there             |
-| --------------- | -------------------------------------------------------- | ----------------------------- |
-| Chat            | Messages, tool calls as one-line cards, one line per run | Opening a conversation        |
-| Opened in place | A tool call's arguments and result, a run's calls        | Clicking a card or a run line |
-| Side panel      | One message, tool call, model call or run, in full       | "Inspect", or clicking a call |
-| Event stream    | Every event, with one lane per run and each raw payload  | "Events" in the header        |
+To start a conversation, type an id under "New conversation" and press Start. With the
+box left empty, Start makes up a name such as `amber-heron-4821`. Nothing is written
+until you send the first message.
 
-The header shows what the whole conversation spent, across every [branch](./glossary.md#branch). Clicking it
-shows the cost run by run, and by model, tool and kind of [host record](./glossary.md#host-record).
+| Part         | What it shows                                               | How you get there             |
+| ------------ | ----------------------------------------------------------- | ----------------------------- |
+| Chat         | Messages, tool calls as one-line cards, one line per run    | Opening a conversation        |
+| In the chat  | A tool call's arguments and result, a message's full record | Clicking a card, or "inspect" |
+| Inspector    | Every run as an outline of steps, tool calls and sections   | Always beside the chat        |
+| Event stream | Every event, with one lane per run and each raw payload     | "Events" in the header        |
+
+A run line, a tool card's "inspect" and a guardrail mark open the inspector down to their
+row. On a narrow window the inspector fills the screen, and a "chat" button brings the
+chat back.
+
+The header shows what the whole conversation spent, across every
+[branch](./glossary.md#branch). Clicking it opens the conversation row of the inspector,
+with the cost run by run, and by model, tool and kind of
+[host record](./glossary.md#host-record).
 
 ### Talking to your agent
 

@@ -546,6 +546,27 @@ readonly parentNodeId?: string;
 readonly parts: readonly ContentSummary[];
 ```
 
+##### reasoning?
+
+```ts
+readonly reasoning?: object;
+```
+
+The reasoning the model wrote with this reply, stored so it can be sent
+back to the provider that wrote it. Absent when the reply kept none.
+
+###### content
+
+```ts
+readonly content: ContentSummary;
+```
+
+###### provider
+
+```ts
+readonly provider: string;
+```
+
 ##### role
 
 ```ts
@@ -1002,7 +1023,7 @@ readonly priceSheetVersions: readonly string[];
 readonly unmeteredModelCalls: number;
 ```
 
-Model calls whose process died before usage was reported, here and beneath.
+Model calls that may have been billed and have no usage: abandoned requests, and failed calls that streamed output. Here and beneath.
 
 ##### unpricedModelCalls
 
@@ -1169,6 +1190,80 @@ readonly uiDir?: string;
 ```
 
 Built files to serve for everything that is not an API route. No default — omit to serve no UI.
+
+***
+
+### EventEnvelope
+
+The envelope fields an event carries beside its payload that say who it is
+from and which rules read it. The ids that place an event, such as `seq`,
+`runId` and `toolCallId`, sit on the event itself.
+
+#### Properties
+
+##### causedBy?
+
+```ts
+readonly causedBy?: string;
+```
+
+The event that led to this one.
+
+##### ev
+
+```ts
+readonly ev: number;
+```
+
+Envelope version.
+
+##### fulfilledBy?
+
+```ts
+readonly fulfilledBy?: Actor;
+```
+
+Who resolved a suspended call.
+
+##### initiator
+
+```ts
+readonly initiator: Initiator;
+```
+
+##### parentRunId?
+
+```ts
+readonly parentRunId?: string;
+```
+
+On a run beneath another, the run that started it.
+
+##### principal
+
+```ts
+readonly principal: string;
+```
+
+##### tenantId
+
+```ts
+readonly tenantId: string;
+```
+
+##### traceId
+
+```ts
+readonly traceId: string;
+```
+
+##### v
+
+```ts
+readonly v: number;
+```
+
+Payload schema version.
 
 ***
 
@@ -1653,6 +1748,26 @@ The message this block was made from. Absent on the system section and the slot 
 
 ```ts
 readonly parts: readonly RequestPart[];
+```
+
+##### reasoning?
+
+```ts
+readonly reasoning?: object;
+```
+
+The stored reasoning itself, as recorded, and the provider it goes back to.
+
+###### content
+
+```ts
+readonly content: ContentSummary;
+```
+
+###### provider
+
+```ts
+readonly provider: string;
 ```
 
 ##### reasoningBytes?
@@ -2583,16 +2698,48 @@ readonly headNodeId: string;
 readonly includeDate: boolean;
 ```
 
+##### includeInterrupted
+
+```ts
+readonly includeInterrupted: boolean;
+```
+
+##### memberRendererVersions?
+
+```ts
+readonly memberRendererVersions?: readonly string[];
+```
+
 ##### model
 
 ```ts
 readonly model: string;
 ```
 
+##### placementPolicy
+
+```ts
+readonly placementPolicy: PlacementPolicy;
+```
+
+##### proposalHookVersions?
+
+```ts
+readonly proposalHookVersions?: readonly ProposalHookVersion[];
+```
+
+The proposal hooks that ran, as recorded. Absent when none did.
+
 ##### providerId
 
 ```ts
 readonly providerId: string;
+```
+
+##### reducerVersion
+
+```ts
+readonly reducerVersion: string;
 ```
 
 ##### renderedHash
@@ -2609,17 +2756,59 @@ The hash of the bytes that were sent.
 readonly rendererVersion: string;
 ```
 
+##### resolverVersions
+
+```ts
+readonly resolverVersions: readonly string[];
+```
+
+##### restatementSteps
+
+```ts
+readonly restatementSteps: RestatementSteps;
+```
+
+##### rngSeed?
+
+```ts
+readonly rngSeed?: string;
+```
+
+The seed assembly drew from, when it drew from one.
+
 ##### sampling
 
 ```ts
 readonly sampling: SamplingParams;
 ```
 
+##### skills?
+
+```ts
+readonly skills?: Restated<readonly SkillCatalogEntry[]>;
+```
+
+The skill catalog as the record holds it: the list, or a pointer back to the step that stated it.
+
 ##### slotBlockPosition
 
 ```ts
 readonly slotBlockPosition: "after" | "before";
 ```
+
+##### slotOrderingVersions
+
+```ts
+readonly slotOrderingVersions: readonly string[];
+```
+
+##### substitutions
+
+```ts
+readonly substitutions: readonly Substitution[];
+```
+
+Each stretch of messages a summary stood in for, by the ids of its first and last message and of the summary.
 
 ##### systemPromptVersion?
 
@@ -2634,6 +2823,12 @@ readonly toolChoice?: ToolChoice;
 ```
 
 Absent when the step set none, which sends no tool choice at all.
+
+##### toolSchemaVersions
+
+```ts
+readonly toolSchemaVersions: readonly string[];
+```
 
 ***
 
@@ -2749,6 +2944,22 @@ Absent on anything a person did directly.
 ```ts
 readonly durationMs?: number;
 ```
+
+##### envelope
+
+```ts
+readonly envelope: EventEnvelope;
+```
+
+Who the event is from and which rules read it.
+
+##### id
+
+```ts
+readonly id: string;
+```
+
+The event's own id. Other events point at it as their cause.
 
 ##### name?
 
@@ -3043,7 +3254,7 @@ Set on a sub-run — a compaction's summarization, a judge. Absent for a convers
 
 ###### Inherited from
 
-[`RunListing`](#runlisting).[`parentRunId`](#parentrunid)
+[`RunListing`](#runlisting).[`parentRunId`](#parentrunid-1)
 
 ##### runId
 
@@ -3233,6 +3444,12 @@ One entry in a run's trace, in the order it was written.
 readonly durationMs?: number;
 ```
 
+##### envelope
+
+```ts
+readonly envelope: EventEnvelope;
+```
+
 ##### id
 
 ```ts
@@ -3365,15 +3582,19 @@ same either way.
 type ContentSummary = 
   | {
   bytes: number;
+  hash: string;
   kind: "inline";
   mediaType: string;
+  tags: readonly string[];
   text: string;
 }
   | {
   bytes: number;
+  hash: string;
   kind: "ref";
   mediaType: string;
   preview?: string;
+  tags: readonly string[];
   uri: string;
 }
   | {

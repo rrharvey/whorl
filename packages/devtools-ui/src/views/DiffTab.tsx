@@ -78,6 +78,12 @@ function Change(props: { readonly change: BlockChange; readonly index: number })
       </header>
       <Switch>
         <Match when={props.change.status === 'changed'}>
+          <Show when={props.change.wholeText}>
+            <p class="rail-hint">
+              Too long to compare line by line, so every line of the earlier text shows as removed
+              and every line of the later one as added.
+            </p>
+          </Show>
           <pre class="exact mono dlines">
             <For each={props.change.lines}>
               {(line) => (

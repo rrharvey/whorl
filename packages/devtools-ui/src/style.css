@@ -154,8 +154,37 @@ code,
 
 .shell {
   display: grid;
-  grid-template-columns: 300px 1fr;
+  grid-template-columns: 240px 1fr;
   height: 100vh;
+}
+
+/* The sidebar folded to a strip, so the conversation has the width. */
+.shell.side-shut {
+  grid-template-columns: 40px 1fr;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 8px;
+}
+
+.sidebar-shut {
+  align-items: center;
+}
+
+.sidebar-shut .brand {
+  padding: 16px 4px 12px;
+}
+
+.sidebar-shut .brand-mark {
+  width: 24px;
+  height: 24px;
+}
+
+.side-toggle {
+  font-size: 14px;
 }
 
 .main {
@@ -329,6 +358,7 @@ code,
 
 .page-title {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }
@@ -524,7 +554,7 @@ code,
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 9px minmax(0, var(--rail-width, 50%));
+  grid-template-columns: minmax(0, 1fr) 9px minmax(0, var(--rail-width, 62%));
   gap: 6px;
 }
 
@@ -550,12 +580,14 @@ code,
   display: none;
 }
 
-/* The stream scrolls; the box you type into does not go with it. */
+/* The header, the stream and the box you type into. The stream scrolls, and
+   the header and the box stay put. */
 .convo-left {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 12px;
 }
 
 .canvas {
@@ -1139,11 +1171,6 @@ button:disabled {
 .mode-switch button.on {
   background: var(--accent);
   color: var(--accent-contrast);
-}
-
-/* With nothing open in the side panel, the chat takes the whole width. */
-.convo-workspace.rail-shut {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .chat-view {
@@ -3006,35 +3033,327 @@ button:disabled {
   .detail-pane {
     max-height: 50vh;
   }
+}
 
-  .page-fill {
-    height: auto;
-    overflow: visible;
+.mark-bad {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+
+/* ---------- inspector outline ---------- */
+
+/* The inspector scrolls as one column. Long content flows in that scroll and
+   never in a box of its own. */
+.rail {
+  gap: 0;
+  padding-bottom: 0;
+}
+
+.outline {
+  --ol-indent: 18px;
+  --ol-row: 26px;
+  --ol-top: 58px;
+  --ol-cols: minmax(170px, 1fr) 112px 62px 62px 62px 62px 100px 60px minmax(70px, 150px);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  font-size: 12.5px;
+  padding-bottom: 40vh;
+}
+
+.ol-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  background: var(--bg);
+}
+
+.ol-bar-gap {
+  flex: 1;
+}
+
+.ol-head,
+.ol-row {
+  display: grid;
+  grid-template-columns: var(--ol-cols);
+  column-gap: 8px;
+  align-items: center;
+}
+
+.ol-head {
+  position: sticky;
+  top: 32px;
+  z-index: 29;
+  height: 26px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.ol-tree:focus {
+  outline: none;
+}
+
+.ol-row {
+  min-height: var(--ol-row);
+  cursor: pointer;
+  background: var(--bg);
+}
+
+.ol-row:hover {
+  background: var(--surface);
+}
+
+.ol-tree:focus-within .ol-row.focus,
+.ol-row.focus {
+  background: var(--accent-dim);
+}
+
+/* An open run, step and section pin under the column headings while the
+   reader scrolls through what is under them, one under the other. */
+.ol-row.pinned {
+  position: sticky;
+  top: calc(var(--ol-top) + var(--lv) * var(--ol-row));
+  z-index: calc(20 - var(--lv));
+}
+
+.ol-row.flash {
+  animation: ol-flash 0.9s ease-out;
+}
+
+@keyframes ol-flash {
+  from {
+    background: var(--accent-dim);
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+}
+
+.ol-cell {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ol-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* The indent sits inside the name cell, so every row's figures line up in
+   the same columns however deep the row is. */
+.ol-row > .ol-name {
+  padding-left: calc(var(--lv) * var(--ol-indent));
+}
+
+.ol-caret {
+  flex: none;
+  width: 12px;
+  color: var(--text-dim);
+  font-size: 10px;
+}
+
+.ol-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Room for an italic label's last letter, which leans past its box. */
+  padding-right: 3px;
+}
+
+.ol-run .ol-label b {
+  font-weight: 600;
+}
+
+.ol-run-section .ol-label {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.ol-num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.ol-outcome {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* A shut section has no figures. Its summary runs across the columns. */
+.ol-span {
+  grid-column: 2 / -1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.ol-lane {
+  position: relative;
+  height: 12px;
+}
+
+.ol-lane .trace-bar[data-kind='tool'] {
+  background: var(--accent);
+}
+
+.ol-lane .trace-bar[data-kind='record'] {
+  background: var(--warning);
+}
+
+.ol-lane .trace-bar[data-kind='run'],
+.ol-lane .trace-bar[data-kind='before'],
+.ol-lane .trace-bar[data-kind='guardrail'] {
+  background: var(--neutral);
+}
+
+.ol-lane .trace-bar.bad {
+  background: var(--danger);
+}
+
+.ol-note {
+  margin: 0;
+  padding: 0 0 4px calc(var(--lv) * var(--ol-indent) + 16px);
+  color: var(--danger);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+}
+
+/* An open row's own content, indented one level under it. */
+.ol-body {
+  padding: 6px 4px 14px calc(var(--lv) * var(--ol-indent) + 16px);
+}
+
+.ol-body .tab-body {
+  padding: 0;
+}
+
+/* Narrow: the four token columns go. Each step's Usage still has them, and
+   maximize brings them back. */
+@container (max-width: 720px) {
+  .ol-head,
+  .ol-row {
+    --ol-cols: minmax(150px, 1fr) 100px 100px 60px minmax(50px, 110px);
   }
 
-  .convo-workspace {
-    grid-template-columns: 1fr;
+  .ol-tok {
+    display: none;
+  }
+}
+
+/* A message opened in place in the chat. */
+.msg-detail {
+  margin-top: 10px;
+  padding-left: 16px;
+}
+
+.narrow-only {
+  display: none;
+}
+
+/* Below 1000 px the conversations sidebar folds away first. */
+@media (max-width: 1000px) {
+  .shell:has(.convo-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: 100vh;
   }
 
-  /* One column has no edge to drag. */
-  .rail-grip {
+  .shell:has(.convo-workspace) > .sidebar {
+    display: none;
+  }
+}
+
+/* Below 760 px the inspector has the window, and a button brings the chat
+   back in its place. */
+@media (max-width: 760px) {
+  .convo-workspace,
+  .convo-workspace.rail-max {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .convo-workspace > .convo-left,
+  .convo-workspace > .rail-grip {
     display: none;
   }
 
-  .canvas,
-  .rail {
-    overflow: visible;
+  .convo-workspace.show-chat > .convo-left {
+    display: grid;
   }
 
-  /* Nothing scrolls on its own here, so the left column has no fixed row to
-     hold the composer against — it just follows the stream down the page. */
-  .convo-left {
-    display: block;
+  .convo-workspace.show-chat > .rail {
+    display: none;
   }
 
-  /* The columns no longer scroll on their own, so the page is what holds a
-     landed-on row off the edges. */
-  html {
-    scroll-padding-block: 72px;
+  .narrow-only {
+    display: inline-flex;
+  }
+}
+
+/* Inside the outline, sections carry no boxes or rules. Indentation shows
+   the levels, and a tinted ground marks text exactly as it was recorded. */
+.ol-body :is(.blk, .strip, .cli-foot, .fact, .json-view, .req-group, .ctx-msg, .insp-sec) {
+  border: none;
+  border-radius: 0;
+}
+
+.ol-body :is(.blk-head, .blk-part + .blk-part) {
+  border: none;
+}
+
+.ol-body .blk {
+  background: none;
+}
+
+.ol-body .blk-head {
+  padding-left: 0;
+  background: none;
+  font-weight: 600;
+}
+
+.ol-body .blk-part {
+  padding-left: var(--ol-indent);
+}
+
+.ol-body .strip,
+.ol-body .cli-foot {
+  padding-left: 0;
+  background: none;
+}
+
+.ol-body .exact {
+  border: none;
+  background: var(--surface-2);
+}
+
+.ol-body .req-group,
+.ol-body .json-view {
+  padding-top: 10px;
+}
+
+/* Very narrow: the time lane goes too, so the names keep their room. The
+   took column still gives each row's time. */
+@container (max-width: 480px) {
+  .ol-head,
+  .ol-row {
+    --ol-cols: minmax(110px, 1fr) 84px 76px 44px;
+  }
+
+  .ol-lane {
+    display: none;
   }
 }

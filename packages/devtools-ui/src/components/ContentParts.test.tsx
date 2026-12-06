@@ -11,6 +11,8 @@ const call = {
     kind: 'inline',
     mediaType: 'application/json',
     bytes: 35,
+    hash: 'sha256:00',
+    tags: [],
     text: '{"queries":["quarterly planning"]}',
   },
 } as const
@@ -26,7 +28,16 @@ const node = (fields: Partial<Node>): Node => ({
 
 describe('nodePreview', () => {
   it('is the text of a message that has some', () => {
-    const parts = [{ kind: 'inline', mediaType: 'text/plain', bytes: 2, text: 'hi' }] as const
+    const parts = [
+      {
+        kind: 'inline',
+        mediaType: 'text/plain',
+        bytes: 2,
+        hash: 'sha256:00',
+        tags: [],
+        text: 'hi',
+      },
+    ] as const
     expect(nodePreview(node({ parts, toolCalls: [call] }))).toBe('hi')
   })
 

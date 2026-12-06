@@ -28,6 +28,8 @@ const tree: ConversationTreeView = {
             kind: 'inline',
             mediaType: 'application/json',
             bytes: 22,
+            hash: 'sha256:00',
+            tags: [],
             text: '{"place":"Cedar Ridge"}',
           },
         },
@@ -37,12 +39,28 @@ const tree: ConversationTreeView = {
       ...node('n3', 'tool', 'n2'),
       toolCallId: 't1',
       parts: [
-        { kind: 'inline', mediaType: 'application/json', bytes: 14, text: '{"sky":"clear"}' },
+        {
+          kind: 'inline',
+          mediaType: 'application/json',
+          bytes: 14,
+          hash: 'sha256:00',
+          tags: [],
+          text: '{"sky":"clear"}',
+        },
       ],
     },
     {
       ...node('n4', 'assistant', 'n3'),
-      parts: [{ kind: 'inline', mediaType: 'text/plain', bytes: REPLY.length, text: REPLY }],
+      parts: [
+        {
+          kind: 'inline',
+          mediaType: 'text/plain',
+          bytes: REPLY.length,
+          hash: 'sha256:00',
+          tags: [],
+          text: REPLY,
+        },
+      ],
     },
   ],
 }
@@ -103,6 +121,15 @@ function open(shown: readonly TimelineEvent[] = events) {
   return container
 }
 
+/** What an open row of the inspector shows above its children. */
+function rowBody(container: HTMLElement, id: string): string {
+  const row = [...container.querySelectorAll<HTMLElement>('[data-row]')].find(
+    (each) => each.dataset['row'] === id,
+  )
+  if (row === undefined) throw new Error(`no row "${id}"`)
+  return row.parentElement?.querySelector(':scope > .ol-body')?.textContent ?? ''
+}
+
 function button(container: HTMLElement, words: string): HTMLElement {
   const found = [...container.querySelectorAll<HTMLElement>('button')].find(
     (each) => each.textContent?.trim() === words,
@@ -139,11 +166,14 @@ describe('the conversation screen', () => {
 
   afterEach(() => vi.unstubAllGlobals())
 
-  it('opens on the chat, with no event rows and no side panel', () => {
+  it('opens on the chat beside the inspector, with every run shut', () => {
     const container = open()
     expect(container.querySelector('.chat-view')).not.toBeNull()
     expect(container.querySelectorAll('.ev')).toHaveLength(0)
-    expect(container.querySelector('.rail')).toBeNull()
+    expect(container.querySelector('.rail .outline')).not.toBeNull()
+    expect(container.querySelector('[data-row="run:r1"]')?.getAttribute('aria-expanded')).toBe(
+      'false',
+    )
   })
 
   it('draws a reply as Markdown elements', () => {
@@ -181,11 +211,11 @@ describe('the conversation screen', () => {
     const body = container.querySelector('.chat-card-body')
     expect(body?.textContent).toContain('"Cedar Ridge"')
     expect(body?.textContent).toContain('"clear"')
-    // Opening in place is not opening the side panel.
-    expect(container.querySelector('.rail')).toBeNull()
+    // Opening in place leaves the inspector as it was.
+    expect(container.querySelector('[data-row="tool:t1"]')).toBeNull()
   })
 
-  it('opens the side panel on the thing asked about', () => {
+  it('reveals the thing asked about in the inspector', () => {
     const container = open()
     const card = container.querySelector<HTMLElement>('.chat-card-head')
     if (card === null) throw new Error('no tool card')
@@ -194,13 +224,15 @@ describe('the conversation screen', () => {
     if (inspect === null) throw new Error('no inspect link')
     fireEvent.click(inspect)
 
-    const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('tool call')
-    expect(rail?.textContent).toContain('toolCallId')
+    const row = container.querySelector<HTMLElement>('[data-row="tool:t1"]')
+    expect(row?.getAttribute('aria-expanded')).toBe('true')
+    expect(row?.classList.contains('focus')).toBe(true)
     expect(container.querySelector('.chat-card.selected')).not.toBeNull()
-    // The call's events are on its Timing tab, which is the third.
-    fireEvent.keyDown(document.body, { key: '3' })
-    expect(rail?.textContent).toContain('tool.call.completed')
+    // The call's events are under its Timing.
+    const timing = container.querySelector<HTMLElement>('[data-row="tool:t1/timing"]')
+    if (timing === null) throw new Error('no Timing row')
+    fireEvent.click(timing)
+    expect(rowBody(container, 'tool:t1/timing')).toContain('tool.call.completed')
   })
 
   it('goes from a tool call to its own rows in the event stream', () => {
@@ -217,7 +249,7 @@ describe('the conversation screen', () => {
     // And back: the chat returns, and the event stays behind in the stream.
     fireEvent.click(button(container, 'chat'))
     expect(container.querySelector('.chat-view')).not.toBeNull()
-    expect(container.querySelector('.rail')).toBeNull()
+    expect(container.querySelector('.rail .outline')).not.toBeNull()
   })
 
   it('leads from an event back up to the run it belongs to', () => {
@@ -241,13 +273,12 @@ describe('the conversation screen', () => {
       'guardrail changed 1 reply',
     )
 
+    // The mark opens what came back, which is where the checks are.
     fireEvent.click(mark)
-    // What came back is on the Response tab, which is the second.
-    fireEvent.keyDown(document.body, { key: '2' })
-    const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('guardrail.evaluated · no-links v2')
-    expect(rail?.textContent).toContain('See example.com.')
-    expect(rail?.textContent).toContain('step_1')
+    const response = rowBody(container, 'call:r1:1/response')
+    expect(response).toContain('guardrail.evaluated · no-links v2')
+    expect(response).toContain('See example.com.')
+    expect(response).toContain('step_1')
   })
 
   it('marks a reply the model wrote again, and opens the held-back step with its note', () => {
@@ -269,15 +300,14 @@ describe('the conversation screen', () => {
       'guardrail asked again 1 time',
     )
     fireEvent.click(button(container, 'asked again'))
-    fireEvent.keyDown(document.body, { key: '2' })
-    const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('retried')
-    expect(rail?.textContent).toContain('0 of 1 retries used before')
-    expect(rail?.textContent).toContain('See example.com.')
-    expect(rail?.textContent).toContain('Answer without a link.')
+    const response = rowBody(container, 'call:r1:0/response')
+    expect(response).toContain('retried')
+    expect(response).toContain('0 of 1 retries used before')
+    expect(response).toContain('See example.com.')
+    expect(response).toContain('Answer without a link.')
   })
 
-  it('says in the call panel when a check judged a tool’s ending', () => {
+  it('says under Response when a check judged a tool’s ending', () => {
     const shown = checkedEvents.map((each) =>
       each.type === 'guardrail.evaluated'
         ? { ...each, payload: { ...fields(each.payload), subject: 'ending', fromToolCall: 't1' } }
@@ -285,9 +315,7 @@ describe('the conversation screen', () => {
     )
     const container = open(shown)
     fireEvent.click(button(container, 'replaced · link'))
-    fireEvent.keyDown(document.body, { key: '2' })
-    const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('ending from t1')
+    expect(rowBody(container, 'call:r1:1/response')).toContain('ending from t1')
   })
 
   it('counts the checks on a reply that several guardrails checked', () => {
@@ -298,10 +326,9 @@ describe('the conversation screen', () => {
     const twice = [...checkedEvents.slice(0, 8), second, ...checkedEvents.slice(8)]
     const container = open(twice)
     fireEvent.click(button(container, 'replaced · 2 checks · link'))
-    fireEvent.keyDown(document.body, { key: '2' })
-    const rail = container.querySelector('.rail')
-    expect(rail?.textContent).toContain('no-links v2 · check 1 of 2')
-    expect(rail?.textContent).toContain('polite v1 · check 2 of 2')
+    const response = rowBody(container, 'call:r1:1/response')
+    expect(response).toContain('no-links v2 · check 1 of 2')
+    expect(response).toContain('polite v1 · check 2 of 2')
   })
 })
 

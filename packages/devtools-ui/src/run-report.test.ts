@@ -63,7 +63,7 @@ describe('costGaps', () => {
       ),
     ).toStrictEqual([
       '2 model calls with no price',
-      '1 request that died before reporting usage',
+      '1 request that may have been billed and reported no usage',
       '1 host record with no price',
       '0.250000 USD the host stated, not added',
     ])

@@ -43,6 +43,14 @@ const RECORD: StepRecord = {
   assembledAt: 100,
   renderedHash: 'sha256:aa',
   deviations: [],
+  substitutions: [],
+  reducerVersion: 'whorl/reducer@1',
+  resolverVersions: [],
+  toolSchemaVersions: [],
+  placementPolicy: 'substitute',
+  slotOrderingVersions: [],
+  restatementSteps: { systemPrompt: 0, tools: 0, slots: 0 },
+  includeInterrupted: false,
 }
 
 const TOOLS = [{ name: 'forecast', description: 'reads a forecast', inputSchema: {} }]

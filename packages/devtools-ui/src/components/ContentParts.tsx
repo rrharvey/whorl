@@ -23,6 +23,38 @@ const asDropped = (part: ContentSummary): DroppedPart | undefined =>
 const isFetchableUrl = (uri: string): boolean =>
   uri.startsWith('http://') || uri.startsWith('https://')
 
+/**
+ * A content part as an event payload holds it, read into the shape the views
+ * draw. Anything that is not a content part reads as undefined.
+ */
+export function recordedPart(value: unknown): ContentSummary | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an object, read field by field below
+  const part = value as Record<string, unknown>
+  const mediaType = typeof part['mediaType'] === 'string' ? part['mediaType'] : ''
+  const bytes = typeof part['bytes'] === 'number' ? part['bytes'] : 0
+  const hash = typeof part['hash'] === 'string' ? part['hash'] : ''
+  const tags = Array.isArray(part['tags'])
+    ? part['tags'].filter((tag): tag is string => typeof tag === 'string')
+    : []
+  if (part['kind'] === 'inline' && typeof part['data'] === 'string') {
+    return { kind: 'inline', mediaType, bytes, hash, tags, text: part['data'] }
+  }
+  if (part['kind'] === 'ref' && typeof part['uri'] === 'string') {
+    return {
+      kind: 'ref',
+      mediaType,
+      bytes,
+      hash,
+      tags,
+      uri: part['uri'],
+      ...(typeof part['preview'] === 'string' ? { preview: part['preview'] } : {}),
+    }
+  }
+  if (part['kind'] === 'dropped') return { kind: 'dropped', mediaType, bytes, hash, tags }
+  return undefined
+}
+
 /** One line summarizing a node's content, for the tree's list pane. */
 export function partPreview(parts: readonly ContentSummary[]): string {
   for (const part of parts) {
@@ -92,6 +124,22 @@ export function ContentParts(props: { readonly parts: readonly ContentSummary[] 
               <Badge kind={part.kind}>{part.kind}</Badge>
               <span class="mono part-media">{part.mediaType}</span>
               <span class="part-bytes">{formatBytes(part.bytes)}</span>
+              <Show when={part.kind !== 'dropped'}>
+                <code class="mono part-hash" title={`hash ${part.hash}`}>
+                  {part.hash.slice(0, 16)}…
+                </code>
+                <span
+                  class="chips part-tags"
+                  title="The part's content tags. None means restricted: the strictest handling applies."
+                >
+                  <Show
+                    when={part.tags.length > 0}
+                    fallback={<span class="chip">no tags · restricted</span>}
+                  >
+                    <For each={part.tags}>{(tag) => <span class="chip">{tag}</span>}</For>
+                  </Show>
+                </span>
+              </Show>
             </div>
             <Switch>
               <Match when={asInline(part)} keyed>

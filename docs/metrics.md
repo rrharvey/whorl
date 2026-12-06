@@ -137,8 +137,10 @@ The dev tools' [run report](./glossary.md#run-report) adds the two kinds of spen
 The projection turns an abandoned request into a model-call row with outcome `abandoned`
 and no latency. A host [estimator](./glossary.md#estimator) gets `outcome: 'abandoned'` and the request's
 `renderedBytes`, and what it returns is marked `estimated`. Without an estimate, the
-totals count the row as `unmetered`. A spend cap should treat `unmetered` like
-`unpriced`, and the eval runner's ceiling does.
+totals count the row as `unmetered`. A failed call that had already streamed output and
+reported no usage counts as `unmetered` too, because the provider charged for at least
+that output. A spend cap should treat `unmetered` like `unpriced`, and the eval runner's
+ceiling does.
 
 ## Following a long conversation
 

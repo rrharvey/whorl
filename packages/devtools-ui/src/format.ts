@@ -123,3 +123,14 @@ export function formatRelative(ts: number | undefined, now: number = Date.now())
   if (days < 7) return `${days} d ago`
   return new Date(ts).toISOString().slice(0, 10)
 }
+
+/**
+ * A recorded value as text: a string as it is, a number or boolean in full,
+ * anything else as JSON. `missing` stands in for a value the record lacks.
+ */
+export function recordedText(value: unknown, missing = '?'): string {
+  if (value === undefined || value === null) return missing
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}

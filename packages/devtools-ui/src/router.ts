@@ -9,7 +9,7 @@
  * different way at a split rebuilds the list and every position in it.
  */
 /**
- * The one thing open in the side panel, named the way the chat names it. The
+ * A thing named the way the chat names it. The
  * same shape as `Thing` in `chat.ts`, restated here so this file stays free of
  * everything but the URL.
  */
@@ -35,11 +35,18 @@ export interface Place {
    * conversation opens.
    */
   readonly events?: boolean
-  /** What the side panel has open, so a link lands on one model call or one tool call. */
+  /**
+   * The inspector row in focus, by its outline id. Opening the page opens the
+   * path to it. Checked against the outline by whoever reads it.
+   */
+  readonly row?: string
+  /**
+   * A thing named the way the chat names it. A message opens in place in the
+   * chat. A link written before the inspector was one outline names a model
+   * call, tool call, run or the conversation here, and lands on its row.
+   */
   readonly thing?: PlaceThing
-  /** Which tab of that panel is open. Checked against the real tabs by whoever reads it. */
-  readonly tab?: string
-  /** The side panel has the full width. */
+  /** The inspector has the full width. */
   readonly max?: boolean
 }
 
@@ -130,7 +137,7 @@ function parsePlace(query: string): Place | undefined {
     wide: params.get('wide') === '1',
     ...(params.get('view') === 'events' ? { events: true } : {}),
     ...readThing(params.get('sel')),
-    ...readTab(params.get('tab')),
+    ...readRow(params.get('row')),
     ...(params.get('max') === '1' ? { max: true } : {}),
   }
   // A query that said nothing about any of this is no place at all.
@@ -140,7 +147,9 @@ function parsePlace(query: string): Place | undefined {
     lenses.length === 0 &&
     !place.wide &&
     place.events !== true &&
-    place.thing === undefined
+    place.thing === undefined &&
+    place.row === undefined &&
+    place.max !== true
     ? undefined
     : place
 }
@@ -170,8 +179,8 @@ function readThing(raw: string | undefined): Pick<Place, 'thing'> {
   return {}
 }
 
-function readTab(raw: string | undefined): Pick<Place, 'tab'> {
-  return raw === undefined || !/^[a-z]+$/.test(raw) ? {} : { tab: raw }
+function readRow(raw: string | undefined): Pick<Place, 'row'> {
+  return raw === undefined || raw === '' ? {} : { row: decodeURIComponent(raw) }
 }
 
 function thingQuery(thing: PlaceThing): string {
@@ -214,10 +223,8 @@ function placeQuery(place: Place | undefined): string {
   if (place.lenses.length > 0) parts.push(`lens=${place.lenses.join(',')}`)
   if (place.wide) parts.push('wide=1')
   if (place.events === true) parts.push('view=events')
-  if (place.thing !== undefined) {
-    parts.push(`sel=${thingQuery(place.thing)}`)
-    if (place.tab !== undefined) parts.push(`tab=${place.tab}`)
-    if (place.max === true) parts.push('max=1')
-  }
+  if (place.thing !== undefined) parts.push(`sel=${thingQuery(place.thing)}`)
+  if (place.row !== undefined) parts.push(`row=${encodeURIComponent(place.row)}`)
+  if (place.max === true) parts.push('max=1')
   return parts.join('&')
 }

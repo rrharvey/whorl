@@ -316,19 +316,13 @@ function addNode(
     }
     case 'sub-run': {
       const { report } = node
-      rows.push({
-        kind: 'run',
-        depth,
-        runId: String(report.runId),
-        thing: { kind: 'run', runId: String(report.runId) },
-        name: report.runKind === undefined ? 'run beneath' : `run beneath · ${report.runKind}`,
-        outcome: report.outcome,
-        bad: report.outcome === 'failed' || report.outcome === 'cancelled',
-        retries: 0,
-        ...tokenCells(addTokens(report.tokens.modelCalls, report.tokens.hostRecords)),
-        cost: { kind: 'rollup', cost: report.cost },
-        ...spanCells(report.span),
-      })
+      rows.push(
+        runRow(
+          report,
+          depth,
+          report.runKind === undefined ? 'run beneath' : `run beneath · ${report.runKind}`,
+        ),
+      )
       addRun(rows, report, depth + 1)
       return
     }
@@ -350,6 +344,26 @@ function addNode(
       })
       return
     }
+  }
+}
+
+/**
+ * The row for a whole run: its outcome, every token it and the runs beneath
+ * it used, its complete cost and its span.
+ */
+export function runRow(report: RunReport, depth: number, name: string): TraceRow {
+  return {
+    kind: 'run',
+    depth,
+    runId: String(report.runId),
+    thing: { kind: 'run', runId: String(report.runId) },
+    name,
+    outcome: report.outcome,
+    bad: report.outcome === 'failed' || report.outcome === 'cancelled',
+    retries: 0,
+    ...tokenCells(addTokens(report.tokens.modelCalls, report.tokens.hostRecords)),
+    cost: { kind: 'rollup', cost: report.cost },
+    ...spanCells(report.span),
   }
 }
 
