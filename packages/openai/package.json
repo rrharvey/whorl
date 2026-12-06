@@ -1,0 +1,42 @@
+{
+  "name": "@rrharvey/whorl-openai",
+  "version": "1.15.0",
+  "description": "The OpenAI renderer and model adapter",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rrharvey/whorl.git",
+    "directory": "packages/openai"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --project tsconfig.test.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
+  },
+  "dependencies": {
+    "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-run": "workspace:^",
+    "openai": "catalog:"
+  },
+  "devDependencies": {
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-sqlite": "workspace:^",
+    "@rrharvey/whorl-tools": "workspace:^",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

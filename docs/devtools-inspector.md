@@ -134,7 +134,8 @@ part exactly as recorded, any reasoning, and where it sits on the
 
 The record keeps a hash of each request and never its bytes. So the server rebuilds the
 request from the record with the agent's [renderer](./glossary.md#renderer) and compares
-hashes. The section opens with the outcome.
+hashes. A step another renderer wrote is rebuilt with that one, when the config lists it
+under `renderers`. The section opens with the outcome.
 
 | Outcome     | What the section shows                                                                                       |
 | ----------- | ------------------------------------------------------------------------------------------------------------ |
@@ -194,9 +195,10 @@ Whorl never records one.
 A table prices the four usage fields: `inputTokens`, `cacheReadTokens`,
 `cacheWriteTokens` and `outputTokens`. Each row shows the count, the price sheet's rate
 and the cost. The section names the `priceSheetVersion`, so a figure can be traced to the
-sheet that made it. It adds the three input rows into `request tokens`, which assumes
-`inputTokens` leaves out cache reads and writes. When the provider did not report
-`cacheReadTokens`, no cache share is shown.
+sheet that made it. It adds the three input rows into `request tokens`, because every
+adapter reports `inputTokens` without cache reads and writes. When the provider did not
+report `cacheReadTokens`, no cache share is shown. When it reported `reasoningTokens`,
+that count shows below the table as the part of `outputTokens` spent reasoning.
 
 ### Timing
 

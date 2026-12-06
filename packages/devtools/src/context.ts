@@ -60,6 +60,13 @@ import { slotReader, type SlotReader, type SlotSource } from './slots.js'
 export interface VerifyOptions {
   readonly renderer: Renderer
   /**
+   * More renderers, for steps `renderer` did not write. Each step is rebuilt by
+   * whichever of `renderer` and these carries the `rendererVersion` it
+   * recorded. A host whose runs use more than one provider, or that keeps an
+   * older version of a renderer to read old runs, lists them here.
+   */
+  readonly renderers?: readonly Renderer[]
+  /**
    * Not recorded — `replay` runs no estimator, so it cannot reach the payload,
    * and it plays no part in the bytes being compared. Defaults to a placeholder
    * large enough never to bind.
@@ -531,9 +538,11 @@ async function rebuildStep(
     recipe.budgetEstimatorVersion,
     new Set(),
   )[0]
-  if (recipe.rendererVersion !== options.renderer.version) {
+  const known = [options.renderer, ...(options.renderers ?? [])]
+  const renderer = known.find((candidate) => candidate.version === recipe.rendererVersion)
+  if (renderer === undefined) {
     return unavailable(
-      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${options.renderer.version}`,
+      `this step was rendered by ${recipe.rendererVersion}, and this build renders ${known.map((candidate) => candidate.version).join(', ')}`,
     )
   }
   let slots: Parameters<typeof DEFAULT_POLICY.replay>[0]['slots'] = []
@@ -566,7 +575,7 @@ async function rebuildStep(
   // adds the recorded notes the same way.
   const notes = recipe.guardrailNotes ?? []
   const sent = appendGuardrailNotes(blocks, notes)
-  const rebuilt = options.renderer.render({
+  const rebuilt = renderer.render({
     model: recipe.model,
     blocks: sent,
     sampling: recipe.sampling,

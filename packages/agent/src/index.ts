@@ -43,7 +43,7 @@
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
-import type { AgentRunConfig } from '@rrharvey/whorl-run'
+import type { AgentRunConfig, Renderer } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
   defineAgent,
@@ -128,6 +128,11 @@ export interface AgentServeOptions extends AgentProvider {
    * reader that has saved a place in the database.
    */
   readonly readers?: readonly string[]
+  /**
+   * Renderers besides the agent's own, so `whorl-dev` can rebuild a step
+   * another one wrote, such as an experiment variant on another provider.
+   */
+  readonly renderers?: readonly Renderer[]
 }
 
 /**
@@ -144,7 +149,7 @@ export interface AgentHostOptions extends AgentRunConfig {
 /**
  * The shape `whorl-dev --config` loads: a database path, a host to run turns
  * with and, when given, the price sheet, the host records provider, the
- * recorder and the readers a delete waits for.
+ * recorder, the readers a delete waits for and any more renderers.
  */
 export interface AgentConfig {
   readonly db: string
@@ -153,6 +158,7 @@ export interface AgentConfig {
   readonly hostRecords?: HostRecordsProvider
   readonly hostRecorder?: HostRecorder
   readonly readers?: readonly string[]
+  readonly renderers?: readonly Renderer[]
 }
 
 /**
@@ -174,6 +180,7 @@ export function agentServeConfig(
     ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
     ...(options.hostRecorder === undefined ? {} : { hostRecorder: options.hostRecorder }),
     ...(options.readers === undefined ? {} : { readers: options.readers }),
+    ...(options.renderers === undefined ? {} : { renderers: options.renderers }),
   }
 }
 

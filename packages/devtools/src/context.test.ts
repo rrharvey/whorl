@@ -203,6 +203,34 @@ describe('verifyRun', () => {
     })
   })
 
+  it('rebuilds a step with whichever listed renderer carries its recorded version', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const newer: Renderer = { ...jsonRenderer, version: 'fake/json@2' }
+    const other: Renderer = { ...jsonRenderer, providerId: 'other', version: 'other/json@1' }
+
+    const report = await verifyRun(driver, SCOPE, runId, {
+      renderer: newer,
+      renderers: [other, jsonRenderer],
+    })
+    expect(report.status).toBe('clean')
+    expect(report.steps[0]?.status).toBe('match')
+  })
+
+  it('names every version it holds when none matches the step', async () => {
+    const runId = await recordTurn(driver, scriptedModel([{ text: 'hi there' }]), 'hello')
+
+    const newer: Renderer = { ...jsonRenderer, version: 'fake/json@2' }
+    const other: Renderer = { ...jsonRenderer, providerId: 'other', version: 'other/json@1' }
+
+    const report = await verifyRun(driver, SCOPE, runId, { renderer: newer, renderers: [other] })
+    expect(report.steps[0]).toMatchObject({
+      status: 'unavailable',
+      reason:
+        'this step was rendered by fake/json@1, and this build renders fake/json@2, other/json@1',
+    })
+  })
+
   it('a run with no assembled step is incomplete, not diverged — there is nothing to contradict', async () => {
     // A run id that names no run at all reads back as an empty stream, the
     // same shape as one that assembled nothing.

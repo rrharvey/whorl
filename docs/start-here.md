@@ -141,18 +141,18 @@ with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/c
 
 ## The packages
 
-The repo is a pnpm workspace of 24 packages. They form layers, and each layer depends
+The repo is a pnpm workspace of 25 packages. They form layers, and each layer depends
 only on the ones above it. The [API reference](./reference/api/README.md) has a page per
 package.
 
-| Layer       | Packages                                                                                          | What they do                                                   |
-| ----------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Foundations | `whorl-events`, `whorl-slots`, `whorl-tools`                                                      | The event shape, slot declarations, tool declarations          |
-| The log     | `whorl-log`, `whorl-sqlite`, `whorl-postgres`, `whorl-memory`, and two test kits                  | Storage drivers and the writer that keeps events in order      |
-| The core    | `whorl-conversation`, `whorl-run`                                                                 | The message tree, and the turn loop                            |
-| Views       | `whorl-client`, `whorl-audit`, `whorl-metrics`, `whorl-diagnostics`, `whorl-eval`, two store kits | Projections over the log                                       |
-| Hosts       | `whorl-http`, `whorl-browser`, `whorl-anthropic`, `whorl-agent`                                   | A web server, its browser client, a model provider, the facade |
-| Dev tools   | `whorl-devtools`, `whorl-devtools-ui`                                                             | The `whorl-dev` server and its web UI                          |
+| Layer       | Packages                                                                                          | What they do                                                      |
+| ----------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Foundations | `whorl-events`, `whorl-slots`, `whorl-tools`                                                      | The event shape, slot declarations, tool declarations             |
+| The log     | `whorl-log`, `whorl-sqlite`, `whorl-postgres`, `whorl-memory`, and two test kits                  | Storage drivers and the writer that keeps events in order         |
+| The core    | `whorl-conversation`, `whorl-run`                                                                 | The message tree, and the turn loop                               |
+| Views       | `whorl-client`, `whorl-audit`, `whorl-metrics`, `whorl-diagnostics`, `whorl-eval`, two store kits | Projections over the log                                          |
+| Hosts       | `whorl-http`, `whorl-browser`, `whorl-anthropic`, `whorl-openai`, `whorl-agent`                   | A web server, its browser client, two model providers, the facade |
+| Dev tools   | `whorl-devtools`, `whorl-devtools-ui`                                                             | The `whorl-dev` server and its web UI                             |
 
 ## Open issues
 

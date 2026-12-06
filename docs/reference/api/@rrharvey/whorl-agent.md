@@ -45,7 +45,7 @@ without a model SDK or an API key.
 
 The shape `whorl-dev --config` loads: a database path, a host to run turns
 with and, when given, the price sheet, the host records provider, the
-recorder and the readers a delete waits for.
+recorder, the readers a delete waits for and any more renderers.
 
 #### Properties
 
@@ -83,6 +83,12 @@ readonly prices?: PriceSheet;
 
 ```ts
 readonly readers?: readonly string[];
+```
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
 ```
 
 ***
@@ -708,6 +714,15 @@ readonly renderer: Renderer;
 
 [`AgentProvider`](#agentprovider).[`renderer`](#renderer-1)
 
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+Renderers besides the agent's own, so `whorl-dev` can rebuild a step
+another one wrote, such as an experiment variant on another provider.
+
 ***
 
 ### CreateAgentOptions
@@ -922,6 +937,19 @@ readonly renderer: Renderer;
 ###### Inherited from
 
 [`AgentServeOptions`](#agentserveoptions).[`renderer`](#renderer-2)
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+Renderers besides the agent's own, so `whorl-dev` can rebuild a step
+another one wrote, such as an experiment variant on another provider.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`renderers`](#renderers-1)
 
 ##### resolvers?
 

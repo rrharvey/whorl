@@ -489,6 +489,15 @@ readonly renderer?: Renderer;
 Enables `verify` without `host`, for a bin that should check contexts and
 never write. When both are given, this one wins.
 
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+More renderers for `request` and `verify`. Each step is rebuilt by the one
+whose version it recorded.
+
 ##### scorers?
 
 ```ts
@@ -1560,6 +1569,16 @@ Enables the hash check on `/verify` without `host`. A server given `host`
 also sends, resumes and replays, and each of those opens a writer. A host
 reading a log some other process serves passes only this, so the server
 checks contexts and never writes. When both are given, this one wins.
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+More renderers for `/verify` and a step's request. Each step is rebuilt by
+the one whose version it recorded, so a host whose runs used another
+provider, or an older renderer, can still open those steps.
 
 ##### scorers?
 
@@ -4023,6 +4042,17 @@ large enough never to bind.
 ```ts
 readonly renderer: Renderer;
 ```
+
+##### renderers?
+
+```ts
+readonly renderers?: readonly Renderer[];
+```
+
+More renderers, for steps `renderer` did not write. Each step is rebuilt by
+whichever of `renderer` and these carries the `rendererVersion` it
+recorded. A host whose runs use more than one provider, or that keeps an
+older version of a renderer to read old runs, lists them here.
 
 ##### slots?
 

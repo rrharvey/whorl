@@ -134,6 +134,7 @@ async function main(): Promise<void> {
     ...(config.prices === undefined ? {} : { prices: config.prices }),
     ...(hostRecords === undefined ? {} : { hostRecords }),
     ...(config.readers === undefined ? {} : { readers: config.readers }),
+    ...(config.renderers === undefined ? {} : { renderers: config.renderers }),
     erasers: hostRecordErasers(config),
   })
   await server.listen(port, host)

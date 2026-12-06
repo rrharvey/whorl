@@ -418,6 +418,10 @@ has read past it. Leave it out and Delete waits for every reader that has saved 
 in the database. Name them when a reader you have retired still has a place saved
 ([`devtools.md`](./devtools.md#deleting-a-conversation)).
 
+`renderers` lists renderers besides the agent's own. The inspector rebuilds each step
+with the renderer whose version that step recorded, so an experiment variant that ran on
+another provider, such as [OpenAI](./openai.md), still shows its exact request.
+
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it

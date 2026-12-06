@@ -9,6 +9,7 @@
  */
 
 import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
+import type { Renderer } from '@rrharvey/whorl-run'
 import type { ConfigHostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
@@ -50,6 +51,12 @@ export interface ServeConfig {
    * The health strip also lists one that never started.
    */
   readonly readers?: readonly string[]
+  /**
+   * Renderers besides the agent's own, so the screen can rebuild a step
+   * another one wrote, such as an experiment variant on another provider.
+   * Each step is rebuilt by the one whose version it recorded.
+   */
+  readonly renderers?: readonly Renderer[]
 }
 
 // `satisfies` makes the compiler list every field of each type here, so a new
@@ -65,6 +72,7 @@ const SERVE_CONFIG_FIELDS = {
   hostRecords: true,
   hostRecorder: true,
   readers: true,
+  renderers: true,
 } as const satisfies Record<keyof ServeConfig, true>
 
 const HOST_OPTION_FIELDS = {
@@ -87,6 +95,13 @@ const REQUIRED_HOST_OPTIONS = ['renderer', 'adapter', 'model', 'sampling', 'asse
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** A renderer names its version and renders. */
+function isRenderer(value: unknown): boolean {
+  return (
+    isRecord(value) && typeof value['version'] === 'string' && typeof value['render'] === 'function'
+  )
 }
 
 /** A recorder records, binds, and answers as a provider. */
@@ -160,6 +175,10 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
     !(Array.isArray(readers) && readers.every((reader) => typeof reader === 'string'))
   ) {
     issues.push('readers must be a list of reader names, such as ["metrics", "audit"]')
+  }
+  const renderers = value['renderers']
+  if (renderers !== undefined && !(Array.isArray(renderers) && renderers.every(isRenderer))) {
+    issues.push('renderers must be a list of renderers, each with a version and a render function')
   }
   if (issues.length > 0) fail(source, issues, HINT)
   // Every field was checked against the type's own field list just above.

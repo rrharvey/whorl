@@ -89,6 +89,11 @@ export interface CliDeps {
    * never write. When both are given, this one wins.
    */
   readonly renderer?: Renderer
+  /**
+   * More renderers for `request` and `verify`. Each step is rebuilt by the one
+   * whose version it recorded.
+   */
+  readonly renderers?: readonly Renderer[]
   /** The host's own records of a run's work, printed by `runs trace` beside its entries. */
   readonly hostRecords?: HostRecordsProvider
   /**
@@ -488,7 +493,7 @@ async function dispatch(
       }
     }
     if (args.sub === 'request') {
-      const renderer = deps.renderer ?? deps.host?.renderer
+      const renderer = deps.renderer ?? deps.host?.renderer ?? deps.renderers?.[0]
       if (renderer === undefined) {
         return {
           exitCode: 2,
@@ -503,6 +508,7 @@ async function dispatch(
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
       const result = await stepRequest(driver, scope, toRunId(runId), step, {
         renderer,
+        ...(deps.renderers === undefined ? {} : { renderers: deps.renderers }),
         ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
         ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
       })
@@ -512,7 +518,7 @@ async function dispatch(
       return { exitCode, stdout: `${JSON.stringify(result, undefined, 2)}\n` }
     }
     if (args.sub === 'verify') {
-      const renderer = deps.renderer ?? deps.host?.renderer
+      const renderer = deps.renderer ?? deps.host?.renderer ?? deps.renderers?.[0]
       if (renderer === undefined) {
         return {
           exitCode: 2,
@@ -523,6 +529,7 @@ async function dispatch(
       const scope = await scopeFrom(driver, args, requireFlag(args, 'conversation'))
       const result = await verifyRun(driver, scope, toRunId(runId), {
         renderer,
+        ...(deps.renderers === undefined ? {} : { renderers: deps.renderers }),
         ...(deps.host?.slots === undefined ? {} : { slots: deps.host.slots }),
         ...(deps.host?.tools === undefined ? {} : { tools: deps.host.tools.declarations }),
       })

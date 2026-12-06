@@ -61,6 +61,8 @@ export interface Usage {
   readonly outputTokens?: number
   readonly cacheReadTokens?: number
   readonly cacheWriteTokens?: number
+  /** The part of `outputTokens` spent reasoning, where the provider reported it. */
+  readonly reasoningTokens?: number
 }
 
 export interface CallDetail<E extends TraceEvent = TraceEvent> {
@@ -250,6 +252,7 @@ function usageOf(normalized: Record<string, unknown>): Usage | undefined {
     ...kept('outputTokens', count(normalized['outputTokens'])),
     ...kept('cacheReadTokens', count(normalized['cacheReadTokens'])),
     ...kept('cacheWriteTokens', count(normalized['cacheWriteTokens'])),
+    ...kept('reasoningTokens', count(normalized['reasoningTokens'])),
   }
   return Object.keys(usage).length === 0 ? undefined : usage
 }
@@ -459,9 +462,10 @@ export interface UsageLine {
 }
 
 /**
- * The four usage fields as a table. `inputTokens` is taken to leave out cache
- * reads and cache writes, so the three input rows add up to everything the
- * request sent.
+ * The four priced usage fields as a table. Every adapter reports `inputTokens`
+ * without cache reads and cache writes, so the three input rows add up to
+ * everything the request sent. `reasoningTokens` is not a row, because it is
+ * part of `outputTokens` and has no price of its own.
  */
 export function usageLines(call: CallDetail): readonly UsageLine[] {
   const usage = call.usage ?? {}

@@ -3340,6 +3340,11 @@ The provider's own object, verbatim. The framework never reads it.
 Token counts every provider is expected to report, normalized to one shape
 so cost and metrics code never has to branch per provider.
 
+Each adapter translates its provider's numbers into these meanings, and the
+framework only stores and adds them. The input side splits into three counts
+that never overlap, so their sum is everything the request sent and each one
+can carry its own price.
+
 #### Properties
 
 ##### cacheReadTokens?
@@ -3348,11 +3353,15 @@ so cost and metrics code never has to branch per provider.
 readonly cacheReadTokens?: number;
 ```
 
+Input the provider read from its cache.
+
 ##### cacheWriteTokens?
 
 ```ts
 readonly cacheWriteTokens?: number;
 ```
+
+Input the provider wrote to its cache for a later request to read.
 
 ##### inputTokens
 
@@ -3360,11 +3369,27 @@ readonly cacheWriteTokens?: number;
 readonly inputTokens: number;
 ```
 
+Input the provider neither read from its cache nor wrote to it. A provider
+that counts cached tokens inside its own input figure has them taken out
+by its adapter.
+
 ##### outputTokens
 
 ```ts
 readonly outputTokens: number;
 ```
+
+Everything the model wrote, reasoning included.
+
+##### reasoningTokens?
+
+```ts
+readonly reasoningTokens?: number;
+```
+
+The part of `outputTokens` the model spent reasoning. Left out by a
+provider that does not report it apart. It is never priced on its own,
+because `outputTokens` already holds it.
 
 ***
 
@@ -5422,8 +5447,7 @@ readonly thinking?: "off";
 ```
 
 `off` asks the model not to think before it answers. Left out, each
-renderer applies its own default. The Anthropic renderer asks for adaptive
-thinking, where the model decides how much to think.
+renderer applies its own default, and says what it is.
 
 A short step is where this matters. A step with a small output ceiling can
 spend that ceiling thinking and stop before it writes any text, and a
@@ -7063,9 +7087,9 @@ type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 How much thinking to spend, named the same way at every provider.
 
-Five levels rather than three, because that is what Anthropic's
-`output_config.effort` takes and a framework vocabulary narrower than the
-provider's would make two of them unreachable.
+Five levels rather than three, because Anthropic and OpenAI both take these
+five, and a framework vocabulary narrower than a provider's would make some
+of its levels unreachable. A model that takes fewer refuses the rest itself.
 
 ***
 

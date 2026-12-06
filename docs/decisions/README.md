@@ -86,3 +86,4 @@ below. Link the record from the page that describes the behavior.
 | [0050](./0050-archive-is-an-event-and-changes-only-listing.md)           | Archive is an event, and it changes only listing                            |
 | [0051](./0051-whorl-dev-finds-the-key-beside-its-database.md)            | whorl-dev finds the secret key beside the database it opens                 |
 | [0052](./0052-a-skill-holds-tools-back-until-it-loads.md)                | A skill holds tools back until it loads, worked out from the conversation   |
+| [0053](./0053-openai-runs-on-the-responses-api.md)                       | OpenAI runs on the Responses API, with nothing stored at OpenAI             |

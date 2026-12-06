@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.14.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.15.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -53,13 +53,14 @@ page.
 | [`whorl-http`](./packages/http)                           | An HTTP host over the client stream, on SSE                                 |
 | [`whorl-browser`](./packages/browser)                     | The other end of that host: transport, and the tree it rebuilds             |
 | [`whorl-anthropic`](./packages/anthropic)                 | The Anthropic renderer and model adapter                                    |
+| [`whorl-openai`](./packages/openai)                       | The OpenAI renderer and model adapter, on the Responses API                 |
 | [`whorl-agent`](./packages/agent)                         | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere |
 | [`whorl-devtools`](./packages/devtools)                   | The dev tools surface: one function library, an HTTP server, a CLI          |
 | [`whorl-devtools-ui`](./packages/devtools-ui)             | The web UI skin for `whorl-devtools`, served by its `uiDir` option          |
 
-Three packages have a runtime dependency, and every other package has none.
-`whorl-anthropic` depends on `@anthropic-ai/sdk`, and a host that ships its own provider
-package never installs it. `whorl-postgres` and `whorl-postgres-stores` depend on `pg`, the
+Four packages have a runtime dependency, and every other package has none.
+`whorl-anthropic` depends on `@anthropic-ai/sdk` and `whorl-openai` depends on `openai`, and
+a host installs only the provider package it uses. `whorl-postgres` and `whorl-postgres-stores` depend on `pg`, the
 Postgres client, and its type definitions, and a host that stays on SQLite never installs
 them.
 
