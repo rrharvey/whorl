@@ -194,6 +194,9 @@ skills: [
   on a name listed twice, and on `load_skill` or `read_skill_file`, which the model needs
   from the start.
 
+[Record 0051](./decisions/0051-a-skill-holds-tools-back-until-it-loads.md) gives the
+reasons, and the options that lost.
+
 ### What it costs
 
 Every provider we checked puts the tool list ahead of the conversation. So the step after
