@@ -137,7 +137,7 @@ export {
   type StalledRunView,
 } from './health.js'
 
-export type { HostOptions } from './host.js'
+export type { ConfigHostOptions, HostOptions } from './host.js'
 
 export {
   conversationHostRecords,

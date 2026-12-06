@@ -409,8 +409,10 @@ readonly tools?: readonly ToolHandler[];
 
 ### AgentHostOptions
 
-What `whorl-dev` runs turns with: the agent's run options, plus the key the
-keyed hashes need. It has the same shape as `HostOptions` in
+What `whorl-dev` runs turns with: the agent's run options and, when the host
+keeps its own, the key the keyed hashes need. Without a key, `whorl-dev`
+reads it from `<db>.secret-key` beside the database it opens, and generates
+that file on the first run. It has the same shape as `ConfigHostOptions` in
 `@rrharvey/whorl-devtools`.
 
 #### Extends
@@ -529,10 +531,10 @@ The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2)
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
 
-##### secretHashKey
+##### secretHashKey?
 
 ```ts
-readonly secretHashKey: SecretHashKey;
+readonly secretHashKey?: SecretHashKey;
 ```
 
 ##### slots?
@@ -649,7 +651,9 @@ readonly adapter: ModelAdapter;
 readonly db?: string;
 ```
 
-Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+reads a relative path from the config file's folder, and keeps the secret
+key beside the database as `<db>.secret-key`.
 
 ##### hostRecorder?
 
@@ -763,7 +767,9 @@ and has to guess what they mean.
 readonly db?: string;
 ```
 
-Where the SQLite file goes. Defaults to `'data/agent.db'`, resolved from the process's cwd.
+Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
+reads a relative path from the config file's folder, and keeps the secret
+key beside the database as `<db>.secret-key`.
 
 ###### Inherited from
 
@@ -1486,8 +1492,9 @@ function agentServeConfig(definition, options): AgentConfig;
 
 Places a definition in `whorl-dev`.
 
-On first use it generates the secret key the keyed hashes need and writes
-it beside the database, as `<db>.secret-key`. Later calls read it back.
+It reads and writes no files. `whorl-dev` finds the secret key the keyed
+hashes need once it knows which database it opens, in `<db>.secret-key`
+beside it.
 
 #### Parameters
 

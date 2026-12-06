@@ -35,6 +35,11 @@ and the inspector. The inspector is always on screen and takes most of the width
 a run did is one click away from the chat. The conversations column folds to a thin strip
 with «, and » brings it back.
 
+Beside the database, `whorl-dev` keeps the secret key that hashes dropped secrets, in
+`<database>.secret-key`. It generates the file on the first run. Keep it with the
+database, because a lost key cannot be rebuilt and nobody can check old hashes without it.
+[`secret-key.md`](./secret-key.md) explains.
+
 To start a conversation, type an id under "New conversation" and press Start. With the
 box left empty, Start makes up a name such as `amber-heron-4821`. Nothing is written
 until you send the first message.
