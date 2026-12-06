@@ -146,6 +146,26 @@ describe('the request body', () => {
     expect(body['output_config']).toStrictEqual({ effort: 'low' })
   })
 
+  it('turns thinking off with `between_tools` on Claude Sonnet 5.5, which refuses `disabled`', () => {
+    const off = (model: string): unknown =>
+      decode(
+        input([text('user', 'n1', 'hi')], {
+          model,
+          sampling: { maxOutputTokens: 300, effort: 'low', thinking: 'off' },
+        }),
+      )['thinking']
+    expect(off('claude-sonnet-5-5')).toStrictEqual({ type: 'between_tools' })
+    expect(off('anthropic.claude-sonnet-5-5')).toStrictEqual({ type: 'between_tools' })
+    // Every other model refuses `between_tools`, the Sonnet before it included.
+    expect(off('claude-sonnet-5')).toStrictEqual({ type: 'disabled' })
+    expect(off('claude-haiku-5-5')).toStrictEqual({ type: 'disabled' })
+  })
+
+  it('leaves thinking adaptive on Claude Sonnet 5.5 when nothing turns it off', () => {
+    const body = decode(input([text('user', 'n1', 'hi')], { model: 'claude-sonnet-5-5' }))
+    expect(body['thinking']).toStrictEqual({ type: 'adaptive' })
+  })
+
   it('sends no sampling knobs unless the caller set one', () => {
     // The current models reject `temperature` and `top_p` outright, so a
     // default here would break every request to say nothing.
