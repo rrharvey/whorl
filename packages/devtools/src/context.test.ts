@@ -13,6 +13,16 @@ import {
 } from './fixtures.test-support.js'
 import type { RenderInput, ProviderRequest, Renderer } from '@rrharvey/whorl-run'
 
+/** A read-only tool declaration, kept from trimming when `keepNewestResults` is given. */
+const declaration = (name: string, keepNewestResults?: number): ReadOnlyTool => ({
+  name,
+  description: `The ${name} tool.`,
+  inputSchema: { type: 'object' },
+  schemaVersion: '1',
+  effectful: false,
+  ...(keepNewestResults === undefined ? {} : { keepNewestResults }),
+})
+
 describe('verifyRun', () => {
   let driver: SqliteDriver
 
@@ -328,14 +338,6 @@ describe('stepRequest', () => {
 
   it('lists a tool a skill held back on the steps before the skill loaded', async () => {
     const skill = '<skill name="storm-safety" version="3">\nLead with the warning.\n</skill>'
-    const declaration = (name: string, keepNewestResults?: number): ReadOnlyTool => ({
-      name,
-      description: `The ${name} tool.`,
-      inputSchema: { type: 'object' },
-      schemaVersion: '1',
-      effectful: false,
-      ...(keepNewestResults === undefined ? {} : { keepNewestResults }),
-    })
     const registry = toolRegistry([
       // oxlint-disable-next-line typescript/require-await -- the interface returns a promise
       { declaration: declaration('load_skill', 4), run: async () => ({ content: skill }) },

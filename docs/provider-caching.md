@@ -46,6 +46,10 @@ The policy uses at most two marks. Anthropic accepts four.
   no message behind it, so the mark goes before it.
 - A slot block with no members renders nothing, so it gets the same marks either way.
 - When there is nothing stable to name, the record carries no `cacheBreakpoint`.
+- A change in the tools a step offers moves the front of the request at every provider,
+  wherever the marks go, because providers put the tool list ahead of the conversation.
+  Step settings and a [skill](./glossary.md#skill) that holds tools back both change it
+  ([`skills.md`](./skills.md)).
 - The rule reads only this step's layout, so a rebuild can place the marks without any
   other turn's record.
   [Record 0034](./decisions/0034-the-cache-mark-follows-this-steps-layout.md) covers the

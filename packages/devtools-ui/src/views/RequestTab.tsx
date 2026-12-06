@@ -278,8 +278,9 @@ export function ToolsOffered(props: {
                   {tool.name} <span class="chip">held back</span>
                 </p>
                 <p class="ctx-text">
-                  Offered once {tool.skills.length === 1 ? 'this skill is' : 'one of these skills is'}{' '}
-                  loaded: {tool.skills.join(', ')}
+                  Offered once{' '}
+                  {tool.skills.length === 1 ? 'this skill is' : 'one of these skills is'} loaded:{' '}
+                  {tool.skills.join(', ')}
                 </p>
               </div>
             </div>

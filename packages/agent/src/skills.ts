@@ -139,14 +139,14 @@ export function checkSkills(skills: readonly Skill[], skillLimit: number): void 
       if (!Array.isArray(skill.tools)) {
         issues.push(`${label}: tools must be a list of tool names`)
       } else {
-        const tools = new Set<string>()
-        for (const tool of skill.tools as readonly unknown[]) {
-          if (typeof tool !== 'string' || tool.trim() === '') {
+        const named = new Set<string>()
+        for (const entry of skill.tools as readonly unknown[]) {
+          if (typeof entry !== 'string' || entry.trim() === '') {
             issues.push(`${label}: each entry in tools must be a tool name`)
-          } else if (tools.has(tool)) {
-            issues.push(`${label} lists the tool ${tool} twice`)
+          } else if (named.has(entry)) {
+            issues.push(`${label} lists the tool ${entry} twice`)
           } else {
-            tools.add(tool)
+            named.add(entry)
           }
         }
       }

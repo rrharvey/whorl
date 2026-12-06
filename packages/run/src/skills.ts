@@ -215,7 +215,9 @@ export function checkSkillTools(
       if (tool === LOAD_SKILL_TOOL || tool === READ_SKILL_FILE_TOOL) {
         issues.push(`skill "${skill.name}" holds back ${tool}, which skills need from the start`)
       } else if (!names.has(tool)) {
-        issues.push(`skill "${skill.name}" names the tool ${tool}, and the agent declares no tool by that name`)
+        issues.push(
+          `skill "${skill.name}" names the tool ${tool}, and the agent declares no tool by that name`,
+        )
       }
     }
   }

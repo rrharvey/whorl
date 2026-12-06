@@ -169,7 +169,8 @@ A block whose message kept reasoning shows the reasoning text, as stored for the
 provider. Under the blocks come the tools offered with their schemas, the step's
 `deviations[]`, and every setting `context.assembled` recorded, from `model` and
 `sampling` to `restatementSteps` and `substitutions`. A setting the step did not record
-reads `not recorded`.
+reads `not recorded`. A tool a skill held back on that step shows greyed out after the
+offered ones, with the skill that would offer it.
 
 The Body view shows the request body, laid out as JSON or as the exact bytes, with a
 search box and a copy button.

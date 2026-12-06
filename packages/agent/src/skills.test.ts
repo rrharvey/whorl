@@ -195,7 +195,10 @@ describe('agentRunOptions with skills', () => {
         model: 'm',
         systemPrompt: 'p',
         tools: [getForecast],
-        skills: [{ ...TRIP, tools: ['get_forecast'] }, { ...STORM, tools: [] }],
+        skills: [
+          { ...TRIP, tools: ['get_forecast'] },
+          { ...STORM, tools: [] },
+        ],
       }),
       PROVIDER,
     )

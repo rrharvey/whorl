@@ -382,6 +382,7 @@ A skill can also come with reference files, which the model reads with the
 still keeps the four most recently loaded skills. Set `skillLimit` to change that number.
 If your agent has skills, none of your own tools may be named `load_skill` or
 `read_skill_file`.
+A skill can hold back tools until it loads, at some cost to the cache.
 
 Read next: [`skills.md`](./skills.md).
 

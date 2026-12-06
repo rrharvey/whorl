@@ -200,9 +200,9 @@ Every provider we checked puts the tool list ahead of the conversation. So the s
 the offer changes reads none of the conversation from the cache.
 
 | Provider  | What a change in the offered tools sends at full price |
-| --------- | ------------------------------------------------------- |
-| Anthropic | The whole request, written to the cache at 1.25 times   |
-| OpenAI    | Everything after the system prompt                      |
+| --------- | ------------------------------------------------------ |
+| Anthropic | The whole request, written to the cache at 1.25 times  |
+| OpenAI    | Everything after the system prompt                     |
 
 Anthropic's [caching docs](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-use-with-prompt-caching)
 say a change to the tool definitions invalidates the whole cache. For OpenAI we sent a

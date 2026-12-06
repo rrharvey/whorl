@@ -661,9 +661,7 @@ export async function runSteps(
       // Worked out from the path alone, so a resumed run and a rebuild see
       // the same tools held back that the live step did.
       held = skillHeldTools(config.skills, path, skillLoadLimit(config.tools))
-      const offeredTools = config.tools
-        .map((tool) => tool.name)
-        .filter((name) => !held.has(name))
+      const offeredTools = config.tools.map((tool) => tool.name).filter((name) => !held.has(name))
       const stepContext = { stepIndex, toolCalls: [...toolCalls], path, offeredTools }
       // Asked after the hooks, so the function sees the path assembly sees.
       step = resolveStepSettings(
