@@ -460,9 +460,19 @@ function UsageTab(props: {
             </Show>
           )}
         </Show>
+        <Show when={props.call.usage?.reasoningTokens} keyed>
+          {(reasoning) => (
+            <Fact
+              label="reasoningTokens"
+              hint="The part of outputTokens the model spent reasoning. Priced as output."
+            >
+              {formatInt(reasoning)}
+            </Fact>
+          )}
+        </Show>
         <Fact
           label="request tokens"
-          hint="inputTokens + cacheReadTokens + cacheWriteTokens. This takes inputTokens to leave out the tokens the cache covered."
+          hint="inputTokens + cacheReadTokens + cacheWriteTokens. Every adapter reports inputTokens without the tokens the cache covered."
         >
           {formatInt(sent())}
         </Fact>

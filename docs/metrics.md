@@ -49,6 +49,11 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
 - **`usage` is per response.** `usage.normalized` holds the portable counts, and
   `usage.provider` holds the provider's own object as sent. A response that failed part
   way carries whatever usage the provider reported.
+- **The three input counts never overlap.** `inputTokens` is input the cache did not
+  cover, beside `cacheReadTokens` and `cacheWriteTokens`, so a price sheet gives each its
+  own rate. A provider that counts cached tokens inside its input figure has them taken
+  out by its adapter. `reasoningTokens` is part of `outputTokens` and has no rate of its
+  own.
 
 ## Totals
 

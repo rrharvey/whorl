@@ -19,9 +19,9 @@ import type { SlotTrust } from '@rrharvey/whorl-slots'
 /**
  * How much thinking to spend, named the same way at every provider.
  *
- * Five levels rather than three, because that is what Anthropic's
- * `output_config.effort` takes and a framework vocabulary narrower than the
- * provider's would make two of them unreachable.
+ * Five levels rather than three, because Anthropic and OpenAI both take these
+ * five, and a framework vocabulary narrower than a provider's would make some
+ * of its levels unreachable. A model that takes fewer refuses the rest itself.
  */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -38,8 +38,7 @@ export interface SamplingParams {
   readonly effort?: Effort
   /**
    * `off` asks the model not to think before it answers. Left out, each
-   * renderer applies its own default. The Anthropic renderer asks for adaptive
-   * thinking, where the model decides how much to think.
+   * renderer applies its own default, and says what it is.
    *
    * A short step is where this matters. A step with a small output ceiling can
    * spend that ceiling thinking and stop before it writes any text, and a

@@ -32,12 +32,31 @@ export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | '
 /**
  * Token counts every provider is expected to report, normalized to one shape
  * so cost and metrics code never has to branch per provider.
+ *
+ * Each adapter translates its provider's numbers into these meanings, and the
+ * framework only stores and adds them. The input side splits into three counts
+ * that never overlap, so their sum is everything the request sent and each one
+ * can carry its own price.
  */
 export interface NormalizedUsage {
+  /**
+   * Input the provider neither read from its cache nor wrote to it. A provider
+   * that counts cached tokens inside its own input figure has them taken out
+   * by its adapter.
+   */
   readonly inputTokens: number
+  /** Everything the model wrote, reasoning included. */
   readonly outputTokens: number
+  /** Input the provider read from its cache. */
   readonly cacheReadTokens?: number
+  /** Input the provider wrote to its cache for a later request to read. */
   readonly cacheWriteTokens?: number
+  /**
+   * The part of `outputTokens` the model spent reasoning. Left out by a
+   * provider that does not report it apart. It is never priced on its own,
+   * because `outputTokens` already holds it.
+   */
+  readonly reasoningTokens?: number
 }
 
 /** The usage a model call reported, normalized for Whorl, plus the provider's own object. */

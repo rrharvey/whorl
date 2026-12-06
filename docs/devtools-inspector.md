@@ -193,9 +193,10 @@ Whorl never records one.
 A table prices the four usage fields: `inputTokens`, `cacheReadTokens`,
 `cacheWriteTokens` and `outputTokens`. Each row shows the count, the price sheet's rate
 and the cost. The section names the `priceSheetVersion`, so a figure can be traced to the
-sheet that made it. It adds the three input rows into `request tokens`, which assumes
-`inputTokens` leaves out cache reads and writes. When the provider did not report
-`cacheReadTokens`, no cache share is shown.
+sheet that made it. It adds the three input rows into `request tokens`, because every
+adapter reports `inputTokens` without cache reads and writes. When the provider did not
+report `cacheReadTokens`, no cache share is shown. When it reported `reasoningTokens`,
+that count shows below the table as the part of `outputTokens` spent reasoning.
 
 ### Timing
 

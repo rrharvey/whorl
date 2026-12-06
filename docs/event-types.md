@@ -118,8 +118,10 @@ Notes on the types that need them:
   covers how it is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
-  `cacheWriteTokens?`. `usage.provider` holds the provider's raw usage object verbatim,
-  because providers disagree about what they report. `firstTokenAt` and `lastTokenAt`
+  `cacheWriteTokens?` and `reasoningTokens?`. Each adapter translates its provider's
+  numbers into these meanings: `inputTokens` is input the cache did not cover, and
+  `reasoningTokens` is a part of `outputTokens`. `usage.provider` holds the provider's
+  raw usage object verbatim, because providers disagree about what they report. `firstTokenAt` and `lastTokenAt`
   sit beside them, measured by the model adapter. The output itself is on
   `message.appended`.
 - **`model.response.failed` carries the partial output** the user already saw, the count

@@ -88,6 +88,12 @@ export interface DevtoolsServerOptions {
    */
   readonly renderer?: Renderer
   /**
+   * More renderers for `/verify` and a step's request. Each step is rebuilt by
+   * the one whose version it recorded, so a host whose runs used another
+   * provider, or an older renderer, can still open those steps.
+   */
+  readonly renderers?: readonly Renderer[]
+  /**
    * Answers with the host's own records of a run's work, such as each paid
    * call a tool made, so the screen and `whorl runs trace` show them beside
    * the run. Omit it and both show none. It must only read.
@@ -187,6 +193,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
     ...(options.host?.slots === undefined ? {} : { slots: options.host.slots }),
     ...(options.host?.tools === undefined ? {} : { tools: options.host.tools.declarations }),
   }
+  const renderersOption = options.renderers === undefined ? {} : { renderers: options.renderers }
 
   // How a write in this process tells a watch in this process, without either
   // going back to the database to find out. It only reaches this process, and
@@ -485,7 +492,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     const verifyMatch = req.method === 'GET' ? RUN_VERIFY_ROUTE.exec(pathname) : null
     if (verifyMatch?.[1] !== undefined) {
-      const renderer = options.renderer ?? options.host?.renderer
+      const renderer = options.renderer ?? options.host?.renderer ?? options.renderers?.[0]
       if (renderer === undefined)
         throw new HttpError(
           501,
@@ -494,6 +501,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       const scope = await requireScope(query)
       const result = await verifyRun(driver, scope, runId(verifyMatch[1]), {
         renderer,
+        ...renderersOption,
         ...slotsOption,
       })
       writeJson(res, 200, result)
@@ -502,7 +510,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 
     const requestMatch = req.method === 'GET' ? RUN_STEP_REQUEST_ROUTE.exec(pathname) : null
     if (requestMatch?.[1] !== undefined && requestMatch[2] !== undefined) {
-      const renderer = options.renderer ?? options.host?.renderer
+      const renderer = options.renderer ?? options.host?.renderer ?? options.renderers?.[0]
       if (renderer === undefined)
         throw new HttpError(
           501,
@@ -512,6 +520,7 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       const step = Number(requestMatch[2])
       const result = await stepRequest(driver, scope, runId(requestMatch[1]), step, {
         renderer,
+        ...renderersOption,
         ...slotsOption,
       })
       writeJson(res, 200, result)
