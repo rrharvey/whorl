@@ -19,8 +19,10 @@
  * same bin, and every command then reads that log instead.
  */
 
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { openConversation } from '@rrharvey/whorl-conversation'
 import type { HostRecorder, PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
@@ -32,7 +34,14 @@ import {
   traceId,
   ulid,
 } from '@rrharvey/whorl-events'
-import { conversationTree, parseLimit, parseTime, searchConversations } from './conversations.js'
+import { conversationExists, setArchived } from './archive.js'
+import {
+  conversationTree,
+  parseArchivedFilter,
+  parseLimit,
+  parseTime,
+  searchConversations,
+} from './conversations.js'
 import { loadConfig } from './config-file.js'
 import { conversationCost, runCost } from './cost.js'
 import { stepRequest, verifyRun } from './context.js'
@@ -229,6 +238,18 @@ export async function runCli(argv: readonly string[], deps: CliDeps = {}): Promi
   }
 }
 
+/** Who the CLI writes as when a command names no `--principal`. */
+const CLI_PRINCIPAL = 'devtools'
+
+/**
+ * A key for a writer that writes no content. The key hashes a secret the
+ * writer drops from a message, and archiving writes no message, so it is never
+ * used. A fresh one stands in, so the bare `whorl` bin needs no host to archive.
+ */
+function unusedSecretHashKey(): { readonly id: string; readonly key: Uint8Array } {
+  return { id: 'whorl-cli-unused', key: new Uint8Array(randomBytes(32)) }
+}
+
 function fail(error: unknown): CliResult {
   const message = error instanceof Error ? error.message : String(error)
   return { exitCode: 2, stdout: `${JSON.stringify({ error: message })}\n` }
@@ -259,12 +280,16 @@ async function dispatch(
   if (args.command === 'conversations') {
     if (args.sub === 'list') {
       const tenant = await resolveTenant(driver, args.flags.get('tenant'))
+      const archived = args.flags.get('archived')
       const principal = args.flags.get('principal')
       const search = args.flags.get('search')
       const since = args.flags.get('since')
       const limit = args.flags.get('limit')
       return ok(
         await searchConversations(driver, tenant, {
+          ...(archived === undefined
+            ? {}
+            : { archived: parseArchivedFilter(archived, '--archived') }),
           ...(principal === undefined ? {} : { principal }),
           ...(search === undefined ? {} : { search }),
           ...(since === undefined ? {} : { since: parseTime(since, '--since') }),
@@ -291,6 +316,29 @@ async function dispatch(
           ...(deps.hostRecords === undefined ? {} : { hostRecords: deps.hostRecords }),
         }),
       )
+    }
+    if (args.sub === 'archive' || args.sub === 'unarchive') {
+      const id = requirePositional(args, 0, 'conversationId')
+      const scope = await scopeFrom(driver, args, id)
+      if (!(await conversationExists(driver, scope))) {
+        throw new Error(`no conversation ${id} in tenant ${scope.tenantId}`)
+      }
+      const principal = principalId(args.flags.get('principal') ?? CLI_PRINCIPAL)
+      const conversation = await openConversation(driver, scope, {
+        secretHashKey: unusedSecretHashKey(),
+        principal,
+      })
+      try {
+        const outcome = await setArchived(
+          conversation,
+          { traceId: traceId(`trace_${ulid()}`), initiator: 'user', principal },
+          args.sub === 'archive',
+        )
+        if (!outcome.ok) throw new Error(`conversation ${id} was deleted and takes no more writes`)
+        return ok(outcome)
+      } finally {
+        await conversation.close()
+      }
     }
     throw new UsageError(`unknown "conversations" subcommand: ${args.sub ?? '(none)'}`)
   }

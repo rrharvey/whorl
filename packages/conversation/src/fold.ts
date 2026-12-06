@@ -20,7 +20,9 @@ import type { LogRecord, StorageDriver, StreamId } from '@rrharvey/whorl-log'
 import {
   BRANCH_CREATED,
   CONVERSATION_AGENT_BOUND,
+  CONVERSATION_ARCHIVED,
   CONVERSATION_DELETION_MARKED,
+  CONVERSATION_UNARCHIVED,
   MESSAGE_APPENDED,
   PATH_MOVED,
 } from './events.js'
@@ -38,7 +40,7 @@ export interface BranchPoint {
 
 /**
  * The conversation as the log records it: every message node, how they connect,
- * the head, and whether it is marked deleted.
+ * the head, and whether it is archived or marked deleted.
  */
 export interface ConversationTree {
   readonly nodes: ReadonlyMap<NodeId, MessageNode>
@@ -71,6 +73,13 @@ export interface ConversationTree {
    */
   readonly deletedAt?: number
   /**
+   * The conversation is archived, so a listing leaves it out unless asked. Set
+   * by whichever of `conversation.archived` and `conversation.unarchived` came
+   * last. It changes nothing else: an archived conversation still takes
+   * messages and runs, and its messages still reach the model.
+   */
+  readonly archived: boolean
+  /**
    * The agent this conversation is bound to, off the `conversation.agent.bound`
    * event at seq 1. Absent for a conversation that was never bound.
    *
@@ -88,6 +97,7 @@ export const EMPTY_TREE: ConversationTree = {
   roots: [],
   head: undefined,
   deleted: false,
+  archived: false,
 }
 
 const ROLES = new Set<string>(['user', 'assistant', 'system', 'tool'])
@@ -200,6 +210,12 @@ export function applyEvent(tree: ConversationTree, event: DurableEvent): Convers
       return tree.deleted ? tree : { ...tree, deleted: true, deletedAt: event.ts }
     case CONVERSATION_AGENT_BOUND:
       return applyAgentBound(tree, event)
+    // No payload to check, for the reason the deletion mark gives: the type
+    // alone says what happened.
+    case CONVERSATION_ARCHIVED:
+      return tree.archived ? tree : { ...tree, archived: true }
+    case CONVERSATION_UNARCHIVED:
+      return tree.archived ? { ...tree, archived: false } : tree
     default:
       return tree
   }

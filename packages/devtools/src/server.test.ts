@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
-import { tenantId } from '@rrharvey/whorl-events'
+import { openConversation } from '@rrharvey/whorl-conversation'
+import { principalId, tenantId, traceId } from '@rrharvey/whorl-events'
 import { inlineText, proposalHookRegistry, type ProposalHook } from '@rrharvey/whorl-run'
 import { SqliteDriver } from '@rrharvey/whorl-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -531,6 +532,135 @@ describe('sending a message', () => {
       fork: { fromNodeId: firstNodeId, reason: 'not-a-real-reason' },
     })
     expect(status).toBe(400)
+  })
+})
+
+const path = (verb: string) => `/conversations/${SCOPE.conversationId}/${verb}?tenant=${TENANT}`
+
+describe('archiving a conversation', () => {
+  let driver: SqliteDriver
+  let devtools: DevtoolsServer
+  let port: number
+
+  const host = {
+    renderer: jsonRenderer,
+    adapter: scriptedModel([{ text: 'hi there' }, { text: 'again' }]),
+    model: 'fake-model',
+    sampling: SAMPLING,
+    assembly: {
+      budgetLimit: 100_000,
+      systemPrompt: { text: 'be terse', version: 'fixture@1' },
+    },
+    secretHashKey: SECRET_HASH_KEY,
+  }
+
+  beforeEach(async () => {
+    driver = new SqliteDriver({ path: ':memory:' })
+    devtools = createDevtoolsServer({ driver, host })
+    port = addressOf(await devtools.listen(0)).port
+  })
+
+  afterEach(async () => {
+    await devtools.close()
+    await driver.close()
+  })
+
+  const list = async (archived?: string) =>
+    (
+      await getFrom(
+        port,
+        `/conversations?tenant=${TENANT}${archived === undefined ? '' : `&archived=${archived}`}`,
+      )
+    ).body
+
+  it('hides an archived conversation from the list until asked, and unarchive brings it back', async () => {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    await settledHead(port)
+
+    const archived = await postTo(port, path('archive'), { principal: PRINCIPAL })
+    expect(archived).toEqual({ status: 200, body: { ok: true, archived: true, changed: true } })
+    expect(await list()).toEqual({ conversations: [], matched: 0 })
+    expect(await list('only')).toMatchObject({ matched: 1, conversations: [{ archived: true }] })
+    expect(await list('include')).toMatchObject({ matched: 1 })
+    const tree = await getFrom(port, `/conversations/${SCOPE.conversationId}?tenant=${TENANT}`)
+    expect(tree.body).toMatchObject({ archived: true })
+
+    // Asking again is not an error, and writes nothing.
+    const again = await postTo(port, path('archive'), { principal: PRINCIPAL })
+    expect(again.body).toEqual({ ok: true, archived: true, changed: false })
+
+    const back = await postTo(port, path('unarchive'), { principal: PRINCIPAL })
+    expect(back.body).toEqual({ ok: true, archived: false, changed: true })
+    expect(await list()).toMatchObject({ matched: 1, conversations: [{ archived: false }] })
+  })
+
+  it('a new message unarchives the conversation', async () => {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    const head = await settledHead(port)
+    await postTo(port, path('archive'), { principal: PRINCIPAL })
+
+    const sent = await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'one more thing',
+      expectedHeadNodeId: head,
+    })
+    expect(sent.status).toBe(202)
+    expect(await list()).toMatchObject({ matched: 1, conversations: [{ archived: false }] })
+  })
+
+  it('will not archive a conversation nobody wrote to, and needs a principal', async () => {
+    const missing = await postTo(port, path('archive'), { principal: PRINCIPAL })
+    expect(missing).toEqual({ status: 404, body: { ok: false, reason: 'not-found' } })
+    expect(await driver.listStreams(SCOPE)).toEqual([])
+
+    const unnamed = await postTo(port, path('archive'), {})
+    expect(unnamed.status).toBe(400)
+  })
+
+  it('keeps writing after another process took the conversation’s writer', async () => {
+    await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'hello',
+      expectedHeadNodeId: null,
+    })
+    const head = await settledHead(port)
+
+    // What `whorl conversations archive` does from a second process: open the
+    // conversation, which makes the server's open writer stale.
+    const outside = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
+    await outside.archive({
+      traceId: traceId('trace_cli'),
+      initiator: 'user',
+      principal: principalId('devtools'),
+    })
+    await outside.close()
+
+    const sent = await postTo(port, path('messages'), {
+      principal: PRINCIPAL,
+      text: 'still listening?',
+      expectedHeadNodeId: head,
+    })
+    expect(sent.status).toBe(202)
+    expect(await list()).toMatchObject({ matched: 1, conversations: [{ archived: false }] })
+  })
+
+  it('answers 501 with no host', async () => {
+    const readOnly = createDevtoolsServer({ driver })
+    try {
+      const readPort = addressOf(await readOnly.listen(0)).port
+      const { status } = await postTo(readPort, path('archive'), { principal: PRINCIPAL })
+      expect(status).toBe(501)
+    } finally {
+      await readOnly.close()
+    }
   })
 })
 

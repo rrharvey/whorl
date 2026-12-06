@@ -242,6 +242,29 @@ describe('searchConversations', () => {
     expect((await searchConversations(driver, TENANT, { principal: 'usr_other' })).matched).toBe(0)
   })
 
+  it('leaves archived conversations out unless asked', async () => {
+    await appendUserMessage(driver, 'conv_kept', 'kept')
+    await appendUserMessage(driver, 'conv_put_away', 'put away')
+    const writer = await openConversation(
+      driver,
+      { tenantId: TENANT, conversationId: conversationId('conv_put_away') },
+      { secretHashKey: SECRET_HASH_KEY, principal: PRINCIPAL },
+    )
+    await writer.archive(context())
+    await writer.close()
+
+    const ids = async (archived?: 'exclude' | 'include' | 'only') =>
+      (
+        await searchConversations(driver, TENANT, archived === undefined ? {} : { archived })
+      ).conversations
+        .map((c) => c.conversationId)
+        .toSorted()
+    expect(await ids()).toEqual(['conv_kept'])
+    expect(await ids('exclude')).toEqual(['conv_kept'])
+    expect(await ids('only')).toEqual(['conv_put_away'])
+    expect(await ids('include')).toEqual(['conv_kept', 'conv_put_away'])
+  })
+
   it('refuses a limit below 1', async () => {
     await expect(searchConversations(driver, TENANT, { limit: 0 })).rejects.toThrow(RangeError)
   })

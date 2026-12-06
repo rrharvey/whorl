@@ -5,6 +5,8 @@ Every export of this package, with its signature and the first sentence of its c
 date. Do not edit it by hand.
 The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has the full comments.
 
+- type `ArchivedFilter`: Which conversations a search keeps by whether they are archived: `exclude` leaves archived ones out, `include` keeps every one, and `only` keeps only archived ones.
+- type `ArchiveOutcome`: What archiving or unarchiving answered.
 - interface `Breakdown`: Where the money and time went, by model, by tool and by kind of host record.
 - function `buildRunReports(input: ReportInput): ReadonlyMap<string, RunReport>`: Builds a report for every run given, keyed by run id.
 - interface `CliDeps`: What the `whorl` CLI needs from outside: how to open the log, and the host's config.
@@ -12,6 +14,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `compareRuns(driver: StorageDriver, replay: RunAddress, source: RunAddress): Promise<RunTaint>`: Where a replay stopped being comparable to the recording it came from.
 - type `ContentSummary`: A content part as the dev tools show it: inline text, a stored reference, or a dropped secret.
 - function `conversationCost(driver: StorageDriver, scope: ConversationScope, options: CostOptions): Promise<CostReport>`: Everything a conversation has spent, sub-runs included.
+- function `conversationExists(driver: StorageDriver, scope: ConversationScope): Promise<boolean>`: True when the conversation has any stream at all.
 - function `conversationHostRecords(driver: StorageDriver, scope: ConversationScope, provider: HostRecordsProvider | undefined): Promise<readonly HostRecord[]>`: The host's records for every run in a conversation, oldest first.
 - interface `ConversationListing`: One conversation in a list: its counts, when it was last active, and a preview of its first message.
 - interface `ConversationNodeView`: One message node as the dev tools show it, with content summarized.
@@ -86,6 +89,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has t
 - function `sendMessage(driver: StorageDriver, writers: ConversationWriters, host: HostOptions, scope: ConversationScope, context: CommandContext, input: SendMessageInput): Promise<SendMessageOutcome>`: Appends the message — or, with `fork`, cuts a branch at an older node and appends there — and starts a run, then answers without waiting for it.
 - interface `SendMessageInput`: A message to send from the dev tools, with the head it follows.
 - type `SendMessageOutcome`: Whether the message was written, and if not, why.
+- function `setArchived(conversation: ConversationWriter, context: CommandContext, archived: boolean): Promise<ArchiveOutcome>`: Archives or unarchives through the conversation's writer.
 - type `SlotMemberText`: How a member's text was found.
 - interface `SlotMemberView`: One member of a slot, with its text when it can be found.
 - type `SlotSource`: The agent's slot declarations and the resolvers their `ref` members need.

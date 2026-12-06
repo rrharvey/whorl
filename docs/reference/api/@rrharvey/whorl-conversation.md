@@ -282,6 +282,20 @@ The agent this conversation is bound to, or undefined when it has no binding.
 
 `string` \| `undefined`
 
+##### archived
+
+###### Get Signature
+
+```ts
+get archived(): boolean;
+```
+
+True while this conversation is archived.
+
+###### Returns
+
+`boolean`
+
 ##### deleted
 
 ###### Get Signature
@@ -374,6 +388,29 @@ seq 1 and a conversation is never seen with a message and no binding.
 ###### Returns
 
 `Promise`\<[`ApplyResult`](#applyresult)\>
+
+##### archive()
+
+```ts
+archive(command): Promise<ArchiveResult>;
+```
+
+Archives the conversation, so a listing leaves it out unless asked.
+
+Archiving changes nothing else. The conversation still takes messages and
+runs, and [unarchive](#unarchive) undoes it at any time. Whether a new message
+should bring a conversation back is the host's choice, so this writer
+never unarchives on its own.
+
+###### Parameters
+
+###### command
+
+[`CommandContext`](#commandcontext)
+
+###### Returns
+
+`Promise`\<[`ArchiveResult`](#archiveresult)\>
 
 ##### close()
 
@@ -545,6 +582,24 @@ and carries on.
   `eventId`: [`EventId`](whorl-events.md#eventid);
   `seq`: `number`;
 \}\>
+
+##### unarchive()
+
+```ts
+unarchive(command): Promise<ArchiveResult>;
+```
+
+Unarchives the conversation, so listings show it again.
+
+###### Parameters
+
+###### command
+
+[`CommandContext`](#commandcontext)
+
+###### Returns
+
+`Promise`\<[`ArchiveResult`](#archiveresult)\>
 
 ## Interfaces
 
@@ -975,7 +1030,7 @@ readonly reason: DeletionReason;
 ### ConversationTree
 
 The conversation as the log records it: every message node, how they connect,
-the head, and whether it is marked deleted.
+the head, and whether it is archived or marked deleted.
 
 #### Properties
 
@@ -990,6 +1045,17 @@ event at seq 1. Absent for a conversation that was never bound.
 
 Not tree shape either. It rides here for the reason `deleted` does: every
 writer has to know it before it accepts a message.
+
+##### archived
+
+```ts
+readonly archived: boolean;
+```
+
+The conversation is archived, so a listing leaves it out unless asked. Set
+by whichever of `conversation.archived` and `conversation.unarchived` came
+last. It changes nothing else: an archived conversation still takes
+messages and runs, and its messages still reach the model.
 
 ##### branches
 
@@ -2013,6 +2079,31 @@ readonly reason: "other-agent";
 
 ***
 
+### ArchiveResult
+
+```ts
+type ArchiveResult = 
+  | {
+  eventId: EventId;
+  ok: true;
+  seq: number;
+}
+  | {
+  ok: false;
+  reason: "already-archived" | "not-archived" | "deleted";
+};
+```
+
+What `archive` and `unarchive` answer with.
+
+Archiving a conversation that is already archived writes nothing and answers
+`already-archived`, and unarchiving one that is not archived answers
+`not-archived`. Neither is an error: the conversation is already where the
+caller wanted it. A deleted conversation takes no writes, so both answer
+`deleted`.
+
+***
+
 ### BranchCreated
 
 ```ts
@@ -2049,6 +2140,29 @@ The `conversation.agent.bound` event.
 
 ***
 
+### ConversationArchived
+
+```ts
+type ConversationArchived = ConversationScopedEvent<typeof CONVERSATION_ARCHIVED, ConversationArchivePayload>;
+```
+
+The conversation was archived: a person asked for it to be kept out of
+listings. Nothing else changes. It still takes messages and runs, and its
+messages still reach the model.
+
+***
+
+### ConversationArchivePayload
+
+```ts
+type ConversationArchivePayload = Readonly<Record<never, never>>;
+```
+
+The payload of `conversation.archived` and `conversation.unarchived`: empty.
+Who did it is on the envelope as `principal`, and when is its `ts`.
+
+***
+
 ### ConversationDeletionMarked
 
 ```ts
@@ -2056,6 +2170,16 @@ type ConversationDeletionMarked = ConversationScopedEvent<typeof CONVERSATION_DE
 ```
 
 The `conversation.deletion.marked` event.
+
+***
+
+### ConversationUnarchived
+
+```ts
+type ConversationUnarchived = ConversationScopedEvent<typeof CONVERSATION_UNARCHIVED, ConversationArchivePayload>;
+```
+
+The conversation was unarchived, and is listed again.
 
 ***
 
@@ -2355,6 +2479,28 @@ gives: the binding builds no node and moves no head.
 
 ***
 
+### CONVERSATION\_ARCHIVE\_VERSION
+
+```ts
+const CONVERSATION_ARCHIVE_VERSION: 1 = 1;
+```
+
+The `v` both archive events write. Its own constant for the reason
+[CONVERSATION\_DELETION\_MARKED\_VERSION](#conversation_deletion_marked_version) gives: neither builds a node or
+moves the head.
+
+***
+
+### CONVERSATION\_ARCHIVED
+
+```ts
+const CONVERSATION_ARCHIVED: "conversation.archived" = 'conversation.archived';
+```
+
+The `conversation.archived` event type.
+
+***
+
 ### CONVERSATION\_DELETION\_MARKED
 
 ```ts
@@ -2374,6 +2520,16 @@ const CONVERSATION_DELETION_MARKED_VERSION: 1 = 1;
 Its own constant rather than a row in [TREE\_EVENT\_VERSIONS](#tree_event_versions), because
 that table is keyed by `TreeEventType` and this is not a tree event — it
 builds no node and moves no head.
+
+***
+
+### CONVERSATION\_UNARCHIVED
+
+```ts
+const CONVERSATION_UNARCHIVED: "conversation.unarchived" = 'conversation.unarchived';
+```
+
+The `conversation.unarchived` event type.
 
 ***
 

@@ -38,6 +38,7 @@ import { findReport, recordsOf } from '../run-report.js'
 import { Badge } from '../components/Badge.jsx'
 import { Composer, DEVTOOLS_PRINCIPAL } from '../components/Composer.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
+import { ConversationActions } from '../components/ConversationActions.jsx'
 import { CopyButton } from '../components/CopyButton.jsx'
 import { HealthStrip } from '../components/HealthStrip.jsx'
 import { LensBar } from '../components/LensBar.jsx'
@@ -667,6 +668,12 @@ export function StreamWorkspace(props: {
               <Show when={props.tree.deleted}>
                 <Badge kind="error">deleted</Badge>
               </Show>
+              <ConversationActions
+                scope={props.scope}
+                archived={props.tree.archived}
+                deleted={props.tree.deleted}
+                empty={props.tree.nodes.length === 0}
+              />
               <Show when={props.timeline.metrics.modelCalls > 0 || records().length > 0}>
                 <button
                   type="button"

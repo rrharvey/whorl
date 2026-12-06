@@ -35,8 +35,10 @@ import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
 import type { PriceSheet } from '@rrharvey/whorl-metrics'
 import type { AnyScorer } from '@rrharvey/whorl-eval'
 import type { Renderer } from '@rrharvey/whorl-run'
+import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,
+  parseArchivedFilter,
   parseLimit,
   parseTime,
   searchConversations,
@@ -146,6 +148,7 @@ const CONVERSATION_EVENTS_ROUTE = /^\/conversations\/([^/]+)\/events$/
 const CONVERSATION_MESSAGES_ROUTE = /^\/conversations\/([^/]+)\/messages$/
 const CONVERSATION_STREAM_ROUTE = /^\/conversations\/([^/]+)\/stream$/
 const CONVERSATION_HOST_RECORDS_ROUTE = /^\/conversations\/([^/]+)\/host-records$/
+const CONVERSATION_ARCHIVE_ROUTE = /^\/conversations\/([^/]+)\/(archive|unarchive)$/
 const RUN_TRACE_ROUTE = /^\/runs\/([^/]+)\/trace$/
 const RUN_COST_ROUTE = /^\/runs\/([^/]+)\/cost$/
 const RUN_REPORT_ROUTE = /^\/runs\/([^/]+)\/report$/
@@ -336,6 +339,37 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
       // the conversation is gone. 409 says "look again and try", which is what
       // a second window on the same conversation should do.
       writeJson(res, outcome.ok ? 202 : outcome.reason === 'deleted' ? 410 : 409, outcome)
+      return true
+    }
+
+    const archiveMatch = req.method === 'POST' ? CONVERSATION_ARCHIVE_ROUTE.exec(pathname) : null
+    if (archiveMatch?.[1] !== undefined) {
+      if (options.host === undefined)
+        throw new HttpError(501, 'no host configured — pass `host` to `createDevtoolsServer`')
+      const tenant = await resolveTenant(driver, query.get('tenant') ?? undefined)
+      const scope: ConversationScope = {
+        tenantId: tenant,
+        conversationId: conversationId(archiveMatch[1]),
+      }
+      const body = await readJsonBody(req)
+      if (!isRecord(body) || typeof body['principal'] !== 'string') {
+        throw new HttpError(400, '"principal" is required')
+      }
+      // Archiving a conversation nobody wrote to would create it just to hide it.
+      if (!(await conversationExists(driver, scope))) {
+        writeJson(res, 404, { ok: false, reason: 'not-found' })
+        return true
+      }
+      const context = {
+        traceId: traceId(`trace_${ulid()}`),
+        initiator: 'user' as const,
+        principal: principalId(body['principal']),
+      }
+      const archive = archiveMatch[2] === 'archive'
+      const outcome = await writers(options.host).using(scope, context.principal, (writer) =>
+        setArchived(writer, context, archive),
+      )
+      writeJson(res, outcome.ok ? 200 : 410, outcome)
       return true
     }
 
@@ -635,15 +669,18 @@ export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsSe
 }
 
 /**
- * The filters `GET /conversations` takes: `principal`, `q` for text, `since`
- * as an ISO date or epoch milliseconds, and `limit`.
+ * The filters `GET /conversations` takes: `archived` (`exclude`, `include` or
+ * `only`), `principal`, `q` for text, `since` as an ISO date or epoch
+ * milliseconds, and `limit`.
  */
 function searchOptions(query: URLSearchParams): SearchConversationsOptions {
+  const archived = query.get('archived')
   const principal = query.get('principal')
   const search = query.get('q')
   const since = query.get('since')
   const limit = query.get('limit')
   return {
+    ...(archived === null ? {} : { archived: parseArchivedFilter(archived, 'archived') }),
     ...(principal === null ? {} : { principal }),
     ...(search === null ? {} : { search }),
     ...(since === null ? {} : { since: parseTime(since, 'since') }),

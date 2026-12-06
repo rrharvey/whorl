@@ -96,6 +96,47 @@ A turn started and not yet finished, so shutdown can wait for it.
 
 `void`
 
+##### using()
+
+```ts
+using<T>(
+   scope, 
+   principal, 
+   use
+): Promise<T>;
+```
+
+Runs `use` with this conversation's writer. When another process opened a
+writer on the conversation since this one was opened, such as the `whorl`
+CLI archiving it, the old writer's write is rejected and the writer stays
+broken. So this drops it and runs `use` once more on a fresh writer. The
+rejected write wrote nothing, and the fresh writer reads the log again
+before it accepts anything.
+
+###### Type Parameters
+
+###### T
+
+`T`
+
+###### Parameters
+
+###### scope
+
+[`ConversationScope`](whorl-log.md#conversationscope)
+
+###### principal
+
+[`PrincipalId`](whorl-events.md#principalid)
+
+###### use
+
+(`conversation`) => `Promise`\<`T`\>
+
+###### Returns
+
+`Promise`\<`T`\>
+
 ##### writer()
 
 ```ts
@@ -453,6 +494,14 @@ One conversation in a list: its counts, when it was last active, and a
 preview of its first message.
 
 #### Properties
+
+##### archived
+
+```ts
+readonly archived: boolean;
+```
+
+Archived conversations are left out of a search unless it asks for them.
 
 ##### conversationId
 
@@ -857,6 +906,12 @@ readonly runs: readonly TimelineRun[];
 A conversation's tree as the dev tools show it.
 
 #### Properties
+
+##### archived
+
+```ts
+readonly archived: boolean;
+```
 
 ##### branches
 
@@ -2495,6 +2550,14 @@ Filters and a row limit for [searchConversations](#searchconversations).
 
 #### Properties
 
+##### archived?
+
+```ts
+readonly archived?: ArchivedFilter;
+```
+
+Defaults to `exclude`, so an archived conversation stays out of sight until asked for.
+
 ##### limit?
 
 ```ts
@@ -3644,6 +3707,82 @@ same either way.
 
 ## Type Aliases
 
+### ArchivedFilter
+
+```ts
+type ArchivedFilter = "exclude" | "include" | "only";
+```
+
+Which conversations a search keeps by whether they are archived: `exclude`
+leaves archived ones out, `include` keeps every one, and `only` keeps only
+archived ones.
+
+***
+
+### ArchiveOutcome
+
+```ts
+type ArchiveOutcome = 
+  | {
+  archived: boolean;
+  changed: boolean;
+  ok: true;
+}
+  | {
+  ok: false;
+  reason: "not-found" | "deleted";
+};
+```
+
+What archiving or unarchiving answered.
+
+#### Union Members
+
+##### Type Literal
+
+```ts
+{
+  archived: boolean;
+  changed: boolean;
+  ok: true;
+}
+```
+
+###### archived
+
+```ts
+readonly archived: boolean;
+```
+
+Whether the conversation is archived now.
+
+###### changed
+
+```ts
+readonly changed: boolean;
+```
+
+False when the conversation was already where the caller asked, so nothing was written.
+
+###### ok
+
+```ts
+readonly ok: true;
+```
+
+***
+
+##### Type Literal
+
+```ts
+{
+  ok: false;
+  reason: "not-found" | "deleted";
+}
+```
+
+***
+
 ### ContentSummary
 
 ```ts
@@ -4707,6 +4846,31 @@ Everything a conversation has spent, sub-runs included.
 
 ***
 
+### conversationExists()
+
+```ts
+function conversationExists(driver, scope): Promise<boolean>;
+```
+
+True when the conversation has any stream at all. Archiving one that was
+never written to would create it just to hide it, so callers check first.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](whorl-log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](whorl-log.md#conversationscope)
+
+#### Returns
+
+`Promise`\<`boolean`\>
+
+***
+
 ### conversationHostRecords()
 
 ```ts
@@ -5622,7 +5786,7 @@ Appends the message — or, with `fork`, cuts a branch at an older node and
 appends there — and starts a run, then answers without waiting for it. The
 message is on disk by the time this returns; what the run does next shows
 up in the conversation's recorded events, which is where the UI reads it
-from.
+from. A message to an archived conversation unarchives it.
 
 #### Parameters
 
@@ -5653,6 +5817,40 @@ from.
 #### Returns
 
 `Promise`\<[`SendMessageOutcome`](#sendmessageoutcome)\>
+
+***
+
+### setArchived()
+
+```ts
+function setArchived(
+   conversation, 
+   context, 
+   archived
+): Promise<ArchiveOutcome>;
+```
+
+Archives or unarchives through the conversation's writer. Asking for the
+state the conversation is already in writes nothing and still answers
+`ok`, because the caller got what it asked for.
+
+#### Parameters
+
+##### conversation
+
+[`ConversationWriter`](whorl-conversation.md#conversationwriter)
+
+##### context
+
+[`CommandContext`](whorl-conversation.md#commandcontext)
+
+##### archived
+
+`boolean`
+
+#### Returns
+
+`Promise`\<[`ArchiveOutcome`](#archiveoutcome)\>
 
 ***
 

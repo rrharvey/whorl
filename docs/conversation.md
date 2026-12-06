@@ -156,6 +156,27 @@ Every [writer](./glossary.md#writer) goes through one path, so pinning, hashing 
 - **A hook's write** lands before assembly, so the same step sees it.
 - **A tool's write** lands after its result message, so the next step sees it.
 
+## Archiving a conversation
+
+Archive puts a conversation out of sight without losing anything. Use it for a
+conversation you are done with but may want to read again.
+
+- **`ConversationWriter.archive` writes `conversation.archived`, and `unarchive` writes
+  `conversation.unarchived`.** The fold sets the tree's `archived` from whichever came
+  last, so either can be undone any time.
+- **Archive changes only listing.** An archived conversation still takes messages and
+  runs, and its messages still reach the model. A listing such as the dev tools'
+  conversation list leaves it out unless asked.
+- **Asking for the state a conversation is already in writes nothing.** `archive` answers
+  `already-archived` and `unarchive` answers `not-archived`.
+- **A deleted conversation refuses both**, because deletion freezes it
+  ([`deleting-a-conversation.md`](./deleting-a-conversation.md)).
+- **The writer never unarchives on its own.** Whether a new message brings a
+  conversation back is the host's choice. The dev tools do, the way a mail app does.
+
+[Record 0050](./decisions/0050-archive-is-an-event-and-changes-only-listing.md) explains
+why archive is an event and how it differs from delete.
+
 ## Open issues
 
 - Sequence shape ([#26](https://github.com/rrharvey/whorl/issues/26))

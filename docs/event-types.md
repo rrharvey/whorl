@@ -56,6 +56,8 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 | `branch.created`               | Tree          | conversation         | An edit, regenerate, retry, or fork started a new branch                                |
 | `path.moved`                   | Tree          | conversation         | The head moved to another message without adding one                                    |
 | `conversation.agent.bound`     | Conversation  | conversation         | The conversation was bound to one named agent                                           |
+| `conversation.archived`        | Conversation  | conversation         | The conversation was archived, so listings leave it out                                 |
+| `conversation.unarchived`      | Conversation  | conversation         | The conversation was unarchived, so listings show it again                              |
 | `conversation.deletion.marked` | Conversation  | conversation         | The conversation was marked for deletion                                                |
 | `tool.call.requested`          | Tool          | run                  | The model asked for a tool call                                                         |
 | `tool.call.authorized`         | Tool          | run                  | A tool call was allowed to run                                                          |
@@ -185,6 +187,10 @@ Notes on the types that need them:
   first message. The fold ignores one anywhere else, so a conversation never moves to
   another agent.
   [`serving-several-agents.md`](./serving-several-agents.md) has the rules.
+- **`conversation.archived` and `conversation.unarchived` hide a conversation from
+  listings and bring it back.** Neither carries a payload: who did it rides the
+  envelope's `principal`. The later of the two decides, and neither freezes the
+  conversation ([`conversation.md`](./conversation.md#archiving-a-conversation)).
 - **`conversation.deletion.marked` starts deletion and freezes the conversation.** It
   carries a `reason` (`user-request`, `retention`, or `admin`). Who asked rides the
   envelope's `principal`. It carries no range, because deletion takes the whole

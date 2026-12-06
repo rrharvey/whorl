@@ -44,6 +44,8 @@ interface Payloads {
   'branch.created': Conversation.BranchCreatedPayload
   'path.moved': Conversation.PathMovedPayload
   'conversation.agent.bound': Conversation.ConversationAgentBoundPayload
+  'conversation.archived': Conversation.ConversationArchivePayload
+  'conversation.unarchived': Conversation.ConversationArchivePayload
   'conversation.deletion.marked': Conversation.ConversationDeletionMarkedPayload
   'tool.call.requested': Run.ToolCallRequestedPayload
   'tool.call.authorized': Run.ToolCallAuthorizedPayload
@@ -219,6 +221,8 @@ const PLACES: Places = {
   'branch.created': { fromNodeId: AT.conversation, reason: AT.conversation },
   'path.moved': { fromNodeId: AT.conversation, toNodeId: AT.conversation },
   'conversation.agent.bound': { agent: AT.conversation },
+  'conversation.archived': {},
+  'conversation.unarchived': {},
   'conversation.deletion.marked': { reason: AT.conversation },
   'tool.call.requested': {
     arguments: AT.toolInput,

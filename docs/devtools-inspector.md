@@ -237,8 +237,8 @@ Each of those runs has a row with its outcome, its cost and its elapsed time. Th
 tables then show where the money went, by model, by tool and by kind of host record.
 
 Under the tables come the conversation's own events: `conversation.agent.bound`,
-`branch.created`, `path.moved`, `conversation.deletion.marked`, and any slot write no tool
-call made.
+`branch.created`, `path.moved`, `conversation.archived`, `conversation.unarchived`,
+`conversation.deletion.marked`, and any slot write no tool call made.
 
 ## The same answers without the screen
 

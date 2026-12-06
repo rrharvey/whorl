@@ -18,6 +18,7 @@ interface ListQuery {
   readonly principal: string | undefined
   readonly search: string | undefined
   readonly window: TimeWindow
+  readonly showArchived: boolean
   readonly limit: number
 }
 
@@ -54,6 +55,7 @@ export function Sidebar(props: {
   }
   onCleanup(() => clearTimeout(searchTimer))
   const [timeWindow, setTimeWindow] = createSignal<TimeWindow>('all')
+  const [showArchived, setShowArchived] = createSignal(false)
   // The principal box applies on Enter or blur, for the same reason.
   const [principalInput, setPrincipalInput] = createSignal('')
   const [principalApplied, setPrincipalApplied] = createSignal<string | undefined>(undefined)
@@ -67,7 +69,7 @@ export function Sidebar(props: {
   const [limit, setLimit] = createSignal(PAGE_SIZE)
   createEffect(
     on(
-      [() => props.tenant, principalApplied, searchApplied, timeWindow],
+      [() => props.tenant, principalApplied, searchApplied, timeWindow, showArchived],
       () => setLimit(PAGE_SIZE),
       { defer: true },
     ),
@@ -82,10 +84,12 @@ export function Sidebar(props: {
             principal: principalApplied(),
             search: searchApplied(),
             window: timeWindow(),
+            showArchived: showArchived(),
             limit: limit(),
           },
     (query: ListQuery) =>
       fetchConversations(query.tenant, {
+        archived: query.showArchived ? 'include' : undefined,
         principal: query.principal,
         q: query.search,
         // Worked out on each fetch, so a list left open keeps its window current.
@@ -283,6 +287,14 @@ export function Sidebar(props: {
               <option value="all">All</option>
               <option value="30d">Last 30 days</option>
             </select>
+            <label class="side-check">
+              <input
+                type="checkbox"
+                checked={showArchived()}
+                onChange={(event) => setShowArchived(event.currentTarget.checked)}
+              />
+              Show archived
+            </label>
             <input
               type="text"
               class="side-filter"
@@ -330,6 +342,10 @@ export function Sidebar(props: {
                           {' · '}
                         </Show>
                         {conversation.runCount} runs · {conversation.messageCount} messages
+                        <Show when={conversation.archived}>
+                          {' '}
+                          <Badge kind="muted">archived</Badge>
+                        </Show>
                         <Show when={conversation.deleted}>
                           {' '}
                           <Badge kind="error">deleted</Badge>

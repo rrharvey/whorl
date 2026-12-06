@@ -37,10 +37,13 @@ export {
   type ConversationListing,
   type ListConversationsOptions,
   type SearchConversationsOptions,
+  type ArchivedFilter,
   type ConversationSearchResult,
   type ConversationNodeView,
   type ConversationTreeView,
 } from './conversations.js'
+
+export { setArchived, conversationExists, type ArchiveOutcome } from './archive.js'
 
 export {
   listRuns,

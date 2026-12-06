@@ -15,8 +15,13 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { AppendMessageCommand, CommandContext } from './commands.js'
 import { secretHasher, type SecretHashKey } from './content.js'
 import { conversationAgent, listAgentConversations } from './agents.js'
-import { CONVERSATION_AGENT_BOUND, MESSAGE_APPENDED } from './events.js'
-import { currentPath } from './fold.js'
+import {
+  CONVERSATION_AGENT_BOUND,
+  CONVERSATION_ARCHIVED,
+  CONVERSATION_UNARCHIVED,
+  MESSAGE_APPENDED,
+} from './events.js'
+import { currentPath, foldStream } from './fold.js'
 import type { MessageNode } from './node.js'
 import { openConversation, type ConversationWriter } from './writer.js'
 
@@ -488,5 +493,66 @@ describe('content tags at emit', () => {
     const node = currentPath(writer.tree)[0]
     expect(node?.parts[0]?.tags).toStrictEqual(['model-output'])
     expect(node?.reasoning?.block.tags).toStrictEqual(['internal'])
+  })
+})
+
+describe('archiving a conversation', () => {
+  it('archives and unarchives, and the fold reads whichever came last', async () => {
+    const store = driver()
+    const writer = await open(store)
+    const first = await writer.appendMessage(send(undefined, 'hello'))
+    if (!first.ok) throw new Error('first message did not land')
+    expect(writer.archived).toBe(false)
+
+    const archived = await writer.archive(CONTEXT)
+    expect(archived).toMatchObject({ ok: true, seq: 2 })
+    expect(writer.archived).toBe(true)
+    expect((await foldStream(store, writer.stream)).archived).toBe(true)
+
+    const unarchived = await writer.unarchive(CONTEXT)
+    expect(unarchived).toMatchObject({ ok: true, seq: 3 })
+    expect(writer.archived).toBe(false)
+    expect((await foldStream(store, writer.stream)).archived).toBe(false)
+
+    const written = (await store.read(writer.stream, 1, 10)).map((record) => {
+      const decoded = decodeEvent(record.bytes)
+      return decoded.ok ? [decoded.value.type, decoded.value.payload] : undefined
+    })
+    expect(written).toEqual([
+      [MESSAGE_APPENDED, expect.anything()],
+      [CONVERSATION_ARCHIVED, {}],
+      [CONVERSATION_UNARCHIVED, {}],
+    ])
+    await writer.close()
+  })
+
+  it('writes nothing when the conversation is already where the caller asked', async () => {
+    const store = driver()
+    const writer = await open(store)
+    expect(await writer.unarchive(CONTEXT)).toStrictEqual({ ok: false, reason: 'not-archived' })
+    await writer.archive(CONTEXT)
+    expect(await writer.archive(CONTEXT)).toStrictEqual({ ok: false, reason: 'already-archived' })
+    expect(await store.read(writer.stream, 1, 10)).toHaveLength(1)
+    await writer.close()
+  })
+
+  it('leaves an archived conversation open to messages, and still archived after one', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.archive(CONTEXT)
+    const landed = await writer.appendMessage(send(undefined, 'still here'))
+    expect(landed.ok).toBe(true)
+    expect(writer.archived).toBe(true)
+    expect(transcript(writer)).toEqual(['still here'])
+    await writer.close()
+  })
+
+  it('refuses both on a deleted conversation', async () => {
+    const store = driver()
+    const writer = await open(store)
+    await writer.markDeleted({ ...CONTEXT, reason: 'user-request' })
+    expect(await writer.archive(CONTEXT)).toStrictEqual({ ok: false, reason: 'deleted' })
+    expect(await writer.unarchive(CONTEXT)).toStrictEqual({ ok: false, reason: 'deleted' })
+    await writer.close()
   })
 })

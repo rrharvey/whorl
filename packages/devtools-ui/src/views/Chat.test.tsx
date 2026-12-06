@@ -14,6 +14,7 @@ const REPLY = '## Forecast\n\nClear until **two**.\n\n- gloves\n- lamp\n\n<scrip
 const tree: ConversationTreeView = {
   head: 'n4',
   deleted: false,
+  archived: false,
   branches: [],
   nodes: [
     node('n1', 'user'),

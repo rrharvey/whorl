@@ -53,6 +53,7 @@ export function node(
 export const TREE: ConversationTreeView = {
   head: 'n2',
   deleted: false,
+  archived: false,
   branches: [],
   nodes: [node('n1', 'user'), node('n2', 'assistant', 'n1')],
 }

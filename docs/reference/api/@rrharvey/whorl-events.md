@@ -900,6 +900,18 @@ const EVENT_TYPES: readonly [{
   durability: "durable";
   entity: "Conversation";
   stream: "conversation";
+  summary: "The conversation was archived, so listings leave it out";
+  type: "conversation.archived";
+}, {
+  durability: "durable";
+  entity: "Conversation";
+  stream: "conversation";
+  summary: "The conversation was unarchived, so listings show it again";
+  type: "conversation.unarchived";
+}, {
+  durability: "durable";
+  entity: "Conversation";
+  stream: "conversation";
   summary: "The conversation was marked for deletion";
   type: "conversation.deletion.marked";
 }, {
@@ -1082,7 +1094,7 @@ value is "user-content" \| "model-output" \| "internal" \| "tool-io" \| "secret"
 ### isEventType()
 
 ```ts
-function isEventType(type): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated";
+function isEventType(type): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated";
 ```
 
 Whether this build knows the type. A log can hold types a newer build
@@ -1096,7 +1108,7 @@ wrote, so a reader keeps an event of an unknown type and shows it plainly.
 
 #### Returns
 
-type is "run.started" \| "run.completed" \| "run.failed" \| "run.cancelled" \| "run.paused" \| "run.status.changed" \| "step.started" \| "step.completed" \| "step.failed" \| "context.assembled" \| "context.compacted" \| "context.state.appended" \| "context.state.denied" \| "model.request.started" \| "model.request.retried" \| "model.request.abandoned" \| "model.response.completed" \| "model.response.failed" \| "model.output.delta" \| "model.reasoning.delta" \| "message.appended" \| "branch.created" \| "path.moved" \| "conversation.agent.bound" \| "conversation.deletion.marked" \| "tool.call.requested" \| "tool.call.authorized" \| "tool.call.denied" \| "tool.call.started" \| "tool.call.completed" \| "tool.call.failed" \| "tool.call.expired" \| "tool.arguments.delta" \| "guardrail.evaluated"
+type is "run.started" \| "run.completed" \| "run.failed" \| "run.cancelled" \| "run.paused" \| "run.status.changed" \| "step.started" \| "step.completed" \| "step.failed" \| "context.assembled" \| "context.compacted" \| "context.state.appended" \| "context.state.denied" \| "model.request.started" \| "model.request.retried" \| "model.request.abandoned" \| "model.response.completed" \| "model.response.failed" \| "model.output.delta" \| "model.reasoning.delta" \| "message.appended" \| "branch.created" \| "path.moved" \| "conversation.agent.bound" \| "conversation.archived" \| "conversation.unarchived" \| "conversation.deletion.marked" \| "tool.call.requested" \| "tool.call.authorized" \| "tool.call.denied" \| "tool.call.started" \| "tool.call.completed" \| "tool.call.failed" \| "tool.call.expired" \| "tool.arguments.delta" \| "guardrail.evaluated"
 
 ***
 

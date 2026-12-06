@@ -209,6 +209,20 @@ export const EVENT_TYPES = [
     summary: 'The conversation was bound to one named agent',
   },
   {
+    type: 'conversation.archived',
+    entity: 'Conversation',
+    stream: 'conversation',
+    durability: 'durable',
+    summary: 'The conversation was archived, so listings leave it out',
+  },
+  {
+    type: 'conversation.unarchived',
+    entity: 'Conversation',
+    stream: 'conversation',
+    durability: 'durable',
+    summary: 'The conversation was unarchived, so listings show it again',
+  },
+  {
     type: 'conversation.deletion.marked',
     entity: 'Conversation',
     stream: 'conversation',
