@@ -407,3 +407,28 @@ describe('an agent with its own assembly policy', () => {
     expect(decided).toBe(1)
   })
 })
+
+describe('a resolver that returns a host context', () => {
+  it('hands it to the turn its request starts', async () => {
+    const store = driver()
+    const seen: unknown[] = []
+    const host = createHttpHost({
+      driver: store,
+      identity: () => ({ tenantId: 't1', principal: 'usr_1', hostContext: { owner: 'usr_1' } }),
+      secretHashKey: SECRET_HASH_KEY,
+      ...agent('noted'),
+      guardrail: {
+        id: 'see-host',
+        version: '1',
+        check: (input) => {
+          seen.push(input.host)
+          return { verdict: 'allow' }
+        },
+      },
+    })
+    hosts.push(host)
+    await accepted(await send(host, 'conv_h', { text: 'hi', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_h', 2)).toStrictEqual(['hi', 'noted'])
+    expect(seen).toStrictEqual([{ owner: 'usr_1' }])
+  })
+})

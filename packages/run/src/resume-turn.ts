@@ -429,6 +429,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
           {
             scope: request.conversation.scope,
             runId: run.runId,
+            host: request.hostContext,
             // A log written before steps had ids names none. The check still
             // runs, because the ending must not go out unchecked.
             stepId: state.pausedStepId ?? toStepId('step_unknown'),

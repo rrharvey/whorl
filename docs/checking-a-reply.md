@@ -143,7 +143,7 @@ why the model sees only the note.
 ## What the check reads
 
 `check` receives the conversation's scope, the run id, the step id, the step index, the
-text, the calls the model asked for beside it, the path, and `retriesUsed`. The text is every inline part of the response
+text, the calls the model asked for beside it, the path, `retriesUsed`, and the host's own value as `host`. The text is every inline part of the response
 joined in order. Every tool result of the turn so far is on the path as a `tool` node, so a
 check that needs to know what a tool returned reads it there.
 

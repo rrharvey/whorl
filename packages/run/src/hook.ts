@@ -53,7 +53,7 @@ import type { RunWriter } from './writer.js'
  * about to build, only to leave something on the path for the *next* assembly
  * to find.
  */
-export interface ProposalHookContext {
+export interface ProposalHookContext<HostContext = unknown> {
   /**
    * The tenant and conversation the run belongs to. A host's hooks are shared
    * by every turn it runs, for every tenant, so this is how a hook knows whose
@@ -68,6 +68,11 @@ export interface ProposalHookContext {
   readonly assembledAt: number
   /** Root to head, oldest first, as of the moment this hook started. */
   readonly path: readonly MessageNode[]
+  /**
+   * The value the host passed for this turn as `hostContext`. `undefined`
+   * when the host passed none. Whorl never writes it to the log.
+   */
+  readonly host: HostContext
   /** Writes one slot operation, checked and recorded the same way a direct write is. */
   propose(operation: SlotOperation): Promise<AppendSlotOperationResult>
   /** Appends a message under the current head — a hook's own escape hatch beyond a slot write. */
@@ -148,6 +153,8 @@ export interface ProposalEmitterOptions {
   readonly resolvers: ResolverRegistry
   /** The turn's context, reused for every conversation-scope write a hook makes, with `initiator` forced to `system`. */
   readonly context: CommandContext
+  /** The host's value for this turn, handed to every hook as `host`. */
+  readonly host?: unknown
 }
 
 /**
@@ -196,7 +203,7 @@ export async function foldDeclaredSlots(
 export async function createProposalEmitter(
   options: ProposalEmitterOptions,
 ): Promise<ProposalEmitter> {
-  const { driver, conversation, run, declarations, resolvers, context } = options
+  const { driver, conversation, run, declarations, resolvers, context, host } = options
   const byName = new Map(declarations.map((declaration) => [declaration.name, declaration]))
 
   const state = await foldDeclaredSlots(driver, conversation, run, declarations)
@@ -255,6 +262,7 @@ export async function createProposalEmitter(
         stepIndex,
         assembledAt,
         path,
+        host,
         propose,
         appendMessage,
       },

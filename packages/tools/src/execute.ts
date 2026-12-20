@@ -94,7 +94,7 @@ export interface ToolPathCall {
  * service of its own keeps that record in the host's own store. `runId` and
  * `toolCallId` are the keys that join such a record back to the log.
  */
-export interface ToolContext {
+export interface ToolContext<HostContext = unknown> {
   readonly toolCallId: string
   readonly idempotencyKey: string
   /** Aborted when the run is cancelled. A handler that ignores it delays cancellation. */
@@ -123,6 +123,12 @@ export interface ToolContext {
    * the turn answers is the last `user` entry.
    */
   readonly path: readonly ToolPathMessage[]
+  /**
+   * The value the host passed for this turn as `hostContext`, such as a
+   * database handle or the signed-in user's record. `undefined` when the host
+   * passed none. Whorl never writes it to the log.
+   */
+  readonly host: HostContext
 }
 
 interface ToolHandlerBase {

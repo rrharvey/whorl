@@ -90,6 +90,7 @@ const HOST_OPTION_FIELDS = {
   guardrail: true,
   policy: true,
   secretHashKey: true,
+  hostContext: true,
 } as const satisfies Record<keyof ConfigHostOptions, true>
 
 const REQUIRED_HOST_OPTIONS = ['renderer', 'adapter', 'model', 'sampling', 'assembly'] as const

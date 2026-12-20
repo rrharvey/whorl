@@ -73,6 +73,8 @@ A handler receives these with every call, in its `ToolContext`
 | `principal`      | The host's stand-in id for whoever the run acts for                   |
 | `idempotencyKey` | The call's intent record, which stays the same if the call is retried |
 
+The context's `host` field joins to nothing, because Whorl never records it.
+
 A host keeps its own table keyed by these. Take a weather tool that calls a paid forecast
 service. Before the call, the handler writes a row to the host's own table of outside calls. The row
 holds the run id, the tool call id, the tenant id, the conversation id, the provider and

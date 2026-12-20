@@ -1,4 +1,11 @@
-import { ModelStreamError } from '@rrharvey/whorl-run'
+import { tenantId } from '@rrharvey/whorl-events'
+import { MemoryDriver } from '@rrharvey/whorl-memory'
+import {
+  ModelStreamError,
+  readStream,
+  type GuardrailInput,
+  type ProposalHookContext,
+} from '@rrharvey/whorl-run'
 import { scriptedModel } from '@rrharvey/whorl-run/testing'
 import { describe, expect, it } from 'vitest'
 import { startConversation } from './conversation.js'
@@ -111,5 +118,88 @@ describe('a client-side tool', () => {
         ],
       }),
     ).toThrow(/two tools are declared with the name get_forecast/)
+  })
+})
+
+describe('a host context', () => {
+  interface NotesHost {
+    readonly owner: string
+  }
+  const MARKER = 'owner-7f3a-never-logged'
+
+  const seenByTool: unknown[] = []
+  const whoseNotes = tool<NotesHost>({
+    name: 'whose_notes',
+    description: 'Says whose notes these are.',
+    inputSchema: { type: 'object' },
+    run: (_args, context) => {
+      seenByTool.push(context.host.owner)
+      return 'the notes are yours'
+    },
+  })
+
+  const seenByHook: unknown[] = []
+  const seenByGuardrail: unknown[] = []
+  const notes = defineAgent<NotesHost>({
+    model: 'scripted-1',
+    systemPrompt: 'Take notes.',
+    tools: [whoseNotes],
+    hooks: [
+      {
+        id: 'see-host',
+        version: '1',
+        run: (ctx: ProposalHookContext<NotesHost>) => {
+          seenByHook.push(ctx.host.owner)
+          return Promise.resolve()
+        },
+      },
+    ],
+    guardrails: [
+      {
+        id: 'see-host',
+        version: '1',
+        check: (input: GuardrailInput<NotesHost>) => {
+          seenByGuardrail.push(input.host.owner)
+          return { verdict: 'allow' as const }
+        },
+      },
+    ],
+  })
+
+  it('reaches every tool, hook and guardrail, and never the log', async () => {
+    const driver = new MemoryDriver()
+    const model = scriptedModel([
+      { calls: [{ name: 'whose_notes', arguments: {} }] },
+      (request) => ({ text: request.messages.at(-1)?.text ?? '' }),
+    ])
+    const chat = await startConversation(notes, model, {
+      driver,
+      hostContext: { owner: MARKER },
+    })
+    const reply = await chat.send('whose notes?')
+    expect(reply.text).toBe('the notes are yours')
+    expect(seenByTool).toContain(MARKER)
+    expect(seenByHook).toContain(MARKER)
+    expect(seenByGuardrail).toContain(MARKER)
+
+    const scope = { tenantId: tenantId('local'), conversationId: chat.conversationId }
+    const logged = [
+      ...(await readStream(driver, { scope: 'conversation', ...scope })),
+      ...(await readStream(driver, { scope: 'run', ...scope, runId: reply.runId })),
+    ]
+    await chat.close()
+    await driver.close()
+    expect(logged.length).toBeGreaterThan(0)
+    expect(JSON.stringify(logged)).not.toContain(MARKER)
+  })
+
+  it('is required by the type of a definition that names one', async () => {
+    const model = scriptedModel()
+    // @ts-expect-error -- a definition with a host context type needs a hostContext
+    const missing = startConversation(notes, model)
+    await (await missing).close()
+    const plain = await startConversation(defineAgent({ model: 'm', systemPrompt: 'p' }), model)
+    expect(plain.conversationId).toBeTypeOf('string')
+    await plain.close()
   })
 })

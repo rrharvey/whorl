@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-http",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "description": "An HTTP host: SSE event stream plus the request/response commands that drive a run",
   "license": "MIT",
   "repository": {

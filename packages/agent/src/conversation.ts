@@ -25,7 +25,13 @@ import type { ToolResult } from '@rrharvey/whorl-tools'
 import { agentRunOptions, type AgentDefinition, type AgentProvider } from './definition.js'
 
 /** Where a conversation started with {@link startConversation} keeps its log, and who it speaks as. */
-export interface StartConversationOptions {
+export interface StartConversationOptions<HostContext = unknown> {
+  /**
+   * The value every tool, hook and guardrail reads as `host` on each turn of
+   * this conversation. Required when the definition names a host context type.
+   * Whorl never writes it to the log.
+   */
+  readonly hostContext?: HostContext
   /**
    * The storage driver. Defaults to an in-memory one that the conversation
    * closes with it, so nothing is written to disk.
@@ -101,11 +107,14 @@ function textOf(writer: ConversationWriter, result: TurnResult): string {
  * for its turn to finish, so sends run one at a time, and a second `send`
  * continues the same conversation.
  */
-export async function startConversation(
-  definition: AgentDefinition,
+export async function startConversation<HostContext>(
+  definition: AgentDefinition<HostContext>,
   provider: AgentProvider,
-  options: StartConversationOptions = {},
+  ...rest: undefined extends HostContext
+    ? [options?: StartConversationOptions<HostContext>]
+    : [options: StartConversationOptions<HostContext> & { readonly hostContext: HostContext }]
 ): Promise<AgentConversation> {
+  const options: StartConversationOptions<HostContext> = rest[0] ?? {}
   const ownsDriver = options.driver === undefined
   const driver = options.driver ?? new MemoryDriver()
   const tenant = tenantId(options.tenant ?? 'local')
@@ -116,7 +125,10 @@ export async function startConversation(
     { tenantId: tenant, conversationId: id },
     { principal, secretHashKey: options.secretHashKey ?? randomKey() },
   )
-  const runOptions = agentRunOptions(definition, provider)
+  const runOptions = {
+    ...agentRunOptions(definition, provider),
+    ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
+  }
 
   return {
     conversationId: id,

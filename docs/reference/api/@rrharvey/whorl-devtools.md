@@ -616,6 +616,14 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
 
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn. Never logged.
+
 ##### model
 
 ```ts
@@ -1908,6 +1916,14 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 ###### Inherited from
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn. Never logged.
 
 ##### model
 

@@ -61,6 +61,7 @@ const context = (path: readonly ToolPathMessage[] = []): ToolContext => ({
   stepIndex: 0,
   principal: principalId('usr_1'),
   path,
+  host: undefined,
 })
 
 /** An earlier `load_skill` call and its result, as a handler sees them on the path. */

@@ -342,6 +342,8 @@ function readExpectedHead(fields: Record<string, unknown>): NodeId | undefined {
 interface Caller {
   readonly tenantId: TenantId
   readonly principal: PrincipalId
+  /** The resolver's value for the turns this request runs. */
+  readonly hostContext?: unknown
 }
 
 /**
@@ -364,7 +366,11 @@ async function resolveCaller(
     throw error
   }
   try {
-    return { tenantId: tenantId(resolved.tenantId), principal: principalId(resolved.principal) }
+    return {
+      tenantId: tenantId(resolved.tenantId),
+      principal: principalId(resolved.principal),
+      ...(resolved.hostContext === undefined ? {} : { hostContext: resolved.hostContext }),
+    }
   } catch (error) {
     throw new HttpError(
       500,
@@ -926,6 +932,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         conversation,
         context: { ...context, initiator: 'system', causedBy: asked.eventId },
         ...agentTurnFields(choice),
+        ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
         runId: startedRunId,
         now,
         signal: controller.signal,
@@ -1132,6 +1139,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         conversation,
         context,
         ...agentTurnFields(choice),
+        ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
         runId: targetRunId,
         toolCallId: answeredCallId,
         result,

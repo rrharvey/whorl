@@ -2554,6 +2554,12 @@ Never on an allow, which passes that text on unchanged.
 
 What a check is told about the text it judges.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Properties
 
 ##### fromToolCall?
@@ -2563,6 +2569,15 @@ readonly fromToolCall?: ToolCallId;
 ```
 
 On an ending: the tool call whose result offered the text.
+
+##### host
+
+```ts
+readonly host: HostContext;
+```
+
+The value the host passed for this turn as `hostContext`. `undefined`
+when the host passed none. Whorl never writes it to the log.
 
 ##### path
 
@@ -3624,6 +3639,14 @@ readonly declarations: readonly SlotDeclaration[];
 readonly driver: StorageDriver;
 ```
 
+##### host?
+
+```ts
+readonly host?: unknown;
+```
+
+The host's value for this turn, handed to every hook as `host`.
+
 ##### resolvers
 
 ```ts
@@ -3697,6 +3720,12 @@ methods — there is deliberately no way to reach the blocks assembly is
 about to build, only to leave something on the path for the *next* assembly
 to find.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Properties
 
 ##### assembledAt
@@ -3728,6 +3757,15 @@ open, and attaches it before a hook actually runs. See `compactRange`.
 ###### Returns
 
 `Promise`\<[`CompactionOutcome`](#compactionoutcome)\>
+
+##### host
+
+```ts
+readonly host: HostContext;
+```
+
+The value the host passed for this turn as `hostContext`. `undefined`
+when the host passed none. Whorl never writes it to the log.
 
 ##### path
 
@@ -4838,6 +4876,21 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 ###### Inherited from
 
 [`TurnRequest`](#turnrequest).[`hooks`](#hooks-2)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+A value from the host for this turn, such as a database handle or the
+signed-in user's record. Every tool handler, hook and guardrail receives
+it as `host`. Whorl never writes it to the log, so a resume must pass it
+again.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`hostContext`](#hostcontext-3)
 
 ##### model
 
@@ -6539,6 +6592,17 @@ readonly hooks?: ProposalHookRegistry;
 ```
 
 Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+A value from the host for this turn, such as a database handle or the
+signed-in user's record. Every tool handler, hook and guardrail receives
+it as `host`. Whorl never writes it to the log, so a resume must pass it
+again.
 
 ##### model
 

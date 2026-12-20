@@ -11,6 +11,7 @@ const CONTEXT: ToolContext = {
   stepIndex: 0,
   principal: principalId('usr_1'),
   path: [],
+  host: undefined,
 }
 
 describe('tool', () => {
