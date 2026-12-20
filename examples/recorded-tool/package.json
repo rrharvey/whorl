@@ -10,8 +10,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rrharvey/whorl-agent": "workspace:^",
-    "@rrharvey/whorl-run": "workspace:^"
+    "@rrharvey/whorl": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

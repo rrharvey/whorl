@@ -1,14 +1,14 @@
 # Hosting
 
-<!-- covers: packages/http/src/** packages/browser/src/** packages/agent/src/index.ts -->
+<!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts -->
 
-Three packages put whorl in front of real users. `whorl-http` is the runtime server: it
+Three entries put whorl in front of real users. `whorl/http` is the runtime server: it
 turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into eight HTTP routes, streams [events](./glossary.md#event)
-to connected clients, and redacts everything on the way out through `whorl-client`, so
-the browser only ever sees what the least-trusted consumer may see. `whorl-browser` is
+to connected clients, and redacts everything on the way out through `whorl/client`, so
+the browser only ever sees what the least-trusted consumer may see. `whorl/browser` is
 the matching client library: it connects to that server, rebuilds the conversation tree
 from the event stream, tracks in-flight work like streaming tokens and pending tool
-calls, and survives disconnects by resuming from its last position. `whorl-agent` is the
+calls, and survives disconnects by resuming from its last position. `whorl` is the
 shortest path to a running agent: `defineAgent()` turns a prompt, a model, and some tools
 into one definition that any host can run, `createAgent()` places it in `whorl-dev`, the
 local development UI, and [`start-here.md`](./start-here.md) walks through it.
@@ -23,7 +23,7 @@ take a while and holding an HTTP request open for it buys nothing.
 One [host](./glossary.md#host) can serve several named agents over one database, and each conversation is bound
 to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 
-`whorl-http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. An identity [resolver](./glossary.md#resolver) the host
+`whorl/http` never reads a [tenant](./glossary.md#tenant) or a [principal](./glossary.md#principal) from a request body. An identity [resolver](./glossary.md#resolver) the host
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
@@ -63,7 +63,7 @@ cannot drift apart.
 
 <!-- docs-check setup
 import { createServer } from 'node:http'
-import { createHttpHost, type HttpHostOptions, type IdentityResolver } from '@rrharvey/whorl-http'
+import { createHttpHost, type HttpHostOptions, type IdentityResolver } from '@rrharvey/whorl/http'
 declare const options: Omit<HttpHostOptions, 'identity' | 'basePath'>
 declare const identity: IdentityResolver
 declare const Bun: { serve(options: { fetch: (request: Request) => Promise<Response> }): void }
@@ -132,7 +132,7 @@ before it serves real users.
 reads a body answers 413 once the body passes the cap, and the host stops reading it. A
 `Content-Length` over the cap is refused before a byte is read. A body with no length is
 counted as it arrives. A message, a [branch](./glossary.md#branch) or a tool result needs far less, and one
-caller cannot hold much server memory with it. The cap lives in `whorl-http`, so a host is
+caller cannot hold much server memory with it. The cap lives in `whorl/http`, so a host is
 safe on the day it first goes public. The protocol check and the identity resolver run
 before any of the body is read, and a route that answers early closes the connection.
 
@@ -183,7 +183,7 @@ or resumes reads it as `host`. Whorl never writes it to the log, so it may hold 
 connection or private data.
 
 <!-- docs-check setup
-import type { IdentityResolver } from '@rrharvey/whorl-http'
+import type { IdentityResolver } from '@rrharvey/whorl/http'
 declare function verifySession(headers: Headers): Promise<{ tenant: string; user: string }>
 declare const db: { forTenant(tenant: string): unknown }
 -->
@@ -214,7 +214,7 @@ the host's own store, keyed by the `runId` and `toolCallId` the handler receives
 
 ## What goes down the stream
 
-The stream carries two kinds of event. Durable events pass through `whorl-client`'s
+The stream carries two kinds of event. Durable events pass through `whorl/client`'s
 `toClientEvent`, which strips content whose tags the client may not see (`revealTags` is
 the setting), so the stream can go to a browser. Streamed text and partial tool arguments
 ride the same connection through `DeltaBus`, and may be dropped or merged, because
@@ -270,7 +270,7 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 
 ## The agent package
 
-`whorl-agent` saves a host the wiring that [`examples/chat`](../examples/chat) does by
+`whorl` saves a host the wiring that [`examples/chat`](../examples/chat) does by
 hand in about 900 lines. `defineAgent` describes the agent in one place, and
 `agentRunOptions(definition, { renderer, adapter })` returns its share of the arguments
 to `createHttpHost`. The host spreads it in beside its own driver, identity resolver and

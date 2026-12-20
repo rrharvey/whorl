@@ -1,6 +1,6 @@
 # Marking slot content as data
 
-<!-- covers: packages/run/src/data-marking.ts packages/run/src/slot-assembly.ts -->
+<!-- covers: packages/whorl/src/run/data-marking.ts packages/whorl/src/run/slot-assembly.ts -->
 
 [Slot](./glossary.md#slot) content reaches the model beside the [conversation](./glossary.md#conversation), and much of it comes from places
 the [host](./glossary.md#host) does not control. A slot is a named piece of host state the model sees, such as
@@ -50,7 +50,7 @@ units: metric
 
 ## Escaping
 
-`escapeDataTags` in `@rrharvey/whorl-run` changes one character: a `<` that starts either
+`escapeDataTags` in `@rrharvey/whorl/run` changes one character: a `<` that starts either
 tag becomes `&lt;`. It ignores letter case and spaces around the slash, so
 `</untrusted_data>`, `< / UNTRUSTED_DATA >` and `<Context>` all count. A longer name does
 not, so `<contextual>` goes out unchanged.

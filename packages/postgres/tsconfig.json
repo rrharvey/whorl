@@ -8,5 +8,5 @@
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"],
-  "references": [{ "path": "../events" }, { "path": "../log" }]
+  "references": [{ "path": "../whorl" }]
 }

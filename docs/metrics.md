@@ -1,8 +1,8 @@
 # Metrics and cost
 
-<!-- covers: packages/metrics/src/** -->
+<!-- covers: packages/whorl/src/metrics/** -->
 
-The metrics [projection](./glossary.md#projection), `whorl-metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
+The metrics [projection](./glossary.md#projection), `whorl/metrics`, reads the [log](./glossary.md#log) and works out the numbers a [host](./glossary.md#host)
 wants to watch: latency per model call and per tool call, steps per [run](./glossary.md#run), token counts,
 cache hits, failure rates and time to first token. A projection is a view built from the
 log, the way a checked-out working tree is a copy you can delete and rebuild from git's
@@ -71,7 +71,7 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
 ## Pricing
 
 <!-- docs-check setup
-import { staticPriceSheet } from '@rrharvey/whorl-metrics'
+import { staticPriceSheet } from '@rrharvey/whorl/metrics'
 -->
 
 ```ts partial

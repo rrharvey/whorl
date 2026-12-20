@@ -1,5 +1,5 @@
-import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
-import { nodeId, toolCallId } from '@rrharvey/whorl-events'
+import type { ProviderReasoning } from '@rrharvey/whorl/conversation'
+import { nodeId, toolCallId } from '@rrharvey/whorl/events'
 import {
   appendGuardrailNotes,
   guardrailNoteText,
@@ -9,8 +9,8 @@ import {
   type Block,
   type RenderedData,
   type RenderInput,
-} from '@rrharvey/whorl-run'
-import type { ToolDeclaration } from '@rrharvey/whorl-tools'
+} from '@rrharvey/whorl/run'
+import type { ToolDeclaration } from '@rrharvey/whorl/tools'
 import { describe, expect, it } from 'vitest'
 import { anthropicRenderer, RENDERER_VERSION } from './render.js'
 

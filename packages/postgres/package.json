@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-postgres",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "A storage driver on Postgres, for hosts that already run one",
   "license": "MIT",
   "repository": {
@@ -16,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./stores": {
+      "types": "./dist/stores/index.d.ts",
+      "default": "./dist/stores/index.js"
     }
   },
   "publishConfig": {
@@ -27,13 +31,12 @@
     "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rrharvey/whorl-events": "workspace:^",
-    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl": "workspace:^",
     "@types/pg": "catalog:",
     "pg": "catalog:"
   },
   "devDependencies": {
-    "@rrharvey/whorl-conformance": "workspace:^",
+    "@rrharvey/whorl-testing": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

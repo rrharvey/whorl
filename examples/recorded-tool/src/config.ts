@@ -9,7 +9,7 @@
  */
 
 import { fileURLToPath } from 'node:url'
-import { createAgent, createHostRecorder, staticPriceSheet } from '@rrharvey/whorl-agent'
+import { createAgent, createHostRecorder, staticPriceSheet } from '@rrharvey/whorl'
 import { model, MODEL, PROVIDER_ID } from './model.js'
 import { EMBEDDING_MODEL, EMBEDDING_PROVIDER, FORECAST_METER, weatherTool } from './weather.js'
 

@@ -19,7 +19,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openConversation, type CommandContext } from '@rrharvey/whorl-conversation'
+import { openConversation, type CommandContext } from '@rrharvey/whorl/conversation'
 import {
   conversationId,
   nodeId,
@@ -27,8 +27,8 @@ import {
   tenantId,
   traceId,
   type DurableEvent,
-} from '@rrharvey/whorl-events'
-import type { ConversationScope } from '@rrharvey/whorl-log'
+} from '@rrharvey/whorl/events'
+import type { ConversationScope } from '@rrharvey/whorl/log'
 import {
   DEFAULT_POLICY_VERSION,
   inlineText,
@@ -38,8 +38,8 @@ import {
   type ContextAssembledPayload,
   type RenderInput,
   type TransientRunEvent,
-} from '@rrharvey/whorl-run'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+} from '@rrharvey/whorl/run'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { openaiAdapter } from './adapter.js'
 import { DEFAULT_MODEL, openaiRenderer } from './render.js'

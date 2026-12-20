@@ -1,6 +1,6 @@
 # Skills
 
-<!-- covers: packages/run/src/skills.ts packages/agent/src/skills.ts packages/run/src/loop.ts -->
+<!-- covers: packages/whorl/src/run/skills.ts packages/whorl/src/agent/skills.ts packages/whorl/src/run/loop.ts -->
 
 A [skill](./glossary.md#skill) is a named set of instructions that the model loads only when a task needs it. A
 host lists its skills on `defineAgent`, each with a name, a one-line description, a

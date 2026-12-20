@@ -1,6 +1,6 @@
 # Serving several agents
 
-<!-- covers: packages/conversation/src/agents.ts packages/http/src/host.ts packages/agent/src/definition.ts -->
+<!-- covers: packages/whorl/src/conversation/agents.ts packages/whorl/src/http/host.ts packages/whorl/src/agent/definition.ts -->
 
 A [host](./glossary.md#host) can run more than one agent over one database, such as a `notes` agent beside a
 `weather` agent under the same [tenant](./glossary.md#tenant). Each agent has a name, and the name goes in three
@@ -42,10 +42,10 @@ version stayed at 1.
 `createHttpHost` takes either one agent inline or a map of them:
 
 <!-- docs-check setup
-import { agentRunOptions, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl-agent'
-import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl-http'
-import type { StorageDriver } from '@rrharvey/whorl-log'
+import { agentRunOptions, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl'
+import type { SecretHashKey } from '@rrharvey/whorl/conversation'
+import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl/http'
+import type { StorageDriver } from '@rrharvey/whorl/log'
 declare const driver: StorageDriver
 declare const identity: IdentityResolver
 declare const secretHashKey: SecretHashKey

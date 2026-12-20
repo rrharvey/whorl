@@ -1,12 +1,12 @@
-import type { ProviderReasoning } from '@rrharvey/whorl-conversation'
-import { nodeId, toolCallId } from '@rrharvey/whorl-events'
+import type { ProviderReasoning } from '@rrharvey/whorl/conversation'
+import { nodeId, toolCallId } from '@rrharvey/whorl/events'
 import {
   inlineText,
   markData,
   renderedHash,
   type Block,
   type RenderInput,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { describe, expect, it } from 'vitest'
 import { openaiRenderer, RENDERER_VERSION, takesCacheMarks } from './render.js'
 

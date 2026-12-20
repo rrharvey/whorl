@@ -12,7 +12,7 @@ the handler.
 
 Whorl records a tool call's name, outcome, duration and who answered it, and no spend.
 The host records what its handlers spend in its own store, keyed by the run id and tool
-call id that Whorl hands each tool. `whorl-metrics` exports `priceUsage` and
+call id that Whorl hands each tool. `whorl/metrics` exports `priceUsage` and
 `priceSpend`, so a host can price those records with the same sheet Whorl uses.
 
 ## Consequences

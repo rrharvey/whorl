@@ -1,12 +1,12 @@
 /**
  * A model that says what it is told to, and a renderer that turns blocks into
- * JSON — the same shape `@rrharvey/whorl-eval`'s own `replay.test-support.ts`
+ * JSON — the same shape `@rrharvey/whorl/eval`'s own `replay.test-support.ts`
  * builds, kept local rather than imported across a package boundary that is
  * closed on purpose (it is a `*.test-support.ts` file, so it never leaves
  * `packages/eval`'s own build).
  */
 
-import { openConversation, type CommandContext } from '@rrharvey/whorl-conversation'
+import { openConversation, type CommandContext } from '@rrharvey/whorl/conversation'
 import {
   conversationId,
   principalId,
@@ -15,8 +15,8 @@ import {
   traceId,
   ulid,
   type RunId,
-} from '@rrharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+} from '@rrharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
   inlineText,
   runTurn,
@@ -29,14 +29,14 @@ import {
   type Guardrail,
   type SamplingParams,
   type StepSettingsFunction,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import {
   toolRegistry,
   type EffectfulTool,
   type ReadOnlyTool,
   type ToolDeclaration,
   type ToolResult,
-} from '@rrharvey/whorl-tools'
+} from '@rrharvey/whorl/tools'
 
 export const TENANT = tenantId('acme')
 export const SCOPE: ConversationScope = {

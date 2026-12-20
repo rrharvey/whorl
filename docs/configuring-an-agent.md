@@ -1,8 +1,8 @@
 # Configuring an agent
 
-<!-- covers: packages/agent/src/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
+<!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts packages/devtools/src/serve-config.ts packages/devtools/src/config-file.ts -->
 
-`defineAgent` in `@rrharvey/whorl-agent` is the one place an agent is described. A
+`defineAgent` in `@rrharvey/whorl` is the one place an agent is described. A
 definition holds the model, the system prompt and its version, sampling, per-step
 settings, the [step](./glossary.md#step) ceiling, the budget, the tools, the [slots](./glossary.md#slot), the [resolvers](./glossary.md#resolver), the
 pre-assembly [hooks](./glossary.md#hook), the [skills](./glossary.md#skill), and the [guardrails](./glossary.md#guardrail). Every [host](./glossary.md#host) reads the same definition, so the
@@ -15,12 +15,12 @@ price sheet.
 Three hosts place a definition:
 
 - `whorl-dev` is the local development UI. `createAgent` builds the config file it loads.
-- `createHttpHost` in `@rrharvey/whorl-http` is the production server. It takes
+- `createHttpHost` in `@rrharvey/whorl/http` is the production server. It takes
   `agentRunOptions(definition, provider)` and the host's own driver, identity resolver
   and secret key.
-- `replayCase` in `@rrharvey/whorl-eval` replays a recorded case against the definition.
+- `replayCase` in `@rrharvey/whorl/eval` replays a recorded case against the definition.
 
-All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl-run`.
+All three take the agent's share in one shape, `AgentRunConfig` from `@rrharvey/whorl/run`.
 
 `defineAgent` checks the slots and the skills. A slot that names a missing resolver, two
 slots with one name, or a misspelled field in a declaration each throw then, with the slot
@@ -68,7 +68,7 @@ A notes app shows both kinds. Its settings slot holds an inline value. Its open-
 holds a reference, which the `notes` resolver reads:
 
 ```js
-import { defineAgent, inlineText } from '@rrharvey/whorl-agent'
+import { defineAgent, inlineText } from '@rrharvey/whorl'
 
 export const notesAgent = defineAgent({
   name: 'notes',
@@ -251,7 +251,7 @@ declare function readForecast(city: string, days: number): Promise<string>
 -->
 
 ```ts
-import { tool } from '@rrharvey/whorl-agent'
+import { tool } from '@rrharvey/whorl'
 import { z } from 'zod'
 
 const forecast = tool({
@@ -362,7 +362,7 @@ places a definition there:
 
 ```js
 // whorl.config.ts
-import { agentServeConfig } from '@rrharvey/whorl-agent'
+import { agentServeConfig } from '@rrharvey/whorl'
 import { anthropicProvider } from '@rrharvey/whorl-anthropic'
 import { notesAgent } from './src/notes-agent.ts'
 
@@ -395,7 +395,7 @@ Flags on the command line win over the same field in the config:
 | `--db <path>`               | The database file                                                        |
 | `--port <n>`                | The port. The default is 4319                                            |
 | `--host <address>`          | The address to listen on. The default is `127.0.0.1`                     |
-| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools-ui`       |
+| `--ui <dir>`                | The built web UI. By default `whorl-dev` finds `whorl-devtools`          |
 | `--diagnostics-file <path>` | The host's diagnostics file, which `/health` reads faults from           |
 
 ### Showing what it costs
@@ -404,13 +404,13 @@ Flags on the command line win over the same field in the config:
 [price sheet](./glossary.md#price-sheet), because Whorl ships no prices. Without a sheet,
 every figure reads `unpriced`.
 
-`staticPriceSheet` builds a sheet from a plain table. `@rrharvey/whorl-agent` re-exports
+`staticPriceSheet` builds a sheet from a plain table. `@rrharvey/whorl` re-exports
 it, so the config file needs no other package. Copy the rates from your provider's
 pricing page or your contract:
 
 ```js
 // whorl.config.ts
-import { agentServeConfig, staticPriceSheet } from '@rrharvey/whorl-agent'
+import { agentServeConfig, staticPriceSheet } from '@rrharvey/whorl'
 
 const prices = staticPriceSheet({
   version: 'notes-prices@2026-12', // stamped on every figure priced with this sheet
@@ -471,13 +471,13 @@ check. Each `send` appends the user's text, runs one turn, and answers with the 
 text, the run id and the full turn result. A second `send` continues the conversation.
 
 <!-- docs-check setup
-import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl'
 declare const notesAgent: AgentDefinition
 declare const provider: ModelProvider
 -->
 
 ```ts
-import { startConversation } from '@rrharvey/whorl-agent'
+import { startConversation } from '@rrharvey/whorl'
 
 const chat = await startConversation(notesAgent, provider)
 const reply = await chat.send('Add milk to my list')
@@ -501,9 +501,9 @@ can supply. The identity resolver says who is calling and which [tenant](./gloss
 The driver says where the log lives. The secret key comes from the host's secret store:
 
 <!-- docs-check setup
-import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
-import type { SecretHashKey } from '@rrharvey/whorl-conversation'
-import type { IdentityResolver } from '@rrharvey/whorl-http'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl'
+import type { SecretHashKey } from '@rrharvey/whorl/conversation'
+import type { IdentityResolver } from '@rrharvey/whorl/http'
 declare const notesAgent: AgentDefinition
 declare const provider: ModelProvider
 declare const resolveIdentityFromSession: IdentityResolver
@@ -512,8 +512,8 @@ declare function loadSecretHashKey(): Promise<SecretHashKey>
 
 ```ts
 import { createServer } from 'node:http'
-import { agentRunOptions } from '@rrharvey/whorl-agent'
-import { createHttpHost } from '@rrharvey/whorl-http'
+import { agentRunOptions } from '@rrharvey/whorl'
+import { createHttpHost } from '@rrharvey/whorl/http'
 import { PostgresDriver } from '@rrharvey/whorl-postgres'
 
 const host = createHttpHost({

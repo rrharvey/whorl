@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-openai",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "The OpenAI renderer and model adapter",
   "license": "MIT",
   "repository": {
@@ -27,15 +27,10 @@
     "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rrharvey/whorl-conversation": "workspace:^",
-    "@rrharvey/whorl-events": "workspace:^",
-    "@rrharvey/whorl-run": "workspace:^",
+    "@rrharvey/whorl": "workspace:^",
     "openai": "catalog:"
   },
   "devDependencies": {
-    "@rrharvey/whorl-log": "workspace:^",
-    "@rrharvey/whorl-sqlite": "workspace:^",
-    "@rrharvey/whorl-tools": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -54,7 +54,9 @@ function check(tag) {
 
   for (const { dir, path } of manifestsIn('packages')) {
     const manifest = read(path)
-    const expectedName = `${SCOPE}/whorl-${dir.slice('packages/'.length)}`
+    const folder = dir.slice('packages/'.length)
+    // The core package is the one named for Whorl itself.
+    const expectedName = folder === 'whorl' ? `${SCOPE}/whorl` : `${SCOPE}/whorl-${folder}`
     if (manifest.name !== expectedName) {
       problems.push(`${dir}: name is ${manifest.name}, expected ${expectedName}`)
     }

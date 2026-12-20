@@ -1,6 +1,6 @@
 # Content parts
 
-<!-- covers: packages/events/src/** packages/conversation/src/content.ts packages/run/src/content.ts -->
+<!-- covers: packages/whorl/src/events/** packages/whorl/src/conversation/content.ts packages/whorl/src/run/content.ts -->
 
 Everywhere content appears in an [event](./glossary.md#event), one type carries it: `ContentPart`. A message
 body, a tool's arguments and a tool's result are all lists of parts. Read this page to
@@ -41,7 +41,7 @@ ContentPart =
 - **`preview` is for debugging only.** It holds the first few characters of a blob, so a
   log stays readable in development. Never build state from it.
 
-[`ContentPart`](./reference/api/@rrharvey/whorl-events.md#contentpart) in the API
+[`ContentPart`](./reference/api/@rrharvey/whorl/events.md#contentpart) in the API
 reference has the full type.
 
 ## Blobs

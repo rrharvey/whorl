@@ -1,4 +1,4 @@
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import {
   dataNotice,
   inlineText,
@@ -7,7 +7,7 @@ import {
   resolverRegistry,
   type ProposalHook,
   type Resolver,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { verifyRun, stepRequest } from './context.js'
 import { jsonRenderer, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'

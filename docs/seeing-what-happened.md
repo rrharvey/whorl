@@ -1,6 +1,6 @@
 # Seeing what happened
 
-<!-- covers: packages/devtools/src/** packages/metrics/src/** packages/diagnostics/src/** packages/audit/src/** -->
+<!-- covers: packages/devtools/src/** packages/whorl/src/metrics/** packages/whorl/src/diagnostics/** packages/whorl/src/audit/** -->
 
 After a [turn](./glossary.md#turn) runs, you will want to know what the model saw, what it cost, how long it
 took, and why it failed when it did. Whorl answers all of these from the same

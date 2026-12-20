@@ -1,6 +1,6 @@
 # Recording a tool's outside calls
 
-<!-- covers: packages/metrics/src/host-record.ts packages/metrics/src/host-recorder.ts packages/metrics/src/host-cost.ts packages/sqlite-stores/src/host-records.ts packages/postgres-stores/src/host-records.ts -->
+<!-- covers: packages/whorl/src/metrics/host-record.ts packages/whorl/src/metrics/host-recorder.ts packages/whorl/src/metrics/host-cost.ts packages/whorl/src/sqlite-stores/host-records.ts packages/postgres/src/stores/host-records.ts -->
 
 A tool handler often calls services whorl never sees, such as a paid forecast search, an
 embedding API or a small model that writes a summary. Whorl records only what the [run](./glossary.md#run)
@@ -9,7 +9,7 @@ hands the dev tools a `hostRecords` provider, and the [run report](./glossary.md
 tool call that made it. A host with no table of its own can use the recorder whorl ships
 instead.
 
-`createHostRecorder` in `whorl-metrics` builds the recorder. A handler wraps each outside
+`createHostRecorder` in `whorl/metrics` builds the recorder. A handler wraps each outside
 call in `recorder.record`, which times the call, notes whether it finished or threw, and
 writes one [host record](./glossary.md#host-record) keyed on the run and the tool call. Inside the call, the handler
 reports its cost the way the service bills: token counts for a model, a quantity for a
@@ -33,7 +33,7 @@ declare function summarize(hits: string[]): string
 -->
 
 ```ts
-import { createHostRecorder, tool } from '@rrharvey/whorl-agent'
+import { createHostRecorder, tool } from '@rrharvey/whorl'
 
 const recorder = createHostRecorder()
 
@@ -120,13 +120,13 @@ model calls.
 
 A recorder created without a store keeps its rows in a `MemoryHostRecordStore`. That
 suits a test, and the rows go when the process does. Three stores keep them for longer,
-and all three pass the same shared cases in `whorl-store-conformance`:
+and all three pass the same shared cases in `whorl-testing/stores`:
 
 | Store                     | Package                 | Opened with                                  |
 | ------------------------- | ----------------------- | -------------------------------------------- |
-| `MemoryHostRecordStore`   | `whorl-metrics`         | `new MemoryHostRecordStore()`                |
-| `SqliteHostRecordStore`   | `whorl-sqlite-stores`   | `new SqliteHostRecordStore(sqliteDriver)`    |
-| `PostgresHostRecordStore` | `whorl-postgres-stores` | `await PostgresHostRecordStore.open(driver)` |
+| `MemoryHostRecordStore`   | `whorl/metrics`         | `new MemoryHostRecordStore()`                |
+| `SqliteHostRecordStore`   | `whorl/sqlite-stores`   | `new SqliteHostRecordStore(sqliteDriver)`    |
+| `PostgresHostRecordStore` | `whorl-postgres/stores` | `await PostgresHostRecordStore.open(driver)` |
 
 Under `whorl-dev`, the config creates the recorder without a store and names it as
 `hostRecorder`. Once the database is open, `whorl-dev` calls `recorder.bind` with a
@@ -141,8 +141,8 @@ declare const driver: PostgresDriver
 -->
 
 ```ts
-import { createHostRecorder } from '@rrharvey/whorl-metrics'
-import { PostgresHostRecordStore } from '@rrharvey/whorl-postgres-stores'
+import { createHostRecorder } from '@rrharvey/whorl/metrics'
+import { PostgresHostRecordStore } from '@rrharvey/whorl-postgres/stores'
 
 const recorder = createHostRecorder({ store: await PostgresHostRecordStore.open(driver) })
 ```
@@ -188,9 +188,9 @@ conversation's streams and [blobs](./glossary.md#blob), then calls each eraser i
 given. Pass the recorder's `erase` as one:
 
 <!-- docs-check setup
-import { destroyMarkedConversation } from '@rrharvey/whorl-conversation'
-import type { HostRecorder } from '@rrharvey/whorl-metrics'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { destroyMarkedConversation } from '@rrharvey/whorl/conversation'
+import type { HostRecorder } from '@rrharvey/whorl/metrics'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 declare const driver: StorageDriver
 declare const recorder: HostRecorder
 declare const scope: ConversationScope

@@ -1,7 +1,7 @@
 # 0005. Audit scope is a filter over the log
 
 **Status:** accepted. Recorded on 2026-12-05 from the original design notes in
-`event-log.md` and `packages/audit/src/filter.ts`.
+`event-log.md` and `packages/whorl/src/audit/filter.ts`.
 
 ## Context
 

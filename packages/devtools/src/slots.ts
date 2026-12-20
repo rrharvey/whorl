@@ -15,8 +15,8 @@
  * resolvers, a `ref` member shows its pointer and nothing more.
  */
 
-import type { ContentHash, ContentPart, RunId } from '@rrharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import type { ContentHash, ContentPart, RunId } from '@rrharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
   CONTEXT_ASSEMBLED,
   markData,
@@ -28,7 +28,7 @@ import {
   type RenderedSlot,
   type ResolvedSlot,
   type ResolvedSlotMember,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 

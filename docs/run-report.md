@@ -1,6 +1,6 @@
 # The run report
 
-<!-- covers: packages/devtools/src/report.ts packages/devtools-ui/src/run-report.ts -->
+<!-- covers: packages/devtools/src/report.ts packages/devtools/ui/src/run-report.ts -->
 
 The [run report](./glossary.md#run-report) answers two questions about one [turn](./glossary.md#turn): how long it took, and what it cost
 in full. The dev tools server builds it, and `GET /runs/:id/report` and

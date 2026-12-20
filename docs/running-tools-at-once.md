@@ -1,6 +1,6 @@
 # Running tool calls at the same time
 
-<!-- covers: packages/run/src/loop.ts packages/tools/src/declaration.ts packages/run/src/policy.ts -->
+<!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/tools/declaration.ts packages/whorl/src/run/policy.ts -->
 
 A model often asks for several calls in one [step](./glossary.md#step), such as a forecast for
 three cities. By default the loop runs them one at a time, in the order the model asked, so
@@ -28,7 +28,7 @@ calls side by side. A replay runs every call alone.
 ## Declaring one
 
 <!-- docs-check setup
-import { defineAgent, tool } from '@rrharvey/whorl-agent'
+import { defineAgent, tool } from '@rrharvey/whorl'
 declare function readForecast(city: unknown): Promise<string>
 -->
 

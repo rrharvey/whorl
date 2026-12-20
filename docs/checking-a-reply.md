@@ -1,6 +1,6 @@
 # Checking a reply before it is sent
 
-<!-- covers: packages/run/src/guardrail.ts -->
+<!-- covers: packages/whorl/src/run/guardrail.ts -->
 
 A [guardrail](./glossary.md#guardrail) is host code that checks a [step](./glossary.md#step)'s final text before the client sees it or the
 conversation stores it. A weather app might refuse any reply that holds a link, because a
@@ -27,7 +27,7 @@ A text a tool result ends the [turn](./glossary.md#turn) with is checked only by
 ## Declaring one
 
 <!-- docs-check setup
-import type { Guardrail } from '@rrharvey/whorl-run'
+import type { Guardrail } from '@rrharvey/whorl/run'
 -->
 
 ```ts
@@ -87,7 +87,7 @@ A replace swaps the model's reply for a fixed text. When the reply only needs a 
 such as a shorter answer or one without a link, a retry lets the model write it again:
 
 <!-- docs-check setup
-import type { Guardrail } from '@rrharvey/whorl-run'
+import type { Guardrail } from '@rrharvey/whorl/run'
 -->
 
 ```ts

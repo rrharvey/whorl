@@ -14,7 +14,7 @@
   "rules": {},
   "overrides": [
     {
-      "files": ["packages/devtools-ui/**"],
+      "files": ["packages/devtools/ui/**"],
       "env": {
         "browser": true
       },

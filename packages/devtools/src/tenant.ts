@@ -10,8 +10,8 @@
  * and the name it answers rides beside the id in every listing.
  */
 
-import { tenantId, type TenantId } from '@rrharvey/whorl-events'
-import type { StorageDriver } from '@rrharvey/whorl-log'
+import { tenantId, type TenantId } from '@rrharvey/whorl/events'
+import type { StorageDriver } from '@rrharvey/whorl/log'
 import { lastActivityOf } from './conversations.js'
 
 /** One tenant in a list, with the host's label and when it was last active. */

@@ -1,6 +1,6 @@
 # How the prompt is built
 
-<!-- covers: packages/run/src/policy.ts packages/run/src/render.ts packages/run/src/hook.ts packages/run/src/resolver.ts packages/run/src/read.ts -->
+<!-- covers: packages/whorl/src/run/policy.ts packages/whorl/src/run/render.ts packages/whorl/src/run/hook.ts packages/whorl/src/run/resolver.ts packages/whorl/src/run/read.ts -->
 
 This is the third page of the reading path in [`start-here.md`](./start-here.md). Read it
 to learn what Whorl sends the model on each [step](./glossary.md#step), where each part comes from, and how
@@ -96,7 +96,7 @@ If a hook throws, the step fails. A hook with `bestEffort: true` is skipped inst
 Whorl records a `proposal-hook-skipped` deviation.
 
 One set of hooks serves every turn a [host](./glossary.md#host) runs, so each hook gets a
-[`ProposalHookContext`](./reference/api/@rrharvey/whorl-run.md#proposalhookcontext) that
+[`ProposalHookContext`](./reference/api/@rrharvey/whorl/run.md#proposalhookcontext) that
 says whose turn it is: the [tenant](./glossary.md#tenant) and conversation, the [run](./glossary.md#run), the step index, the clock
 value and the path. An agent definition holds its hooks beside its tools
 ([`configuring-an-agent.md`](./configuring-an-agent.md)).

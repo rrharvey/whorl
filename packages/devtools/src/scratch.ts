@@ -13,7 +13,7 @@
  * ad hoc projection with an empty store needs.
  */
 
-import { streamKey, type Checkpoint, type StorageDriver, type StreamId } from '@rrharvey/whorl-log'
+import { streamKey, type Checkpoint, type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
 
 export function withScratchCheckpoints(driver: StorageDriver): StorageDriver {
   const positions = new Map<string, Map<string, number>>()

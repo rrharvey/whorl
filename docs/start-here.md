@@ -1,6 +1,6 @@
 # Start here: what Whorl is
 
-<!-- covers: packages/agent/src/** packages/devtools/src/serve.ts examples/chat/** -->
+<!-- covers: packages/whorl/src/agent/** packages/devtools/src/serve.ts examples/chat/** -->
 
 Whorl is a framework for building AI agents. An agent is a program that sends a
 conversation to a language model, runs the tools the model asks for, and repeats until
@@ -73,8 +73,8 @@ README's [installing section](../README.md#installing-from-github-packages) show
 **1. Install the packages.**
 
 ```sh
-pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
+pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
+pnpm add -D @rrharvey/whorl-devtools
 ```
 
 **2. Describe your agent.** `whorl-dev` reads `whorl.config.ts` from the folder you run
@@ -82,7 +82,7 @@ it in. Node 24 runs the TypeScript as it is, with no build step.
 
 ```ts
 // whorl.config.ts
-import { createAgent, tool } from '@rrharvey/whorl-agent'
+import { createAgent, tool } from '@rrharvey/whorl'
 import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
 
 const time = tool({
@@ -134,13 +134,13 @@ To talk to the agent from a script or a test, with no server, use `startConversa
 It keeps the log in memory and needs no key file:
 
 <!-- docs-check setup
-import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl'
 declare const agent: AgentDefinition
 declare const provider: ModelProvider
 -->
 
 ```ts
-import { startConversation } from '@rrharvey/whorl-agent'
+import { startConversation } from '@rrharvey/whorl'
 
 const chat = await startConversation(agent, provider)
 console.log((await chat.send('Is it raining in Lisbon?')).text)
@@ -153,18 +153,19 @@ with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/c
 
 ## The packages
 
-The repo is a pnpm workspace of 25 packages. They form layers, and each layer depends
-only on the ones above it. The [API reference](./reference/api/README.md) has a page per
-package.
+Whorl ships as six packages. `@rrharvey/whorl` holds every part with no outside
+dependency, each behind its own entry, and the parts form layers: each depends only on
+the ones above it. The other five are split off for the outside library each needs. The
+[API reference](./reference/api/README.md) has a page per entry.
 
-| Layer       | Packages                                                                                          | What they do                                                      |
-| ----------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Foundations | `whorl-events`, `whorl-slots`, `whorl-tools`                                                      | The event shape, slot declarations, tool declarations             |
-| The log     | `whorl-log`, `whorl-sqlite`, `whorl-postgres`, `whorl-memory`, and two test kits                  | Storage drivers and the writer that keeps events in order         |
-| The core    | `whorl-conversation`, `whorl-run`                                                                 | The message tree, and the turn loop                               |
-| Views       | `whorl-client`, `whorl-audit`, `whorl-metrics`, `whorl-diagnostics`, `whorl-eval`, two store kits | Projections over the log                                          |
-| Hosts       | `whorl-http`, `whorl-browser`, `whorl-anthropic`, `whorl-openai`, `whorl-agent`                   | A web server, its browser client, two model providers, the facade |
-| Dev tools   | `whorl-devtools`, `whorl-devtools-ui`                                                             | The `whorl-dev` server and its web UI                             |
+| Layer       | Entries or packages                                                               | What they do                                                |
+| ----------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Foundations | `whorl/events`, `whorl/slots`, `whorl/tools`                                      | The event shape, slot declarations, tool declarations       |
+| The log     | `whorl/log`, `whorl/sqlite`, `whorl/memory`, `whorl-postgres`                     | Storage drivers and the writer that keeps events in order   |
+| The core    | `whorl/conversation`, `whorl/run`                                                 | The message tree, and the turn loop                         |
+| Views       | `whorl/client`, `whorl/audit`, `whorl/metrics`, `whorl/diagnostics`, `whorl/eval` | Projections over the log                                    |
+| Hosts       | `whorl/http`, `whorl/browser`, `whorl`, `whorl-anthropic`, `whorl-openai`         | A web server, its browser client, the facade, two providers |
+| Tools       | `whorl-devtools`, `whorl-testing`                                                 | `whorl-dev` with its web UI, and the conformance kits       |
 
 ## Open issues
 

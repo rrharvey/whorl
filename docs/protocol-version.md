@@ -1,6 +1,6 @@
 # The protocol version
 
-<!-- covers: packages/client/src/protocol.ts packages/http/src/host.ts packages/browser/src/transport.ts -->
+<!-- covers: packages/whorl/src/client/protocol.ts packages/whorl/src/http/host.ts packages/whorl/src/browser/transport.ts -->
 
 A Whorl [host](./glossary.md#host) talks to client apps, such as a web page or a phone
 app, over HTTP. That client protocol, described in
@@ -86,13 +86,13 @@ installed, lists both in `supported`.
 
 ## The reference client
 
-`whorl-browser` sets the header last on every request, so a `headers` option cannot claim
+`whorl/browser` sets the header last on every request, so a `headers` option cannot claim
 a version the code does not speak. A 406 reaches a write's caller as an
 `UnsupportedProtocolError`, with `supported` and an `outdated` flag that is true when the
 client is the one behind. On the stream, the client stops reconnecting, sets
 `connectionStatus` to `closed`, and puts the same error in the state's
 `unsupportedProtocol` field.
 
-The version number and the header name live in `whorl-client` as
+The version number and the header name live in `whorl/client` as
 `CLIENT_PROTOCOL_VERSION` and `CLIENT_PROTOCOL_HEADER`. The host and the reference client
 both import them from there, so the two cannot disagree.

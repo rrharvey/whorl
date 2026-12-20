@@ -1,4 +1,4 @@
-import { createHostRecorder, staticPriceSheet } from '@rrharvey/whorl-metrics'
+import { createHostRecorder, staticPriceSheet } from '@rrharvey/whorl/metrics'
 import { describe, expect, it } from 'vitest'
 import { checkHostOptions, checkServeConfig } from './serve-config.js'
 

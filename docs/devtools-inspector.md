@@ -1,6 +1,6 @@
 # The inspector
 
-<!-- covers: packages/devtools-ui/src/** packages/devtools/src/context.ts packages/devtools/src/timeline.ts packages/devtools/src/runs.ts -->
+<!-- covers: packages/devtools/ui/src/** packages/devtools/src/context.ts packages/devtools/src/timeline.ts packages/devtools/src/runs.ts -->
 
 The inspector is the right-hand column of the dev tools web UI. It shows every
 [run](./glossary.md#run) of the conversation as one outline that a developer opens a row

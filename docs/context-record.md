@@ -1,6 +1,6 @@
 # The context record
 
-<!-- covers: packages/run/src/events.ts packages/run/src/statement.ts packages/run/src/policy.ts -->
+<!-- covers: packages/whorl/src/run/events.ts packages/whorl/src/run/statement.ts packages/whorl/src/run/policy.ts -->
 
 Every [step](./glossary.md#step) writes one `context.assembled` [event](./glossary.md#event): the record of everything that decided
 what the model saw. Read this page when you need to know what that record holds, or why
@@ -25,7 +25,7 @@ in full now and then, with a short pointer on the steps between.
 
 ## What the record carries
 
-[`ContextAssembledPayload`](./reference/api/@rrharvey/whorl-run.md#contextassembledpayload)
+[`ContextAssembledPayload`](./reference/api/@rrharvey/whorl/run.md#contextassembledpayload)
 in the API reference lists every field. They fall into five groups:
 
 | Group             | Fields                                                                                                                                                       |

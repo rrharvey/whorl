@@ -8,5 +8,5 @@
     "declarationMap": false
   },
   "exclude": [],
-  "references": [{ "path": "../events" }, { "path": "../log" }, { "path": "../conformance" }]
+  "references": [{ "path": "../whorl" }, { "path": "../testing" }]
 }

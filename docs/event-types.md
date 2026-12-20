@@ -1,6 +1,6 @@
 # Event types
 
-<!-- covers: packages/events/src/** packages/run/src/events.ts packages/conversation/src/events.ts -->
+<!-- covers: packages/whorl/src/events/** packages/whorl/src/run/events.ts packages/whorl/src/conversation/events.ts -->
 
 Whorl writes a fixed set of [event](./glossary.md#event) types, grouped here by the thing each one describes:
 runs, steps, context, model calls, messages, the [conversation](./glossary.md#conversation) tree, the conversation
@@ -200,6 +200,6 @@ Notes on the types that need them:
   would need to hold one.
   [`deleting-a-conversation.md`](./deleting-a-conversation.md) has the lifecycle.
 - **A score is a row, never an event.** The eval package stores each score in its own
-  table ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)), because a score
+  table ([`packages/whorl/src/eval/record.ts`](../packages/whorl/src/eval/record.ts)), because a score
   belongs to no run or conversation stream
   ([0011](./decisions/0011-scores-are-rows-not-events.md)).

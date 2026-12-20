@@ -1,10 +1,10 @@
 # Building an agent with Whorl
 
-<!-- covers: packages/agent/src/** packages/slots/src/** packages/tools/src/** packages/run/src/hook.ts -->
+<!-- covers: packages/whorl/src/agent/** packages/whorl/src/slots/** packages/whorl/src/tools/** packages/whorl/src/run/hook.ts -->
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.25.0.
+written against Whorl 1.26.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -59,11 +59,11 @@ Put the token in your own `~/.npmrc`, not the project's, so it never gets commit
 Then install:
 
 ```sh
-pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
+pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
+pnpm add -D @rrharvey/whorl-devtools
 ```
 
-`whorl-agent` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
+`whorl` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
 `inlineText` helper, so these two packages are all an agent imports. The README's
 [installing section](../README.md#installing-from-github-packages) explains which token to
 use and how to set up CI.
@@ -72,7 +72,7 @@ use and how to set up CI.
 
 ```ts
 // src/agent.ts
-import { defineAgent } from '@rrharvey/whorl-agent'
+import { defineAgent } from '@rrharvey/whorl'
 
 export const agent = defineAgent({
   model: 'claude-sonnet-5',
@@ -101,7 +101,7 @@ agent. `agentServeConfig` turns your agent into the config that `whorl-dev` read
 
 ```ts
 // whorl.config.ts
-import { agentServeConfig } from '@rrharvey/whorl-agent'
+import { agentServeConfig } from '@rrharvey/whorl'
 import { anthropicProvider } from '@rrharvey/whorl-anthropic'
 import { agent } from './src/agent.ts'
 
@@ -157,7 +157,7 @@ Read next: [`devtools.md`](./devtools.md) and
 A tool is a function the model can ask to call.
 
 ```ts
-import { tool } from '@rrharvey/whorl-agent'
+import { tool } from '@rrharvey/whorl'
 
 const currentTime = tool({
   name: 'current_time',
@@ -212,12 +212,12 @@ a slot with `ctx.propose`. A tool can also write to a slot through its result, a
 This example loads the user's settings into a slot once per turn:
 
 <!-- docs-check setup
-import type { ConversationScope } from '@rrharvey/whorl-log'
+import type { ConversationScope } from '@rrharvey/whorl/log'
 declare function loadSettings(scope: ConversationScope): Promise<{ units: string }>
 -->
 
 ```ts
-import { inlineText, type ProposalHook, type SlotDeclaration } from '@rrharvey/whorl-agent'
+import { inlineText, type ProposalHook, type SlotDeclaration } from '@rrharvey/whorl'
 
 const settingsSlot: SlotDeclaration = {
   name: 'settings',
@@ -306,7 +306,7 @@ before Whorl saves it to the conversation. It can let the reply through, swap it
 you wrote, remove parts of it, or ask the model to write it again.
 
 ```ts
-import type { Guardrail } from '@rrharvey/whorl-agent'
+import type { Guardrail } from '@rrharvey/whorl'
 
 const noLinks: Guardrail = {
   id: 'no-links',

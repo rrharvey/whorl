@@ -32,8 +32,8 @@ import type {
   StreamHub,
   StreamId,
   StreamSubscription,
-} from '@rrharvey/whorl-log'
-import { streamKey } from '@rrharvey/whorl-log'
+} from '@rrharvey/whorl/log'
+import { streamKey } from '@rrharvey/whorl/log'
 
 /**
  * How long to gather changes before saying anything. A run writing ten events

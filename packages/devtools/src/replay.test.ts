@@ -1,5 +1,5 @@
-import { conversationId } from '@rrharvey/whorl-events'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { conversationId } from '@rrharvey/whorl/events'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   context,

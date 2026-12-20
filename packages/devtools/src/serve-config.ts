@@ -8,8 +8,8 @@
  * field `whorl-dev` would not use stops it at startup, with the field named.
  */
 
-import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
-import type { Renderer } from '@rrharvey/whorl-run'
+import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl/metrics'
+import type { Renderer } from '@rrharvey/whorl/run'
 import type { ConfigHostOptions } from './host.js'
 
 /** What a `--config` file's default export holds. `createAgent` builds it. */
@@ -27,7 +27,7 @@ export interface ServeConfig {
   readonly hostOptions?: ConfigHostOptions
   /**
    * What each model costs, so the screen can show money beside tokens.
-   * `staticPriceSheet` in `@rrharvey/whorl-metrics` builds one from a plain
+   * `staticPriceSheet` in `@rrharvey/whorl/metrics` builds one from a plain
    * table. Without it, every cost reads as unpriced.
    */
   readonly prices?: PriceSheet
@@ -147,7 +147,7 @@ function fail(source: string, issues: readonly string[], hint: string): never {
 }
 
 const HINT =
-  'createAgent() and agentServeConfig() in @rrharvey/whorl-agent build this shape. ' +
+  'createAgent() and agentServeConfig() in @rrharvey/whorl build this shape. ' +
   'Slots, resolvers, hooks and the guardrail go in the agent definition.'
 
 /** Checks a `--config` file's default export. */
@@ -160,7 +160,7 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
     issues.push(...hostIssues(value['hostOptions'], 'hostOptions'))
   if (value['prices'] !== undefined && !isPriceSheet(value['prices'])) {
     issues.push(
-      'prices must be a price sheet, such as one staticPriceSheet() in @rrharvey/whorl-metrics builds',
+      'prices must be a price sheet, such as one staticPriceSheet() in @rrharvey/whorl/metrics builds',
     )
   }
   if (value['hostRecords'] !== undefined && typeof value['hostRecords'] !== 'function') {
@@ -168,7 +168,7 @@ export function checkServeConfig(value: unknown, source: string): ServeConfig {
   }
   if (value['hostRecorder'] !== undefined && !isHostRecorder(value['hostRecorder'])) {
     issues.push(
-      'hostRecorder must be a recorder, such as one createHostRecorder() in @rrharvey/whorl-metrics builds',
+      'hostRecorder must be a recorder, such as one createHostRecorder() in @rrharvey/whorl/metrics builds',
     )
   }
   const readers = value['readers']

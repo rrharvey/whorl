@@ -1,0 +1,245 @@
+/**
+ * The renderer: blocks in, provider bytes out.
+ *
+ * The renderer and the model adapter are two types on purpose. A reconstructor
+ * has to rebuild the exact bytes a historical run sent, using no API key and no
+ * network, and then hash them and compare. If `render` were a method on the
+ * adapter, rebuilding those bytes would mean constructing a client for a
+ * provider nobody is about to call.
+ *
+ * The recipe already says so. `context.assembled` records `rendererVersion` and
+ * records no adapter version, because the adapter's behaviour never enters the
+ * payload.
+ */
+
+import type { NodeId, ToolCallId } from '../events/index.js'
+import type { ProviderReasoning } from '../conversation/index.js'
+import type { SlotTrust } from '../slots/index.js'
+
+/**
+ * How much thinking to spend, named the same way at every provider.
+ *
+ * Five levels rather than three, because Anthropic and OpenAI both take these
+ * five, and a framework vocabulary narrower than a provider's would make some
+ * of its levels unreachable. A model that takes fewer refuses the rest itself.
+ */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+
+/**
+ * Sampling knobs, recorded on `context.assembled` as explainability inputs and
+ * carried into the request body. Every one of them changes the bytes, so every
+ * one of them is part of the recipe.
+ */
+export interface SamplingParams {
+  readonly maxOutputTokens: number
+  readonly temperature?: number
+  readonly topP?: number
+  readonly stopSequences?: readonly string[]
+  readonly effort?: Effort
+  /**
+   * `off` asks the model not to think before it answers. Left out, each
+   * renderer applies its own default, and says what it is.
+   *
+   * A short step is where this matters. A step with a small output ceiling can
+   * spend that ceiling thinking and stop before it writes any text, and a
+   * larger ceiling only makes that rarer and dearer. `effort` still applies
+   * with thinking off, because it also shapes how long the answer runs.
+   */
+  readonly thinking?: 'off'
+}
+
+/**
+ * One part of a block, after the decide pass has resolved it.
+ *
+ * This variant holds text. A `ref` part that no resolver turned into content
+ * fails the step. Rendering it as a placeholder would send the model something
+ * that only looks like the content.
+ */
+export interface RenderedText {
+  readonly kind: 'text'
+  readonly text: string
+}
+
+/** A call the assistant asked for, on its way back out to the provider. */
+export interface RenderedToolCall {
+  readonly kind: 'tool-call'
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  /**
+   * The arguments as JSON text, exactly as the model produced them.
+   *
+   * Text, not a parsed object. Re-serializing a parse would reorder keys, and
+   * `renderedHash` covers the bytes — so the round trip has to be the identity
+   * function or reconstruction stops matching.
+   */
+  readonly arguments: string
+}
+
+/** A tool's answer, paired back to the call it answers. */
+export interface RenderedToolResult {
+  readonly kind: 'tool-result'
+  readonly toolCallId: ToolCallId
+  readonly content: string
+  readonly isError: boolean
+}
+
+/**
+ * Slot content, already wrapped in the tag that marks it as data.
+ *
+ * Slot content can be written by a user or pulled from a file, so rendering it
+ * as plain text would let whatever it says pass for instructions. The policy
+ * wraps each member in a tag that names its source and says how far it is
+ * trusted, and escapes anything in the content that would forge a tag.
+ * `text` is the result, and a renderer sends it as it stands. So the text a
+ * developer reads in the record and the dev tools is the text the model reads.
+ *
+ * `source` and `trust` repeat what the tag already says, for a renderer that
+ * wants to send data through a different channel of its provider's API.
+ * `source` is the member's key, or the slot's name for a member with none.
+ * `trust` is `external` for content the host cannot vouch for and `host` for
+ * content it wrote itself.
+ */
+export interface RenderedData {
+  readonly kind: 'data'
+  readonly source: string
+  readonly trust: SlotTrust
+  readonly text: string
+}
+
+/** One piece of a rendered block: text, a tool call, a tool result, or structured data. */
+export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult | RenderedData
+
+/**
+ * The `default` arm of a switch over {@link RenderedPart}.
+ *
+ * The `never` parameter is what makes adding a new variant a compile error
+ * in every switch that forgot it, rather than a runtime surprise found by
+ * whoever was unlucky. It also gives those switches the fallthrough return that
+ * `consistent-return` asks for.
+ */
+export function unknownPart(part: never): never {
+  throw new TypeError(`unknown rendered part: ${JSON.stringify(part)}`)
+}
+
+/** Who a block speaks as in the request sent to the model. */
+export type BlockRole = 'system' | 'user' | 'assistant' | 'tool'
+
+/**
+ * What the decide pass hands the render pass.
+ *
+ * A block is not a message. The system prompt and the slot block are blocks
+ * with no node behind them, and one node can only ever become one block.
+ */
+export interface Block {
+  readonly role: BlockRole
+  readonly parts: readonly RenderedPart[]
+  /** Absent on the system prompt and the slot block, which came from no node. */
+  readonly nodeId?: NodeId
+  /** Carried only when the block's provider matches the one being rendered for. */
+  readonly reasoning?: ProviderReasoning
+  /**
+   * Set on a block where the renderer should tell the provider to cache
+   * everything up to and including it. The default policy sets it on at most
+   * two blocks: the end of the slot block when that block renders first, and
+   * the last block the next step should render identically. A renderer for a
+   * provider that takes one marker keeps the last one.
+   *
+   * A flag on the block rather than a position in the list, because a position
+   * does not survive rendering: a provider may merge several blocks into one
+   * message and lift the system region out into a parameter of its own.
+   */
+  readonly cacheBreakpoint?: true
+}
+
+/**
+ * The slice of a tool declaration that enters the request.
+ *
+ * Everything here is bytes: the renderer writes every field into the payload,
+ * so every field is covered by `renderedHash`, and every field is what
+ * `context.assembled` states when it records the tools. The rest never reaches
+ * the provider — the effect flags on the declaration, and the matching fields
+ * and miss policies in the opt-in eval spec beside it — so it belongs to
+ * `@rrharvey/whorl/tools` and not here.
+ */
+export interface OfferedTool {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: Readonly<Record<string, unknown>>
+  /**
+   * When true, the provider must make every call's arguments match
+   * `inputSchema`. A renderer writes it only when true, and the record states
+   * it only when true, so a tool that never asked states and sends the same
+   * bytes it always did.
+   */
+  readonly strict?: boolean
+}
+
+/**
+ * Whether the model may, must, or must not call a tool on this step.
+ *
+ * - `auto`: the model decides. This is what a request that says nothing gets.
+ * - `any`: the model must call one of the offered tools, its pick.
+ * - `tool`: the model must call the tool named here.
+ * - `none`: the model must not call a tool, even though tools are offered.
+ *
+ * `disableParallelToolUse` asks for at most one call in the response. It is
+ * not on `none`, because a step that may call nothing has nothing to limit.
+ *
+ * Every field changes the request bytes, so the loop records the whole value
+ * on `context.assembled` as `toolChoice`.
+ */
+export type ToolChoice =
+  | { readonly kind: 'auto'; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'any'; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'tool'; readonly name: string; readonly disableParallelToolUse?: boolean }
+  | { readonly kind: 'none' }
+
+/** Everything a renderer needs, and nothing that would let it call anyone. */
+export interface RenderInput {
+  readonly model: string
+  readonly blocks: readonly Block[]
+  readonly sampling: SamplingParams
+  /**
+   * What the step allows the model to do with the tools. Absent means the host
+   * said nothing, and a renderer then writes no tool-choice field at all. A
+   * request that says nothing and a request that says `auto` out loud are
+   * different bytes, so the two stay apart here.
+   */
+  readonly toolChoice?: ToolChoice
+  /**
+   * The tools the request offers, in the order the host declared them.
+   *
+   * Order is part of the bytes, so it is the host's to fix and not the
+   * renderer's to sort. Empty means the request offers none, and a renderer
+   * writes no `tools` key at all rather than an empty array — an empty array is
+   * still bytes. A full `ToolDeclaration` satisfies the shape, which is what a
+   * live turn passes; a reconstructor passes the `OfferedTool[]` it read off
+   * the record.
+   */
+  readonly tools: readonly OfferedTool[]
+}
+
+/**
+ * The finished request for one model call: the exact bytes sent, plus the model
+ * and settings they were built for.
+ */
+export interface ProviderRequest {
+  readonly providerId: string
+  readonly model: string
+  readonly rendererVersion: string
+  /** The exact bytes sent. `renderedHash` covers these and nothing else. */
+  readonly body: Uint8Array
+  readonly sampling: SamplingParams
+}
+
+/**
+ * Pure, and it stays pure. No clock, no entropy, no network, no environment —
+ * everything that varies arrives in {@link RenderInput}, which is what makes
+ * re-rendering a historical request a function call.
+ */
+export interface Renderer {
+  readonly providerId: string
+  /** Lands on `context.assembled` as `rendererVersion`. Bump it for any byte-visible change. */
+  readonly version: string
+  render(input: RenderInput): ProviderRequest
+}

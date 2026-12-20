@@ -1,0 +1,1408 @@
+/**
+ * The HTTP host: eight routes over the conversation commands and
+ * `runTurn`/`resumeTurn`, redacted through `packages/client` on the way out.
+ *
+ * The host never takes a tenant or a principal from the request body or
+ * query string. Every route asks the `identity` resolver the host author
+ * supplied, and every read and write it then does is keyed by the tenant the
+ * resolver returned. A conversation or run id names something inside that
+ * tenant only, so tenant A asking for tenant B's conversation id reaches an
+ * empty conversation of A's own and never B's.
+ *
+ * Two routes don't wait for the run they start (`POST .../messages`,
+ * `POST .../tool-result`): they respond as soon as the one write they're
+ * responsible for is durable, and let the stream endpoint carry the rest.
+ * That's deliberate — a turn can take a while, and there is no reason to hold
+ * an HTTP request open for it when SSE already exists for exactly this.
+ *
+ * Three routes start no run at all (`POST .../branches`, `POST .../path`,
+ * `POST .../deletion`). Each is one command against the conversation, and that
+ * command's write is on disk before the route answers, so there is nothing
+ * left in flight for the caller to wait on.
+ *
+ * Every request names the client protocol version it speaks in a
+ * `Whorl-Protocol` header. A request naming a version this host cannot serve,
+ * or none, gets a 406 listing the versions it can, before the identity
+ * resolver or the route runs. Every answer carries the header back, and the
+ * stream repeats the version in its `caught-up` frame.
+ *
+ * The routes are written once, against the Web `Request` and `Response`. The
+ * host hands them out as a `fetch` handler, and `node.ts` wraps the same
+ * handler as a Node `RequestListener`.
+ */
+
+import type { RequestListener } from 'node:http'
+import type { CaughtUpData, ClientEvent, UnsupportedProtocolBody } from '../client/index.js'
+import {
+  CLIENT_PROTOCOL_HEADER,
+  CLIENT_PROTOCOL_VERSION,
+  parseProtocolVersion,
+  toClientEvent,
+  UNSUPPORTED_PROTOCOL,
+} from '../client/index.js'
+import type {
+  ApplyResult,
+  BranchReason,
+  CommandContext,
+  ConversationWriter,
+  DeletionReason,
+  SecretHashKey,
+} from '../conversation/index.js'
+import {
+  conversationId,
+  nodeId,
+  principalId,
+  runId,
+  tenantId,
+  toolCallId,
+  ulid,
+  type DurableEvent,
+  type NodeId,
+  type PrincipalId,
+  type RunId,
+  type TenantId,
+  type WhorlEvent,
+} from '../events/index.js'
+import {
+  LocalLogNotifier,
+  StaleEpochError,
+  StreamDestroyedError,
+  StreamHub,
+  type ConversationScope,
+  type LogNotifier,
+  type StorageDriver,
+  type StreamId,
+} from '../log/index.js'
+import {
+  inlineText,
+  readStream,
+  reconcile,
+  resumeTurn,
+  runTurn,
+  type AgentRunConfig,
+} from '../run/index.js'
+import { NO_TOOLS, type ToolResult } from '../tools/index.js'
+import { ConversationPool, type ConversationLease } from './conversation-pool.js'
+import {
+  IdentityRejectedError,
+  type IdentityRequest,
+  type IdentityResolver,
+  type ResolvedIdentity,
+} from './identity.js'
+import { toRequestListener } from './node.js'
+import { RunBus, type DeltaBus } from './run-bus.js'
+import { formatSseFrame, SSE_HEADERS, type SseFrame } from './sse.js'
+import { tailStream } from './tail.js'
+import { traceFromHeaders } from './trace.js'
+
+/**
+ * `*` is deliberate. A browser never attaches cookies to a request answered
+ * with a `*` origin, so a page on another site cannot borrow a signed-in
+ * user's session here. The only credential that crosses origins is one the
+ * calling page holds itself and puts in a header, such as a bearer token, and
+ * a page that holds the token may call this host from anywhere anyway.
+ *
+ * A host that authenticates with cookies has to name its origins and allow
+ * credentials, which this header set does not do. That host puts its own CORS
+ * layer in front.
+ */
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  // `traceparent` is listed so a browser's preflight lets it through. Without
+  // it a cross-origin caller cannot hand this host a trace to join.
+  // `Authorization` is listed so a browser can send the bearer token the
+  // identity resolver reads. `Whorl-Protocol` is listed because every request
+  // has to name the protocol version it speaks.
+  'Access-Control-Allow-Headers': `Content-Type, Authorization, traceparent, ${CLIENT_PROTOCOL_HEADER}`,
+  // A browser hides response headers from a cross-origin page unless they are
+  // listed here, and a client reads the version the host answered with.
+  'Access-Control-Expose-Headers': CLIENT_PROTOCOL_HEADER,
+} as const
+
+/**
+ * The protocol versions this host can serve. A request naming any other
+ * version, or none, gets a 406 before its route runs.
+ */
+const SUPPORTED_PROTOCOLS: readonly number[] = [CLIENT_PROTOCOL_VERSION]
+
+/**
+ * Sent on every answer. With one version supported, the version served is
+ * always that one, and a 406 names it too, as the version this host speaks.
+ */
+const RESPONSE_HEADERS = {
+  ...CORS_HEADERS,
+  [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
+} as const
+
+/** What every host takes, however many agents it serves. */
+export interface HttpHostSharedOptions {
+  /** The storage driver that holds the log every route reads and writes. */
+  readonly driver: StorageDriver
+  /**
+   * Decides which tenant and principal each request acts as. Required, so a
+   * host cannot go live without someone choosing how callers prove who they
+   * are. `insecureLocalDevIdentity()` is the choice for a laptop and nowhere
+   * else.
+   */
+  readonly identity: IdentityResolver
+  /**
+   * A path prefix the eight routes sit under, such as `/whorl`. A request
+   * outside it answers 404. Leave it unset when the server in front already
+   * strips its own prefix before handing the request over.
+   */
+  readonly basePath?: string
+  /**
+   * The key for the keyed hashes Whorl keeps in place of content tagged
+   * `secret`. Load it from a secret store, keep it apart from the database,
+   * and keep it for as long as the database: without it, nobody can check
+   * those hashes.
+   */
+  readonly secretHashKey: SecretHashKey
+  /** The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a fixed one. */
+  readonly now?: () => number
+  /**
+   * Base backstop poll for the shared stream tails. Leave unset in real use —
+   * the hub then paces itself, slow once writer pokes prove themselves. Tests
+   * set it low to make a missed wake visible quickly.
+   */
+  readonly pollIntervalMs?: number
+  /** Supplied to share one notifier across hosts, or to swap in a cross-process one. */
+  readonly notifier?: LogNotifier
+  /** Carries transient deltas to SSE connections. Defaults to in-process. */
+  readonly bus?: DeltaBus
+  /**
+   * Starts every stream on the slow backstop poll at once, because the
+   * deployment guarantees that every writer pokes the notifier. Leave it unset
+   * unless that holds: a stream whose writer never pokes would then wait on
+   * the slow poll.
+   */
+  readonly trustedWake?: boolean
+  /**
+   * How often to look for pooled conversation writers nothing is using. Unset
+   * means never.
+   *
+   * A writer unused across two consecutive looks is closed, so one survives
+   * between one and two intervals after its last use. Left open forever, a
+   * writer holds a folded tree that grows with its conversation, a buffer, a
+   * driver handle and an epoch — per conversation this process has ever touched.
+   *
+   * The cost lands on the next request for a closed conversation: reopening
+   * bumps the epoch and folds the whole conversation again. So a short interval
+   * turns a quiet-but-alive conversation into a full fold per message, and the
+   * right number depends on how many conversations a deployment holds against
+   * how long they sit between turns.
+   */
+  readonly idleWriterSweepMs?: number
+  /**
+   * The largest request body, in bytes, a route will read. A larger body
+   * answers 413 and the host stops reading it. Defaults to 1 MiB
+   * (`DEFAULT_MAX_BODY_BYTES`), far above what a message, a branch or a tool
+   * result needs, and small enough that one caller cannot hold much memory
+   * with a single request.
+   */
+  readonly maxBodyBytes?: number
+}
+
+/**
+ * One agent a host serves: what each of its turns and resumes runs with. It is
+ * the same {@link AgentRunConfig} every host takes, so a host spreads an
+ * agent's run options in.
+ */
+export interface HttpHostAgent extends AgentRunConfig {
+  /**
+   * The agent's name, as `agentRunOptions` sets it. In `agents` the key names
+   * the agent, and a name here that differs from its key is refused at startup.
+   */
+  readonly agent?: string
+}
+
+/**
+ * A host that serves one agent, given inline.
+ *
+ * With `agent` set, the host binds each new conversation to that name and
+ * refuses a conversation bound to any other. With `agent` unset, it binds
+ * nothing and serves only conversations that have no binding.
+ */
+export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostAgent {
+  /** Absent: a host with `agents` uses {@link MultiAgentHostOptions}. */
+  readonly agents?: never
+  /** Absent: only a host with several agents names a default. */
+  readonly defaultAgent?: never
+}
+
+/**
+ * A host that serves several named agents over one driver.
+ *
+ * Several agents belong in one host, never in two hosts over the same
+ * database. Each host keeps its own writers, and a second writer on a
+ * conversation takes over from the first, whose next write is rejected. So two
+ * hosts sharing a conversation would keep turning each other's writes away.
+ */
+export interface MultiAgentHostOptions extends HttpHostSharedOptions {
+  /** Every agent this host serves, by name. */
+  readonly agents: Readonly<Record<string, HttpHostAgent>>
+  /**
+   * The agent a new conversation gets when its first message names none, and
+   * the one that serves a conversation with no binding. It has to be a key of
+   * `agents`.
+   */
+  readonly defaultAgent: string
+}
+
+/** Settings for {@link createHttpHost}: one agent, or several served side by side. */
+export type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions
+
+/** The body cap a host gets when `maxBodyBytes` is unset: 1 MiB. */
+export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
+
+/**
+ * The same eight routes in two shapes, sharing one set of handlers, writers and
+ * stream tails. Mount whichever one the server in front speaks.
+ */
+export interface HttpHost {
+  /**
+   * The Web-standard handler, for servers that speak `Request` and `Response`
+   * (Bun, Deno, Cloudflare Workers, Hono). It never rejects. Every failure
+   * comes back as a JSON error response.
+   */
+  readonly fetch: (request: Request) => Promise<Response>
+  /** The same routes for `node:http`, Express and anything else that takes a Node listener. */
+  readonly requestListener: RequestListener
+  close(): Promise<void>
+}
+
+class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function expectRecord(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new HttpError(400, 'expected a JSON object body')
+  return value
+}
+
+function requireString(fields: Record<string, unknown>, field: string): string {
+  const value = fields[field]
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new HttpError(400, `missing or invalid "${field}"`)
+  }
+  return value
+}
+
+const BRANCH_REASONS: readonly BranchReason[] = ['edit', 'regenerate', 'retry', 'fork']
+const DELETION_REASONS: readonly DeletionReason[] = ['user-request', 'retention', 'admin']
+
+/**
+ * Reads a field that has to be one of a fixed set of words.
+ *
+ * The word is copied into an event that is never rewritten, so an unknown one
+ * is refused here rather than stored forever.
+ */
+function requireOneOf<T extends string>(
+  fields: Record<string, unknown>,
+  field: string,
+  allowed: readonly T[],
+): T {
+  const value = requireString(fields, field)
+  const match = allowed.find((option) => option === value)
+  if (match === undefined) {
+    throw new HttpError(400, `"${field}" must be one of: ${allowed.join(', ')}`)
+  }
+  return match
+}
+
+/**
+ * `undefined` is a claim ("this conversation is empty"), not an omission —
+ * see `AppendMessageCommand`'s `expectedHeadNodeId`. JSON has no `undefined`,
+ * so the wire encoding is: `null` makes the claim, an absent key is a real
+ * omission and a request error.
+ */
+function readExpectedHead(fields: Record<string, unknown>): NodeId | undefined {
+  if (!('expectedHeadNodeId' in fields)) {
+    throw new HttpError(400, '"expectedHeadNodeId" is required — null claims an empty conversation')
+  }
+  const value = fields['expectedHeadNodeId']
+  if (value === null) return undefined
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new HttpError(400, '"expectedHeadNodeId" must be a string or null')
+  }
+  return nodeId(value)
+}
+
+/** The identity a resolver returned, checked and typed. Every route acts as exactly this. */
+interface Caller {
+  readonly tenantId: TenantId
+  readonly principal: PrincipalId
+  /** The resolver's value for the turns this request runs. */
+  readonly hostContext?: unknown
+}
+
+/**
+ * Asks the host's resolver who is calling.
+ *
+ * A refusal becomes the 401 or 403 the resolver chose. An id the log would
+ * refuse, such as a principal with an `@` in it, becomes a 500, because the
+ * caller sent nothing wrong. The resolver handed back an identity no record
+ * may carry, and that is the host's bug to fix.
+ */
+async function resolveCaller(
+  resolver: IdentityResolver,
+  request: IdentityRequest,
+): Promise<Caller> {
+  let resolved: ResolvedIdentity
+  try {
+    resolved = await resolver(request)
+  } catch (error) {
+    if (error instanceof IdentityRejectedError) throw new HttpError(error.status, error.message)
+    throw error
+  }
+  try {
+    return {
+      tenantId: tenantId(resolved.tenantId),
+      principal: principalId(resolved.principal),
+      ...(resolved.hostContext === undefined ? {} : { hostContext: resolved.hostContext }),
+    }
+  } catch (error) {
+    throw new HttpError(
+      500,
+      `identity resolver returned an unusable identity: ${errorMessage(error)}`,
+    )
+  }
+}
+
+/** The result a client sent, as `content` and `isError` only. Any other field is ignored. */
+function readToolResult(fields: Record<string, unknown>): ToolResult {
+  const value = fields['result']
+  if (!isRecord(value)) throw new HttpError(400, 'missing "result"')
+  const content = value['content']
+  if (typeof content !== 'string') throw new HttpError(400, '"result.content" must be a string')
+  const isError = value['isError']
+  if (isError !== undefined && typeof isError !== 'boolean') {
+    throw new HttpError(400, '"result.isError" must be a boolean')
+  }
+  return isError === undefined ? { content } : { content, isError }
+}
+
+/**
+ * Reads the whole body as text, refusing with 413 once it passes `limit`
+ * bytes. A `Content-Length` over the limit is refused before any byte is read.
+ * A body with no length, or one that lies about it, is counted as it arrives,
+ * and the read stops at the first chunk that goes over.
+ */
+async function readBodyText(request: Request, limit: number): Promise<string> {
+  const tooLarge = new HttpError(413, `request body is larger than ${limit} bytes`)
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
+  if (declared > limit) {
+    await request.body?.cancel()
+    throw tooLarge
+  }
+  if (request.body === null) return ''
+
+  const reader = request.body.getReader()
+  // A decoder in stream mode keeps a character split across two chunks whole.
+  const decoder = new TextDecoder()
+  let text = ''
+  let size = 0
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- reading one body, one chunk at a time
+    const { value, done } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > limit) {
+      // oxlint-disable-next-line eslint/no-await-in-loop -- runs once, on the way out of the loop
+      await reader.cancel()
+      throw tooLarge
+    }
+    text += decoder.decode(value, { stream: true })
+  }
+  return text + decoder.decode()
+}
+
+async function readJsonBody(request: Request, limit: number): Promise<unknown> {
+  const text = await readBodyText(request, limit)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    throw new HttpError(400, `invalid JSON body: ${String(error)}`)
+  }
+  return parsed
+}
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...RESPONSE_HEADERS, 'Content-Type': 'application/json' },
+  })
+}
+
+/** The `caught-up` frame's data: the protocol version this connection speaks. */
+const CAUGHT_UP_DATA: CaughtUpData = { protocol: CLIENT_PROTOCOL_VERSION }
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * The one wire encoding for a command that lost, shared by every route that
+ * runs one.
+ *
+ * 410 rather than 409 for a deleted conversation. A stale head is a race the
+ * caller can win by retrying from the head it is given; a deleted conversation
+ * is not coming back, and telling a client to retry would be a lie.
+ */
+function rejectionResponse(rejection: Extract<ApplyResult, { ok: false }>): Response {
+  if (rejection.reason === 'deleted') return json(410, { error: 'deleted' })
+  if (rejection.reason === 'other-agent') {
+    return json(409, { error: 'other-agent', agent: rejection.agent })
+  }
+  return json(409, { error: 'stale-head', actualHead: rejection.actualHead ?? null })
+}
+
+/** A command that moved the head, on the wire: where it landed, and at which sequence. */
+function applyResultResponse(result: ApplyResult): Response {
+  if (!result.ok) return rejectionResponse(result)
+  return json(200, { head: result.head, seq: result.seq })
+}
+
+/** What every route that runs a conversation command reads out of the request first. */
+interface CommandRequest {
+  readonly fields: Record<string, unknown>
+  readonly scope: ConversationScope
+  readonly context: CommandContext
+}
+
+/**
+ * Reads the parts every command request carries: which conversation, under
+ * what trace, and the body. Who is asking comes from `caller`, never from the
+ * body. The body is handed back since each route has its own fields left to
+ * read out of it.
+ */
+async function readCommandRequest(
+  request: Request,
+  caller: Caller,
+  conversationIdParam: string,
+  maxBodyBytes: number,
+): Promise<CommandRequest> {
+  const fields = expectRecord(await readJsonBody(request, maxBodyBytes))
+  return {
+    fields,
+    scope: {
+      tenantId: caller.tenantId,
+      conversationId: conversationId(conversationIdParam),
+    },
+    context: {
+      traceId: traceFromHeaders(request.headers),
+      initiator: 'user',
+      principal: caller.principal,
+    },
+  }
+}
+
+/**
+ * Refuses a node id this conversation has never held.
+ *
+ * The writer throws a plain `TypeError` for one, which is right for an
+ * in-process caller that can only name a node it saw, and would reach an HTTP
+ * client as a 500. A deleted conversation is left alone on purpose, so the
+ * command itself answers and the caller gets the same 410 every other route
+ * gives instead of a complaint about the id.
+ */
+function requireKnownNode(writer: ConversationWriter, node: NodeId, field: string): void {
+  if (writer.deleted || writer.tree.nodes.has(node)) return
+  throw new HttpError(400, `"${field}" is not a node in this conversation`)
+}
+
+/**
+ * The delta bus key for one conversation.
+ *
+ * The parts are JSON-encoded. A plain `tenant:conversation` join would give
+ * tenant `a` with conversation `b:c` the same key as tenant `a:b` with
+ * conversation `c`, and one tenant would see the other's live tokens.
+ */
+function conversationKey(scope: ConversationScope): string {
+  return JSON.stringify([scope.tenantId, scope.conversationId])
+}
+
+/**
+ * The key for a run this process has in flight. The tenant is part of it, so
+ * a caller can only see or cancel a run of its own tenant. JSON-encoded for
+ * the reason `conversationKey` gives.
+ */
+function liveRunKey(tenant: TenantId, run: RunId): string {
+  return JSON.stringify([tenant, run])
+}
+
+function parseSeq(value: string | null): number {
+  if (value === null) return 0
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+function requireGroup(match: RegExpExecArray, index: number): string {
+  const value = match[index]
+  if (value === undefined) throw new HttpError(500, 'route capture group missing')
+  return decodeURIComponent(value)
+}
+
+/**
+ * Runs `closeIdle` on a timer, never twice at once.
+ *
+ * A sweep that is still closing writers when the next tick arrives is skipped
+ * rather than queued. Two sweeps overlapping would spend the second chance
+ * twice over one interval — one clears the flag, the next closes on it — so a
+ * writer would go after one interval instead of two. Nothing unsafe happens
+ * either way, since both still skip a leased writer.
+ */
+function startIdleSweep(pool: ConversationPool, intervalMs: number): { stop: () => void } {
+  let sweeping = false
+  const timer = setInterval(() => {
+    if (sweeping) return
+    sweeping = true
+    void pool
+      .closeIdle()
+      .catch((error: unknown) => {
+        // `closeIdle` swallows each writer's own close failure, so reaching
+        // here means the sweep itself broke. Nowhere to report it but the log.
+        console.error('idle writer sweep failed', error)
+      })
+      .finally(() => {
+        sweeping = false
+      })
+  }, intervalMs)
+  // A forgotten host must not hold the process open, the same as the hub's timers.
+  timer.unref()
+  return {
+    stop: () => {
+      clearInterval(timer)
+    },
+  }
+}
+
+type RouteName =
+  | 'messages'
+  | 'branches'
+  | 'path'
+  | 'deletion'
+  | 'stream'
+  | 'tool-result'
+  | 'cancel'
+  | 'run'
+
+const ROUTES: readonly {
+  readonly name: RouteName
+  readonly method: 'GET' | 'POST'
+  readonly pattern: RegExp
+}[] = [
+  { name: 'messages', method: 'POST', pattern: /^\/conversations\/([^/]+)\/messages$/ },
+  { name: 'branches', method: 'POST', pattern: /^\/conversations\/([^/]+)\/branches$/ },
+  { name: 'path', method: 'POST', pattern: /^\/conversations\/([^/]+)\/path$/ },
+  { name: 'deletion', method: 'POST', pattern: /^\/conversations\/([^/]+)\/deletion$/ },
+  { name: 'stream', method: 'GET', pattern: /^\/conversations\/([^/]+)\/stream$/ },
+  { name: 'tool-result', method: 'POST', pattern: /^\/runs\/([^/]+)\/tool-result$/ },
+  { name: 'cancel', method: 'POST', pattern: /^\/runs\/([^/]+)\/cancel$/ },
+  { name: 'run', method: 'GET', pattern: /^\/runs\/([^/]+)$/ },
+]
+
+/**
+ * Checks a `basePath` once, at startup. A trailing slash is dropped, so
+ * `/whorl/` and `/whorl` mean the same prefix.
+ */
+function normalizeBasePath(value: string | undefined): string {
+  if (value === undefined || value === '' || value === '/') return ''
+  if (!value.startsWith('/')) throw new TypeError(`basePath must start with "/", got "${value}"`)
+  return value.endsWith('/') ? value.slice(0, -1) : value
+}
+
+/** The path with the prefix taken off, or undefined when the path is outside it. */
+function stripBasePath(basePath: string, pathname: string): string | undefined {
+  if (basePath === '') return pathname
+  if (pathname === basePath) return '/'
+  if (pathname.startsWith(`${basePath}/`)) return pathname.slice(basePath.length)
+  return undefined
+}
+
+/** Which of the eight routes a request is for, and the conversation or run id in its path. */
+function matchRoute(
+  method: string,
+  pathname: string,
+): { readonly name: RouteName; readonly id: string } | undefined {
+  for (const route of ROUTES) {
+    if (route.method !== method) continue
+    const match = route.pattern.exec(pathname)
+    if (match !== null) return { name: route.name, id: requireGroup(match, 1) }
+  }
+  return undefined
+}
+
+/**
+ * An agent name, as a host may write it into the permanent log: letters,
+ * digits, `.`, `_` and `-`, starting with a letter or digit, at most 64
+ * characters.
+ */
+const AGENT_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i
+
+/**
+ * The agents a host serves, by name. A host with one unnamed agent keys it by
+ * `undefined`, and that key matches only a conversation with no binding.
+ */
+interface ServedAgents {
+  readonly byName: ReadonlyMap<string | undefined, HttpHostAgent>
+  readonly defaultAgent: string | undefined
+}
+
+/** Checks the agent options once, at startup, so a typo fails before the first request. */
+function servedAgents(options: HttpHostOptions): ServedAgents {
+  const checkName = (name: string): void => {
+    if (!AGENT_NAME.test(name)) {
+      throw new TypeError(
+        `agent name "${name}" must be letters, digits, ".", "_" or "-", at most 64 characters`,
+      )
+    }
+  }
+  if (options.agents === undefined) {
+    if (options.agent !== undefined) checkName(options.agent)
+    return { byName: new Map([[options.agent, options]]), defaultAgent: options.agent }
+  }
+  const byName = new Map<string | undefined, HttpHostAgent>()
+  for (const [name, agent] of Object.entries(options.agents)) {
+    checkName(name)
+    if (agent.agent !== undefined && agent.agent !== name) {
+      throw new TypeError(`agents.${name} is named "${agent.agent}"`)
+    }
+    byName.set(name, agent)
+  }
+  if (!byName.has(options.defaultAgent)) {
+    throw new TypeError(`defaultAgent "${options.defaultAgent}" is not one of agents`)
+  }
+  return { byName, defaultAgent: options.defaultAgent }
+}
+
+/** The agent a request runs, or the answer that refuses it. */
+type AgentChoice =
+  | { readonly ok: true; readonly name: string | undefined; readonly agent: HttpHostAgent }
+  | { readonly ok: false; readonly response: Response }
+
+function otherAgent(agent: string | undefined): AgentChoice {
+  return { ok: false, response: json(409, { error: 'other-agent', agent: agent ?? null }) }
+}
+
+/**
+ * Picks the agent for a conversation.
+ *
+ * A bound conversation gets its own agent, and is refused when this host does
+ * not serve that agent or the request names another. An unbound conversation
+ * gets the agent the request names when nothing has been said in it yet, and
+ * the default agent otherwise. A request that names another agent for an
+ * unbound conversation with messages is refused, since its messages were
+ * written for the default.
+ */
+function chooseAgent(
+  served: ServedAgents,
+  conversation: ConversationWriter,
+  requested: string | undefined,
+): AgentChoice {
+  const bound = conversation.agent
+  if (bound !== undefined) {
+    const agent = served.byName.get(bound)
+    if (agent === undefined || (requested !== undefined && requested !== bound)) {
+      return otherAgent(bound)
+    }
+    return { ok: true, name: bound, agent }
+  }
+  if (requested !== undefined) {
+    const agent = served.byName.get(requested)
+    if (agent === undefined) {
+      return {
+        ok: false,
+        response: json(400, { error: `this host serves no agent "${requested}"` }),
+      }
+    }
+    if (!conversation.empty && requested !== served.defaultAgent) {
+      return otherAgent(served.defaultAgent)
+    }
+    return { ok: true, name: requested, agent }
+  }
+  const agent = served.byName.get(served.defaultAgent)
+  if (agent === undefined) return otherAgent(undefined)
+  return { ok: true, name: served.defaultAgent, agent }
+}
+
+/** The optional `agent` field of a message body. */
+function readAgent(fields: Record<string, unknown>): string | undefined {
+  const value = fields['agent']
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new HttpError(400, '"agent" must be a non-empty string')
+  }
+  return value
+}
+
+/** The fields of a turn or a resume that come from the agent that runs it. */
+function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
+  const agent = choice.agent
+  return {
+    ...(choice.name === undefined ? {} : { agent: choice.name }),
+    renderer: agent.renderer,
+    adapter: agent.adapter,
+    model: agent.model,
+    sampling: agent.sampling,
+    ...(agent.stepSettings === undefined ? {} : { stepSettings: agent.stepSettings }),
+    assembly: agent.assembly,
+    tools: agent.tools ?? NO_TOOLS,
+    ...(agent.slots === undefined ? {} : { slots: agent.slots }),
+    ...(agent.hooks === undefined ? {} : { hooks: agent.hooks }),
+    ...(agent.guardrails === undefined ? {} : { guardrails: agent.guardrails }),
+    ...(agent.guardrail === undefined ? {} : { guardrail: agent.guardrail }),
+    ...(agent.policy === undefined ? {} : { policy: agent.policy }),
+  }
+}
+
+/** Builds an HTTP host that serves one or more agents over the client protocol. */
+export function createHttpHost(options: HttpHostOptions): HttpHost {
+  const now = options.now ?? Date.now
+  const served = servedAgents(options)
+  const basePath = normalizeBasePath(options.basePath)
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES
+
+  // The notifier connects this host's writers to its stream hub: a flush
+  // pokes the hub, and connected clients get the event without waiting for a
+  // poll. One instance must reach both sides or the wake path silently
+  // degrades to backstop polling.
+  const notifier = options.notifier ?? new LocalLogNotifier()
+  const hub = new StreamHub(options.driver, {
+    notifier,
+    ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
+    ...(options.trustedWake === undefined ? {} : { trustedWake: options.trustedWake }),
+  })
+  const pool = new ConversationPool(options.driver, {
+    secretHashKey: options.secretHashKey,
+    now,
+    notifier,
+  })
+  const bus = options.bus ?? new RunBus()
+
+  // Unset means no timer at all, which is the behavior every host had before
+  // this option existed: a writer, once opened, stays open until shutdown.
+  const idleSweep =
+    options.idleWriterSweepMs === undefined
+      ? undefined
+      : startIdleSweep(pool, options.idleWriterSweepMs)
+
+  // Keyed by `liveRunKey`, so one tenant's run is invisible to another's
+  // cancel, tool-result and run-state requests.
+  const abortControllers = new Map<string, AbortController>()
+  // Every run promise still in flight, so `close()` can wait for them to
+  // finish writing before closing the writers underneath them.
+  const runsInFlight = new Set<Promise<unknown>>()
+
+  /**
+   * Only transient events go on the bus. Durable events are already visible
+   * to any reader through the stream hub — publishing them here too would
+   * deliver every durable event twice while a stream is connected.
+   *
+   * This costs no latency in the common case: the writer's flush pokes the
+   * hub through the notifier, so a durable event reaches a connected stream
+   * as soon as it is readable. The backstop poll only matters when a wake
+   * was lost.
+   */
+  function publishClientEvent(key: string, event: WhorlEvent): void {
+    const clientEvent = toClientEvent(event)
+    if (clientEvent !== undefined && clientEvent.durability === 'transient') {
+      bus.publish(key, clientEvent)
+    }
+  }
+
+  /**
+   * Runs a command against a leased writer, retrying once when another process
+   * has taken it over. The fresh open takes it back and the command gets a clean try.
+   * Taken over twice in a row means the other process is actively writing right
+   * now, so give up with a 503 and let the client retry.
+   *
+   * The lease comes back with the result rather than being released here,
+   * because the caller keeps the writer past the command: the run it starts
+   * writes through the same one. Releasing it is the caller's, on every path.
+   * Nothing is left leased when this throws.
+   */
+  async function withConversation<T>(
+    scope: ConversationScope,
+    command: (conversation: ConversationWriter) => Promise<T>,
+  ): Promise<{ readonly result: T; readonly lease: ConversationLease }> {
+    let lease = await leaseOrDeleted(scope)
+    try {
+      return { result: await command(lease.conversation), lease }
+    } catch (error) {
+      lease.release()
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
+      if (!(error instanceof StaleEpochError)) throw error
+      pool.evict(scope)
+      lease = await leaseOrDeleted(scope)
+      try {
+        return { result: await command(lease.conversation), lease }
+      } catch (retried) {
+        lease.release()
+        if (retried instanceof StaleEpochError) {
+          pool.evict(scope)
+          throw new HttpError(503, 'another host is writing this conversation')
+        }
+        throw retried
+      }
+    }
+  }
+
+  /**
+   * A conversation destroyed before this process ever opened it fails at the
+   * open, not at the command — there is no writer to fold a mark from, only a
+   * tombstone. It is the same answer either way, so a caller cannot tell
+   * whether this host happened to have the writer already.
+   */
+  async function leaseOrDeleted(scope: ConversationScope): Promise<ConversationLease> {
+    try {
+      return await pool.lease(scope)
+    } catch (error) {
+      if (error instanceof StreamDestroyedError) throw new HttpError(410, 'deleted')
+      throw error
+    }
+  }
+
+  async function handleSendMessage(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+      maxBodyBytes,
+    )
+    const text = requireString(fields, 'text')
+    const expectedHeadNodeId = readExpectedHead(fields)
+    const requested = readAgent(fields)
+
+    // The agent is chosen inside the command, against the writer's state at the
+    // moment the message lands, so a binding written by a request just ahead in
+    // line is the one this request sees.
+    const { result: outcome, lease } = await withConversation(scope, async (writer) => {
+      const choice = chooseAgent(served, writer, requested)
+      if (!choice.ok) return choice
+      const asked = await writer.appendMessage({
+        ...context,
+        expectedHeadNodeId,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+        ...(choice.name === undefined ? {} : { agent: choice.name }),
+      })
+      return { ok: true as const, choice, asked }
+    })
+    const conversation = lease.conversation
+    if (!outcome.ok) {
+      lease.release()
+      return outcome.response
+    }
+    const { choice, asked } = outcome
+    if (!asked.ok) {
+      lease.release()
+      return rejectionResponse(asked)
+    }
+
+    // Everything from here down is inside one try, so no throw can leave the
+    // lease held. Nothing in it is expected to throw, and "expected" is not a
+    // guarantee — a lease released nowhere pins its writer for the life of the
+    // process. `release` is idempotent, so this catch and the run's own
+    // `finally` may both run.
+    try {
+      const startedRunId = runId(`run_${ulid()}`)
+      const liveKey = liveRunKey(scope.tenantId, startedRunId)
+      const controller = new AbortController()
+      abortControllers.set(liveKey, controller)
+      const key = conversationKey(scope)
+
+      const run = runTurn({
+        driver: options.driver,
+        conversation,
+        context: { ...context, initiator: 'system', causedBy: asked.eventId },
+        ...agentTurnFields(choice),
+        ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
+        runId: startedRunId,
+        now,
+        signal: controller.signal,
+        sink: (event) => publishClientEvent(key, event),
+        notifier,
+      })
+      runsInFlight.add(run)
+      void run
+        .catch((error: unknown) => {
+          // Another host took over our writer mid-run. The run stays failed —
+          // that is the epoch doing its job — but the pooled writer is dead and
+          // must not be handed to the next request.
+          if (error instanceof StaleEpochError) pool.evict(scope)
+          // Nowhere left to report this to — the stream and `GET /runs/:id` are
+          // how a caller learns what happened after the `202`.
+          console.error('runTurn failed', error)
+        })
+        .finally(() => {
+          runsInFlight.delete(run)
+          // The run held this writer for its whole turn, including a turn that
+          // ends by pausing on a client-side tool. Releasing here is what lets a
+          // conversation waiting on a human stop holding one open.
+          lease.release()
+          // Only remove our own controller — a later request for the same run
+          // may have registered a newer one that must stay.
+          if (abortControllers.get(liveKey) === controller) {
+            abortControllers.delete(liveKey)
+          }
+        })
+
+      return json(202, { runId: startedRunId, head: asked.head, seq: asked.seq })
+    } catch (error) {
+      lease.release()
+      throw error
+    }
+  }
+
+  /**
+   * Forks at an older node and puts the first message on the new branch.
+   *
+   * The role is fixed to `user` rather than read off the body, for the reason
+   * `POST .../messages` fixes it: a caller that could name a role could write
+   * words into the permanent log as the model.
+   *
+   * It starts no run. The branch and its first message are durable when this
+   * answers, and nothing here asks the model for a reply on the new branch.
+   */
+  async function handleCreateBranch(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+      maxBodyBytes,
+    )
+    const text = requireString(fields, 'text')
+    const expectedHeadNodeId = readExpectedHead(fields)
+    const fromNodeId = nodeId(requireString(fields, 'fromNodeId'))
+    const reason = requireOneOf(fields, 'reason', BRANCH_REASONS)
+
+    const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
+      const choice = chooseAgent(served, writer, undefined)
+      if (!choice.ok) return Promise.resolve(choice.response)
+      requireKnownNode(writer, fromNodeId, 'fromNodeId')
+      return writer.createBranch({
+        ...context,
+        expectedHeadNodeId,
+        fromNodeId,
+        reason,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+      })
+    })
+    // Nothing holds this writer after the command — no run took it — so the
+    // lease goes back before anything else can throw and pin it.
+    lease.release()
+    return result instanceof Response ? result : applyResultResponse(result)
+  }
+
+  /** Moves the head to a node that already exists: a rewind, or a switch between branches. */
+  async function handleMovePath(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+      maxBodyBytes,
+    )
+    const expectedHeadNodeId = readExpectedHead(fields)
+    const toNodeId = nodeId(requireString(fields, 'toNodeId'))
+
+    const { result, lease } = await withConversation<ApplyResult | Response>(scope, (writer) => {
+      const choice = chooseAgent(served, writer, undefined)
+      if (!choice.ok) return Promise.resolve(choice.response)
+      requireKnownNode(writer, toNodeId, 'toNodeId')
+      return writer.movePath({ ...context, expectedHeadNodeId, toNodeId })
+    })
+    lease.release()
+    return result instanceof Response ? result : applyResultResponse(result)
+  }
+
+  /**
+   * Marks the conversation deleted. It takes no further writes from here.
+   *
+   * Marking is all this does. The bytes go in a second step a host asks for
+   * separately, once every registered reader has folded past the mark, so
+   * nothing is destroyed on this request and the answer never claims it was.
+   *
+   * No `expectedHeadNodeId`: deleting a conversation is not a claim about
+   * where it got to, and there is no head in the answer for the same reason —
+   * a conversation can be deleted before anything was ever said in it.
+   *
+   * Marking one that is already marked answers 410, the same as every other
+   * route reaching a deleted conversation. The caller asked for a thing that
+   * has already happened, and there is nothing new to report about it.
+   */
+  async function handleMarkDeleted(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+  ): Promise<Response> {
+    const { fields, scope, context } = await readCommandRequest(
+      request,
+      caller,
+      conversationIdParam,
+      maxBodyBytes,
+    )
+    const reason = requireOneOf(fields, 'reason', DELETION_REASONS)
+
+    const { result, lease } = await withConversation(scope, (writer) =>
+      writer.markDeleted({ ...context, reason }),
+    )
+    lease.release()
+    if (!result.ok) return rejectionResponse(result)
+    return json(200, { seq: result.seq })
+  }
+
+  async function handleToolResult(
+    request: Request,
+    caller: Caller,
+    runIdParam: string,
+  ): Promise<Response> {
+    const fields = expectRecord(await readJsonBody(request, maxBodyBytes))
+    const scope: ConversationScope = {
+      tenantId: caller.tenantId,
+      conversationId: conversationId(requireString(fields, 'conversationId')),
+    }
+    const answeredCallId = toolCallId(requireString(fields, 'toolCallId'))
+    const result = readToolResult(fields)
+    const targetRunId = runId(runIdParam)
+    const liveKey = liveRunKey(scope.tenantId, targetRunId)
+
+    const lease = await leaseOrDeleted(scope)
+    const conversation = lease.conversation
+    const context: CommandContext = {
+      traceId: traceFromHeaders(request.headers),
+      initiator: 'user',
+      principal: caller.principal,
+    }
+    // A run that is executing right now can't take a tool result — a paused
+    // run has no live controller (its promise settled when it paused), so a
+    // controller here means the run is mid-flight. Registering ours anyway
+    // would clobber the live run's, breaking cancel for it.
+    if (abortControllers.has(liveKey)) {
+      lease.release()
+      return json(409, { error: 'already-running' })
+    }
+    // A resume runs the agent the conversation belongs to, the same one whose
+    // turn paused.
+    const choice = chooseAgent(served, conversation, undefined)
+    if (!choice.ok) {
+      lease.release()
+      return choice.response
+    }
+    // A run is found only under the caller's tenant and the conversation the
+    // body names. Another tenant's run, or a run of a different conversation,
+    // has no records there, and answering 404 before anything starts keeps
+    // this request from opening a run nobody can finish.
+    try {
+      const runStream: StreamId = { scope: 'run', ...scope, runId: targetRunId }
+      const first = await options.driver.read(runStream, 1, 1)
+      if (first.length === 0) {
+        lease.release()
+        return json(404, { error: 'no-such-run' })
+      }
+    } catch (error) {
+      lease.release()
+      throw error
+    }
+    // One try over the whole window, for the reason `handleSendMessage` gives.
+    try {
+      const controller = new AbortController()
+      abortControllers.set(liveKey, controller)
+      const key = conversationKey(scope)
+
+      const run = resumeTurn({
+        driver: options.driver,
+        conversation,
+        context,
+        ...agentTurnFields(choice),
+        ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
+        runId: targetRunId,
+        toolCallId: answeredCallId,
+        result,
+        now,
+        signal: controller.signal,
+        sink: (event) => publishClientEvent(key, event),
+        notifier,
+      })
+      runsInFlight.add(run)
+      void run
+        .catch((error: unknown) => {
+          // See the same branch in `handleSendMessage`.
+          if (error instanceof StaleEpochError) pool.evict(scope)
+          console.error('resumeTurn failed', error)
+        })
+        .finally(() => {
+          runsInFlight.delete(run)
+          lease.release()
+          if (abortControllers.get(liveKey) === controller) {
+            abortControllers.delete(liveKey)
+          }
+        })
+    } catch (error) {
+      lease.release()
+      throw error
+    }
+
+    return json(202, { runId: targetRunId })
+  }
+
+  function handleCancel(caller: Caller, runIdParam: string): Response {
+    const controller = abortControllers.get(liveRunKey(caller.tenantId, runId(runIdParam)))
+    if (controller === undefined) return json(404, { error: 'not-running' })
+    controller.abort()
+    return json(202, { runId: runIdParam })
+  }
+
+  async function handleRunState(
+    caller: Caller,
+    runIdParam: string,
+    params: URLSearchParams,
+  ): Promise<Response> {
+    const conversationParam = params.get('conversationId')
+    if (conversationParam === null || conversationParam.length === 0) {
+      return json(400, { error: 'missing conversationId' })
+    }
+    const targetRunId = runId(runIdParam)
+    const stream: StreamId & { readonly runId: RunId } = {
+      scope: 'run',
+      tenantId: caller.tenantId,
+      conversationId: conversationId(conversationParam),
+      runId: targetRunId,
+    }
+    const events = await readStream(options.driver, stream)
+    // A `202` from `POST .../messages` is written before the run's first
+    // event is durable, so an empty log alone does not mean "no such run" —
+    // it could just be a real run that hasn't flushed yet. Only a run this
+    // process never started AND has nothing in the log is truly unknown.
+    if (events.length === 0 && !abortControllers.has(liveRunKey(caller.tenantId, targetRunId))) {
+      return json(404, { error: 'no-such-run' })
+    }
+    const state = reconcile(targetRunId, events)
+    return json(200, {
+      runId: state.runId,
+      finished: state.finished,
+      pausedToolCallId: state.pausedToolCallId ?? null,
+    })
+  }
+
+  /**
+   * The live event stream, as a body that is written to while the tails run.
+   *
+   * The stream stops for whichever comes first: the client goes away (the
+   * request's signal aborts, or the reader cancels the body), or the hub shuts
+   * down. Each of these ends the tails and drops the delta subscription, so a
+   * closed connection holds nothing open.
+   */
+  function handleStream(
+    request: Request,
+    caller: Caller,
+    conversationIdParam: string,
+    params: URLSearchParams,
+  ): Response {
+    const scope: ConversationScope = {
+      tenantId: caller.tenantId,
+      conversationId: conversationId(conversationIdParam),
+    }
+    const runIdParam = params.get('runId')
+    const watchedRunId =
+      runIdParam === null || runIdParam.length === 0 ? undefined : runId(runIdParam)
+
+    const stop = new AbortController()
+    let unsubscribe: (() => void) | undefined
+    function finish(): void {
+      stop.abort()
+      unsubscribe?.()
+      unsubscribe = undefined
+    }
+    request.signal.addEventListener('abort', finish, { once: true })
+
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        function send(frame: SseFrame): void {
+          // After a cancel the body is closed, and writing to it would throw.
+          if (stop.signal.aborted) return
+          controller.enqueue(encoder.encode(formatSseFrame(frame)))
+        }
+        function end(): void {
+          finish()
+          try {
+            controller.close()
+          } catch {
+            // Already closed by a cancel. Nothing is left to end.
+          }
+        }
+
+        const pending = new Set<'conversation' | 'run'>(['conversation'])
+        if (watchedRunId !== undefined) pending.add('run')
+        function noteCaughtUp(which: 'conversation' | 'run'): void {
+          pending.delete(which)
+          if (pending.size === 0) send({ event: 'caught-up', data: CAUGHT_UP_DATA })
+        }
+
+        function forward(event: DurableEvent): void {
+          const clientEvent = toClientEvent(event)
+          if (clientEvent === undefined) return
+          send({
+            event: clientEvent.type,
+            data: clientEvent,
+            ...(clientEvent.seq === undefined ? {} : { id: clientEvent.seq }),
+          })
+        }
+
+        const conversationStream: StreamId = { scope: 'conversation', ...scope }
+        const tails = [
+          tailStream(
+            hub,
+            conversationStream,
+            parseSeq(params.get('sinceConversationSeq')) + 1,
+            forward,
+            {
+              signal: stop.signal,
+              onCaughtUp: () => {
+                noteCaughtUp('conversation')
+              },
+            },
+          ),
+        ]
+        if (watchedRunId !== undefined) {
+          const runStream: StreamId = { scope: 'run', ...scope, runId: watchedRunId }
+          tails.push(
+            tailStream(hub, runStream, parseSeq(params.get('sinceRunSeq')) + 1, forward, {
+              signal: stop.signal,
+              onCaughtUp: () => {
+                noteCaughtUp('run')
+              },
+            }),
+          )
+        }
+
+        // A client that left before this ran has already aborted `stop`, and
+        // `finish` has nothing to drop yet. Subscribing now would leak.
+        if (!stop.signal.aborted) {
+          unsubscribe = bus.subscribe(conversationKey(scope), (event: ClientEvent) => {
+            send({ event: event.type, data: event })
+          })
+        }
+
+        void Promise.all(tails).then(end, (error: unknown) => {
+          console.error('stream failed', error)
+          end()
+        })
+      },
+      cancel() {
+        finish()
+      },
+    })
+
+    return new Response(body, { status: 200, headers: { ...SSE_HEADERS, ...RESPONSE_HEADERS } })
+  }
+
+  // A record over every route name, so the compiler refuses a route with no handler.
+  const routeHandlers: Record<
+    RouteName,
+    (
+      request: Request,
+      caller: Caller,
+      id: string,
+      params: URLSearchParams,
+    ) => Response | Promise<Response>
+  > = {
+    messages: (request, caller, id) => handleSendMessage(request, caller, id),
+    branches: (request, caller, id) => handleCreateBranch(request, caller, id),
+    path: (request, caller, id) => handleMovePath(request, caller, id),
+    deletion: (request, caller, id) => handleMarkDeleted(request, caller, id),
+    stream: (request, caller, id, params) => handleStream(request, caller, id, params),
+    'tool-result': (request, caller, id) => handleToolResult(request, caller, id),
+    cancel: (_request, caller, id) => handleCancel(caller, id),
+    run: (_request, caller, id, params) => handleRunState(caller, id, params),
+  }
+
+  async function route(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const method = request.method
+
+    // A browser sends a preflight with no credentials at all, so asking who
+    // is calling here would refuse every cross-origin caller.
+    if (method === 'OPTIONS') return new Response(null, { status: 204, headers: RESPONSE_HEADERS })
+
+    const pathname = stripBasePath(basePath, url.pathname)
+    const matched = pathname === undefined ? undefined : matchRoute(method, pathname)
+    // An unknown path is answered before the resolver runs, so the resolver
+    // only ever sees requests for these eight routes.
+    if (matched === undefined) return json(404, { error: 'not-found' })
+
+    // Before the resolver, so an app too old to be served hears "update"
+    // and never a credential error it cannot fix.
+    const protocol = parseProtocolVersion(request.headers.get(CLIENT_PROTOCOL_HEADER))
+    if (protocol === undefined || !SUPPORTED_PROTOCOLS.includes(protocol)) {
+      const refusal: UnsupportedProtocolBody = {
+        error: UNSUPPORTED_PROTOCOL,
+        supported: SUPPORTED_PROTOCOLS,
+      }
+      return json(406, refusal)
+    }
+
+    const caller = await resolveCaller(options.identity, {
+      method,
+      url,
+      headers: request.headers,
+    })
+
+    return await routeHandlers[matched.name](request, caller, matched.id, url.searchParams)
+  }
+
+  /** Never rejects. Every failure becomes a JSON error response with its status. */
+  const fetchHandler = async (request: Request): Promise<Response> => {
+    try {
+      return await route(request)
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : 500
+      if (status === 500) console.error('request failed', error)
+      return json(status, { error: errorMessage(error) })
+    }
+  }
+
+  return {
+    fetch: fetchHandler,
+    requestListener: toRequestListener(fetchHandler),
+    async close() {
+      // First, so no sweep can start while shutdown waits below. Those runs
+      // hold leases and a sweep would leave them alone, but relying on a second
+      // mechanism for that is worse than not asking the question.
+      idleSweep?.stop()
+      for (const controller of abortControllers.values()) controller.abort()
+      // Let aborted runs finish writing their cancellation events before the
+      // writers underneath them are closed.
+      await Promise.allSettled(runsInFlight)
+      // The hub before the pool, and both before the caller closes the
+      // driver — a tail read must never land on a closed driver.
+      await hub.close()
+      await pool.closeAll()
+    },
+  }
+}

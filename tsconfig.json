@@ -1,7 +1,7 @@
 {
   // Solution file: `tsc --build` walks the references below in dependency order.
   // Add a reference for each package under `packages/` that `tsc` builds.
-  // `packages/devtools-ui` is deliberately excluded: it's Vite-bundled, not
+  // `packages/devtools/ui` is deliberately excluded: it's Vite-bundled, not
   // `tsc`-built, and a `noEmit`/non-composite project can't be a reference
   // target — see its own tsconfig.json.
   //
@@ -18,29 +18,11 @@
   },
   "include": ["vitest.config.ts", "vitest.live.config.ts"],
   "references": [
-    { "path": "./packages/events" },
-    { "path": "./packages/tools" },
-    { "path": "./packages/slots" },
-    { "path": "./packages/log" },
-    { "path": "./packages/sqlite" },
+    { "path": "./packages/whorl" },
     { "path": "./packages/postgres" },
-    { "path": "./packages/memory" },
-    { "path": "./packages/conformance" },
-    { "path": "./packages/conversation" },
-    { "path": "./packages/run" },
-    { "path": "./packages/client" },
-    { "path": "./packages/audit" },
-    { "path": "./packages/metrics" },
-    { "path": "./packages/eval" },
-    { "path": "./packages/diagnostics" },
-    { "path": "./packages/store-conformance" },
-    { "path": "./packages/sqlite-stores" },
-    { "path": "./packages/postgres-stores" },
-    { "path": "./packages/http" },
-    { "path": "./packages/browser" },
+    { "path": "./packages/testing" },
     { "path": "./packages/anthropic" },
     { "path": "./packages/openai" },
-    { "path": "./packages/agent" },
     { "path": "./packages/devtools" },
     { "path": "./examples/chat" },
     { "path": "./examples/recorded-tool" }

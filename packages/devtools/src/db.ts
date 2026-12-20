@@ -6,7 +6,7 @@
  * that happens to run in a shell, not a second place this decision gets made.
  */
 
-import { DEFAULT_DATABASE_PATH, SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { DEFAULT_DATABASE_PATH, SqliteDriver } from '@rrharvey/whorl/sqlite'
 
 /** Which SQLite database the dev tools open. */
 export interface DatabaseOptions {

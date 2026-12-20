@@ -36,15 +36,15 @@ new ConversationWriters(
 
 ###### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ###### secretHashKey
 
-[`SecretHashKey`](whorl-conversation.md#secrethashkey-1)
+[`SecretHashKey`](whorl/conversation.md#secrethashkey-1)
 
 ###### notifier?
 
-[`LogNotifier`](whorl-log.md#lognotifier)
+[`LogNotifier`](whorl/log.md#lognotifier)
 
 ###### Returns
 
@@ -64,7 +64,7 @@ Handed on to each run, so what the run writes wakes readers the same way.
 
 ###### Returns
 
-[`LogNotifier`](whorl-log.md#lognotifier) \| `undefined`
+[`LogNotifier`](whorl/log.md#lognotifier) \| `undefined`
 
 #### Methods
 
@@ -109,7 +109,7 @@ takes no more writes, such as one just deleted.
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### Returns
 
@@ -142,11 +142,11 @@ before it accepts anything.
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### principal
 
-[`PrincipalId`](whorl-events.md#principalid)
+[`PrincipalId`](whorl/events.md#principalid)
 
 ###### use
 
@@ -166,15 +166,15 @@ writer(scope, principal): Promise<ConversationWriter>;
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### principal
 
-[`PrincipalId`](whorl-events.md#principalid)
+[`PrincipalId`](whorl/events.md#principalid)
 
 ###### Returns
 
-`Promise`\<[`ConversationWriter`](whorl-conversation.md#conversationwriter)\>
+`Promise`\<[`ConversationWriter`](whorl/conversation.md#conversationwriter)\>
 
 ***
 
@@ -461,8 +461,8 @@ asynchronous, and devtools takes no dependency on any database's client.
 
 ###### Returns
 
-  \| [`StorageDriver`](whorl-log.md#storagedriver)
-  \| `Promise`\<[`StorageDriver`](whorl-log.md#storagedriver)\>
+  \| [`StorageDriver`](whorl/log.md#storagedriver)
+  \| `Promise`\<[`StorageDriver`](whorl/log.md#storagedriver)\>
 
 ##### prices?
 
@@ -531,12 +531,12 @@ readonly stdout: string;
 A host as a `--config` or `--host-module` file gives it. The key may be left
 out: `whorl-dev` then reads it from `<database>.secret-key` beside the
 database it opens, and generates that file on the first run.
-`createAgent` and `agentServeConfig` in `@rrharvey/whorl-agent` build this
+`createAgent` and `agentServeConfig` in `@rrharvey/whorl` build this
 without a key.
 
 #### Extends
 
-- [`AgentRunConfig`](whorl-run.md#agentrunconfig)
+- [`AgentRunConfig`](whorl/run.md#agentrunconfig)
 
 #### Properties
 
@@ -548,7 +548,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-2)
 
 ##### agent?
 
@@ -563,7 +563,7 @@ any agent, because the host decides what an unbound conversation counts as.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`agent`](whorl-run.md#agent-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-2)
 
 ##### assembly
 
@@ -573,7 +573,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-1)
 
 ##### ~~guardrail?~~
 
@@ -587,7 +587,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
 
 ##### guardrails?
 
@@ -602,7 +602,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
 
 ##### hooks?
 
@@ -614,7 +614,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-2)
 
 ##### hostContext?
 
@@ -630,11 +630,11 @@ The value every tool, hook and guardrail reads as `host` on each turn. Never log
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-8)
 
 ##### policy?
 
@@ -648,7 +648,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`policy`](whorl-run.md#policy-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-1)
 
 ##### renderer
 
@@ -658,7 +658,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
 
 ##### sampling
 
@@ -666,11 +666,11 @@ readonly renderer: Renderer;
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
+[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-6)
 
 ##### secretHashKey?
 
@@ -700,7 +700,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`slots`](whorl-run.md#slots-7)
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
 
 ##### stepSettings?
 
@@ -717,7 +717,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`stepSettings`](whorl-run.md#stepsettings-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-2)
 
 ##### tools?
 
@@ -734,7 +734,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
 
 ***
 
@@ -1837,7 +1837,7 @@ The agent's run options, plus the key every conversation write needs.
 
 #### Extends
 
-- [`AgentRunConfig`](whorl-run.md#agentrunconfig)
+- [`AgentRunConfig`](whorl/run.md#agentrunconfig)
 
 #### Properties
 
@@ -1849,7 +1849,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-2)
 
 ##### agent?
 
@@ -1864,7 +1864,7 @@ any agent, because the host decides what an unbound conversation counts as.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`agent`](whorl-run.md#agent-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-2)
 
 ##### assembly
 
@@ -1874,7 +1874,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-1)
 
 ##### ~~guardrail?~~
 
@@ -1888,7 +1888,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
 
 ##### guardrails?
 
@@ -1903,7 +1903,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
 
 ##### hooks?
 
@@ -1915,7 +1915,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-2)
 
 ##### hostContext?
 
@@ -1931,11 +1931,11 @@ The value every tool, hook and guardrail reads as `host` on each turn. Never log
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-8)
 
 ##### policy?
 
@@ -1949,7 +1949,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`policy`](whorl-run.md#policy-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-1)
 
 ##### renderer
 
@@ -1959,7 +1959,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
 
 ##### sampling
 
@@ -1967,11 +1967,11 @@ readonly renderer: Renderer;
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
+[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-6)
 
 ##### secretHashKey
 
@@ -2001,7 +2001,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`slots`](whorl-run.md#slots-7)
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
 
 ##### stepSettings?
 
@@ -2018,7 +2018,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`stepSettings`](whorl-run.md#stepsettings-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-2)
 
 ##### tools?
 
@@ -2035,7 +2035,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
 
 ***
 
@@ -2386,7 +2386,7 @@ One run in a list: when it started and ended, its kind, agent and outcome.
 
 #### Extends
 
-- [`RecordedRun`](whorl-eval.md#recordedrun)
+- [`RecordedRun`](whorl/eval.md#recordedrun)
 
 #### Extended by
 
@@ -2416,7 +2416,7 @@ readonly outcome: RunOutcome;
 
 ###### Inherited from
 
-[`RecordedRun`](whorl-eval.md#recordedrun).[`outcome`](whorl-eval.md#outcome-1)
+[`RecordedRun`](whorl/eval.md#recordedrun).[`outcome`](whorl/eval.md#outcome-1)
 
 ##### parentRunId?
 
@@ -2428,7 +2428,7 @@ Set on a sub-run — a compaction's summarization, a judge. Absent for a convers
 
 ###### Inherited from
 
-[`RecordedRun`](whorl-eval.md#recordedrun).[`parentRunId`](whorl-eval.md#parentrunid)
+[`RecordedRun`](whorl/eval.md#recordedrun).[`parentRunId`](whorl/eval.md#parentrunid)
 
 ##### runId
 
@@ -2438,7 +2438,7 @@ readonly runId: RunId;
 
 ###### Inherited from
 
-[`RecordedRun`](whorl-eval.md#recordedrun).[`runId`](whorl-eval.md#runid)
+[`RecordedRun`](whorl/eval.md#recordedrun).[`runId`](whorl/eval.md#runid)
 
 ##### runKind?
 
@@ -5278,7 +5278,7 @@ from a tenant id to whatever it stands for, so only the host can write this.
 
 ##### tenantId
 
-[`TenantId`](whorl-events.md#tenantid)
+[`TenantId`](whorl/events.md#tenantid)
 
 #### Returns
 
@@ -5370,19 +5370,19 @@ Where a replay stopped being comparable to the recording it came from.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### replay
 
-[`RunAddress`](whorl-eval.md#runaddress)
+[`RunAddress`](whorl/eval.md#runaddress)
 
 ##### source
 
-[`RunAddress`](whorl-eval.md#runaddress)
+[`RunAddress`](whorl/eval.md#runaddress)
 
 #### Returns
 
-`Promise`\<[`RunTaint`](whorl-eval.md#runtaint)\>
+`Promise`\<[`RunTaint`](whorl/eval.md#runtaint)\>
 
 ***
 
@@ -5402,11 +5402,11 @@ Everything a conversation has spent, sub-runs included.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### options?
 
@@ -5431,11 +5431,11 @@ never written to would create it just to hide it, so callers check first.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 #### Returns
 
@@ -5459,20 +5459,20 @@ The host's records for every run in a conversation, oldest first.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### provider
 
-  \| [`HostRecordsProvider`](whorl-metrics.md#hostrecordsprovider)
+  \| [`HostRecordsProvider`](whorl/metrics.md#hostrecordsprovider)
   \| `undefined`
 
 #### Returns
 
-`Promise`\<readonly [`HostRecord`](whorl-metrics.md#hostrecord)[]\>
+`Promise`\<readonly [`HostRecord`](whorl/metrics.md#hostrecord)[]\>
 
 ***
 
@@ -5496,11 +5496,11 @@ without host records, and `hostRecords` says the read failed.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### options?
 
@@ -5539,11 +5539,11 @@ up for the whole conversation, the same object `conversationReport` answers.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### options?
 
@@ -5570,11 +5570,11 @@ folded nodes do not keep.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 #### Returns
 
@@ -5622,11 +5622,11 @@ the removal.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### settings
 
@@ -5666,7 +5666,7 @@ this refuses to reuse the recorded one silently and requires a fresh one.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### host
 
@@ -5674,15 +5674,15 @@ this refuses to reuse the recorded one silently and requires a fresh one.
 
 ##### source
 
-[`RunAddress`](whorl-eval.md#runaddress)
+[`RunAddress`](whorl/eval.md#runaddress)
 
 ##### into
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### context
 
-`Omit`\<[`CommandContext`](whorl-conversation.md#commandcontext), `"causedBy"`\>
+`Omit`\<[`CommandContext`](whorl/conversation.md#commandcontext), `"causedBy"`\>
 
 ##### prompt
 
@@ -5696,7 +5696,7 @@ this refuses to reuse the recorded one silently and requires a fresh one.
 
 #### Returns
 
-`Promise`\<[`ReplayResult`](whorl-eval.md#replayresult)\>
+`Promise`\<[`ReplayResult`](whorl/eval.md#replayresult)\>
 
 ***
 
@@ -5719,11 +5719,11 @@ that could be mistaken for one belonging in a deletion register.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### options?
 
@@ -5749,11 +5749,11 @@ reports, for a caller that has only the scope.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 #### Returns
 
@@ -5779,11 +5779,11 @@ by default). [searchConversations](#searchconversations) reads the whole tenant 
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### tenantId
 
-[`TenantId`](whorl-events.md#tenantid)
+[`TenantId`](whorl/events.md#tenantid)
 
 ##### options?
 
@@ -5807,11 +5807,11 @@ Every run recorded in a conversation, the order `listRecordedRuns` lists their s
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 #### Returns
 
@@ -5834,7 +5834,7 @@ driver already sorts first.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### options?
 
@@ -5860,11 +5860,11 @@ to the destroy step.
 
 ##### conversation
 
-[`ConversationWriter`](whorl-conversation.md#conversationwriter)
+[`ConversationWriter`](whorl/conversation.md#conversationwriter)
 
 ##### context
 
-[`CommandContext`](whorl-conversation.md#commandcontext)
+[`CommandContext`](whorl/conversation.md#commandcontext)
 
 #### Returns
 
@@ -5888,7 +5888,7 @@ Opens the reference driver on the resolved path. The caller closes it.
 
 #### Returns
 
-[`SqliteDriver`](whorl-sqlite.md#sqlitedriver)
+[`SqliteDriver`](whorl/sqlite.md#sqlitedriver)
 
 ***
 
@@ -5908,7 +5908,7 @@ database and is only done when a delete asks.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 #### Returns
 
@@ -5941,21 +5941,21 @@ this, so the two answer alike.
 
 ##### provider
 
-  \| [`HostRecordsProvider`](whorl-metrics.md#hostrecordsprovider)
+  \| [`HostRecordsProvider`](whorl/metrics.md#hostrecordsprovider)
   \| `undefined`
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runIds
 
-readonly [`RunId`](whorl-events.md#runid)[]
+readonly [`RunId`](whorl/events.md#runid)[]
 
 #### Returns
 
 `Promise`\<\{
-  `records`: readonly [`HostRecord`](whorl-metrics.md#hostrecord)[];
+  `records`: readonly [`HostRecord`](whorl/metrics.md#hostrecord)[];
   `state`: [`HostRecordsState`](#hostrecordsstate);
 \}\>
 
@@ -5994,7 +5994,7 @@ error naming every candidate — never a silent guess among several.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### explicit?
 
@@ -6002,7 +6002,7 @@ error naming every candidate — never a silent guess among several.
 
 #### Returns
 
-`Promise`\<[`TenantId`](whorl-events.md#tenantid)\>
+`Promise`\<[`TenantId`](whorl/events.md#tenantid)\>
 
 ***
 
@@ -6035,7 +6035,7 @@ refusals on the floor; the caller has to see them.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### writers
 
@@ -6047,27 +6047,27 @@ refusals on the floor; the caller has to see them.
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### context
 
-[`CommandContext`](whorl-conversation.md#commandcontext)
+[`CommandContext`](whorl/conversation.md#commandcontext)
 
 ##### target
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### toolCallId
 
-[`ToolCallId`](whorl-events.md#toolcallid)
+[`ToolCallId`](whorl/events.md#toolcallid)
 
 ##### result
 
-[`ToolResult`](whorl-tools.md#toolresult)
+[`ToolResult`](whorl/tools.md#toolresult)
 
 #### Returns
 
-`Promise`\<[`TurnResult`](whorl-run.md#turnresult)\>
+`Promise`\<[`TurnResult`](whorl/run.md#turnresult)\>
 
 ***
 
@@ -6089,11 +6089,11 @@ stream to find them, so it suits a command, not a request path.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### tenantId
 
-[`TenantId`](whorl-events.md#tenantid)
+[`TenantId`](whorl/events.md#tenantid)
 
 ##### settings
 
@@ -6174,15 +6174,15 @@ What one run cost, not following sub-runs — a compaction or a judge is its own
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### options?
 
@@ -6215,24 +6215,24 @@ records of its own has to show.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### provider
 
-  \| [`HostRecordsProvider`](whorl-metrics.md#hostrecordsprovider)
+  \| [`HostRecordsProvider`](whorl/metrics.md#hostrecordsprovider)
   \| `undefined`
 
 #### Returns
 
-`Promise`\<readonly [`HostRecord`](whorl-metrics.md#hostrecord)[]\>
+`Promise`\<readonly [`HostRecord`](whorl/metrics.md#hostrecord)[]\>
 
 ***
 
@@ -6252,7 +6252,7 @@ Replays a recorded run with the host's agent and records the result as a new eva
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### host
 
@@ -6264,7 +6264,7 @@ Replays a recorded run with the host's agent and records the result as a new eva
 
 #### Returns
 
-`Promise`\<[`ReplayResult`](whorl-eval.md#replayresult)\>
+`Promise`\<[`ReplayResult`](whorl/eval.md#replayresult)\>
 
 ***
 
@@ -6290,15 +6290,15 @@ without host records, and `hostRecords` says the read failed.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### options?
 
@@ -6327,25 +6327,25 @@ Reads every step's slots, and the text of each member where it can be found.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### source?
 
 ###### declarations
 
-readonly [`SlotDeclaration`](whorl-slots.md#slotdeclaration)[]
+readonly [`SlotDeclaration`](whorl/slots.md#slotdeclaration)[]
 
 ###### resolvers?
 
-[`ResolverRegistry`](whorl-run.md#resolverregistry)
+[`ResolverRegistry`](whorl/run.md#resolverregistry)
 
 #### Returns
 
@@ -6369,15 +6369,15 @@ A run's stream, folded into an ordered trace with a duration on every call that 
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 #### Returns
 
@@ -6402,15 +6402,15 @@ Every row this run's own set of scorers wrote for it. Empty for a run that never
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### options?
 
@@ -6418,7 +6418,7 @@ Every row this run's own set of scorers wrote for it. Empty for a run that never
 
 #### Returns
 
-`Promise`\<readonly [`ScoreRecord`](whorl-eval.md#scorerecord)[]\>
+`Promise`\<readonly [`ScoreRecord`](whorl/eval.md#scorerecord)[]\>
 
 ***
 
@@ -6448,11 +6448,11 @@ for hundreds of conversations. `limit` must be a whole number of 1 or more.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### tenantId
 
-[`TenantId`](whorl-events.md#tenantid)
+[`TenantId`](whorl/events.md#tenantid)
 
 ##### options?
 
@@ -6487,7 +6487,7 @@ from. A message to an archived conversation unarchives it.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### writers
 
@@ -6499,11 +6499,11 @@ from. A message to an archived conversation unarchives it.
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### context
 
-[`CommandContext`](whorl-conversation.md#commandcontext)
+[`CommandContext`](whorl/conversation.md#commandcontext)
 
 ##### input
 
@@ -6533,11 +6533,11 @@ state the conversation is already in writes nothing and still answers
 
 ##### conversation
 
-[`ConversationWriter`](whorl-conversation.md#conversationwriter)
+[`ConversationWriter`](whorl/conversation.md#conversationwriter)
 
 ##### context
 
-[`CommandContext`](whorl-conversation.md#commandcontext)
+[`CommandContext`](whorl/conversation.md#commandcontext)
 
 ##### archived
 
@@ -6571,15 +6571,15 @@ including whatever wrapping the renderer put around each part.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### stepIndex
 
@@ -6607,7 +6607,7 @@ Turns a content part into what the dev tools show.
 
 ##### part
 
-[`ContentPart`](whorl-events.md#contentpart)
+[`ContentPart`](whorl/events.md#contentpart)
 
 #### Returns
 
@@ -6631,7 +6631,7 @@ report and the timeline both build it here, so the two answer alike.
 
 ###### conversationEvents
 
-readonly [`DurableEvent`](whorl-events.md#durableevent)[]
+readonly [`DurableEvent`](whorl/events.md#durableevent)[]
 
 ###### hostRecords
 
@@ -6639,7 +6639,7 @@ readonly [`DurableEvent`](whorl-events.md#durableevent)[]
 
 ###### prices?
 
-[`PriceSheet`](whorl-metrics.md#pricesheet)
+[`PriceSheet`](whorl/metrics.md#pricesheet)
 
 ###### roots
 
@@ -6678,15 +6678,15 @@ a secret the tags already say to drop.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 #### Returns
 
@@ -6711,15 +6711,15 @@ Rebuilds every step of a run from the record, and checks each one's hash.
 
 ##### driver
 
-[`StorageDriver`](whorl-log.md#storagedriver)
+[`StorageDriver`](whorl/log.md#storagedriver)
 
 ##### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ##### runId
 
-[`RunId`](whorl-events.md#runid)
+[`RunId`](whorl/events.md#runid)
 
 ##### options
 
@@ -6733,28 +6733,28 @@ Rebuilds every step of a run from the record, and checks each one's hash.
 
 ### HostRecord
 
-Re-exports [HostRecord](whorl-metrics.md#hostrecord)
+Re-exports [HostRecord](whorl/metrics.md#hostrecord)
 
 ***
 
 ### HostRecordsProvider
 
-Re-exports [HostRecordsProvider](whorl-metrics.md#hostrecordsprovider)
+Re-exports [HostRecordsProvider](whorl/metrics.md#hostrecordsprovider)
 
 ***
 
 ### ReplayResult
 
-Re-exports [ReplayResult](whorl-eval.md#replayresult)
+Re-exports [ReplayResult](whorl/eval.md#replayresult)
 
 ***
 
 ### RunAddress
 
-Re-exports [RunAddress](whorl-eval.md#runaddress)
+Re-exports [RunAddress](whorl/eval.md#runaddress)
 
 ***
 
 ### RunTaint
 
-Re-exports [RunTaint](whorl-eval.md#runtaint)
+Re-exports [RunTaint](whorl/eval.md#runtaint)

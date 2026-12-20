@@ -7,7 +7,7 @@ export default defineConfig({
     // excluded here rather than gated at runtime. `pnpm test:live` runs them.
     exclude: [...defaultExclude, '**/*.live.test.ts'],
     passWithNoTests: true,
-    // Two projects because devtools-ui needs a browser: its component tests
+    // Two projects because the devtools UI needs a browser: its component tests
     // render Solid into a DOM, which every other package neither has nor
     // wants. Splitting them keeps the rest of the workspace on plain Node.
     projects: [
@@ -15,10 +15,10 @@ export default defineConfig({
         test: {
           name: 'node',
           include: ['packages/*/src/**/*.test.ts'],
-          exclude: [...defaultExclude, '**/*.live.test.ts', 'packages/devtools-ui/**'],
+          exclude: [...defaultExclude, '**/*.live.test.ts', 'packages/devtools/ui/**'],
         },
       },
-      'packages/devtools-ui/vitest.config.ts',
+      'packages/devtools/ui/vitest.config.ts',
     ],
     coverage: {
       provider: 'v8',

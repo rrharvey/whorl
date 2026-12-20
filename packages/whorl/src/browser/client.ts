@@ -1,0 +1,372 @@
+/**
+ * The public facade: everything above wired into one subscribe-based
+ * object. This is what a framework adapter (React/Vue/Svelte) wraps — no
+ * framework assumptions here, just `getState`/`subscribe` and plain
+ * methods, following this repo's own `HttpHost`/`createHttpHost` shape
+ * (interface + factory function, not a bare class).
+ */
+
+import type { ClientEvent, ClientMessageNode } from '../client/index.js'
+import {
+  nodeId,
+  runId,
+  toolCallId as toToolCallId,
+  type NodeId,
+  type RunId,
+  type ToolCallId,
+} from '../events/index.js'
+import { currentPath, pathTo, type ConversationTree } from './fold.js'
+import type { ToolCallProgress } from './reconcile.js'
+import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'
+import { createTransport, type RequestHeaders } from './transport.js'
+import {
+  NoSuchRunError,
+  RunNotRunningError,
+  StaleHeadConflict,
+  UnsupportedProtocolError,
+} from './types.js'
+
+/** Settings for {@link createConversationClient}. */
+export interface ConversationClientOptions {
+  readonly baseUrl: string
+  readonly conversationId: string
+  /**
+   * Sent on every request and every stream connection. The server's identity
+   * resolver reads its tenant and principal from these, typically from an
+   * `authorization` header. A function is called again before each request,
+   * so a refreshed token is used from the next one on.
+   */
+  readonly headers?: RequestHeaders
+  /**
+   * The agent this conversation is for, on a host that serves several. Sent
+   * with every message. The first message binds a new conversation to it, and
+   * a message for a conversation of another agent is refused with an
+   * `OtherAgentError`. Leave it out for a host that serves one agent.
+   */
+  readonly agent?: string
+}
+
+/** The run currently answering in a conversation, as the browser client sees it. */
+export interface ActiveRun {
+  readonly runId: RunId
+  readonly finished: boolean
+  readonly pausedToolCallId: ToolCallId | undefined
+}
+
+/**
+ * Everything the browser client knows about one conversation at a moment: the
+ * connection, the messages, and the active run.
+ */
+export interface ClientState {
+  readonly connectionStatus: 'connecting' | 'live' | 'reconnecting' | 'closed'
+  /** The current path's messages — the primary view most consumers want. */
+  readonly messages: readonly ClientMessageNode[]
+  /** The full tree, for advanced/branch UI. */
+  readonly tree: ConversationTree
+  readonly activeRun: ActiveRun | undefined
+  readonly pendingToolCalls: readonly ToolCallProgress[]
+  /** The active run's answer, accumulated from deltas, until the durable message supersedes it. */
+  readonly streamingText: string | undefined
+  /**
+   * Set when the host refused this client's protocol version. The stream has
+   * stopped for good and `connectionStatus` is `closed`. When its `outdated`
+   * is true, the app is older than every version the host speaks, and the
+   * user needs to update it.
+   */
+  readonly unsupportedProtocol: UnsupportedProtocolError | undefined
+}
+
+/** Whether a cancel request reached a running run. */
+export interface CancelResult {
+  readonly ok: boolean
+  readonly reason?: 'not-running' | 'unknown'
+}
+
+/**
+ * A browser-side handle on one conversation. It sends messages, streams the
+ * answers, and keeps a {@link ClientState} current.
+ */
+export interface ConversationClient {
+  getState(): ClientState
+  subscribe(listener: (state: ClientState) => void): () => void
+  sendMessage(
+    text: string,
+    options?: { readonly branchFrom?: NodeId },
+  ): Promise<{ readonly runId: RunId }>
+  answerToolCall(
+    toolCallId: ToolCallId,
+    result: { readonly content: string; readonly isError?: boolean },
+  ): Promise<void>
+  cancelActiveRun(): Promise<CancelResult>
+  /** A pure local read over the already-held tree — no server round trip. */
+  viewPath(node: NodeId): readonly ClientMessageNode[]
+  close(): void
+}
+
+const RUN_PAUSED = 'run.paused'
+const RUN_COMPLETED = 'run.completed'
+const RUN_FAILED = 'run.failed'
+const RUN_CANCELLED = 'run.cancelled'
+const RUN_STATUS_CHANGED = 'run.status.changed'
+
+/** What a `run.status.changed` event on the conversation stream says. */
+interface RunStatusMarker {
+  readonly runId: string
+  readonly status: 'running' | 'paused' | 'finished'
+  readonly toolCallId?: string
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
+  const payload = event.payload
+  if (!isRecord(payload)) return undefined
+  const markedRunId = payload['runId']
+  const status = payload['status']
+  if (typeof markedRunId !== 'string' || markedRunId.length === 0) return undefined
+  if (status !== 'running' && status !== 'paused' && status !== 'finished') return undefined
+  const markedToolCallId = payload['toolCallId']
+  if (markedToolCallId !== undefined && typeof markedToolCallId !== 'string') return undefined
+  return {
+    runId: markedRunId,
+    status,
+    ...(markedToolCallId === undefined ? {} : { toolCallId: markedToolCallId }),
+  }
+}
+
+/**
+ * Connects to one conversation on a Whorl HTTP host and returns a client that
+ * keeps its state current.
+ */
+export function createConversationClient(options: ConversationClientOptions): ConversationClient {
+  const transport = createTransport({
+    baseUrl: options.baseUrl,
+    conversationId: options.conversationId,
+    ...(options.headers === undefined ? {} : { headers: options.headers }),
+    ...(options.agent === undefined ? {} : { agent: options.agent }),
+  })
+
+  let folded: FoldedState = EMPTY_FOLDED_STATE
+  let connectionStatus: ClientState['connectionStatus'] = 'connecting'
+  let unsupportedProtocol: UnsupportedProtocolError | undefined
+  let activeRun: ActiveRun | undefined
+  // The head just written by our own `sendMessage`, ahead of the SSE echo —
+  // read-your-writes, so a second send doesn't have to wait for the stream.
+  let pendingHead: NodeId | undefined
+  // The last `run.status.changed` marker seen on the conversation stream.
+  // During catch-up it is only remembered, not acted on — a history full of
+  // old runs would otherwise trigger one reconnect per marker. Once caught
+  // up, only the final word matters.
+  let latestMarker: RunStatusMarker | undefined
+  const listeners = new Set<(state: ClientState) => void>()
+
+  function applyMarker(marker: RunStatusMarker): void {
+    if (activeRun !== undefined && marker.runId === activeRun.runId) {
+      if (activeRun.finished) return
+      if (marker.status === 'paused') {
+        activeRun = {
+          ...activeRun,
+          pausedToolCallId:
+            marker.toolCallId === undefined ? undefined : toToolCallId(marker.toolCallId),
+        }
+      } else if (marker.status === 'finished') {
+        activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+        subscription.setRunId(undefined)
+      }
+      return
+    }
+    // A run this client did not start — a page that reloaded mid-run, or a
+    // send from another tab. Adopt it, but never over a run of our own that
+    // is still going.
+    if ((activeRun === undefined || activeRun.finished) && marker.status !== 'finished') {
+      activeRun = {
+        runId: runId(marker.runId),
+        finished: false,
+        pausedToolCallId:
+          marker.status === 'paused' && marker.toolCallId !== undefined
+            ? toToolCallId(marker.toolCallId)
+            : undefined,
+      }
+      subscription.setRunId(marker.runId)
+    }
+  }
+
+  function computeState(): ClientState {
+    const run = activeRun
+    const { tree, provisional } = folded
+    const deltasForRun =
+      run === undefined
+        ? []
+        : Array.from(provisional.deltas.values()).filter((delta) => delta.runId === run.runId)
+    return {
+      connectionStatus,
+      messages: currentPath(tree),
+      tree,
+      activeRun,
+      pendingToolCalls: Array.from(provisional.toolCalls.values()),
+      streamingText:
+        deltasForRun.length === 0 ? undefined : deltasForRun.map((d) => d.text).join(''),
+      unsupportedProtocol,
+    }
+  }
+
+  let cachedState = computeState()
+  function emit(): void {
+    cachedState = computeState()
+    for (const listener of listeners) listener(cachedState)
+  }
+
+  function onEvent(event: ClientEvent): void {
+    if (event.type === RUN_STATUS_CHANGED) {
+      const marker = readRunStatusMarker(event)
+      if (marker !== undefined) {
+        latestMarker = marker
+        if (connectionStatus === 'live') applyMarker(marker)
+      }
+    }
+
+    const previousHead = folded.tree.head
+    folded = foldEvent(folded, event)
+
+    // Whenever the head actually moves — whether it lands exactly on our
+    // own guess or moves past it (e.g. the run's own assistant reply
+    // appending right after), the tree is now at least as current as any
+    // guess, so it takes over. Clearing only on an exact match would leave
+    // a stale `pendingHead` permanently winning over an advancing tree.
+    if (folded.tree.head !== previousHead) pendingHead = undefined
+
+    if (
+      event.type === RUN_PAUSED &&
+      activeRun !== undefined &&
+      event.runId !== undefined &&
+      event.runId === activeRun.runId
+    ) {
+      activeRun = { ...activeRun, pausedToolCallId: event.toolCallId }
+    }
+
+    if (
+      (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) &&
+      activeRun !== undefined &&
+      event.runId !== undefined &&
+      event.runId === activeRun.runId
+    ) {
+      activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+      // Drops the host's tail on a finished run's stream, so a long-lived
+      // page holds a run subscription only while a run is in flight.
+      subscription.setRunId(undefined)
+    }
+
+    emit()
+  }
+
+  const subscription = transport.subscribe({
+    onConnecting() {
+      connectionStatus = connectionStatus === 'connecting' ? 'connecting' : 'reconnecting'
+      // Deltas have no `seq` and are never replayed on reconnect — anything
+      // provisional from the last connection can't be trusted.
+      folded = resetProvisional(folded)
+      emit()
+    },
+    onCaughtUp() {
+      connectionStatus = 'live'
+      if (latestMarker !== undefined) applyMarker(latestMarker)
+      emit()
+    },
+    onEvent,
+    onError(error) {
+      // Every other failure is retried by the transport. This one ends the
+      // subscription, so the state has to say why nothing will arrive.
+      if (!(error instanceof UnsupportedProtocolError)) return
+      unsupportedProtocol = error
+      connectionStatus = 'closed'
+      emit()
+    },
+  })
+
+  async function sendMessage(
+    text: string,
+    sendOptions?: { readonly branchFrom?: NodeId },
+  ): Promise<{ readonly runId: RunId }> {
+    const expectedHeadNodeId = sendOptions?.branchFrom ?? pendingHead ?? folded.tree.head ?? null
+    try {
+      const accepted = await transport.sendMessage({
+        text,
+        expectedHeadNodeId,
+      })
+      const acceptedHead = nodeId(accepted.head)
+      // The SSE echo can beat this response — event delivery is push-fed, the
+      // POST is a full round trip. If the tree already holds the node we just
+      // wrote, it is at least as current as this guess, and a guess set now
+      // would go stale the moment the run appends its reply.
+      if (!folded.tree.nodes.has(acceptedHead)) pendingHead = acceptedHead
+      const started = runId(accepted.runId)
+      activeRun = { runId: started, finished: false, pausedToolCallId: undefined }
+      subscription.setRunId(accepted.runId)
+      emit()
+      return { runId: started }
+    } catch (error) {
+      // Does not silently resend the caller's text — adopts the real head
+      // so a caller-initiated retry succeeds, and rethrows for the caller
+      // to decide what to do.
+      if (error instanceof StaleHeadConflict) {
+        pendingHead = error.actualHead === null ? undefined : nodeId(error.actualHead)
+        emit()
+      }
+      throw error
+    }
+  }
+
+  async function answerToolCall(
+    toolCallId: ToolCallId,
+    result: { readonly content: string; readonly isError?: boolean },
+  ): Promise<void> {
+    if (activeRun === undefined) throw new Error('no active run to answer a tool call on')
+    await transport.answerToolCall(activeRun.runId, {
+      toolCallId,
+      result,
+    })
+    activeRun = { ...activeRun, pausedToolCallId: undefined }
+    emit()
+  }
+
+  async function cancelActiveRun(): Promise<CancelResult> {
+    const run = activeRun
+    if (run === undefined) return { ok: true }
+    try {
+      await transport.cancelRun(run.runId)
+      return { ok: true }
+    } catch (error) {
+      if (!(error instanceof RunNotRunningError)) throw error
+      // `cancel`'s 404 conflates "finished," "never existed," and "a
+      // different process" — disambiguate with `GET /runs/:id`.
+      try {
+        await transport.getRunState(run.runId)
+        return { ok: true }
+      } catch (innerError) {
+        if (innerError instanceof NoSuchRunError) return { ok: false, reason: 'unknown' }
+        throw innerError
+      }
+    }
+  }
+
+  return {
+    getState: () => cachedState,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    sendMessage,
+    answerToolCall,
+    cancelActiveRun,
+    viewPath: (node) => pathTo(folded.tree, node),
+    close() {
+      subscription.unsubscribe()
+      connectionStatus = 'closed'
+      emit()
+    },
+  }
+}

@@ -1,0 +1,174 @@
+/**
+ * A conversation with an agent in a few lines, for a script, a test or a
+ * quick check.
+ */
+
+import {
+  openConversation,
+  type ConversationWriter,
+  type SecretHashKey,
+} from '../conversation/index.js'
+import {
+  conversationId,
+  principalId,
+  tenantId,
+  traceId,
+  ulid,
+  type ConversationId,
+  type RunId,
+  type ToolCallId,
+} from '../events/index.js'
+import type { StorageDriver } from '../log/index.js'
+import { MemoryDriver } from '../memory/index.js'
+import { inlineText, resumeTurn, runTurn, type TurnResult } from '../run/index.js'
+import type { ToolResult } from '../tools/index.js'
+import type { ModelProvider } from '../run/index.js'
+import { agentRunOptions, type AgentDefinition } from './definition.js'
+
+/** Where a conversation started with {@link startConversation} keeps its log, and who it speaks as. */
+export interface StartConversationOptions<HostContext = unknown> {
+  /**
+   * The value every tool, hook and guardrail reads as `host` on each turn of
+   * this conversation. Required when the definition names a host context type.
+   * Whorl never writes it to the log.
+   */
+  readonly hostContext?: HostContext
+  /**
+   * The storage driver. Defaults to an in-memory one that the conversation
+   * closes with it, so nothing is written to disk.
+   */
+  readonly driver?: StorageDriver
+  /**
+   * The key for the keyed hashes Whorl keeps in place of content tagged
+   * `secret`. Defaults to a random key that lives as long as the process. Pass
+   * a real one with a driver whose log outlives the process.
+   */
+  readonly secretHashKey?: SecretHashKey
+  /** The tenant the conversation belongs to. Defaults to `local`. */
+  readonly tenant?: string
+  /** Who sends the messages. Defaults to `user`. */
+  readonly principal?: string
+  /**
+   * The conversation's id. Defaults to a new one. Pass the id of a
+   * conversation already in the driver to continue it.
+   */
+  readonly conversationId?: string
+}
+
+/** What one message to the agent came back with. */
+export interface AgentReply {
+  /** The text of the answer. Empty when the run failed or paused for a client-side tool. */
+  readonly text: string
+  readonly runId: RunId
+  /** The run's full result, which says why a run with no text ended. */
+  readonly result: TurnResult
+}
+
+/** A conversation with one agent. Each `send` is one turn. */
+export interface AgentConversation {
+  readonly conversationId: ConversationId
+  /** Sends the user's text, runs a turn, and answers with its reply. */
+  send(text: string): Promise<AgentReply>
+  /**
+   * Answers a call to a client-side tool and carries the paused run on. Call
+   * it when a reply's `result.ok` is `'suspended'`, with the `runId` and
+   * `toolCallId` that result names.
+   */
+  answer(runId: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<AgentReply>
+  /** Closes the conversation, and the driver when the conversation opened it. */
+  close(): Promise<void>
+}
+
+function randomKey(): SecretHashKey {
+  const key = new Uint8Array(32)
+  globalThis.crypto.getRandomValues(key)
+  return { id: `scratch-${ulid()}`, key }
+}
+
+function textOf(writer: ConversationWriter, result: TurnResult): string {
+  if (result.ok !== true) return ''
+  const node = writer.tree.nodes.get(result.head)
+  return (node?.parts ?? [])
+    .map((part) => (part.kind === 'inline' && typeof part.data === 'string' ? part.data : ''))
+    .join('')
+}
+
+/**
+ * Starts a conversation with an agent and returns it, ready to send to.
+ *
+ * ```ts
+ * const chat = await startConversation(weather, provider)
+ * const reply = await chat.send('Is it raining in Lisbon?')
+ * console.log(reply.text)
+ * await chat.close()
+ * ```
+ *
+ * It needs no files and no key: the log is in memory and the secret key is a
+ * random one, unless the options give a driver and a key. Each `send` waits
+ * for its turn to finish, so sends run one at a time, and a second `send`
+ * continues the same conversation.
+ */
+export async function startConversation<HostContext>(
+  definition: AgentDefinition<HostContext>,
+  provider: ModelProvider,
+  ...rest: undefined extends HostContext
+    ? [options?: StartConversationOptions<HostContext>]
+    : [options: StartConversationOptions<HostContext> & { readonly hostContext: HostContext }]
+): Promise<AgentConversation> {
+  const options: StartConversationOptions<HostContext> = rest[0] ?? {}
+  const ownsDriver = options.driver === undefined
+  const driver = options.driver ?? new MemoryDriver()
+  const tenant = tenantId(options.tenant ?? 'local')
+  const principal = principalId(options.principal ?? 'user')
+  const id = conversationId(options.conversationId ?? `conv_${ulid()}`)
+  const writer = await openConversation(
+    driver,
+    { tenantId: tenant, conversationId: id },
+    { principal, secretHashKey: options.secretHashKey ?? randomKey() },
+  )
+  const runOptions = {
+    ...agentRunOptions(definition, provider),
+    ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
+  }
+
+  return {
+    conversationId: id,
+    async send(text: string): Promise<AgentReply> {
+      const context = { traceId: traceId(`trace_${ulid()}`), initiator: 'user' as const, principal }
+      const asked = await writer.appendMessage({
+        ...context,
+        expectedHeadNodeId: writer.head,
+        role: 'user',
+        parts: [inlineText(text, ['user-content'])],
+      })
+      if (!asked.ok) throw new Error(`the message was not appended: ${asked.reason}`)
+      const result = await runTurn({
+        ...runOptions,
+        driver,
+        conversation: writer,
+        context: { ...context, initiator: 'system', causedBy: asked.eventId },
+      })
+      return { text: textOf(writer, result), runId: result.runId, result }
+    },
+    async answer(
+      runId: RunId,
+      toolCallId: ToolCallId,
+      toolResult: ToolResult,
+    ): Promise<AgentReply> {
+      const result = await resumeTurn({
+        ...runOptions,
+        driver,
+        conversation: writer,
+        context: { traceId: traceId(`trace_${ulid()}`), initiator: 'user', principal },
+        runId,
+        toolCallId,
+        result: toolResult,
+      })
+      return { text: textOf(writer, result), runId: result.runId, result }
+    },
+    async close(): Promise<void> {
+      await writer.close()
+      if (ownsDriver) await driver.close()
+    },
+  }
+}

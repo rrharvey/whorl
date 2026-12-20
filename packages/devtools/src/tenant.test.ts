@@ -1,10 +1,10 @@
-import { tenantId } from '@rrharvey/whorl-events'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { tenantId } from '@rrharvey/whorl/events'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { listTenants, resolveTenant, TenantResolutionError } from './tenant.js'
-import { openConversation } from '@rrharvey/whorl-conversation'
-import { conversationId, principalId } from '@rrharvey/whorl-events'
-import { inlineText } from '@rrharvey/whorl-run'
+import { openConversation } from '@rrharvey/whorl/conversation'
+import { conversationId, principalId } from '@rrharvey/whorl/events'
+import { inlineText } from '@rrharvey/whorl/run'
 import { context, SECRET_HASH_KEY } from './fixtures.test-support.js'
 
 /** Opens a conversation for a tenant, and says something in it when asked. */

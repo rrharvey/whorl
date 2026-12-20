@@ -25,7 +25,7 @@ import {
   createAuditProjection,
   type AuditContentRef,
   type AuditDetails,
-} from '@rrharvey/whorl-audit'
+} from '@rrharvey/whorl/audit'
 import {
   currentPath,
   openConversation,
@@ -33,7 +33,7 @@ import {
   type CommandContext,
   type ConversationWriter,
   type SecretHashKey,
-} from '@rrharvey/whorl-conversation'
+} from '@rrharvey/whorl/conversation'
 import {
   classifyWriteFault,
   createDiagnosticsReader,
@@ -44,7 +44,7 @@ import {
   tee,
   watchReaderLag,
   type DiagnosticRecord,
-} from '@rrharvey/whorl-diagnostics'
+} from '@rrharvey/whorl/diagnostics'
 import {
   conversationId,
   principalId,
@@ -53,9 +53,9 @@ import {
   ulid,
   type DurableEvent,
   type RunId,
-} from '@rrharvey/whorl-events'
-import { StreamHub, type ConversationScope, type StorageDriver } from '@rrharvey/whorl-log'
-import { createMetricsProjection, staticPriceSheet } from '@rrharvey/whorl-metrics'
+} from '@rrharvey/whorl/events'
+import { StreamHub, type ConversationScope, type StorageDriver } from '@rrharvey/whorl/log'
+import { createMetricsProjection, staticPriceSheet } from '@rrharvey/whorl/metrics'
 import {
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
@@ -74,10 +74,10 @@ import {
   type ContextAssembledPayload,
   type ModelAdapter,
   type Restated,
-} from '@rrharvey/whorl-run'
-import { toolRegistry, type ToolHandler } from '@rrharvey/whorl-tools'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
-import { SqliteAuditStore, SqliteMetricsStore } from '@rrharvey/whorl-sqlite-stores'
+} from '@rrharvey/whorl/run'
+import { toolRegistry, type ToolHandler } from '@rrharvey/whorl/tools'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteAuditStore, SqliteMetricsStore } from '@rrharvey/whorl/sqlite-stores'
 
 const DATABASE = process.env['WHORL_DB'] ?? 'data/chat.db'
 

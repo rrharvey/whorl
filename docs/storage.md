@@ -1,6 +1,6 @@
 # Storage
 
-<!-- covers: packages/log/src/driver.ts packages/sqlite/src/** packages/memory/src/** -->
+<!-- covers: packages/whorl/src/log/driver.ts packages/whorl/src/sqlite/** packages/whorl/src/memory/** -->
 
 Whorl keeps every [event](./glossary.md#event) in a [log](./glossary.md#log), and the log lives in storage the [host](./glossary.md#host) picks. The host
 picks it by choosing a storage driver: an object that implements Whorl's
@@ -13,13 +13,13 @@ The driver has a short list of jobs. It opens a stream for writing, reads a stre
 forward, lists the streams and conversations it holds, saves each reader's position,
 stores large content, and destroys a [conversation](./glossary.md#conversation) when asked.
 
-Four packages implement or test the interface:
+Four entries and packages implement or test the interface:
 
-- `whorl-sqlite` is the reference driver. It uses `node:sqlite`, which ships inside Node
+- `whorl/sqlite` is the reference driver. It uses `node:sqlite`, which ships inside Node
   24, so it adds no dependency. Most hosts never write their own driver.
 - `whorl-postgres` lets several processes share one log in the host's own Postgres.
-- `whorl-memory` keeps everything in memory, for fast tests.
-- `whorl-conformance` is the test kit every driver must pass. It includes crash tests
+- `whorl/memory` keeps everything in memory, for fast tests.
+- `whorl-testing` is the test kit every driver must pass. It includes crash tests
   that kill a process in the middle of a write.
 
 No test can prove that a driver tells the truth about durability. A driver that reports
@@ -36,7 +36,7 @@ positions.
 ## The interface
 
 The full interface, with a comment on every method, is
-[`StorageDriver`](./reference/api/@rrharvey/whorl-log.md#storagedriver) in the API
+[`StorageDriver`](./reference/api/@rrharvey/whorl/log.md#storagedriver) in the API
 reference. The rules below are the ones a driver author must get right.
 
 ### A write is durable when `append` returns
@@ -92,7 +92,7 @@ blobs together, and only the code that removes the records can promise that.
 
 - **The address is the content hash.** Storing the same content twice keeps one copy and
   returns one address. The caller supplies the hash. The address format is `blob:` plus
-  the hash, defined once in `@rrharvey/whorl-log`, so a conversation moved to another
+  the hash, defined once in `@rrharvey/whorl/log`, so a conversation moved to another
   driver still resolves.
 - **Each blob belongs to one conversation.** Nothing outside a conversation can refer to
   its blobs, so destroying a conversation removes them all and no cleanup job is needed.
@@ -150,6 +150,6 @@ A host that needs a different layout writes another driver, or uses Postgres.
 
 ## The memory driver
 
-`MemoryDriver` in `whorl-memory` keeps streams, positions and blobs in maps. It passes
+`MemoryDriver` in `whorl/memory` keeps streams, positions and blobs in maps. It passes
 the same conformance kit as the SQLite driver, except the crash tests, which need a real
 disk. Use it in tests that need a fast log and nothing on disk.

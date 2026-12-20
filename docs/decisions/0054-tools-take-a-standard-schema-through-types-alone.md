@@ -12,7 +12,7 @@ Valibot or ArkType write a schema once and expect typed, checked arguments from 
 
 `tool()` and `clientTool()` take either plain JSON Schema or any schema that implements
 Standard Schema together with its JSON Schema extension. Whorl writes the few types the
-standard defines into `whorl-agent` itself, so neither a schema library nor the
+standard defines into `whorl` itself, so neither a schema library nor the
 standard's own package is a dependency. The JSON Schema the model is sent comes from the
 schema's `jsonSchema.input` converter, in draft 2020-12, without its `$schema` key. A
 server tool checks each call's arguments with the schema's `validate` before `run`, and a

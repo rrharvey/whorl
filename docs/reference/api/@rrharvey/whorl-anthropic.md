@@ -502,7 +502,7 @@ answer, and retries errors the API marks as retriable.
 
 #### Returns
 
-[`ModelAdapter`](whorl-run.md#modeladapter)
+[`ModelAdapter`](whorl/run.md#modeladapter)
 
 ***
 
@@ -524,4 +524,4 @@ left out.
 
 #### Returns
 
-[`ModelProvider`](whorl-run.md#modelprovider)
+[`ModelProvider`](whorl/run.md#modelprovider)

@@ -15,7 +15,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type { SecretHashKey } from '@rrharvey/whorl-conversation'
+import type { SecretHashKey } from '@rrharvey/whorl/conversation'
 
 const KEY_BYTES = 32
 const SUFFIX = '.secret-key'

@@ -1,6 +1,6 @@
 # The conversation
 
-<!-- covers: packages/conversation/src/** packages/slots/src/** packages/run/src/state-reader.ts packages/run/src/state-writer.ts -->
+<!-- covers: packages/whorl/src/conversation/** packages/whorl/src/slots/** packages/whorl/src/run/state-reader.ts packages/whorl/src/run/state-writer.ts -->
 
 A Whorl conversation is a tree of messages, and nothing in it is ever edited or removed.
 Editing a message, regenerating an answer, retrying a failed turn and starting a

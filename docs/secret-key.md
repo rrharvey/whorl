@@ -1,6 +1,6 @@
 # Keeping the secret key
 
-<!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/agent/src/index.ts -->
+<!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/whorl/src/agent/index.ts -->
 
 The first time `whorl-dev` runs, it writes two files: the database, such as
 `data/agent.db`, and a development key beside it, `data/agent.db.secret-key`. It serves

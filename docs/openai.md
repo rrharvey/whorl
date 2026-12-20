@@ -32,11 +32,11 @@ Install the package, then hand `openaiProvider()` to `createAgent` as its `provi
 adapter inside reads `OPENAI_API_KEY` when you pass no key.
 
 ```sh
-pnpm add @rrharvey/whorl-agent @rrharvey/whorl-openai
+pnpm add @rrharvey/whorl @rrharvey/whorl-openai
 ```
 
 ```ts partial
-import { createAgent } from '@rrharvey/whorl-agent'
+import { createAgent } from '@rrharvey/whorl'
 import { DEFAULT_MODEL, openaiProvider } from '@rrharvey/whorl-openai'
 
 export default createAgent({
