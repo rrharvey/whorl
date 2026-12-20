@@ -6,7 +6,7 @@ reviewed. One that arrives unannounced may wait or be closed, however good it is
 
 ## Set up
 
-You need Node 24 or later and pnpm 11. The `packageManager` field in `package.json`
+You need Node 24 or later and pnpm 12. The `packageManager` field in `package.json`
 pins the pnpm version, and Corepack picks it up.
 
 ```sh

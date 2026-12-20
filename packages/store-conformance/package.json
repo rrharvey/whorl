@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-store-conformance",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "The kit that qualifies a family of durable stores",
   "license": "MIT",
   "repository": {
@@ -32,11 +32,17 @@
     "@rrharvey/whorl-events": "workspace:^",
     "@rrharvey/whorl-log": "workspace:^",
     "@rrharvey/whorl-metrics": "workspace:^",
-    "@rrharvey/whorl-run": "workspace:^",
-    "vitest": "catalog:"
+    "@rrharvey/whorl-run": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

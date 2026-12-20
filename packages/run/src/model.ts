@@ -16,7 +16,7 @@
 
 import type { ContentPart, ToolCallId } from '@rrharvey/whorl-events'
 import type { ProviderReasoning, ToolCall } from '@rrharvey/whorl-conversation'
-import type { ProviderRequest } from './render.js'
+import type { ProviderRequest, Renderer } from './render.js'
 
 /**
  * Why the model stopped.
@@ -168,4 +168,14 @@ export class ModelStreamError extends Error {
     this.retriable = options.retriable ?? false
     this.partial = partial
   }
+}
+
+/**
+ * One model provider as a single value: the renderer that builds its requests
+ * and the adapter that sends them. A provider package builds one, such as
+ * `anthropicProvider()`, and a host passes it wherever an agent runs.
+ */
+export interface ModelProvider {
+  readonly renderer: Renderer
+  readonly adapter: ModelAdapter
 }

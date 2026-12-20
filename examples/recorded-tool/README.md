@@ -9,13 +9,13 @@ the one tool call, priced and added into the run's total.
 The model is scripted, so the example needs no API key. It asks the weather tool about
 whatever place the message names, then repeats the tool's answer.
 
-| File                  | What it holds                                                              |
-| --------------------- | -------------------------------------------------------------------------- |
-| `src/weather.ts`      | The tool, and its three `recorder.record` calls                            |
-| `src/services.ts`     | The three outside services                                                 |
-| `src/model.ts`        | The script `scriptedModel` from `@rrharvey/whorl-run/testing` answers with |
-| `src/config.ts`       | The recorder, the price sheet and the agent `whorl-dev` runs               |
-| `devtools.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config.           |
+| File               | What it holds                                                              |
+| ------------------ | -------------------------------------------------------------------------- |
+| `src/weather.ts`   | The tool, and its three `recorder.record` calls                            |
+| `src/services.ts`  | The three outside services                                                 |
+| `src/model.ts`     | The script `scriptedModel` from `@rrharvey/whorl-run/testing` answers with |
+| `src/config.ts`    | The recorder, the price sheet and the agent `whorl-dev` runs               |
+| `whorl.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config.           |
 
 ## Running it
 
@@ -23,7 +23,7 @@ From the repository root:
 
 ```sh
 pnpm build && pnpm --filter @rrharvey/whorl-devtools-ui build
-node packages/devtools/dist/serve.js --config examples/recorded-tool/devtools.config.mjs
+node packages/devtools/dist/serve.js --config examples/recorded-tool/whorl.config.mjs
 ```
 
 Open `http://127.0.0.1:4319`, start a conversation, and send the name of a place. The
@@ -35,7 +35,7 @@ To read one run's report, take the run id and conversation id from the web UI, s
 
 ```sh
 node packages/devtools/dist/bin.js runs report <runId> --conversation <id> \
-  --config examples/recorded-tool/devtools.config.mjs
+  --config examples/recorded-tool/whorl.config.mjs
 ```
 
 The report lists three host records under the `weather` tool call. Its cost parts

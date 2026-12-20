@@ -85,9 +85,9 @@ client.subscribe((state) => {
 pauses. `answer` takes the run id, the call id and the result, and carries the run on:
 
 <!-- docs-check setup
-import { startConversation, type AgentDefinition, type AgentProvider } from '@rrharvey/whorl-agent'
+import { startConversation, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl-agent'
 declare const notes: AgentDefinition
-declare const provider: AgentProvider
+declare const provider: ModelProvider
 -->
 
 ```ts

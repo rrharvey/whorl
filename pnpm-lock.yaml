@@ -471,9 +471,6 @@ importers:
       '@rrharvey/whorl-log':
         specifier: workspace:^
         version: link:../log
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -481,6 +478,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
 
   packages/conversation:
     dependencies:
@@ -1006,9 +1006,6 @@ importers:
       '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../run
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -1016,6 +1013,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
 
   packages/tools:
     dependencies:

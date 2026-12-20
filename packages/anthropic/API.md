@@ -7,6 +7,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-anthropic.md) has 
 
 - function `anthropicAdapter(options: AnthropicAdapterOptions): ModelAdapter`: A model adapter that sends requests to Anthropic's Messages API, streams the answer, and retries errors the API marks as retriable.
 - interface `AnthropicAdapterOptions`: Settings for anthropicAdapter.
+- function `anthropicProvider(options: AnthropicAdapterOptions): ModelProvider`: Anthropic as one value: the Messages API renderer and an adapter built from `options`.
 - const `anthropicRenderer: Renderer`: Turns the blocks an assembly policy chose into a request body for Anthropic's Messages API.
 - const `DEFAULT_MODEL: "claude-sonnet-5"`: What the model is called when the caller does not say.
 - interface `MessagesClient`: The whole of the SDK this adapter uses.

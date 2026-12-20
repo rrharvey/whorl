@@ -399,6 +399,28 @@ answer, and retries errors the API marks as retriable.
 
 ***
 
+### openaiProvider()
+
+```ts
+function openaiProvider(options?): ModelProvider;
+```
+
+OpenAI as one value: the Responses API renderer and an adapter built from
+`options`. The adapter reads `OPENAI_API_KEY` when `options.apiKey` is left
+out.
+
+#### Parameters
+
+##### options?
+
+[`OpenAIAdapterOptions`](#openaiadapteroptions) = `{}`
+
+#### Returns
+
+[`ModelProvider`](whorl-run.md#modelprovider)
+
+***
+
 ### takesCacheMarks()
 
 ```ts

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-postgres-stores",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "Durable audit, metrics, and eval stores in the Postgres database the log lives in",
   "license": "MIT",
   "repository": {
@@ -42,5 +42,8 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

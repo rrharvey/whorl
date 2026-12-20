@@ -106,8 +106,10 @@ export function loadOrCreateSecretKeyFile(
           `${path}. Hashes of secrets dropped under an earlier key can no longer be checked. If you ` +
           `still have the earlier key file, stop whorl-dev before sending a message and copy that ` +
           `file over the new one.`
-      : `whorl-dev: generated a secret hash key at ${path}. Keep this file with the database and ` +
-          `never delete it. Without it, nobody can check the hashes of secrets dropped from this log.`,
+      : `whorl-dev: generated a development secret hash key at ${path}, for this database only. ` +
+          `Keep the file with the database and never delete it. Without it, nobody can check the ` +
+          `hashes of secrets dropped from this log. A host serving real users keeps its key in a ` +
+          `secret store instead.`,
   )
   return generated
 }

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-memory",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "An in-memory storage driver: no disk, implements watch",
   "license": "MIT",
   "repository": {
@@ -35,5 +35,8 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

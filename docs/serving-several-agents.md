@@ -42,7 +42,7 @@ version stayed at 1.
 `createHttpHost` takes either one agent inline or a map of them:
 
 <!-- docs-check setup
-import { agentRunOptions, type AgentDefinition, type AgentProvider } from '@rrharvey/whorl-agent'
+import { agentRunOptions, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl-agent'
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl-http'
 import type { StorageDriver } from '@rrharvey/whorl-log'
@@ -51,7 +51,7 @@ declare const identity: IdentityResolver
 declare const secretHashKey: SecretHashKey
 declare const weatherAgent: AgentDefinition
 declare const notesAgent: AgentDefinition
-declare const provider: AgentProvider
+declare const provider: ModelProvider
 -->
 
 ```ts

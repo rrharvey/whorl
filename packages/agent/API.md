@@ -11,9 +11,8 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - interface `AgentDefinition`: A definition with every default filled in.
 - interface `AgentDefinitionOptions`: Everything an agent definition holds.
 - interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options and, when the host keeps its own, the key the keyed hashes need.
-- interface `AgentProvider`: The model provider a run talks to.
 - interface `AgentReply`: What one message to the agent came back with.
-- function `agentRunOptions(definition: AgentDefinition, provider: AgentProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
+- function `agentRunOptions(definition: AgentDefinition, provider: ModelProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
 - type `AgentRunOptions`: The agent's share of a run's arguments.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
 - interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
@@ -28,6 +27,9 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - const `DEFAULT_SKILL_LIMIT: 4`: How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
 - function `defineAgent(options: AgentDefinitionOptions): AgentDefinition<HostContext>`: Fills in the defaults and checks the tools, slots, resolvers and hooks.
 - interface `EffectfulToolSpec`: A tool that changes something outside the conversation, such as sending an email.
+- re-export `Guardrail`
+- re-export `GuardrailInput`
+- re-export `GuardrailVerdict`
 - re-export `HostCost`
 - re-export `HostModelUsage`
 - re-export `HostRecord`
@@ -38,20 +40,26 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - re-export `HostRecordsProvider`
 - re-export `HostRecordStart`
 - re-export `HostRecordStore`
+- re-export `inlineText`
 - function `isClientTool(entry: AgentTool): entry is ClientTool`: Whether a tool in an agent's list is run by the client.
 - re-export `MemoryHostRecordStore`
 - re-export `MeteredSpend`
 - re-export `MeterPrice`
 - re-export `ModelPrice`
+- re-export `ModelProvider`
 - re-export `PriceSheet`
+- re-export `ProposalHook`
+- re-export `ProposalHookContext`
 - interface `ReadOnlyToolSpec`: A tool that only reads, such as a clock or a search.
+- re-export `Resolver`
 - interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
 - type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
+- re-export `SlotDeclaration`
 - interface `StandardToolSchema`: A schema that can both check a value and describe itself as JSON Schema.
-- function `startConversation(definition: AgentDefinition<HostContext>, provider: AgentProvider, rest: undefined extends HostContext ? [options?: StartConversationOptions<HostContext>] : [options: StartConversationOptions<HostContext> & { hostContext: HostContext }]): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
+- function `startConversation(definition: AgentDefinition<HostContext>, provider: ModelProvider, rest: undefined extends HostContext ? [options?: StartConversationOptions<HostContext>] : [options: StartConversationOptions<HostContext> & { hostContext: HostContext }]): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
 - interface `StartConversationOptions`: Where a conversation started with startConversation keeps its log, and who it speaks as.
 - re-export `staticPriceSheet`
 - function `tool(spec: ToolSpec<HostContext, Schema>): ToolHandler`: Builds a tool the model can call from a name, a description, an input schema and a function.

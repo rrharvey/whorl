@@ -22,7 +22,8 @@ import type { StorageDriver } from '@rrharvey/whorl-log'
 import { MemoryDriver } from '@rrharvey/whorl-memory'
 import { inlineText, resumeTurn, runTurn, type TurnResult } from '@rrharvey/whorl-run'
 import type { ToolResult } from '@rrharvey/whorl-tools'
-import { agentRunOptions, type AgentDefinition, type AgentProvider } from './definition.js'
+import type { ModelProvider } from '@rrharvey/whorl-run'
+import { agentRunOptions, type AgentDefinition } from './definition.js'
 
 /** Where a conversation started with {@link startConversation} keeps its log, and who it speaks as. */
 export interface StartConversationOptions<HostContext = unknown> {
@@ -109,7 +110,7 @@ function textOf(writer: ConversationWriter, result: TurnResult): string {
  */
 export async function startConversation<HostContext>(
   definition: AgentDefinition<HostContext>,
-  provider: AgentProvider,
+  provider: ModelProvider,
   ...rest: undefined extends HostContext
     ? [options?: StartConversationOptions<HostContext>]
     : [options: StartConversationOptions<HostContext> & { readonly hostContext: HostContext }]

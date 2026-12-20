@@ -31,9 +31,8 @@ import {
   type AssemblyConfig,
   type AssemblyPolicy,
   type Guardrail,
-  type ModelAdapter,
+  type ModelProvider,
   type ProposalHook,
-  type Renderer,
   type Resolver,
   type SamplingParams,
   type SlotBlockPosition,
@@ -52,7 +51,7 @@ import {
 import { isClientTool, type AgentTool } from './tool.js'
 
 const DEFAULT_BUDGET_LIMIT = 200_000
-const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
+const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 4096, effort: 'low' }
 const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
 
 /**
@@ -91,7 +90,7 @@ export interface AgentDefinitionOptions {
    * They are offered in this order.
    */
   readonly tools?: readonly AgentTool[]
-  /** Defaults to 1024 output tokens at low effort. */
+  /** Defaults to 4,096 output tokens at low effort. */
   readonly sampling?: SamplingParams
   /**
    * Picks the model, the sampling and the tool choice for each step of a turn.
@@ -229,12 +228,6 @@ export interface AgentDefinition<HostContext = unknown> {
   readonly policy?: AssemblyPolicy
   /** The extra assembly settings. Empty when the definition sets none. */
   readonly assembly: AgentAssemblyOptions
-}
-
-/** The model provider a run talks to. A definition never holds one. */
-export interface AgentProvider {
-  readonly renderer: Renderer
-  readonly adapter: ModelAdapter
 }
 
 /**
@@ -392,7 +385,7 @@ function checkableHandler(entry: AgentTool): ToolHandler {
  */
 export function agentRunOptions(
   definition: AgentDefinition,
-  provider: AgentProvider,
+  provider: ModelProvider,
 ): AgentRunOptions {
   const handlers: ToolHandler[] = [
     ...definition.tools.filter((entry): entry is ToolHandler => !isClientTool(entry)),

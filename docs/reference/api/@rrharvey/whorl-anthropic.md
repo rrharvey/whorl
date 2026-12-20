@@ -503,3 +503,25 @@ answer, and retries errors the API marks as retriable.
 #### Returns
 
 [`ModelAdapter`](whorl-run.md#modeladapter)
+
+***
+
+### anthropicProvider()
+
+```ts
+function anthropicProvider(options?): ModelProvider;
+```
+
+Anthropic as one value: the Messages API renderer and an adapter built from
+`options`. The adapter reads `ANTHROPIC_API_KEY` when `options.apiKey` is
+left out.
+
+#### Parameters
+
+##### options?
+
+[`AnthropicAdapterOptions`](#anthropicadapteroptions) = `{}`
+
+#### Returns
+
+[`ModelProvider`](whorl-run.md#modelprovider)

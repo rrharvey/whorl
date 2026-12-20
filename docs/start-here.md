@@ -64,7 +64,7 @@ projection and rebuild it from the log, and the log wins every disagreement.
 
 ## Try it in five minutes
 
-You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 11 or later,
+You need [Node.js](https://nodejs.org) 24 or later, [pnpm](https://pnpm.io) 12 or later,
 an Anthropic API key, and a GitHub token that can read rrharvey's packages. The packages
 are published privately to GitHub Packages, never to the public npm registry. The
 README's [installing section](../README.md#installing-from-github-packages) shows the
@@ -77,14 +77,13 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-**2. Describe your agent.** `whorl-dev` reads `devtools.local.mjs` from the folder you
-run it in. `whorl-dev --config <path>` loads another file, which can be a `.ts` file on
-Node 24.
+**2. Describe your agent.** `whorl-dev` reads `whorl.config.ts` from the folder you run
+it in. Node 24 runs the TypeScript as it is, with no build step.
 
-```js
-// devtools.local.mjs
+```ts
+// whorl.config.ts
 import { createAgent, tool } from '@rrharvey/whorl-agent'
-import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
 
 const time = tool({
   name: 'current_time',
@@ -94,8 +93,7 @@ const time = tool({
 })
 
 export default createAgent({
-  renderer: anthropicRenderer,
-  adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
   model: DEFAULT_MODEL,
   systemPrompt: 'You are a concise assistant.',
   tools: [time],
@@ -112,13 +110,10 @@ crash.
 records as you go.
 
 **4. Look at what you got.** `data/agent.db` now holds every event. Beside it,
-`data/agent.db.secret-key` holds a key Whorl generated on the first run.
-
-> **Keep the key file, and never delete it without the database.** Whorl uses it to
-> make hashes that let you check later what a dropped secret was. If the key is lost,
-> nobody can check those hashes again, and nothing in the database can bring it back. It
-> lives outside the database because it must not sit inside the thing it protects.
-> [`secret-key.md`](./secret-key.md) says how to keep it safe.
+`data/agent.db.secret-key` holds a development key Whorl generated on the first run.
+**Keep the key file with the database and never delete it on its own**, because the hashes
+of dropped secrets can only be checked with it. A server for real users keeps its key in a
+secret store ([`secret-key.md`](./secret-key.md)).
 
 Two defaults are worth knowing:
 
@@ -139,9 +134,9 @@ To talk to the agent from a script or a test, with no server, use `startConversa
 It keeps the log in memory and needs no key file:
 
 <!-- docs-check setup
-import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
 declare const agent: AgentDefinition
-declare const provider: AgentProvider
+declare const provider: ModelProvider
 -->
 
 ```ts

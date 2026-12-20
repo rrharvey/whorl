@@ -90,7 +90,7 @@ describe('defineAgent', () => {
       systemPrompt: 'Answer about weather.',
       systemPromptVersion: 'agent@1',
       tools: [],
-      sampling: { maxOutputTokens: 1024, effort: 'low' },
+      sampling: { maxOutputTokens: 4096, effort: 'low' },
       budgetLimit: 200_000,
       slots: [],
       slotBlockPosition: 'after',

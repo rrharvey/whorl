@@ -26,7 +26,7 @@ The terms are listed in alphabetical order.
 ### Adapter
 
 The code that sends a rendered request to one model provider and reads the reply as it
-streams back. `anthropicAdapter` is the one Whorl ships.
+streams back. `anthropicAdapter` and `openaiAdapter` are the two Whorl ships.
 
 ### Assembly policy
 

@@ -17,13 +17,12 @@
  * `whorl-dev`:
  *
  * ```js
- * // devtools.local.mjs
+ * // whorl.config.ts
  * import { createAgent, tool } from '@rrharvey/whorl-agent'
- * import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+ * import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
  *
  * export default createAgent({
- *   renderer: anthropicRenderer,
- *   adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+ *   provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
  *   model: DEFAULT_MODEL,
  *   systemPrompt: 'You are a concise assistant.',
  *   tools: [myTool],
@@ -34,7 +33,7 @@
  * its own `runTurn` loop against the same database would take that writer
  * over, and `whorl-dev`'s next write would be rejected.
  *
- * The host supplies `renderer` and `adapter`. This package does not import
+ * The host supplies the `provider`. This package does not import
  * `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
  * without a model SDK or an API key.
  *
@@ -43,13 +42,12 @@
 
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import type { HostRecorder, HostRecordsProvider, PriceSheet } from '@rrharvey/whorl-metrics'
-import type { AgentRunConfig, Renderer } from '@rrharvey/whorl-run'
+import type { AgentRunConfig, ModelProvider, Renderer } from '@rrharvey/whorl-run'
 import {
   agentRunOptions,
   defineAgent,
   type AgentDefinition,
   type AgentDefinitionOptions,
-  type AgentProvider,
 } from './definition.js'
 
 export {
@@ -64,10 +62,21 @@ export {
   type AgentAssemblyOptions,
   type AgentDefinition,
   type AgentDefinitionOptions,
-  type AgentProvider,
   type AgentRunOptions,
 } from './definition.js'
-// Re-exported so a `devtools.local.mjs` can write its price sheet and create
+export type { ModelProvider } from '@rrharvey/whorl-run'
+// Re-exported so an agent's hooks, guardrails and slots need no other package.
+export {
+  inlineText,
+  type Guardrail,
+  type GuardrailInput,
+  type GuardrailVerdict,
+  type ProposalHook,
+  type ProposalHookContext,
+  type Resolver,
+} from '@rrharvey/whorl-run'
+export type { SlotDeclaration } from '@rrharvey/whorl-slots'
+// Re-exported so a `whorl.config.ts` can write its price sheet and create
 // its recorder without installing the metrics package itself.
 export {
   createHostRecorder,
@@ -121,7 +130,9 @@ const DEFAULT_DB = 'data/agent.db'
 export interface CreateAgentOptions extends AgentDefinitionOptions, AgentServeOptions {}
 
 /** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
-export interface AgentServeOptions extends AgentProvider {
+export interface AgentServeOptions {
+  /** The model provider every turn talks to, such as `anthropicProvider()`. */
+  readonly provider: ModelProvider
   /**
    * The value every tool, hook and guardrail reads as `host` on each turn
    * `whorl-dev` runs. Whorl never writes it to the log.
@@ -208,7 +219,7 @@ export function agentServeConfig(
   return {
     db,
     hostOptions: {
-      ...agentRunOptions(definition, options),
+      ...agentRunOptions(definition, options.provider),
       ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
     },
     ...(options.prices === undefined ? {} : { prices: options.prices }),

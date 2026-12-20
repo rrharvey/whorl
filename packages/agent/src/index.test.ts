@@ -37,6 +37,8 @@ const ADAPTER: ModelAdapter = {
   },
 }
 
+const PROVIDER = { renderer: RENDERER, adapter: ADAPTER }
+
 describe('createAgent', () => {
   let dir: string
   let db: string
@@ -53,13 +55,12 @@ describe('createAgent', () => {
 
   it('fills in the db path and the sampling and budget defaults', () => {
     const config = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
     })
     expect(config.db).toBe('data/agent.db')
-    expect(config.hostOptions.sampling).toEqual({ maxOutputTokens: 1024, effort: 'low' })
+    expect(config.hostOptions.sampling).toEqual({ maxOutputTokens: 4096, effort: 'low' })
     expect(config.hostOptions.assembly.budgetLimit).toBe(200_000)
     expect(config.hostOptions.assembly.systemPrompt).toEqual({
       text: 'be terse',
@@ -69,23 +70,20 @@ describe('createAgent', () => {
 
   it('passes a step-settings function through to the host, and leaves the key out without one', () => {
     const config = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       stepSettings: STEP_SETTINGS,
     })
     expect(config.hostOptions.stepSettings).toBe(STEP_SETTINGS)
     expect(
-      createAgent({ renderer: RENDERER, adapter: ADAPTER, model: 'm', systemPrompt: 'p' })
-        .hostOptions,
+      createAgent({ provider: PROVIDER, model: 'm', systemPrompt: 'p' }).hostOptions,
     ).not.toHaveProperty('stepSettings')
   })
 
   it('honors an explicit db, budget, sampling, and prompt version', () => {
     const config = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       systemPromptVersion: 'recipe@3',
@@ -101,8 +99,7 @@ describe('createAgent', () => {
 
   it('omits tools when none are given, and registers them when they are', () => {
     const bare = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       db,
@@ -110,8 +107,7 @@ describe('createAgent', () => {
     expect(bare.hostOptions.tools).toBeUndefined()
 
     const withTool = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       db: join(dir, 'other.db'),
@@ -130,8 +126,7 @@ describe('createAgent', () => {
 
   it('leaves the secret key to whorl-dev and writes no file', async () => {
     const config = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       db,
@@ -146,8 +141,7 @@ describe('createAgent', () => {
       prices: { 'fake/fake-model': { inputPerMillion: 1, outputPerMillion: 2 } },
     })
     const base = {
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'p',
       db,
@@ -159,8 +153,7 @@ describe('createAgent', () => {
   it('carries a host records provider into what whorl-dev loads, and leaves it out when none is given', () => {
     const hostRecords = vi.fn<HostRecordsProvider>(async () => [])
     const base = {
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'p',
       db,
@@ -178,8 +171,7 @@ describe('createAgent', () => {
   it('carries a host recorder into what whorl-dev loads, and leaves it out when none is given', () => {
     const hostRecorder = createHostRecorder()
     const base = {
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'p',
       db,
@@ -190,8 +182,7 @@ describe('createAgent', () => {
 
   it('carries the readers a delete waits for, even an empty list', () => {
     const base = {
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'p',
       db,
@@ -203,13 +194,12 @@ describe('createAgent', () => {
 
   it('places a definition in whorl-dev the same way createAgent does', () => {
     const weather = defineAgent({ model: 'fake-model', systemPrompt: 'be terse', maxSteps: 3 })
-    const config = agentServeConfig(weather, { renderer: RENDERER, adapter: ADAPTER, db })
+    const config = agentServeConfig(weather, { provider: PROVIDER, db })
     expect(config.db).toBe(db)
     expect(config.hostOptions.renderer).toBe(RENDERER)
     expect(config.hostOptions.assembly.maxSteps).toBe(3)
     const viaCreate = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       model: 'fake-model',
       systemPrompt: 'be terse',
       maxSteps: 3,
@@ -220,8 +210,7 @@ describe('createAgent', () => {
 
   it('carries the name, the slots and the hooks into what whorl-dev loads', () => {
     const config = createAgent({
-      renderer: RENDERER,
-      adapter: ADAPTER,
+      provider: PROVIDER,
       name: 'notes',
       model: 'fake-model',
       systemPrompt: 'be terse',
