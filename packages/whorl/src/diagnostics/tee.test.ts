@@ -1,4 +1,5 @@
-import { conversationId, eventId, principalId, runId, tenantId, traceId } from '../events/index.js'
+import { conversationId, principalId, runId, tenantId, traceId } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import type { TransientRunEvent } from '../run/index.js'
 import { describe, expect, it } from 'vitest'
 import { deltaAt, faultAt } from './narrow.test-support.js'

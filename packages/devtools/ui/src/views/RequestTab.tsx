@@ -24,7 +24,7 @@ import type {
   StepRecord,
   StepRequest,
   StepSlots,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { isNotConfigured } from '../api.js'
 import { textsOf, type Thing } from '../chat.js'

@@ -5,11 +5,11 @@
 
 import {
   currentPath,
-  foldStream,
   openConversation,
   type CommandContext,
   type ConversationWriter,
 } from '../conversation/index.js'
+import { foldStream } from '../conversation/fold.js'
 import {
   conversationId,
   principalId,

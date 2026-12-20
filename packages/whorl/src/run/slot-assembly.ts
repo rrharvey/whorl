@@ -28,13 +28,21 @@ import type { ResolverRegistry } from './resolver.js'
 import { foldConversationSlotState, foldRunSlotState, mergeRunEvents } from './state-reader.js'
 import type { RunWriter } from './writer.js'
 
-/** The resolver's fresh output didn't match what was pinned when the member was written. */
+/**
+ * The resolver's fresh output didn't match what was pinned when the member was written.
+ *
+ * @stable
+ */
 export interface SlotMemberDrift {
   readonly pinnedHash: ContentHash
   readonly observedHash: ContentHash
 }
 
-/** One member of a slot, ready to render. */
+/**
+ * One member of a slot, ready to render.
+ *
+ * @stable
+ */
 export interface ResolvedSlotMember {
   /** Present for a "set" slot's member; absent for a "register" slot's single value. */
   readonly key?: string
@@ -57,13 +65,19 @@ export interface ResolvedSlotMember {
  * step of every run. Which members those were is the oldest `evictedCount` of
  * the slot's membership at this step's head, so anyone folding the tree can
  * name them — the same fold a rebuild already has to do.
+ *
+ * @stable
  */
 export interface SlotBudgetEviction {
   readonly maxMembers: number
   readonly evictedCount: number
 }
 
-/** One slot with its members resolved to content, ready to render into the model's context. */
+/**
+ * One slot with its members resolved to content, ready to render into the model's context.
+ *
+ * @stable
+ */
 export interface ResolvedSlot {
   readonly slot: string
   /** In render order. Empty means the slot has nothing in it right now. */
@@ -268,6 +282,8 @@ async function resolveSlot(
  * stream instead; passing no `run` while declaring one of those resolves it
  * as empty rather than failing, the same lenient posture the fold takes
  * everywhere else.
+ *
+ * @internal
  */
 export async function resolveTurnSlots(
   declarations: readonly SlotDeclaration[],

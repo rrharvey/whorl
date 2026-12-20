@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { destroyMarkedConversation, openConversation } from '../conversation/index.js'
 import { conversationId as toConversationId, type ConversationId } from '../events/index.js'
 import {
-  checkDeletionGate,
   StreamHub,
-  streamTail,
   type ConversationScope,
   type ReaderRegister,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { checkDeletionGate, streamTail } from '../log/gate.js'
 import { MemoryDriver } from '../memory/index.js'
 import { readStream } from '../run/index.js'
 import type { CaseId, EvalCase, RetentionBasis } from './case.js'

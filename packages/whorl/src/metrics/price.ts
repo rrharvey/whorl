@@ -23,6 +23,8 @@ import type { CostBreakdown, CostFigure } from './record.js'
 /**
  * Rates per million tokens, which is how providers publish them. Per-token
  * rates would be a config file full of `3e-6` that nobody can proofread.
+ *
+ * @stable
  */
 export interface ModelPrice {
   readonly inputPerMillion: number
@@ -31,7 +33,11 @@ export interface ModelPrice {
   readonly cacheWritePerMillion?: number
 }
 
-/** Turns token counts and other quantities into money, for each provider and model. */
+/**
+ * Turns token counts and other quantities into money, for each provider and model.
+ *
+ * @stable
+ */
 export interface PriceSheet {
   /**
    * Stamped on every figure priced under it. Required rather than defaulted,
@@ -53,7 +59,11 @@ export interface PriceSheet {
   priceForMeter?(meter: string): MeterPrice | undefined
 }
 
-/** One unit of a named meter, in the sheet's currency. */
+/**
+ * One unit of a named meter, in the sheet's currency.
+ *
+ * @stable
+ */
 export interface MeterPrice {
   readonly perUnit: number
 }
@@ -66,6 +76,8 @@ export interface MeterPrice {
  * happen where whorl cannot see them, so the host records them in its own
  * store and prices them with {@link priceSpend} against the same sheet the
  * metrics projection uses.
+ *
+ * @stable
  */
 export interface MeteredSpend {
   /** What was used. The price sheet looks it up by this name. */
@@ -73,7 +85,11 @@ export interface MeteredSpend {
   readonly quantity: number
 }
 
-/** The prices a static price sheet holds, with the version stamped on every figure it prices. */
+/**
+ * The prices a static price sheet holds, with the version stamped on every figure it prices.
+ *
+ * @stable
+ */
 export interface PriceSheetSpec {
   readonly version: string
   /** Defaults to `USD`. */
@@ -90,6 +106,8 @@ export interface PriceSheetSpec {
  * Matching is exact, never by prefix. A model name comes from the renderer's
  * own output, and a fuzzy match on something like `claude-opus-*` is how a new
  * model silently gets last year's price.
+ *
+ * @stable
  */
 export function staticPriceSheet(spec: PriceSheetSpec): PriceSheet {
   const prices = new Map(Object.entries(spec.prices))
@@ -102,7 +120,11 @@ export function staticPriceSheet(spec: PriceSheetSpec): PriceSheet {
   }
 }
 
-/** Which model a figure is being priced for. */
+/**
+ * Which model a figure is being priced for.
+ *
+ * @stable
+ */
 export interface PricedModel {
   readonly providerId: string
   readonly model: string
@@ -115,6 +137,8 @@ export interface PricedModel {
  * whole figure rather than dropping the field. Pricing cache reads at the input
  * rate overbills by a known factor and leaving them out underbills, and either
  * produces a number that looks whole and is not.
+ *
+ * @stable
  */
 export function priceUsage(
   usage: NormalizedUsage | undefined,
@@ -191,6 +215,8 @@ function perMillion(tokens: number, rate: number): number {
  * figure, because a total that silently left out the search queries it could
  * not price would look like a bill and not be one. Tokens are zero on this
  * figure because a meter counts no tokens.
+ *
+ * @stable
  */
 export function priceSpend(
   spend: readonly MeteredSpend[],

@@ -27,6 +27,8 @@ import type { ContentTag } from './tags.js'
  *
  * A keyed hash is not anonymity. Equal hashes still mean equal content to anyone
  * holding two records, and the key protects nothing once it leaks.
+ *
+ * @stable
  */
 export type ContentHash = `${string}:${string}`
 
@@ -39,13 +41,21 @@ interface ContentPartBase {
   readonly tags: readonly ContentTag[]
 }
 
-/** Small text carried in the event. Binary is always a `ref`, whatever its size. */
+/**
+ * Small text carried in the event. Binary is always a `ref`, whatever its size.
+ *
+ * @stable
+ */
 export interface InlineContent extends ContentPartBase {
   readonly kind: 'inline'
   readonly data: string
 }
 
-/** Content stored as a blob, named by its uri. */
+/**
+ * Content stored as a blob, named by its uri.
+ *
+ * @stable
+ */
 export interface RefContent extends ContentPartBase {
   readonly kind: 'ref'
   readonly uri: string
@@ -67,6 +77,8 @@ export interface RefContent extends ContentPartBase {
  *
  * It gets its own variant instead of an empty `ref` so that no consumer tries
  * to fetch something that was never going to be there.
+ *
+ * @stable
  */
 export interface DroppedContent extends ContentPartBase {
   readonly kind: 'dropped'
@@ -75,5 +87,7 @@ export interface DroppedContent extends ContentPartBase {
 /**
  * One piece of content on an event: inline bytes, a reference to a stored blob,
  * or a dropped secret.
+ *
+ * @stable
  */
 export type ContentPart = InlineContent | RefContent | DroppedContent

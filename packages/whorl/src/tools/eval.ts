@@ -84,6 +84,8 @@ type MissBehavior<Policy extends MissPolicy> =
  *
  * It never executes live under the shim, so `safeToReplayLive` is meaningless
  * and the miss policy narrows to the two honest answers.
+ *
+ * @stable
  */
 export interface EffectfulEvalSpec extends ToolEvalSpecBase {
   /** Meaningless on an effectful tool, so the type refuses it. */
@@ -102,17 +104,27 @@ export interface EffectfulEvalSpec extends ToolEvalSpecBase {
  * The drift is the point. Holding the input constant is impossible here, so an
  * experiment may opt into running it live and accept that comparisons are no
  * longer apples to apples.
+ *
+ * @stable
  */
 export type ReplayableEvalSpec = ToolEvalSpecBase & {
   readonly safeToReplayLive: true
 } & MissBehavior<MissPolicy>
 
-/** The spec for a read-only tool that may not run during replay. The common case. */
+/**
+ * The spec for a read-only tool that may not run during replay. The common case.
+ *
+ * @stable
+ */
 export type OfflineEvalSpec = ToolEvalSpecBase & {
   readonly safeToReplayLive: false
 } & MissBehavior<OfflineMissPolicy>
 
-/** Either read-only spec. What a {@link ReadOnlyTool} may be registered with. */
+/**
+ * Either read-only spec. What a {@link ReadOnlyTool} may be registered with.
+ *
+ * @stable
+ */
 export type ReadOnlyEvalSpec = ReplayableEvalSpec | OfflineEvalSpec
 
 /**
@@ -121,6 +133,8 @@ export type ReadOnlyEvalSpec = ReplayableEvalSpec | OfflineEvalSpec
  * effectful tool may only `fail` or `simulate`, only a tool claiming
  * `safeToReplayLive` may go `live`, and a tool that declares `stub` must say
  * what it stubs with.
+ *
+ * @stable
  */
 export type ToolEvalSpec = EffectfulEvalSpec | ReadOnlyEvalSpec
 
@@ -131,6 +145,8 @@ export type ToolEvalSpec = EffectfulEvalSpec | ReadOnlyEvalSpec
  * fixture answering a call it was not recorded for. Named and exported rather
  * than inlined into the matcher, so a host can see exactly what opting out
  * costs.
+ *
+ * @internal
  */
 export function defaultEvalSpec(effectful: boolean): ToolEvalSpec {
   const base = {
@@ -142,7 +158,11 @@ export function defaultEvalSpec(effectful: boolean): ToolEvalSpec {
   return effectful ? base : { ...base, safeToReplayLive: false }
 }
 
-/** Whether a spec allows the tier a replay is about to use. */
+/**
+ * Whether a spec allows the tier a replay is about to use.
+ *
+ * @internal
+ */
 export function allowsTier(spec: ToolEvalSpec, tier: string): boolean {
   if (!(MATCH_TIERS as readonly string[]).includes(tier)) {
     return false

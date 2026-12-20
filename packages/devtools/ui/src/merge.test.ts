@@ -1,4 +1,5 @@
-import type { ConversationTimeline, TimelineEvent, TimelineRun } from '../../dist/index.js'
+import type { TimelineRun } from '../../dist/index.js'
+import type { ConversationTimeline, TimelineEvent } from '../../dist/advanced.js'
 import { describe, expect, it } from 'vitest'
 import { conversationReport, event, metrics, report, rollup, run } from './fixtures.test-support.js'
 import { mergeTimeline } from './merge.js'

@@ -1,15 +1,13 @@
 import type { ProviderReasoning } from '@rrharvey/whorl/conversation'
 import { nodeId, toolCallId } from '@rrharvey/whorl/events'
 import {
-  appendGuardrailNotes,
-  guardrailNoteText,
   inlineText,
-  markData,
   renderedHash,
   type Block,
   type RenderedData,
   type RenderInput,
 } from '@rrharvey/whorl/run'
+import { appendGuardrailNotes, guardrailNoteText, markData } from '@rrharvey/whorl/run/advanced'
 import type { ToolDeclaration } from '@rrharvey/whorl/tools'
 import { describe, expect, it } from 'vitest'
 import { anthropicRenderer, RENDERER_VERSION } from './render.js'

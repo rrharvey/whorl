@@ -1,4 +1,5 @@
-import type { ContentPart, ContentTag } from '../events/index.js'
+import type { ContentPart } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import { inlineText } from '../run/index.js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_REVEAL_TAGS, projectContent } from './content.js'

@@ -16,7 +16,11 @@ const TIME_CHARS = 10
 const RANDOM_CHARS = 16
 const MAX_TIME_MS = 2 ** 48 - 1
 
-/** Every ULID is exactly this long. */
+/**
+ * Every ULID is exactly this long.
+ *
+ * @internal
+ */
 export const ULID_LENGTH = TIME_CHARS + RANDOM_CHARS
 
 function encodeTime(ms: number): string {
@@ -44,6 +48,8 @@ function encodeRandom(): string {
 /**
  * Makes a ULID. Tests pass `atMs` to pin the timestamp; real callers leave it
  * alone.
+ *
+ * @stable
  */
 export function ulid(atMs: number = Date.now()): string {
   if (!Number.isInteger(atMs) || atMs < 0 || atMs > MAX_TIME_MS) {
@@ -54,7 +60,11 @@ export function ulid(atMs: number = Date.now()): string {
   return encodeTime(atMs) + encodeRandom()
 }
 
-/** Mints an event ID. */
+/**
+ * Mints an event ID.
+ *
+ * @internal
+ */
 export function newEventId(atMs?: number): EventId {
   return eventId(atMs === undefined ? ulid() : ulid(atMs))
 }
@@ -65,12 +75,18 @@ export function newEventId(atMs?: number): EventId {
  * A ULID like every other minted id here, so a raw log file still sorts nodes
  * into the order they were written. The tree's shape comes from `parentNodeId`,
  * never from comparing two of these.
+ *
+ * @internal
  */
 export function newNodeId(atMs?: number): NodeId {
   return nodeId(atMs === undefined ? ulid() : ulid(atMs))
 }
 
-/** Whether a string is a well-formed ULID: 26 characters of Crockford base 32. */
+/**
+ * Whether a string is a well-formed ULID: 26 characters of Crockford base 32.
+ *
+ * @internal
+ */
 export function isUlid(value: string): boolean {
   if (value.length !== ULID_LENGTH) {
     return false
@@ -85,7 +101,11 @@ export function isUlid(value: string): boolean {
   return value < '8'
 }
 
-/** Reads back the timestamp a ULID was minted with. */
+/**
+ * Reads back the timestamp a ULID was minted with.
+ *
+ * @internal
+ */
 export function ulidTimestamp(value: string): number {
   if (!isUlid(value)) {
     throw new TypeError(`not a ULID: ${value}`)

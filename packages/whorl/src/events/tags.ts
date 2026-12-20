@@ -15,6 +15,11 @@
  * least trusted consumers, and nothing could take it back.
  */
 
+/**
+ * Every content tag, in one list. A tag says what a piece of content is, never who may see it.
+ *
+ * @internal
+ */
 export const CONTENT_TAGS = [
   /** The user's own words and uploads. */
   'user-content',
@@ -35,10 +40,16 @@ export const CONTENT_TAGS = [
  * The launch vocabulary. It will grow — PII subtypes, compliance categories —
  * and growing it breaks nothing, because consumers ignore tags they do not
  * recognize.
+ *
+ * @internal
  */
 export type ContentTag = (typeof CONTENT_TAGS)[number]
 
-/** Whether a string is one of Whorl's content tags. */
+/**
+ * Whether a string is one of Whorl's content tags.
+ *
+ * @internal
+ */
 export function isContentTag(value: string): value is ContentTag {
   return (CONTENT_TAGS as readonly string[]).includes(value)
 }

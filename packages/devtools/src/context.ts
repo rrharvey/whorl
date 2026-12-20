@@ -18,26 +18,19 @@
  * record.
  */
 
-import { foldStream, pathTo } from '@rrharvey/whorl/conversation'
+import { pathTo } from '@rrharvey/whorl/conversation'
+import { foldStream } from '@rrharvey/whorl/conversation/advanced'
 import type { RunId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
-  CHARS_4,
   CONTEXT_ASSEMBLED,
   DEFAULT_POLICY,
   hasValue,
   isStated,
-  keptNodes,
   readStream,
   renderedHash,
   resolveConfig,
   RUN_EVENT_VERSIONS,
-  skillHeldTools,
-  LOAD_SKILL_TOOL,
-  systemRegion,
-  unknownPart,
-  utf8Bytes,
-  appendGuardrailNotes,
   type Block,
   type ContextAssembledPayload,
   type GuardrailNote,
@@ -49,6 +42,16 @@ import {
   type SamplingParams,
   type ToolChoice,
 } from '@rrharvey/whorl/run'
+import {
+  CHARS_4,
+  keptNodes,
+  skillHeldTools,
+  LOAD_SKILL_TOOL,
+  systemRegion,
+  unknownPart,
+  utf8Bytes,
+  appendGuardrailNotes,
+} from '@rrharvey/whorl/run/advanced'
 import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'
@@ -56,6 +59,8 @@ import { slotReader, type SlotReader, type SlotSource } from './slots.js'
 /**
  * What rebuilding a run's requests needs: the renderer, and the agent's slots
  * and tools when it has them.
+ *
+ * @internal
  */
 export interface VerifyOptions {
   readonly renderer: Renderer
@@ -90,7 +95,11 @@ export interface VerifyOptions {
 
 const DEFAULT_BUDGET_LIMIT = 10_000_000
 
-/** Whether one step's request could be rebuilt to the same bytes, and if not, why. */
+/**
+ * Whether one step's request could be rebuilt to the same bytes, and if not, why.
+ *
+ * @advanced
+ */
 export type StepVerification =
   | {
       readonly stepIndex: number
@@ -121,10 +130,16 @@ export type StepVerification =
  * The two must never collapse into one "not verified": an agent gating on
  * this needs to tell "this run's record is wrong" apart from "this build
  * cannot fully check this run."
+ *
+ * @advanced
  */
 export type VerificationStatus = 'clean' | 'diverged' | 'incomplete'
 
-/** Whether each step of a run can be rebuilt from the log to the same bytes it sent. */
+/**
+ * Whether each step of a run can be rebuilt from the log to the same bytes it sent.
+ *
+ * @advanced
+ */
 export interface RunVerification {
   readonly runId: RunId
   readonly steps: readonly StepVerification[]
@@ -137,7 +152,11 @@ function statusOf(steps: readonly StepVerification[]): VerificationStatus {
   return 'clean'
 }
 
-/** Rebuilds every step of a run from the record, and checks each one's hash. */
+/**
+ * Rebuilds every step of a run from the record, and checks each one's hash.
+ *
+ * @internal
+ */
 export async function verifyRun(
   driver: StorageDriver,
   scope: ConversationScope,
@@ -156,6 +175,8 @@ export async function verifyRun(
  * call's arguments, or a tool result's content. `bytes` counts every string of
  * the part that enters the request, which for a tool call includes its id and
  * name. That is the same count the assembly policy budgets with.
+ *
+ * @advanced
  */
 export interface RequestPart {
   readonly kind: RenderedPart['kind']
@@ -187,6 +208,8 @@ export interface RequestPart {
  *
  * `region` says which of the policy's three stretches the block belongs to:
  * the system section, the slot block, or the transcript of messages.
+ *
+ * @advanced
  */
 export interface RequestBlock {
   /**
@@ -224,6 +247,8 @@ export interface RequestBlock {
 /**
  * What a step's `context.assembled` record states about the request, read
  * straight off the record. A step that cannot be rebuilt still has these.
+ *
+ * @advanced
  */
 export interface StepRecord {
   readonly model: string
@@ -287,7 +312,11 @@ interface RebuiltRequest {
   readonly record: StepRecord
 }
 
-/** A tool a skill held back on one step: its name, and the skills whose load would offer it. */
+/**
+ * A tool a skill held back on one step: its name, and the skills whose load would offer it.
+ *
+ * @internal
+ */
 export interface HeldTool {
   readonly name: string
   readonly skills: readonly string[]
@@ -297,6 +326,8 @@ export interface HeldTool {
  * One step's request, rebuilt from the record: the exact bytes the renderer
  * would send, as text, and the blocks they were rendered from. `status` says
  * whether the bytes' hash is the recorded one.
+ *
+ * @advanced
  */
 export type StepRequest =
   | ({ readonly stepIndex: number; readonly status: 'match' } & RebuiltRequest)
@@ -332,6 +363,8 @@ export type StepRequest =
  * The record keeps a hash of the request and never the request itself. A
  * rebuild whose hash matches is byte for byte what the provider received,
  * including whatever wrapping the renderer put around each part.
+ *
+ * @internal
  */
 export async function stepRequest(
   driver: StorageDriver,

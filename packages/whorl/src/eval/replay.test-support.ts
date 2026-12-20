@@ -21,7 +21,6 @@ import {
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import {
   inlineText,
-  proposalHookRegistry,
   runTurn,
   type ModelAdapter,
   type ModelResponse,
@@ -33,9 +32,9 @@ import {
   type StepSettingsFunction,
   type TurnResult,
 } from '../run/index.js'
+import { proposalHookRegistry } from '../run/hook.js'
 import type { SlotDeclaration } from '../slots/index.js'
 import {
-  ToolError,
   toolRegistry,
   type EffectfulTool,
   type ReadOnlyEvalSpec,
@@ -43,6 +42,7 @@ import {
   type ToolRegistry,
   type ToolResult,
 } from '../tools/index.js'
+import { ToolError } from '../tools/execute.js'
 import type { CommandContext } from '../conversation/index.js'
 import type { RetentionBasis } from './case.js'
 import type { DatasetStore } from './dataset-store.js'

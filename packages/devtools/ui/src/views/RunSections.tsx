@@ -7,6 +7,7 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
+import type { TimelineRun } from '../../../dist/index.js'
 import type {
   HostRecordsState,
   TimelineEvent,
@@ -16,8 +17,7 @@ import type {
   StepRequest,
   StepVerification,
   SuspendedCallView,
-  TimelineRun,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
 import type { ScoreRecord } from '../api.js'
@@ -31,7 +31,7 @@ import { formatExactMs, formatRollup, formatShare, recordedText } from '../forma
 import type { RunSection } from '../outline.js'
 import { Callout, CliFoot, ExactParts } from './pieces.jsx'
 import { recordedPart } from '../components/ContentParts.jsx'
-import type { ContentSummary } from '../../../dist/index.js'
+import type { ContentSummary } from '../../../dist/advanced.js'
 import { costGaps } from '../run-report.js'
 
 /** One titled block of the side panel. */

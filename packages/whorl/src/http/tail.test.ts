@@ -1,19 +1,14 @@
 import {
   conversationId,
-  encodeEvent,
-  eventId,
   principalId,
   tenantId,
   traceId,
   type ConversationScopedEvent,
 } from '../events/index.js'
-import {
-  LocalLogNotifier,
-  openWriter,
-  StreamHub,
-  type StorageDriver,
-  type StreamId,
-} from '../log/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { eventId } from '../events/ids.js'
+import { LocalLogNotifier, StreamHub, type StorageDriver, type StreamId } from '../log/index.js'
+import { openWriter } from '../log/writer.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tailStream } from './tail.js'

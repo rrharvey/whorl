@@ -31,7 +31,7 @@
  * push the shared part down into `packages/log` rather than copy this.
  */
 
-import { decodeEvent } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type {
   ConversationScope,
   LogRecord,
@@ -40,7 +40,7 @@ import type {
   StreamId,
   StreamSubscription,
 } from '../log/index.js'
-import { streamKey } from '../log/index.js'
+import { streamKey } from '../log/stream.js'
 import { classifyReaderFault, messageOf } from './fault.js'
 import type { Sampler } from './sample.js'
 import { SAMPLE_ALL } from './sample.js'
@@ -54,6 +54,8 @@ const READER_NAME = 'diagnostics'
 /**
  * What the diagnostics reader needs: the driver, the shared hub, the sink, and
  * an optional sampler.
+ *
+ * @stable
  */
 export interface DiagnosticsReaderConfig {
   readonly driver: StorageDriver
@@ -70,6 +72,8 @@ export interface DiagnosticsReaderConfig {
 /**
  * The diagnostics reader. It follows streams through the shared hub and hands
  * trace records to the sink.
+ *
+ * @stable
  */
 export interface DiagnosticsReader {
   /** Starts reading one stream. Resolves once everything it will replay has been handed over. */
@@ -125,6 +129,8 @@ interface Followed {
 /**
  * Creates the diagnostics reader. It keeps no store and saves no position, so a
  * host must never list it as a reader a deletion waits for.
+ *
+ * @stable
  */
 export function createDiagnosticsReader(config: DiagnosticsReaderConfig): DiagnosticsReader {
   const sink = safeSink(config.sink)

@@ -16,13 +16,13 @@
 
 import type { PostgresDriver } from '../index.js'
 import {
-  totalUp,
   type MetricsBatch,
   type MetricsRecord,
   type MetricsStore,
   type MetricsTotals,
   type TotalsQuery,
 } from '@rrharvey/whorl/metrics'
+import { totalUp } from '@rrharvey/whorl/metrics/advanced'
 import {
   appendRecords,
   countRecords,
@@ -32,12 +32,18 @@ import {
 } from './records.js'
 import { prepareStoreSchema } from './schema.js'
 
-/** Which metrics rows to read from the Postgres metrics store. */
+/**
+ * Which metrics rows to read from the Postgres metrics store.
+ *
+ * @stable
+ */
 export type MetricsQuery = RecordQuery
 
 /**
  * The metrics store on Postgres. It writes metrics rows and the reader's
  * position in one transaction.
+ *
+ * @stable
  */
 export class PostgresMetricsStore implements MetricsStore {
   /**

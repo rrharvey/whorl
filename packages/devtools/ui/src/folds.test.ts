@@ -1,4 +1,4 @@
-import type { ConversationTreeView } from '../../dist/index.js'
+import type { ConversationTreeView } from '../../dist/advanced.js'
 import { describe, expect, it } from 'vitest'
 import {
   callUpTo,

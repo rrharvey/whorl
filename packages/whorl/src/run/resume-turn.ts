@@ -57,7 +57,7 @@ import {
   type TurnResult,
 } from './loop.js'
 import type { ModelResponse } from './model.js'
-import { NO_TOOLS } from '../tools/index.js'
+import { NO_TOOLS } from '../tools/execute.js'
 import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
 import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
@@ -75,6 +75,8 @@ import { openRun, type StageRefs } from './writer.js'
  * `fulfiller` does carry over, and has to: a resumed run takes more steps, and
  * a tool call on one of those steps is answered the same way as a call on any
  * other step.
+ *
+ * @stable
  */
 export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'eval'> {
   /** The run to resume. */
@@ -245,6 +247,8 @@ function pausedResponse(
 /**
  * Submits a client's result for a suspended call and, if the run has more to
  * do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+ *
+ * @stable
  */
 export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult> {
   const policy = request.policy ?? DEFAULT_POLICY

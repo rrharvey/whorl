@@ -15,22 +15,40 @@
 import { textHash } from './content.js'
 import type { ContentHash, ContentPart } from '../events/index.js'
 
-/** The tool the model calls to read a skill's full text. */
+/**
+ * The tool the model calls to read a skill's full text.
+ *
+ * @advanced
+ */
 export const LOAD_SKILL_TOOL = 'load_skill'
 
-/** The tool the model calls to read one of a skill's reference files. */
+/**
+ * The tool the model calls to read one of a skill's reference files.
+ *
+ * @internal
+ */
 export const READ_SKILL_FILE_TOOL = 'read_skill_file'
 
-/** The tag around a loaded skill's instructions. */
+/**
+ * The tag around a loaded skill's instructions.
+ *
+ * @internal
+ */
 export const SKILL_TAG = 'skill'
 
-/** The tag around the catalog in the system part. */
+/**
+ * The tag around the catalog in the system part.
+ *
+ * @internal
+ */
 export const SKILL_CATALOG_TAG = 'skills'
 
 /**
  * One line of the catalog: what the model reads to decide whether to load a
  * skill. The skill's full text is not here. The model reads that only after it
  * asks.
+ *
+ * @stable
  */
 export interface SkillCatalogEntry {
   readonly name: string
@@ -60,6 +78,8 @@ const SKILL_TAG_START = new RegExp(
  * The policy runs this over every tool result except a real `load_skill`
  * result, and over every slot member. Without it, a web page a tool fetched
  * could hold `<skill name="x">` and pose as instructions from the host.
+ *
+ * @internal
  */
 export function escapeSkillTags(text: string): string {
   return text.replace(SKILL_TAG_START, '&lt;')
@@ -75,12 +95,18 @@ export function escapeSkillTags(text: string): string {
  *
  * The built `load_skill` tool calls this, so the tool node holds exactly the
  * text the model reads.
+ *
+ * @internal
  */
 export function markSkill(name: string, version: string, text: string): string {
   return `${skillOpening(name, version)}\n${escapeSkillTags(text)}\n</${SKILL_TAG}>`
 }
 
-/** The opening tag {@link markSkill} writes, which is how a reader finds an earlier load of the same skill. */
+/**
+ * The opening tag {@link markSkill} writes, which is how a reader finds an earlier load of the same skill.
+ *
+ * @internal
+ */
 export function skillOpening(name: string, version: string): string {
   const attribute = (value: string): string => escapeSkillTags(JSON.stringify(value))
   return `<${SKILL_TAG} name=${attribute(name)} version=${attribute(version)}>`
@@ -94,6 +120,8 @@ export function skillOpening(name: string, version: string): string {
  * changes it, so the system part reads the same on every step and stays
  * cached. Each description is folded onto one line, because the catalog is a
  * list with one skill per line.
+ *
+ * @internal
  */
 export function skillCatalog(entries: readonly SkillCatalogEntry[]): string | undefined {
   if (entries.length === 0) return undefined
@@ -109,12 +137,20 @@ export function skillCatalog(entries: readonly SkillCatalogEntry[]): string | un
   ].join('\n')
 }
 
-/** The hash a restated `skills` carries, over exactly what the record states. */
+/**
+ * The hash a restated `skills` carries, over exactly what the record states.
+ *
+ * @internal
+ */
 export function skillsHash(entries: readonly SkillCatalogEntry[]): ContentHash {
   return textHash(JSON.stringify(entries))
 }
 
-/** A message on the conversation path, with only what finding skill loads reads. */
+/**
+ * A message on the conversation path, with only what finding skill loads reads.
+ *
+ * @advanced
+ */
 export interface SkillPathMessage {
   readonly role: string
   readonly parts: readonly ContentPart[]
@@ -129,6 +165,8 @@ export interface SkillPathMessage {
  * Kept means among the newest `limit` results that are not errors. That is
  * the count the default policy keeps from trimming, so a skill whose load is
  * here is one the model can still read. An older load may have been trimmed.
+ *
+ * @internal
  */
 export function keptSkillLoads(
   path: readonly SkillPathMessage[],
@@ -167,6 +205,8 @@ function leadingText(parts: readonly ContentPart[]): string {
  * skills that name it has a kept load on the path. Two skills may name the
  * same tool, and a kept load of either one offers it. `limit` is how many
  * loads are kept, which is the `keepNewestResults` of the `load_skill` tool.
+ *
+ * @advanced
  */
 export function skillHeldTools(
   skills: readonly SkillCatalogEntry[],
@@ -203,6 +243,8 @@ export function skillHeldTools(
  *
  * Checked before a run starts, because a misspelled name would otherwise
  * leave a tool the model can never be offered, and nothing would say why.
+ *
+ * @internal
  */
 export function checkSkillTools(
   skills: readonly SkillCatalogEntry[],

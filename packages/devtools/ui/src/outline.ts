@@ -12,7 +12,7 @@
  * section adds `/` and its name to its parent's id.
  */
 
-import type { RunReport } from '../../dist/index.js'
+import type { RunReport } from '../../dist/advanced.js'
 import type { Thing } from './chat.js'
 import { buildTrace, runRow, type TraceRow } from './trace.js'
 

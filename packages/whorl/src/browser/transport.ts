@@ -11,11 +11,8 @@
  */
 
 import type { ClientEvent } from '../client/index.js'
-import {
-  CLIENT_PROTOCOL_HEADER,
-  CLIENT_PROTOCOL_VERSION,
-  UNSUPPORTED_PROTOCOL,
-} from '../client/index.js'
+import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/index.js'
+import { UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
 import {
   NoSuchRunError,
   RunNotRunningError,
@@ -112,6 +109,8 @@ function httpError(status: number, body: unknown, message: string): WhorlHttpErr
  * `{ authorization: 'Bearer ...' }`. A function is called again before every
  * request and every stream reconnect, so a refreshed token is picked up
  * without building a new client.
+ *
+ * @stable
  */
 export type RequestHeaders =
   | Readonly<Record<string, string>>

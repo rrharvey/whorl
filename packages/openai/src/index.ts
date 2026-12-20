@@ -9,22 +9,10 @@
  * @packageDocumentation
  */
 
-export {
-  DEFAULT_MODEL,
-  openaiRenderer,
-  PROVIDER_ID,
-  RENDERER_VERSION,
-  takesCacheMarks,
-} from './render.js'
+export { DEFAULT_MODEL, openaiRenderer, takesCacheMarks } from './render.js'
 
 // `ResponsesClient` rides along because `OpenAIAdapterOptions.client` asks for
 // one, and a caller bringing a proxied client or a test double has to be able
 // to name the shape it must satisfy.
-export {
-  openaiAdapter,
-  ResponseFailedError,
-  usageOf,
-  type OpenAIAdapterOptions,
-  type ResponsesClient,
-} from './adapter.js'
+export { openaiAdapter, type OpenAIAdapterOptions, type ResponsesClient } from './adapter.js'
 export { openaiProvider } from './provider.js'

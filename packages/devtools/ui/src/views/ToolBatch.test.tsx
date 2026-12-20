@@ -4,7 +4,7 @@
  * beside.
  */
 
-import type { TimelineEvent } from '../../../dist/index.js'
+import type { TimelineEvent } from '../../../dist/advanced.js'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
 import type { ChatToolCall, Thing } from '../chat.js'

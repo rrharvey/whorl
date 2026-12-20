@@ -16,13 +16,12 @@
  * on its line.
  */
 
+import type { HostRecord, TimelineRun } from '../../../dist/index.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
-  HostRecord,
   TimelineEvent,
-  TimelineRun,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'
 import {

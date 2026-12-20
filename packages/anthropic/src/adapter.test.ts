@@ -5,12 +5,8 @@ import {
   APIError,
   APIUserAbortError,
 } from '@anthropic-ai/sdk'
-import {
-  ModelStreamError,
-  type ModelDelta,
-  type ModelRetryNotice,
-  type ProviderRequest,
-} from '@rrharvey/whorl/run'
+import { type ModelDelta, type ModelRetryNotice, type ProviderRequest } from '@rrharvey/whorl/run'
+import { ModelStreamError } from '@rrharvey/whorl/run/advanced'
 import { describe, expect, it } from 'vitest'
 import {
   anthropicAdapter,

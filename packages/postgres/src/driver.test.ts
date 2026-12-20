@@ -9,12 +9,12 @@
 
 import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
 import {
-  openWriter,
   StaleEpochError,
   DestroyRacedError,
   StreamDestroyedError,
   type StreamId,
 } from '@rrharvey/whorl/log'
+import { openWriter } from '@rrharvey/whorl/log/advanced'
 import { Client, Pool } from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PostgresDriver } from './driver.js'

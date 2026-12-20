@@ -27,7 +27,11 @@ import {
   type ToolInputSchema,
 } from './schema.js'
 
-/** What `run` may answer with. A plain string is shorthand for `{ content: string }`. */
+/**
+ * What `run` may answer with. A plain string is shorthand for `{ content: string }`.
+ *
+ * @stable
+ */
 export type ToolOutcome = ToolResult | string
 
 interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
@@ -65,7 +69,11 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
 
 type PlainSchema = Readonly<Record<string, unknown>>
 
-/** A tool that only reads, such as a clock or a search. */
+/**
+ * A tool that only reads, such as a clock or a search.
+ *
+ * @stable
+ */
 export interface ReadOnlyToolSpec<
   HostContext = unknown,
   Schema extends ToolInputSchema = PlainSchema,
@@ -83,7 +91,11 @@ export interface ReadOnlyToolSpec<
   readonly evalSpec?: ReadOnlyEvalSpec
 }
 
-/** A tool that changes something outside the conversation, such as sending an email. */
+/**
+ * A tool that changes something outside the conversation, such as sending an email.
+ *
+ * @stable
+ */
 export interface EffectfulToolSpec<
   HostContext = unknown,
   Schema extends ToolInputSchema = PlainSchema,
@@ -97,7 +109,11 @@ export interface EffectfulToolSpec<
   readonly evalSpec?: EffectfulEvalSpec
 }
 
-/** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
+/**
+ * What `tool` needs to build a tool: its name, description, input schema and `run` function.
+ *
+ * @stable
+ */
 export type ToolSpec<HostContext = unknown, Schema extends ToolInputSchema = PlainSchema> =
   | ReadOnlyToolSpec<HostContext, Schema>
   | EffectfulToolSpec<HostContext, Schema>
@@ -115,6 +131,8 @@ function toResult(outcome: ToolOutcome): ToolResult {
  * arguments are typed from it. To type `context.host` as well, annotate the
  * context parameter, `(args, context: ToolContext<Db>) => ...`, because a type
  * argument written out by hand stops TypeScript from inferring the schema's.
+ *
+ * @stable
  */
 export function tool<HostContext = unknown, Schema extends ToolInputSchema = PlainSchema>(
   spec: ToolSpec<HostContext, Schema>,
@@ -187,7 +205,11 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
   }
 }
 
-/** What `clientTool` needs: the tool as the model sees it, and how long a call may wait. */
+/**
+ * What `clientTool` needs: the tool as the model sees it, and how long a call may wait.
+ *
+ * @stable
+ */
 export interface ClientToolSpec {
   readonly name: string
   readonly description: string
@@ -202,16 +224,28 @@ export interface ClientToolSpec {
   readonly suspensionTimeoutMs?: number
 }
 
-/** A tool the client runs, such as a confirm dialog. Build one with {@link clientTool}. */
+/**
+ * A tool the client runs, such as a confirm dialog. Build one with {@link clientTool}.
+ *
+ * @stable
+ */
 export interface ClientTool {
   readonly clientSide: true
   readonly declaration: ReadOnlyTool & { readonly clientSide: true }
 }
 
-/** Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs. */
+/**
+ * Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
+ *
+ * @stable
+ */
 export type AgentTool = ToolHandler | ClientTool
 
-/** Whether a tool in an agent's list is run by the client. */
+/**
+ * Whether a tool in an agent's list is run by the client.
+ *
+ * @stable
+ */
 export function isClientTool(entry: AgentTool): entry is ClientTool {
   return 'clientSide' in entry
 }
@@ -220,6 +254,8 @@ export function isClientTool(entry: AgentTool): entry is ClientTool {
  * Builds a tool that the client runs, such as a confirm dialog or a file
  * picker. It has no `run`. When the model calls it, the run pauses, the
  * client answers on the run's tool-result route, and the run carries on.
+ *
+ * @stable
  */
 export function clientTool(spec: ClientToolSpec): ClientTool {
   return {

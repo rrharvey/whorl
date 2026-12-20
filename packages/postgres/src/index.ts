@@ -11,4 +11,4 @@
  */
 
 export { PostgresDriver, saveCheckpointWith, type PostgresDriverOptions } from './driver.js'
-export { DEFAULT_SCHEMA, SCHEMA_VERSION } from './schema.js'
+export { SCHEMA_VERSION } from './schema.js'

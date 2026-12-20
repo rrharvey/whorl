@@ -4,12 +4,12 @@
  */
 
 import {
-  foldStream,
   openConversation,
   type CommandContext,
   type ConversationWriter,
   type ToolCall,
 } from '../conversation/index.js'
+import { foldStream } from '../conversation/fold.js'
 import {
   conversationId,
   principalId,

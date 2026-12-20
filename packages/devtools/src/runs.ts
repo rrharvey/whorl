@@ -9,9 +9,11 @@
  * makes. Nothing here duplicates that walk.
  */
 
-import type { Actor, DurableEvent, Initiator, RunId, ToolCallId } from '@rrharvey/whorl/events'
+import type { DurableEvent, Initiator, RunId, ToolCallId } from '@rrharvey/whorl/events'
+import type { Actor } from '@rrharvey/whorl/events/advanced'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import { listRecordedRuns, type RecordedRun, type RunOutcome } from '@rrharvey/whorl/eval'
+import { type RecordedRun, type RunOutcome } from '@rrharvey/whorl/eval'
+import { listRecordedRuns } from '@rrharvey/whorl/eval/advanced'
 import {
   MODEL_REQUEST_STARTED,
   MODEL_RESPONSE_COMPLETED,
@@ -36,7 +38,11 @@ import {
 } from '@rrharvey/whorl/run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
-/** One run in a list: when it started and ended, its kind, agent and outcome. */
+/**
+ * One run in a list: when it started and ended, its kind, agent and outcome.
+ *
+ * @stable
+ */
 export interface RunListing extends RecordedRun {
   readonly startedAt?: number
   readonly endedAt?: number
@@ -46,7 +52,11 @@ export interface RunListing extends RecordedRun {
   readonly agent?: string
 }
 
-/** Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in. */
+/**
+ * Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
+ *
+ * @internal
+ */
 export async function listRuns(
   driver: StorageDriver,
   scope: ConversationScope,
@@ -94,7 +104,11 @@ function stringField(
   return typeof value === 'string' ? value : undefined
 }
 
-/** One entry in a run's trace, in the order it was written. */
+/**
+ * One entry in a run's trace, in the order it was written.
+ *
+ * @advanced
+ */
 export interface TraceEntry {
   /** The event's own id. Other events point at it as their cause. */
   readonly id: string
@@ -121,6 +135,8 @@ export interface TraceEntry {
  * The envelope fields an event carries beside its payload that say who it is
  * from and which rules read it. The ids that place an event, such as `seq`,
  * `runId` and `toolCallId`, sit on the event itself.
+ *
+ * @advanced
  */
 export interface EventEnvelope {
   /** Envelope version. */
@@ -154,7 +170,11 @@ export function envelopeOf(event: DurableEvent): EventEnvelope {
   }
 }
 
-/** Everything a run did, in order, with counts of steps, model calls and tool calls. */
+/**
+ * Everything a run did, in order, with counts of steps, model calls and tool calls.
+ *
+ * @advanced
+ */
 export interface RunTrace {
   readonly runId: RunId
   readonly outcome: RunOutcome
@@ -165,7 +185,11 @@ export interface RunTrace {
   readonly totalMs?: number
 }
 
-/** A run's stream, folded into an ordered trace with a duration on every call that has one. */
+/**
+ * A run's stream, folded into an ordered trace with a duration on every call that has one.
+ *
+ * @internal
+ */
 export async function runTrace(
   driver: StorageDriver,
   scope: ConversationScope,
@@ -233,7 +257,11 @@ export function traceOf(runId: RunId, events: readonly DurableEvent[]): RunTrace
   }
 }
 
-/** A client-side tool call a run is waiting on. */
+/**
+ * A client-side tool call a run is waiting on.
+ *
+ * @advanced
+ */
 export interface SuspendedCallView {
   readonly toolCallId: ToolCallId
   readonly name: string
@@ -250,6 +278,8 @@ export interface SuspendedCallView {
  * arguments come off the call's own `tool.call.requested`, summarized the
  * same way every other content this package shows is, so nothing here reveals
  * a secret the tags already say to drop.
+ *
+ * @internal
  */
 export async function suspendedCall(
   driver: StorageDriver,

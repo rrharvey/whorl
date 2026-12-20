@@ -30,7 +30,6 @@ import {
 } from '@rrharvey/whorl/events'
 import type { ConversationScope } from '@rrharvey/whorl/log'
 import {
-  DEFAULT_POLICY_VERSION,
   inlineText,
   readStream,
   runTurn,
@@ -39,6 +38,7 @@ import {
   type RenderInput,
   type TransientRunEvent,
 } from '@rrharvey/whorl/run'
+import { DEFAULT_POLICY_VERSION } from '@rrharvey/whorl/run/advanced'
 import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
 import { openaiAdapter } from './adapter.js'

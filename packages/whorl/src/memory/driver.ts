@@ -16,9 +16,6 @@ import {
   DestroyRacedError,
   StaleEpochError,
   StreamDestroyedError,
-  blobHash,
-  blobUri,
-  streamKey,
   type AppendHandle,
   type BlobRecord,
   type Checkpoint,
@@ -31,6 +28,8 @@ import {
   type StreamId,
   type VerifiedTail,
 } from '../log/index.js'
+import { blobHash, blobUri } from '../log/driver.js'
+import { streamKey } from '../log/stream.js'
 
 interface StreamState {
   readonly id: StreamId
@@ -62,6 +61,11 @@ function blobNamespace(scope: ConversationScope): string {
   return `${scope.tenantId}:${scope.conversationId}`
 }
 
+/**
+ * A storage driver that keeps the log in memory, for tests and short-lived tools.
+ *
+ * @stable
+ */
 export class MemoryDriver implements StorageDriver {
   readonly #streams = new Map<string, StreamState>()
   /** Reader positions, by stream key and then reader name. */

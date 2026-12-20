@@ -4,7 +4,7 @@
  * click, kept out of the keyboard's walk, and counted in the run's cost.
  */
 
-import type { ConversationTimeline, TimelineEvent } from '../../../dist/index.js'
+import type { ConversationTimeline, TimelineEvent } from '../../../dist/advanced.js'
 import { fireEvent, render, waitFor } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {

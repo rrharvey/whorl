@@ -1,7 +1,5 @@
 import {
   conversationId,
-  encodeEvent,
-  eventId,
   principalId,
   runId,
   tenantId,
@@ -10,6 +8,8 @@ import {
   type ConversationScopedEvent,
   type RunScopedEvent,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { eventId } from '../events/ids.js'
 import { CONVERSATION_DELETION_MARKED } from '../conversation/index.js'
 import { StreamHub, type LogRecord, type StreamId } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'

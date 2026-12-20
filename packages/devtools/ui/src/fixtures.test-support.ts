@@ -9,16 +9,15 @@
  */
 
 import type { Place } from './router.js'
+import type { HostRecord, TimelineRun } from '../../dist/index.js'
 import type {
   ConversationReport,
   ConversationTimeline,
   ConversationTreeView,
   CostRollup,
-  HostRecord,
   RunReport,
   TimelineEvent,
-  TimelineRun,
-} from '../../dist/index.js'
+} from '../../dist/advanced.js'
 
 // The type parameter appears only in the return on purpose: which brand is
 // meant comes from where the value is being put, never from the string itself.

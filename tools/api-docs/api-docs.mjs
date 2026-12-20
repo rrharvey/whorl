@@ -5,7 +5,8 @@
 // as a small diff in review.
 //
 //   node tools/api-docs/api-docs.mjs write   rewrite docs/reference/api and every API.md
-//   node tools/api-docs/api-docs.mjs check   fail on a stale page or summary, or an export with no comment
+//   node tools/api-docs/api-docs.mjs check   fail on a stale page or summary, an export with no comment,
+//                                            or an export whose tier tag does not match its entry
 //
 // TypeDoc reads the sources with the TypeScript 6 copy this package depends on,
 // because TypeScript 7 has no JavaScript API for it to call. Nothing here
@@ -15,7 +16,7 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import { Application, ReflectionKind } from 'typedoc'
+import { Application, OptionDefaults, ReflectionKind } from 'typedoc'
 import { anchorsOf } from '../../scripts/docs.mjs'
 
 const ROOT = new URL('../..', import.meta.url).pathname
@@ -102,7 +103,10 @@ async function render(out) {
     // page stale.
     disableSources: true,
     excludePrivate: true,
-    excludeInternal: true,
+    // An export tagged @internal must not reach a public entry. Keeping it in
+    // the project lets the check below name it.
+    excludeInternal: false,
+    modifierTags: [...OptionDefaults.modifierTags, ...TIERS.map((tier) => `@${tier}`)],
     hidePageHeader: true,
     hideBreadcrumbs: true,
     useCodeBlocks: true,
@@ -176,6 +180,58 @@ function undocumented(project) {
   return missing
 }
 
+// Every export carries one of these tags. A stable export keeps its shape until
+// the next major release. An advanced export may change in any minor release,
+// and it lives in an entry whose name ends in /advanced so an import shows the
+// choice. An internal export is for Whorl's own modules and stays out of every
+// entry.
+const TIERS = ['stable', 'advanced', 'internal']
+
+function tierOf(reflection) {
+  const comments = [
+    reflection.comment,
+    ...(reflection.signatures ?? []).map((signature) => signature.comment),
+  ]
+  const tags = new Set()
+  for (const comment of comments) {
+    for (const tier of TIERS) if (comment?.modifierTags.has(`@${tier}`)) tags.add(tier)
+  }
+  return [...tags]
+}
+
+function entryTier(name) {
+  return name.endsWith('/advanced') ? 'advanced' : 'stable'
+}
+
+// Each export's tag has to match its entry: stable in a plain entry, advanced in
+// an /advanced one. A re-export is held to its target's tag.
+function mistiered(project) {
+  const problems = []
+  for (const module of project.children ?? []) {
+    const want = entryTier(module.name)
+    for (const child of module.children ?? []) {
+      const target =
+        child.kind === ReflectionKind.Reference ? child.getTargetReflectionDeep() : child
+      const tiers = tierOf(target)
+      const where = `${module.name}: ${child.name}`
+      if (tiers.length === 0) {
+        problems.push(
+          `${where} has no tier tag\n  fix: add @${want} to its comment, or move it to the entry its tier belongs in`,
+        )
+      } else if (tiers.length > 1) {
+        problems.push(`${where} has more than one tier tag (${tiers.join(', ')})\n  fix: keep one`)
+      } else if (tiers[0] !== want) {
+        const fix =
+          tiers[0] === 'internal'
+            ? 'drop it from the entry, and import it by its module path inside the package'
+            : `export it from ${want === 'stable' ? `${module.name}/advanced` : module.name.slice(0, -'/advanced'.length)}, or change its tag`
+        problems.push(`${where} is tagged @${tiers[0]} in a ${want} entry\n  fix: ${fix}`)
+      }
+    }
+  }
+  return problems
+}
+
 const KIND_WORDS = new Map([
   [ReflectionKind.Function, 'function'],
   [ReflectionKind.Class, 'class'],
@@ -236,6 +292,10 @@ function summaries(project) {
       'date. Do not edit it by hand.',
       `The [reference page](../../docs/reference/api/${pkg.name}.md) has the full comments.`,
       '',
+      'Entries whose names end in `/advanced` hold the advanced exports, which may change in any',
+      'minor release. Every other entry holds stable exports, which keep their shape until the next',
+      'major release.',
+      '',
     ]
     for (const entry of pkg.entries) {
       const module = modules.get(entry.name)
@@ -245,7 +305,7 @@ function summaries(project) {
           '',
           `## ${entry.name}`,
           '',
-          `Imported from \`${entry.name}\`. The [reference page](../../docs/reference/api/${entry.name}.md) has the full comments.`,
+          `${entryTier(entry.name) === 'stable' ? 'Stable' : 'Advanced'}. Imported from \`${entry.name}\`. The [reference page](../../docs/reference/api/${entry.name}.md) has the full comments.`,
           '',
         )
       }
@@ -321,6 +381,9 @@ async function write() {
   for (const [dir, text] of written) writeFileSync(summaryPath(dir), text)
   console.log(`api docs: wrote ${written.size} package API.md summaries`)
   const missing = undocumented(project)
+  const tiers = mistiered(project)
+  if (tiers.length > 0)
+    console.log(`api docs: ${tiers.length} exports break the tier rules:\n  ${tiers.join('\n  ')}`)
   if (missing.length > 0) {
     console.log(`api docs: ${missing.length} exports have no comment:\n  ${missing.join('\n  ')}`)
   }
@@ -338,6 +401,7 @@ async function check() {
       ...undocumented(project).map(
         (name) => `${name} has no comment\n  fix: add a TSDoc comment where it is declared`,
       ),
+      ...mistiered(project),
     ]
     if (problems.length > 0) {
       for (const problem of problems) console.error(problem)

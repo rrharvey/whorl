@@ -18,30 +18,50 @@
 import type { SlotShape } from './declaration.js'
 import type { SlotMember, SlotOperation } from './operation.js'
 
-/** The contents of a register slot, which holds one value at a time. */
+/**
+ * The contents of a register slot, which holds one value at a time.
+ *
+ * @stable
+ */
 export interface RegisterState {
   readonly shape: 'register'
   readonly value: SlotMember | undefined
 }
 
-/** The contents of a set slot, which holds many values, each under its own key. */
+/**
+ * The contents of a set slot, which holds many values, each under its own key.
+ *
+ * @stable
+ */
 export interface SetState {
   readonly shape: 'set'
   /** Insertion order, since that is what a `Map` already preserves for `insertion` ordering. */
   readonly members: ReadonlyMap<string, SlotMember>
 }
 
-/** The current contents of one slot, built by replaying its operations in order. */
+/**
+ * The current contents of one slot, built by replaying its operations in order.
+ *
+ * @stable
+ */
 export type FoldedSlotState = RegisterState | SetState
 
-/** Returns the contents of a slot that no operation has touched yet. */
+/**
+ * Returns the contents of a slot that no operation has touched yet.
+ *
+ * @internal
+ */
 export function emptySlotState(shape: SlotShape): FoldedSlotState {
   return shape === 'register'
     ? { shape: 'register', value: undefined }
     : { shape: 'set', members: new Map() }
 }
 
-/** Folds one operation into a slot's state. Returns the state unchanged when the operation's shape does not match. */
+/**
+ * Folds one operation into a slot's state. Returns the state unchanged when the operation's shape does not match.
+ *
+ * @internal
+ */
 export function foldSlotOperation(
   state: FoldedSlotState,
   operation: SlotOperation,
@@ -72,7 +92,11 @@ export function foldSlotOperation(
   }
 }
 
-/** Folds an ordered list of operations, starting from an empty state of the given shape. */
+/**
+ * Folds an ordered list of operations, starting from an empty state of the given shape.
+ *
+ * @internal
+ */
 export function foldSlotOperations(
   shape: SlotShape,
   operations: readonly SlotOperation[],

@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from './render.js'
+export { anthropicRenderer, DEFAULT_MODEL } from './render.js'
 
 // `MessagesClient` rides along because `AnthropicAdapterOptions.client` asks
 // for one, and a caller bringing a proxied client or a test double has to be

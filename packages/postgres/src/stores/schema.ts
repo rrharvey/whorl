@@ -30,6 +30,8 @@ import { escapeIdentifier, type Pool, type PoolClient } from 'pg'
 /**
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: drop the tables and let the stores rebuild them.
+ *
+ * @stable
  */
 export const STORE_SCHEMA_VERSION = 1
 

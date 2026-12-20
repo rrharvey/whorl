@@ -1,4 +1,5 @@
-import { conversationId, eventId, principalId, tenantId, traceId } from '../events/index.js'
+import { conversationId, principalId, tenantId, traceId } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import type { ModelCallMetrics } from './record.js'
 import { totalUp } from './store.js'

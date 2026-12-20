@@ -11,6 +11,8 @@ nothing else — no API key, no network, no client.
 
 ### AnthropicAdapterOptions
 
+**`Stable`**
+
 Settings for [anthropicAdapter](#anthropicadapter).
 
 #### Properties
@@ -88,6 +90,8 @@ Injectable so tests never actually wait. Defaults to an abortable `setTimeout`.
 ***
 
 ### MessagesClient
+
+**`Stable`**
 
 The whole of the SDK this adapter uses.
 
@@ -447,6 +451,8 @@ beta header.
 const anthropicRenderer: Renderer;
 ```
 
+**`Stable`**
+
 Turns the blocks an assembly policy chose into a request body for Anthropic's Messages API.
 
 ***
@@ -457,31 +463,9 @@ Turns the blocks an assembly policy chose into a request body for Anthropic's Me
 const DEFAULT_MODEL: "claude-sonnet-5" = 'claude-sonnet-5';
 ```
 
+**`Stable`**
+
 What the model is called when the caller does not say.
-
-***
-
-### PROVIDER\_ID
-
-```ts
-const PROVIDER_ID: "anthropic" = 'anthropic';
-```
-
-The provider id this package writes on every request and response it handles.
-
-***
-
-### RENDERER\_VERSION
-
-```ts
-const RENDERER_VERSION: "anthropic/messages@7" = 'anthropic/messages@7';
-```
-
-Lands on `context.assembled` as `rendererVersion`.
-
-Bump it for **any** change that moves a byte: a reordered key, a field that
-starts or stops being written, a different default. The golden-hash test
-exists so that cannot happen quietly.
 
 ## Functions
 
@@ -490,6 +474,8 @@ exists so that cannot happen quietly.
 ```ts
 function anthropicAdapter(options?): ModelAdapter;
 ```
+
+**`Stable`**
 
 A model adapter that sends requests to Anthropic's Messages API, streams the
 answer, and retries errors the API marks as retriable.
@@ -511,6 +497,8 @@ answer, and retries errors the API marks as retriable.
 ```ts
 function anthropicProvider(options?): ModelProvider;
 ```
+
+**`Stable`**
 
 Anthropic as one value: the Messages API renderer and an adapter built from
 `options`. The adapter reads `ANTHROPIC_API_KEY` when `options.apiKey` is

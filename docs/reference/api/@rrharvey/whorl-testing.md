@@ -19,6 +19,8 @@ outlives a process.
 
 ### CrashTarget
 
+**`Stable`**
+
 What the crash suite needs to know about a driver.
 
 #### Properties
@@ -83,6 +85,8 @@ type DriverFactory = () =>
   | StorageDriver;
 ```
 
+**`Stable`**
+
 Builds a driver over storage no earlier driver in the suite has touched.
 
 #### Returns
@@ -92,43 +96,13 @@ Builds a driver over storage no earlier driver in the suite has touched.
 
 ## Functions
 
-### readAll()
-
-```ts
-function readAll(
-   driver, 
-   stream, 
-   batchSize?
-): Promise<LogRecord[]>;
-```
-
-Reads a whole stream by looping until a short batch comes back.
-
-#### Parameters
-
-##### driver
-
-[`StorageDriver`](whorl/log.md#storagedriver)
-
-##### stream
-
-[`StreamId`](whorl/log.md#streamid)
-
-##### batchSize?
-
-`number` = `2`
-
-#### Returns
-
-`Promise`\<[`LogRecord`](whorl/log.md#logrecord)[]\>
-
-***
-
 ### runCrashConformance()
 
 ```ts
 function runCrashConformance(name, target): void;
 ```
+
+**`Stable`**
 
 Registers the crash suite. Call it inside a test file.
 
@@ -157,6 +131,8 @@ tests.
 ```ts
 function runDriverConformance(name, factory): void;
 ```
+
+**`Stable`**
 
 Registers the suite. Call it inside a test file.
 

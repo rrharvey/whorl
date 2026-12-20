@@ -26,12 +26,8 @@ export {
   TREE_EVENT_VERSIONS,
   type BranchCreated,
   type BranchCreatedPayload,
-  type ConversationAgentBound,
   type ConversationAgentBoundPayload,
   type ConversationArchivePayload,
-  type ConversationArchived,
-  type ConversationUnarchived,
-  type ConversationDeletionMarked,
   type ConversationDeletionMarkedPayload,
   type DeletionReason,
   type MessageAppended,
@@ -41,21 +37,9 @@ export {
   type TreeEventType,
 } from './events.js'
 
-export {
-  applyEvent,
-  applyRecords,
-  currentPath,
-  EMPTY_TREE,
-  foldStream,
-  pathTo,
-  selectByPath,
-  type BranchPoint,
-  type ConversationTree,
-} from './fold.js'
+export { currentPath, pathTo, type BranchPoint, type ConversationTree } from './fold.js'
 
-export { secretHasher, type SecretHasher, type SecretHashKey } from './content.js'
-
-export { dropSecretAtEmit, tagAtEmit, tagNodeAtEmit } from './emit.js'
+export { type SecretHasher, type SecretHashKey } from './content.js'
 
 export type {
   AppendMessageCommand,
@@ -76,7 +60,7 @@ export {
   type ConversationWriterOptions,
 } from './writer.js'
 
-export { conversationAgent, listAgentConversations, type AgentConversationQuery } from './agents.js'
+export { listAgentConversations, type AgentConversationQuery } from './agents.js'
 
 export {
   destroyMarkedConversation,

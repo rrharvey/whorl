@@ -58,6 +58,8 @@ import { agentRunConfig, type HostOptions } from './host.js'
  * The writers this server has open, one per conversation, kept for the life of
  * the process. A dev session touches a handful of conversations, so nothing is
  * swept — `close` lets them all go at once.
+ *
+ * @advanced
  */
 export class ConversationWriters {
   readonly #driver: StorageDriver
@@ -193,7 +195,11 @@ export class ConversationWriters {
   }
 }
 
-/** A message to send from the dev tools, with the head it follows. */
+/**
+ * A message to send from the dev tools, with the head it follows.
+ *
+ * @advanced
+ */
 export interface SendMessageInput {
   readonly text: string
   /**
@@ -211,7 +217,11 @@ export interface SendMessageInput {
   readonly fork?: { readonly fromNodeId: NodeId; readonly reason: BranchReason }
 }
 
-/** Whether the message was written, and if not, why. */
+/**
+ * Whether the message was written, and if not, why.
+ *
+ * @advanced
+ */
 export type SendMessageOutcome =
   | { readonly ok: true; readonly runId: string; readonly head: string; readonly seq: number }
   | { readonly ok: false; readonly reason: 'stale-head'; readonly actualHead?: string | undefined }
@@ -228,6 +238,8 @@ export type SendMessageOutcome =
  * message is on disk by the time this returns; what the run does next shows
  * up in the conversation's recorded events, which is where the UI reads it
  * from. A message to an archived conversation unarchives it.
+ *
+ * @advanced
  */
 export async function sendMessage(
   driver: StorageDriver,
@@ -314,6 +326,8 @@ export async function sendMessage(
  * suspended at all — and none of that produces an event to read back later.
  * Firing this and forgetting it, the way a normal send does, would drop those
  * refusals on the floor; the caller has to see them.
+ *
+ * @internal
  */
 export async function resumeSuspendedCall(
   driver: StorageDriver,

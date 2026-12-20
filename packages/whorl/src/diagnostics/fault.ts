@@ -18,7 +18,11 @@
 
 import { StaleEpochError, StreamDestroyedError } from '../log/index.js'
 
-/** What went wrong, for each kind of fault diagnostics reports. */
+/**
+ * What went wrong, for each kind of fault diagnostics reports.
+ *
+ * @stable
+ */
 export type FaultDetail =
   /** A write arrived under an epoch that has been superseded. The writer is a zombie and must halt. */
   | {
@@ -62,6 +66,8 @@ export type FaultDetail =
  * A stale epoch and a destroyed stream both come out of `driver.append`, which
  * means they surface at whichever call awaited the flush. That call site is the
  * host's, so the classifier is here and the catch is theirs.
+ *
+ * @stable
  */
 export function classifyWriteFault(error: unknown): FaultDetail {
   if (error instanceof StaleEpochError) {
@@ -85,6 +91,8 @@ export function classifyWriteFault(error: unknown): FaultDetail {
  * hand their `onError` an `unknown` and the class lives in `packages/log` where
  * a duck check costs nothing and survives a bundling accident that breaks
  * `instanceof`.
+ *
+ * @internal
  */
 export function classifyReaderFault(error: unknown, reader: string): FaultDetail {
   if (isUnreadableRecord(error)) {
@@ -115,7 +123,11 @@ function isUnreadableRecord(error: unknown): error is UnreadableShape {
   )
 }
 
-/** The message of a thrown value, whether or not it is an `Error`. */
+/**
+ * The message of a thrown value, whether or not it is an `Error`.
+ *
+ * @advanced
+ */
 export function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message
   return String(error)

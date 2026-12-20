@@ -24,7 +24,11 @@ import type {
 import type { DeletionReason } from './events.js'
 import type { BranchReason, MessageRole, ProviderReasoning, ToolCall } from './node.js'
 
-/** Who is acting and under what trace. Every command carries it. */
+/**
+ * Who is acting and under what trace. Every command carries it.
+ *
+ * @stable
+ */
 export interface CommandContext {
   readonly traceId: TraceId
   readonly initiator: Initiator
@@ -34,7 +38,11 @@ export interface CommandContext {
   readonly causedBy?: EventId
 }
 
-/** A message before it has a node id. The writer mints that. */
+/**
+ * A message before it has a node id. The writer mints that.
+ *
+ * @stable
+ */
 export interface MessageDraft {
   readonly role: MessageRole
   readonly parts: readonly ContentPart[]
@@ -56,7 +64,11 @@ interface HeadGuarded {
   readonly expectedHeadNodeId: NodeId | undefined
 }
 
-/** The normal send: a message under the current head. */
+/**
+ * The normal send: a message under the current head.
+ *
+ * @stable
+ */
 export interface AppendMessageCommand extends CommandContext, MessageDraft, HeadGuarded {
   /**
    * The agent this message is for.
@@ -76,13 +88,19 @@ export interface AppendMessageCommand extends CommandContext, MessageDraft, Head
  *
  * The two go together. A branch with no node on it is not something the tree can
  * hold, and moving to a node that already exists is {@link MovePathCommand}.
+ *
+ * @stable
  */
 export interface CreateBranchCommand extends CommandContext, MessageDraft, HeadGuarded {
   readonly fromNodeId: NodeId
   readonly reason: BranchReason
 }
 
-/** The head moves and nothing is appended: a rewind, or a switch between branches. */
+/**
+ * The head moves and nothing is appended: a rewind, or a switch between branches.
+ *
+ * @stable
+ */
 export interface MovePathCommand extends CommandContext, HeadGuarded {
   readonly toNodeId: NodeId
 }
@@ -94,6 +112,8 @@ export interface MovePathCommand extends CommandContext, HeadGuarded {
  * No `expectedHeadNodeId`, because it does not touch the head and a deletion
  * is not a claim about where the conversation got to. Marking one that is
  * already marked is answered as `deleted` rather than written twice.
+ *
+ * @stable
  */
 export interface MarkDeletedCommand extends CommandContext {
   readonly reason: DeletionReason
@@ -115,6 +135,8 @@ export interface MarkDeletedCommand extends CommandContext {
  * caller does will change that. A conversation bound to another agent says send
  * this message to that agent instead. Only `appendMessage` answers with that
  * one, since only it names an agent.
+ *
+ * @stable
  */
 export type ApplyResult =
   | {
@@ -155,6 +177,8 @@ export type ApplyResult =
  * Marking an already-marked conversation is `deleted`, not an error. Two
  * requests to delete the same thing are not a conflict, and the second one
  * still gets what it asked for.
+ *
+ * @stable
  */
 export type MarkDeletedResult =
   | {
@@ -175,6 +199,8 @@ export type MarkDeletedResult =
  * `not-archived`. Neither is an error: the conversation is already where the
  * caller wanted it. A deleted conversation takes no writes, so both answer
  * `deleted`.
+ *
+ * @stable
  */
 export type ArchiveResult =
   | {

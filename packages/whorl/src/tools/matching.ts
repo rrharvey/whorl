@@ -14,6 +14,8 @@
  * The tiers get weaker down the list, so the tier that answered is worth
  * recording. A trajectory that resolved below `identity` has drifted from its
  * recording, and comparisons to that recording should say so.
+ *
+ * @internal
  */
 export const MATCH_TIERS = [
   /** Same tool, canonicalized arguments hash equal. */
@@ -26,10 +28,18 @@ export const MATCH_TIERS = [
   'positional',
 ] as const
 
-/** One of the ways a replay can match a recorded tool call. {@link MATCH_TIERS} lists them. */
+/**
+ * One of the ways a replay can match a recorded tool call. {@link MATCH_TIERS} lists them.
+ *
+ * @internal
+ */
 export type MatchTier = (typeof MATCH_TIERS)[number]
 
-/** Tells whether a string names a {@link MatchTier}. */
+/**
+ * Tells whether a string names a {@link MatchTier}.
+ *
+ * @internal
+ */
 export function isMatchTier(value: string): value is MatchTier {
   return (MATCH_TIERS as readonly string[]).includes(value)
 }
@@ -39,6 +49,8 @@ export function isMatchTier(value: string): value is MatchTier {
  *
  * Declared per tool, overridable per experiment. There is no safe default here,
  * which is why the declaration must state one.
+ *
+ * @stable
  */
 export const MISS_POLICIES = [
   /**
@@ -55,10 +67,18 @@ export const MISS_POLICIES = [
   'live',
 ] as const
 
-/** What a replay does when no recorded call matches. {@link MISS_POLICIES} lists the choices. */
+/**
+ * What a replay does when no recorded call matches. {@link MISS_POLICIES} lists the choices.
+ *
+ * @stable
+ */
 export type MissPolicy = (typeof MISS_POLICIES)[number]
 
-/** Tells whether a string names a {@link MissPolicy}. */
+/**
+ * Tells whether a string names a {@link MissPolicy}.
+ *
+ * @internal
+ */
 export function isMissPolicy(value: string): value is MissPolicy {
   return (MISS_POLICIES as readonly string[]).includes(value)
 }
@@ -69,8 +89,14 @@ export function isMissPolicy(value: string): value is MissPolicy {
  * An effectful tool never executes live under the shim, so `live` is gone. A
  * static `stub` is gone too: pretending a payment succeeded is worse than
  * failing.
+ *
+ * @stable
  */
 export type EffectfulMissPolicy = Extract<MissPolicy, 'fail' | 'simulate'>
 
-/** What a tool with no `safeToReplayLive` claim may do on a miss. */
+/**
+ * What a tool with no `safeToReplayLive` claim may do on a miss.
+ *
+ * @stable
+ */
 export type OfflineMissPolicy = Exclude<MissPolicy, 'live'>

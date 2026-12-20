@@ -9,14 +9,12 @@
  */
 
 import {
-  applyEvent,
-  EMPTY_TREE,
-  foldStream,
   MESSAGE_APPENDED,
   pathTo,
   type ConversationTree,
   type MessageNode,
 } from '@rrharvey/whorl/conversation'
+import { applyEvent, EMPTY_TREE, foldStream } from '@rrharvey/whorl/conversation/advanced'
 import { principalId, type ConversationId, type TenantId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import { readStream } from '@rrharvey/whorl/run'
@@ -25,6 +23,8 @@ import { summarizeContent, type ContentSummary } from './shape.js'
 /**
  * One conversation in a list: its counts, when it was last active, and a
  * preview of its first message.
+ *
+ * @stable
  */
 export interface ConversationListing {
   readonly conversationId: ConversationId
@@ -51,10 +51,18 @@ export interface ConversationListing {
   readonly preview?: string
 }
 
-/** How many characters of a message a listing's `preview` keeps. */
+/**
+ * How many characters of a message a listing's `preview` keeps.
+ *
+ * @internal
+ */
 export const PREVIEW_LENGTH = 120
 
-/** Filters, order and paging for listing conversations. */
+/**
+ * Filters, order and paging for listing conversations.
+ *
+ * @stable
+ */
 export interface ListConversationsOptions {
   readonly principal?: string
   readonly limit?: number
@@ -66,6 +74,8 @@ export interface ListConversationsOptions {
  * Most recently active first, unless `order: 'id'` asks for a page instead.
  * One page of the driver's own listing, so it stops at the driver's limit (100
  * by default). {@link searchConversations} reads the whole tenant and filters it.
+ *
+ * @stable
  */
 export async function listConversations(
   driver: StorageDriver,
@@ -89,23 +99,35 @@ export async function listConversations(
   return listings
 }
 
-/** How many rows {@link searchConversations} returns when no `limit` is given. */
+/**
+ * How many rows {@link searchConversations} returns when no `limit` is given.
+ *
+ * @internal
+ */
 export const DEFAULT_SEARCH_LIMIT = 100
 
 /**
  * Which conversations a search keeps by whether they are archived: `exclude`
  * leaves archived ones out, `include` keeps every one, and `only` keeps only
  * archived ones.
+ *
+ * @advanced
  */
 export type ArchivedFilter = 'exclude' | 'include' | 'only'
 
 /**
  * Which conversations a search keeps by whether they are marked deleted, with
  * the same three choices as {@link ArchivedFilter}.
+ *
+ * @internal
  */
 export type DeletedFilter = 'exclude' | 'include' | 'only'
 
-/** Filters and a row limit for {@link searchConversations}. */
+/**
+ * Filters and a row limit for {@link searchConversations}.
+ *
+ * @internal
+ */
 export interface SearchConversationsOptions {
   /** Defaults to `exclude`, so an archived conversation stays out of sight until asked for. */
   readonly archived?: ArchivedFilter
@@ -132,7 +154,11 @@ export interface SearchConversationsOptions {
   readonly limit?: number
 }
 
-/** The rows a search kept, and how many matched before the limit cut them. */
+/**
+ * The rows a search kept, and how many matched before the limit cut them.
+ *
+ * @advanced
+ */
 export interface ConversationSearchResult {
   /** Most recently active first, then by id. At most `limit` of them. */
   readonly conversations: readonly ConversationListing[]
@@ -155,6 +181,8 @@ const SCAN_PAGE = 100
  *
  * The walk reads every conversation's own stream on each call, which is fine
  * for hundreds of conversations. `limit` must be a whole number of 1 or more.
+ *
+ * @internal
  */
 export async function searchConversations(
   driver: StorageDriver,
@@ -273,6 +301,8 @@ function messageTexts(tree: ConversationTree): string[] {
  * The newest event's timestamp in a conversation's own stream, or `undefined`
  * for a conversation that has none. What {@link ConversationListing.lastActivity}
  * reports, for a caller that has only the scope.
+ *
+ * @internal
  */
 export async function lastActivityOf(
   driver: StorageDriver,
@@ -295,7 +325,11 @@ function previewOf(tree: ConversationTree): string | undefined {
   return undefined
 }
 
-/** One message node as the dev tools show it, with content summarized. */
+/**
+ * One message node as the dev tools show it, with content summarized.
+ *
+ * @advanced
+ */
 export interface ConversationNodeView {
   readonly nodeId: string
   readonly parentNodeId?: string
@@ -327,7 +361,11 @@ export interface ConversationNodeView {
   readonly ts?: number
 }
 
-/** A conversation's tree as the dev tools show it. */
+/**
+ * A conversation's tree as the dev tools show it.
+ *
+ * @advanced
+ */
 export interface ConversationTreeView {
   readonly head?: string
   readonly deleted: boolean
@@ -341,6 +379,8 @@ export interface ConversationTreeView {
  * it, and stamped with when its `message.appended` event was written. The fold
  * builds the tree; the raw stream is only read for those timestamps, which the
  * folded nodes do not keep.
+ *
+ * @internal
  */
 export async function conversationTree(
   driver: StorageDriver,

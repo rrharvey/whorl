@@ -8,4 +8,4 @@
  * @packageDocumentation
  */
 
-export { DEFAULT_DATABASE_PATH, SqliteDriver, type SqliteDriverOptions } from './driver.js'
+export { SqliteDriver, type SqliteDriverOptions } from './driver.js'

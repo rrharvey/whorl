@@ -28,6 +28,8 @@ const UTF8 = new TextDecoder()
  * different bytes — the prompt text itself, say, rather than its JSON — so
  * checking that one means knowing how this particular field hashes, which is
  * the caller's knowledge and not this file's.
+ *
+ * @stable
  */
 export async function readStatement<T>(
   driver: StorageDriver,

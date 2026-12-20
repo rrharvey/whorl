@@ -17,7 +17,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   TimelineEvent,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import {
   guardrailCheck,

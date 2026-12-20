@@ -9,7 +9,11 @@
  * is the host author's choice, and nothing here assumes one.
  */
 
-/** The parts of an incoming request a resolver may look at. The body is never included. */
+/**
+ * The parts of an incoming request a resolver may look at. The body is never included.
+ *
+ * @stable
+ */
 export interface IdentityRequest {
   readonly method: string
   readonly url: URL
@@ -23,6 +27,8 @@ export interface IdentityRequest {
  * `principal` lands in permanent records, so it has to be a stand-in id the
  * host issued, such as `usr_8f3k2`, and never a name or an email. The host
  * keeps the mapping from that id to a person outside the event log.
+ *
+ * @stable
  */
 export interface ResolvedIdentity {
   readonly tenantId: string
@@ -39,6 +45,8 @@ export interface ResolvedIdentity {
  * Turns a request into an identity, or throws `IdentityRejectedError` to
  * refuse it. Any other throw answers 500, because it means the resolver
  * itself broke.
+ *
+ * @stable
  */
 export type IdentityResolver = (
   request: IdentityRequest,
@@ -48,6 +56,8 @@ export type IdentityResolver = (
  * Thrown by a resolver to refuse a request. 401 means the request proved no
  * identity at all, such as a missing or expired token. 403 means it proved one
  * that may not use these routes.
+ *
+ * @stable
  */
 export class IdentityRejectedError extends Error {
   readonly status: 401 | 403
@@ -65,6 +75,8 @@ export class IdentityRejectedError extends Error {
  * It exists for a laptop: one developer, one database, a server bound to
  * localhost. Anyone who can reach a host built with it can read and write
  * every conversation in its tenant. Never put it behind a public address.
+ *
+ * @stable
  */
 export function insecureLocalDevIdentity(
   identity: Partial<ResolvedIdentity> = {},

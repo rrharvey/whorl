@@ -15,7 +15,8 @@
  * Framework-free and unit-tested.
  */
 
-import type { CostRollup, HostRecord, ReportNode, RunReport } from '../../dist/index.js'
+import type { HostRecord } from '../../dist/index.js'
+import type { CostRollup, ReportNode, RunReport } from '../../dist/advanced.js'
 
 export type ToolCallNode = Extract<ReportNode, { readonly kind: 'tool-call' }>
 

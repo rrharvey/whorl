@@ -5,7 +5,6 @@
 
 import {
   conversationId,
-  eventId,
   principalId,
   runId,
   tenantId,
@@ -13,7 +12,9 @@ import {
   traceId,
   type DurableEvent,
 } from '../events/index.js'
-import type { StorageDriver, StreamStart } from '../log/index.js'
+import { eventId } from '../events/ids.js'
+import type { StorageDriver } from '../log/index.js'
+import type { StreamStart } from '../log/projection.js'
 import {
   MODEL_REQUEST_RETRIED,
   MODEL_REQUEST_STARTED,

@@ -35,7 +35,6 @@ import {
   type MessageNode,
 } from '../conversation/index.js'
 import type {
-  ContentTag,
   ConversationId,
   Durability,
   EventId,
@@ -44,6 +43,7 @@ import type {
   ToolCallId,
   WhorlEvent,
 } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import {
   CONTEXT_COMPACTED,
   MODEL_OUTPUT_DELTA,
@@ -79,7 +79,11 @@ import {
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
 import { projectMessageNode, type ClientMessageNode } from './message.js'
 
-/** A redacted envelope. The full field list a client ever sees. */
+/**
+ * A redacted envelope. The full field list a client ever sees.
+ *
+ * @stable
+ */
 export interface ClientEvent {
   readonly id: EventId
   readonly type: string
@@ -95,7 +99,11 @@ export interface ClientEvent {
   readonly payload: unknown
 }
 
-/** Which content tags a client may see. */
+/**
+ * Which content tags a client may see.
+ *
+ * @stable
+ */
 export interface ClientProjectionOptions {
   /** Defaults to {@link DEFAULT_REVEAL_TAGS}. */
   readonly revealTags?: ReadonlySet<ContentTag>
@@ -117,12 +125,20 @@ function envelope(event: WhorlEvent, payload: unknown): ClientEvent {
   }
 }
 
-/** What a client receives in `run.started`. */
+/**
+ * What a client receives in `run.started`.
+ *
+ * @stable
+ */
 export interface ClientRunStartedPayload {
   readonly runKind: RunStartedPayload['runKind']
 }
 
-/** What a client receives in `run.cancelled`. */
+/**
+ * What a client receives in `run.cancelled`.
+ *
+ * @stable
+ */
 export interface ClientRunCancelledPayload {
   readonly parts: readonly ClientContent[]
   readonly deltaCount: number
@@ -131,7 +147,11 @@ export interface ClientRunCancelledPayload {
   readonly lastTokenAt?: number
 }
 
-/** What a client receives in `model.response.completed`. */
+/**
+ * What a client receives in `model.response.completed`.
+ *
+ * @stable
+ */
 export interface ClientModelResponseCompletedPayload {
   readonly stopReason: ModelResponseCompletedPayload['stopReason']
   readonly usage: NormalizedUsage
@@ -140,6 +160,11 @@ export interface ClientModelResponseCompletedPayload {
   readonly deltaCount: number
 }
 
+/**
+ * Why a model response failed, as a client sees it.
+ *
+ * @stable
+ */
 export interface ClientModelResponseFailedPayload extends Failure {
   readonly parts: readonly ClientContent[]
   readonly deltaCount: number
@@ -148,19 +173,31 @@ export interface ClientModelResponseFailedPayload extends Failure {
   readonly lastTokenAt?: number
 }
 
-/** What a client receives in `tool.call.requested`. */
+/**
+ * What a client receives in `tool.call.requested`.
+ *
+ * @stable
+ */
 export interface ClientToolCallRequestedPayload {
   readonly name: string
   readonly arguments: ClientContent
   readonly candidateIds?: readonly string[]
 }
 
-/** What a client receives in `tool.call.started`. */
+/**
+ * What a client receives in `tool.call.started`.
+ *
+ * @stable
+ */
 export interface ClientToolCallStartedPayload {
   readonly name: string
 }
 
-/** What a client receives in `tool.call.completed`. */
+/**
+ * What a client receives in `tool.call.completed`.
+ *
+ * @stable
+ */
 export interface ClientToolCallCompletedPayload {
   readonly name: string
   readonly result: ClientContent
@@ -171,6 +208,11 @@ export interface ClientToolCallCompletedPayload {
   readonly endTurn?: ClientContent
 }
 
+/**
+ * Why a tool call failed, as a client sees it.
+ *
+ * @stable
+ */
 export interface ClientToolCallFailedPayload extends Failure {
   readonly name: string
   readonly durationMs: number
@@ -180,6 +222,8 @@ export interface ClientToolCallFailedPayload extends Failure {
 /**
  * Turns one raw event into what the client-stream sink may forward, or
  * `undefined` when the event is not client surface at all.
+ *
+ * @stable
  */
 // oxlint-disable-next-line eslint/complexity -- one dispatch per event type; splitting it loses the point of having one place that decides
 export function toClientEvent(

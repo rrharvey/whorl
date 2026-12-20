@@ -23,7 +23,11 @@ const PATH_MOVED = 'path.moved'
 
 const ROLES = new Set<string>(['user', 'assistant', 'system', 'tool'])
 
-/** Where a branch started, and why: an edit, regenerate, retry or fork. */
+/**
+ * Where a branch started, and why: an edit, regenerate, retry or fork.
+ *
+ * @stable
+ */
 export interface BranchPoint {
   readonly fromNodeId: NodeId
   readonly reason: string
@@ -32,6 +36,8 @@ export interface BranchPoint {
 /**
  * The conversation as the client sees it: every message node, how they connect,
  * and the current head.
+ *
+ * @stable
  */
 export interface ConversationTree {
   readonly nodes: ReadonlyMap<NodeId, ClientMessageNode>
@@ -45,7 +51,11 @@ export interface ConversationTree {
   readonly head: NodeId | undefined
 }
 
-/** The tree of a conversation with no messages. */
+/**
+ * The tree of a conversation with no messages.
+ *
+ * @advanced
+ */
 export const EMPTY_TREE: ConversationTree = {
   nodes: new Map(),
   children: new Map(),
@@ -137,6 +147,8 @@ export function applyClientEvent(tree: ConversationTree, event: ClientEvent): Co
 /**
  * The messages from a root down to `node`, oldest first. Empty when the
  * node isn't in the tree.
+ *
+ * @stable
  */
 export function pathTo(
   tree: ConversationTree,
@@ -155,7 +167,11 @@ export function pathTo(
   return path.toReversed()
 }
 
-/** The path down to the head — the primary view most consumers want. Empty until the first message lands. */
+/**
+ * The path down to the head — the primary view most consumers want. Empty until the first message lands.
+ *
+ * @stable
+ */
 export function currentPath(tree: ConversationTree): readonly ClientMessageNode[] {
   return pathTo(tree, tree.head)
 }

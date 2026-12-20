@@ -26,7 +26,6 @@ import {
 } from '@rrharvey/whorl/events'
 import {
   inlineText,
-  ModelStreamError,
   type ModelAdapter,
   type ModelResponse,
   type ModelUsage,
@@ -35,6 +34,7 @@ import {
   type SendOptions,
   type StopReason,
 } from '@rrharvey/whorl/run'
+import { ModelStreamError } from '@rrharvey/whorl/run/advanced'
 import { PROVIDER_ID } from './render.js'
 
 /** One item of a response's `output` list, as the API sent it. */
@@ -46,6 +46,8 @@ type OutputItem = Record<string, unknown>
  * Stated as an interface rather than taking `OpenAI` itself, so the surface we
  * depend on is written down and a test can supply it without a network. A real
  * client satisfies it structurally.
+ *
+ * @stable
  */
 export interface ResponsesClient {
   readonly responses: {
@@ -56,7 +58,11 @@ export interface ResponsesClient {
   }
 }
 
-/** Settings for {@link openaiAdapter}. */
+/**
+ * Settings for {@link openaiAdapter}.
+ *
+ * @stable
+ */
 export interface OpenAIAdapterOptions {
   /** Bring your own, for a base URL, another OpenAI-compatible host, or a test double. */
   readonly client?: ResponsesClient
@@ -75,6 +81,8 @@ export interface OpenAIAdapterOptions {
 /**
  * A response the API ended as failed after it had started streaming, or an
  * `error` event on the stream. The SDK raises neither as an error of its own.
+ *
+ * @advanced
  */
 export class ResponseFailedError extends Error {
   override readonly name = 'ResponseFailedError'
@@ -107,6 +115,8 @@ function stringOf(value: unknown): string | undefined {
  * send no `cache_write_tokens`, and then none are taken out.
  * `reasoning_tokens` is a part of `output_tokens`, as Whorl's
  * `reasoningTokens` is a part of `outputTokens`.
+ *
+ * @advanced
  */
 export function usageOf(raw: unknown): ModelUsage | undefined {
   if (!isRecord(raw)) return undefined
@@ -261,6 +271,8 @@ type AttemptOutcome =
 /**
  * A model adapter that sends requests to OpenAI's Responses API, streams the
  * answer, and retries errors the API marks as retriable.
+ *
+ * @stable
  */
 export function openaiAdapter(options: OpenAIAdapterOptions = {}): ModelAdapter {
   const client = options.client ?? defaultClient(options.apiKey)

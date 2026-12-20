@@ -11,7 +11,8 @@
  * code can still read a stream a newer version wrote to.
  */
 
-import { selectByPath, type ConversationTree } from '../conversation/index.js'
+import { type ConversationTree } from '../conversation/index.js'
+import { selectByPath } from '../conversation/fold.js'
 import {
   nodeId,
   type ContentHash,
@@ -22,13 +23,13 @@ import {
   type RunScopedEvent,
 } from '../events/index.js'
 import {
-  foldSlotOperations,
   type FoldedSlotState,
   type SlotDeclaration,
   type SlotMember,
   type SlotOperation,
   type SlotScope,
 } from '../slots/index.js'
+import { foldSlotOperations } from '../slots/fold.js'
 import { CONTEXT_STATE_APPENDED } from './events.js'
 
 interface AnchoredOperation {
@@ -165,6 +166,8 @@ function foldAnchoredSlotState(
  * Folds a slot's state from a conversation's raw event stream, at
  * `viewpoint`. `events` is whatever `readStream` returned for the
  * conversation's stream — every durable event on it, not just this slot's.
+ *
+ * @internal
  */
 export function foldConversationSlotState(
   tree: ConversationTree,
@@ -182,6 +185,8 @@ export function foldConversationSlotState(
  * written, the same as a conversation-scope one). `runEvents` is every
  * durable event on the run's stream, from disk and from whatever the run
  * has staged this session but not yet flushed — see `RunWriter.ownEvents`.
+ *
+ * @internal
  */
 export function foldRunSlotState(
   tree: ConversationTree,

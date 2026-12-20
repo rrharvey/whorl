@@ -28,7 +28,11 @@
 import type { ConversationId, NodeId, RunId, TenantId } from '../events/index.js'
 import type { CaseId, CaseTombstone, DatasetId, EvalCase } from './case.js'
 
-/** A named, versioned set of cases in one tenant. */
+/**
+ * A named, versioned set of cases in one tenant.
+ *
+ * @stable
+ */
 export interface Dataset {
   readonly datasetId: DatasetId
   readonly tenantId: TenantId
@@ -44,6 +48,8 @@ export interface Dataset {
  *
  * `removedAtVersion` is the version the case left at, so it was a member at
  * every version from `addedAtVersion` up to but not including it.
+ *
+ * @internal
  */
 export interface DatasetMember {
   readonly caseId: CaseId
@@ -51,14 +57,22 @@ export interface DatasetMember {
   readonly removedAtVersion?: number
 }
 
-/** What {@link DatasetStore.addCase} did. */
+/**
+ * What {@link DatasetStore.addCase} did.
+ *
+ * @stable
+ */
 export type AddCaseOutcome =
   | { readonly ok: true; readonly case: EvalCase; readonly version: number }
   /** A case captured from the same run and entry point is already here. Nothing was written. */
   | { readonly ok: false; readonly reason: 'duplicate'; readonly case: EvalCase }
   | { readonly ok: false; readonly reason: 'unknown-dataset' | 'case-exists' | 'wrong-tenant' }
 
-/** What creating a dataset needs. */
+/**
+ * What creating a dataset needs.
+ *
+ * @stable
+ */
 export interface DatasetInput {
   readonly datasetId: DatasetId
   readonly tenantId: TenantId
@@ -66,7 +80,11 @@ export interface DatasetInput {
   readonly createdAt: number
 }
 
-/** Where datasets, their cases and the cases' copied content are kept. */
+/**
+ * Where datasets, their cases and the cases' copied content are kept.
+ *
+ * @stable
+ */
 export interface DatasetStore {
   /**
    * Makes a dataset, or returns the one already under that id.
@@ -169,6 +187,8 @@ interface DatasetState {
  * this one does not outlive the process. Use the SQLite store in
  * `@rrharvey/whorl/sqlite-stores` for anything a suite is meant to run against
  * twice.
+ *
+ * @stable
  */
 export class MemoryDatasetStore implements DatasetStore {
   readonly #datasets = new Map<DatasetId, DatasetState>()

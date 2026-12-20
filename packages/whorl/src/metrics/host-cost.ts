@@ -29,6 +29,8 @@ type Unpriced = Extract<CostFigure, { state: 'unpriced' }>
  * - `unpriced`: the record used tokens or meters, the sheet could not price
  *   them, and the host stated no amount.
  * - `none`: the record carries nothing to price. It still has its time.
+ *
+ * @stable
  */
 export type HostCost =
   | { readonly basis: 'priced'; readonly figure: Priced }
@@ -41,7 +43,11 @@ export type HostCost =
   | { readonly basis: 'unpriced'; readonly figure: Unpriced }
   | { readonly basis: 'none' }
 
-/** The four token counts, summed. Used wherever a report totals tokens. */
+/**
+ * The four token counts, summed. Used wherever a report totals tokens.
+ *
+ * @advanced
+ */
 export interface TokenSums {
   readonly inputTokens: number
   readonly outputTokens: number
@@ -60,6 +66,8 @@ export interface TokenSums {
  * A stated amount is in US dollars whatever the sheet's currency. Whether it
  * may join a total in the sheet's currency is the reader's decision, so this
  * function reports it as stated and never converts it.
+ *
+ * @stable
  */
 export function priceHostRecord(record: HostRecord, sheet: PriceSheet | undefined): HostCost {
   const figure = priceLineItems(record, sheet)

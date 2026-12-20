@@ -44,6 +44,8 @@ import type { Fixture } from './fixtures.js'
  *
  * The stores key case ids across the whole store rather than per tenant, which
  * is stricter than that needs and costs nothing for a minted id.
+ *
+ * @advanced
  */
 export type CaseId = string
 
@@ -55,6 +57,8 @@ export type CaseId = string
  * namespace, so two tenants cannot both call a dataset `regression`. Giving
  * them one means a tenant argument on every lookup here, which is a change
  * worth making deliberately rather than in passing.
+ *
+ * @advanced
  */
 export type DatasetId = string
 
@@ -71,6 +75,8 @@ export type DatasetId = string
  * Nothing here is validated. A basis is compared against exactly one fact —
  * whether the content it was copied from has since been erased — and that
  * comparison reads {@link survivesSourceErasure} and nothing else.
+ *
+ * @stable
  */
 export interface RetentionBasis {
   /**
@@ -106,6 +112,8 @@ export interface RetentionBasis {
  * This is the block a sweep looking for erased sources reads: one case is one
  * run in one conversation, so a store indexes on the tenant and conversation
  * here to answer "which cases came from this conversation" without opening any.
+ *
+ * @stable
  */
 export interface CaseProvenance {
   readonly sourceTenantId: TenantId
@@ -124,10 +132,16 @@ export interface CaseProvenance {
  * conversation, and carrying the source's would name nodes in a tree this copy
  * is not in. The order of the list is the order of the path, oldest first,
  * which is all a reader needs to rebuild it.
+ *
+ * @internal
  */
 export type CaseMessage = MessageDraft
 
-/** How the recorded run ended, and what the model said as it went. */
+/**
+ * How the recorded run ended, and what the model said as it went.
+ *
+ * @stable
+ */
 export interface CaseTerminal {
   /** `run.completed`, `run.failed`, or `run.cancelled`. Absent for a run whose stream has no ending. */
   readonly type?: string
@@ -145,6 +159,8 @@ export interface CaseTerminal {
  * These are reference outputs, not instructions. Nothing replays them; a case
  * that reproduces them exactly and a case that departs are both valid runs, and
  * which of those matters is a scorer's decision.
+ *
+ * @stable
  */
 export interface CaseReference {
   /** Every message the recorded run appended, oldest first — the model's and the tools' alike. */
@@ -160,6 +176,8 @@ export interface CaseReference {
  * blob carries a `blob:<hash>` address with no conversation in it, so the same
  * part resolves in any namespace holding those bytes under that hash. The parts
  * are therefore copied untouched and the bytes travel beside them.
+ *
+ * @stable
  */
 export interface CaseContent {
   /** The transcript up to the entry point, oldest first. This is what the recorded prompt was built from. */
@@ -196,10 +214,16 @@ export interface CaseContent {
  * content a case was copied from erased. The other two are for a host to pass
  * to `DatasetStore.tombstoneCase` itself, because the framework cannot know
  * that a basis was withdrawn or that somebody simply wants a case gone.
+ *
+ * @stable
  */
 export type TombstoneReason = 'source-erased' | 'basis-withdrawn' | 'host'
 
-/** When a case was taken out of use, and why. */
+/**
+ * When a case was taken out of use, and why.
+ *
+ * @stable
+ */
 export interface CaseTombstone {
   readonly tombstonedAt: number
   readonly reason: TombstoneReason
@@ -208,6 +232,8 @@ export interface CaseTombstone {
 /**
  * One case in a dataset: a recorded exchange with copies of the content it
  * needs, so it can be replayed after its source is gone.
+ *
+ * @stable
  */
 export interface EvalCase {
   readonly caseId: CaseId

@@ -19,21 +19,9 @@ export {
   type ConversationClientOptions,
 } from './client.js'
 
-export {
-  applyClientEvent as applyClientEventToTree,
-  currentPath,
-  EMPTY_TREE,
-  pathTo,
-  type BranchPoint,
-  type ConversationTree,
-} from './fold.js'
+export { currentPath, pathTo, type BranchPoint, type ConversationTree } from './fold.js'
 
-export {
-  type DeltaProgress,
-  type ReconciledState,
-  type ToolCallProgress,
-  type ToolCallStatus,
-} from './reconcile.js'
+export { type ToolCallProgress, type ToolCallStatus } from './reconcile.js'
 
 export { type RequestHeaders } from './transport.js'
 

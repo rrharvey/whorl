@@ -18,20 +18,32 @@ import type { ToolDeclaration } from './declaration.js'
 import type { ToolEvalSpec } from './eval.js'
 import { strictSchemaIssues } from './strict.js'
 
-/** A parse that found no problems, with the checked value. */
+/**
+ * A parse that found no problems, with the checked value.
+ *
+ * @stable
+ */
 export interface ParseSuccess<T> {
   readonly ok: true
   readonly value: T
 }
 
-/** A parse that found problems, with every problem listed. */
+/**
+ * A parse that found problems, with every problem listed.
+ *
+ * @stable
+ */
 export interface ParseFailure {
   /** Every problem found, not just the first. One at a time means another round trip. */
   readonly ok: false
   readonly issues: readonly string[]
 }
 
-/** The result of parsing untrusted input: the value, or the list of problems. */
+/**
+ * The result of parsing untrusted input: the value, or the list of problems.
+ *
+ * @stable
+ */
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const KNOWN_DECLARATION_FIELDS = new Set([
@@ -146,6 +158,8 @@ function checkStubResult(missPolicy: unknown, stubResult: unknown, issues: strin
  *
  * The unreachable-looking work here is the point. A declaration read from YAML
  * never met the compiler.
+ *
+ * @stable
  */
 export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaration> {
   if (!isRecord(value)) {
@@ -241,6 +255,8 @@ export function parseToolDeclaration(value: unknown): ParseResult<ToolDeclaratio
  * effectful tool may only `fail` or `simulate`, and only a tool claiming
  * `safeToReplayLive` may go `live`. The third is internal to the spec — a
  * `stub` policy and the result it answers with have to agree.
+ *
+ * @internal
  */
 export function parseToolEvalSpec(
   value: unknown,

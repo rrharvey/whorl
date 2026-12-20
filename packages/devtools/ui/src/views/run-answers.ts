@@ -8,7 +8,7 @@
  * conversation slow to open, so each is made on its first read.
  */
 
-import type { ConversationTimeline } from '../../../dist/index.js'
+import type { ConversationTimeline } from '../../../dist/advanced.js'
 import { createMemo, createResource, getOwner, runWithOwner, type Resource } from 'solid-js'
 import type { Scope } from '../api.js'
 import {

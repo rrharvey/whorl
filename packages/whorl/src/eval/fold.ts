@@ -38,8 +38,10 @@
  * nothing never waits and never touches a blob.
  */
 
-import { decodeEvent, type DurableEvent, type ToolCallId } from '../events/index.js'
-import type { AsyncStreamFold, StreamId, StreamStart } from '../log/index.js'
+import { type DurableEvent, type ToolCallId } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
+import type { StreamId } from '../log/index.js'
+import type { AsyncStreamFold, StreamStart } from '../log/projection.js'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,
@@ -83,7 +85,11 @@ import { createBlobReader, resolveToolCalls, type HeldToolCall } from './tool-co
 
 const TERMINAL = new Set<string>([RUN_COMPLETED, RUN_FAILED, RUN_CANCELLED])
 
-/** The reader name and the scorers the scoring fold runs on each finished run. */
+/**
+ * The reader name and the scorers the scoring fold runs on each finished run.
+ *
+ * @internal
+ */
 export interface ScoringFoldOptions {
   readonly reader: string
   readonly scorers: readonly AnyScorer[]
@@ -153,6 +159,8 @@ function empty(): Trajectory {
  * conversation stream holds no run — it is followed anyway, because the
  * projection follows every stream under a conversation and a checkpoint that
  * never advances would hold a deletion forever.
+ *
+ * @internal
  */
 export async function createScoringFold(
   start: StreamStart,
@@ -633,7 +641,11 @@ function evalFields(
   }
 }
 
-/** Length-prefixed, like `streamKey`, so no scorer id can be built to collide with another. */
+/**
+ * Length-prefixed, like `streamKey`, so no scorer id can be built to collide with another.
+ *
+ * @advanced
+ */
 export function recordId(sourceEventId: string, scorer: Pick<AnyScorer, 'id' | 'version'>): string {
   return `${sourceEventId.length}:${sourceEventId}/${scorer.id.length}:${scorer.id}@${scorer.version}`
 }

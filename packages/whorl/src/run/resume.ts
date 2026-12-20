@@ -53,10 +53,16 @@ import { readStream } from './read.js'
  *   best we can promise is at-least-once with unknown-outcome detection,
  *   never exactly-once. Surface it; do not guess.
  * - `re-execute` — not effectful, so running it again costs nothing but time.
+ *
+ * @stable
  */
 export type Reconciliation = 'retry' | 'unknown-outcome' | 're-execute'
 
-/** One call the log started and never finished. */
+/**
+ * One call the log started and never finished.
+ *
+ * @stable
+ */
 export interface DanglingCall {
   readonly toolCallId: ToolCallId
   readonly name: string
@@ -72,6 +78,8 @@ export interface DanglingCall {
 /**
  * How far a run got, read back from its log. A resumed run uses it to pick up
  * where the old one stopped.
+ *
+ * @stable
  */
 export interface RunState {
   readonly runId: RunId
@@ -149,6 +157,8 @@ function readPausedHead(payload: unknown): NodeId | undefined {
  * on log data: a fold that stops at the first record it cannot read can never
  * read past it, and the records after a bad one are the ones that say how the
  * run ended.
+ *
+ * @stable
  */
 export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunState {
   const open = new Map<ToolCallId, DanglingCall>()
@@ -236,6 +246,8 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
  * running and its outcome being flushed, with the outcome lost because it was
  * sitting in an unflushed batch. So `finished` and `dangling` are two
  * separate answers, and a caller has to look at both.
+ *
+ * @internal
  */
 export async function reconcileRun(
   driver: StorageDriver,

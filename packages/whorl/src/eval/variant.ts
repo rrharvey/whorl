@@ -45,7 +45,8 @@ import type {
   SystemPrompt,
 } from '../run/index.js'
 import type { SlotDeclaration } from '../slots/index.js'
-import { parseToolEvalSpec, type ToolDeclaration, type ToolEvalSpec } from '../tools/index.js'
+import { type ToolDeclaration, type ToolEvalSpec } from '../tools/index.js'
+import { parseToolEvalSpec } from '../tools/parse.js'
 import type { ReplayCaseRequest } from './replay-case.js'
 
 /**
@@ -56,6 +57,8 @@ import type { ReplayCaseRequest } from './replay-case.js'
  * Letting the baseline's runs carry none would leave a nameless group in every
  * report, and every reader of every report would have to know that the nameless
  * group is the baseline.
+ *
+ * @internal
  */
 export const BASELINE_VARIANT_ID = 'baseline'
 
@@ -64,6 +67,8 @@ export const BASELINE_VARIANT_ID = 'baseline'
  *
  * `estimator` is not here. It is code, so it is named by `estimatorId` on the
  * delta instead.
+ *
+ * @stable
  */
 export interface AssemblyConfigDelta {
   readonly systemPrompt?: SystemPrompt
@@ -96,6 +101,8 @@ export interface AssemblyConfigDelta {
  * Every field left out means "whatever the baseline said". The six `*Id`
  * fields name something in the runner's catalog rather than carrying it,
  * because they are code and a stored row holds none.
+ *
+ * @stable
  */
 export interface VariantDelta {
   readonly model?: string
@@ -127,7 +134,11 @@ export interface VariantDelta {
   readonly stepSettingsId?: string
 }
 
-/** One change to test in an experiment, written as a change over the baseline configuration. */
+/**
+ * One change to test in an experiment, written as a change over the baseline configuration.
+ *
+ * @stable
+ */
 export interface Variant {
   /** Unique within an experiment, and written onto every run this variant produces. */
   readonly variantId: string
@@ -142,6 +153,8 @@ export interface Variant {
  * Handed to the runner at start by the host, never stored. A delta naming an id
  * that is not here is refused before anything runs, because the alternative is
  * a variant that reads as "policy v3" and ran as whatever the baseline had.
+ *
+ * @stable
  */
 export interface VariantCatalog {
   readonly adapters?: Readonly<Record<string, ModelAdapter>>
@@ -161,6 +174,8 @@ export interface VariantCatalog {
  * `tools` is in here because the registry is where a tool's own eval spec comes
  * from: drop it and every tool the variant did not name explicitly falls back
  * to the strictest miss policy with nothing saying so.
+ *
+ * @stable
  */
 export type VariantConfig = Pick<
   ReplayCaseRequest,
@@ -183,6 +198,8 @@ export type VariantConfig = Pick<
  * Thrown rather than returned, for the reason `ReplayError` is: this is not a
  * race anybody lost, it is a declaration that does not describe a run this
  * build can make.
+ *
+ * @advanced
  */
 export class VariantError extends Error {
   override readonly name = 'VariantError'
@@ -206,6 +223,8 @@ export class VariantError extends Error {
  *
  * Apply these in layers to compose them: the baseline over the runner's own
  * defaults, then the variant over that.
+ *
+ * @internal
  */
 export function applyVariant(
   base: VariantConfig,
@@ -254,6 +273,8 @@ export function applyVariant(
  * own list when it has one, and the registry's otherwise. Never both — a config
  * that offers one tool and registers two would otherwise let an override for
  * the tool it does not offer pass here and go unread in the run.
+ *
+ * @internal
  */
 export function checkSpecsAgainstTools(config: VariantConfig): readonly string[] {
   const offered = config.assembly.tools ?? config.tools?.declarations ?? []

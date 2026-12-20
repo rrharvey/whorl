@@ -59,6 +59,8 @@ import type { RunAddress } from './replay.js'
  *
  * It moved to 2 when refused calls started counting. Under version 1 a step
  * whose only difference was a call the framework turned down read as clean.
+ *
+ * @internal
  */
 export const TAINT_VERSION = 2
 
@@ -73,7 +75,11 @@ export const TAINT_VERSION = 2
  */
 const UNWEAKENED_TIERS: ReadonlySet<string> = new Set(['exact', 'identity'])
 
-/** What departed at a step. */
+/**
+ * What departed at a step.
+ *
+ * @stable
+ */
 export type TaintCause =
   /** A tool call was answered by something other than a well-matched recording. */
   | 'fixture'
@@ -82,7 +88,11 @@ export type TaintCause =
   /** The framework refused a call at this step that it did not refuse in the recording. */
   | 'denial'
 
-/** Whether one step of a replay departed from the recording, and what departed. */
+/**
+ * Whether one step of a replay departed from the recording, and what departed.
+ *
+ * @stable
+ */
 export interface StepTaint {
   readonly stepIndex: number
   /** True at the first step that departed and at every step after it. */
@@ -91,7 +101,11 @@ export interface StepTaint {
   readonly causes: readonly TaintCause[]
 }
 
-/** Where a replay departed from the run it replayed, step by step. */
+/**
+ * Where a replay departed from the run it replayed, step by step.
+ *
+ * @stable
+ */
 export interface RunTaint {
   /** Which rules produced this. See {@link TAINT_VERSION}. */
   readonly version: number
@@ -117,6 +131,8 @@ export interface RunTaint {
  * Both sides are named by the caller rather than read out of the replay's own
  * provenance, so this also compares two runs that are not a replay and its
  * source — two variants of the same case, say.
+ *
+ * @stable
  */
 export async function taintOf(
   driver: StorageDriver,

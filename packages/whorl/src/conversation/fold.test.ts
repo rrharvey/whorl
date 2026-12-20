@@ -1,6 +1,5 @@
 import {
   conversationId,
-  eventId,
   nodeId,
   principalId,
   tenantId,
@@ -9,6 +8,7 @@ import {
   type DurableEvent,
   type NodeId,
 } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import { BRANCH_CREATED, MESSAGE_APPENDED, PATH_MOVED } from './events.js'
 import {

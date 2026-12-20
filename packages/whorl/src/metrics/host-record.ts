@@ -18,14 +18,22 @@ import type { ConversationScope } from '../log/index.js'
 import type { NormalizedUsage } from '../run/index.js'
 import type { MeteredSpend } from './price.js'
 
-/** The token counts of a model call the host made, and which model made it. */
+/**
+ * The token counts of a model call the host made, and which model made it.
+ *
+ * @stable
+ */
 export interface HostModelUsage {
   readonly providerId: string
   readonly model: string
   readonly usage: NormalizedUsage
 }
 
-/** One thing a host recorded under a run, such as a paid call a tool made. */
+/**
+ * One thing a host recorded under a run, such as a paid call a tool made.
+ *
+ * @stable
+ */
 export interface HostRecord {
   /** The host's own id. Unique within one answer. */
   readonly id: string
@@ -64,6 +72,8 @@ export interface HostRecord {
  *
  * The provider is a reader. It must not write, and the dev tools never call it
  * with a writer open on its behalf.
+ *
+ * @stable
  */
 export type HostRecordsProvider = (
   scope: ConversationScope,

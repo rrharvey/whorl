@@ -15,11 +15,17 @@
  * configuration, not a copy of anybody's content.
  */
 
-import type { ExecutionStore, ExperimentExecution, ExperimentId } from '@rrharvey/whorl/eval'
+import type { ExecutionStore, ExperimentExecution } from '@rrharvey/whorl/eval'
+import type { ExperimentId } from '@rrharvey/whorl/eval/advanced'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema } from './schema.js'
 
+/**
+ * An execution store that keeps eval executions in Postgres.
+ *
+ * @stable
+ */
 export class PostgresExecutionStore implements ExecutionStore {
   readonly #driver: PostgresDriver
   readonly #s: string

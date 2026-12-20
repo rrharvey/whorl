@@ -28,19 +28,21 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ConversationId, RunId, TenantId } from '../events/index.js'
 import {
-  totalUp,
   type MetricsBatch,
   type MetricsRecord,
   type MetricsStore,
   type MetricsTotals,
   type TotalsQuery,
 } from '../metrics/index.js'
+import { totalUp } from '../metrics/store.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
 
 /**
  * Filters for reading metrics rows back from a {@link SqliteMetricsStore}.
  * Every field is optional, and each one narrows the result.
+ *
+ * @stable
  */
 export interface MetricsQuery {
   /** Defaults to every reader in the store. */
@@ -57,7 +59,11 @@ export interface MetricsQuery {
   readonly limit?: number
 }
 
-/** Keeps metrics rows in a SQLite database. */
+/**
+ * Keeps metrics rows in a SQLite database.
+ *
+ * @stable
+ */
 export class SqliteMetricsStore implements MetricsStore {
   /**
    * Set, because {@link SqliteMetricsStore.append} writes the checkpoint row

@@ -20,6 +20,11 @@ import type { HostRecord, HostRecordStore } from '../metrics/index.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asText, prepareStoreSchema } from './schema.js'
 
+/**
+ * A host record store that keeps the records a host writes beside its runs in SQLite.
+ *
+ * @stable
+ */
 export class SqliteHostRecordStore implements HostRecordStore {
   readonly #database: DatabaseSync
 

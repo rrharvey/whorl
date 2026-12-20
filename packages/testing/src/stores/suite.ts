@@ -16,16 +16,14 @@
 import { createAuditProjection } from '@rrharvey/whorl/audit'
 import {
   createScoringProjection,
-  DEFAULT_SCORING_READER,
   type EvalCase,
   type ExperimentExecution,
   type ExperimentInput,
   type Scorer,
 } from '@rrharvey/whorl/eval'
+import { DEFAULT_SCORING_READER } from '@rrharvey/whorl/eval/advanced'
 import {
   conversationId,
-  encodeEvent,
-  eventId,
   nodeId,
   principalId,
   runId,
@@ -36,6 +34,7 @@ import {
   type RunId,
   type RunScopedEvent,
 } from '@rrharvey/whorl/events'
+import { encodeEvent, eventId } from '@rrharvey/whorl/events/advanced'
 import {
   StreamHub,
   type ConversationScope,
@@ -235,6 +234,8 @@ function numberOf(value: unknown): number {
  *
  * @param name How the family should be named in test output.
  * @param family Builds the storage and the stores for each case.
+ *
+ * @stable
  */
 export function runStoreConformance<TDriver extends StorageDriver>(
   name: string,

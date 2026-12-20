@@ -10,8 +10,9 @@ driver has to pass.
 
 ### SqliteDriver
 
-Where the log lives. A host picks a driver, such as SQLite or Postgres, and
-every part of Whorl reads and writes the log through it.
+**`Stable`**
+
+A storage driver that keeps the log in one SQLite file.
 
 #### Implements
 
@@ -87,7 +88,7 @@ or when it holds a stream the caller did not name — both mean the gate was
 computed against a conversation that has changed since, and the answer is
 to run it again. Nothing is removed in that case.
 
-What survives is a tombstone per stream: enough for [open](log.md#open-1) to refuse
+What survives is a tombstone per stream: enough for [open](log.md#open) to refuse
 and never enough to read. Without it a writer stalled since before the
 deletion would append, find no stream, and recreate the conversation from
 whatever it still held in memory. Checkpoint rows for the destroyed streams
@@ -328,7 +329,7 @@ them.
 
 ###### Implementation of
 
-[`StorageDriver`](log.md#storagedriver).[`open`](log.md#open-1)
+[`StorageDriver`](log.md#storagedriver).[`open`](log.md#open)
 
 ##### putBlob()
 
@@ -522,6 +523,8 @@ which is why the name has to identify one reader.
 
 ### SqliteDriverOptions
 
+**`Stable`**
+
 Settings for [SqliteDriver](#sqlitedriver).
 
 #### Properties
@@ -532,14 +535,4 @@ Settings for [SqliteDriver](#sqlitedriver).
 readonly path?: string;
 ```
 
-A file path, or `:memory:` for tests. Defaults to [DEFAULT\_DATABASE\_PATH](#default_database_path).
-
-## Variables
-
-### DEFAULT\_DATABASE\_PATH
-
-```ts
-const DEFAULT_DATABASE_PATH: "data/whorl.db" = 'data/whorl.db';
-```
-
-Where a host's log lives unless it says otherwise.
+A file path, or `:memory:` for tests. Defaults to [DEFAULT\_DATABASE\_PATH](sqlite/advanced.md#default_database_path).

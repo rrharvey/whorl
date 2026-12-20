@@ -30,10 +30,16 @@ import type { ConversationScope, StreamId } from './stream.js'
  * takes to catch up, so it says `catching-up` until it is serving reads, and
  * `gating` from then on. Leaving the state out means `gating`, because a reader
  * nobody classified is one destruction should wait for.
+ *
+ * @stable
  */
 export type ReaderState = 'gating' | 'catching-up'
 
-/** A reader a deletion waits for, by the name it saves its position under. */
+/**
+ * A reader a deletion waits for, by the name it saves its position under.
+ *
+ * @stable
+ */
 export interface ReaderRegistration {
   /** The same name the reader saves its checkpoints under. */
   readonly reader: string
@@ -48,10 +54,16 @@ export interface ReaderRegistration {
  * than defaulted, because a host running no projections and a host that forgot
  * to list the ones it runs look identical to any code that fills this in on its
  * own — and only one of them is safe.
+ *
+ * @stable
  */
 export type ReaderRegister = readonly ReaderRegistration[]
 
-/** One reader that has not folded one stream to the end yet. */
+/**
+ * One reader that has not folded one stream to the end yet.
+ *
+ * @stable
+ */
 export interface ReaderBehind {
   readonly reader: string
   readonly stream: StreamId
@@ -61,7 +73,11 @@ export interface ReaderBehind {
   readonly tailSeq: number
 }
 
-/** Whether a marked conversation may be destroyed yet, and how far each of its streams reached. */
+/**
+ * Whether a marked conversation may be destroyed yet, and how far each of its streams reached.
+ *
+ * @internal
+ */
 export interface DeletionGate {
   /** True when every gating reader has folded every stream to its end. */
   readonly open: boolean
@@ -75,7 +91,11 @@ export interface DeletionGate {
   readonly behind: readonly ReaderBehind[]
 }
 
-/** How many records to read at a time while checking the gate. */
+/**
+ * How many records to read at a time while checking the gate.
+ *
+ * @internal
+ */
 export interface DeletionGateOptions {
   /** Records per read while walking a stream to its end. Defaults to 256. */
   readonly batchSize?: number
@@ -112,6 +132,8 @@ export async function walkTail(
  * The highest `seq` a stream holds, found by reading forward rather than by
  * opening it. `open` mints a fresh epoch, so peeking that way would take over from
  * whichever writer holds the stream.
+ *
+ * @internal
  */
 export function streamTail(
   driver: StorageDriver,
@@ -132,6 +154,8 @@ export function streamTail(
  * The answer is a snapshot and can be stale the moment it returns, which is why
  * it carries the tails it measured. `destroyConversation` takes those back and
  * refuses if anything moved.
+ *
+ * @internal
  */
 export async function checkDeletionGate(
   driver: StorageDriver,

@@ -32,7 +32,7 @@
  */
 
 import type { DurableEvent } from '../events/index.js'
-import type { StreamFold, StreamStart } from '../log/index.js'
+import type { StreamFold, StreamStart } from '../log/projection.js'
 import {
   MODEL_REQUEST_ABANDONED,
   MODEL_REQUEST_RETRIED,
@@ -79,7 +79,11 @@ import {
   type UsageBasis,
 } from './record.js'
 
-/** What a host-supplied estimator is told about a partial it might fill in. */
+/**
+ * What a host-supplied estimator is told about a partial it might fill in.
+ *
+ * @stable
+ */
 export interface UsageEstimateInput {
   readonly providerId: string
   readonly model: string
@@ -96,7 +100,11 @@ export interface UsageEstimateInput {
   readonly renderedBytes?: number
 }
 
-/** Settings for `createMetricsFold`. */
+/**
+ * Settings for `createMetricsFold`.
+ *
+ * @advanced
+ */
 export interface MetricsFoldOptions {
   readonly reader: string
   /** No sheet means every figure reads `unpriced`. Tokens and timings land regardless. */
@@ -148,6 +156,8 @@ interface StreamSpans {
  * Conversation streams get a stateless one. Metrics reads exactly one thing off
  * a conversation stream — `tool.call.expired`, which states `waitedMs` and
  * `timeoutMs` and needs no join — so there is nothing to rewind for.
+ *
+ * @advanced
  */
 export async function createMetricsFold(
   start: StreamStart,

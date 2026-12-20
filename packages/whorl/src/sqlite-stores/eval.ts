@@ -31,8 +31,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ConversationId, RunId, TenantId } from '../events/index.js'
 import {
-  distributionsOf,
-  summarize as summarizeRecords,
   type DistributionQuery,
   type EvalStore,
   type ExperimentExecution,
@@ -42,6 +40,8 @@ import {
   type ScoreSummary,
   type VariantDistribution,
 } from '../eval/index.js'
+import { distributionsOf } from '../eval/distribution.js'
+import { summarize as summarizeRecords } from '../eval/store.js'
 import type { RunKind } from '../run/index.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow } from './schema.js'
@@ -49,6 +49,8 @@ import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow 
 /**
  * Filters for reading scores back from a {@link SqliteEvalStore}. Every field
  * is optional, and each one narrows the result.
+ *
+ * @stable
  */
 export interface EvalQuery {
   /** Defaults to every reader in the store. */
@@ -68,7 +70,11 @@ export interface EvalQuery {
   readonly limit?: number
 }
 
-/** Keeps eval scores in a SQLite database. */
+/**
+ * Keeps eval scores in a SQLite database.
+ *
+ * @stable
+ */
 export class SqliteEvalStore implements EvalStore {
   /**
    * Set, because {@link SqliteEvalStore.append} writes the checkpoint row

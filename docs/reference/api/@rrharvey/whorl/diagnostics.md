@@ -16,6 +16,8 @@ Listing it would hold back every deletion in the tenant.
 
 ### JsonlDiagnosticSink
 
+**`Stable`**
+
 A sink that writes diagnostic records to a file, one JSON record per line. It
 buffers records and writes them in batches.
 
@@ -109,6 +111,8 @@ Writes everything buffered and waits for it to land.
 
 ### MemoryDiagnosticSink
 
+**`Stable`**
+
 Collects records in memory. For tests, and for a short-lived process.
 
 #### Implements
@@ -175,6 +179,8 @@ readonly [`DiagnosticRecord`](#diagnosticrecord)[]
 
 ### ContentShape
 
+**`Stable`**
+
 One piece of content, as its size, type, hash, and tags. Never its bytes.
 
 #### Properties
@@ -214,6 +220,8 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 ***
 
 ### DeltaRecord
+
+**`Stable`**
 
 One transient event — a token delta, or a partial tool argument.
 
@@ -330,6 +338,8 @@ readonly type: string;
 
 ### DeltaSinkOptions
 
+**`Stable`**
+
 The diagnostics sink streamed deltas go to, and the sampler that picks which traces are kept.
 
 #### Properties
@@ -364,6 +374,8 @@ readonly sink: DiagnosticSink;
 
 ### DiagnosticSink
 
+**`Stable`**
+
 Where diagnostic records go. The host supplies it.
 
 #### Methods
@@ -389,6 +401,8 @@ Never awaited, allowed to drop everything, and must not throw — see [safeSink]
 ***
 
 ### DiagnosticsReader
+
+**`Stable`**
 
 The diagnostics reader. It follows streams through the shared hub and hands
 trace records to the sink.
@@ -477,6 +491,8 @@ for as long as the reader runs.
 
 ### DiagnosticsReaderConfig
 
+**`Stable`**
+
 What the diagnostics reader needs: the driver, the shared hub, the sink, and
 an optional sampler.
 
@@ -532,6 +548,8 @@ readonly sink: DiagnosticSink;
 
 ### FailureDetail
 
+**`Stable`**
+
 What a `*.failed` payload carries, copied out because every one of them
 shares a shape. `run.failed`, `step.failed`, and `model.response.failed` all
 use it, which is what lets a destination render one thing.
@@ -559,6 +577,8 @@ readonly retriable?: boolean;
 ***
 
 ### FaultRecord
+
+**`Stable`**
 
 Something broke in a place that could not write an event about it.
 
@@ -625,6 +645,8 @@ Absent when the fault had no trace behind it, which is common.
 ***
 
 ### JsonlSinkOptions
+
+**`Stable`**
 
 Where a [JsonlDiagnosticSink](#jsonldiagnosticsink) writes, and how it batches.
 
@@ -708,6 +730,8 @@ The file to write. Its directory is created if missing.
 
 ### LagWatch
 
+**`Stable`**
+
 A running check on how far readers are behind. Stop it when the host shuts down.
 
 #### Methods
@@ -737,6 +761,8 @@ Reads every reader against every stream once, and reports what is behind.
 ***
 
 ### LagWatchConfig
+
+**`Stable`**
 
 Which readers and streams to watch, where to report, and how often.
 
@@ -806,6 +832,8 @@ batch behind is a reader doing its job.
 
 ### Measurement
 
+**`Stable`**
+
 A number measured outside the log, such as a client's time to first token.
 
 #### Properties
@@ -843,6 +871,8 @@ readonly value: number;
 ***
 
 ### MeasurementRecord
+
+**`Stable`**
 
 A number measured somewhere the framework was not.
 
@@ -933,6 +963,8 @@ readonly value: number;
 
 ### MeasurementReporter
 
+**`Stable`**
+
 Sends measurements to the diagnostics sink, marked with where they came from.
 
 #### Methods
@@ -977,6 +1009,8 @@ Records a number the host measured.
 
 ### MeasurementReporterConfig
 
+**`Stable`**
+
 The sink a [MeasurementReporter](#measurementreporter) sends to.
 
 #### Properties
@@ -1002,6 +1036,8 @@ readonly sink: DiagnosticSink;
 ***
 
 ### StalledRun
+
+**`Stable`**
 
 A run stream that ends on an event that should have been followed by more.
 
@@ -1039,6 +1075,8 @@ readonly stream: StreamId;
 
 ### StalledRunQuery
 
+**`Stable`**
+
 Which conversation to look in, and which last event types count as stalled.
 
 #### Properties
@@ -1071,6 +1109,8 @@ readonly scope: ConversationScope;
 
 ### TeeOptions
 
+**`Stable`**
+
 Where to report a sink that throws.
 
 #### Properties
@@ -1086,6 +1126,8 @@ Told when one of the sinks throws. Defaults to dropping it, as the run writer do
 ***
 
 ### TraceRecord
+
+**`Stable`**
 
 One durable event from a sampled trace.
 
@@ -1231,34 +1273,6 @@ The event's own timestamp. Subtract two from one stream and you get latency.
 readonly type: string;
 ```
 
-***
-
-### TraceRecordInput
-
-An event, the stream it came from, and when diagnostics saw it.
-
-#### Properties
-
-##### at
-
-```ts
-readonly at: number;
-```
-
-When diagnostics saw it, which is not the event's own `ts`.
-
-##### event
-
-```ts
-readonly event: DurableEvent;
-```
-
-##### stream
-
-```ts
-readonly stream: StreamId;
-```
-
 ## Type Aliases
 
 ### DiagnosticRecord
@@ -1270,6 +1284,8 @@ type DiagnosticRecord =
   | FaultRecord
   | MeasurementRecord;
 ```
+
+**`Stable`**
 
 Any record diagnostics hands to a sink.
 
@@ -1315,6 +1331,8 @@ type FaultDetail =
   message: string;
 };
 ```
+
+**`Stable`**
 
 What went wrong, for each kind of fault diagnostics reports.
 
@@ -1426,6 +1444,8 @@ Anything a host wants to report through the same channel.
 type Sampler = (traceId) => boolean;
 ```
 
+**`Stable`**
+
 Whether this trace is kept.
 
 #### Parameters
@@ -1446,25 +1466,19 @@ Whether this trace is kept.
 type Severity = "error" | "warn" | "info";
 ```
 
+**`Stable`**
+
 `error` is something broke, `warn` is something nobody answered, `info` is everything else.
 
 ## Variables
-
-### CLIENT\_TTFT
-
-```ts
-const CLIENT_TTFT: "client.ttft.ms" = 'client.ttft.ms';
-```
-
-The name a client-measured time to first token is reported under.
-
-***
 
 ### MODEL\_REQUEST\_STARTED
 
 ```ts
 const MODEL_REQUEST_STARTED: "model.request.started" = 'model.request.started';
 ```
+
+**`Stable`**
 
 The event a stalled run's stream ends on.
 
@@ -1476,17 +1490,9 @@ The event a stalled run's stream ends on.
 const NO_DIAGNOSTICS: DiagnosticSink;
 ```
 
+**`Stable`**
+
 Discards everything. The default wherever a sink is optional.
-
-***
-
-### SAMPLE\_ALL
-
-```ts
-const SAMPLE_ALL: Sampler;
-```
-
-Keeps everything.
 
 ## Functions
 
@@ -1495,6 +1501,8 @@ Keeps everything.
 ```ts
 function callbackSink(write): DiagnosticSink;
 ```
+
+**`Stable`**
 
 Sends everything to a callback, which is usually a host's logger.
 
@@ -1514,40 +1522,13 @@ own a logger, because it never writes to one.
 
 ***
 
-### classifyReaderFault()
-
-```ts
-function classifyReaderFault(error, reader): FaultDetail;
-```
-
-A record below a checkpoint that could not be read, as a fault.
-
-`UnreadableRecordError` is not matched by class, because both projections
-hand their `onError` an `unknown` and the class lives in `packages/log` where
-a duck check costs nothing and survives a bundling accident that breaks
-`instanceof`.
-
-#### Parameters
-
-##### error
-
-`unknown`
-
-##### reader
-
-`string`
-
-#### Returns
-
-[`FaultDetail`](#faultdetail)
-
-***
-
 ### classifyWriteFault()
 
 ```ts
 function classifyWriteFault(error): FaultDetail;
 ```
+
+**`Stable`**
 
 Turns a caught error into a fault, for the places the framework hands one
 back rather than reporting it itself.
@@ -1574,6 +1555,8 @@ host's, so the classifier is here and the catch is theirs.
 function contentShape(part): ContentShape;
 ```
 
+**`Stable`**
+
 The four metadata fields, copied off a part by name.
 
 #### Parameters
@@ -1588,36 +1571,13 @@ The four metadata fields, copied off a part by name.
 
 ***
 
-### contentShapes()
-
-```ts
-function contentShapes(payload): readonly ContentShape[];
-```
-
-Every `ContentPart` anywhere in a payload, as shapes.
-
-Payload shapes differ per event type and change between versions, so this
-recognizes a part by its fields rather than by knowing where one lives. A
-reader that knew the paths would go quietly blind the first time a payload
-grew a new place to put content.
-
-#### Parameters
-
-##### payload
-
-`unknown`
-
-#### Returns
-
-readonly [`ContentShape`](#contentshape)[]
-
-***
-
 ### createDiagnosticsReader()
 
 ```ts
 function createDiagnosticsReader(config): DiagnosticsReader;
 ```
+
+**`Stable`**
 
 Creates the diagnostics reader. It keeps no store and saves no position, so a
 host must never list it as a reader a deletion waits for.
@@ -1639,6 +1599,8 @@ host must never list it as a reader a deletion waits for.
 ```ts
 function deltaSink(options): TransientSink;
 ```
+
+**`Stable`**
 
 A transient sink that reports deltas to diagnostics.
 
@@ -1665,6 +1627,8 @@ margin, for the part of them that is already written down elsewhere.
 function findStalledRuns(query): Promise<readonly StalledRun[]>;
 ```
 
+**`Stable`**
+
 Every run stream under one conversation whose last record leaves a span open.
 
 A conversation's own stream is skipped: it has no spans, and it is the one
@@ -1682,51 +1646,13 @@ stream that is meant to sit idle between turns.
 
 ***
 
-### hashTrace()
-
-```ts
-function hashTrace(traceId): number;
-```
-
-FNV-1a, 32-bit, with a mixing step on the end. Written out rather than
-imported.
-
-Every process has to agree, so the hash must give the same answer on every
-machine and in every version. A dependency that could change its output in a
-point release would break that agreement quietly — two processes disagreeing
-about one trace looks like a dropped event, not like a version skew.
-
-It is not a security boundary and does not need to be. Nothing is protected
-by a trace being unpredictable, and a cheap hash matters because this runs
-per event rather than per trace: caching decisions would mean holding a map
-of every trace seen and deciding when to forget one, which is more machinery
-than the multiply it saves.
-
-**The mixing step is not decoration.** FNV-1a on its own spreads random input
-evenly and structured input badly: ids that share a prefix and differ near
-the end — which is what a counter, a timestamp with a suffix, or an id built
-from a template all look like — come out clumped, and a host asking to keep
-a quarter of its traces gets a fifth. Trace ids come from the host, so their
-shape is not ours to assume. Five more operations buy a rate that means what
-it says whatever the host names its traces.
-
-#### Parameters
-
-##### traceId
-
-`string`
-
-#### Returns
-
-`number`
-
-***
-
 ### measurementReporter()
 
 ```ts
 function measurementReporter(config): MeasurementReporter;
 ```
+
+**`Stable`**
 
 Creates a [MeasurementReporter](#measurementreporter). A value that is not a finite number is dropped.
 
@@ -1742,31 +1668,13 @@ Creates a [MeasurementReporter](#measurementreporter). A value that is not a fin
 
 ***
 
-### messageOf()
-
-```ts
-function messageOf(error): string;
-```
-
-The message of a thrown value, whether or not it is an `Error`.
-
-#### Parameters
-
-##### error
-
-`unknown`
-
-#### Returns
-
-`string`
-
-***
-
 ### readJsonlTail()
 
 ```ts
 function readJsonlTail(path, limit?): Promise<readonly DiagnosticRecord[]>;
 ```
+
+**`Stable`**
 
 The last `limit` records in a file, oldest first.
 
@@ -1808,6 +1716,8 @@ others because of it would be the wrong trade for a debugging aid.
 function safeSink(sink): DiagnosticSink;
 ```
 
+**`Stable`**
+
 Wraps a sink so a throw cannot escape into whatever was reporting.
 
 Every caller in this package is somewhere a throw would do real damage: a
@@ -1830,35 +1740,13 @@ the error is dropped rather than chased.
 
 ***
 
-### sampleRate()
-
-```ts
-function sampleRate(rate): Sampler;
-```
-
-Keeps `rate` of all traces, as a fraction from 0 to 1.
-
-The default elsewhere is to keep everything, because the two ways of being
-wrong are not symmetric: too high costs money quietly, and too low costs an
-incident loudly.
-
-#### Parameters
-
-##### rate
-
-`number`
-
-#### Returns
-
-[`Sampler`](#sampler)
-
-***
-
 ### severityOf()
 
 ```ts
 function severityOf(type): Severity;
 ```
+
+**`Stable`**
 
 The severity of one event type, such as `model.response.failed`.
 
@@ -1879,6 +1767,8 @@ The severity of one event type, such as `model.response.failed`.
 ```ts
 function tee(sinks, options?): TransientSink;
 ```
+
+**`Stable`**
 
 One sink that feeds several.
 
@@ -1902,51 +1792,13 @@ readonly [`TransientSink`](run.md#transientsink)[]
 
 ***
 
-### tracePosition()
-
-```ts
-function tracePosition(traceId): number;
-```
-
-Where a trace falls in `[0, 1)`. Keeping rate `r` means keeping this below `r`.
-
-#### Parameters
-
-##### traceId
-
-`string`
-
-#### Returns
-
-`number`
-
-***
-
-### traceRecord()
-
-```ts
-function traceRecord(input): TraceRecord;
-```
-
-Turns a durable event into a trace record, with its severity and the shape of any content.
-
-#### Parameters
-
-##### input
-
-[`TraceRecordInput`](#tracerecordinput)
-
-#### Returns
-
-[`TraceRecord`](#tracerecord)
-
-***
-
 ### watchReaderLag()
 
 ```ts
 function watchReaderLag(config): LagWatch;
 ```
+
+**`Stable`**
 
 Starts sweeping on an interval. Call `sweep` directly to do one by hand,
 which is what a test and a health endpoint both want.

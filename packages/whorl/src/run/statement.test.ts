@@ -1,5 +1,6 @@
 import { conversationId, tenantId } from '../events/index.js'
-import { blobUri, type ConversationScope, type StorageDriver, type StreamId } from '../log/index.js'
+import { type ConversationScope, type StorageDriver, type StreamId } from '../log/index.js'
+import { blobUri } from '../log/driver.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { textHash } from './content.js'

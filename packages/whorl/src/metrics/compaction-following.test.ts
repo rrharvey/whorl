@@ -22,9 +22,7 @@ import {
 import { StreamHub, type ConversationScope, type LogRecord, type StreamId } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'
 import {
-  compactRange,
   inlineText,
-  openRun,
   RUN_COMPLETED,
   RUN_STARTED,
   type ModelAdapter,
@@ -33,6 +31,8 @@ import {
   type RenderInput,
   type Renderer,
 } from '../run/index.js'
+import { compactRange } from '../run/compaction.js'
+import { openRun } from '../run/writer.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMetricsProjection } from './projection.js'
 import { MemoryMetricsStore } from './store.js'

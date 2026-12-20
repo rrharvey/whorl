@@ -15,6 +15,8 @@ import type { ContentPart } from '../events/index.js'
 /**
  * Turns a reference stored in a slot into the content the model sees. A host
  * registers one resolver for each kind of reference it stores.
+ *
+ * @stable
  */
 export interface Resolver {
   /** Matches a slot declaration's `resolver` field. */
@@ -24,12 +26,20 @@ export interface Resolver {
   resolve(ref: string, versionId: string): Promise<ContentPart>
 }
 
-/** Looks a resolver up by the id a slot declaration names. */
+/**
+ * Looks a resolver up by the id a slot declaration names.
+ *
+ * @stable
+ */
 export interface ResolverRegistry {
   get(id: string): Resolver | undefined
 }
 
-/** Builds a registry. Throws if two resolvers share an id. */
+/**
+ * Builds a registry. Throws if two resolvers share an id.
+ *
+ * @advanced
+ */
 export function resolverRegistry(resolvers: readonly Resolver[]): ResolverRegistry {
   const byId = new Map<string, Resolver>()
   for (const resolver of resolvers) {
@@ -41,5 +51,9 @@ export function resolverRegistry(resolvers: readonly Resolver[]): ResolverRegist
   return { get: (id) => byId.get(id) }
 }
 
-/** For a run with no `ref` slots, which needs no resolvers. */
+/**
+ * For a run with no `ref` slots, which needs no resolvers.
+ *
+ * @internal
+ */
 export const NO_RESOLVERS: ResolverRegistry = resolverRegistry([])

@@ -24,7 +24,8 @@ import {
 } from '../conversation/index.js'
 import type { EventId } from '../events/index.js'
 import type { StorageDriver } from '../log/index.js'
-import { foldSlotOperation, type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { foldSlotOperation } from '../slots/fold.js'
 import type { ToolSlotMember, ToolSlotWrite } from '../tools/index.js'
 import {
   CONTEXT_STATE_DENIED,

@@ -23,10 +23,6 @@
  */
 
 import {
-  checkSkillTools,
-  proposalHookRegistry,
-  resolverRegistry,
-  resolveGuardrails,
   type AgentRunConfig,
   type AssemblyConfig,
   type AssemblyPolicy,
@@ -38,6 +34,10 @@ import {
   type SlotBlockPosition,
   type StepSettingsFunction,
 } from '../run/index.js'
+import { checkSkillTools } from '../run/skills.js'
+import { proposalHookRegistry } from '../run/hook.js'
+import { resolverRegistry } from '../run/resolver.js'
+import { resolveGuardrails } from '../run/guardrail.js'
 import { parseSlotDeclaration, type SlotDeclaration } from '../slots/index.js'
 import { toolRegistry, type ToolDeclaration, type ToolHandler } from '../tools/index.js'
 import {
@@ -58,6 +58,8 @@ const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
  * The assembly settings a definition passes through as they are. The fields
  * the definition sets itself, such as the system prompt, the budget and the
  * step limits, have options of their own.
+ *
+ * @stable
  */
 export type AgentAssemblyOptions = Pick<
   AssemblyConfig,
@@ -70,7 +72,11 @@ export type AgentAssemblyOptions = Pick<
   | 'defaultSuspensionTimeoutMs'
 >
 
-/** Everything an agent definition holds. Pass it to `defineAgent`. */
+/**
+ * Everything an agent definition holds. Pass it to `defineAgent`.
+ *
+ * @stable
+ */
 export interface AgentDefinitionOptions {
   /**
    * The agent's name, such as `weather`. Written on every run's `run.started`,
@@ -203,6 +209,8 @@ declare const HOST_CONTEXT: unique symbol
  * `hostContext`, which every tool, hook and guardrail reads as `host`.
  * `defineAgent<Db>(...)` sets it, and `startConversation` then requires a
  * `hostContext` of that type.
+ *
+ * @stable
  */
 export interface AgentDefinition<HostContext = unknown> {
   readonly [HOST_CONTEXT]?: HostContext
@@ -237,6 +245,8 @@ export interface AgentDefinition<HostContext = unknown> {
  * each take these fields under these names. A host spreads them in and adds
  * what belongs to where it runs, such as the driver and the conversation
  * writer.
+ *
+ * @stable
  */
 export type AgentRunOptions = AgentRunConfig
 
@@ -278,6 +288,8 @@ function checkSlots(slots: readonly SlotDeclaration[], resolvers: readonly Resol
  * Two tools, resolvers or hooks with the same id throw here, at definition
  * time, and so does a slot that names a resolver the definition lacks.
  * Without these checks the mistake would surface on the first run.
+ *
+ * @stable
  */
 export function defineAgent<HostContext = undefined>(
   options: AgentDefinitionOptions,
@@ -382,6 +394,8 @@ function checkableHandler(entry: AgentTool): ToolHandler {
  * none, which is what the run functions read as "this run offers no tools",
  * "declares no slots" and "runs no hooks". The tools Whorl builds for skills
  * follow the host's own, and the skill catalog goes to the policy.
+ *
+ * @stable
  */
 export function agentRunOptions(
   definition: AgentDefinition,

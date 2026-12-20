@@ -19,9 +19,7 @@ import type { ContentHash, ContentPart, RunId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
   CONTEXT_ASSEMBLED,
-  markData,
   readStream,
-  slotMemberText,
   type AgentRunConfig,
   type ContextAssembledPayload,
   type RecordedSlotMember,
@@ -29,10 +27,15 @@ import {
   type ResolvedSlot,
   type ResolvedSlotMember,
 } from '@rrharvey/whorl/run'
+import { markData, slotMemberText } from '@rrharvey/whorl/run/advanced'
 import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
-/** The agent's slot declarations and the resolvers their `ref` members need. */
+/**
+ * The agent's slot declarations and the resolvers their `ref` members need.
+ *
+ * @internal
+ */
 export type SlotSource = NonNullable<AgentRunConfig['slots']>
 
 /**
@@ -42,6 +45,8 @@ export type SlotSource = NonNullable<AgentRunConfig['slots']>
  * - `match`: a `ref` member whose resolver gave back text with the recorded hash.
  * - `drifted`: a `ref` member whose resolver now gives back different text.
  * - `unavailable`: a `ref` member this server cannot read. `reason` says why.
+ *
+ * @advanced
  */
 export type SlotMemberText =
   | {
@@ -59,7 +64,11 @@ export type SlotMemberText =
     }
   | { readonly status: 'unavailable'; readonly reason: string }
 
-/** One member of a slot, with its text when it can be found. */
+/**
+ * One member of a slot, with its text when it can be found.
+ *
+ * @advanced
+ */
 export interface SlotMemberView {
   /** Present for a member of a `set` slot. A `register` slot holds one unnamed value. */
   readonly key?: string
@@ -67,7 +76,11 @@ export interface SlotMemberView {
   readonly shown: SlotMemberText
 }
 
-/** One slot as a step recorded it, with its members. */
+/**
+ * One slot as a step recorded it, with its members.
+ *
+ * @advanced
+ */
 export interface SlotView {
   readonly slot: string
   /** Which side of the messages this slot went on. */
@@ -75,7 +88,11 @@ export interface SlotView {
   readonly members: readonly SlotMemberView[]
 }
 
-/** The slots one step recorded, or why they cannot be shown. */
+/**
+ * The slots one step recorded, or why they cannot be shown.
+ *
+ * @advanced
+ */
 export type StepSlots =
   | {
       readonly stepIndex: number
@@ -88,14 +105,22 @@ export type StepSlots =
     }
   | { readonly stepIndex: number; readonly unavailable: string }
 
-/** Every slot each step of a run recorded. */
+/**
+ * Every slot each step of a run recorded.
+ *
+ * @advanced
+ */
 export interface RunSlots {
   readonly runId: RunId
   /** One entry per step that recorded slots. A run that declares none has no entries. */
   readonly steps: readonly StepSlots[]
 }
 
-/** Reads every step's slots, and the text of each member where it can be found. */
+/**
+ * Reads every step's slots, and the text of each member where it can be found.
+ *
+ * @internal
+ */
 export async function runSlots(
   driver: StorageDriver,
   scope: ConversationScope,

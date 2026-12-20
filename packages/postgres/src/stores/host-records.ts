@@ -17,6 +17,11 @@ import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema } from './schema.js'
 
+/**
+ * A host record store that keeps the records a host writes beside its runs in Postgres.
+ *
+ * @stable
+ */
 export class PostgresHostRecordStore implements HostRecordStore {
   readonly #driver: PostgresDriver
   readonly #s: string

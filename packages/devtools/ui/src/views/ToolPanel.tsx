@@ -10,7 +10,8 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
-import type { HostRecord, TimelineEvent } from '../../../dist/index.js'
+import type { HostRecord } from '../../../dist/index.js'
+import type { TimelineEvent } from '../../../dist/advanced.js'
 import { For, Match, Show, Switch } from 'solid-js'
 import { stepEventLines } from '../call.js'
 import { argumentsLine, type ChatToolCall, type Thing } from '../chat.js'

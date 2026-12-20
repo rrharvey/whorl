@@ -9,7 +9,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import type { ContentHash, ContentTag, InlineContent } from '../events/index.js'
+import type { ContentHash, InlineContent } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 
 const UTF8 = new TextEncoder()
 
@@ -23,12 +24,18 @@ const UTF8 = new TextEncoder()
  * bytes on every machine years from now — which a library that can change
  * between versions is not. The cost is nothing next to the network call it sits
  * beside, and no hashing happens in any hot loop.
+ *
+ * @advanced
  */
 export function sha256(bytes: Uint8Array): ContentHash {
   return `sha256:${createHash('sha256').update(bytes).digest('hex')}`
 }
 
-/** Byte length as UTF-8, which is what `ContentPart.bytes` means. */
+/**
+ * Byte length as UTF-8, which is what `ContentPart.bytes` means.
+ *
+ * @advanced
+ */
 export function utf8Bytes(text: string): number {
   return UTF8.encode(text).length
 }
@@ -45,12 +52,18 @@ export function textHash(text: string): ContentHash {
  * It covers the request body and nothing else. Not the URL, not the headers,
  * not the API key — a reconstructor has none of those and is not being asked
  * to prove them.
+ *
+ * @stable
  */
 export function renderedHash(body: Uint8Array): ContentHash {
   return sha256(body)
 }
 
-/** An inline text part, measured and hashed. */
+/**
+ * An inline text part, measured and hashed.
+ *
+ * @stable
+ */
 export function inlineText(
   text: string,
   tags: readonly ContentTag[] = [],

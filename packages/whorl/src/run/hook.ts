@@ -29,13 +29,8 @@ import type {
 } from '../conversation/index.js'
 import type { EventId, RunId } from '../events/index.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
-import {
-  emptySlotState,
-  foldSlotOperation,
-  type FoldedSlotState,
-  type SlotDeclaration,
-  type SlotOperation,
-} from '../slots/index.js'
+import { type FoldedSlotState, type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { emptySlotState, foldSlotOperation } from '../slots/fold.js'
 import type { CompactionOutcome, CompactionRangeRequest } from './compaction.js'
 import { readStream } from './read.js'
 import type { ResolverRegistry } from './resolver.js'
@@ -52,6 +47,8 @@ import type { RunWriter } from './writer.js'
  * methods — there is deliberately no way to reach the blocks assembly is
  * about to build, only to leave something on the path for the *next* assembly
  * to find.
+ *
+ * @stable
  */
 export interface ProposalHookContext<HostContext = unknown> {
   /**
@@ -87,7 +84,11 @@ export interface ProposalHookContext<HostContext = unknown> {
   readonly compact?: (request: CompactionRangeRequest) => Promise<CompactionOutcome>
 }
 
-/** A hook: host code that runs before each step and may propose changes to slots. */
+/**
+ * A hook: host code that runs before each step and may propose changes to slots.
+ *
+ * @stable
+ */
 export interface ProposalHook {
   /** Stable across versions. Identifies this hook on `context.assembled.proposalHookVersions`. */
   readonly id: string
@@ -102,12 +103,20 @@ export interface ProposalHook {
   run(ctx: ProposalHookContext): Promise<void>
 }
 
-/** The hooks an agent runs, in order. */
+/**
+ * The hooks an agent runs, in order.
+ *
+ * @stable
+ */
 export interface ProposalHookRegistry {
   readonly hooks: readonly ProposalHook[]
 }
 
-/** Builds a registry. Throws if two hooks share an id. */
+/**
+ * Builds a registry. Throws if two hooks share an id.
+ *
+ * @advanced
+ */
 export function proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHookRegistry {
   const seen = new Set<string>()
   for (const hook of hooks) {
@@ -119,10 +128,18 @@ export function proposalHookRegistry(hooks: readonly ProposalHook[]): ProposalHo
   return { hooks }
 }
 
-/** For a run that declares no pre-assembly hooks. */
+/**
+ * For a run that declares no pre-assembly hooks.
+ *
+ * @internal
+ */
 export const NO_HOOKS: ProposalHookRegistry = proposalHookRegistry([])
 
-/** One hook's turn at the emitter: its context, and what it emitted through that context. */
+/**
+ * One hook's turn at the emitter: its context, and what it emitted through that context.
+ *
+ * @internal
+ */
 export interface ProposalHookInvocation {
   readonly context: ProposalHookContext
   /**
@@ -134,7 +151,11 @@ export interface ProposalHookInvocation {
   readonly emittedEventIds: readonly EventId[]
 }
 
-/** Gives each hook its context for one step, and writes the slot changes it proposes. */
+/**
+ * Gives each hook its context for one step, and writes the slot changes it proposes.
+ *
+ * @internal
+ */
 export interface ProposalEmitter {
   /** Builds the context for one hook's turn, sharing this step's local slot-state cache. */
   invocation(
@@ -144,7 +165,11 @@ export interface ProposalEmitter {
   ): ProposalHookInvocation
 }
 
-/** What the hook runner needs: the driver, the writers, the slot declarations and the resolvers. */
+/**
+ * What the hook runner needs: the driver, the writers, the slot declarations and the resolvers.
+ *
+ * @internal
+ */
 export interface ProposalEmitterOptions {
   readonly driver: StorageDriver
   readonly conversation: ConversationWriter
@@ -199,6 +224,8 @@ export async function foldDeclaredSlots(
  * One driver read per stream, up front, no matter how many hooks or how many
  * `propose` calls follow — that is the whole point of seeding once instead
  * of re-folding on every call.
+ *
+ * @internal
  */
 export async function createProposalEmitter(
   options: ProposalEmitterOptions,

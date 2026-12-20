@@ -7,28 +7,27 @@
 
 import {
   conversationId,
-  encodeEvent,
-  eventId,
   principalId,
   runId,
   tenantId,
   toolCallId,
   traceId,
   type ContentPart,
-  type ContentTag,
   type DurableEvent,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { eventId } from '../events/ids.js'
+import { type ContentTag } from '../events/tags.js'
 import {
   StreamHub,
   type ConversationScope,
   type StorageDriver,
   type StreamId,
-  type StreamStart,
 } from '../log/index.js'
+import { type StreamStart } from '../log/projection.js'
 import { MemoryDriver } from '../memory/index.js'
 import {
   inlineText,
-  sha256,
   RUN_CANCELLED,
   RUN_COMPLETED,
   RUN_STARTED,
@@ -37,6 +36,7 @@ import {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
 } from '../run/index.js'
+import { sha256 } from '../run/content.js'
 import { describe, expect, it } from 'vitest'
 import { createScoringFold, type ScoringFoldOptions } from './fold.js'
 import { createScoringProjection } from './projection.js'

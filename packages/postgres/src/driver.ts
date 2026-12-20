@@ -34,9 +34,6 @@ import {
   DestroyRacedError,
   StaleEpochError,
   StreamDestroyedError,
-  blobHash,
-  blobUri,
-  streamKey,
   type AppendHandle,
   type BlobRecord,
   type Checkpoint,
@@ -49,6 +46,7 @@ import {
   type StreamId,
   type VerifiedTail,
 } from '@rrharvey/whorl/log'
+import { blobHash, blobUri, streamKey } from '@rrharvey/whorl/log/advanced'
 import { Client, Pool, escapeIdentifier, type Notification, type PoolClient } from 'pg'
 import {
   DEFAULT_SCHEMA,
@@ -58,7 +56,11 @@ import {
   type SchemaNames,
 } from './schema.js'
 
-/** Where the driver finds its database. Give one of the two. */
+/**
+ * Where the driver finds its database. Give one of the two.
+ *
+ * @stable
+ */
 export type PostgresDriverOptions = (
   | {
       /**
@@ -103,6 +105,11 @@ const RECONNECT_CAP_MS = 30_000
  */
 const NOTIFY_PAYLOAD_LIMIT = 7999
 
+/**
+ * A storage driver that keeps the log in Postgres, so several processes can share it.
+ *
+ * @stable
+ */
 export class PostgresDriver implements StorageDriver {
   /**
    * The pool every query goes through.
@@ -715,6 +722,8 @@ export class PostgresDriver implements StorageDriver {
  *
  * Plain assignment, never a maximum. A rewind is how a projection gets
  * rebuilt, and the driver has no way to tell one from a mistake.
+ *
+ * @stable
  */
 export async function saveCheckpointWith(
   queryable: Pick<PoolClient, 'query'>,

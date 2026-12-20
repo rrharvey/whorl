@@ -16,7 +16,6 @@
  */
 
 export type { ConversationScope, StreamId } from './stream.js'
-export { sameStream, streamKey } from './stream.js'
 
 export type {
   AppendHandle,
@@ -29,26 +28,16 @@ export type {
   StorageDriver,
   VerifiedTail,
 } from './driver.js'
-export {
-  DestroyRacedError,
-  StaleEpochError,
-  StreamDestroyedError,
-  blobHash,
-  blobUri,
-} from './driver.js'
+export { DestroyRacedError, StaleEpochError, StreamDestroyedError } from './driver.js'
 
 export {
-  checkDeletionGate,
-  streamTail,
-  type DeletionGate,
-  type DeletionGateOptions,
   type ReaderBehind,
   type ReaderRegister,
   type ReaderRegistration,
   type ReaderState,
 } from './gate.js'
 
-export { LogWriter, openWriter, type Appendable, type WriterOptions } from './writer.js'
+export { LogWriter, type Appendable, type WriterOptions } from './writer.js'
 
 export type { AppendListener, LogNotifier } from './notifier.js'
 export { LocalLogNotifier } from './notifier.js'
@@ -62,16 +51,10 @@ export type {
 export { StreamHub } from './hub.js'
 
 export {
-  createProjection,
   ProjectionStoppedError,
-  UnreadableRecordError,
   type Projection,
   type ProjectionBatch,
-  type ProjectionConfig,
   type ProjectionStore,
-  type AsyncStreamFold,
-  type StreamFold,
-  type StreamStart,
 } from './projection.js'
 
 export { readerLag, type ReaderLag, type ReaderLagOptions } from './lag.js'

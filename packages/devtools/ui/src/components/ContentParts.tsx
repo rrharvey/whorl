@@ -3,7 +3,7 @@
  * it enters the DOM as text nodes only, never through `innerHTML`.
  */
 
-import type { ContentSummary, ConversationTreeView } from '../../../dist/index.js'
+import type { ContentSummary, ConversationTreeView } from '../../../dist/advanced.js'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatBytes } from '../format.js'
 import { Badge } from './Badge.jsx'

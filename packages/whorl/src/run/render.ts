@@ -22,6 +22,8 @@ import type { SlotTrust } from '../slots/index.js'
  * Five levels rather than three, because Anthropic and OpenAI both take these
  * five, and a framework vocabulary narrower than a provider's would make some
  * of its levels unreachable. A model that takes fewer refuses the rest itself.
+ *
+ * @stable
  */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
@@ -29,6 +31,8 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
  * Sampling knobs, recorded on `context.assembled` as explainability inputs and
  * carried into the request body. Every one of them changes the bytes, so every
  * one of them is part of the recipe.
+ *
+ * @stable
  */
 export interface SamplingParams {
   readonly maxOutputTokens: number
@@ -54,13 +58,19 @@ export interface SamplingParams {
  * This variant holds text. A `ref` part that no resolver turned into content
  * fails the step. Rendering it as a placeholder would send the model something
  * that only looks like the content.
+ *
+ * @stable
  */
 export interface RenderedText {
   readonly kind: 'text'
   readonly text: string
 }
 
-/** A call the assistant asked for, on its way back out to the provider. */
+/**
+ * A call the assistant asked for, on its way back out to the provider.
+ *
+ * @stable
+ */
 export interface RenderedToolCall {
   readonly kind: 'tool-call'
   readonly toolCallId: ToolCallId
@@ -75,7 +85,11 @@ export interface RenderedToolCall {
   readonly arguments: string
 }
 
-/** A tool's answer, paired back to the call it answers. */
+/**
+ * A tool's answer, paired back to the call it answers.
+ *
+ * @stable
+ */
 export interface RenderedToolResult {
   readonly kind: 'tool-result'
   readonly toolCallId: ToolCallId
@@ -98,6 +112,8 @@ export interface RenderedToolResult {
  * `source` is the member's key, or the slot's name for a member with none.
  * `trust` is `external` for content the host cannot vouch for and `host` for
  * content it wrote itself.
+ *
+ * @stable
  */
 export interface RenderedData {
   readonly kind: 'data'
@@ -106,7 +122,11 @@ export interface RenderedData {
   readonly text: string
 }
 
-/** One piece of a rendered block: text, a tool call, a tool result, or structured data. */
+/**
+ * One piece of a rendered block: text, a tool call, a tool result, or structured data.
+ *
+ * @stable
+ */
 export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult | RenderedData
 
 /**
@@ -116,12 +136,18 @@ export type RenderedPart = RenderedText | RenderedToolCall | RenderedToolResult 
  * in every switch that forgot it, rather than a runtime surprise found by
  * whoever was unlucky. It also gives those switches the fallthrough return that
  * `consistent-return` asks for.
+ *
+ * @advanced
  */
 export function unknownPart(part: never): never {
   throw new TypeError(`unknown rendered part: ${JSON.stringify(part)}`)
 }
 
-/** Who a block speaks as in the request sent to the model. */
+/**
+ * Who a block speaks as in the request sent to the model.
+ *
+ * @stable
+ */
 export type BlockRole = 'system' | 'user' | 'assistant' | 'tool'
 
 /**
@@ -129,6 +155,8 @@ export type BlockRole = 'system' | 'user' | 'assistant' | 'tool'
  *
  * A block is not a message. The system prompt and the slot block are blocks
  * with no node behind them, and one node can only ever become one block.
+ *
+ * @stable
  */
 export interface Block {
   readonly role: BlockRole
@@ -160,6 +188,8 @@ export interface Block {
  * the provider — the effect flags on the declaration, and the matching fields
  * and miss policies in the opt-in eval spec beside it — so it belongs to
  * `@rrharvey/whorl/tools` and not here.
+ *
+ * @stable
  */
 export interface OfferedTool {
   readonly name: string
@@ -187,6 +217,8 @@ export interface OfferedTool {
  *
  * Every field changes the request bytes, so the loop records the whole value
  * on `context.assembled` as `toolChoice`.
+ *
+ * @stable
  */
 export type ToolChoice =
   | { readonly kind: 'auto'; readonly disableParallelToolUse?: boolean }
@@ -194,7 +226,11 @@ export type ToolChoice =
   | { readonly kind: 'tool'; readonly name: string; readonly disableParallelToolUse?: boolean }
   | { readonly kind: 'none' }
 
-/** Everything a renderer needs, and nothing that would let it call anyone. */
+/**
+ * Everything a renderer needs, and nothing that would let it call anyone.
+ *
+ * @stable
+ */
 export interface RenderInput {
   readonly model: string
   readonly blocks: readonly Block[]
@@ -222,6 +258,8 @@ export interface RenderInput {
 /**
  * The finished request for one model call: the exact bytes sent, plus the model
  * and settings they were built for.
+ *
+ * @stable
  */
 export interface ProviderRequest {
   readonly providerId: string
@@ -236,6 +274,8 @@ export interface ProviderRequest {
  * Pure, and it stays pure. No clock, no entropy, no network, no environment —
  * everything that varies arrives in {@link RenderInput}, which is what makes
  * re-rendering a historical request a function call.
+ *
+ * @stable
  */
 export interface Renderer {
   readonly providerId: string

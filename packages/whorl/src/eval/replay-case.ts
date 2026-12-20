@@ -71,6 +71,8 @@ import { copyPath, ReplayError, specsFor, type RunAddress } from './replay.js'
 /**
  * What replaying a case needs: the case, where the new run goes, and the
  * configuration under test.
+ *
+ * @stable
  */
 export interface ReplayCaseRequest {
   readonly driver: StorageDriver
@@ -136,6 +138,8 @@ export interface ReplayCaseRequest {
 /**
  * What replaying a case produced: the turn's result, where the new run is, and
  * the case it came from.
+ *
+ * @stable
  */
 export interface ReplayCaseResult {
   /** What the turn did, exactly as a live turn reports it. */
@@ -158,6 +162,8 @@ export interface ReplayCaseResult {
  * durable copy, so that conversation is derived state: mark it deleted once the
  * scores are durable, and run the case again when a new starting point is
  * wanted.
+ *
+ * @stable
  */
 export async function replayCase(request: ReplayCaseRequest): Promise<ReplayCaseResult> {
   const { driver, into } = request
@@ -322,6 +328,8 @@ function provenanceOf(found: EvalCase, fields: ReplayCaseRequest['eval']): EvalP
  * Exported because the answer depends on the case and the declarations
  * together, so a caller running many cases under one set of declarations can ask
  * before it starts spending rather than finding out part way through.
+ *
+ * @internal
  */
 export function checkSeedable(
   slots: readonly RenderedSlot[],

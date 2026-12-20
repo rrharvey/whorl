@@ -16,12 +16,20 @@ import type { LogRecord, StorageDriver } from './driver.js'
 import type { LogNotifier } from './notifier.js'
 import { streamKey, type StreamId } from './stream.js'
 
-/** Why a subscription stopped without its owner closing it. */
+/**
+ * Why a subscription stopped without its owner closing it.
+ *
+ * @stable
+ */
 export type StreamEndReason =
   | { readonly kind: 'closed' }
   | { readonly kind: 'failed'; readonly error: unknown }
 
-/** Where a subscriber starts, and the callbacks that receive records and errors. */
+/**
+ * Where a subscriber starts, and the callbacks that receive records and errors.
+ *
+ * @stable
+ */
 export interface SubscribeOptions {
   /** First seq wanted, inclusive. Values below 1 are clamped to 1. */
   readonly fromSeq: number
@@ -36,13 +44,21 @@ export interface SubscribeOptions {
   readonly onEnd?: (reason: StreamEndReason) => void
 }
 
-/** One subscriber's hold on a stream. Close it to stop delivery. */
+/**
+ * One subscriber's hold on a stream. Close it to stop delivery.
+ *
+ * @stable
+ */
 export interface StreamSubscription {
   /** Stops delivery and drops this subscriber's hold on the shared tail. */
   close(): void
 }
 
-/** How the hub batches reads and how often it polls as a backstop. */
+/**
+ * How the hub batches reads and how often it polls as a backstop.
+ *
+ * @stable
+ */
 export interface StreamHubOptions {
   /** Records per read. Defaults to 256. */
   readonly batchSize?: number
@@ -119,6 +135,8 @@ const DEFAULT_RETRY_BASE_MS = 100
 /**
  * Follows streams for many subscribers at once. It reads each stream once,
  * however many subscribers it has, and wakes when a writer saves.
+ *
+ * @stable
  */
 export class StreamHub {
   readonly #driver: StorageDriver

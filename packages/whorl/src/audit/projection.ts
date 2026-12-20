@@ -12,27 +12,26 @@
  * nothing between events and never reads below its own checkpoint.
  */
 
-import {
-  createProjection,
-  type Projection,
-  type StorageDriver,
-  type StreamHub,
-  type StreamId,
-} from '../log/index.js'
-import { endsRun } from '../run/index.js'
+import { type Projection, type StorageDriver, type StreamHub, type StreamId } from '../log/index.js'
+import { createProjection } from '../log/projection.js'
+import { endsRun } from '../run/events.js'
 import { DEFAULT_AUDIT_FILTER, type AuditFilter } from './filter.js'
 import { DEFAULT_AUDIT_READER, toAuditRecord } from './project.js'
 import type { AuditRecord } from './record.js'
 import type { AuditStore } from './store.js'
 
-export { UnreadableRecordError } from '../log/index.js'
+export { UnreadableRecordError } from '../log/projection.js'
 /**
  * Thrown when `waitFor` is asked for a position the projection stopped before
  * reaching. Named separately here because it is audit's published surface.
  */
 export { ProjectionStoppedError as AuditStoppedError } from '../log/index.js'
 
-/** What the audit reader needs: the driver, the shared stream hub, and the store it writes to. */
+/**
+ * What the audit reader needs: the driver, the shared stream hub, and the store it writes to.
+ *
+ * @stable
+ */
 export interface AuditProjectionConfig {
   readonly driver: StorageDriver
   readonly hub: StreamHub
@@ -51,12 +50,18 @@ export interface AuditProjectionConfig {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
-/** The audit reader: it follows the log and writes audit records to a store. */
+/**
+ * The audit reader: it follows the log and writes audit records to a store.
+ *
+ * @internal
+ */
 export type AuditProjection = Projection
 
 /**
  * Creates the audit reader. It follows each conversation's streams, keeps the
  * events the filter admits, and writes one record per event to the store.
+ *
+ * @stable
  */
 export function createAuditProjection(config: AuditProjectionConfig): AuditProjection {
   const reader = config.reader ?? DEFAULT_AUDIT_READER

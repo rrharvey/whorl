@@ -1,4 +1,4 @@
-import type { CostRollup } from '../../dist/index.js'
+import type { CostRollup } from '../../dist/advanced.js'
 
 /**
  * A whole number as recorded, with a comma between each three digits so a

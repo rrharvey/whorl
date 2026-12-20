@@ -12,6 +12,8 @@ an older parent, and a head that now points at it.
 
 ### ConversationDeletedError
 
+**`Stable`**
+
 Thrown by [ConversationWriter.recordEvent](#recordevent) when the conversation has
 been deleted.
 
@@ -214,6 +216,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 ***
 
 ### ConversationWriter
+
+**`Stable`**
 
 The one writer for a conversation's own stream. It appends messages, branches
 and path moves, and refuses a command whose expected head is stale.
@@ -605,6 +609,8 @@ Unarchives the conversation, so listings show it again.
 
 ### AgentConversationQuery
 
+**`Stable`**
+
 Which conversations to list for one agent.
 
 #### Extends
@@ -715,6 +721,8 @@ conversations only.
 ***
 
 ### AppendMessageCommand
+
+**`Stable`**
 
 The normal send: a message under the current head.
 
@@ -891,6 +899,8 @@ readonly traceId: TraceId;
 
 ### BranchCreatedPayload
 
+**`Stable`**
+
 A fork was cut at `fromNodeId`. It moves nothing on its own — the
 `message.appended` that follows it does.
 
@@ -911,6 +921,8 @@ readonly reason: BranchReason;
 ***
 
 ### BranchPoint
+
+**`Stable`**
 
 Where a fork was cut, and why.
 
@@ -934,6 +946,8 @@ this build does not know, and it is kept verbatim rather than dropped.
 ***
 
 ### CommandContext
+
+**`Stable`**
 
 Who is acting and under what trace. Every command carries it.
 
@@ -978,6 +992,8 @@ readonly traceId: TraceId;
 
 ### ConversationAgentBoundPayload
 
+**`Stable`**
+
 The conversation belongs to one named agent.
 
 A host that runs several agents over one database has to know which agent a
@@ -1006,6 +1022,8 @@ The agent's name, as the host named it.
 
 ### ConversationDeletionMarkedPayload
 
+**`Stable`**
+
 A conversation was deleted. This is the first of deletion's two phases.
 
 From here the conversation is closed: no message, no branch, no move, no run.
@@ -1028,6 +1046,8 @@ readonly reason: DeletionReason;
 ***
 
 ### ConversationEraser
+
+**`Stable`**
 
 Removes one store's rows for a conversation, such as a host recorder's. The
 destroy step calls it after the conversation's streams are gone, so content
@@ -1068,6 +1088,8 @@ it a second time.
 ***
 
 ### ConversationTree
+
+**`Stable`**
 
 The conversation as the log records it: every message node, how they connect,
 the head, and whether it is archived or marked deleted.
@@ -1167,6 +1189,8 @@ Nodes with no parent, in the order they were appended.
 
 ### ConversationWriterOptions
 
+**`Stable`**
+
 Settings for a [ConversationWriter](#conversationwriter).
 
 #### Properties
@@ -1212,6 +1236,8 @@ guessing, and that would go unnoticed until it mattered.
 ***
 
 ### CreateBranchCommand
+
+**`Stable`**
 
 A fork at an older node, plus the first message on it.
 
@@ -1388,6 +1414,8 @@ readonly traceId: TraceId;
 
 ### DestroyRequest
 
+**`Stable`**
+
 What destroying one marked conversation needs: the driver, the readers to
 wait for, and the conversation.
 
@@ -1463,6 +1491,8 @@ readonly scope: ConversationScope;
 
 ### MarkDeletedCommand
 
+**`Stable`**
+
 Deletes the conversation. It closes to every write from here, and the bytes
 go once every registered reader has folded past this point.
 
@@ -1530,6 +1560,8 @@ readonly traceId: TraceId;
 
 ### MarkedConversation
 
+**`Stable`**
+
 A conversation that was marked deleted and whose bytes are still here.
 
 #### Properties
@@ -1559,6 +1591,8 @@ How long it has been waiting since, as of the call.
 ***
 
 ### MarkedConversationQuery
+
+**`Stable`**
 
 Which tenant to list marked conversations for, and how many to ask the driver for at a time.
 
@@ -1603,6 +1637,8 @@ readonly tenantId: TenantId;
 ***
 
 ### MessageDraft
+
+**`Stable`**
 
 A message before it has a node id. The writer mints that.
 
@@ -1674,6 +1710,8 @@ The calls this response asked for. Assistant drafts only.
 ***
 
 ### MessageNode
+
+**`Stable`**
 
 One message in the conversation tree, with a link to its parent message.
 
@@ -1774,6 +1812,8 @@ result yet.
 
 ### MovePathCommand
 
+**`Stable`**
+
 The head moves and nothing is appended: a rewind, or a switch between branches.
 
 #### Extends
@@ -1849,6 +1889,8 @@ readonly traceId: TraceId;
 
 ### PathMovedPayload
 
+**`Stable`**
+
 The head moved and nothing was appended: a rewind, or a switch between two
 branches that both already have messages.
 
@@ -1873,6 +1915,8 @@ readonly toNodeId: NodeId;
 ***
 
 ### ProviderReasoning
+
+**`Stable`**
 
 Signed reasoning the provider hands back and demands back verbatim to
 continue. It lives on the node itself, not just in a separate log of
@@ -1903,6 +1947,8 @@ readonly provider: string;
 
 ### SecretHashKey
 
+**`Stable`**
+
 The key Whorl uses to hash a dropped secret, so the hash can be checked later
 without keeping the secret.
 
@@ -1929,6 +1975,8 @@ At least 32 random bytes.
 ***
 
 ### ToolCall
+
+**`Stable`**
 
 One call the model asked for, as it sits on the assistant node that asked.
 
@@ -1994,6 +2042,8 @@ type ApplyResult =
   reason: "other-agent";
 };
 ```
+
+**`Stable`**
 
 What a command answers with.
 
@@ -2144,6 +2194,8 @@ type ArchiveResult =
 };
 ```
 
+**`Stable`**
+
 What `archive` and `unarchive` answer with.
 
 Archiving a conversation that is already archived writes nothing and answers
@@ -2160,6 +2212,8 @@ caller wanted it. A deleted conversation takes no writes, so both answer
 type BranchCreated = ConversationScopedEvent<typeof BRANCH_CREATED, BranchCreatedPayload>;
 ```
 
+**`Stable`**
+
 The `branch.created` event.
 
 ***
@@ -2169,6 +2223,8 @@ The `branch.created` event.
 ```ts
 type BranchReason = "edit" | "regenerate" | "retry" | "fork";
 ```
+
+**`Stable`**
 
 Why a branch was cut. Audit reads this to answer questions like "the user
 edited this message and regenerated" — the four values below are the whole
@@ -2180,56 +2236,16 @@ afterwards.
 
 ***
 
-### ConversationAgentBound
-
-```ts
-type ConversationAgentBound = ConversationScopedEvent<typeof CONVERSATION_AGENT_BOUND, ConversationAgentBoundPayload>;
-```
-
-The `conversation.agent.bound` event.
-
-***
-
-### ConversationArchived
-
-```ts
-type ConversationArchived = ConversationScopedEvent<typeof CONVERSATION_ARCHIVED, ConversationArchivePayload>;
-```
-
-The conversation was archived: a person asked for it to be kept out of
-listings. Nothing else changes. It still takes messages and runs, and its
-messages still reach the model.
-
-***
-
 ### ConversationArchivePayload
 
 ```ts
 type ConversationArchivePayload = Readonly<Record<never, never>>;
 ```
 
+**`Stable`**
+
 The payload of `conversation.archived` and `conversation.unarchived`: empty.
 Who did it is on the envelope as `principal`, and when is its `ts`.
-
-***
-
-### ConversationDeletionMarked
-
-```ts
-type ConversationDeletionMarked = ConversationScopedEvent<typeof CONVERSATION_DELETION_MARKED, ConversationDeletionMarkedPayload>;
-```
-
-The `conversation.deletion.marked` event.
-
-***
-
-### ConversationUnarchived
-
-```ts
-type ConversationUnarchived = ConversationScopedEvent<typeof CONVERSATION_UNARCHIVED, ConversationArchivePayload>;
-```
-
-The conversation was unarchived, and is listed again.
 
 ***
 
@@ -2238,6 +2254,8 @@ The conversation was unarchived, and is listed again.
 ```ts
 type DeletionReason = "user-request" | "retention" | "admin";
 ```
+
+**`Stable`**
 
 Why a conversation was deleted: a person asked, a retention clock ran out, or
 an operator acted.
@@ -2281,6 +2299,8 @@ type DestroyOutcome =
   reason: "raced";
 };
 ```
+
+**`Stable`**
 
 Whether a destroy removed the conversation, and the reason when it did not.
 
@@ -2430,6 +2450,8 @@ type ErasedRows =
 };
 ```
 
+**`Stable`**
+
 What one eraser did: how many rows it removed, or why it failed.
 
 ***
@@ -2449,6 +2471,8 @@ type MarkDeletedResult =
 };
 ```
 
+**`Stable`**
+
 What [MarkDeletedCommand](#markdeletedcommand) answers with.
 
 Its own type rather than [ApplyResult](#applyresult), because a successful mark has
@@ -2467,6 +2491,8 @@ still gets what it asked for.
 type MessageAppended = ConversationScopedEvent<typeof MESSAGE_APPENDED, MessageNode>;
 ```
 
+**`Stable`**
+
 A message joined the tree, and the head now points at it.
 
 The append moves the head. A normal send is one event, not a
@@ -2480,6 +2506,8 @@ The append moves the head. A normal send is one event, not a
 type MessageRole = "user" | "assistant" | "system" | "tool";
 ```
 
+**`Stable`**
+
 Who the message came from.
 
 ***
@@ -2490,6 +2518,8 @@ Who the message came from.
 type PathMoved = ConversationScopedEvent<typeof PATH_MOVED, PathMovedPayload>;
 ```
 
+**`Stable`**
+
 The `path.moved` event.
 
 ***
@@ -2499,6 +2529,8 @@ The `path.moved` event.
 ```ts
 type SecretHasher = (hash) => ContentHash;
 ```
+
+**`Stable`**
 
 Turns the plain hash of content into the keyed hash its tombstone keeps.
 
@@ -2523,6 +2555,8 @@ type TreeEvent =
   | PathMoved;
 ```
 
+**`Stable`**
+
 Any event that changes the conversation tree or the conversation itself.
 
 ***
@@ -2532,6 +2566,8 @@ Any event that changes the conversation tree or the conversation itself.
 ```ts
 type TreeEventType = TreeEvent["type"];
 ```
+
+**`Stable`**
 
 The type name of any [TreeEvent](#treeevent).
 
@@ -2543,6 +2579,8 @@ The type name of any [TreeEvent](#treeevent).
 const BRANCH_CREATED: "branch.created" = 'branch.created';
 ```
 
+**`Stable`**
+
 The `branch.created` event type.
 
 ***
@@ -2552,6 +2590,8 @@ The `branch.created` event type.
 ```ts
 const CONVERSATION_AGENT_BOUND: "conversation.agent.bound" = 'conversation.agent.bound';
 ```
+
+**`Stable`**
 
 The `conversation.agent.bound` event type.
 
@@ -2563,6 +2603,8 @@ The `conversation.agent.bound` event type.
 const CONVERSATION_AGENT_BOUND_VERSION: 1 = 1;
 ```
 
+**`Stable`**
+
 Its own constant for the reason [CONVERSATION\_DELETION\_MARKED\_VERSION](#conversation_deletion_marked_version)
 gives: the binding builds no node and moves no head.
 
@@ -2573,6 +2615,8 @@ gives: the binding builds no node and moves no head.
 ```ts
 const CONVERSATION_ARCHIVE_VERSION: 1 = 1;
 ```
+
+**`Stable`**
 
 The `v` both archive events write. Its own constant for the reason
 [CONVERSATION\_DELETION\_MARKED\_VERSION](#conversation_deletion_marked_version) gives: neither builds a node or
@@ -2586,6 +2630,8 @@ moves the head.
 const CONVERSATION_ARCHIVED: "conversation.archived" = 'conversation.archived';
 ```
 
+**`Stable`**
+
 The `conversation.archived` event type.
 
 ***
@@ -2596,6 +2642,8 @@ The `conversation.archived` event type.
 const CONVERSATION_DELETION_MARKED: "conversation.deletion.marked" = 'conversation.deletion.marked';
 ```
 
+**`Stable`**
+
 The `conversation.deletion.marked` event type.
 
 ***
@@ -2605,6 +2653,8 @@ The `conversation.deletion.marked` event type.
 ```ts
 const CONVERSATION_DELETION_MARKED_VERSION: 1 = 1;
 ```
+
+**`Stable`**
 
 Its own constant rather than a row in [TREE\_EVENT\_VERSIONS](#tree_event_versions), because
 that table is keyed by `TreeEventType` and this is not a tree event — it
@@ -2618,17 +2668,9 @@ builds no node and moves no head.
 const CONVERSATION_UNARCHIVED: "conversation.unarchived" = 'conversation.unarchived';
 ```
 
+**`Stable`**
+
 The `conversation.unarchived` event type.
-
-***
-
-### EMPTY\_TREE
-
-```ts
-const EMPTY_TREE: ConversationTree;
-```
-
-The tree of a conversation with no events.
 
 ***
 
@@ -2637,6 +2679,8 @@ The tree of a conversation with no events.
 ```ts
 const MESSAGE_APPENDED: "message.appended" = 'message.appended';
 ```
+
+**`Stable`**
 
 The `message.appended` event type.
 
@@ -2648,6 +2692,8 @@ The `message.appended` event type.
 const PATH_MOVED: "path.moved" = 'path.moved';
 ```
 
+**`Stable`**
+
 The `path.moved` event type.
 
 ***
@@ -2658,95 +2704,21 @@ The `path.moved` event type.
 const TREE_EVENT_VERSIONS: Record<TreeEventType, number>;
 ```
 
+**`Stable`**
+
 The `v` each type writes: its payload's schema version, not the envelope's and
 not the stream's. Each one bumps on its own, which is why this is a table
 rather than a single number.
 
 ## Functions
 
-### applyEvent()
-
-```ts
-function applyEvent(tree, event): ConversationTree;
-```
-
-Folds one durable event into the tree, returning the tree it produces.
-
-Returns the tree it was given when the event does not apply: an unknown type,
-a duplicate node, a parent that is not here yet, a move to a node that does
-not exist.
-
-#### Parameters
-
-##### tree
-
-[`ConversationTree`](#conversationtree)
-
-##### event
-
-[`DurableEvent`](events.md#durableevent)
-
-#### Returns
-
-[`ConversationTree`](#conversationtree)
-
-***
-
-### applyRecords()
-
-```ts
-function applyRecords(tree, records): ConversationTree;
-```
-
-Folds a batch of records, skipping any this build cannot read.
-
-#### Parameters
-
-##### tree
-
-[`ConversationTree`](#conversationtree)
-
-##### records
-
-readonly [`LogRecord`](log.md#logrecord)[]
-
-#### Returns
-
-[`ConversationTree`](#conversationtree)
-
-***
-
-### conversationAgent()
-
-```ts
-function conversationAgent(driver, scope): Promise<string | undefined>;
-```
-
-The agent a conversation is bound to, read off seq 1 of its stream.
-Undefined for a conversation with no binding, and for one that does not
-exist.
-
-#### Parameters
-
-##### driver
-
-[`StorageDriver`](log.md#storagedriver)
-
-##### scope
-
-[`ConversationScope`](log.md#conversationscope)
-
-#### Returns
-
-`Promise`\<`string` \| `undefined`\>
-
-***
-
 ### currentPath()
 
 ```ts
 function currentPath(tree): readonly MessageNode[];
 ```
+
+**`Stable`**
 
 The path down to the head. Empty until the first message lands.
 
@@ -2768,6 +2740,8 @@ readonly [`MessageNode`](#messagenode)[]
 function destroyMarkedConversation(request): Promise<DestroyOutcome>;
 ```
 
+**`Stable`**
+
 Destroys a deleted conversation if every registered reader has caught up,
 then calls each eraser.
 
@@ -2788,43 +2762,13 @@ still run, so a retry after an eraser failed removes what that one left.
 
 ***
 
-### dropSecretAtEmit()
-
-```ts
-function dropSecretAtEmit(part, hashSecret): ContentPart;
-```
-
-Drops a secret without tagging anything, for content going into an event
-whose shape this package cannot see into.
-
-The tagging half of [tagAtEmit](#tagatemit) needs to know what the content is, and
-only the caller putting it in a payload knows that. Guessing here would put a
-label on content that no tag currently claims, and no tags at all is what
-every projection reads as "treat this as sensitive". So this half is offered
-on its own: the part that must happen, without the part that would be a
-guess.
-
-#### Parameters
-
-##### part
-
-[`ContentPart`](events.md#contentpart)
-
-##### hashSecret
-
-[`SecretHasher`](#secrethasher)
-
-#### Returns
-
-[`ContentPart`](events.md#contentpart)
-
-***
-
 ### findMarkedConversations()
 
 ```ts
 function findMarkedConversations(query): Promise<readonly MarkedConversation[]>;
 ```
+
+**`Stable`**
 
 Every conversation in a tenant that is marked deleted and still stored,
 longest wait first.
@@ -2859,53 +2803,13 @@ timer, not in a request path.
 
 ***
 
-### foldStream()
-
-```ts
-function foldStream(
-   driver, 
-   stream, 
-   through?, 
-   batchSize?
-): Promise<ConversationTree>;
-```
-
-Reads a stream from the start and folds it, stopping after `through`.
-
-Pages until a short batch comes back, the same loop `readAll` in
-`@rrharvey/whorl-testing` uses. There is no checkpoint here yet; a
-conversation is small enough to fold whole, and `saveCheckpoint` is for
-projections that span every stream in a tenant.
-
-#### Parameters
-
-##### driver
-
-[`StorageDriver`](log.md#storagedriver)
-
-##### stream
-
-[`StreamId`](log.md#streamid)
-
-##### through?
-
-`number` = `Number.MAX_SAFE_INTEGER`
-
-##### batchSize?
-
-`number` = `256`
-
-#### Returns
-
-`Promise`\<[`ConversationTree`](#conversationtree)\>
-
-***
-
 ### listAgentConversations()
 
 ```ts
 function listAgentConversations(driver, query): Promise<readonly ConversationId[]>;
 ```
+
+**`Stable`**
 
 A tenant's conversations that belong to one agent, in the order the driver
 lists them.
@@ -2941,6 +2845,8 @@ function openConversation(
 ): Promise<ConversationWriter>;
 ```
 
+**`Stable`**
+
 Opens a conversation for writing and folds its tree.
 
 The order matters and is not an implementation detail. `openWriter` mints the
@@ -2973,6 +2879,8 @@ and the first command.
 function pathTo(tree, node): readonly MessageNode[];
 ```
 
+**`Stable`**
+
 The messages from a root down to `node`, oldest first. Empty when the node is
 not in the tree.
 
@@ -2993,156 +2901,3 @@ that were abandoned along the way.
 #### Returns
 
 readonly [`MessageNode`](#messagenode)[]
-
-***
-
-### secretHasher()
-
-```ts
-function secretHasher(config): SecretHasher;
-```
-
-Builds the hasher, checking the key once here rather than on every drop.
-
-Dropping a secret is a rare path, so a key problem found at drop time would
-surface months late and lose a message with it. Every run pays for this call
-at startup instead.
-
-The result is `hmac-sha256:<key id>:<64 hex>`, over the complete plain hash
-string including its own `sha256:` prefix. Hashing the whole string rather
-than the digest alone leaves nothing for a later verifier to guess about.
-
-#### Parameters
-
-##### config
-
-[`SecretHashKey`](#secrethashkey-1)
-
-#### Returns
-
-[`SecretHasher`](#secrethasher)
-
-***
-
-### selectByPath()
-
-```ts
-function selectByPath<T>(
-   tree, 
-   viewpoint, 
-   items
-): readonly T[];
-```
-
-Keeps only the items anchored to a node on the path leading to
-`viewpoint`, and puts them in the same order as that path — the oldest
-node's items first. Two items anchored to the same node keep whatever
-order they were passed in. An item with no anchor at all is always kept,
-sorted before every anchored item — the same way a `path.moved` event with
-no `fromNodeId` means "the conversation was empty yet," this means "this
-applies from the very start."
-
-Why this matters: something written elsewhere in this codebase — for
-example, a change to a slot's state — records which node was the current
-head at the moment it was written. That is different from just recording
-when it was written. If someone forks the conversation from an older
-point, changes made after that point, on the branch that's no longer
-being used, should not apply anymore. Sorting by "when it was written"
-would wrongly include those changes; sorting by "which node it was
-anchored to, and is that node still on the path" gets it right.
-
-This function does not need to know what an item actually is, only that
-it has an `anchor` field — so code that isn't allowed to depend on
-whichever package defines that item's full type can still use this.
-
-#### Type Parameters
-
-##### T
-
-`T` *extends* `object`
-
-#### Parameters
-
-##### tree
-
-[`ConversationTree`](#conversationtree)
-
-##### viewpoint
-
-[`NodeId`](events.md#nodeid) \| `undefined`
-
-##### items
-
-readonly `T`[]
-
-#### Returns
-
-readonly `T`[]
-
-***
-
-### tagAtEmit()
-
-```ts
-function tagAtEmit(
-   part, 
-   implied, 
-   hashSecret
-): ContentPart;
-```
-
-Tags an untagged part, and drops a secret one.
-
-A tag the caller set is never removed. Hosts may be stricter than the
-framework and never looser, so a part that arrives already tagged is left
-exactly as it came.
-
-#### Parameters
-
-##### part
-
-[`ContentPart`](events.md#contentpart)
-
-##### implied
-
-`"user-content"` \| `"model-output"` \| `"internal"` \| `"tool-io"` \| `"secret"`
-
-##### hashSecret
-
-[`SecretHasher`](#secrethasher)
-
-#### Returns
-
-[`ContentPart`](events.md#contentpart)
-
-***
-
-### tagNodeAtEmit()
-
-```ts
-function tagNodeAtEmit(node, hashSecret): MessageNode;
-```
-
-Runs [tagAtEmit](#tagatemit) over every part of a node: the body, the reasoning
-block, and the arguments of every tool call.
-
-Tool arguments go through the same door as everything else. Normally the
-model should never be able to put a credential there — tools are meant to
-pull secrets from host configuration when they run, not receive them from
-the model — but "meant to" is not a guarantee. This tagging step is the
-actual mechanism that catches one if it slips through and drops it before
-it reaches the log.
-
-#### Parameters
-
-##### node
-
-[`MessageNode`](#messagenode)
-
-##### hashSecret
-
-[`SecretHasher`](#secrethasher)
-
-#### Returns
-
-[`MessageNode`](#messagenode)

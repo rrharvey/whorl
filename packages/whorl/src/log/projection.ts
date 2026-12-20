@@ -34,7 +34,8 @@
  *   run that stopped writing is dead or merely waiting. Nothing can answer that.
  */
 
-import { decodeEvent, type DurableEvent } from '../events/index.js'
+import { type DurableEvent } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { LogRecord, StorageDriver } from './driver.js'
 import type { StreamHub, StreamSubscription } from './hub.js'
 import { streamKey, type ConversationScope, type StreamId } from './stream.js'
@@ -50,7 +51,11 @@ const DISCOVERY_CONCURRENCY = 16
  */
 const DISCOVERY_WINDOW = 17
 
-/** A record the fold refused, and the position it stopped at. */
+/**
+ * A record the fold refused, and the position it stopped at.
+ *
+ * @advanced
+ */
 export class UnreadableRecordError extends Error {
   override readonly name = 'UnreadableRecordError'
   readonly reader: string
@@ -73,6 +78,8 @@ export class UnreadableRecordError extends Error {
  *
  * Resolving instead would be a claim that the reader holds the event durably,
  * which is the one thing a caller uses `waitFor` to find out.
+ *
+ * @stable
  */
 export class ProjectionStoppedError extends Error {
   override readonly name = 'ProjectionStoppedError'
@@ -82,7 +89,11 @@ export class ProjectionStoppedError extends Error {
   }
 }
 
-/** One stream's fold. Built once per stream, and free to keep whatever state it needs. */
+/**
+ * One stream's fold. Built once per stream, and free to keep whatever state it needs.
+ *
+ * @advanced
+ */
 export interface StreamFold<TRecord> {
   /**
    * First `seq` to read, inclusive. Defaults to the checkpoint plus one.
@@ -105,12 +116,18 @@ export interface StreamFold<TRecord> {
  * stream's later events back and keeps them in order. A rejection stops the
  * stream the way an unwritable record does. The checkpoint stays put, and the
  * next start folds the event again.
+ *
+ * @internal
  */
 export interface AsyncStreamFold<TRecord> extends Omit<StreamFold<TRecord>, 'fold'> {
   fold(event: DurableEvent): readonly TRecord[] | Promise<readonly TRecord[]>
 }
 
-/** What a fold is told about the stream it is about to read. */
+/**
+ * What a fold is told about the stream it is about to read.
+ *
+ * @advanced
+ */
 export interface StreamStart {
   readonly stream: StreamId
   /** Where this reader left off. 0 when it never has. */
@@ -121,7 +138,11 @@ export interface StreamStart {
   readonly signal: AbortSignal
 }
 
-/** The records one batch of events produced, with the position to save once they are stored. */
+/**
+ * The records one batch of events produced, with the position to save once they are stored.
+ *
+ * @stable
+ */
 export interface ProjectionBatch<TRecord> {
   readonly stream: StreamId
   /** The projection's name, for a store that writes the checkpoint row itself. */
@@ -139,6 +160,8 @@ export interface ProjectionBatch<TRecord> {
 /**
  * Where a projection's records go. Writing the same batch twice must leave one
  * copy of each record.
+ *
+ * @stable
  */
 export interface ProjectionStore<TRecord> {
   /**
@@ -161,6 +184,8 @@ export interface ProjectionStore<TRecord> {
 /**
  * What a projection needs: the driver, the shared hub, its store, its name, and
  * how to fold a stream.
+ *
+ * @internal
  */
 export interface ProjectionConfig<TRecord> {
   readonly driver: StorageDriver
@@ -197,7 +222,11 @@ export interface ProjectionConfig<TRecord> {
   readonly onError?: (error: unknown, stream?: StreamId) => void
 }
 
-/** A reader that folds the log into records in a store and saves its position as it goes. */
+/**
+ * A reader that folds the log into records in a store and saves its position as it goes.
+ *
+ * @stable
+ */
 export interface Projection {
   /** The name this projection checkpoints under. */
   readonly reader: string
@@ -363,6 +392,8 @@ function maybeReady<TRecord>(follower: Follower<TRecord>): void {
 /**
  * Creates a projection from a fold and a store. It follows each conversation's
  * streams, writes each batch's records, then saves its position.
+ *
+ * @internal
  */
 export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Projection {
   const reader = config.reader

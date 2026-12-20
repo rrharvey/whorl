@@ -29,10 +29,16 @@ import { escapeIdentifier, type PoolClient } from 'pg'
  * written by a different version instead of failing later on a confusing SQL
  * error. Nothing is published, so there is no migration path: drop the schema
  * and let the driver rebuild it.
+ *
+ * @stable
  */
 export const SCHEMA_VERSION = 1
 
-/** Where the tables go when the host does not name a schema. */
+/**
+ * Where the tables go when the host does not name a schema.
+ *
+ * @internal
+ */
 export const DEFAULT_SCHEMA = 'whorl'
 
 /**

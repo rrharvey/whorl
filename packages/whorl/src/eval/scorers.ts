@@ -18,7 +18,11 @@
 
 import type { RecipeSummary, ScoreResult, Scorer } from './scorer.js'
 
-/** The run reached `run.completed`. A cancellation is not a pass. */
+/**
+ * The run reached `run.completed`. A cancellation is not a pass.
+ *
+ * @stable
+ */
 export const runCompleted: Scorer = {
   id: 'whorl/run-completed',
   version: 1,
@@ -31,6 +35,8 @@ export const runCompleted: Scorer = {
  * A tool answering "no" is counted too. `isError` means the tool ran and the
  * world said no, which is a different fact from the tool breaking — but a run
  * where the model kept being told no is exactly the run this is here to find.
+ *
+ * @stable
  */
 export const toolFailures: Scorer = {
   id: 'whorl/tool-failures',
@@ -43,7 +49,11 @@ export const toolFailures: Scorer = {
   },
 }
 
-/** How many steps the run took. A measurement, so no verdict. */
+/**
+ * How many steps the run took. A measurement, so no verdict.
+ *
+ * @stable
+ */
 export const stepCount: Scorer = {
   id: 'whorl/step-count',
   version: 1,
@@ -56,6 +66,8 @@ export const stepCount: Scorer = {
  * Declines rather than reporting zero when no response carried usage. A
  * provider that reports nothing is a real answer, and averaging its runs in as
  * free would understate every cohort it appears in.
+ *
+ * @stable
  */
 export const tokensUsed: Scorer = {
   id: 'whorl/tokens-used',
@@ -64,7 +76,11 @@ export const tokensUsed: Scorer = {
     run.usageReported ? { value: run.usage.inputTokens + run.usage.outputTokens } : undefined,
 }
 
-/** Steps whose assembly deviated from what the transcript implies. Zero is the healthy answer. */
+/**
+ * Steps whose assembly deviated from what the transcript implies. Zero is the healthy answer.
+ *
+ * @stable
+ */
 export const contextDeviations: Scorer = {
   id: 'whorl/context-deviations',
   version: 1,
@@ -77,6 +93,8 @@ export const contextDeviations: Scorer = {
  * Sub-runs are in scope like any other run. A compaction that failed is a real
  * fact, and every row carries `parentRunId` so a report that wants only
  * top-level runs can leave them out.
+ *
+ * @stable
  */
 export const DEFAULT_SCORERS: readonly Scorer[] = [
   runCompleted,
@@ -85,7 +103,11 @@ export const DEFAULT_SCORERS: readonly Scorer[] = [
   contextDeviations,
 ]
 
-/** Whether the run called a named tool at all, however it turned out. */
+/**
+ * Whether the run called a named tool at all, however it turned out.
+ *
+ * @advanced
+ */
 export function toolCalled(name: string): Scorer {
   return {
     id: `whorl/tool-called:${name}`,
@@ -94,7 +116,11 @@ export function toolCalled(name: string): Scorer {
   }
 }
 
-/** Whether the run called a named tool and got an answer back. */
+/**
+ * Whether the run called a named tool and got an answer back.
+ *
+ * @advanced
+ */
 export function toolSucceeded(name: string): Scorer {
   return {
     id: `whorl/tool-succeeded:${name}`,
@@ -121,6 +147,8 @@ export function toolSucceeded(name: string): Scorer {
  *
  * A run with no `context.assembled` in reach declines rather than failing. It
  * was not misconfigured; nobody can see how it was configured.
+ *
+ * @advanced
  */
 export function recipeMatches(expected: Partial<RecipeSummary>): Scorer {
   const fields = Object.entries(expected).toSorted(([left], [right]) => left.localeCompare(right))

@@ -13,7 +13,7 @@ import {
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import type { SlotDeclaration, SlotMember, SlotOperation } from '../slots/index.js'
-import { emptySlotState, foldSlotOperations } from '../slots/index.js'
+import { emptySlotState, foldSlotOperations } from '../slots/fold.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { secretTombstone } from './default.js'
 import { resolverRegistry, type Resolver } from './resolver.js'

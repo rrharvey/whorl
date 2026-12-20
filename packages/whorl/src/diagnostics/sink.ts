@@ -21,13 +21,21 @@
 
 import type { DiagnosticRecord } from './record.js'
 
-/** Where diagnostic records go. The host supplies it. */
+/**
+ * Where diagnostic records go. The host supplies it.
+ *
+ * @stable
+ */
 export interface DiagnosticSink {
   /** Never awaited, allowed to drop everything, and must not throw — see {@link safeSink}. */
   emit(record: DiagnosticRecord): void
 }
 
-/** Discards everything. The default wherever a sink is optional. */
+/**
+ * Discards everything. The default wherever a sink is optional.
+ *
+ * @stable
+ */
 export const NO_DIAGNOSTICS: DiagnosticSink = { emit: () => {} }
 
 /**
@@ -40,6 +48,8 @@ export const NO_DIAGNOSTICS: DiagnosticSink = { emit: () => {} }
  *
  * A sink that throws while reporting a fault has nowhere left to report to, so
  * the error is dropped rather than chased.
+ *
+ * @stable
  */
 export function safeSink(sink: DiagnosticSink): DiagnosticSink {
   return {
@@ -59,12 +69,18 @@ export function safeSink(sink: DiagnosticSink): DiagnosticSink {
  * This is the line between diagnostics and logging: faults are diagnostics'
  * input, and a logger is one possible destination. The framework still does not
  * own a logger, because it never writes to one.
+ *
+ * @stable
  */
 export function callbackSink(write: (record: DiagnosticRecord) => void): DiagnosticSink {
   return safeSink({ emit: write })
 }
 
-/** Collects records in memory. For tests, and for a short-lived process. */
+/**
+ * Collects records in memory. For tests, and for a short-lived process.
+ *
+ * @stable
+ */
 export class MemoryDiagnosticSink implements DiagnosticSink {
   readonly records: DiagnosticRecord[] = []
 

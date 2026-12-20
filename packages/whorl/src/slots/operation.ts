@@ -23,6 +23,8 @@ import type { SlotScope } from './declaration.js'
  * came from reading a past record back off the log — a freshly-written
  * operation doesn't have one yet. A `value` needs neither — its content is
  * already fully in the event.
+ *
+ * @stable
  */
 export type SlotMember =
   | {
@@ -41,7 +43,11 @@ interface SlotOperationBase {
   readonly initiator: Initiator
 }
 
-/** Register shape: last write on the path wins. */
+/**
+ * Register shape: last write on the path wins.
+ *
+ * @stable
+ */
 export interface StateSet extends SlotOperationBase {
   readonly op: 'state.set'
   readonly member: SlotMember
@@ -51,6 +57,8 @@ export interface StateSet extends SlotOperationBase {
  * Empties a slot of either shape: a register loses its value, a set loses
  * every member at once. It names no keys, so a writer can empty a set
  * without first reading what it holds.
+ *
+ * @stable
  */
 export interface StateClear extends SlotOperationBase {
   readonly op: 'state.clear'
@@ -60,6 +68,8 @@ export interface StateClear extends SlotOperationBase {
  * Set shape: idempotent membership. `key` is the set-membership identity — a
  * host-supplied string, since only the host knows what makes two adds the
  * same member.
+ *
+ * @stable
  */
 export interface StateAdd extends SlotOperationBase {
   readonly op: 'state.add'
@@ -67,11 +77,19 @@ export interface StateAdd extends SlotOperationBase {
   readonly member: SlotMember
 }
 
-/** Removes the member stored under `key` from a set slot. */
+/**
+ * Removes the member stored under `key` from a set slot.
+ *
+ * @stable
+ */
 export interface StateRemove extends SlotOperationBase {
   readonly op: 'state.remove'
   readonly key: string
 }
 
-/** One change to a slot's contents: set, clear, add, or remove. */
+/**
+ * One change to a slot's contents: set, clear, add, or remove.
+ *
+ * @stable
+ */
 export type SlotOperation = StateSet | StateClear | StateAdd | StateRemove

@@ -1,9 +1,9 @@
 import {
   openConversation,
-  secretHasher,
   type CommandContext,
   type ConversationWriter,
 } from '../conversation/index.js'
+import { secretHasher } from '../conversation/content.js'
 import {
   conversationId,
   principalId,
@@ -13,7 +13,8 @@ import {
 } from '../events/index.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
-import { emptySlotState, type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { emptySlotState } from '../slots/fold.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ContextStateAppendedPayload } from './events.js'
 import { readStream } from './read.js'

@@ -13,7 +13,8 @@
 
 import { pathToFileURL } from 'node:url'
 import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import { openWriter, type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
+import { type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
+import { openWriter } from '@rrharvey/whorl/log/advanced'
 
 type OpenDriver = (location: string) => StorageDriver | Promise<StorageDriver>
 

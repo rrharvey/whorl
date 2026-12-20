@@ -9,7 +9,7 @@ import {
 } from './chat.js'
 import { event, node } from './fixtures.test-support.js'
 import type { StreamItem } from './stream.js'
-import type { TimelineEvent } from '../../dist/index.js'
+import type { TimelineEvent } from '../../dist/advanced.js'
 
 const items = (events: readonly TimelineEvent[]): StreamItem<TimelineEvent>[] =>
   events.map((each) => ({ kind: 'event', event: each }))

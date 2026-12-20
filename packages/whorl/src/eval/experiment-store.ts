@@ -31,7 +31,11 @@ import {
   type ExperimentInput,
 } from './experiment.js'
 
-/** Where experiment declarations and their executions are kept. */
+/**
+ * Where experiment declarations and their executions are kept.
+ *
+ * @stable
+ */
 export interface ExperimentStore {
   /**
    * Checks a declaration and stores it, as version 1 or as the next version of
@@ -58,6 +62,8 @@ export interface ExperimentStore {
  *
  * `trials` and `failFastAfter` land on the stored row as numbers, so the runner
  * reads what was declared and never depends on what the default is today.
+ *
+ * @advanced
  */
 export function resolveExperiment(input: ExperimentInput, version: number): ExperimentDeclaration {
   const issues = checkExperiment(input)
@@ -87,7 +93,11 @@ export function resolveExperiment(input: ExperimentInput, version: number): Expe
   }
 }
 
-/** The refusal names the id the caller already knows and nothing else about it. */
+/**
+ * The refusal names the id the caller already knows and nothing else about it.
+ *
+ * @advanced
+ */
 export function wrongTenant(experimentId: ExperimentId, tenantId: TenantId): ExperimentError {
   return new ExperimentError(
     'wrong-tenant',
@@ -99,6 +109,8 @@ export function wrongTenant(experimentId: ExperimentId, tenantId: TenantId): Exp
  * An experiment store that keeps everything in memory. For tests, and for
  * nothing else — a declaration a suite is meant to run twice has to survive a
  * restart.
+ *
+ * @stable
  */
 export class MemoryExperimentStore implements ExperimentStore {
   readonly #versions = new Map<ExperimentId, ExperimentDeclaration[]>()

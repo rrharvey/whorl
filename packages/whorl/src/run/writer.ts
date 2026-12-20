@@ -23,9 +23,6 @@
  */
 
 import {
-  encodeEvent,
-  ENVELOPE_VERSION,
-  newEventId,
   runId as toRunId,
   ulid,
   type ContentPart,
@@ -39,6 +36,9 @@ import {
   type TenantId,
   type ToolCallId,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { ENVELOPE_VERSION } from '../events/envelope.js'
+import { newEventId } from '../events/ulid.js'
 import type {
   ApplyResult,
   CommandContext,
@@ -46,12 +46,12 @@ import type {
   MessageDraft,
 } from '../conversation/index.js'
 import {
-  openWriter,
   type LogNotifier,
   type LogWriter,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { openWriter } from '../log/writer.js'
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,
@@ -89,10 +89,18 @@ import {
   type TransientRunEventType,
 } from './events.js'
 
-/** The payload a given type carries, read straight off the event union. */
+/**
+ * The payload a given type carries, read straight off the event union.
+ *
+ * @stable
+ */
 export type RunPayload<TType extends RunEventType> = Extract<RunEvent, { type: TType }>['payload']
 
-/** Every run event type that is saved to the log. Transient deltas are left out. */
+/**
+ * Every run event type that is saved to the log. Transient deltas are left out.
+ *
+ * @stable
+ */
 export type DurableStageType = Exclude<RunEventType, TransientRunEventType>
 
 /**
@@ -152,16 +160,28 @@ const DELTA_TYPE = {
   'tool-arguments': TOOL_ARGUMENTS_DELTA,
 } as const
 
-/** The kinds of streaming delta a run writes: text, reasoning, and tool call arguments. */
+/**
+ * The kinds of streaming delta a run writes: text, reasoning, and tool call arguments.
+ *
+ * @internal
+ */
 export type DeltaKind = keyof typeof DELTA_TYPE
 
-/** Correlation the caller has to supply, because the writer cannot guess it. */
+/**
+ * Correlation the caller has to supply, because the writer cannot guess it.
+ *
+ * @stable
+ */
 export interface StageRefs {
   readonly stepId?: StepId
   readonly toolCallId?: ToolCallId
 }
 
-/** An event the {@link RunWriter} has given a place in the log, with that place as `seq`. */
+/**
+ * An event the {@link RunWriter} has given a place in the log, with that place as `seq`.
+ *
+ * @stable
+ */
 export interface Staged {
   readonly seq: number
   readonly event: RunScopedEvent
@@ -173,10 +193,16 @@ export interface Staged {
  * A sink that throws would take the model call down with it, so the writer
  * swallows what it throws. Everything a transient event says turns up again in
  * a later durable event, which is what makes that safe.
+ *
+ * @stable
  */
 export type TransientSink = (event: TransientRunEvent) => void
 
-/** Settings for a {@link RunWriter}. */
+/**
+ * Settings for a {@link RunWriter}.
+ *
+ * @stable
+ */
 export interface RunWriterOptions {
   /** Minted when absent. Supplied by a resumed run, or by a test that wants a fixed id. */
   readonly runId?: RunId
@@ -202,6 +228,8 @@ export type RunConversation = Pick<
 /**
  * Writes the events of one run to the log. It assigns each event its place in
  * order and sends deltas to the live stream without saving them.
+ *
+ * @stable
  */
 export class RunWriter {
   readonly runId: RunId
@@ -522,6 +550,8 @@ export class RunWriter {
  * The conversation writer is borrowed, never opened here — see the note at the
  * top of this file. `context.causedBy` is where the chain starts, and for a
  * normal turn that is the user's `message.appended`.
+ *
+ * @advanced
  */
 export async function openRun(
   driver: StorageDriver,

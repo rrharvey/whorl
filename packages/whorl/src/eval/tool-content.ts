@@ -9,7 +9,8 @@
  * lives.
  */
 
-import type { ContentPart, ContentTag } from '../events/index.js'
+import type { ContentPart } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import type {
   ToolCallContent,

@@ -6,7 +6,6 @@
 
 import {
   conversationId,
-  eventId,
   nodeId,
   principalId,
   runId,
@@ -15,7 +14,9 @@ import {
   traceId,
   type DurableEvent,
 } from '../events/index.js'
-import type { StorageDriver, StreamId, StreamStart } from '../log/index.js'
+import { eventId } from '../events/ids.js'
+import type { StorageDriver, StreamId } from '../log/index.js'
+import type { StreamStart } from '../log/projection.js'
 import {
   CONTEXT_ASSEMBLED,
   MODEL_RESPONSE_COMPLETED,

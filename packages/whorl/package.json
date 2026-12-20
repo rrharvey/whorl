@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl",
-  "version": "1.26.0",
+  "version": "1.27.0",
   "description": "An agent harness on an append-only event log: define an agent, run its turns, store, serve and score them",
   "license": "MIT",
   "repository": {
@@ -22,9 +22,17 @@
       "types": "./dist/events/index.d.ts",
       "default": "./dist/events/index.js"
     },
+    "./events/advanced": {
+      "types": "./dist/events/advanced.d.ts",
+      "default": "./dist/events/advanced.js"
+    },
     "./tools": {
       "types": "./dist/tools/index.d.ts",
       "default": "./dist/tools/index.js"
+    },
+    "./tools/advanced": {
+      "types": "./dist/tools/advanced.d.ts",
+      "default": "./dist/tools/advanced.js"
     },
     "./slots": {
       "types": "./dist/slots/index.d.ts",
@@ -34,9 +42,17 @@
       "types": "./dist/log/index.d.ts",
       "default": "./dist/log/index.js"
     },
+    "./log/advanced": {
+      "types": "./dist/log/advanced.d.ts",
+      "default": "./dist/log/advanced.js"
+    },
     "./sqlite": {
       "types": "./dist/sqlite/index.d.ts",
       "default": "./dist/sqlite/index.js"
+    },
+    "./sqlite/advanced": {
+      "types": "./dist/sqlite/advanced.d.ts",
+      "default": "./dist/sqlite/advanced.js"
     },
     "./memory": {
       "types": "./dist/memory/index.d.ts",
@@ -46,9 +62,17 @@
       "types": "./dist/conversation/index.d.ts",
       "default": "./dist/conversation/index.js"
     },
+    "./conversation/advanced": {
+      "types": "./dist/conversation/advanced.d.ts",
+      "default": "./dist/conversation/advanced.js"
+    },
     "./run": {
       "types": "./dist/run/index.d.ts",
       "default": "./dist/run/index.js"
+    },
+    "./run/advanced": {
+      "types": "./dist/run/advanced.d.ts",
+      "default": "./dist/run/advanced.js"
     },
     "./testing": {
       "types": "./dist/run/testing.d.ts",
@@ -62,17 +86,33 @@
       "types": "./dist/audit/index.d.ts",
       "default": "./dist/audit/index.js"
     },
+    "./audit/advanced": {
+      "types": "./dist/audit/advanced.d.ts",
+      "default": "./dist/audit/advanced.js"
+    },
     "./metrics": {
       "types": "./dist/metrics/index.d.ts",
       "default": "./dist/metrics/index.js"
+    },
+    "./metrics/advanced": {
+      "types": "./dist/metrics/advanced.d.ts",
+      "default": "./dist/metrics/advanced.js"
     },
     "./eval": {
       "types": "./dist/eval/index.d.ts",
       "default": "./dist/eval/index.js"
     },
+    "./eval/advanced": {
+      "types": "./dist/eval/advanced.d.ts",
+      "default": "./dist/eval/advanced.js"
+    },
     "./diagnostics": {
       "types": "./dist/diagnostics/index.d.ts",
       "default": "./dist/diagnostics/index.js"
+    },
+    "./diagnostics/advanced": {
+      "types": "./dist/diagnostics/advanced.d.ts",
+      "default": "./dist/diagnostics/advanced.js"
     },
     "./sqlite-stores": {
       "types": "./dist/sqlite-stores/index.d.ts",
@@ -85,6 +125,10 @@
     "./browser": {
       "types": "./dist/browser/index.d.ts",
       "default": "./dist/browser/index.js"
+    },
+    "./browser/advanced": {
+      "types": "./dist/browser/advanced.d.ts",
+      "default": "./dist/browser/advanced.js"
     }
   },
   "publishConfig": {

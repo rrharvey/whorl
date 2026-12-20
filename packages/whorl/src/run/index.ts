@@ -15,26 +15,11 @@
 
 // Closing model requests whose process died before the answer came back, so
 // the spend they may have cost reaches the metrics projection.
-export {
-  abandonRequest,
-  findAbandonedRequests,
-  openRequest,
-  recoverAbandonedRequests,
-  REQUEST_ABANDONED,
-  type AbandonedRequest,
-  type AbandonedRequestQuery,
-  type AbandonRequestOptions,
-  type RecoverRequest,
-} from './abandon.js'
+export { recoverAbandonedRequests, type AbandonedRequest, type RecoverRequest } from './abandon.js'
 
-export {
-  compactRange,
-  resolveActiveSubstitutions,
-  type CompactionOutcome,
-  type CompactionRangeRequest,
-} from './compaction.js'
+export { type CompactionOutcome, type CompactionRangeRequest } from './compaction.js'
 
-export { inlineText, renderedHash, sha256, utf8Bytes } from './content.js'
+export { inlineText, renderedHash } from './content.js'
 
 export {
   CONTEXT_ASSEMBLED,
@@ -74,7 +59,6 @@ export {
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
-  type AttemptedSlotMember,
   type CacheBreakpoint,
   type CaseSourcedEval,
   type ContextAssembled,
@@ -82,14 +66,11 @@ export {
   type ContextCompacted,
   type ContextCompactedPayload,
   type ContextIntegrity,
-  type ContextStateAppended,
   type ContextStateAppendedPayload,
-  type ContextStateDenied,
   type ContextStateDeniedPayload,
   type Deviation,
   type DroppedToolCallDeviation,
   type DurableRunEvent,
-  type DurableRunEventType,
   type EvalProvenance,
   type EvictedDeviation,
   type Failure,
@@ -135,7 +116,6 @@ export {
   type RunSourcedEval,
   type RunStarted,
   type RunStartedPayload,
-  type RunStatusChanged,
   type RunStatusChangedPayload,
   type SlotBlockPosition,
   type SlotBudgetEvictedDeviation,
@@ -156,7 +136,6 @@ export {
   type ToolCallCompleted,
   type ToolCallCompletedPayload,
   type ToolCallDenied,
-  type ToolCallExpired,
   type ToolCallExpiredPayload,
   type ToolCallFailed,
   type ToolCallFailedPayload,
@@ -173,22 +152,9 @@ export {
 // to do against a tool that changes the world.
 export type { Fulfilment, FulfilmentRequest, ToolFulfiller } from './fulfil.js'
 
-export {
-  createProposalEmitter,
-  NO_HOOKS,
-  proposalHookRegistry,
-  type ProposalEmitter,
-  type ProposalEmitterOptions,
-  type ProposalHook,
-  type ProposalHookContext,
-  type ProposalHookInvocation,
-  type ProposalHookRegistry,
-} from './hook.js'
-
-export { endsRun } from './events.js'
+export { type ProposalHook, type ProposalHookContext, type ProposalHookRegistry } from './hook.js'
 
 export {
-  ModelStreamError,
   type ModelAdapter,
   type ModelDelta,
   type ModelProvider,
@@ -202,12 +168,7 @@ export {
 } from './model.js'
 
 export {
-  AssemblyError,
-  CHARS_4,
-  MAX_STEPS,
   resolveConfig,
-  RESTATEMENT_STEPS,
-  TOOL_CONCURRENCY,
   type AssemblyConfig,
   type AssemblyInput,
   type AssemblyPolicy,
@@ -220,28 +181,10 @@ export {
   type SystemPrompt,
 } from './policy.js'
 
-export {
-  DEFAULT_POLICY,
-  DEFAULT_POLICY_ID,
-  DEFAULT_POLICY_VERSION,
-  FRAMEWORK_REDUCER_VERSION,
-  keptNodes,
-  secretTombstone,
-  slotMemberText,
-  systemPromptHash,
-  systemRegion,
-  type SystemRegionInput,
-  toolsHash,
-  UNANSWERED_TOOL_RESULT,
-} from './default.js'
-
-export { evict, evictionTarget, groupBlocks, type EvictionResult, type Group } from './evict.js'
+export { DEFAULT_POLICY } from './default.js'
 
 export {
-  CONVERSATION_DELETED,
-  OTHER_AGENT,
   runTurn,
-  servesConversation,
   type AgentRunConfig,
   type TurnFailed,
   type TurnRequest,
@@ -253,69 +196,34 @@ export {
 export { readStream } from './read.js'
 
 export {
-  DEFAULT_MAX_RETRIES,
-  GUARDRAIL_FAILED,
-  resolveGuardrails,
   type Guardrail,
   type GuardrailFallback,
   type GuardrailInput,
   type GuardrailRetry,
-  type GuardrailSource,
   type GuardrailVerdict,
 } from './guardrail.js'
 
-export { appendGuardrailNotes, guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
+export { type GuardrailNote } from './guardrail-note.js'
 
-// Finding suspended calls nobody answered, and giving up on them. Two halves
-// on purpose: the search only reads, so it is safe from anywhere, and the write
-// goes through a conversation writer the caller already holds rather than
-// opening one and taking over from whoever has it.
-export {
-  expireSuspension,
-  expiryMessage,
-  findExpiredSuspensions,
-  isExpired,
-  measureSuspension,
-  SUSPENSION_EXPIRED,
-  type ExpiredSuspensionQuery,
-  type ExpireRequest,
-  type SuspensionWait,
-} from './expire.js'
-
-export { NO_RESOLVERS, resolverRegistry, type Resolver, type ResolverRegistry } from './resolver.js'
+export { type Resolver, type ResolverRegistry } from './resolver.js'
 
 // `SlotMemberDrift` rides along because `ResolvedSlotMember.drift` is typed as
 // one, and drift is meant to be read rather than only carried.
 export {
-  resolveTurnSlots,
   type ResolvedSlot,
   type ResolvedSlotMember,
   type SlotBudgetEviction,
   type SlotMemberDrift,
 } from './slot-assembly.js'
 
-export {
-  appendSlotOperation,
-  appendSlotOperationToRun,
-  type AppendSlotOperationResult,
-} from './state-writer.js'
+export { appendSlotOperation, type AppendSlotOperationResult } from './state-writer.js'
 
-export { foldConversationSlotState, foldRunSlotState } from './state-reader.js'
-
-export {
-  reconcile,
-  reconcileRun,
-  type DanglingCall,
-  type Reconciliation,
-  type RunState,
-} from './resume.js'
+export { reconcile, type DanglingCall, type Reconciliation, type RunState } from './resume.js'
 
 export { resumeTurn, type ResumeTurnRequest } from './resume-turn.js'
 
 export {
-  openRun,
   RunWriter,
-  type DeltaKind,
   type DurableStageType,
   type RunPayload,
   type RunWriterOptions,
@@ -324,33 +232,9 @@ export {
   type TransientSink,
 } from './writer.js'
 
-export { unknownPart } from './render.js'
+export { dataNotice, escapeDataTags, type DataNoticeKinds } from './data-marking.js'
 
-export {
-  dataNotice,
-  escapeDataTags,
-  HOST_DATA_TAG,
-  markData,
-  UNTRUSTED_DATA_TAG,
-  type DataNoticeKinds,
-} from './data-marking.js'
-
-export {
-  checkSkillTools,
-  escapeSkillTags,
-  keptSkillLoads,
-  LOAD_SKILL_TOOL,
-  markSkill,
-  READ_SKILL_FILE_TOOL,
-  SKILL_CATALOG_TAG,
-  SKILL_TAG,
-  skillCatalog,
-  skillHeldTools,
-  skillOpening,
-  skillsHash,
-  type SkillCatalogEntry,
-  type SkillPathMessage,
-} from './skills.js'
+export { type SkillCatalogEntry } from './skills.js'
 
 export type {
   Block,

@@ -9,27 +9,9 @@ edited afterwards.
 
 ## Interfaces
 
-### Actor
-
-Kind plus principal — used for the actor that resolved a suspended call.
-
-#### Properties
-
-##### kind
-
-```ts
-readonly kind: Initiator;
-```
-
-##### principal
-
-```ts
-readonly principal: PrincipalId;
-```
-
-***
-
 ### DroppedContent
+
+**`Stable`**
 
 Content thrown away before the event was written. Today the only kind is
 `secret`.
@@ -100,60 +82,9 @@ Empty means restricted — see `CONTENT_TAGS`.
 
 ***
 
-### EventTypeInfo
-
-One event type and what it records.
-
-#### Properties
-
-##### durability
-
-```ts
-readonly durability: EventDurability;
-```
-
-##### entity
-
-```ts
-readonly entity: string;
-```
-
-The thing the event describes, used to group the list.
-
-##### notWritten?
-
-```ts
-readonly notWritten?: true;
-```
-
-True for a type Whorl defines for readers but never writes itself. A reader
-should still handle it, because a host may write one.
-
-##### stream
-
-```ts
-readonly stream: EventStream;
-```
-
-##### summary
-
-```ts
-readonly summary: string;
-```
-
-What the event records, in a phrase.
-
-##### type
-
-```ts
-readonly type: string;
-```
-
-The type name, such as `run.started`.
-
-***
-
 ### InlineContent
+
+**`Stable`**
 
 Small text carried in the event. Binary is always a `ref`, whatever its size.
 
@@ -223,6 +154,8 @@ Empty means restricted — see `CONTENT_TAGS`.
 
 ### ParseFailure
 
+**`Stable`**
+
 A value that failed to parse, with every problem found.
 
 #### Properties
@@ -244,6 +177,8 @@ readonly ok: false;
 ***
 
 ### ParseSuccess
+
+**`Stable`**
 
 A value that parsed.
 
@@ -270,6 +205,8 @@ readonly value: T;
 ***
 
 ### RefContent
+
+**`Stable`**
 
 Content stored as a blob, named by its uri.
 
@@ -352,6 +289,8 @@ readonly uri: string;
 type ContentHash = `${string}:${string}`;
 ```
 
+**`Stable`**
+
 `<algorithm>:<digest>` — `sha256:9f86d081…`.
 
 The prefix names the algorithm, so it can change without ambiguity and the
@@ -377,20 +316,10 @@ type ContentPart =
   | DroppedContent;
 ```
 
+**`Stable`**
+
 One piece of content on an event: inline bytes, a reference to a stored blob,
 or a dropped secret.
-
-***
-
-### ContentTag
-
-```ts
-type ContentTag = typeof CONTENT_TAGS[number];
-```
-
-The launch vocabulary. It will grow — PII subtypes, compliance categories —
-and growing it breaks nothing, because consumers ignore tags they do not
-recognize.
 
 ***
 
@@ -399,6 +328,8 @@ recognize.
 ```ts
 type ConversationId = Branded<"ConversationId">;
 ```
+
+**`Stable`**
 
 The conversation an event belongs to. Required on every event, in both scopes.
 
@@ -409,6 +340,8 @@ The conversation an event belongs to. Required on every event, in both scopes.
 ```ts
 type ConversationScopedEvent<TType, TPayload> = EnvelopeCommon<TType> & ConversationRefs & Sequenced<TPayload>;
 ```
+
+**`Stable`**
 
 A durable event belonging to a conversation, with no run in flight.
 
@@ -429,6 +362,8 @@ A durable event belonging to a conversation, with no run in flight.
 ```ts
 type Durability = "durable" | "transient";
 ```
+
+**`Stable`**
 
 `durable` events go through the durable log. They are the only source of
 state.
@@ -451,6 +386,8 @@ type DurableEvent<TType, TPayload> =
 | ConversationScopedEvent<TType, TPayload>;
 ```
 
+**`Stable`**
+
 An event the log keeps, on a run's stream or a conversation's.
 
 #### Type Parameters
@@ -465,44 +402,15 @@ An event the log keeps, on a run's stream or a conversation's.
 
 ***
 
-### EventDurability
-
-```ts
-type EventDurability = "durable" | "transient";
-```
-
-Whether the log keeps the event. A transient event goes only to the clients
-watching live, and the durable event after it carries the same content.
-
-***
-
 ### EventId
 
 ```ts
 type EventId = Branded<"EventId">;
 ```
 
-Unique per event. Minted by [newEventId](#neweventid) as a ULID.
+**`Stable`**
 
-***
-
-### EventStream
-
-```ts
-type EventStream = "run" | "conversation" | "either";
-```
-
-Which stream an event goes on: its run's, its conversation's, or either.
-
-***
-
-### EventType
-
-```ts
-type EventType = typeof EVENT_TYPES[number]["type"];
-```
-
-The name of any event type in [EVENT\_TYPES](#event_types).
+Unique per event. Minted by newEventId as a ULID.
 
 ***
 
@@ -511,6 +419,8 @@ The name of any event type in [EVENT\_TYPES](#event_types).
 ```ts
 type Initiator = "model" | "user" | "system";
 ```
+
+**`Stable`**
 
 The *kind* of actor. Which one is `principal`.
 
@@ -521,6 +431,8 @@ The *kind* of actor. Which one is `principal`.
 ```ts
 type NodeId = Branded<"NodeId">;
 ```
+
+**`Stable`**
 
 One node in the append-only conversation tree.
 
@@ -540,6 +452,8 @@ avoid silently overwriting each other.
 type ParseResult<T> = ParseSuccess<T> | ParseFailure;
 ```
 
+**`Stable`**
+
 The result of parsing a value: the value, or the problems found.
 
 #### Type Parameters
@@ -555,6 +469,8 @@ The result of parsing a value: the value, or the problems found.
 ```ts
 type PrincipalId = Branded<"PrincipalId">;
 ```
+
+**`Stable`**
 
 Which actor — a specific user, service account, or API key.
 
@@ -573,6 +489,8 @@ person on its own, so the mapping delete covers the envelope and nothing more.
 type RunId = Branded<"RunId">;
 ```
 
+**`Stable`**
+
 A single agent run. Absent on conversation-scoped events.
 
 ***
@@ -582,6 +500,8 @@ A single agent run. Absent on conversation-scoped events.
 ```ts
 type RunScopedEvent<TType, TPayload> = EnvelopeCommon<TType> & RunRefs & Sequenced<TPayload>;
 ```
+
+**`Stable`**
 
 A durable event belonging to a run.
 
@@ -603,6 +523,8 @@ A durable event belonging to a run.
 type StepId = Branded<"StepId">;
 ```
 
+**`Stable`**
+
 One assembly, one model exchange, and the tool activity that response demanded.
 
 ***
@@ -612,6 +534,8 @@ One assembly, one model exchange, and the tool activity that response demanded.
 ```ts
 type TenantId = Branded<"TenantId">;
 ```
+
+**`Stable`**
 
 The partition key. Opaque to the framework; the host defines tenancy.
 
@@ -623,6 +547,8 @@ The partition key. Opaque to the framework; the host defines tenancy.
 type ToolCallId = Branded<"ToolCallId">;
 ```
 
+**`Stable`**
+
 One tool call, from request through outcome.
 
 ***
@@ -633,6 +559,8 @@ One tool call, from request through outcome.
 type TraceId = Branded<"TraceId">;
 ```
 
+**`Stable`**
+
 Spans a whole request, across runs and sub-runs.
 
 ***
@@ -642,6 +570,8 @@ Spans a whole request, across runs and sub-runs.
 ```ts
 type TransientEvent<TType, TPayload> = EnvelopeCommon<TType> & RunRefs & object;
 ```
+
+**`Stable`**
 
 A token delta or a partial tool argument.
 
@@ -692,6 +622,8 @@ type WhorlEvent<TType, TPayload> =
 | TransientEvent<TType, TPayload>;
 ```
 
+**`Stable`**
+
 Any event, durable or transient.
 
 #### Type Parameters
@@ -705,48 +637,6 @@ Any event, durable or transient.
 `TPayload` = `unknown`
 
 ## Variables
-
-### CONTENT\_TAGS
-
-```ts
-const CONTENT_TAGS: readonly ["user-content", "model-output", "internal", "tool-io", "secret"];
-```
-
-Content tags — what a piece of content *is*, never who may see it.
-
-Who may see it is a projection's call, and it can change next quarter. The
-tag goes into a permanent event, so it must not freeze today's audience list
-in place. Hence `internal`, not `hide-from-client`.
-
-The framework applies these at emit. Hosts may make them stricter, never
-looser.
-
-**Untagged means restricted.** Every projection treats content with no tags
-as sensitive until a tag says otherwise. What absent means has to be settled
-now, because events written before the list grows are permanent. If untagged
-meant unrestricted, adding a tag later would hand every early event to the
-least trusted consumers, and nothing could take it back.
-
-***
-
-### ENVELOPE\_VERSION
-
-```ts
-const ENVELOPE_VERSION: 1 = 1;
-```
-
-The envelope version this build writes and can read.
-
-Bump it only when the rules for *reading* a record change: a field's meaning
-shifts, a required field goes away, or scopes stop being told apart by
-`runId`. Adding an optional field never bumps it, because consumers already
-ignore fields they do not recognize.
-
-That last case is why the field exists at all. An event's scope is worked out
-from whether `runId` is present. Change how that works and every consumer
-misreads all of history, with no error to show for it.
-
-***
 
 ### EVENT\_TYPES
 
@@ -971,17 +861,9 @@ const EVENT_TYPES: readonly [{
 }];
 ```
 
+**`Stable`**
+
 Every event type, grouped by the thing it describes.
-
-***
-
-### ULID\_LENGTH
-
-```ts
-const ULID_LENGTH: number;
-```
-
-Every ULID is exactly this long.
 
 ## Functions
 
@@ -990,6 +872,8 @@ Every ULID is exactly this long.
 ```ts
 function conversationId(value): ConversationId;
 ```
+
+**`Stable`**
 
 Checks a string and returns it as a conversation id.
 
@@ -1005,182 +889,13 @@ Checks a string and returns it as a conversation id.
 
 ***
 
-### decodeEvent()
-
-```ts
-function decodeEvent(bytes): ParseResult<WhorlEvent>;
-```
-
-Reads bytes back into an event, or reports why it could not.
-
-Never throws. A projection reads through the whole log in order to build up
-its state, and one bad record must not crash that process partway through.
-So malformed bytes and malformed JSON come back as issues instead of a
-thrown error, in the same `{ ok: false, issues }` shape a failed envelope
-check uses.
-
-#### Parameters
-
-##### bytes
-
-`Uint8Array`
-
-#### Returns
-
-[`ParseResult`](#parseresult)\<[`WhorlEvent`](#whorlevent)\>
-
-***
-
-### encodeEvent()
-
-```ts
-function encodeEvent(event): Uint8Array;
-```
-
-Turns an event into the bytes the log stores.
-
-#### Parameters
-
-##### event
-
-[`WhorlEvent`](#whorlevent)
-
-#### Returns
-
-`Uint8Array`
-
-***
-
-### eventId()
-
-```ts
-function eventId(value): EventId;
-```
-
-Checks a string and returns it as an event id.
-
-#### Parameters
-
-##### value
-
-`string`
-
-#### Returns
-
-[`EventId`](#eventid)
-
-***
-
-### isContentTag()
-
-```ts
-function isContentTag(value): value is "user-content" | "model-output" | "internal" | "tool-io" | "secret";
-```
-
-Whether a string is one of Whorl's content tags.
-
-#### Parameters
-
-##### value
-
-`string`
-
-#### Returns
-
-value is "user-content" \| "model-output" \| "internal" \| "tool-io" \| "secret"
-
-***
-
-### isEventType()
-
-```ts
-function isEventType(type): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated";
-```
-
-Whether this build knows the type. A log can hold types a newer build
-wrote, so a reader keeps an event of an unknown type and shows it plainly.
-
-#### Parameters
-
-##### type
-
-`string`
-
-#### Returns
-
-type is "run.started" \| "run.completed" \| "run.failed" \| "run.cancelled" \| "run.paused" \| "run.status.changed" \| "step.started" \| "step.completed" \| "step.failed" \| "context.assembled" \| "context.compacted" \| "context.state.appended" \| "context.state.denied" \| "model.request.started" \| "model.request.retried" \| "model.request.abandoned" \| "model.response.completed" \| "model.response.failed" \| "model.output.delta" \| "model.reasoning.delta" \| "message.appended" \| "branch.created" \| "path.moved" \| "conversation.agent.bound" \| "conversation.archived" \| "conversation.unarchived" \| "conversation.deletion.marked" \| "tool.call.requested" \| "tool.call.authorized" \| "tool.call.denied" \| "tool.call.started" \| "tool.call.completed" \| "tool.call.failed" \| "tool.call.expired" \| "tool.arguments.delta" \| "guardrail.evaluated"
-
-***
-
-### isUlid()
-
-```ts
-function isUlid(value): boolean;
-```
-
-Whether a string is a well-formed ULID: 26 characters of Crockford base 32.
-
-#### Parameters
-
-##### value
-
-`string`
-
-#### Returns
-
-`boolean`
-
-***
-
-### newEventId()
-
-```ts
-function newEventId(atMs?): EventId;
-```
-
-Mints an event ID.
-
-#### Parameters
-
-##### atMs?
-
-`number`
-
-#### Returns
-
-[`EventId`](#eventid)
-
-***
-
-### newNodeId()
-
-```ts
-function newNodeId(atMs?): NodeId;
-```
-
-Mints a conversation tree node ID.
-
-A ULID like every other minted id here, so a raw log file still sorts nodes
-into the order they were written. The tree's shape comes from `parentNodeId`,
-never from comparing two of these.
-
-#### Parameters
-
-##### atMs?
-
-`number`
-
-#### Returns
-
-[`NodeId`](#nodeid)
-
-***
-
 ### nodeId()
 
 ```ts
 function nodeId(value): NodeId;
 ```
+
+**`Stable`**
 
 Checks a string and returns it as a message node id.
 
@@ -1196,33 +911,13 @@ Checks a string and returns it as a message node id.
 
 ***
 
-### parseEnvelope()
-
-```ts
-function parseEnvelope(value): ParseResult<WhorlEvent>;
-```
-
-Checks the envelope. `principal` is checked for shape only. The
-no-raw-identity rule lives where events are minted, because refusing to read
-an old event that was minted badly helps nobody.
-
-#### Parameters
-
-##### value
-
-`unknown`
-
-#### Returns
-
-[`ParseResult`](#parseresult)\<[`WhorlEvent`](#whorlevent)\>
-
-***
-
 ### principalId()
 
 ```ts
 function principalId(value): PrincipalId;
 ```
+
+**`Stable`**
 
 Rejects anything with an `@` in it. That catches the most common way a raw
 identity reaches a permanent record: an email address. The check is crude on
@@ -1251,6 +946,8 @@ Passing this check is not evidence that a value is a stand-in id.
 function runId(value): RunId;
 ```
 
+**`Stable`**
+
 Checks a string and returns it as a run id.
 
 #### Parameters
@@ -1270,6 +967,8 @@ Checks a string and returns it as a run id.
 ```ts
 function stepId(value): StepId;
 ```
+
+**`Stable`**
 
 Checks a string and returns it as a step id.
 
@@ -1291,6 +990,8 @@ Checks a string and returns it as a step id.
 function tenantId(value): TenantId;
 ```
 
+**`Stable`**
+
 Checks a string and returns it as a tenant id.
 
 #### Parameters
@@ -1310,6 +1011,8 @@ Checks a string and returns it as a tenant id.
 ```ts
 function toolCallId(value): ToolCallId;
 ```
+
+**`Stable`**
 
 Checks a string and returns it as a tool call id.
 
@@ -1331,6 +1034,8 @@ Checks a string and returns it as a tool call id.
 function traceId(value): TraceId;
 ```
 
+**`Stable`**
+
 Checks a string and returns it as a trace id.
 
 #### Parameters
@@ -1351,6 +1056,8 @@ Checks a string and returns it as a trace id.
 function ulid(atMs?): string;
 ```
 
+**`Stable`**
+
 Makes a ULID. Tests pass `atMs` to pin the timestamp; real callers leave it
 alone.
 
@@ -1363,23 +1070,3 @@ alone.
 #### Returns
 
 `string`
-
-***
-
-### ulidTimestamp()
-
-```ts
-function ulidTimestamp(value): number;
-```
-
-Reads back the timestamp a ULID was minted with.
-
-#### Parameters
-
-##### value
-
-`string`
-
-#### Returns
-
-`number`

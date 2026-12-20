@@ -33,6 +33,8 @@ export type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl/metrics'
  *
  * With no provider the answer is an empty list, which is what a host that keeps no
  * records of its own has to show.
+ *
+ * @internal
  */
 export async function runHostRecords(
   driver: StorageDriver,
@@ -45,7 +47,11 @@ export async function runHostRecords(
   return byStart(await provider(scope, runIds))
 }
 
-/** The host's records for every run in a conversation, oldest first. */
+/**
+ * The host's records for every run in a conversation, oldest first.
+ *
+ * @internal
+ */
 export async function conversationHostRecords(
   driver: StorageDriver,
   scope: ConversationScope,

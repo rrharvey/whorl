@@ -3,7 +3,7 @@
  * request, and the record's own copy when the request could not be rebuilt.
  */
 
-import type { RequestBlock, StepRecord } from '../../../dist/index.js'
+import type { RequestBlock, StepRecord } from '../../../dist/advanced.js'
 import { render } from '@solidjs/testing-library'
 import { describe, expect, it } from 'vitest'
 import { Block, GuardrailNotes } from './RequestTab.jsx'

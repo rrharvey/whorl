@@ -30,18 +30,22 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { ConversationId, NodeId, RunId, TenantId } from '../events/index.js'
 import type {
   AddCaseOutcome,
-  CaseId,
   CaseTombstone,
   Dataset,
-  DatasetId,
   DatasetInput,
   DatasetStore,
   EvalCase,
 } from '../eval/index.js'
+import type { CaseId, DatasetId } from '../eval/case.js'
 import type { BlobRecord } from '../log/index.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asInteger, asText, prepareStoreSchema, transaction } from './schema.js'
 
+/**
+ * A dataset store that keeps eval datasets in SQLite.
+ *
+ * @stable
+ */
 export class SqliteDatasetStore implements DatasetStore {
   readonly #database: DatabaseSync
 

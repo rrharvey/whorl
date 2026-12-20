@@ -10,8 +10,9 @@ a second driver can satisfy the whole storage contract.
 
 ### MemoryDriver
 
-Where the log lives. A host picks a driver, such as SQLite or Postgres, and
-every part of Whorl reads and writes the log through it.
+**`Stable`**
+
+A storage driver that keeps the log in memory, for tests and short-lived tools.
 
 #### Implements
 
@@ -68,7 +69,7 @@ or when it holds a stream the caller did not name — both mean the gate was
 computed against a conversation that has changed since, and the answer is
 to run it again. Nothing is removed in that case.
 
-What survives is a tombstone per stream: enough for [open](log.md#open-1) to refuse
+What survives is a tombstone per stream: enough for [open](log.md#open) to refuse
 and never enough to read. Without it a writer stalled since before the
 deletion would append, find no stream, and recreate the conversation from
 whatever it still held in memory. Checkpoint rows for the destroyed streams
@@ -309,7 +310,7 @@ them.
 
 ###### Implementation of
 
-[`StorageDriver`](log.md#storagedriver).[`open`](log.md#open-1)
+[`StorageDriver`](log.md#storagedriver).[`open`](log.md#open)
 
 ##### putBlob()
 

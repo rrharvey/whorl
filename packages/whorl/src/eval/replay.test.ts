@@ -7,7 +7,7 @@
  * actually writes.
  */
 
-import { foldStream } from '../conversation/index.js'
+import { foldStream } from '../conversation/fold.js'
 import { conversationId, runId, tenantId, type DurableEvent, type RunId } from '../events/index.js'
 import type { StorageDriver } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'

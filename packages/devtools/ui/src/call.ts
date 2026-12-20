@@ -8,7 +8,7 @@
  * check it against the events. Framework-free and unit-tested.
  */
 
-import type { TimelineModelCall } from '../../dist/index.js'
+import type { TimelineModelCall } from '../../dist/advanced.js'
 import type { FoldEvent } from './folds.js'
 
 /** What reading a call needs off an event: the fold fields, and its place in its stream. */

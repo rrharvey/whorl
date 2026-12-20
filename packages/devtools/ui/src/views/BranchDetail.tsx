@@ -6,7 +6,7 @@
  * forward is a whole side of the tree, so every number counts all of it.
  */
 
-import type { ConversationTreeView } from '../../../dist/index.js'
+import type { ConversationTreeView } from '../../../dist/advanced.js'
 import { createMemo, For, Show } from 'solid-js'
 import { branchFacts } from '../branch.js'
 import { ContentParts, nodePreview } from '../components/ContentParts.jsx'

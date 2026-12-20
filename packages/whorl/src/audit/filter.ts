@@ -44,16 +44,30 @@ import {
  * Version 2 added `conversation.deletion.marked`. Records stamped 1 were
  * written by a build whose scope did not include it, which is exactly what the
  * number is for — "why is this missing from audit" stays answerable.
+ *
+ * @stable
  */
 export const AUDIT_FILTER_VERSION = 2
 
-/** The type a configuration change will be written under, once something writes one. */
+/**
+ * The type a configuration change will be written under, once something writes one.
+ *
+ * @internal
+ */
 export const CONFIG_CHANGED = 'config.changed'
 
-/** Every approval event starts with this. The rest of the name is not settled yet. */
+/**
+ * Every approval event starts with this. The rest of the name is not settled yet.
+ *
+ * @internal
+ */
 export const APPROVAL_PREFIX = 'approval.'
 
-/** Decides which events become audit records. */
+/**
+ * Decides which events become audit records.
+ *
+ * @stable
+ */
 export interface AuditFilter {
   /**
    * Stamped on every record this filter admits.
@@ -67,7 +81,11 @@ export interface AuditFilter {
   includes(event: DurableEvent): boolean
 }
 
-/** The settings `createAuditFilter` builds an {@link AuditFilter} from. */
+/**
+ * The settings `createAuditFilter` builds an {@link AuditFilter} from.
+ *
+ * @internal
+ */
 export interface AuditFilterSpec {
   readonly version: number
   /** Exact event types in scope. */
@@ -76,7 +94,11 @@ export interface AuditFilterSpec {
   readonly typePrefixes?: Iterable<string>
 }
 
-/** Builds a filter from a list of types and prefixes. */
+/**
+ * Builds a filter from a list of types and prefixes.
+ *
+ * @internal
+ */
 export function createAuditFilter(spec: AuditFilterSpec): AuditFilter {
   const types = new Set(spec.types ?? [])
   const prefixes = [...(spec.typePrefixes ?? [])]
@@ -87,7 +109,11 @@ export function createAuditFilter(spec: AuditFilterSpec): AuditFilter {
   }
 }
 
-/** The default scope, in one place so a host can read it before deciding to widen it. */
+/**
+ * The default scope, in one place so a host can read it before deciding to widen it.
+ *
+ * @internal
+ */
 export const DEFAULT_AUDIT_TYPES: readonly string[] = [
   TOOL_CALL_REQUESTED,
   TOOL_CALL_AUTHORIZED,
@@ -103,7 +129,11 @@ export const DEFAULT_AUDIT_TYPES: readonly string[] = [
   CONVERSATION_DELETION_MARKED,
 ]
 
-/** The audit filter a host gets when it names none. */
+/**
+ * The audit filter a host gets when it names none.
+ *
+ * @internal
+ */
 export const DEFAULT_AUDIT_FILTER: AuditFilter = createAuditFilter({
   version: AUDIT_FILTER_VERSION,
   types: DEFAULT_AUDIT_TYPES,

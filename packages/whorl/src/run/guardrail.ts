@@ -34,7 +34,11 @@ import type { RunId, StepId, ToolCallId } from '../events/index.js'
 import type { ConversationScope } from '../log/index.js'
 import type { StepContext } from './step-settings.js'
 
-/** What a check is told about the text it judges. */
+/**
+ * What a check is told about the text it judges.
+ *
+ * @stable
+ */
 export interface GuardrailInput<HostContext = unknown> {
   readonly scope: ConversationScope
   readonly runId: RunId
@@ -92,6 +96,8 @@ export interface GuardrailInput<HostContext = unknown> {
  * taken out or changed. An empty `text` sends no text at all, which suits text
  * beside a tool call. `retry` sends nothing and asks the model to write the
  * step again, as {@link GuardrailRetry} describes.
+ *
+ * @stable
  */
 export type GuardrailVerdict =
   | { readonly verdict: 'allow' }
@@ -107,6 +113,8 @@ export type GuardrailVerdict =
  * What the check does when it cannot retry: the verdict it would have given.
  * An `allow` passes on the text the check was handed. A `replace` or an `edit`
  * sends `text`, the same way the verdicts of those names do.
+ *
+ * @stable
  */
 export type GuardrailFallback =
   | { readonly verdict: 'allow' }
@@ -131,6 +139,8 @@ export type GuardrailFallback =
  * asked for tool calls, the guardrail has used its `maxRetries` in this run, or
  * the run has no step left under `maxSteps`. A fallback is this check's verdict
  * for the step, so the checks after it still run.
+ *
+ * @stable
  */
 export interface GuardrailRetry {
   readonly verdict: 'retry'
@@ -145,6 +155,8 @@ export interface GuardrailRetry {
 /**
  * A reply check: it reads a step's text before the client sees it, and lets it
  * through, replaces it, or edits it.
+ *
+ * @stable
  */
 export interface Guardrail {
   /** Recorded on every `guardrail.evaluated`, so a log says which check ran. */
@@ -189,17 +201,29 @@ export interface Guardrail {
   check(input: GuardrailInput): GuardrailVerdict | Promise<GuardrailVerdict>
 }
 
-/** The failure code for a check that threw. */
+/**
+ * The failure code for a check that threw.
+ *
+ * @internal
+ */
 export const GUARDRAIL_FAILED = 'guardrail-failed'
 
-/** Where a run's guardrails come from: a list, or the single check a host set before lists. */
+/**
+ * Where a run's guardrails come from: a list, or the single check a host set before lists.
+ *
+ * @internal
+ */
 export interface GuardrailSource {
   readonly guardrails?: readonly Guardrail[]
   /** @deprecated Use `guardrails`. A single check is read as a list of one. */
   readonly guardrail?: Guardrail
 }
 
-/** How many retries a guardrail may ask for in one run when it does not say. */
+/**
+ * How many retries a guardrail may ask for in one run when it does not say.
+ *
+ * @internal
+ */
 export const DEFAULT_MAX_RETRIES = 1
 
 /**
@@ -210,6 +234,8 @@ export const DEFAULT_MAX_RETRIES = 1
  * an `id`, because every `guardrail.evaluated` names its check by `id`, and two
  * checks with one name could not be told apart in the log. Throws as well on a
  * `maxRetries` that is not a whole number of zero or more.
+ *
+ * @internal
  */
 export function resolveGuardrails(source: GuardrailSource): readonly Guardrail[] {
   if (source.guardrails !== undefined && source.guardrail !== undefined) {

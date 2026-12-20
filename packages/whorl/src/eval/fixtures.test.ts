@@ -6,9 +6,6 @@
 
 import {
   conversationId,
-  encodeEvent,
-  eventId,
-  newEventId,
   principalId,
   runId,
   tenantId,
@@ -19,6 +16,9 @@ import {
   type RunScopedEvent,
   type ToolCallId,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { eventId } from '../events/ids.js'
+import { newEventId } from '../events/ulid.js'
 import type { StorageDriver, StreamId } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'
 import {

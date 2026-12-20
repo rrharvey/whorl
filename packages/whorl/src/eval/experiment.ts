@@ -48,6 +48,8 @@ import {
  * Keyed across the whole store rather than per tenant, the same as a dataset
  * id: declaring one another tenant already holds is refused rather than given
  * its own namespace. Both change together when per-tenant namespacing is done.
+ *
+ * @advanced
  */
 export type ExperimentId = string
 
@@ -71,6 +73,8 @@ export type ExperimentId = string
  * experiment, such as a slot resolver or a scorer that calls a paid service,
  * spends where whorl cannot see, and none of that reaches the reading. A
  * compaction inside a trial is a sub-run the reading misses as well.
+ *
+ * @stable
  */
 export type SpendCeiling =
   | {
@@ -81,7 +85,11 @@ export type SpendCeiling =
     }
   | { readonly kind: 'tokens'; readonly totalTokens: number }
 
-/** What a person writes. {@link ExperimentStore.declare} fills in the rest. */
+/**
+ * What a person writes. {@link ExperimentStore.declare} fills in the rest.
+ *
+ * @stable
+ */
 export interface ExperimentInput {
   readonly experimentId: ExperimentId
   readonly tenantId: TenantId
@@ -117,6 +125,8 @@ export interface ExperimentInput {
  *
  * `trials` and `failFastAfter` are numbers here rather than optional, so the
  * runner never has to know what the default was. The row says what it ran.
+ *
+ * @stable
  */
 export interface ExperimentDeclaration {
   readonly experimentId: ExperimentId
@@ -137,10 +147,18 @@ export interface ExperimentDeclaration {
   readonly declaredAt: number
 }
 
-/** How many trials a declaration gets when it does not say. */
+/**
+ * How many trials a declaration gets when it does not say.
+ *
+ * @internal
+ */
 export const DEFAULT_TRIALS = 1
 
-/** How many failures in a row abandon a variant when a declaration does not say. */
+/**
+ * How many failures in a row abandon a variant when a declaration does not say.
+ *
+ * @internal
+ */
 export const DEFAULT_FAIL_FAST_AFTER = 3
 
 /**
@@ -149,6 +167,8 @@ export const DEFAULT_FAIL_FAST_AFTER = 3
  * Thrown rather than returned. A declaration is written by a person and read
  * back much later — after the budget is spent — so a mistake in one is a
  * startup error, the same as a typo in a tool's eval spec is.
+ *
+ * @advanced
  */
 export class ExperimentError extends Error {
   override readonly name = 'ExperimentError'
@@ -169,6 +189,8 @@ export class ExperimentError extends Error {
  * The baseline is a variant with an empty delta and a reserved id, so every run
  * an experiment produces carries a `variantId` and no report has to have a rule
  * about the group with no name.
+ *
+ * @internal
  */
 export function variantsOf(declaration: ExperimentDeclaration): readonly Variant[] {
   return [{ variantId: BASELINE_VARIANT_ID, delta: {} }, ...declaration.variants]
@@ -184,6 +206,8 @@ export function variantsOf(declaration: ExperimentDeclaration): readonly Variant
  *
  * Throws when a delta names code the catalog does not hold. That is a refusal
  * of the whole variant and it happens before any run.
+ *
+ * @internal
  */
 export function configFor(
   base: VariantConfig,

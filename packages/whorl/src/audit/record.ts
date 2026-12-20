@@ -18,7 +18,6 @@
 import type {
   ContentHash,
   ContentPart,
-  ContentTag,
   ConversationId,
   EventId,
   Initiator,
@@ -29,9 +28,14 @@ import type {
   ToolCallId,
   TraceId,
 } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import type { Failure } from '../run/index.js'
 
-/** Proof that a piece of content was what it was, holding none of it. */
+/**
+ * Proof that a piece of content was what it was, holding none of it.
+ *
+ * @stable
+ */
 export interface AuditContentRef {
   readonly mediaType: string
   readonly bytes: number
@@ -39,7 +43,11 @@ export interface AuditContentRef {
   readonly tags: readonly ContentTag[]
 }
 
-/** Strips a `ContentPart` down to proof. Every variant loses its data the same way. */
+/**
+ * Strips a `ContentPart` down to proof. Every variant loses its data the same way.
+ *
+ * @internal
+ */
 export function contentRef(part: ContentPart): AuditContentRef {
   return {
     mediaType: part.mediaType,
@@ -49,13 +57,21 @@ export function contentRef(part: ContentPart): AuditContentRef {
   }
 }
 
-/** Who resolved a call that was waiting on someone. */
+/**
+ * Who resolved a call that was waiting on someone.
+ *
+ * @stable
+ */
 export interface AuditActor {
   readonly kind: Initiator
   readonly principal: PrincipalId
 }
 
-/** What an audit record keeps from `tool.call.requested`. */
+/**
+ * What an audit record keeps from `tool.call.requested`.
+ *
+ * @stable
+ */
 export interface ToolCallRequestedDetails {
   readonly kind: 'tool.call.requested'
   readonly name: string
@@ -63,17 +79,30 @@ export interface ToolCallRequestedDetails {
   readonly candidateIds?: readonly string[]
 }
 
-/** What an audit record keeps from `tool.call.authorized`. */
+/**
+ * What an audit record keeps from `tool.call.authorized`.
+ *
+ * @stable
+ */
 export interface ToolCallAuthorizedDetails {
   readonly kind: 'tool.call.authorized'
   readonly decidedBy: 'policy' | 'human'
 }
 
+/**
+ * Why a tool call was denied, as the audit record keeps it.
+ *
+ * @stable
+ */
 export interface ToolCallDeniedDetails extends Failure {
   readonly kind: 'tool.call.denied'
 }
 
-/** What an audit record keeps from `tool.call.started`. */
+/**
+ * What an audit record keeps from `tool.call.started`.
+ *
+ * @stable
+ */
 export interface ToolCallStartedDetails {
   readonly kind: 'tool.call.started'
   readonly name: string
@@ -83,7 +112,11 @@ export interface ToolCallStartedDetails {
   readonly honorsIdempotencyKey: boolean
 }
 
-/** What an audit record keeps from `tool.call.completed`. */
+/**
+ * What an audit record keeps from `tool.call.completed`.
+ *
+ * @stable
+ */
 export interface ToolCallCompletedDetails {
   readonly kind: 'tool.call.completed'
   readonly name: string
@@ -96,13 +129,22 @@ export interface ToolCallCompletedDetails {
   readonly endTurn?: AuditContentRef
 }
 
+/**
+ * Why a tool call failed, as the audit record keeps it.
+ *
+ * @stable
+ */
 export interface ToolCallFailedDetails extends Failure {
   readonly kind: 'tool.call.failed'
   readonly name: string
   readonly durationMs: number
 }
 
-/** What an audit record keeps from `tool.call.expired`. */
+/**
+ * What an audit record keeps from `tool.call.expired`.
+ *
+ * @stable
+ */
 export interface ToolCallExpiredDetails {
   readonly kind: 'tool.call.expired'
   readonly name: string
@@ -119,6 +161,8 @@ export interface ToolCallExpiredDetails {
  * the only thing that does. Who asked is the record's `principal`, so the
  * payload adds only why. There is no matching "and then it was destroyed"
  * record: that step destroys the stream such an event would have to live on.
+ *
+ * @stable
  */
 export interface ConversationDeletionMarkedDetails {
   readonly kind: 'conversation.deletion.marked'
@@ -138,6 +182,8 @@ export interface ConversationDeletionMarkedDetails {
  * The discriminant is the event type itself rather than a separate audit verb.
  * A second vocabulary for the same facts is a thing to maintain and a thing to
  * get out of step.
+ *
+ * @stable
  */
 export type AuditDetails =
   | ToolCallRequestedDetails
@@ -149,7 +195,11 @@ export type AuditDetails =
   | ToolCallExpiredDetails
   | ConversationDeletionMarkedDetails
 
-/** One audit record: who did what, and when, for one event the filter kept. */
+/**
+ * One audit record: who did what, and when, for one event the filter kept.
+ *
+ * @stable
+ */
 export interface AuditRecord {
   /**
    * The id of the event this came from.

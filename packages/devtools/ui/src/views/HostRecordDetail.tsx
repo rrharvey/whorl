@@ -9,7 +9,8 @@
  * Everything here is the host's content and reaches the DOM as text nodes only.
  */
 
-import type { HostRecord, TimelineEvent, TimelineRun } from '../../../dist/index.js'
+import type { HostRecord, TimelineRun } from '../../../dist/index.js'
+import type { TimelineEvent } from '../../../dist/advanced.js'
 import { For, Show } from 'solid-js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'
 import { JsonView } from '../components/JsonView.jsx'

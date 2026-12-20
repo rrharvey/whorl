@@ -23,7 +23,11 @@ import type { ConversationId, RunId, TenantId } from '../events/index.js'
 import type { CaseId, DatasetId } from './case.js'
 import type { ExperimentId } from './experiment.js'
 
-/** One trial's coordinates. Unique within an execution, and what makes a trial re-runnable. */
+/**
+ * One trial's coordinates. Unique within an execution, and what makes a trial re-runnable.
+ *
+ * @stable
+ */
 export interface TrialAddress {
   readonly experimentRef: string
   readonly variantId: string
@@ -48,6 +52,8 @@ export interface TrialAddress {
  * declaration they were resolved from are enough to run this exact trial again.
  * That draws a fresh sample under the same declared configuration. It is not
  * reproduction, and nothing here can offer that while the model is live.
+ *
+ * @stable
  */
 export interface TrialRecord extends TrialAddress {
   readonly rngSeed: string
@@ -69,7 +75,11 @@ export interface TrialRecord extends TrialAddress {
   readonly failure?: { readonly code: string; readonly message: string }
 }
 
-/** A case in the pinned membership that no variant could run. */
+/**
+ * A case in the pinned membership that no variant could run.
+ *
+ * @stable
+ */
 export interface SkippedCase {
   readonly caseRef: CaseId
   readonly code: string
@@ -81,6 +91,8 @@ export interface SkippedCase {
  *
  * Only `completed` means every planned execution ran, and only `completed` is a
  * fair result to put beside another variant's.
+ *
+ * @stable
  */
 export type VariantState =
   /** Every planned execution ran. */
@@ -104,7 +116,11 @@ export type VariantState =
   /** The experiment ended before this variant started. */
   | 'not-run'
 
-/** How one variant of an experiment ended, with its planned and finished runs. */
+/**
+ * How one variant of an experiment ended, with its planned and finished runs.
+ *
+ * @stable
+ */
 export interface VariantOutcome {
   readonly variantId: string
   /** From the declaration. For a human. */
@@ -129,6 +145,8 @@ export interface VariantOutcome {
  *
  * It is harness spend only. What host code spent on outside services during
  * the experiment never reaches the log, so it is not in these figures.
+ *
+ * @stable
  */
 export interface ExecutionSpend {
   readonly inputTokens: number
@@ -148,7 +166,11 @@ export interface ExecutionSpend {
   readonly unmetered?: number
 }
 
-/** Where an experiment's run stands. */
+/**
+ * Where an experiment's run stands.
+ *
+ * @stable
+ */
 export type ExecutionState =
   | 'running'
   /** Every variant reached a state of its own, whatever that state was. */
@@ -170,6 +192,8 @@ export type ExecutionState =
 /**
  * One run of an experiment: which declaration it ran, how far it got, and each
  * variant's outcome.
+ *
+ * @stable
  */
 export interface ExperimentExecution {
   /** Minted here, and what lands on every one of this execution's runs as `experimentRef`. */
@@ -216,6 +240,8 @@ export interface ExperimentExecution {
  * reason the dataset and declaration stores are not. A reader that holds a
  * person's erasure until it has caught up should be a reader that keeps what it
  * read, and this store's rows are configuration and bookkeeping.
+ *
+ * @stable
  */
 export interface ExecutionStore {
   record(execution: ExperimentExecution): Promise<void>
@@ -230,6 +256,8 @@ export interface ExecutionStore {
  * For tests. A row here says which variants were abandoned, and that is exactly
  * the fact nothing else can reconstruct — so a real suite wants a store that
  * survives the process.
+ *
+ * @stable
  */
 export class MemoryExecutionStore implements ExecutionStore {
   readonly #executions = new Map<string, ExperimentExecution>()

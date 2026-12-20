@@ -90,3 +90,4 @@ below. Link the record from the page that describes the behavior.
 | [0054](./0054-tools-take-a-standard-schema-through-types-alone.md)       | Tools take a Standard Schema, through types alone                           |
 | [0055](./0055-whorl-ships-as-six-packages.md)                            | Whorl ships as six packages, with one entry per part                        |
 | [0056](./0056-whorl-is-written-in-typescript.md)                         | Whorl is written in TypeScript, and other languages join through the log    |
+| [0057](./0057-exports-carry-a-stability-tier.md)                         | Exports carry a stability tier: stable, advanced or internal                |

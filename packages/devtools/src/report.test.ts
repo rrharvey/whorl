@@ -1,15 +1,15 @@
 import { openConversation, type ConversationWriter } from '@rrharvey/whorl/conversation'
 import {
-  eventId,
   runId as toRunId,
   toolCallId as toToolCallId,
   type DurableEvent,
   type RunId,
 } from '@rrharvey/whorl/events'
+import { eventId } from '@rrharvey/whorl/events/advanced'
 import type { StorageDriver } from '@rrharvey/whorl/log'
-import { staticPriceSheet, totalUp, type HostRecord } from '@rrharvey/whorl/metrics'
+import { staticPriceSheet, type HostRecord } from '@rrharvey/whorl/metrics'
+import { totalUp } from '@rrharvey/whorl/metrics/advanced'
 import {
-  expireSuspension,
   inlineText,
   readStream,
   resumeTurn,
@@ -20,6 +20,7 @@ import {
   TOOL_CALL_STARTED,
   type TurnRequest,
 } from '@rrharvey/whorl/run'
+import { expireSuspension } from '@rrharvey/whorl/run/advanced'
 import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { toolRegistry, type ToolResult } from '@rrharvey/whorl/tools'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'

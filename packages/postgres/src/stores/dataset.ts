@@ -27,14 +27,13 @@ import {
 } from '@rrharvey/whorl/events'
 import type {
   AddCaseOutcome,
-  CaseId,
   CaseTombstone,
   Dataset,
-  DatasetId,
   DatasetInput,
   DatasetStore,
   EvalCase,
 } from '@rrharvey/whorl/eval'
+import type { CaseId, DatasetId } from '@rrharvey/whorl/eval/advanced'
 import type { BlobRecord } from '@rrharvey/whorl/log'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
@@ -55,6 +54,11 @@ interface DatasetRow {
   readonly created: string
 }
 
+/**
+ * A dataset store that keeps eval datasets in Postgres.
+ *
+ * @stable
+ */
 export class PostgresDatasetStore implements DatasetStore {
   readonly #driver: PostgresDriver
   readonly #s: string

@@ -5,7 +5,8 @@
  */
 
 import { conversationId, runId, tenantId, toolCallId, type ContentPart } from '../events/index.js'
-import { blobUri, type StorageDriver } from '../log/index.js'
+import { type StorageDriver } from '../log/index.js'
+import { blobUri } from '../log/driver.js'
 import { MemoryDriver } from '../memory/index.js'
 import type { FulfilmentRequest } from '../run/index.js'
 import type { ToolDeclaration, ToolEvalSpec } from '../tools/index.js'

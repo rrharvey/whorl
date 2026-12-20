@@ -24,13 +24,23 @@ import { fakeModel, type FakeModel, type FakeScript } from './fake-model.js'
 import type { ModelAdapter, ModelResponse, SendOptions } from './model.js'
 import type { BlockRole, ProviderRequest, RenderedPart, RenderInput, Renderer } from './render.js'
 
-/** The provider id the scripted renderer and adapter both carry. */
+/**
+ * The provider id the scripted renderer and adapter both carry.
+ *
+ * @stable
+ */
 export const SCRIPTED_PROVIDER_ID = 'scripted'
 
-/** The scripted renderer's version, recorded on every request it renders. */
-export const SCRIPTED_RENDERER_VERSION = 'scripted/json@1'
+/**
+ * The scripted renderer's version, recorded on every request it renders.
+ */
+const SCRIPTED_RENDERER_VERSION = 'scripted/json@1'
 
-/** One block of a scripted request, as the script sees it. */
+/**
+ * One block of a scripted request, as the script sees it.
+ *
+ * @stable
+ */
 export interface ScriptedMessage {
   readonly role: BlockRole
   /**
@@ -40,7 +50,11 @@ export interface ScriptedMessage {
   readonly text: string
 }
 
-/** What a script function is told about the request it answers. */
+/**
+ * What a script function is told about the request it answers.
+ *
+ * @stable
+ */
 export interface ScriptedRequest {
   /** Which call this is in the model's life, counting from 0. */
   readonly call: number
@@ -51,14 +65,22 @@ export interface ScriptedRequest {
   readonly tools: readonly string[]
 }
 
-/** A tool call a script asks for. */
+/**
+ * A tool call a script asks for.
+ *
+ * @stable
+ */
 export interface ScriptedCall {
   readonly name: string
   /** Sent to the tool as JSON. */
   readonly arguments: Readonly<Record<string, unknown>>
 }
 
-/** One answer from the scripted model. */
+/**
+ * One answer from the scripted model.
+ *
+ * @stable
+ */
 export interface ScriptedAnswer {
   /** The reply text. Defaults to `hi there` when the answer asks for no calls. */
   readonly text?: string
@@ -66,10 +88,18 @@ export interface ScriptedAnswer {
   readonly calls?: readonly ScriptedCall[]
 }
 
-/** One step of a script: a fixed answer, or a function that reads the request and answers. */
+/**
+ * One step of a script: a fixed answer, or a function that reads the request and answers.
+ *
+ * @stable
+ */
 export type ScriptStep = ScriptedAnswer | ((request: ScriptedRequest) => ScriptedAnswer)
 
-/** A renderer and an adapter that answer from a script, plus every request sent. */
+/**
+ * A renderer and an adapter that answer from a script, plus every request sent.
+ *
+ * @stable
+ */
 export interface ScriptedModel {
   readonly renderer: Renderer
   readonly adapter: ModelAdapter
@@ -147,6 +177,8 @@ function toFakeScript(answer: ScriptedAnswer, call: number): FakeScript {
  *
  * The renderer and the adapter only work together: the adapter reads the JSON
  * the renderer writes.
+ *
+ * @stable
  */
 export function scriptedModel(script: ScriptStep | readonly ScriptStep[] = {}): ScriptedModel {
   const steps: readonly ScriptStep[] = Array.isArray(script) ? script : [script]

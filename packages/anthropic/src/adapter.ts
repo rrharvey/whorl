@@ -29,7 +29,6 @@ import {
 } from '@rrharvey/whorl/events'
 import {
   inlineText,
-  ModelStreamError,
   type ModelAdapter,
   type ModelResponse,
   type ModelUsage,
@@ -38,6 +37,7 @@ import {
   type SendOptions,
   type StopReason,
 } from '@rrharvey/whorl/run'
+import { ModelStreamError } from '@rrharvey/whorl/run/advanced'
 import { PROVIDER_ID } from './render.js'
 
 /**
@@ -190,6 +190,8 @@ export interface MessageStreamLike extends AsyncIterable<Anthropic.MessageStream
  * Stated as an interface rather than taking `Anthropic` itself, so the surface
  * we depend on is written down and a test can supply it without a network. A
  * real client satisfies it structurally.
+ *
+ * @stable
  */
 export interface MessagesClient {
   readonly messages: {
@@ -200,7 +202,11 @@ export interface MessagesClient {
   }
 }
 
-/** Settings for {@link anthropicAdapter}. */
+/**
+ * Settings for {@link anthropicAdapter}.
+ *
+ * @stable
+ */
 export interface AnthropicAdapterOptions {
   /** Bring your own, for a base URL or a test double. */
   readonly client?: MessagesClient
@@ -230,6 +236,8 @@ type AttemptOutcome =
 /**
  * A model adapter that sends requests to Anthropic's Messages API, streams the
  * answer, and retries errors the API marks as retriable.
+ *
+ * @stable
  */
 export function anthropicAdapter(options: AnthropicAdapterOptions = {}): ModelAdapter {
   const client =

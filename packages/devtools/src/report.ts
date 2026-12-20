@@ -25,7 +25,6 @@ import type { RunOutcome } from '@rrharvey/whorl/eval'
 import {
   priceHostRecord,
   priceUsage,
-  totalUp,
   type CostFigure,
   type HostCost,
   type HostRecord,
@@ -35,8 +34,8 @@ import {
   type ModelCallMetrics,
   type ModelPrice,
   type PriceSheet,
-  type TokenSums,
 } from '@rrharvey/whorl/metrics'
+import { totalUp, type TokenSums } from '@rrharvey/whorl/metrics/advanced'
 import {
   CONTEXT_ASSEMBLED,
   CONTEXT_COMPACTED,
@@ -63,7 +62,11 @@ import { metricsOf, type ReadStream } from './cost.js'
 import { runsBeneath } from './host-records.js'
 import { inStartOrder, listRuns, type RunListing } from './runs.js'
 
-/** When something started and ended. An open span has no end and is never timed against the wall clock. */
+/**
+ * When something started and ended. An open span has no end and is never timed against the wall clock.
+ *
+ * @advanced
+ */
 export interface Span {
   readonly startTs: number
   readonly endTs?: number
@@ -73,6 +76,8 @@ export interface Span {
 /**
  * What a run, a tool call or a conversation cost, with the parts that add up
  * to it and the gaps that keep it from being a bill.
+ *
+ * @advanced
  */
 export interface CostRollup {
   /**
@@ -123,6 +128,8 @@ export interface CostRollup {
 /**
  * One line in a step of a run report: the time before the request, a model
  * call, a tool call, or a run beneath it.
+ *
+ * @advanced
  */
 export type ReportNode =
   | {
@@ -207,7 +214,11 @@ export type ReportNode =
       readonly cost: CostFigure
     }
 
-/** The calls of one step that ran at the same time, as `tool.call.started` states them. */
+/**
+ * The calls of one step that ran at the same time, as `tool.call.started` states them.
+ *
+ * @advanced
+ */
 export interface ToolBatchNote {
   /** Every call in the batch, in the order the model asked for them. */
   readonly toolCallIds: readonly string[]
@@ -215,14 +226,22 @@ export interface ToolBatchNote {
   readonly concurrency: number
 }
 
-/** Time spent on one kind of work, and how much of it a host record covers. */
+/**
+ * Time spent on one kind of work, and how much of it a host record covers.
+ *
+ * @advanced
+ */
 export interface TimeBucket {
   readonly ms: number
   /** The part of `ms` a host record covered. */
   readonly hostRecordMs?: number
 }
 
-/** Where a run's time went: elapsed, active, and each kind of work. */
+/**
+ * Where a run's time went: elapsed, active, and each kind of work.
+ *
+ * @advanced
+ */
 export interface TimeSplit {
   /** First event to last. */
   readonly elapsedMs: number
@@ -245,7 +264,11 @@ export interface TimeSplit {
   }
 }
 
-/** Counts over this run's own events, not the runs beneath it. */
+/**
+ * Counts over this run's own events, not the runs beneath it.
+ *
+ * @advanced
+ */
 export interface RunSignals {
   readonly steps: number
   /** Run start to the first token of its first model call. */
@@ -296,7 +319,11 @@ export interface RunSignals {
   }
 }
 
-/** Where the money and time went, by model, by tool and by kind of host record. */
+/**
+ * Where the money and time went, by model, by tool and by kind of host record.
+ *
+ * @advanced
+ */
 export interface Breakdown {
   readonly byModel: readonly {
     readonly providerId: string
@@ -326,7 +353,11 @@ export interface Breakdown {
   }[]
 }
 
-/** One step of a run report, with its time and the lines inside it. */
+/**
+ * One step of a run report, with its time and the lines inside it.
+ *
+ * @advanced
+ */
 export interface ReportStep {
   readonly stepIndex: number
   readonly span: Span
@@ -334,7 +365,11 @@ export interface ReportStep {
   readonly children: readonly ReportNode[]
 }
 
-/** One run's time and cost, with its steps and every run beneath it. */
+/**
+ * One run's time and cost, with its steps and every run beneath it.
+ *
+ * @advanced
+ */
 export interface RunReport {
   readonly runId: RunId
   readonly parentRunId?: RunId
@@ -357,13 +392,21 @@ export interface RunReport {
   readonly loose: readonly ReportNode[]
 }
 
-/** Whether the host's records were read, so a missing figure never looks like a zero. */
+/**
+ * Whether the host's records were read, so a missing figure never looks like a zero.
+ *
+ * @advanced
+ */
 export type HostRecordsState =
   | { readonly state: 'none' }
   | { readonly state: 'read'; readonly records: number }
   | { readonly state: 'failed'; readonly message: string }
 
-/** What `GET /runs/:id/report` and `whorl runs report` answer with. */
+/**
+ * What `GET /runs/:id/report` and `whorl runs report` answer with.
+ *
+ * @advanced
+ */
 export interface RunReportAnswer {
   readonly report: RunReport
   readonly hostRecords: HostRecordsState
@@ -371,7 +414,11 @@ export interface RunReportAnswer {
   readonly priceSheet?: { readonly version: string; readonly currency: string }
 }
 
-/** One row of the conversation report: a run no other run started, with everything beneath it. */
+/**
+ * One row of the conversation report: a run no other run started, with everything beneath it.
+ *
+ * @advanced
+ */
 export interface ConversationRunRow {
   readonly runId: RunId
   /** The run's number in the conversation, the same one the timeline gives it. */
@@ -388,6 +435,8 @@ export interface ConversationRunRow {
  * The whole conversation added up, from the reports of the runs no other run
  * started. A run beneath another sits inside its parent's row, so nothing is
  * counted twice.
+ *
+ * @advanced
  */
 export interface ConversationReport {
   /** In the order the runs started. */
@@ -411,7 +460,11 @@ export interface ConversationReport {
   readonly priceSheet?: { readonly version: string; readonly currency: string }
 }
 
-/** One run's stream, already read, beside its listing. */
+/**
+ * One run's stream, already read, beside its listing.
+ *
+ * @internal
+ */
 export interface ReportRunInput {
   readonly listing: RunListing
   readonly events: readonly DurableEvent[]
@@ -420,6 +473,8 @@ export interface ReportRunInput {
 /**
  * Everything a run report is built from: the runs' events, the conversation's
  * events, the metrics rows and the host's records.
+ *
+ * @internal
  */
 export interface ReportInput {
   readonly runs: readonly ReportRunInput[]
@@ -431,7 +486,11 @@ export interface ReportInput {
   readonly prices?: PriceSheet
 }
 
-/** The price sheet and the host's records to include in a run report. */
+/**
+ * The price sheet and the host's records to include in a run report.
+ *
+ * @advanced
+ */
 export interface RunReportOptions {
   readonly prices?: PriceSheet
   readonly hostRecords?: HostRecordsProvider
@@ -444,6 +503,8 @@ export interface RunReportOptions {
  *
  * A provider that throws does not fail the report. The report comes back
  * without host records, and `hostRecords` says the read failed.
+ *
+ * @advanced
  */
 export async function runReport(
   driver: StorageDriver,
@@ -505,6 +566,8 @@ export async function runReport(
  *
  * A provider that throws does not fail the report. The report comes back
  * without host records, and `hostRecords` says the read failed.
+ *
+ * @advanced
  */
 export async function conversationReport(
   driver: StorageDriver,
@@ -552,6 +615,8 @@ export async function conversationReport(
  * Adds up the reports of the runs no other run started. `runs` is every run
  * in the order they started, which gives each row its number. The conversation
  * report and the timeline both build it here, so the two answer alike.
+ *
+ * @internal
  */
 export function summarizeConversation(input: {
   readonly runs: readonly ReportRunInput[]
@@ -629,6 +694,8 @@ function addRollups(costs: readonly CostRollup[], sheet: PriceSheet | undefined)
  * the report still comes back and a missing figure never reads as a zero.
  * The run report and the conversation timeline both read records through
  * this, so the two answer alike.
+ *
+ * @internal
  */
 export async function readHostRecords(
   provider: HostRecordsProvider | undefined,
@@ -652,6 +719,8 @@ export async function readHostRecords(
  * order given. A run beneath another sits inside its parent's report, so these
  * are the reports whose costs add up to the conversation's without counting
  * anything twice.
+ *
+ * @internal
  */
 export function rootReports(
   runs: readonly ReportRunInput[],
@@ -679,6 +748,8 @@ export function rootReports(
 /**
  * Builds a report for every run given, keyed by run id. A run beneath another
  * appears both under its own id and inside its parent's report.
+ *
+ * @internal
  */
 export function buildRunReports(input: ReportInput): ReadonlyMap<string, RunReport> {
   const built = new Map<string, RunReport>()

@@ -17,20 +17,32 @@
 
 import type { SlotDeclaration, SlotOrder, SlotScope } from './declaration.js'
 
-/** A parse that found no problems, with the checked value. */
+/**
+ * A parse that found no problems, with the checked value.
+ *
+ * @stable
+ */
 export interface ParseSuccess<T> {
   readonly ok: true
   readonly value: T
 }
 
-/** A parse that found problems, with every problem listed. */
+/**
+ * A parse that found problems, with every problem listed.
+ *
+ * @stable
+ */
 export interface ParseFailure {
   /** Every problem found, not just the first. One at a time means another round trip. */
   readonly ok: false
   readonly issues: readonly string[]
 }
 
-/** The result of parsing untrusted input: the value, or the list of problems. */
+/**
+ * The result of parsing untrusted input: the value, or the list of problems.
+ *
+ * @stable
+ */
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const KNOWN_FIELDS = new Set([
@@ -123,6 +135,8 @@ function checkMemberRenderer(value: unknown, issues: string[]): void {
  * work TypeScript would normally do for free — and it would, if the input
  * came from TypeScript code. It doesn't here: the input is raw data read
  * from somewhere like YAML, so every check has to run by hand.
+ *
+ * @stable
  */
 export function parseSlotDeclaration(value: unknown): ParseResult<SlotDeclaration> {
   if (!isRecord(value)) {

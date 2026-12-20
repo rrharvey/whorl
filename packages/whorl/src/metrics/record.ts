@@ -46,10 +46,16 @@ import type { EvalProvenance, NormalizedUsage, RunKind, StopReason } from '../ru
  *
  * Version 2 stopped pricing the `spend` a tool call's outcome event carried in
  * logs from whorl 0.1 to 0.4. A tool-call row now carries no cost.
+ *
+ * @stable
  */
 export const METRICS_VERSION = 2
 
-/** Where a row's token counts came from. */
+/**
+ * Where a row's token counts came from.
+ *
+ * @stable
+ */
 export type UsageBasis =
   /** The provider said so. */
   | 'reported'
@@ -58,7 +64,11 @@ export type UsageBasis =
   /** Nobody could say. The row still carries everything else it knows. */
   | 'absent'
 
-/** What a figure cost, split into input, output, cache and other meters. */
+/**
+ * What a figure cost, split into input, output, cache and other meters.
+ *
+ * @stable
+ */
 export interface CostBreakdown {
   readonly input: number
   readonly output: number
@@ -75,6 +85,8 @@ export interface CostBreakdown {
  * figure are the same thing to a `SUM`, and "we could not price this" quietly
  * added up as nothing is exactly the misbilling that keeping cost out of the
  * events was meant to prevent.
+ *
+ * @stable
  */
 export type CostFigure =
   | {
@@ -94,7 +106,11 @@ export type CostFigure =
       readonly field?: string
     }
 
-/** Why a figure has no cost. */
+/**
+ * Why a figure has no cost.
+ *
+ * @stable
+ */
 export type UnpricedReason =
   /** No sheet was configured. Tokens and timings still landed. */
   | 'no-price-sheet'
@@ -107,7 +123,11 @@ export type UnpricedReason =
   /** Nothing said which model this was, so no sheet could be asked. */
   | 'unknown-model'
 
-/** The fields every metrics row carries. */
+/**
+ * The fields every metrics row carries.
+ *
+ * @stable
+ */
 export interface MetricsRecordCommon {
   /**
    * The id of the event that closed the span.
@@ -154,7 +174,11 @@ export interface MetricsRecordCommon {
   readonly eval?: EvalProvenance
 }
 
-/** One model call's tokens, timing, outcome and cost. */
+/**
+ * One model call's tokens, timing, outcome and cost.
+ *
+ * @stable
+ */
 export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly kind: 'model-call'
   /** `abandoned`: the process that sent the request died, and recovery closed it later. */
@@ -181,7 +205,11 @@ export interface ModelCallMetrics extends MetricsRecordCommon {
   readonly cost: CostFigure
 }
 
-/** One tool call's outcome and timing. */
+/**
+ * One tool call's outcome and timing.
+ *
+ * @stable
+ */
 export interface ToolCallMetrics extends MetricsRecordCommon {
   readonly kind: 'tool-call'
   readonly outcome: 'completed' | 'failed' | 'expired'
@@ -198,7 +226,11 @@ export interface ToolCallMetrics extends MetricsRecordCommon {
   readonly timeoutMs?: number
 }
 
-/** One step's outcome and timing. */
+/**
+ * One step's outcome and timing.
+ *
+ * @stable
+ */
 export interface StepMetrics extends MetricsRecordCommon {
   readonly kind: 'step'
   readonly outcome: 'completed' | 'failed'
@@ -208,7 +240,11 @@ export interface StepMetrics extends MetricsRecordCommon {
   readonly failureCode?: string
 }
 
-/** One run's outcome, timing, step count and cost. */
+/**
+ * One run's outcome, timing, step count and cost.
+ *
+ * @stable
+ */
 export interface RunMetrics extends MetricsRecordCommon {
   readonly kind: 'run'
   readonly outcome: 'completed' | 'failed' | 'cancelled'
@@ -230,5 +266,9 @@ export interface RunMetrics extends MetricsRecordCommon {
   readonly cost?: CostFigure
 }
 
-/** Any metrics row: a model call, a tool call, a step or a run. */
+/**
+ * Any metrics row: a model call, a tool call, a step or a run.
+ *
+ * @stable
+ */
 export type MetricsRecord = ModelCallMetrics | ToolCallMetrics | StepMetrics | RunMetrics

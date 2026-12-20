@@ -60,7 +60,8 @@
 
 import type { CommandContext, SecretHashKey } from '../conversation/index.js'
 import { conversationId as toConversationId, runId as toRunId, ulid } from '../events/index.js'
-import { streamTail, type LogNotifier, type StorageDriver, type StreamId } from '../log/index.js'
+import { type LogNotifier, type StorageDriver, type StreamId } from '../log/index.js'
+import { streamTail } from '../log/gate.js'
 import type { RenderedSlot, TransientSink } from '../run/index.js'
 import type { CaseId, EvalCase } from './case.js'
 import type { DatasetStore } from './dataset-store.js'
@@ -102,6 +103,8 @@ import {
  * takes no dependency on the metrics one to ask a question metrics already
  * answers. The answer may come back as a promise, because a store over a
  * network database cannot answer any other way.
+ *
+ * @stable
  */
 export interface SpendReader {
   totals(query: {
@@ -110,7 +113,11 @@ export interface SpendReader {
   }): SpendTotals | Promise<SpendTotals>
 }
 
-/** The fields of a metrics total a ceiling is read from. */
+/**
+ * The fields of a metrics total a ceiling is read from.
+ *
+ * @stable
+ */
 export interface SpendTotals {
   readonly inputTokens: number
   readonly outputTokens: number
@@ -128,6 +135,8 @@ export interface SpendTotals {
  * `waitFor` is the whole reason this is here: it resolves once the projection
  * has folded *and checkpointed* the stream through a position, which is what
  * lets a reading be exact instead of optimistic.
+ *
+ * @stable
  */
 export interface WaitingProjection {
   readonly reader: string
@@ -140,6 +149,8 @@ export interface WaitingProjection {
  * `spend` is the last harness reading, the same total the ceiling is checked
  * against. It is absent before the first trial, because nothing has been read
  * yet.
+ *
+ * @stable
  */
 export interface HostSpendQuestion {
   readonly declaration: ExperimentDeclaration
@@ -155,6 +166,8 @@ export interface HostSpendQuestion {
  * `spent` is written into the execution's stop reason as it stands, so it
  * should read on its own, for example "4.20 USD across model and search calls
  * against a ceiling of 4". Whorl keeps no number of its own for it.
+ *
+ * @stable
  */
 export type HostSpendAnswer =
   | { readonly proceed: true }
@@ -163,6 +176,8 @@ export type HostSpendAnswer =
 /**
  * What running an experiment needs: the stores, the declaration, the baseline
  * configuration and the spend ceiling.
+ *
+ * @stable
  */
 export interface ExperimentRunRequest {
   readonly driver: StorageDriver
@@ -260,6 +275,8 @@ export interface ExperimentRunRequest {
  * a state on the returned execution, because those all leave runs on the log
  * that somebody will want to read. A throw part way through is one of those too:
  * the row goes in before the error leaves.
+ *
+ * @stable
  */
 export async function runExperiment(request: ExperimentRunRequest): Promise<ExperimentExecution> {
   const { declaration } = request

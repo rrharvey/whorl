@@ -55,6 +55,8 @@ import type { RunKind } from '../run/index.js'
  * recipe carried no `sampling`, so a check on one could not have run there —
  * the recipe itself is never stored on a row, and this number is the only thing
  * that says which derivation a score came out of.
+ *
+ * @internal
  */
 export const SUMMARY_VERSION = 3
 
@@ -64,6 +66,8 @@ export const SUMMARY_VERSION = 3
  * A union rather than an optional number, for the reason a cost figure is one:
  * an absent score and a zero score are the same thing to an average, and a
  * scorer that threw silently averaging in as nothing is worse than no average.
+ *
+ * @stable
  */
 export type ScoreOutcome =
   | {
@@ -78,7 +82,11 @@ export type ScoreOutcome =
       readonly message: string
     }
 
-/** One score: which scorer gave it, to which run, its value and whether it passed. */
+/**
+ * One score: which scorer gave it, to which run, its value and whether it passed.
+ *
+ * @stable
+ */
 export interface ScoreRecord {
   /**
    * The dedupe key, within a reader.

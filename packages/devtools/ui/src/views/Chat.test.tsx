@@ -3,7 +3,7 @@
  * from the thing it describes.
  */
 
-import type { ConversationTreeView, TimelineEvent } from '../../../dist/index.js'
+import type { ConversationTreeView, TimelineEvent } from '../../../dist/advanced.js'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { event, HEALTH_CLEAN, node, timelineOf } from '../fixtures.test-support.js'
