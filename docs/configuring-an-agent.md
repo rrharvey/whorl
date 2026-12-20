@@ -36,7 +36,7 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `model`               | The model every step calls, unless `stepSettings` picks another                          |
 | `systemPrompt`        | What the model is told about who it is                                                   |
 | `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
-| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort                          |
+| `sampling`            | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
 | `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
 | `maxSteps`            | How many steps one turn may take                                                         |
 | `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                               |
@@ -68,8 +68,7 @@ A notes app shows both kinds. Its settings slot holds an inline value. Its open-
 holds a reference, which the `notes` resolver reads:
 
 ```js
-import { defineAgent } from '@rrharvey/whorl-agent'
-import { inlineText } from '@rrharvey/whorl-run'
+import { defineAgent, inlineText } from '@rrharvey/whorl-agent'
 
 export const notesAgent = defineAgent({
   name: 'notes',
@@ -357,25 +356,27 @@ a loaded skill stays, and when holding tools back pays.
 
 ## Running it under whorl-dev
 
-`whorl-dev` reads `devtools.local.mjs` from the directory it starts in. `agentServeConfig`
+`whorl-dev` reads `whorl.config.ts` from the directory it starts in, or
+`whorl.config.mjs` or `whorl.config.js` when there is no `.ts` file. `agentServeConfig`
 places a definition there:
 
 ```js
-// devtools.local.mjs
+// whorl.config.ts
 import { agentServeConfig } from '@rrharvey/whorl-agent'
-import { anthropicAdapter, anthropicRenderer } from '@rrharvey/whorl-anthropic'
-import { notesAgent } from './src/notes-agent.js'
+import { anthropicProvider } from '@rrharvey/whorl-anthropic'
+import { notesAgent } from './src/notes-agent.ts'
 
 export default agentServeConfig(notesAgent, {
-  renderer: anthropicRenderer,
-  adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
   db: 'data/notes.db',
 })
 ```
 
-`createAgent` takes the definition's fields and these together. `whorl-dev` checks the
-file when it starts, and stops on a field it would not use, with the field named.
-`--config <path>` names another file, which can be a `.ts` file on Node 24.
+`provider` is one value holding the provider's renderer and adapter. `anthropicProvider()`
+and `openaiProvider()` build one, and `scriptedModel()` gives one for tests. `createAgent`
+takes the definition's fields and these together. `whorl-dev` checks the file when it
+starts, and stops on a field it would not use, with the field named. `--config <path>`
+names another file.
 
 Paths inside the config, `db`, `uiDir` and `diagnosticsFile`, resolve from the config
 file's own folder, so `whorl-dev` finds the same files from any folder you start it in.
@@ -389,7 +390,7 @@ Flags on the command line win over the same field in the config:
 
 | Flag                        | What it sets                                                             |
 | --------------------------- | ------------------------------------------------------------------------ |
-| `--config <path>`           | The config file. The default is `./devtools.local.mjs`                   |
+| `--config <path>`           | The config file. The default is `./whorl.config.ts`                      |
 | `--host-module <path>`      | A file whose default export is `HostOptions`, used over the config's own |
 | `--db <path>`               | The database file                                                        |
 | `--port <n>`                | The port. The default is 4319                                            |
@@ -408,7 +409,7 @@ it, so the config file needs no other package. Copy the rates from your provider
 pricing page or your contract:
 
 ```js
-// devtools.local.mjs
+// whorl.config.ts
 import { agentServeConfig, staticPriceSheet } from '@rrharvey/whorl-agent'
 
 const prices = staticPriceSheet({
@@ -425,7 +426,7 @@ const prices = staticPriceSheet({
   },
 })
 
-export default agentServeConfig(notesAgent, { renderer, adapter, db: 'data/notes.db', prices })
+export default agentServeConfig(notesAgent, { provider, db: 'data/notes.db', prices })
 ```
 
 Rates are per million tokens. The key must match the model name exactly. A model
@@ -442,8 +443,7 @@ provider:
 
 ```js
 export default agentServeConfig(notesAgent, {
-  renderer,
-  adapter,
+  provider,
   db: 'data/notes.db',
   prices,
   hostRecords: (scope, runIds) => readForecastCalls(scope, runIds), // the host's own query
@@ -471,9 +471,9 @@ check. Each `send` appends the user's text, runs one turn, and answers with the 
 text, the run id and the full turn result. A second `send` continues the conversation.
 
 <!-- docs-check setup
-import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
 declare const notesAgent: AgentDefinition
-declare const provider: AgentProvider
+declare const provider: ModelProvider
 -->
 
 ```ts
@@ -501,11 +501,11 @@ can supply. The identity resolver says who is calling and which [tenant](./gloss
 The driver says where the log lives. The secret key comes from the host's secret store:
 
 <!-- docs-check setup
-import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl-agent'
 import type { SecretHashKey } from '@rrharvey/whorl-conversation'
 import type { IdentityResolver } from '@rrharvey/whorl-http'
 declare const notesAgent: AgentDefinition
-declare const provider: AgentProvider
+declare const provider: ModelProvider
 declare const resolveIdentityFromSession: IdentityResolver
 declare function loadSecretHashKey(): Promise<SecretHashKey>
 -->

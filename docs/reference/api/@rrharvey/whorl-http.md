@@ -418,7 +418,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-2)
 
 ##### agent?
 
@@ -518,7 +518,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-3)
 
 ##### sampling
 
@@ -1010,7 +1010,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-2)
 
 ##### agent?
 
@@ -1261,7 +1261,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-3)
 
 ##### sampling
 

@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.24.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.25.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -94,7 +94,7 @@ sends every `@rrharvey` package to GitHub:
 @rrharvey:registry=https://npm.pkg.github.com
 ```
 
-The token goes in the user-level `~/.npmrc`, not the project's. pnpm 11 doesn't expand
+The token goes in the user-level `~/.npmrc`, not the project's. pnpm doesn't expand
 environment variables in credentials from a project `.npmrc`, because that file is
 committed and a changed registry line could send the secret elsewhere. It ignores the line
 with a warning and the install fails with a 401. In `~/.npmrc` it does expand them, so the
@@ -229,7 +229,8 @@ A package is `packages/<name>/` containing:
 
 ```
 package.json          name "@rrharvey/whorl-<name>", "type": "module", the version every
-                      other package carries, license "MIT", files ["dist"],
+                      other package carries, license "MIT", engines { node >=24.0.0 },
+                      files ["dist"],
                       repository { type git, url git+https://github.com/rrharvey/whorl.git,
                                    directory packages/<name> },
                       publishConfig { registry https://npm.pkg.github.com },

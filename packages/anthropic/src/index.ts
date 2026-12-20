@@ -16,3 +16,4 @@ export { anthropicRenderer, DEFAULT_MODEL, PROVIDER_ID, RENDERER_VERSION } from 
 // able to name the shape it must satisfy. Retries are the adapter's own job,
 // so it can report each one.
 export { anthropicAdapter, type AnthropicAdapterOptions, type MessagesClient } from './adapter.js'
+export { anthropicProvider } from './provider.js'

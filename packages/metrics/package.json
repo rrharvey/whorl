@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-metrics",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "The metrics projection: tokens, latency and cost derived from the log, never recorded in it",
   "license": "MIT",
   "repository": {
@@ -38,5 +38,8 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

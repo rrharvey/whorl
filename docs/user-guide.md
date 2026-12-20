@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.24.0.
+written against Whorl 1.25.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -63,10 +63,8 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
 pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
 ```
 
-You will need two more packages once you write a [hook](./glossary.md#hook) or a [guardrail](./glossary.md#guardrail).
-`@rrharvey/whorl-run` has their types and the `inlineText` helper.
-`@rrharvey/whorl-slots` has the slot type. `whorl-agent` already depends on both, but pnpm
-only lets your code import packages that your own `package.json` lists. The README's
+`whorl-agent` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
+`inlineText` helper, so these two packages are all an agent imports. The README's
 [installing section](../README.md#installing-from-github-packages) explains which token to
 use and how to set up CI.
 
@@ -90,8 +88,8 @@ Set these two fields from the start:
   you can tell conversations with the old prompt from ones with the new prompt. Change it
   whenever you change the prompt text. If you leave it out, it is `agent@1`.
 - **`sampling`** sets how long a reply may be and how hard the model thinks. The default is
-  1024 tokens at low effort, and the model's thinking uses up part of those tokens. That
-  is too little for most agents.
+  4,096 tokens at low effort, and the model's thinking uses up part of those tokens. An
+  agent that writes long answers or thinks hard needs more.
 
 [`configuring-an-agent.md`](./configuring-an-agent.md#what-a-definition-holds) lists every
 other field, such as `maxSteps`, `stepSettings` and `budgetLimit`.
@@ -104,12 +102,11 @@ agent. `agentServeConfig` turns your agent into the config that `whorl-dev` read
 ```ts
 // whorl.config.ts
 import { agentServeConfig } from '@rrharvey/whorl-agent'
-import { anthropicAdapter, anthropicRenderer } from '@rrharvey/whorl-anthropic'
+import { anthropicProvider } from '@rrharvey/whorl-anthropic'
 import { agent } from './src/agent.ts'
 
 export default agentServeConfig(agent, {
-  renderer: anthropicRenderer,
-  adapter: anthropicAdapter(), // reads ANTHROPIC_API_KEY
+  provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
 })
 ```
 
@@ -118,12 +115,12 @@ second adds a `dev` script:
 
 ```json
 "type": "module",
-"scripts": { "dev": "whorl-dev --config whorl.config.ts" }
+"scripts": { "dev": "whorl-dev" }
 ```
 
-Set `ANTHROPIC_API_KEY` in your environment and run `pnpm dev`. Node 24 runs the `.ts`
-config file directly, with no build step. If you leave out `--config`, `whorl-dev` looks
-for a file named `devtools.local.mjs` in the folder you start it from.
+Set `ANTHROPIC_API_KEY` in your environment and run `pnpm dev`. `whorl-dev` reads
+`whorl.config.ts` from the folder you start it in, and Node 24 runs it directly, with no
+build step. `--config <path>` loads another file.
 
 Open `http://127.0.0.1:4319` and chat with the agent. You can open any turn to see exactly
 what was sent to the model and what came back.
@@ -131,7 +128,7 @@ what was sent to the model and what came back.
 The first run creates two files:
 
 - **`data/agent.db`** is the log. Add `data/` to `.gitignore`.
-- **`data/agent.db.secret-key`** is a secret key Whorl generates. Keep it as long as you
+- **`data/agent.db.secret-key`** is a development key Whorl generates. Keep it as long as you
   keep the database, and never delete it on its own. Whorl uses it to fingerprint
   content, so a record can still prove what a message said after the message itself is
   deleted. A lost key cannot be rebuilt, and nobody can check those fingerprints without
@@ -220,8 +217,7 @@ declare function loadSettings(scope: ConversationScope): Promise<{ units: string
 -->
 
 ```ts
-import { inlineText, type ProposalHook } from '@rrharvey/whorl-run'
-import type { SlotDeclaration } from '@rrharvey/whorl-slots'
+import { inlineText, type ProposalHook, type SlotDeclaration } from '@rrharvey/whorl-agent'
 
 const settingsSlot: SlotDeclaration = {
   name: 'settings',
@@ -310,7 +306,7 @@ before Whorl saves it to the conversation. It can let the reply through, swap it
 you wrote, remove parts of it, or ask the model to write it again.
 
 ```ts
-import type { Guardrail } from '@rrharvey/whorl-run'
+import type { Guardrail } from '@rrharvey/whorl-agent'
 
 const noLinks: Guardrail = {
   id: 'no-links',

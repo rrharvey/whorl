@@ -123,6 +123,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - interface `ModelDelta`: One piece of output as it arrived.
 - interface `ModelDeltaPayload`: One piece of streamed output.
 - type `ModelOutputDelta`: The `model.output.delta` event.
+- interface `ModelProvider`: One model provider as a single value: the renderer that builds its requests and the adapter that sends them.
 - type `ModelReasoningDelta`: The `model.reasoning.delta` event.
 - type `ModelRequestAbandoned`: The `model.request.abandoned` event.
 - type `ModelRequestAbandonedPayload`: A request whose process ended before any response was recorded, closed by recovery in a later process.

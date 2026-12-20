@@ -191,6 +191,7 @@ export {
   ModelStreamError,
   type ModelAdapter,
   type ModelDelta,
+  type ModelProvider,
   type ModelResponse,
   type ModelRetryNotice,
   type ModelUsage,

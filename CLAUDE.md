@@ -29,7 +29,7 @@ pnpm vitest run packages/<name>/src/foo.test.ts
 pnpm vitest run -t 'gapless prefix'
 ```
 
-Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
+Node 24+, pnpm 12 (`packageManager` is pinned). The dev container has both.
 
 The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
 `pnpm check` and `pnpm test:postgres` on every PR. A docs-only PR (every file under

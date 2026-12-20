@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-run",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "The run: assembly, the model interface, the two streams a turn writes, and the step loop",
   "license": "MIT",
   "repository": {
@@ -42,5 +42,8 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }

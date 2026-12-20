@@ -3,7 +3,8 @@
 <!-- covers: packages/devtools/src/secret-key.ts packages/devtools/src/serve.ts packages/agent/src/index.ts -->
 
 The first time `whorl-dev` runs, it writes two files: the database, such as
-`data/agent.db`, and a secret key beside it, `data/agent.db.secret-key`. Keep the key for
+`data/agent.db`, and a development key beside it, `data/agent.db.secret-key`. It serves
+that one database on your machine. Keep the key for
 as long as you keep the database. Back the two up together, move them together, and
 never delete the key on its own. This page says what the key protects, where `whorl-dev`
 looks for it, and what to do when it goes missing.

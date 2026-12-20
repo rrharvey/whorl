@@ -28,8 +28,8 @@ Four things behave differently from the Anthropic package:
 
 ## Using it
 
-Install the package, then hand its renderer and adapter to `createAgent`. The adapter
-reads `OPENAI_API_KEY` when you pass no key.
+Install the package, then hand `openaiProvider()` to `createAgent` as its `provider`. The
+adapter inside reads `OPENAI_API_KEY` when you pass no key.
 
 ```sh
 pnpm add @rrharvey/whorl-agent @rrharvey/whorl-openai
@@ -37,18 +37,17 @@ pnpm add @rrharvey/whorl-agent @rrharvey/whorl-openai
 
 ```ts partial
 import { createAgent } from '@rrharvey/whorl-agent'
-import { DEFAULT_MODEL, openaiAdapter, openaiRenderer } from '@rrharvey/whorl-openai'
+import { DEFAULT_MODEL, openaiProvider } from '@rrharvey/whorl-openai'
 
 export default createAgent({
-  renderer: openaiRenderer,
-  adapter: openaiAdapter({ apiKey: process.env.OPENAI_API_KEY }),
+  provider: openaiProvider(),
   model: DEFAULT_MODEL,
   systemPrompt: 'You are a concise assistant.',
 })
 ```
 
 `DEFAULT_MODEL` is `gpt-6.2-sol`. Name any other model the Responses API serves.
-`openaiAdapter({ client })` takes your own client, for a proxy, Azure OpenAI or a test
+`openaiProvider({ client })` takes your own client, for a proxy, Azure OpenAI or a test
 double. It needs only `responses.create` in its streaming form.
 
 ## How the request is built

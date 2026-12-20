@@ -10,7 +10,7 @@
 
 import { fileURLToPath } from 'node:url'
 import { createAgent, createHostRecorder, staticPriceSheet } from '@rrharvey/whorl-agent'
-import { adapter, MODEL, PROVIDER_ID, renderer } from './model.js'
+import { model, MODEL, PROVIDER_ID } from './model.js'
 import { EMBEDDING_MODEL, EMBEDDING_PROVIDER, FORECAST_METER, weatherTool } from './weather.js'
 
 // Beside the example, wherever the command runs from. The key file the keyed
@@ -31,8 +31,7 @@ const prices = staticPriceSheet({
 })
 
 export default createAgent({
-  renderer,
-  adapter,
+  provider: model,
   model: MODEL,
   systemPrompt: 'Answer weather questions with the weather tool.',
   tools: [weatherTool(hostRecorder)],

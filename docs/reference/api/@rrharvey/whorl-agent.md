@@ -18,13 +18,12 @@ no server. The run helpers then place that one definition somewhere:
 `whorl-dev`:
 
 ```js
-// devtools.local.mjs
+// whorl.config.ts
 import { createAgent, tool } from '@rrharvey/whorl-agent'
-import { anthropicAdapter, anthropicRenderer, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
 
 export default createAgent({
-  renderer: anthropicRenderer,
-  adapter: anthropicAdapter({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  provider: anthropicProvider(), // reads ANTHROPIC_API_KEY
   model: DEFAULT_MODEL,
   systemPrompt: 'You are a concise assistant.',
   tools: [myTool],
@@ -35,7 +34,7 @@ export default createAgent({
 its own `runTurn` loop against the same database would take that writer
 over, and `whorl-dev`'s next write would be rejected.
 
-The host supplies `renderer` and `adapter`. This package does not import
+The host supplies the `provider`. This package does not import
 `@rrharvey/whorl-anthropic` itself, so it can be type-checked and tested
 without a model SDK or an API key.
 
@@ -447,7 +446,7 @@ The code that turns a `ref` member into text. A slot declared with
 readonly sampling?: SamplingParams;
 ```
 
-Defaults to 1024 output tokens at low effort.
+Defaults to 4,096 output tokens at low effort.
 
 ##### skillLimit?
 
@@ -570,7 +569,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-2)
 
 ##### agent?
 
@@ -680,7 +679,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-3)
 
 ##### sampling
 
@@ -760,30 +759,6 @@ client-side one.
 
 ***
 
-### AgentProvider
-
-The model provider a run talks to. A definition never holds one.
-
-#### Extended by
-
-- [`AgentServeOptions`](#agentserveoptions)
-
-#### Properties
-
-##### adapter
-
-```ts
-readonly adapter: ModelAdapter;
-```
-
-##### renderer
-
-```ts
-readonly renderer: Renderer;
-```
-
-***
-
 ### AgentReply
 
 What one message to the agent came back with.
@@ -818,25 +793,11 @@ The text of the answer. Empty when the run failed or paused for a client-side to
 
 Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
 
-#### Extends
-
-- [`AgentProvider`](#agentprovider)
-
 #### Extended by
 
 - [`CreateAgentOptions`](#createagentoptions)
 
 #### Properties
-
-##### adapter
-
-```ts
-readonly adapter: ModelAdapter;
-```
-
-###### Inherited from
-
-[`AgentProvider`](#agentprovider).[`adapter`](#adapter-1)
 
 ##### db?
 
@@ -887,6 +848,14 @@ What each model costs, so `whorl-dev` shows money beside tokens. Build it
 with `staticPriceSheet`. Whorl ships no prices, so without a sheet every
 cost reads as unpriced and only tokens show.
 
+##### provider
+
+```ts
+readonly provider: ModelProvider;
+```
+
+The model provider every turn talks to, such as `anthropicProvider()`.
+
 ##### readers?
 
 ```ts
@@ -897,16 +866,6 @@ The readers the host runs against its log, by the name each saves its
 checkpoints under. A Delete in `whorl-dev` erases a conversation once
 every one of them has read past it. Omit it and Delete waits for every
 reader that has saved a place in the database.
-
-##### renderer
-
-```ts
-readonly renderer: Renderer;
-```
-
-###### Inherited from
-
-[`AgentProvider`](#agentprovider).[`renderer`](#renderer-1)
 
 ##### renderers?
 
@@ -1002,16 +961,6 @@ Everything an agent definition holds. Pass it to `defineAgent`.
 - [`AgentServeOptions`](#agentserveoptions)
 
 #### Properties
-
-##### adapter
-
-```ts
-readonly adapter: ModelAdapter;
-```
-
-###### Inherited from
-
-[`AgentServeOptions`](#agentserveoptions).[`adapter`](#adapter-2)
 
 ##### assembly?
 
@@ -1221,6 +1170,18 @@ cost reads as unpriced and only tokens show.
 
 [`AgentServeOptions`](#agentserveoptions).[`prices`](#prices-1)
 
+##### provider
+
+```ts
+readonly provider: ModelProvider;
+```
+
+The model provider every turn talks to, such as `anthropicProvider()`.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`provider`](#provider)
+
 ##### readers?
 
 ```ts
@@ -1235,16 +1196,6 @@ reader that has saved a place in the database.
 ###### Inherited from
 
 [`AgentServeOptions`](#agentserveoptions).[`readers`](#readers-1)
-
-##### renderer
-
-```ts
-readonly renderer: Renderer;
-```
-
-###### Inherited from
-
-[`AgentServeOptions`](#agentserveoptions).[`renderer`](#renderer-2)
 
 ##### renderers?
 
@@ -1278,7 +1229,7 @@ The code that turns a `ref` member into text. A slot declared with
 readonly sampling?: SamplingParams;
 ```
 
-Defaults to 1024 output tokens at low effort.
+Defaults to 4,096 output tokens at low effort.
 
 ###### Inherited from
 
@@ -2173,7 +2124,7 @@ follow the host's own, and the skill catalog goes to the policy.
 
 ##### provider
 
-[`AgentProvider`](#agentprovider)
+[`ModelProvider`](whorl-run.md#modelprovider)
 
 #### Returns
 
@@ -2365,7 +2316,7 @@ continues the same conversation.
 
 ##### provider
 
-[`AgentProvider`](#agentprovider)
+[`ModelProvider`](whorl-run.md#modelprovider)
 
 ##### rest
 
@@ -2417,6 +2368,24 @@ argument written out by hand stops TypeScript from inferring the schema's.
 ### createHostRecorder
 
 Re-exports [createHostRecorder](whorl-metrics.md#createhostrecorder)
+
+***
+
+### Guardrail
+
+Re-exports [Guardrail](whorl-run.md#guardrail)
+
+***
+
+### GuardrailInput
+
+Re-exports [GuardrailInput](whorl-run.md#guardrailinput)
+
+***
+
+### GuardrailVerdict
+
+Re-exports [GuardrailVerdict](whorl-run.md#guardrailverdict)
 
 ***
 
@@ -2480,6 +2449,12 @@ Re-exports [HostRecordStore](whorl-metrics.md#hostrecordstore)
 
 ***
 
+### inlineText
+
+Re-exports [inlineText](whorl-run.md#inlinetext)
+
+***
+
 ### MemoryHostRecordStore
 
 Re-exports [MemoryHostRecordStore](whorl-metrics.md#memoryhostrecordstore)
@@ -2504,9 +2479,39 @@ Re-exports [ModelPrice](whorl-metrics.md#modelprice)
 
 ***
 
+### ModelProvider
+
+Re-exports [ModelProvider](whorl-run.md#modelprovider)
+
+***
+
 ### PriceSheet
 
 Re-exports [PriceSheet](whorl-metrics.md#pricesheet)
+
+***
+
+### ProposalHook
+
+Re-exports [ProposalHook](whorl-run.md#proposalhook)
+
+***
+
+### ProposalHookContext
+
+Re-exports [ProposalHookContext](whorl-run.md#proposalhookcontext)
+
+***
+
+### Resolver
+
+Re-exports [Resolver](whorl-run.md#resolver)
+
+***
+
+### SlotDeclaration
+
+Re-exports [SlotDeclaration](whorl-slots.md#slotdeclaration)
 
 ***
 

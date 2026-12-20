@@ -17,8 +17,9 @@
  *
  * - `--host-module <path>` dynamically `import()`s a file whose default
  *   export is a `HostOptions` value.
- * - `--config <path>` (default: `./devtools.local.mjs`, loaded only if it
- *   exists) dynamically `import()`s a file whose default export is a
+ * - `--config <path>` (default: the first of `whorl.config.ts`,
+ *   `whorl.config.mjs` and `whorl.config.js` in the current folder, loaded
+ *   only if one exists) dynamically `import()`s a file whose default export is a
  *   `ServeConfig` — `db`/`port`/`bindAddress`/`uiDir`/`diagnosticsFile`/`prices`/`hostRecords`/`hostRecorder`/`readers`
  *   alongside `hostOptions`, so one gitignored file holds everything a
  *   local run needs. Both files are checked when they load, and any field
@@ -39,7 +40,7 @@ import { openDriver, resolveDatabasePath } from './db.js'
 import type { HostOptions } from './host.js'
 import { hostRecordErasers, hostRecordsFrom } from './host-records.js'
 import { createDevtoolsServer } from './server.js'
-import { loadConfig, loadHost } from './config-file.js'
+import { findConfigPath, loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
 import { loadOrCreateSecretKeyFile } from './secret-key.js'
 import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
@@ -47,7 +48,6 @@ import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
 export type { ServeConfig }
 
 const DEFAULT_PORT = 4319
-const DEFAULT_CONFIG_PATH = './devtools.local.mjs'
 
 function readFlag(argv: readonly string[], name: string): string | undefined {
   const index = argv.indexOf(`--${name}`)
@@ -62,14 +62,9 @@ function readFlag(argv: readonly string[], name: string): string | undefined {
 async function main(): Promise<void> {
   const argv = process.argv.slice(2)
 
-  const configFlag = readFlag(argv, 'config')
-  const configPath = configFlag ?? DEFAULT_CONFIG_PATH
-  const configExists = existsSync(resolve(process.cwd(), configPath))
-  if (configFlag !== undefined && !configExists) {
-    throw new Error(`no config at ${configPath}`)
-  }
-  const config = configExists ? await loadConfig(configPath) : {}
-  const configDir = dirname(resolve(process.cwd(), configPath))
+  const configPath = findConfigPath(readFlag(argv, 'config'), process.cwd())
+  const config = configPath === undefined ? {} : await loadConfig(configPath)
+  const configDir = dirname(resolve(process.cwd(), configPath ?? '.'))
   const relativeToConfig = (path: string): string => resolve(configDir, path)
 
   const dbFlag = readFlag(argv, 'db')
@@ -139,7 +134,7 @@ async function main(): Promise<void> {
   })
   await server.listen(port, host)
   console.log(
-    `whorl-dev listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configExists ? `, config: ${configPath}` : ''})`,
+    `whorl-dev listening on http://${host}:${port} (db: ${dbPath}, ui: ${uiDir}${configPath === undefined ? '' : `, config: ${configPath}`})`,
   )
 }
 

@@ -2919,6 +2919,28 @@ readonly text: string;
 
 ***
 
+### ModelProvider
+
+One model provider as a single value: the renderer that builds its requests
+and the adapter that sends them. A provider package builds one, such as
+`anthropicProvider()`, and a host passes it wherever an agent runs.
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+***
+
 ### ModelRequestRetriedPayload
 
 One attempt failed with a service-level error and the adapter is trying
@@ -4734,7 +4756,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`adapter`](#adapter-1)
+[`TurnRequest`](#turnrequest).[`adapter`](#adapter-2)
 
 ##### agent?
 
@@ -4966,7 +4988,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](#turnrequest).[`renderer`](#renderer-2)
+[`TurnRequest`](#turnrequest).[`renderer`](#renderer-3)
 
 ##### result
 

@@ -12,7 +12,7 @@ import { SCRIPTED_PROVIDER_ID, scriptedModel } from '@rrharvey/whorl-run/testing
 export const PROVIDER_ID = SCRIPTED_PROVIDER_ID
 export const MODEL = 'scripted-1'
 
-export const { renderer, adapter } = scriptedModel((request) => {
+export const model = scriptedModel((request) => {
   const last = request.messages.at(-1)
   if (last?.role === 'tool') return { text: last.text }
   const place = (last?.text ?? '').trim() || 'Lisbon'

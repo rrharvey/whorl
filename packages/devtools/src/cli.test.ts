@@ -360,8 +360,8 @@ describe('runCli', () => {
     await seed()
     const runId = await firstRunId()
     // A config beside the database, naming it relative to itself, the way a
-    // `devtools.local.mjs` for `whorl-dev` does.
-    const configPath = join(dir, 'devtools.config.mjs')
+    // `whorl.config.mjs` for `whorl-dev` does.
+    const configPath = join(dir, 'whorl.config.mjs')
     await writeFile(
       configPath,
       [

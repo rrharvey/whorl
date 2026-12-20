@@ -27,3 +27,4 @@ export {
   type OpenAIAdapterOptions,
   type ResponsesClient,
 } from './adapter.js'
+export { openaiProvider } from './provider.js'

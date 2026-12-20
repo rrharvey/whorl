@@ -30,6 +30,9 @@ const SCOPE = '@rrharvey'
 // Every published package carries the repository's license, so a reader of
 // the registry page knows the terms without opening the repository.
 const LICENSE = 'MIT'
+// The Node range every package runs on, the same as the workspace root's, so
+// an install on an older Node warns before anything fails at run time.
+const NODE_ENGINE = '>=24.0.0'
 const REGISTRY = 'https://npm.pkg.github.com'
 const REPOSITORY = 'git+https://github.com/rrharvey/whorl.git'
 const GUARD = 'node ../../scripts/packages.mjs guard-publish'
@@ -60,6 +63,9 @@ function check(tag) {
     }
     if (manifest.license !== LICENSE) {
       problems.push(`${dir}: license must be "${LICENSE}", the license in the LICENSE file`)
+    }
+    if (manifest.engines?.node !== NODE_ENGINE) {
+      problems.push(`${dir}: engines.node must be "${NODE_ENGINE}"`)
     }
     if (manifest.publishConfig?.registry !== REGISTRY) {
       problems.push(`${dir}: publishConfig.registry must be ${REGISTRY}`)

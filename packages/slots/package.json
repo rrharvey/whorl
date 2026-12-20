@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-slots",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "The slot declaration: what a slot is, the operations that mutate it, and the framework-owned fold over them",
   "license": "MIT",
   "repository": {
@@ -33,5 +33,8 @@
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=24.0.0"
   }
 }
