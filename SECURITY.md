@@ -1,0 +1,39 @@
+# Security
+
+Report a vulnerability privately through
+[GitHub's advisory form](https://github.com/rrharvey/whorl/security/advisories/new), not in
+a public issue. Say which version you used and how to reproduce the problem. Whorl has one
+maintainer, so expect a first answer within a week. A fix ships in the next release, and
+its notes credit the reporter unless they ask not to be named.
+
+Only the latest release gets security fixes.
+
+## Known limits
+
+These are how Whorl works today, not bugs to report. Read them before you serve real
+users.
+
+- **Everyone in a tenant can reach every conversation in it.** The HTTP host checks the
+  tenant on every route, and nothing finer. A host that needs per-user or per-conversation
+  access checks it before the request reaches Whorl
+  ([#46](https://github.com/rrharvey/whorl/issues/46)).
+- **The identity resolver sees only the method, URL and headers.** It cannot read the
+  body, the client certificate or the socket, so authentication must travel in a header
+  such as `Authorization` ([#47](https://github.com/rrharvey/whorl/issues/47)).
+- **`insecureLocalDevIdentity()` checks nothing.** It gives every request one fixed
+  identity. It is for a laptop behind localhost and never for a deployed host.
+- **The dev tools have no sign-in.** `whorl-dev` listens on `127.0.0.1` unless told
+  otherwise, and anyone who can reach its port can read and change every conversation.
+  Never bind it to a public address ([#35](https://github.com/rrharvey/whorl/issues/35)).
+- **The HTTP host allows any origin.** Its CORS headers send
+  `Access-Control-Allow-Origin: *`, so browsers send no cookies with its requests. A host
+  that signs users in with cookies across origins puts its own CORS layer in front.
+- **The secret key guards dropped secrets.** Whorl keeps only a keyed hash of content
+  tagged `secret`. Anyone with the key and a copy of the log can test guesses against
+  those values, so keep the key out of the database, out of git and in a secret store.
+  Losing it only means nobody can check those hashes again.
+  [`docs/secret-key.md`](./docs/secret-key.md) has the details.
+- **The log keeps what it is given.** Only content tagged `secret` is dropped before it is
+  written. Anything else a user or tool sends stays in the log until the conversation is
+  destroyed, as [`docs/deleting-a-conversation.md`](./docs/deleting-a-conversation.md)
+  describes.

@@ -264,4 +264,6 @@ as time allows, and the issue templates help a report get one sooner.
   small places to start.
 - **Contributing.** [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers setup, checks and how a
   change gets in. Everyone follows the [code of conduct](./CODE_OF_CONDUCT.md).
+- **Security.** [`SECURITY.md`](./SECURITY.md) says how to report a vulnerability and
+  lists the known limits.
 - **License.** Whorl is released under the [MIT License](./LICENSE).
