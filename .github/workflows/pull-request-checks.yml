@@ -1,6 +1,12 @@
 # Runs on every pull request. A merge to main starts no second run, because the
 # pull request already ran the same commands on the same changes.
 #
+# `changes` lists the pull request's files. When every one is under docs/ or
+# ends in .md, the pull request is docs-only. Such a change cannot break the
+# build or a test, so `check` runs only `pnpm lint`, which still checks the
+# docs' links, names, ts examples and API pages, and `postgres` is skipped. A
+# skipped job reports success, so a required check still passes.
+#
 # `check` runs `pnpm check`, the same command a developer runs before calling
 # work done. The Postgres tests skip there, because WHORL_POSTGRES_URL is unset.
 #
@@ -23,8 +29,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Find docs-only changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      docs-only: ${{ steps.files.outputs.docs-only }}
+    steps:
+      # A renamed file counts by both its old and new path, so moving code
+      # into docs/ is not docs-only. The files API stops at 3,000 files, so a
+      # larger pull request always gets the full run.
+      - id: files
+        run: |
+          if [ "$CHANGED_FILES" -gt 3000 ]; then
+            echo "docs-only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Listing first, on its own, means a failed call fails the step
+          # instead of looking like an empty, docs-only list.
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          [ -n "$files" ]
+          others=$(grep -Ev '^docs/|\.md$' <<< "$files" || true)
+          if [ -z "$others" ]; then docs_only=true; else docs_only=false; fi
+          echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "Docs-only: $docs_only"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+
   check:
     name: Lint, build, typecheck and unit tests
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,10 +75,15 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - if: needs.changes.outputs.docs-only != 'true'
+        run: pnpm check
+      - if: needs.changes.outputs.docs-only == 'true'
+        run: pnpm lint
 
   postgres:
     name: Postgres tests
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:

@@ -32,7 +32,8 @@ pnpm vitest run -t 'gapless prefix'
 Node 24+, pnpm 11 (`packageManager` is pinned). The dev container has both.
 
 The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
-`pnpm check` and `pnpm test:postgres` on every PR. A merge to `main` starts no second
+`pnpm check` and `pnpm test:postgres` on every PR. A docs-only PR (every file under
+`docs/` or ending in `.md`) runs only `pnpm lint`. A merge to `main` starts no second
 run. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
