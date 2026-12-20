@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.28.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.29.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -95,6 +95,11 @@ writes to a file that rotates, keeps no place at all, and so can never hold up a
 [`examples/recorded-tool`](./examples/recorded-tool) runs a weather tool in `whorl-dev` with a
 scripted model and no API key. The tool records its three outside calls with the host recorder,
 and the run report prices them and nests them under the tool call.
+
+[`examples/web-host`](./examples/web-host) serves an agent to a browser page: `createHttpHost`
+with an identity resolver, SQLite or Postgres, a secret hash key, the metrics and audit
+projections, and `@rrharvey/whorl/browser` loaded with no bundler. Its README lists every
+place a real deployment must change.
 
 [`docs/start-here.md`](./docs/start-here.md#open-issues) links the open issues for what is
 not built yet.

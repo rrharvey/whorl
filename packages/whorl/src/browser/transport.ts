@@ -11,7 +11,7 @@
  */
 
 import type { ClientEvent } from '../client/index.js'
-import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/index.js'
+import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION } from '../client/protocol.js'
 import { UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
 import {
   NoSuchRunError,

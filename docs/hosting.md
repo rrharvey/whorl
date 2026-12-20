@@ -1,6 +1,6 @@
 # Hosting
 
-<!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts -->
+<!-- covers: packages/whorl/src/http/** packages/whorl/src/browser/** packages/whorl/src/agent/index.ts examples/web-host/** -->
 
 Three entries put whorl in front of real users. `whorl/http` is the runtime server: it
 turns the [conversation](./glossary.md#conversation) commands and the [turn](./glossary.md#turn) loop into eight HTTP routes, streams [events](./glossary.md#event)
@@ -243,7 +243,8 @@ The diagnostics reader from `createDiagnosticsReader` has the same pair of metho
 
 `createConversationClient({baseUrl, conversationId, headers})` returns a plain
 `getState`/`subscribe` object with methods, no UI framework assumed, which is what a
-React or Solid [adapter](./glossary.md#adapter) wraps. The client sends no tenant or principal. `headers` carries
+React or Solid [adapter](./glossary.md#adapter) wraps. The entry loads no Node module, so a page can take it through a bundler or
+straight from the package's built files with an import map. The client sends no tenant or principal. `headers` carries
 the credential the server's resolver reads, and it can be a function, which the client
 calls again before every request and every stream reconnect so a refreshed token takes
 effect. The client sets `Whorl-Protocol` on every request itself. A refused stream
@@ -272,10 +273,11 @@ a typed `StaleHeadConflict` the UI can turn into "this conversation moved, refre
 
 `whorl` saves a host the wiring that [`examples/chat`](../examples/chat) does by
 hand in about 900 lines. `defineAgent` describes the agent in one place, and
-`agentRunOptions(definition, { renderer, adapter })` returns its share of the arguments
-to `createHttpHost`. The host spreads it in beside its own driver, identity resolver and
+`agentRunOptions(definition, provider)` returns its share of the arguments to
+`createHttpHost`. The host spreads it in beside its own driver, identity resolver and
 secret key. [`configuring-an-agent.md`](./configuring-an-agent.md) covers every field and
-its defaults.
+its defaults, and [`examples/web-host`](../examples/web-host) is a whole server built this
+way, with a browser page.
 
 ## Open issues
 

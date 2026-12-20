@@ -15,7 +15,7 @@
  */
 
 import type { ClientEvent, ClientMessageNode } from '../client/index.js'
-import { nodeId, type NodeId } from '../events/index.js'
+import { nodeId, type NodeId } from '../events/ids.js'
 
 const MESSAGE_APPENDED = 'message.appended'
 const BRANCH_CREATED = 'branch.created'

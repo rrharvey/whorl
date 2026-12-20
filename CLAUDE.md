@@ -62,7 +62,7 @@ never heard of the host that asked for it.
   `exactOptionalPropertyTypes`, `noUnusedLocals/Parameters`.
 - **Tests** are `*.test.ts` beside the source. `tsconfig.json` excludes them from `dist`;
   `tsconfig.test.json` is what type-checks them. Vitest only collects
-  `packages/*/src/**/*.test.ts`. Helpers shared between test files go in `*.test-support.ts`,
+  `packages/*/src/**/*.test.ts` and `examples/*/src/**/*.test.ts`. Helpers shared between test files go in `*.test-support.ts`,
   which the package's `tsconfig.json` must also exclude — vitest does not collect it, and the
   name keeps it out of `dist` alongside the tests.
 - **Six packages.** Code with no outside dependency lives in `@rrharvey/whorl`

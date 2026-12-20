@@ -531,7 +531,9 @@ createServer(host.requestListener).listen(8080)
 The same `host` mounts inside an existing server through `host.fetch` or
 `host.requestListener`, as [`hosting.md`](./hosting.md#mounting-the-routes) shows. Whorl
 ships no command for this, because the identity check, the database and the secret key
-are each a decision for the host's own code.
+are each a decision for the host's own code. [`examples/web-host`](../examples/web-host) is a server built
+this way, with the projections and a browser page, and its README marks each of those
+decisions.
 
 ## Running it in an eval
 

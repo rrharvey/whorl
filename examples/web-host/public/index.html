@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Notes agent</title>
+    <!-- The page imports `@rrharvey/whorl/browser` by name. The server serves
+         the package's built files under /lib, so no bundler is needed. -->
+    <script type="importmap">
+      { "imports": { "@rrharvey/whorl/browser": "/lib/browser/index.js" } }
+    </script>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      #messages p {
+        margin: 0.25rem 0;
+        padding: 0.5rem 0.75rem;
+        border-radius: 0.5rem;
+      }
+      #messages .user {
+        background: #e8f0fe;
+      }
+      #messages .assistant {
+        background: #f1f3f4;
+      }
+      #status {
+        color: #5f6368;
+        font-size: 0.875rem;
+      }
+      form {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 1rem;
+      }
+      input[name='text'] {
+        flex: 1;
+        padding: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Notes agent</h1>
+    <p id="status">connecting</p>
+    <div id="messages"></div>
+    <p id="streaming"></p>
+    <form>
+      <input name="text" autocomplete="off" placeholder="Something to remember" required />
+      <button>Send</button>
+    </form>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

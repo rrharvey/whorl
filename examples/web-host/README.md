@@ -1,0 +1,68 @@
+# An agent served to a browser
+
+A notes agent behind the eight Whorl routes, with a small browser page that talks to it.
+It is the step after `whorl-dev`: the pieces a server for real users needs, wired the way a
+deployment needs them, in a few hundred lines a team can copy and change.
+
+The model is scripted unless `ANTHROPIC_API_KEY` is set, so it runs with no key and no cost.
+The scripted model saves each message as a note and repeats what the tool answered.
+
+| File                 | What it holds                                                                 |
+| -------------------- | ----------------------------------------------------------------------------- |
+| `src/agent.ts`       | The agent, its one tool, and the model behind it                              |
+| `src/identity.ts`    | A placeholder identity resolver that trusts any name. Replace it              |
+| `src/storage.ts`     | Postgres when `WHORL_POSTGRES_URL` is set, a SQLite file otherwise            |
+| `src/server.ts`      | `createHttpHost` under `/whorl`, the projections, and the page's static files |
+| `src/main.ts`        | Reads the environment, including the secret hash key, and starts the server   |
+| `src/setup.ts`       | Writes `.env` with a development key on the first run                         |
+| `src/page/app.ts`    | The page: `createConversationClient` from `@rrharvey/whorl/browser`           |
+| `public/index.html`  | The page's markup and the import map that finds the browser entry             |
+| `src/server.test.ts` | Starts the server and sends a message through the browser client              |
+
+## Running it
+
+From the repository root:
+
+```sh
+pnpm install && pnpm build
+pnpm --filter @rrharvey/whorl-example-web-host start
+```
+
+Open `http://localhost:3000` and send a message. The address gets a conversation id after
+`#`, so a reload or a second tab shows the same conversation. The log goes in
+`examples/web-host/data/`, and the first run writes `examples/web-host/.env` with a secret
+hash key. Git ignores both. Set `WHORL_POSTGRES_URL` to keep the log in Postgres instead,
+and `PORT` to listen somewhere else.
+
+## What it shows
+
+- **One agent, served.** `agentRunOptions(agent, provider)` gives `createHttpHost` the
+  agent's share of its settings, and the server adds the driver, the resolver and the key.
+- **Two projections, followed and let go.** The metrics and audit projections follow a
+  conversation from its first request and let go after ten quiet minutes. Their rows and
+  checkpoints sit in the same database as the log, so the next follow resumes where the
+  last one stopped.
+- **The browser entry with no bundler.** `@rrharvey/whorl/browser` loads no Node module,
+  so the server hands the page the package's built files and an import map names them.
+
+## What a real deployment changes
+
+Each place is marked `REPLACE` in the code.
+
+1. **Identity** (`src/identity.ts`). The placeholder takes any name from a bearer token, so
+   anyone can act as anyone. Check a session cookie or a signed token, and return a tenant
+   and a principal your app issued. Never return an email address as the principal,
+   because it lands in permanent records.
+2. **Sign-in on the page** (`src/page/app.ts`). The page invents a guest name and keeps it
+   in local storage. Send whatever credential your resolver checks.
+3. **The secret hash key** (`src/main.ts`, `src/setup.ts`). Load it from your secret store,
+   keep it apart from the database, and keep it for as long as the database. `setup.ts` is
+   for development only.
+4. **The notes** (`src/agent.ts`). The tool keeps notes in memory. Keep them in your own
+   database, keyed by the tenant the tool is handed.
+5. **Storage.** Use Postgres when more than one server process shares the log
+   ([`docs/running-on-several-machines.md`](../../docs/running-on-several-machines.md)).
+6. **The model.** Set a provider and model you have chosen, and a price sheet so the
+   metrics rows carry cost.
+
+[`docs/hosting.md`](../../docs/hosting.md) explains each route and option the server uses.

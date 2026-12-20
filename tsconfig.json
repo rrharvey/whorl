@@ -25,6 +25,7 @@
     { "path": "./packages/openai" },
     { "path": "./packages/devtools" },
     { "path": "./examples/chat" },
-    { "path": "./examples/recorded-tool" }
+    { "path": "./examples/recorded-tool" },
+    { "path": "./examples/web-host" }
   ]
 }
