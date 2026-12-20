@@ -4897,6 +4897,10 @@ Set on a sub-agent run — a compaction's own summarization turn, from `compactR
 readonly policy?: AssemblyPolicy;
 ```
 
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
 ###### Inherited from
 
 [`TurnRequest`](#turnrequest).[`policy`](#policy-1)
@@ -6578,6 +6582,10 @@ Set on a sub-agent run — a compaction's own summarization turn, from `compactR
 readonly policy?: AssemblyPolicy;
 ```
 
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
 ##### renderer
 
 ```ts
@@ -6770,7 +6778,8 @@ type AgentRunConfig = Pick<TurnRequest,
   | "slots"
   | "hooks"
   | "guardrails"
-| "guardrail">;
+  | "guardrail"
+| "policy">;
 ```
 
 The part of a turn that describes the agent: who it is, what it calls, what

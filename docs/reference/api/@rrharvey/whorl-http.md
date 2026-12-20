@@ -496,6 +496,20 @@ The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) p
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
 
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`policy`](whorl-run.md#policy-1)
+
 ##### renderer
 
 ```ts
@@ -1200,6 +1214,20 @@ The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a
 ###### Inherited from
 
 [`HttpHostSharedOptions`](#httphostsharedoptions).[`now`](#now)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`policy`](whorl-run.md#policy-1)
 
 ##### pollIntervalMs?
 

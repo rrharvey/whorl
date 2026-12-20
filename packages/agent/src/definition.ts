@@ -28,6 +28,8 @@ import {
   resolverRegistry,
   resolveGuardrails,
   type AgentRunConfig,
+  type AssemblyConfig,
+  type AssemblyPolicy,
   type Guardrail,
   type ModelAdapter,
   type ProposalHook,
@@ -51,6 +53,22 @@ import {
 const DEFAULT_BUDGET_LIMIT = 200_000
 const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
 const DEFAULT_SYSTEM_PROMPT_VERSION = 'agent@1'
+
+/**
+ * The assembly settings a definition passes through as they are. The fields
+ * the definition sets itself, such as the system prompt, the budget and the
+ * step limits, have options of their own.
+ */
+export type AgentAssemblyOptions = Pick<
+  AssemblyConfig,
+  | 'headroom'
+  | 'estimator'
+  | 'restatementSteps'
+  | 'includeDate'
+  | 'includeInterrupted'
+  | 'placementPolicy'
+  | 'defaultSuspensionTimeoutMs'
+>
 
 /** Everything an agent definition holds. Pass it to `defineAgent`. */
 export interface AgentDefinitionOptions {
@@ -150,6 +168,18 @@ export interface AgentDefinitionOptions {
    * that may be trimmed, and the model can load that skill again.
    */
   readonly skillLimit?: number
+  /**
+   * Decides what each step's request holds. Leave it out for
+   * `DEFAULT_POLICY`. A replay of a run uses the same definition, so it
+   * rebuilds requests with the same policy.
+   */
+  readonly policy?: AssemblyPolicy
+  /**
+   * More settings for the assembly policy, such as the estimator, the
+   * headroom or whether the date is included. Each one left out keeps the
+   * policy's default.
+   */
+  readonly assembly?: AgentAssemblyOptions
 }
 
 /**
@@ -178,6 +208,9 @@ export interface AgentDefinition {
   readonly guardrails: readonly Guardrail[]
   readonly skills: readonly Skill[]
   readonly skillLimit: number
+  readonly policy?: AssemblyPolicy
+  /** The extra assembly settings. Empty when the definition sets none. */
+  readonly assembly: AgentAssemblyOptions
 }
 
 /** The model provider a run talks to. A definition never holds one. */
@@ -306,6 +339,8 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
     guardrails: resolveGuardrails(options),
     skills,
     skillLimit,
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+    assembly: { ...options.assembly },
   })
 }
 
@@ -334,6 +369,7 @@ export function agentRunOptions(
     sampling: definition.sampling,
     ...(definition.stepSettings === undefined ? {} : { stepSettings: definition.stepSettings }),
     assembly: {
+      ...definition.assembly,
       budgetLimit: definition.budgetLimit,
       systemPrompt: { text: definition.systemPrompt, version: definition.systemPromptVersion },
       ...(definition.maxSteps === undefined ? {} : { maxSteps: definition.maxSteps }),
@@ -355,5 +391,6 @@ export function agentRunOptions(
         }),
     ...(definition.hooks.length === 0 ? {} : { hooks: proposalHookRegistry(definition.hooks) }),
     ...(definition.guardrails.length === 0 ? {} : { guardrails: definition.guardrails }),
+    ...(definition.policy === undefined ? {} : { policy: definition.policy }),
   }
 }
