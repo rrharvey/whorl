@@ -88,3 +88,4 @@ below. Link the record from the page that describes the behavior.
 | [0052](./0052-a-skill-holds-tools-back-until-it-loads.md)                | A skill holds tools back until it loads, worked out from the conversation   |
 | [0053](./0053-openai-runs-on-the-responses-api.md)                       | OpenAI runs on the Responses API, with nothing stored at OpenAI             |
 | [0054](./0054-tools-take-a-standard-schema-through-types-alone.md)       | Tools take a Standard Schema, through types alone                           |
+| [0056](./0056-whorl-is-written-in-typescript.md)                         | Whorl is written in TypeScript, and other languages join through the log    |
