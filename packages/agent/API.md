@@ -17,6 +17,10 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - type `AgentRunOptions`: The agent's share of a run's arguments.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
 - interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
+- type `AgentTool`: Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
+- function `clientTool(spec: ClientToolSpec): ClientTool`: Builds a tool that the client runs, such as a confirm dialog or a file picker.
+- interface `ClientTool`: A tool the client runs, such as a confirm dialog.
+- interface `ClientToolSpec`: What `clientTool` needs: the tool as the model sees it, and how long a call may wait.
 - function `createAgent(options: CreateAgentOptions): AgentConfig`: Defines an agent and places it in `whorl-dev`, in one call.
 - interface `CreateAgentOptions`: Everything an agent definition holds.
 - re-export `createHostRecorder`
@@ -33,6 +37,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - re-export `HostRecordsProvider`
 - re-export `HostRecordStart`
 - re-export `HostRecordStore`
+- function `isClientTool(entry: AgentTool): entry is ClientTool`: Whether a tool in an agent's list is run by the client.
 - re-export `MemoryHostRecordStore`
 - re-export `MeteredSpend`
 - re-export `MeterPrice`

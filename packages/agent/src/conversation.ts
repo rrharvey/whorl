@@ -16,10 +16,12 @@ import {
   ulid,
   type ConversationId,
   type RunId,
+  type ToolCallId,
 } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
 import { MemoryDriver } from '@rrharvey/whorl-memory'
-import { inlineText, runTurn, type TurnResult } from '@rrharvey/whorl-run'
+import { inlineText, resumeTurn, runTurn, type TurnResult } from '@rrharvey/whorl-run'
+import type { ToolResult } from '@rrharvey/whorl-tools'
 import { agentRunOptions, type AgentDefinition, type AgentProvider } from './definition.js'
 
 /** Where a conversation started with {@link startConversation} keeps its log, and who it speaks as. */
@@ -60,6 +62,12 @@ export interface AgentConversation {
   readonly conversationId: ConversationId
   /** Sends the user's text, runs a turn, and answers with its reply. */
   send(text: string): Promise<AgentReply>
+  /**
+   * Answers a call to a client-side tool and carries the paused run on. Call
+   * it when a reply's `result.ok` is `'suspended'`, with the `runId` and
+   * `toolCallId` that result names.
+   */
+  answer(runId: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<AgentReply>
   /** Closes the conversation, and the driver when the conversation opened it. */
   close(): Promise<void>
 }
@@ -126,6 +134,22 @@ export async function startConversation(
         driver,
         conversation: writer,
         context: { ...context, initiator: 'system', causedBy: asked.eventId },
+      })
+      return { text: textOf(writer, result), runId: result.runId, result }
+    },
+    async answer(
+      runId: RunId,
+      toolCallId: ToolCallId,
+      toolResult: ToolResult,
+    ): Promise<AgentReply> {
+      const result = await resumeTurn({
+        ...runOptions,
+        driver,
+        conversation: writer,
+        context: { traceId: traceId(`trace_${ulid()}`), initiator: 'user', principal },
+        runId,
+        toolCallId,
+        result: toolResult,
       })
       return { text: textOf(writer, result), runId: result.runId, result }
     },

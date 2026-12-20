@@ -107,6 +107,38 @@ readonly conversationId: ConversationId;
 
 #### Methods
 
+##### answer()
+
+```ts
+answer(
+   runId, 
+   toolCallId, 
+   result
+): Promise<AgentReply>;
+```
+
+Answers a call to a client-side tool and carries the paused run on. Call
+it when a reply's `result.ok` is `'suspended'`, with the `runId` and
+`toolCallId` that result names.
+
+###### Parameters
+
+###### runId
+
+[`RunId`](whorl-events.md#runid)
+
+###### toolCallId
+
+[`ToolCallId`](whorl-events.md#toolcallid)
+
+###### result
+
+[`ToolResult`](whorl-tools.md#toolresult)
+
+###### Returns
+
+`Promise`\<[`AgentReply`](#agentreply)\>
+
 ##### close()
 
 ```ts
@@ -269,7 +301,7 @@ readonly toolConcurrency?: number;
 ##### tools
 
 ```ts
-readonly tools: readonly ToolHandler[];
+readonly tools: readonly AgentTool[];
 ```
 
 ***
@@ -490,8 +522,12 @@ call alone.
 ##### tools?
 
 ```ts
-readonly tools?: readonly ToolHandler[];
+readonly tools?: readonly AgentTool[];
 ```
+
+The tools the model may call: handlers built with `tool()`, which the
+server runs, and tools built with `clientTool()`, which the client runs.
+They are offered in this order.
 
 ***
 
@@ -846,6 +882,77 @@ readonly renderers?: readonly Renderer[];
 
 Renderers besides the agent's own, so `whorl-dev` can rebuild a step
 another one wrote, such as an experiment variant on another provider.
+
+***
+
+### ClientTool
+
+A tool the client runs, such as a confirm dialog. Build one with [clientTool](#clienttool-1).
+
+#### Properties
+
+##### clientSide
+
+```ts
+readonly clientSide: true;
+```
+
+##### declaration
+
+```ts
+readonly declaration: ReadOnlyTool & object;
+```
+
+###### Type Declaration
+
+###### clientSide
+
+```ts
+readonly clientSide: true;
+```
+
+***
+
+### ClientToolSpec
+
+What `clientTool` needs: the tool as the model sees it, and how long a call may wait.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+##### inputSchema
+
+```ts
+readonly inputSchema: Readonly<Record<string, unknown>>;
+```
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+##### strict?
+
+```ts
+readonly strict?: boolean;
+```
+
+Asks the provider to guarantee that every call's arguments match `inputSchema`.
+
+##### suspensionTimeoutMs?
+
+```ts
+readonly suspensionTimeoutMs?: number;
+```
+
+How long a call may wait for the client's answer before it expires.
+Left out, the agent's default applies.
 
 ***
 
@@ -1250,8 +1357,12 @@ call alone.
 ##### tools?
 
 ```ts
-readonly tools?: readonly ToolHandler[];
+readonly tools?: readonly AgentTool[];
 ```
+
+The tools the model may call: handlers built with `tool()`, which the
+server runs, and tools built with `clientTool()`, which the client runs.
+They are offered in this order.
 
 ###### Inherited from
 
@@ -1292,6 +1403,14 @@ readonly description: string;
 ```ts
 readonly effectful: true;
 ```
+
+##### evalSpec?
+
+```ts
+readonly evalSpec?: EffectfulEvalSpec;
+```
+
+How an eval replays this tool's calls. Left out, an eval uses the default for an effectful tool.
 
 ##### honorsIdempotencyKey
 
@@ -1417,6 +1536,14 @@ readonly description: string;
 ```ts
 readonly effectful?: false;
 ```
+
+##### evalSpec?
+
+```ts
+readonly evalSpec?: ReadOnlyEvalSpec;
+```
+
+How an eval replays this tool's calls. Left out, an eval uses the default for a read-only tool.
 
 ##### inputSchema
 
@@ -1688,6 +1815,16 @@ writer.
 
 ***
 
+### AgentTool
+
+```ts
+type AgentTool = ToolHandler | ClientTool;
+```
+
+Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
+
+***
+
 ### ToolOutcome
 
 ```ts
@@ -1781,6 +1918,28 @@ beside it.
 
 ***
 
+### clientTool()
+
+```ts
+function clientTool(spec): ClientTool;
+```
+
+Builds a tool that the client runs, such as a confirm dialog or a file
+picker. It has no `run`. When the model calls it, the run pauses, the
+client answers on the run's tool-result route, and the run carries on.
+
+#### Parameters
+
+##### spec
+
+[`ClientToolSpec`](#clienttoolspec)
+
+#### Returns
+
+[`ClientTool`](#clienttool)
+
+***
+
 ### createAgent()
 
 ```ts
@@ -1822,6 +1981,26 @@ Without these checks the mistake would surface on the first run.
 #### Returns
 
 [`AgentDefinition`](#agentdefinition)
+
+***
+
+### isClientTool()
+
+```ts
+function isClientTool(entry): entry is ClientTool;
+```
+
+Whether a tool in an agent's list is run by the client.
+
+#### Parameters
+
+##### entry
+
+[`AgentTool`](#agenttool)
+
+#### Returns
+
+`entry is ClientTool`
 
 ***
 

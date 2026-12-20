@@ -28,6 +28,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
+| [`client-side-tools.md`](./client-side-tools.md)                 | Tools the browser runs, such as a confirm dialog, that pause the run               |
 | [`testing.md`](./testing.md)                                     | A scripted model for tests and demos that need no API key                          |
 | [`running-tools-at-once.md`](./running-tools-at-once.md)         | Read-only tool calls that run at the same time, and what a handler then sees       |
 | [`devtools.md`](./devtools.md)                                   | The web UI as your agent's client, and the `whorl` CLI                             |

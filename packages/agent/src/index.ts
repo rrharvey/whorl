@@ -90,7 +90,12 @@ export {
 } from '@rrharvey/whorl-metrics'
 export { DEFAULT_SKILL_LIMIT, skillTools, type Skill, type SkillFile } from './skills.js'
 export {
+  clientTool,
+  isClientTool,
   tool,
+  type AgentTool,
+  type ClientTool,
+  type ClientToolSpec,
   type EffectfulToolSpec,
   type ReadOnlyToolSpec,
   type ToolOutcome,

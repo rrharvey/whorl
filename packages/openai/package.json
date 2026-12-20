@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-openai",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "The OpenAI renderer and model adapter",
   "license": "MIT",
   "repository": {
