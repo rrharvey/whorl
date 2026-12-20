@@ -167,7 +167,6 @@ outcome, and `purpose` on a tool's own model request. The projection reads neith
 
 ## Open issues
 
-- Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))
-- Runs that died between requests ([#49](https://github.com/rrharvey/whorl/issues/49))
+- Resuming or closing runs a crash left open ([#49](https://github.com/rrharvey/whorl/issues/49))
 - Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
 - Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))

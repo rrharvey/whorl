@@ -260,7 +260,6 @@ button that copies it. A coding agent reading a run gets what the screen shows.
 
 ## Open issues
 
-- Usage fields across providers ([#45](https://github.com/rrharvey/whorl/issues/45))
 - Provider request id ([#142](https://github.com/rrharvey/whorl/issues/142))
-- Budget fill ([#143](https://github.com/rrharvey/whorl/issues/143))
+- Budget fill, with a budget that fits the model ([#220](https://github.com/rrharvey/whorl/issues/220))
 - Request diff in the CLI ([#144](https://github.com/rrharvey/whorl/issues/144))

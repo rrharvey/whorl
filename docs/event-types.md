@@ -203,7 +203,3 @@ Notes on the types that need them:
   table ([`packages/eval/src/record.ts`](../packages/eval/src/record.ts)), because a score
   belongs to no run or conversation stream
   ([0011](./decisions/0011-scores-are-rows-not-events.md)).
-
-## Open issues
-
-- Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))

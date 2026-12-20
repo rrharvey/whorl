@@ -121,8 +121,3 @@ nothing. [Surviving a crash](./surviving-a-crash.md) covers the labels.
 
 [Record 0048](./decisions/0048-tools-run-at-once-only-when-they-opt-in.md) explains why
 each tool opts in.
-
-## Open issues
-
-- [#182](https://github.com/rrharvey/whorl/issues/182): batching calls under a replay
-  fulfiller.

@@ -183,7 +183,3 @@ or gets a security review before it ships. The review asks three questions:
   removed only with their conversation.
 - [0008](./decisions/0008-resume-from-a-position-per-stream.md): a client resumes from
   one position per stream.
-
-## Open issues
-
-- Live tokens from a run in another process ([#34](https://github.com/rrharvey/whorl/issues/34))

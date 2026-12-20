@@ -108,8 +108,9 @@ Whorl understands the shape without the meaning, so budgets, permission checks, 
 and audit work for any slot.
 
 - **`order` sets the order members appear in.** Only `insertion` is built. `recency` and
-  `rank` parse, and assembly refuses them so nothing is silently mis-sorted
-  ([#62](https://github.com/rrharvey/whorl/issues/62)).
+  `rank` parse, and assembly refuses them so nothing is silently mis-sorted.
+  [#62](https://github.com/rrharvey/whorl/issues/62) tracks taking `rank` out until it
+  can be applied.
 - **`budget` limits what is shown, never what is stored.** `maxMembers` decides how many
   of a set slot's members reach the request, newest first. Every write still stays in the
   log and is replayed on every step.
@@ -179,4 +180,4 @@ why archive is an event and how it differs from delete.
 
 ## Open issues
 
-- Where a member's rank is written ([#62](https://github.com/rrharvey/whorl/issues/62))
+- Removing `rank` until it can be applied ([#62](https://github.com/rrharvey/whorl/issues/62))

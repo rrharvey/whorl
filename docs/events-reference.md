@@ -145,7 +145,3 @@ anyone writing a reader. Change both together.
   bumps `v`, and the client sees both versions for a while.
 - **Events are permanent.** A record written this year must be readable by code that
   knows only the current version. A type name is never reused with a new meaning.
-
-## Open issues
-
-- Portable usage fields ([#45](https://github.com/rrharvey/whorl/issues/45))
