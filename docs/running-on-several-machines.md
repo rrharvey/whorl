@@ -96,7 +96,5 @@ such as Kafka. The reasons are in the records below.
 
 ## Open issues
 
-- Carry streamed deltas between processes
-  ([#34](https://github.com/rrharvey/whorl/issues/34))
 - A full `NOTIFY` queue behind a stalled listener
   ([#56](https://github.com/rrharvey/whorl/issues/56))

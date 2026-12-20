@@ -213,5 +213,4 @@ failed one left. `whorl-dev` passes the recorder's `erase` on its own.
 
 ## Open issues
 
-- Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
 - A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#163](https://github.com/rrharvey/whorl/issues/163))

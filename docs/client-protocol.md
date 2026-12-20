@@ -324,4 +324,3 @@ checkpoint. `protocol-fixtures.test.ts` does this with whorl-browser's own code.
 ## Open issues
 
 - Deletion signal on the stream ([#19](https://github.com/rrharvey/whorl/issues/19))
-- Argument deltas for revealed tool input ([#21](https://github.com/rrharvey/whorl/issues/21))

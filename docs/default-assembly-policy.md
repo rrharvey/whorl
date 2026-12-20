@@ -149,6 +149,4 @@ its input.
 
 ## Open issues
 
-- Headroom at 5% ([#27](https://github.com/rrharvey/whorl/issues/27))
-- Accurate estimator as an opt-in ([#28](https://github.com/rrharvey/whorl/issues/28))
-- Where `includeDate` belongs ([#29](https://github.com/rrharvey/whorl/issues/29))
+- A budget that fits the model, headroom and an accurate estimator ([#220](https://github.com/rrharvey/whorl/issues/220))

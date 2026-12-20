@@ -198,8 +198,6 @@ Each test gets a fresh schema and drops it when it finishes. The test files:
 
 ## Open issues
 
-- Schema migrations ([#52](https://github.com/rrharvey/whorl/issues/52))
-- Async SQLite store reads ([#53](https://github.com/rrharvey/whorl/issues/53))
+- Schema migrations for both drivers and the stores ([#52](https://github.com/rrharvey/whorl/issues/52))
+- One read signature for both store families ([#53](https://github.com/rrharvey/whorl/issues/53))
 - NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))
-- Custom `Client` class for the listener ([#57](https://github.com/rrharvey/whorl/issues/57))
-- Metrics totals walk in SQL ([#58](https://github.com/rrharvey/whorl/issues/58))

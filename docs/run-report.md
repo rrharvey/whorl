@@ -182,7 +182,6 @@ says so.
 
 ## Open issues
 
-- Reasoning tokens and vendor-run tool counts ([#45](https://github.com/rrharvey/whorl/issues/45))
 - Time for each [hook](./glossary.md#hook) and [resolver](./glossary.md#resolver) ([#162](https://github.com/rrharvey/whorl/issues/162))
 - A run id for [slot](./glossary.md#slot) resolvers ([#163](https://github.com/rrharvey/whorl/issues/163))
 - Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))
