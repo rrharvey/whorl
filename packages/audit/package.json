@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-audit",
   "version": "1.15.0",
   "description": "The audit projection: a versioned filter over the log, checkpointed per stream",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

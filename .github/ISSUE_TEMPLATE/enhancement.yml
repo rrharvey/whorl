@@ -1,0 +1,23 @@
+name: Enhancement
+description: Whorl lacks something a host needs.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: missing
+    attributes:
+      label: What is missing
+      description: What a host cannot do today, in Whorl's own terms. Leave out your product's names and rules.
+    validations:
+      required: true
+  - type: textarea
+    id: needs
+    attributes:
+      label: What it needs
+      description: The general mechanism Whorl could add. Your host supplies the specifics.
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Docs to update
+      description: The pages in docs/ the change would make wrong, if you know them.

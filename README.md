@@ -131,7 +131,9 @@ project's own dependencies, so install it beside `whorl-devtools`.
 All the packages share one version and are released together, so a host always installs
 a set that was built and tested together. The version follows semantic versioning. A
 major bump (1.0.0 to 2.0.0) marks a change a host must react to. A minor bump (1.0.0 to
-1.1.0) adds something a host may use. A patch bump fixes something. The whorl packages
+1.1.0) adds something a host may use. A patch bump fixes something. Until the public
+launch, a minor bump may also change the public surface, and such a PR carries the
+`breaking` label so the change leads its release notes. The whorl packages
 depend on each other with ranges like `^1.0.0`, which accept minor and patch releases. So
 a host never mixes two major versions. A change to the storage schema is always a major
 release, and it ships with a migration that runs when the database opens
@@ -226,7 +228,7 @@ A package is `packages/<name>/` containing:
 
 ```
 package.json          name "@rrharvey/whorl-<name>", "type": "module", the version every
-                      other package carries, files ["dist"],
+                      other package carries, license "MIT", files ["dist"],
                       repository { type git, url git+https://github.com/rrharvey/whorl.git,
                                    directory packages/<name> },
                       publishConfig { registry https://npm.pkg.github.com },
@@ -247,3 +249,19 @@ picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from
 `pnpm lint` runs [`scripts/packages.mjs`](./scripts/packages.mjs), which names any field the
 new `package.json` is missing. The next release publishes the package, because every
 package under `packages/` is published.
+
+## Support and contributing
+
+Whorl has one maintainer and no support contract. Issues and pull requests get answers
+as time allows, and the issue templates help a report get one sooner.
+
+- **Stability.** Until the public launch, any release may change the public surface,
+  including a minor one. The release notes list those changes first, under "Breaking
+  changes".
+- **Roadmap.** The [milestones](https://github.com/rrharvey/whorl/milestones) list the
+  planned work in order. Issues labelled
+  [good first issue](https://github.com/rrharvey/whorl/labels/good%20first%20issue) are
+  small places to start.
+- **Contributing.** [`CONTRIBUTING.md`](./CONTRIBUTING.md) covers setup, checks and how a
+  change gets in. Everyone follows the [code of conduct](./CODE_OF_CONDUCT.md).
+- **License.** Whorl is released under the [MIT License](./LICENSE).

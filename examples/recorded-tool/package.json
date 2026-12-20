@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "A weather tool that records its three outside calls, run in whorl-dev with no API key",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "tsc --build",

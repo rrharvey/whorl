@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-eval",
   "version": "1.15.0",
   "description": "Scorers as projections over recorded runs, and replaying one under a new configuration",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

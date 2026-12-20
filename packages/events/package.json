@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-events",
   "version": "1.15.0",
   "description": "The event envelope, content parts, and identifiers",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

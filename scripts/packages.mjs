@@ -27,6 +27,9 @@ import { setDocsVersion } from './docs.mjs'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const SCOPE = '@rrharvey'
+// Every published package carries the repository's license, so a reader of
+// the registry page knows the terms without opening the repository.
+const LICENSE = 'MIT'
 const REGISTRY = 'https://npm.pkg.github.com'
 const REPOSITORY = 'git+https://github.com/rrharvey/whorl.git'
 const GUARD = 'node ../../scripts/packages.mjs guard-publish'
@@ -54,6 +57,9 @@ function check(tag) {
     }
     if (manifest.private !== undefined) {
       problems.push(`${dir}: drop "private", every package under packages/ is published`)
+    }
+    if (manifest.license !== LICENSE) {
+      problems.push(`${dir}: license must be "${LICENSE}", the license in the LICENSE file`)
     }
     if (manifest.publishConfig?.registry !== REGISTRY) {
       problems.push(`${dir}: publishConfig.registry must be ${REGISTRY}`)

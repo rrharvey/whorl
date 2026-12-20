@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-devtools-ui",
   "version": "1.15.0",
   "description": "The web UI skin for @rrharvey/whorl-devtools — static files served by its uiDir option",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",
