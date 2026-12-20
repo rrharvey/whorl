@@ -395,7 +395,7 @@ answer, and retries errors the API marks as retriable.
 
 #### Returns
 
-[`ModelAdapter`](whorl-run.md#modeladapter)
+[`ModelAdapter`](whorl/run.md#modeladapter)
 
 ***
 
@@ -417,7 +417,7 @@ out.
 
 #### Returns
 
-[`ModelProvider`](whorl-run.md#modelprovider)
+[`ModelProvider`](whorl/run.md#modelprovider)
 
 ***
 
@@ -464,4 +464,4 @@ send no `cache_write_tokens`, and then none are taken out.
 
 #### Returns
 
-[`ModelUsage`](whorl-run.md#modelusage) \| `undefined`
+[`ModelUsage`](whorl/run.md#modelusage) \| `undefined`

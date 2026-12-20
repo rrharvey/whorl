@@ -1,10 +1,10 @@
-import type { RunId } from '@rrharvey/whorl-events'
+import type { RunId } from '@rrharvey/whorl/events'
 import {
   staticPriceSheet,
   type HostRecord,
   type HostRecordsProvider,
-} from '@rrharvey/whorl-metrics'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+} from '@rrharvey/whorl/metrics'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clockTools, recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { conversationCost, runCost } from './cost.js'

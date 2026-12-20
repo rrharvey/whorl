@@ -1,4 +1,4 @@
-import type { ModelProvider } from '@rrharvey/whorl-run'
+import type { ModelProvider } from '@rrharvey/whorl/run'
 import { openaiAdapter, type OpenAIAdapterOptions } from './adapter.js'
 import { openaiRenderer } from './render.js'
 

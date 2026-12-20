@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-devtools",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "The dev tools surface: one function library, an HTTP server, and the whorl CLI",
   "license": "MIT",
   "repository": {
@@ -13,7 +13,8 @@
     "whorl-dev": "./dist/serve.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "ui/dist"
   ],
   "type": "module",
   "exports": {
@@ -27,25 +28,25 @@
   },
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --project tsconfig.test.json",
-    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
+    "typecheck": "tsc --project tsconfig.test.json && tsc --project ui/tsconfig.json",
+    "prepublishOnly": "node ../../scripts/packages.mjs guard-publish",
+    "build:ui": "vite build ui",
+    "dev:ui": "vite ui"
   },
   "dependencies": {
-    "@rrharvey/whorl-audit": "workspace:^",
-    "@rrharvey/whorl-conversation": "workspace:^",
-    "@rrharvey/whorl-diagnostics": "workspace:^",
-    "@rrharvey/whorl-eval": "workspace:^",
-    "@rrharvey/whorl-events": "workspace:^",
-    "@rrharvey/whorl-log": "workspace:^",
-    "@rrharvey/whorl-metrics": "workspace:^",
-    "@rrharvey/whorl-run": "workspace:^",
-    "@rrharvey/whorl-sqlite": "workspace:^",
-    "@rrharvey/whorl-sqlite-stores": "workspace:^",
-    "@rrharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl": "workspace:^"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-sans": "^5.2.7",
+    "@fontsource/jetbrains-mono": "^5.2.8",
+    "@solidjs/testing-library": "^0.8.10",
+    "@tabler/icons-solidjs": "^3.46.0",
     "@types/node": "catalog:",
+    "jsdom": "^28.0.1",
+    "solid-js": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-solid": "catalog:",
     "vitest": "catalog:"
   },
   "engines": {

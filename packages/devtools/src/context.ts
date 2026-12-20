@@ -18,9 +18,9 @@
  * record.
  */
 
-import { foldStream, pathTo } from '@rrharvey/whorl-conversation'
-import type { RunId } from '@rrharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { foldStream, pathTo } from '@rrharvey/whorl/conversation'
+import type { RunId } from '@rrharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
   CHARS_4,
   CONTEXT_ASSEMBLED,
@@ -48,7 +48,7 @@ import {
   type Restated,
   type SamplingParams,
   type ToolChoice,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { resolveRestated } from './restated.js'
 import { summarizeContent, type ContentSummary } from './shape.js'
 import { slotReader, type SlotReader, type SlotSource } from './slots.js'

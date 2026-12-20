@@ -1,6 +1,6 @@
 # Choosing settings per step
 
-<!-- covers: packages/run/src/step-settings.ts packages/run/src/loop.ts packages/anthropic/src/render.ts -->
+<!-- covers: packages/whorl/src/run/step-settings.ts packages/whorl/src/run/loop.ts packages/anthropic/src/render.ts -->
 
 A [turn](./glossary.md#turn) names one model and one set of sampling options, and by default every [step](./glossary.md#step) of the
 turn uses them. A step is one model call plus the tool calls that follow it. Some turns
@@ -25,7 +25,7 @@ one that went out, even when the function would answer differently today.
 The support agent from above, as a function:
 
 ```ts
-import type { StepSettingsFunction } from '@rrharvey/whorl-run'
+import type { StepSettingsFunction } from '@rrharvey/whorl/run'
 
 const supportSteps: StepSettingsFunction = ({ stepIndex }) =>
   stepIndex === 0

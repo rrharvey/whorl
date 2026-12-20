@@ -43,7 +43,7 @@ jobs:
       # so any one of them gives the version.
       - id: version
         run: |
-          version=$(jq -r .version packages/agent/package.json)
+          version=$(jq -r .version packages/whorl/package.json)
           tag=$(git ls-remote --tags origin "refs/tags/v$version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "released=$([ -n "$tag" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -80,8 +80,8 @@ jobs:
       - run: pnpm check
 
       # `pnpm build` compiles the TypeScript packages. The web UI is a Vite
-      # bundle with its own build, and its dist/ is what the package ships.
-      - run: pnpm --filter @rrharvey/whorl-devtools-ui build
+      # bundle with its own build, and its ui/dist/ ships in whorl-devtools.
+      - run: pnpm --filter @rrharvey/whorl-devtools build:ui
 
       # pnpm publish rewrites workspace:^ and catalog: ranges to real
       # versions in each published package.json. It skips a package whose

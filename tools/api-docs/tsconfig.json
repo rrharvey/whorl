@@ -11,6 +11,11 @@
     "types": ["node"],
     "rootDir": "../..",
     "paths": {
+      "@rrharvey/whorl": ["../../packages/whorl/src/agent/index.ts"],
+      "@rrharvey/whorl/testing": ["../../packages/whorl/src/run/testing.ts"],
+      "@rrharvey/whorl/*": ["../../packages/whorl/src/*/index.ts"],
+      "@rrharvey/whorl-postgres/stores": ["../../packages/postgres/src/stores/index.ts"],
+      "@rrharvey/whorl-testing/stores": ["../../packages/testing/src/stores/index.ts"],
       "@rrharvey/whorl-*": ["../../packages/*/src/index.ts"]
     }
   },
@@ -18,6 +23,6 @@
   "exclude": [
     "../../packages/*/src/**/*.test.ts",
     "../../packages/*/src/**/*.test-support.ts",
-    "../../packages/devtools-ui/**"
+    "../../packages/devtools/ui/**"
   ]
 }

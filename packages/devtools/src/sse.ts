@@ -2,7 +2,7 @@
  * Writing server-sent events. Nothing here decides what to send — `watch.ts`
  * and `server.ts` do that; this is just the wire format.
  *
- * A near-copy of `packages/http/src/sse.ts`, which does not export it. Twenty
+ * A near-copy of `packages/whorl/src/http/sse.ts`, which does not export it. Twenty
  * lines duplicated is the cheaper of the two prices: the alternative is the
  * dev tools depending on the application host they exist to look at. The two
  * servers stay apart on purpose: they serve different readers at different

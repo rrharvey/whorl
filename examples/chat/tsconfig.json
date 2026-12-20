@@ -7,17 +7,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  "references": [
-    { "path": "../../packages/events" },
-    { "path": "../../packages/tools" },
-    { "path": "../../packages/log" },
-    { "path": "../../packages/conversation" },
-    { "path": "../../packages/run" },
-    { "path": "../../packages/metrics" },
-    { "path": "../../packages/audit" },
-    { "path": "../../packages/diagnostics" },
-    { "path": "../../packages/sqlite" },
-    { "path": "../../packages/sqlite-stores" },
-    { "path": "../../packages/anthropic" }
-  ]
+  "references": [{ "path": "../../packages/whorl" }, { "path": "../../packages/anthropic" }]
 }

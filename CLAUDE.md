@@ -65,6 +65,11 @@ never heard of the host that asked for it.
   `packages/*/src/**/*.test.ts`. Helpers shared between test files go in `*.test-support.ts`,
   which the package's `tsconfig.json` must also exclude — vitest does not collect it, and the
   name keeps it out of `dist` alongside the tests.
+- **Six packages.** Code with no outside dependency lives in `@rrharvey/whorl`
+  (`packages/whorl/src/<part>/`), one `exports` entry per part, and its parts import
+  each other by relative path. A new package is only for code that needs an outside
+  library. The conformance kits live in `whorl-testing`, and the tests that run them
+  against the SQLite and memory drivers live there too, so `whorl` has no dependency on it.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
   `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.

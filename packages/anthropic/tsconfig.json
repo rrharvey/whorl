@@ -8,10 +8,5 @@
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [
-    { "path": "../events" },
-    { "path": "../tools" },
-    { "path": "../conversation" },
-    { "path": "../run" }
-  ]
+  "references": [{ "path": "../whorl" }]
 }

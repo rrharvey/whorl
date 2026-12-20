@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rrharvey/whorl/packages/whorl/protocol/fixture.schema.json",
+  "title": "Whorl client protocol fixture",
+  "description": "One recorded conversation, as a client sees it over one or more stream connections, with the state the reference client is in at chosen points. A conforming client replays the connections in order and must match every checkpoint.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Matches the file name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "protocol": {
+      "description": "The protocol version this fixture proves. The client sends it as the Whorl-Protocol header on every connection, and every caught-up frame repeats it.",
+      "$ref": "client-protocol.schema.json#/$defs/ProtocolVersion"
+    },
+    "conversationId": {
+      "$ref": "client-protocol.schema.json#/$defs/Id"
+    },
+    "connections": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/Connection"
+      }
+    }
+  },
+  "required": ["name", "description", "protocol", "conversationId", "connections"],
+  "$defs": {
+    "Connection": {
+      "description": "One physical stream connection. Before reading its frames, the client throws away everything provisional, because deltas are never replayed.",
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string",
+          "description": "What this connection shows, for a human."
+        },
+        "request": {
+          "description": "What the client must ask for. The run to watch is given. The positions follow from the frames of earlier connections.",
+          "$ref": "client-protocol.schema.json#/$defs/StreamQuery"
+        },
+        "frames": {
+          "description": "The frames in the order they arrived. The connection drops after the last one.",
+          "type": "array",
+          "items": {
+            "$ref": "client-protocol.schema.json#/$defs/SseFrame"
+          }
+        },
+        "checkpoints": {
+          "description": "Points to compare the client's state at. The last one sits after the last frame.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Checkpoint"
+          }
+        }
+      },
+      "required": ["note", "request", "frames", "checkpoints"]
+    },
+    "Checkpoint": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many of the connection's frames the client has read when this holds."
+        },
+        "note": {
+          "type": "string"
+        },
+        "expect": {
+          "$ref": "#/$defs/Expectation"
+        }
+      },
+      "required": ["after", "note", "expect"]
+    },
+    "Expectation": {
+      "description": "The client's state at a checkpoint.",
+      "type": "object",
+      "properties": {
+        "tree": {
+          "$ref": "#/$defs/Tree"
+        },
+        "currentPath": {
+          "description": "Node ids from a root down to the head.",
+          "type": "array",
+          "items": {
+            "$ref": "client-protocol.schema.json#/$defs/Id"
+          }
+        },
+        "provisional": {
+          "$ref": "#/$defs/Provisional"
+        },
+        "position": {
+          "$ref": "#/$defs/Position"
+        }
+      },
+      "required": ["tree", "currentPath", "provisional", "position"]
+    },
+    "Tree": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "description": "Every message in the tree, in the order it was appended.",
+          "type": "array",
+          "items": {
+            "$ref": "client-protocol.schema.json#/$defs/MessageNode"
+          }
+        },
+        "children": {
+          "description": "Parent node id to its children's ids, in append order. A node with no children has no entry.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "client-protocol.schema.json#/$defs/Id"
+            }
+          }
+        },
+        "roots": {
+          "description": "Nodes with no parent, in append order.",
+          "type": "array",
+          "items": {
+            "$ref": "client-protocol.schema.json#/$defs/Id"
+          }
+        },
+        "branches": {
+          "description": "Every branch.created that named a node already in the tree, in order.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fromNodeId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["fromNodeId", "reason"]
+          }
+        },
+        "head": {
+          "oneOf": [
+            {
+              "$ref": "client-protocol.schema.json#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["nodes", "children", "roots", "branches", "head"]
+    },
+    "Provisional": {
+      "description": "What is still in flight.",
+      "type": "object",
+      "properties": {
+        "deltas": {
+          "description": "Streamed text per model answer, in the order each answer's first delta arrived on this connection.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "anchorId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "runId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "stepId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "text": {
+                "type": "string",
+                "description": "Every delta's text joined in arrival order."
+              },
+              "lastIndex": {
+                "type": "integer",
+                "description": "The deltaIndex of the last delta joined."
+              }
+            },
+            "required": ["anchorId", "runId", "text", "lastIndex"]
+          }
+        },
+        "toolCalls": {
+          "description": "Tool calls whose result message has not landed in the tree, in the order first seen.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "toolCallId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "runId": {
+                "$ref": "client-protocol.schema.json#/$defs/Id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "requested",
+                  "started",
+                  "authorized",
+                  "denied",
+                  "completed",
+                  "failed",
+                  "expired"
+                ]
+              },
+              "arguments": {
+                "$ref": "client-protocol.schema.json#/$defs/Content"
+              }
+            },
+            "required": ["toolCallId", "status"]
+          }
+        }
+      },
+      "required": ["deltas", "toolCalls"]
+    },
+    "Position": {
+      "description": "Where the next connection resumes. Zero means nothing seen on that stream yet.",
+      "type": "object",
+      "properties": {
+        "conversationSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runSeq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "runId": {
+          "oneOf": [
+            {
+              "$ref": "client-protocol.schema.json#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": ["conversationSeq", "runSeq", "runId"]
+    }
+  }
+}

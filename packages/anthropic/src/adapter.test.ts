@@ -10,7 +10,7 @@ import {
   type ModelDelta,
   type ModelRetryNotice,
   type ProviderRequest,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { describe, expect, it } from 'vitest'
 import {
   anthropicAdapter,

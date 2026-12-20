@@ -22,9 +22,8 @@ const ROOT = new URL('../..', import.meta.url).pathname
 const OUT = join(ROOT, 'docs/reference/api')
 const TSCONFIG = join(ROOT, 'tools/api-docs/tsconfig.json')
 
-// devtools-ui ships static web files for the dev tools server. It exports no
-// API, so it gets no page.
-const SKIP = new Set(['devtools-ui'])
+// Folders under packages/ that publish no API of their own.
+const SKIP = new Set()
 
 function workspacePackages() {
   const found = new Map()
@@ -56,6 +55,10 @@ function entriesOf(dir, manifest) {
   return entries
 }
 
+function isRoot(pkg, entry) {
+  return entry.name === pkg.name
+}
+
 // TypeDoc gives a symbol to the first entry point that exports it, and every
 // later entry point that re-exports it gets a link back. Listing each package
 // after the packages it depends on puts every symbol on its home package's page.
@@ -76,7 +79,15 @@ function inDependencyOrder(packages) {
 async function render(out) {
   const packages = inDependencyOrder(workspacePackages())
   const app = await Application.bootstrapWithPlugins({
-    entryPoints: packages.flatMap((pkg) => pkg.entries.map((entry) => entry.file)),
+    // Within a package, the subpath entries come before ".", in the order the
+    // manifest lists them. The "." entry re-exports from the others, so the
+    // symbols land on the page of the entry they live in.
+    entryPoints: packages.flatMap((pkg) =>
+      [
+        ...pkg.entries.filter((e) => !isRoot(pkg, e)),
+        ...pkg.entries.filter((e) => isRoot(pkg, e)),
+      ].map((entry) => entry.file),
+    ),
     entryPointStrategy: 'resolve',
     tsconfig: TSCONFIG,
     plugin: ['typedoc-plugin-markdown'],
@@ -106,7 +117,10 @@ async function render(out) {
     packages.flatMap((pkg) =>
       pkg.entries.flatMap((entry) => [
         [`${pkg.dir}/${entry.module}`, entry.name],
-        ...(entry.module === 'src/index' ? [[`${pkg.dir}/src`, entry.name]] : []),
+        // An entry built from an index file is named after its folder.
+        ...(entry.module.endsWith('/index')
+          ? [[`${pkg.dir}/${entry.module.slice(0, -'/index'.length)}`, entry.name]]
+          : []),
       ]),
     ),
   )

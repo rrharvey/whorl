@@ -1,6 +1,6 @@
 # The default assembly policy
 
-<!-- covers: packages/run/src/default.ts packages/run/src/evict.ts packages/run/src/compaction.ts packages/run/src/slot-assembly.ts -->
+<!-- covers: packages/whorl/src/run/default.ts packages/whorl/src/run/evict.ts packages/whorl/src/run/compaction.ts packages/whorl/src/run/slot-assembly.ts -->
 
 Whorl ships one [assembly policy](./glossary.md#assembly-policy), `whorl/default`, so an agent works without any assembly
 code of its own. An assembly policy decides what goes into each request to the model and
@@ -30,7 +30,7 @@ record, and any change to any rule below bumps the version.
 ## Configuration
 
 Every field the [host](./glossary.md#host) can set, with its default, is in
-[`AssemblyConfig`](./reference/api/@rrharvey/whorl-run.md#assemblyconfig). An agent sets
+[`AssemblyConfig`](./reference/api/@rrharvey/whorl/run.md#assemblyconfig). An agent sets
 most of them through `defineAgent`. The ones that shape the request most:
 
 | Field                        | Default        | What it does                                                  |

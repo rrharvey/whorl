@@ -1,6 +1,6 @@
 # What Whorl records
 
-<!-- covers: packages/tools/src/** packages/metrics/src/price.ts packages/metrics/src/host-recorder.ts -->
+<!-- covers: packages/whorl/src/tools/** packages/whorl/src/metrics/price.ts packages/whorl/src/metrics/host-recorder.ts -->
 
 Whorl stores what the harness observes, and nothing a tool or host has to hand it. The
 turn loop sees the messages, the context it assembled for each [step](./glossary.md#step), its own model calls,
@@ -54,7 +54,7 @@ harness never saw, and the host's store already keeps such facts under its own r
 and erasure rules. [Record 0040](./decisions/0040-the-host-records-what-a-tool-spends.md)
 covers the choice.
 
-A host with no store of its own can use the recorder in `whorl-metrics`. The rule above
+A host with no store of its own can use the recorder in `whorl/metrics`. The rule above
 still holds, because the recorder writes nothing to the log. Its rows go in a table
 beside the log, which the host owns and erases the way it would its own table. A tool
 wraps each outside call in `recorder.record`, and the [run report](./glossary.md#run-report) nests the row under the
@@ -93,14 +93,14 @@ conversation too.
 Who pays, how much, over what window, and what an unpriced call counts as are product
 decisions, so the host enforces a cap. The metrics projection reports what Whorl's own
 steps cost ([`metrics.md`](./metrics.md)). The host adds what its own records say the
-tools spent, and decides. `priceUsage` and `priceSpend` from `whorl-metrics` price the
+tools spent, and decides. `priceUsage` and `priceSpend` from `whorl/metrics` price the
 host's calls against the same [price sheet](./glossary.md#price-sheet), so both halves share one currency.
 
 A host checks its cap before a turn starts, in its own code in front of the message
 route. Whorl does not stop a turn between steps. A turn's own spend is bounded by its step
 limit, and a tool bounds its own outside calls.
 
-An [experiment](./glossary.md#experiment)'s ceiling in `whorl-eval` follows the same split. The runner reads harness
+An [experiment](./glossary.md#experiment)'s ceiling in `whorl/eval` follows the same split. The runner reads harness
 spend from the metrics projection. Before each trial it hands that total to the host's
 `beforeTrial` [hook](./glossary.md#hook), and the host adds its own records and says whether to go on
 ([`evals.md`](./evals.md#the-spend-ceiling)).

@@ -1,6 +1,6 @@
 # The event log
 
-<!-- covers: packages/log/src/** packages/client/src/** packages/audit/src/** -->
+<!-- covers: packages/whorl/src/log/** packages/whorl/src/client/** packages/whorl/src/audit/** -->
 
 Whorl keeps one record of everything that happens: the [event](./glossary.md#event) log.
 The [log](./glossary.md#log) is the ordered list of events, each a short record of one
@@ -62,11 +62,11 @@ Five readers follow the log. Each keeps what its own job needs.
 
 | Reader        | Package                      | What it keeps                                    | Can it lose events? |
 | ------------- | ---------------------------- | ------------------------------------------------ | ------------------- |
-| Conversation  | `whorl-conversation`         | The message tree, rebuilt by reading the stream  | No                  |
-| Audit trail   | `whorl-audit`                | Tool calls, decisions and deletions, with actors | No                  |
-| Metrics       | `whorl-metrics`              | Token counts, timings and costs, never content   | No                  |
-| Diagnostics   | `whorl-diagnostics`          | Sampled traces, shape only, never content        | Yes, by sampling    |
-| Client stream | `whorl-client`, `whorl-http` | What a user may see, live                        | Streamed text, yes  |
+| Conversation  | `whorl/conversation`         | The message tree, rebuilt by reading the stream  | No                  |
+| Audit trail   | `whorl/audit`                | Tool calls, decisions and deletions, with actors | No                  |
+| Metrics       | `whorl/metrics`              | Token counts, timings and costs, never content   | No                  |
+| Diagnostics   | `whorl/diagnostics`          | Sampled traces, shape only, never content        | Yes, by sampling    |
+| Client stream | `whorl/client`, `whorl/http` | What a user may see, live                        | Streamed text, yes  |
 
 Nothing sits between the writer and the readers. Whorl has no message bus. Five readers
 each read the same log, and the `StreamHub` in `packages/log` keeps that cheap. It runs

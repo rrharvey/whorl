@@ -3,7 +3,7 @@
 A storage driver on Postgres, for a host that already runs one.
 
 It keeps the SQLite driver's schema and rules, and it is qualified by
-`@rrharvey/whorl-conformance`, the same kit every driver passes. It adds what
+`@rrharvey/whorl-testing`, the same kit every driver passes. It adds what
 one SQLite file cannot give: many processes on many machines writing the same
 log, and `watch`, which tells a reader in one process about an append made in
 another.
@@ -17,7 +17,7 @@ every part of Whorl reads and writes the log through it.
 
 #### Implements
 
-- [`StorageDriver`](whorl-log.md#storagedriver)
+- [`StorageDriver`](whorl/log.md#storagedriver)
 
 #### Properties
 
@@ -57,7 +57,7 @@ Releases whatever the driver holds. Open handles are closed first.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`close`](whorl-log.md#close-3)
+[`StorageDriver`](whorl/log.md#storagedriver).[`close`](whorl/log.md#close-3)
 
 ##### destroyConversation()
 
@@ -80,7 +80,7 @@ or when it holds a stream the caller did not name — both mean the gate was
 computed against a conversation that has changed since, and the answer is
 to run it again. Nothing is removed in that case.
 
-What survives is a tombstone per stream: enough for [open](whorl-log.md#open-1) to refuse
+What survives is a tombstone per stream: enough for [open](whorl/log.md#open-1) to refuse
 and never enough to read. Without it a writer stalled since before the
 deletion would append, find no stream, and recreate the conversation from
 whatever it still held in memory. Checkpoint rows for the destroyed streams
@@ -89,17 +89,17 @@ that is permanently caught up.
 
 The conversation's blob namespace goes with the records, in the same
 atomic step. Content half-erased is not erased, and there is no second
-pass to finish the job — see [putBlob](whorl-log.md#putblob).
+pass to finish the job — see [putBlob](whorl/log.md#putblob).
 
 ###### Parameters
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### verified
 
-readonly [`VerifiedTail`](whorl-log.md#verifiedtail)[]
+readonly [`VerifiedTail`](whorl/log.md#verifiedtail)[]
 
 ###### Returns
 
@@ -107,7 +107,7 @@ readonly [`VerifiedTail`](whorl-log.md#verifiedtail)[]
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`destroyConversation`](whorl-log.md#destroyconversation)
+[`StorageDriver`](whorl/log.md#storagedriver).[`destroyConversation`](whorl/log.md#destroyconversation)
 
 ##### listCheckpoints()
 
@@ -131,15 +131,15 @@ have one.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### Returns
 
-`Promise`\<readonly [`Checkpoint`](whorl-log.md#checkpoint)[]\>
+`Promise`\<readonly [`Checkpoint`](whorl/log.md#checkpoint)[]\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`listCheckpoints`](whorl-log.md#listcheckpoints)
+[`StorageDriver`](whorl/log.md#storagedriver).[`listCheckpoints`](whorl/log.md#listcheckpoints)
 
 ##### listConversations()
 
@@ -166,7 +166,7 @@ conversation, or whose events were written under a stream another person
 opened, will not match. When that matters, the answer is a projection over
 the log, and this stays the fast path.
 
-An `id`-ordered page ends the way [StorageDriver.read](whorl-log.md#read) does: a batch
+An `id`-ordered page ends the way [StorageDriver.read](whorl/log.md#read) does: a batch
 shorter than `limit` means there is no more, so a caller walking the tenant
 loops until it gets one.
 
@@ -174,15 +174,15 @@ loops until it gets one.
 
 ###### query
 
-[`ConversationQuery`](whorl-log.md#conversationquery)
+[`ConversationQuery`](whorl/log.md#conversationquery)
 
 ###### Returns
 
-`Promise`\<readonly [`ConversationId`](whorl-events.md#conversationid)[]\>
+`Promise`\<readonly [`ConversationId`](whorl/events.md#conversationid)[]\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`listConversations`](whorl-log.md#listconversations)
+[`StorageDriver`](whorl/log.md#storagedriver).[`listConversations`](whorl/log.md#listconversations)
 
 ##### listStreams()
 
@@ -223,21 +223,21 @@ would follow everything again on every pass.
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### options?
 
 ###### after?
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### Returns
 
-`Promise`\<readonly [`StreamId`](whorl-log.md#streamid)[]\>
+`Promise`\<readonly [`StreamId`](whorl/log.md#streamid)[]\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`listStreams`](whorl-log.md#liststreams)
+[`StorageDriver`](whorl/log.md#storagedriver).[`listStreams`](whorl/log.md#liststreams)
 
 ##### listTenants()
 
@@ -252,16 +252,16 @@ an argument, so a process that did not create the data has no way in
 without this. A projection rebuilding from scratch starts here, then walks
 conversations, then streams.
 
-No limit, unlike [listConversations](whorl-log.md#listconversations). Skipping a tenant during a
+No limit, unlike [listConversations](whorl/log.md#listconversations). Skipping a tenant during a
 rebuild does not give a smaller answer, it gives a wrong one.
 
 ###### Returns
 
-`Promise`\<readonly [`TenantId`](whorl-events.md#tenantid)[]\>
+`Promise`\<readonly [`TenantId`](whorl/events.md#tenantid)[]\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`listTenants`](whorl-log.md#listtenants)
+[`StorageDriver`](whorl/log.md#storagedriver).[`listTenants`](whorl/log.md#listtenants)
 
 ##### loadCheckpoint()
 
@@ -283,7 +283,7 @@ an empty stream both start reading at 1.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### Returns
 
@@ -291,7 +291,7 @@ an empty stream both start reading at 1.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`loadCheckpoint`](whorl-log.md#loadcheckpoint)
+[`StorageDriver`](whorl/log.md#storagedriver).[`loadCheckpoint`](whorl/log.md#loadcheckpoint)
 
 ##### open()
 
@@ -309,19 +309,19 @@ them.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### options?
 
-[`OpenOptions`](whorl-log.md#openoptions) = `{}`
+[`OpenOptions`](whorl/log.md#openoptions) = `{}`
 
 ###### Returns
 
-`Promise`\<[`OpenedStream`](whorl-log.md#openedstream)\>
+`Promise`\<[`OpenedStream`](whorl/log.md#openedstream)\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`open`](whorl-log.md#open-1)
+[`StorageDriver`](whorl/log.md#storagedriver).[`open`](whorl/log.md#open-1)
 
 ##### putBlob()
 
@@ -341,7 +341,7 @@ conversation does.
 
 That is the whole of blob collection: no reference scan, no refcount, and
 no grace window. It works because the namespace is the conversation, which
-is also the unit of deletion — [destroyConversation](whorl-log.md#destroyconversation) drops the
+is also the unit of deletion — [destroyConversation](whorl/log.md#destroyconversation) drops the
 namespace, so nothing can outlive an erasure and nothing outside a
 conversation can reference into it.
 
@@ -351,7 +351,7 @@ factor: the large one, a copy per run, is what addressing by hash kills.
 Dedup across conversations would also leak existence, since a reader could
 learn that content exists elsewhere from the behaviour alone.
 
-Rejects with [StreamDestroyedError](whorl-log.md#streamdestroyederror) for a conversation that has been
+Rejects with [StreamDestroyedError](whorl/log.md#streamdestroyederror) for a conversation that has been
 destroyed. Its namespace is already gone, so a blob written after that
 would be one nothing ever collects.
 
@@ -359,11 +359,11 @@ would be one nothing ever collects.
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### blob
 
-[`BlobRecord`](whorl-log.md#blobrecord)
+[`BlobRecord`](whorl/log.md#blobrecord)
 
 ###### Returns
 
@@ -371,7 +371,7 @@ would be one nothing ever collects.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`putBlob`](whorl-log.md#putblob)
+[`StorageDriver`](whorl/log.md#storagedriver).[`putBlob`](whorl/log.md#putblob)
 
 ##### read()
 
@@ -394,7 +394,7 @@ not own the stream, and the epoch exists to stop two writers.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### fromSeq
 
@@ -406,11 +406,11 @@ not own the stream, and the epoch exists to stop two writers.
 
 ###### Returns
 
-`Promise`\<readonly [`LogRecord`](whorl-log.md#logrecord)[]\>
+`Promise`\<readonly [`LogRecord`](whorl/log.md#logrecord)[]\>
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`read`](whorl-log.md#read)
+[`StorageDriver`](whorl/log.md#storagedriver).[`read`](whorl/log.md#read)
 
 ##### readBlob()
 
@@ -427,7 +427,7 @@ destroyed conversation, or a scheme this driver does not issue. A caller
 that needed the content decides what a miss means to it; the driver has
 nothing to add.
 
-There is no limit argument, unlike [read](whorl-log.md#read). A caller only has a uri
+There is no limit argument, unlike [read](whorl/log.md#read). A caller only has a uri
 because some record handed it one, and that record carries the size beside
 the reference — every `ContentPart` does, on both variants and never
 optional, for exactly this. So the decision about whether something is too
@@ -438,7 +438,7 @@ rather than by asking for a prefix of it here.
 
 ###### scope
 
-[`ConversationScope`](whorl-log.md#conversationscope)
+[`ConversationScope`](whorl/log.md#conversationscope)
 
 ###### uri
 
@@ -450,7 +450,7 @@ rather than by asking for a prefix of it here.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`readBlob`](whorl-log.md#readblob)
+[`StorageDriver`](whorl/log.md#storagedriver).[`readBlob`](whorl/log.md#readblob)
 
 ##### saveCheckpoint()
 
@@ -485,7 +485,7 @@ Moving a checkpoint backwards is allowed, because rebuilding a projection
 means folding it again from the start. Backwards is the safe direction,
 since it only delays a deletion.
 
-Unfenced, like [read](whorl-log.md#read). A reader does not own the stream. Two
+Unfenced, like [read](whorl/log.md#read). A reader does not own the stream. Two
 processes sharing one reader name will overwrite each other's position,
 which is why the name has to identify one reader.
 
@@ -497,7 +497,7 @@ which is why the name has to identify one reader.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### seq
 
@@ -509,7 +509,7 @@ which is why the name has to identify one reader.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`saveCheckpoint`](whorl-log.md#savecheckpoint)
+[`StorageDriver`](whorl/log.md#storagedriver).[`saveCheckpoint`](whorl/log.md#savecheckpoint)
 
 ##### watch()
 
@@ -526,7 +526,7 @@ Optional. Calls `onAppend` whenever records may have been added to
 aborts.
 
 The number is a hint about how far the stream now reaches. Records always
-come from [read](whorl-log.md#read), so a notification that is late, wrong, repeated,
+come from [read](whorl/log.md#read), so a notification that is late, wrong, repeated,
 or lost costs a reader some latency and nothing else — readers still poll
 as a backstop. That is what makes this safe to leave out, and safe to
 build on whatever change feed a backing store happens to have. A driver
@@ -536,7 +536,7 @@ that cannot do this leaves the method out.
 
 ###### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ###### onAppend
 
@@ -552,7 +552,7 @@ that cannot do this leaves the method out.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl-log.md#storagedriver).[`watch`](whorl-log.md#watch-2)
+[`StorageDriver`](whorl/log.md#storagedriver).[`watch`](whorl/log.md#watch-2)
 
 ##### connect()
 
@@ -670,7 +670,7 @@ rebuilt, and the driver has no way to tell one from a mistake.
 
 ##### stream
 
-[`StreamId`](whorl-log.md#streamid)
+[`StreamId`](whorl/log.md#streamid)
 
 ##### seq
 

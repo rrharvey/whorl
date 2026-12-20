@@ -18,12 +18,12 @@ import OpenAI, {
   APIError,
   APIUserAbortError,
 } from 'openai'
-import type { ProviderReasoning, ToolCall } from '@rrharvey/whorl-conversation'
+import type { ProviderReasoning, ToolCall } from '@rrharvey/whorl/conversation'
 import {
   toolCallId as toToolCallId,
   type ContentPart,
   type ToolCallId,
-} from '@rrharvey/whorl-events'
+} from '@rrharvey/whorl/events'
 import {
   inlineText,
   ModelStreamError,
@@ -34,7 +34,7 @@ import {
   type ProviderRequest,
   type SendOptions,
   type StopReason,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 import { PROVIDER_ID } from './render.js'
 
 /** One item of a response's `output` list, as the API sent it. */

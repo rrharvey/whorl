@@ -1,6 +1,6 @@
 # Finding and watching streams
 
-<!-- covers: packages/log/src/driver.ts packages/log/src/hub.ts -->
+<!-- covers: packages/whorl/src/log/driver.ts packages/whorl/src/log/hub.ts -->
 
 A storage driver answers two kinds of question beyond reading and writing a [stream](./glossary.md#stream). A
 stream is one ordered list of [events](./glossary.md#event). Each [conversation](./glossary.md#conversation) has one, and each [run](./glossary.md#run) inside it
@@ -92,7 +92,7 @@ during a rebuild gives a wrong answer, never a smaller one.
 ## Watching a stream: `watch`
 
 A driver that can hear about appends, from this process or another, calls `onAppend`
-with the stream's new tail. The consumer is `StreamHub` in `@rrharvey/whorl-log`, the
+with the stream's new tail. The consumer is `StreamHub` in `@rrharvey/whorl/log`, the
 shared reader that wakes live readers when a stream grows.
 [`running-on-several-machines.md`](./running-on-several-machines.md) explains how it
 fits together across processes.

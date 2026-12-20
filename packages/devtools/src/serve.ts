@@ -6,7 +6,7 @@
  *
  * It is a tool for one developer on one machine. It reads the database
  * directly, checks no caller's identity, and runs one agent. A host that
- * serves real users mounts `createHttpHost` from `@rrharvey/whorl-http`
+ * serves real users mounts `createHttpHost` from `@rrharvey/whorl/http`
  * instead. The command was called `whorl-serve` before 1.0.0. That name
  * suggested it was how an agent gets served, so it was renamed.
  *
@@ -43,7 +43,7 @@ import { createDevtoolsServer } from './server.js'
 import { findConfigPath, loadConfig, loadHost } from './config-file.js'
 import type { ServeConfig } from './serve-config.js'
 import { loadOrCreateSecretKeyFile } from './secret-key.js'
-import { DEVTOOLS_UI_PACKAGE, findUiDir } from './ui-dir.js'
+import { findUiDir } from './ui-dir.js'
 
 export type { ServeConfig }
 
@@ -76,12 +76,10 @@ async function main(): Promise<void> {
         : resolveDatabasePath()
   const port = Number(readFlag(argv, 'port') ?? config.port ?? DEFAULT_PORT)
   const host = readFlag(argv, 'host') ?? config.bindAddress ?? '127.0.0.1'
-  // With no `--ui` and no `uiDir` in the config, `findUiDir` looks beside this
-  // package first and then in the host project the config file sits in.
+  // With no `--ui` and no `uiDir` in the config, the UI this package carries.
   const uiDirFlag = readFlag(argv, 'ui')
   const uiDir =
-    uiDirFlag ??
-    (config.uiDir === undefined ? findUiDir(configDir) : relativeToConfig(config.uiDir))
+    uiDirFlag ?? (config.uiDir === undefined ? findUiDir() : relativeToConfig(config.uiDir))
   const diagnosticsFileFlag = readFlag(argv, 'diagnostics-file')
   const diagnosticsFile =
     diagnosticsFileFlag ??
@@ -90,7 +88,7 @@ async function main(): Promise<void> {
 
   if (uiDir === undefined) {
     throw new Error(
-      `no built UI found — install ${DEVTOOLS_UI_PACKAGE} in your project, run "pnpm --filter ${DEVTOOLS_UI_PACKAGE} build" in a whorl clone, or pass --ui`,
+      'no built UI found — run "pnpm --filter @rrharvey/whorl-devtools build:ui" in a whorl clone, or pass --ui',
     )
   }
   if (!existsSync(join(uiDir, 'index.html'))) {

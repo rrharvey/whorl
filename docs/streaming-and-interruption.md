@@ -1,6 +1,6 @@
 # Streaming and interruption
 
-<!-- covers: packages/run/src/loop.ts packages/run/src/model.ts packages/http/src/run-bus.ts -->
+<!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/run/model.ts packages/whorl/src/http/run-bus.ts -->
 
 Read this page if you build a client that shows a reply as the model writes it. Whorl sends two kinds
 of [events](./glossary.md#event). Durable events go into the [log](./glossary.md#log), the ordered list of events Whorl keeps on

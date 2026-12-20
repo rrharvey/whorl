@@ -1,15 +1,15 @@
 # The client protocol
 
-<!-- covers: packages/browser/** packages/client/src/** -->
+<!-- covers: packages/whorl/src/browser/** packages/whorl/src/client/** -->
 
 A whorl host talks to its clients over one [stream](./glossary.md#stream) per [conversation](./glossary.md#conversation) and a handful of
 HTTP routes. This page is the contract for a client written in any language. It says
 what goes over the wire, how a client rebuilds the conversation from it, how it resumes
-after a dropped connection, and what it may and may not assume. `whorl-browser` is the
+after a dropped connection, and what it may and may not assume. `whorl/browser` is the
 reference client, and the rules here are the ones it follows.
 
 The contract has three parts, all in
-[`packages/browser/protocol/`](../packages/browser/protocol). A JSON Schema describes
+[`packages/whorl/protocol/`](../packages/whorl/protocol). A JSON Schema describes
 every [event](./glossary.md#event), frame, and HTTP body. Seven fixtures record whole conversations as a client
 sees them, with the state the reference client is in at chosen points. A fixture schema
 describes the fixture files. A Swift or Kotlin client proves it conforms by replaying
@@ -309,7 +309,7 @@ Each fixture is one conversation as a client sees it, as a list of connections. 
 connection holds the `request` the client must send, the `frames` in arrival order, and
 `checkpoints` with the state expected after a given number of frames. A conforming client
 replays each connection with its own parser and fold, and compares its state at every
-checkpoint. `protocol-fixtures.test.ts` does this with whorl-browser's own code.
+checkpoint. `protocol-fixtures.test.ts` does this with whorl/browser's own code.
 
 | Fixture              | What it shows                                                                |
 | -------------------- | ---------------------------------------------------------------------------- |

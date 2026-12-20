@@ -1,6 +1,6 @@
 # Running on several machines
 
-<!-- covers: packages/http/src/conversation-pool.ts packages/log/src/notifier.ts packages/postgres/src/** -->
+<!-- covers: packages/whorl/src/http/conversation-pool.ts packages/whorl/src/log/notifier.ts packages/postgres/src/** -->
 
 Read this page when one process is not enough for your Whorl host, or before you
 put it behind a load balancer. It says what you change, what stays the same, and how to
@@ -31,7 +31,7 @@ the new writer takes over and the old writer's next write is rejected.
 
 | Option     | What it does                       | Default                                      |
 | ---------- | ---------------------------------- | -------------------------------------------- |
-| `driver`   | Stores the log                     | Required: `whorl-sqlite` or `whorl-postgres` |
+| `driver`   | Stores the log                     | Required: `whorl/sqlite` or `whorl-postgres` |
 | `notifier` | Wakes readers when a writer saves  | `LocalLogNotifier`, this process only        |
 | `bus`      | Carries streamed deltas to viewers | `RunBus`, this process only                  |
 
@@ -40,7 +40,7 @@ own message service. Whorl ships only the in-process ones.
 
 ## How live readers find new records
 
-Each process runs one `StreamHub`, from `whorl-log`. The hub reads each followed stream
+Each process runs one `StreamHub`, from `whorl/log`. The hub reads each followed stream
 once for all its viewers. Three browser tabs on one conversation cost one database read
 per new [event](./glossary.md#event).
 
@@ -80,7 +80,7 @@ see the finished answer when it is saved.
 
 ## Which stores can hold the log
 
-A storage driver qualifies by passing the conformance tests in `whorl-conformance`. They
+A storage driver qualifies by passing the conformance tests in `whorl-testing`. They
 include crash tests and a test where a second writer takes over from a live one. SQLite and Postgres are built.
 Every stream name carries the [tenant](./glossary.md#tenant) id, so a driver can send each tenant to its own
 database without reading any record. Store the log in a database, never a message broker

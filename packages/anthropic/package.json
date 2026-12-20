@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-anthropic",
-  "version": "1.25.0",
+  "version": "1.26.0",
   "description": "The Anthropic renderer and model adapter",
   "license": "MIT",
   "repository": {
@@ -28,14 +28,9 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "catalog:",
-    "@rrharvey/whorl-conversation": "workspace:^",
-    "@rrharvey/whorl-events": "workspace:^",
-    "@rrharvey/whorl-run": "workspace:^",
-    "@rrharvey/whorl-tools": "workspace:^"
+    "@rrharvey/whorl": "workspace:^"
   },
   "devDependencies": {
-    "@rrharvey/whorl-log": "workspace:^",
-    "@rrharvey/whorl-sqlite": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.25.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.26.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -30,39 +30,41 @@ page.
 
 ## Packages
 
-| Package                                                   | What it holds                                                               |
-| --------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [`whorl-events`](./packages/events)                       | The envelope, identifiers, ULIDs, content tags, and `ContentPart`           |
-| [`whorl-tools`](./packages/tools)                         | The tool declaration, and how a replay matches its calls                    |
-| [`whorl-slots`](./packages/slots)                         | Slot declarations, the operation set, and the fold over them                |
-| [`whorl-log`](./packages/log)                             | The driver interface, the writer that owns `seq`, and projections           |
-| [`whorl-sqlite`](./packages/sqlite)                       | The reference storage driver, on `node:sqlite`                              |
-| [`whorl-postgres`](./packages/postgres)                   | A storage driver on Postgres, for many processes sharing one log            |
-| [`whorl-memory`](./packages/memory)                       | A second driver, in memory, that proves the contract is portable            |
-| [`whorl-conformance`](./packages/conformance)             | The kit that qualifies a storage driver                                     |
-| [`whorl-store-conformance`](./packages/store-conformance) | The kit that qualifies a family of durable stores                           |
-| [`whorl-conversation`](./packages/conversation)           | The conversation tree, and the commands that move its head                  |
-| [`whorl-run`](./packages/run)                             | Assembly, the model interface, the two streams a turn writes                |
-| [`whorl-client`](./packages/client)                       | What the least trusted consumer may see, and nothing else                   |
-| [`whorl-audit`](./packages/audit)                         | What was done and on whose authority, kept for as long as it must           |
-| [`whorl-metrics`](./packages/metrics)                     | Tokens, latency, and cost, derived from the log rather than in it           |
-| [`whorl-eval`](./packages/eval)                           | Scorers over recorded runs, replay under a new setup, and experiments       |
-| [`whorl-diagnostics`](./packages/diagnostics)             | Sampled traces, live deltas, and the faults that never become events        |
-| [`whorl-sqlite-stores`](./packages/sqlite-stores)         | Durable rows for every projection and store, in the log's own file          |
-| [`whorl-postgres-stores`](./packages/postgres-stores)     | The same stores, in the Postgres database the log lives in                  |
-| [`whorl-http`](./packages/http)                           | An HTTP host over the client stream, on SSE                                 |
-| [`whorl-browser`](./packages/browser)                     | The other end of that host: transport, and the tree it rebuilds             |
-| [`whorl-anthropic`](./packages/anthropic)                 | The Anthropic renderer and model adapter                                    |
-| [`whorl-openai`](./packages/openai)                       | The OpenAI renderer and model adapter, on the Responses API                 |
-| [`whorl-agent`](./packages/agent)                         | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere |
-| [`whorl-devtools`](./packages/devtools)                   | The dev tools surface: one function library, an HTTP server, a CLI          |
-| [`whorl-devtools-ui`](./packages/devtools-ui)             | The web UI skin for `whorl-devtools`, served by its `uiDir` option          |
+Six packages, released together under one version. Everything with no outside
+dependency is in `@rrharvey/whorl`, so a host installs one package and imports each part
+from its own entry. The rest are split off because they need an outside library.
 
-Four packages have a runtime dependency, and every other package has none.
-`whorl-anthropic` depends on `@anthropic-ai/sdk` and `whorl-openai` depends on `openai`, and
-a host installs only the provider package it uses. `whorl-postgres` and `whorl-postgres-stores` depend on `pg`, the
-Postgres client, and its type definitions, and a host that stays on SQLite never installs
-them.
+| Package                                   | What it holds                                                               |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| [`@rrharvey/whorl`](./packages/whorl)     | The agent harness: define an agent, run its turns, store, serve, score them |
+| [`whorl-anthropic`](./packages/anthropic) | The Anthropic renderer and model adapter, on `@anthropic-ai/sdk`            |
+| [`whorl-openai`](./packages/openai)       | The OpenAI renderer and model adapter, on the Responses API, on `openai`    |
+| [`whorl-postgres`](./packages/postgres)   | A storage driver and the durable stores on Postgres, on `pg`                |
+| [`whorl-devtools`](./packages/devtools)   | `whorl-dev`, the `whorl` CLI, and the web UI they serve                     |
+| [`whorl-testing`](./packages/testing)     | The kits that qualify a storage driver and a family of stores, on `vitest`  |
+
+`@rrharvey/whorl` has one entry per part:
+
+| Entry                           | What it holds                                                               |
+| ------------------------------- | --------------------------------------------------------------------------- |
+| `@rrharvey/whorl`               | `defineAgent`, `createAgent` and `tool`: one agent definition, run anywhere |
+| `@rrharvey/whorl/events`        | The envelope, identifiers, ULIDs, content tags, and `ContentPart`           |
+| `@rrharvey/whorl/tools`         | The tool declaration, and how a replay matches its calls                    |
+| `@rrharvey/whorl/slots`         | Slot declarations, the operation set, and the fold over them                |
+| `@rrharvey/whorl/log`           | The driver interface, the writer that owns `seq`, and projections           |
+| `@rrharvey/whorl/sqlite`        | The reference storage driver, on `node:sqlite`                              |
+| `@rrharvey/whorl/memory`        | A second driver, in memory, that proves the contract is portable            |
+| `@rrharvey/whorl/conversation`  | The conversation tree, and the commands that move its head                  |
+| `@rrharvey/whorl/run`           | Assembly, the model interface, the two streams a turn writes                |
+| `@rrharvey/whorl/testing`       | A scripted model for tests, with no API key                                 |
+| `@rrharvey/whorl/client`        | What the least trusted consumer may see, and nothing else                   |
+| `@rrharvey/whorl/audit`         | What was done and on whose authority, kept for as long as it must           |
+| `@rrharvey/whorl/metrics`       | Tokens, latency, and cost, derived from the log rather than in it           |
+| `@rrharvey/whorl/eval`          | Scorers over recorded runs, replay under a new setup, and experiments       |
+| `@rrharvey/whorl/diagnostics`   | Sampled traces, live deltas, and the faults that never become events        |
+| `@rrharvey/whorl/sqlite-stores` | Durable rows for every projection and store, in the log's own file          |
+| `@rrharvey/whorl/http`          | An HTTP host over the client stream, on SSE                                 |
+| `@rrharvey/whorl/browser`       | The other end of that host: transport, and the tree it rebuilds             |
 
 ## Examples
 
@@ -82,8 +84,8 @@ not built yet.
 
 ## Installing from GitHub Packages
 
-Every package under `packages/` is published to GitHub Packages as
-`@rrharvey/whorl-<name>`. The packages are private. They are linked to this repo and
+Every package under `packages/` is published to GitHub Packages, as `@rrharvey/whorl`
+or `@rrharvey/whorl-<name>`. The packages are private. They are linked to this repo and
 share its visibility, so only an account that can read the repo can install them. None of
 them is on the public npm registry.
 
@@ -119,12 +121,11 @@ settings grant the repo read access, and the job needs `permissions: packages: r
 Then install what the host uses, the same way as any other package:
 
 ```sh
-pnpm add @rrharvey/whorl-agent @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools @rrharvey/whorl-devtools-ui
+pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
+pnpm add -D @rrharvey/whorl-devtools
 ```
 
-`whorl-devtools-ui` holds the built web UI. `whorl-dev` looks for it in the host
-project's own dependencies, so install it beside `whorl-devtools`.
+`whorl-devtools` carries the built web UI that `whorl-dev` serves.
 
 ## Releasing
 
@@ -224,6 +225,11 @@ pnpm clean          # remove build output
   rules, `oxfmt` for formatting. Don't hand-format; `pnpm format` decides.
 
 ## Adding a package
+
+Code that needs no outside library goes into `@rrharvey/whorl` as a new entry, not a new
+package: a folder under `packages/whorl/src/` with an `index.ts`, and a line for it in
+that package's `exports`. A new package is only for code that brings an outside
+dependency, so a host that does not use it never installs that dependency.
 
 A package is `packages/<name>/` containing:
 

@@ -7,7 +7,7 @@
  * on those ids. A `HostRecordsProvider` is how the dev tools ask the host for
  * those rows. The host owns the rows and their schema. Whorl only asks for
  * them by run and lays them out. A host with no table of its own uses the
- * recorder in `whorl-metrics`, and {@link hostRecordsFrom} binds that recorder
+ * recorder in `whorl/metrics`, and {@link hostRecordsFrom} binds that recorder
  * to the dev tools' database and reads its rows the same way.
  *
  * A record is never an event. It has no `seq` and no place in a stream, so it
@@ -15,17 +15,17 @@
  * has one, and keeps its own id.
  */
 
-import type { RunId } from '@rrharvey/whorl-events'
-import type { ConversationEraser } from '@rrharvey/whorl-conversation'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import type { HostRecord, HostRecorder, HostRecordsProvider } from '@rrharvey/whorl-metrics'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
-import { SqliteHostRecordStore } from '@rrharvey/whorl-sqlite-stores'
+import type { RunId } from '@rrharvey/whorl/events'
+import type { ConversationEraser } from '@rrharvey/whorl/conversation'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import type { HostRecord, HostRecorder, HostRecordsProvider } from '@rrharvey/whorl/metrics'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { SqliteHostRecordStore } from '@rrharvey/whorl/sqlite-stores'
 import { listRuns } from './runs.js'
 
 // The types live in the metrics package, so a host's agent config can name a
 // provider without depending on the dev tools.
-export type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl-metrics'
+export type { HostRecord, HostRecordsProvider } from '@rrharvey/whorl/metrics'
 
 /**
  * The host's records for a run and every run beneath it, such as a sub-agent

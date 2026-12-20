@@ -1,4 +1,4 @@
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { recordTurn, scriptedModel, SCOPE } from './fixtures.test-support.js'
 import { withScratchCheckpoints } from './scratch.js'

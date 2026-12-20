@@ -9,17 +9,17 @@
  * looking at the source rather than at something rebuilt from it.
  */
 
-import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl-conversation'
-import type { RunId } from '@rrharvey/whorl-events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
+import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/whorl/conversation'
+import type { RunId } from '@rrharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
   totalUp,
   type CostFigure,
   type HostRecordsProvider,
   type MetricsTotals,
   type ModelPrice,
-} from '@rrharvey/whorl-metrics'
-import { CONTEXT_ASSEMBLED, readStream, type NormalizedUsage } from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/metrics'
+import { CONTEXT_ASSEMBLED, readStream, type NormalizedUsage } from '@rrharvey/whorl/run'
 import { metricsOf, type CostOptions, type ReadStream } from './cost.js'
 import {
   buildRunReports,

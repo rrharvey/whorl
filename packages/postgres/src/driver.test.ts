@@ -7,14 +7,14 @@
  * through the server, the same as between two processes.
  */
 
-import { conversationId, runId, tenantId } from '@rrharvey/whorl-events'
+import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
 import {
   openWriter,
   StaleEpochError,
   DestroyRacedError,
   StreamDestroyedError,
   type StreamId,
-} from '@rrharvey/whorl-log'
+} from '@rrharvey/whorl/log'
 import { Client, Pool } from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PostgresDriver } from './driver.js'

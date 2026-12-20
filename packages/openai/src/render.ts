@@ -39,7 +39,7 @@ import {
   type Renderer,
   type RenderInput,
   type ToolChoice,
-} from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/run'
 
 /** The provider id this package writes on every request and response it handles. */
 export const PROVIDER_ID = 'openai'

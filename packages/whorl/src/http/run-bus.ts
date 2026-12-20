@@ -1,0 +1,50 @@
+/**
+ * Live deltas, fanned out in-process.
+ *
+ * `model.output.delta` never touches the log — the only place it is ever
+ * observable is the `sink` callback on the one in-flight `runTurn`/
+ * `resumeTurn` call. So the request handler that starts or resumes a run
+ * publishes here, keyed by conversation, and every SSE connection watching
+ * that conversation subscribes to the same key. Durable events do not need
+ * this — they are on the log, so any reader can see them by tailing it
+ * (see `tail.ts`).
+ */
+
+import type { ClientEvent } from '../client/index.js'
+
+/** Receives each streamed client event published under a key. */
+export type RunBusListener = (event: ClientEvent) => void
+
+/**
+ * Fan-out for transient client events, as an interface so a host can swap in
+ * one that crosses processes (Redis, NATS). Deltas are losable echoes — every
+ * one is superseded by a later durable event — so a lossy transport is a
+ * valid implementation.
+ */
+export interface DeltaBus {
+  /** Returns an unsubscribe function. */
+  subscribe(key: string, listener: RunBusListener): () => void
+  publish(key: string, event: ClientEvent): void
+}
+
+export class RunBus implements DeltaBus {
+  readonly #subscribers = new Map<string, Set<RunBusListener>>()
+
+  /** Returns an unsubscribe function. */
+  subscribe(key: string, listener: RunBusListener): () => void {
+    let listeners = this.#subscribers.get(key)
+    if (listeners === undefined) {
+      listeners = new Set()
+      this.#subscribers.set(key, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) this.#subscribers.delete(key)
+    }
+  }
+
+  publish(key: string, event: ClientEvent): void {
+    for (const listener of this.#subscribers.get(key) ?? []) listener(event)
+  }
+}

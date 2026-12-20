@@ -23,7 +23,7 @@ old ones.
 - The storage driver needs no third kind of stream.
 - Reports pin a scorer and its version, the way a rebuild pins versions.
 - If scores ever become events, the shape is already settled
-  ([`packages/eval/src/record.ts`](../../packages/eval/src/record.ts)).
+  ([`packages/whorl/src/eval/record.ts`](../../packages/whorl/src/eval/record.ts)).
 
 ## Options rejected
 

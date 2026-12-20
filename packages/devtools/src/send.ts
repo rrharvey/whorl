@@ -26,7 +26,7 @@
  * refused as stale rather than racing.
  */
 
-import { openConversation, type ConversationWriter } from '@rrharvey/whorl-conversation'
+import { openConversation, type ConversationWriter } from '@rrharvey/whorl/conversation'
 import {
   nodeId,
   runId,
@@ -35,23 +35,23 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '@rrharvey/whorl-events'
+} from '@rrharvey/whorl/events'
 import {
   StaleEpochError,
   StreamDestroyedError,
   type ConversationScope,
   type LogNotifier,
   type StorageDriver,
-} from '@rrharvey/whorl-log'
+} from '@rrharvey/whorl/log'
 import {
   inlineText,
   recoverAbandonedRequests,
   resumeTurn,
   runTurn,
   type TurnResult,
-} from '@rrharvey/whorl-run'
-import type { ToolResult } from '@rrharvey/whorl-tools'
-import type { ApplyResult, BranchReason, CommandContext } from '@rrharvey/whorl-conversation'
+} from '@rrharvey/whorl/run'
+import type { ToolResult } from '@rrharvey/whorl/tools'
+import type { ApplyResult, BranchReason, CommandContext } from '@rrharvey/whorl/conversation'
 import { agentRunConfig, type HostOptions } from './host.js'
 
 /**

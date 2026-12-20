@@ -1,6 +1,6 @@
 # Tools the client runs
 
-<!-- covers: packages/agent/src/tool.ts packages/agent/src/definition.ts packages/agent/src/conversation.ts packages/run/src/resume-turn.ts -->
+<!-- covers: packages/whorl/src/agent/tool.ts packages/whorl/src/agent/definition.ts packages/whorl/src/agent/conversation.ts packages/whorl/src/run/resume-turn.ts -->
 
 Some tools can only run where the user is. A confirm dialog, a file picker or a location
 lookup needs the browser, not the server. A client-side tool is a tool the model can call
@@ -29,7 +29,7 @@ a step and the host a resume.
 ## Declare it
 
 <!-- docs-check setup
-import { tool } from '@rrharvey/whorl-agent'
+import { tool } from '@rrharvey/whorl'
 const saveNote = tool({
   name: 'save_note',
   description: 'Saves a note.',
@@ -39,7 +39,7 @@ const saveNote = tool({
 -->
 
 ```ts
-import { clientTool, defineAgent } from '@rrharvey/whorl-agent'
+import { clientTool, defineAgent } from '@rrharvey/whorl'
 
 const confirm = clientTool({
   name: 'confirm',
@@ -65,7 +65,7 @@ The browser client's state names the paused call in `activeRun.pausedToolCallId`
 Answer it with `answerToolCall`:
 
 <!-- docs-check setup
-import { createConversationClient } from '@rrharvey/whorl-browser'
+import { createConversationClient } from '@rrharvey/whorl/browser'
 const client = createConversationClient({ baseUrl: '/whorl', conversationId: 'conv_1' })
 declare const window: { confirm(message: string): boolean }
 -->
@@ -85,7 +85,7 @@ client.subscribe((state) => {
 pauses. `answer` takes the run id, the call id and the result, and carries the run on:
 
 <!-- docs-check setup
-import { startConversation, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl-agent'
+import { startConversation, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl'
 declare const notes: AgentDefinition
 declare const provider: ModelProvider
 -->

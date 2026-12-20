@@ -242,39 +242,12 @@ importers:
 
   examples/chat:
     dependencies:
+      '@rrharvey/whorl':
+        specifier: workspace:^
+        version: link:../../packages/whorl
       '@rrharvey/whorl-anthropic':
         specifier: workspace:^
         version: link:../../packages/anthropic
-      '@rrharvey/whorl-audit':
-        specifier: workspace:^
-        version: link:../../packages/audit
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../../packages/conversation
-      '@rrharvey/whorl-diagnostics':
-        specifier: workspace:^
-        version: link:../../packages/diagnostics
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../../packages/events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../../packages/log
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../../packages/metrics
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../../packages/run
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../../packages/sqlite
-      '@rrharvey/whorl-sqlite-stores':
-        specifier: workspace:^
-        version: link:../../packages/sqlite-stores
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../../packages/tools
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -285,12 +258,9 @@ importers:
 
   examples/recorded-tool:
     dependencies:
-      '@rrharvey/whorl-agent':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../../packages/agent
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../../packages/run
+        version: link:../../packages/whorl
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -298,202 +268,16 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
-
-  packages/agent:
-    dependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-memory':
-        specifier: workspace:^
-        version: link:../memory
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-slots':
-        specifier: workspace:^
-        version: link:../slots
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
 
   packages/anthropic:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: 'catalog:'
         version: 0.116.0(zod@4.6.7)
-      '@rrharvey/whorl-conversation':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
+        version: link:../whorl
     devDependencies:
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/audit:
-    dependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-    devDependencies:
-      '@rrharvey/whorl-memory':
-        specifier: workspace:^
-        version: link:../memory
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/browser:
-    dependencies:
-      '@rrharvey/whorl-client':
-        specifier: workspace:^
-        version: link:../client
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-    devDependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-http':
-        specifier: workspace:^
-        version: link:../http
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      ajv:
-        specifier: 'catalog:'
-        version: 8.20.0
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/client:
-    dependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/conformance:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/conversation:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-    devDependencies:
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
@@ -506,51 +290,9 @@ importers:
 
   packages/devtools:
     dependencies:
-      '@rrharvey/whorl-audit':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../audit
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-diagnostics':
-        specifier: workspace:^
-        version: link:../diagnostics
-      '@rrharvey/whorl-eval':
-        specifier: workspace:^
-        version: link:../eval
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@rrharvey/whorl-sqlite-stores':
-        specifier: workspace:^
-        version: link:../sqlite-stores
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/devtools-ui:
+        version: link:../whorl
     devDependencies:
       '@fontsource/ibm-plex-sans':
         specifier: ^5.2.7
@@ -558,24 +300,15 @@ importers:
       '@fontsource/jetbrains-mono':
         specifier: ^5.2.8
         version: 5.3.0
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-devtools':
-        specifier: workspace:^
-        version: link:../devtools
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
       '@solidjs/testing-library':
         specifier: ^0.8.10
         version: 0.8.10(solid-js@1.9.14)
       '@tabler/icons-solidjs':
         specifier: ^3.46.0
         version: 3.46.0(solid-js@1.9.14)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
       jsdom:
         specifier: ^28.0.1
         version: 28.1.0(supports-color@7.2.0)
@@ -595,210 +328,15 @@ importers:
         specifier: 'catalog:'
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
 
-  packages/diagnostics:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-    devDependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-memory':
-        specifier: workspace:^
-        version: link:../memory
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/eval:
-    dependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-slots':
-        specifier: workspace:^
-        version: link:../slots
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-    devDependencies:
-      '@rrharvey/whorl-memory':
-        specifier: workspace:^
-        version: link:../memory
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/events:
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/http:
-    dependencies:
-      '@rrharvey/whorl-client':
-        specifier: workspace:^
-        version: link:../client
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-    devDependencies:
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/log:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/memory:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-    devDependencies:
-      '@rrharvey/whorl-conformance':
-        specifier: workspace:^
-        version: link:../conformance
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/metrics:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-    devDependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-memory':
-        specifier: workspace:^
-        version: link:../memory
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
   packages/openai:
     dependencies:
-      '@rrharvey/whorl-conversation':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
+        version: link:../whorl
       openai:
         specifier: 'catalog:'
         version: 7.71.0(undici@7.29.0)(zod@4.6.7)
     devDependencies:
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
@@ -811,12 +349,9 @@ importers:
 
   packages/postgres:
     dependencies:
-      '@rrharvey/whorl-events':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
+        version: link:../whorl
       '@types/pg':
         specifier: 'catalog:'
         version: 8.23.1
@@ -824,9 +359,9 @@ importers:
         specifier: 'catalog:'
         version: 8.23.1
     devDependencies:
-      '@rrharvey/whorl-conformance':
+      '@rrharvey/whorl-testing':
         specifier: workspace:^
-        version: link:../conformance
+        version: link:../testing
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
@@ -837,85 +372,11 @@ importers:
         specifier: 'catalog:'
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
 
-  packages/postgres-stores:
+  packages/testing:
     dependencies:
-      '@rrharvey/whorl-audit':
+      '@rrharvey/whorl':
         specifier: workspace:^
-        version: link:../audit
-      '@rrharvey/whorl-eval':
-        specifier: workspace:^
-        version: link:../eval
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@rrharvey/whorl-postgres':
-        specifier: workspace:^
-        version: link:../postgres
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@types/pg':
-        specifier: 'catalog:'
-        version: 8.23.1
-      pg:
-        specifier: 'catalog:'
-        version: 8.23.1
-    devDependencies:
-      '@rrharvey/whorl-store-conformance':
-        specifier: workspace:^
-        version: link:../store-conformance
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/run:
-    dependencies:
-      '@rrharvey/whorl-conversation':
-        specifier: workspace:^
-        version: link:../conversation
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-slots':
-        specifier: workspace:^
-        version: link:../slots
-      '@rrharvey/whorl-tools':
-        specifier: workspace:^
-        version: link:../tools
-    devDependencies:
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/slots:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
+        version: link:../whorl
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -927,111 +388,23 @@ importers:
         specifier: 'catalog:'
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
 
-  packages/sqlite:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
+  packages/whorl:
     devDependencies:
-      '@rrharvey/whorl-conformance':
-        specifier: workspace:^
-        version: link:../conformance
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3
+      ajv:
+        specifier: 'catalog:'
+        version: 8.20.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
         version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/sqlite-stores:
-    dependencies:
-      '@rrharvey/whorl-audit':
-        specifier: workspace:^
-        version: link:../audit
-      '@rrharvey/whorl-eval':
-        specifier: workspace:^
-        version: link:../eval
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-      '@rrharvey/whorl-sqlite':
-        specifier: workspace:^
-        version: link:../sqlite
-    devDependencies:
-      '@rrharvey/whorl-store-conformance':
-        specifier: workspace:^
-        version: link:../store-conformance
-      '@types/node':
+      zod:
         specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/store-conformance:
-    dependencies:
-      '@rrharvey/whorl-audit':
-        specifier: workspace:^
-        version: link:../audit
-      '@rrharvey/whorl-eval':
-        specifier: workspace:^
-        version: link:../eval
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-      '@rrharvey/whorl-log':
-        specifier: workspace:^
-        version: link:../log
-      '@rrharvey/whorl-metrics':
-        specifier: workspace:^
-        version: link:../metrics
-      '@rrharvey/whorl-run':
-        specifier: workspace:^
-        version: link:../run
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
-
-  packages/tools:
-    dependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.13.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.10(@types/node@24.13.3)(@vitest/coverage-v8@4.1.10)(jsdom@28.1.0(supports-color@7.2.0))(vite@8.2.0(@types/node@24.13.3)(yaml@2.9.1))
+        version: 4.6.7
 
   tools/api-docs:
     devDependencies:

@@ -29,13 +29,13 @@ import {
   traceId,
   ulid,
   type RunId,
-} from '@rrharvey/whorl-events'
-import type { ConversationEraser } from '@rrharvey/whorl-conversation'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl-log'
-import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl-log'
-import type { PriceSheet } from '@rrharvey/whorl-metrics'
-import type { AnyScorer } from '@rrharvey/whorl-eval'
-import type { Renderer } from '@rrharvey/whorl-run'
+} from '@rrharvey/whorl/events'
+import type { ConversationEraser } from '@rrharvey/whorl/conversation'
+import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import { LocalLogNotifier, StreamHub } from '@rrharvey/whorl/log'
+import type { PriceSheet } from '@rrharvey/whorl/metrics'
+import type { AnyScorer } from '@rrharvey/whorl/eval'
+import type { Renderer } from '@rrharvey/whorl/run'
 import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,

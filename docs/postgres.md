@@ -1,6 +1,6 @@
 # The Postgres driver
 
-<!-- covers: packages/postgres/src/** packages/postgres-stores/src/** -->
+<!-- covers: packages/postgres/src/** packages/postgres/src/stores/** -->
 
 `whorl-postgres` is a storage driver for a [host](./glossary.md#host) that already runs Postgres. A storage
 driver is the object that stores Whorl's log, the ordered list of every [event](./glossary.md#event). Use this
@@ -22,7 +22,7 @@ The driver also implements `watch`. Every append sends a Postgres notification w
 stream and its new tail. One connection per driver listens and wakes local readers. A
 notification is only a hint, so a lost one costs a reader some waiting and nothing else.
 
-`whorl-postgres-stores` puts the audit, metrics, eval and [host record](./glossary.md#host-record) stores in the same
+`whorl-postgres/stores` puts the audit, metrics, eval and [host record](./glossary.md#host-record) stores in the same
 schema.
 
 [`storage.md`](./storage.md) covers the driver interface.
@@ -128,19 +128,19 @@ readers one poll later.
 
 ## Stores in the same database
 
-`whorl-postgres-stores` keeps the audit, metrics, eval, dataset, experiment, execution
+`whorl-postgres/stores` keeps the audit, metrics, eval, dataset, experiment, execution
 and host record stores in the driver's schema. The tables are the SQLite stores' tables,
 with the same three changes the driver makes.
 
 <!-- docs-check setup
 import type { PostgresDriver } from '@rrharvey/whorl-postgres'
-import type { ConversationId } from '@rrharvey/whorl-events'
+import type { ConversationId } from '@rrharvey/whorl/events'
 declare const driver: PostgresDriver
 declare const conversationId: ConversationId
 -->
 
 ```ts
-import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres-stores'
+import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres/stores'
 
 const audit = await PostgresAuditStore.open(driver)
 const meter = await PostgresMetricsStore.open(driver)
@@ -160,7 +160,7 @@ const spend = await meter.totals({ conversationId })
   `createHostRecorder({ store })`. [`host-records.md`](./host-records.md) covers host
   records.
 
-The SQLite and Postgres stores run one body of tests from `whorl-store-conformance`, so
+The SQLite and Postgres stores run one body of tests from `whorl-testing/stores`, so
 the two cannot drift apart.
 
 ## What it costs

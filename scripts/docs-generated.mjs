@@ -30,7 +30,9 @@ const code = (text) => `\`${text}\``
 
 /** The table of every event type, from `EVENT_TYPES` in the events package. */
 async function eventTypes(root) {
-  const { EVENT_TYPES } = await import(join(root, 'packages', 'events', 'src', 'event-types.ts'))
+  const { EVENT_TYPES } = await import(
+    join(root, 'packages', 'whorl', 'src', 'events', 'event-types.ts')
+  )
   const stream = { run: 'run', conversation: 'conversation', either: 'run or conversation' }
   const rows = EVENT_TYPES.map((entry) => [
     code(entry.type),
@@ -42,7 +44,7 @@ async function eventTypes(root) {
 }
 
 function protocolSchema(root) {
-  const path = join(root, 'packages', 'browser', 'protocol', 'client-protocol.schema.json')
+  const path = join(root, 'packages', 'whorl', 'protocol', 'client-protocol.schema.json')
   return JSON.parse(readFileSync(path, 'utf8')).$defs
 }
 

@@ -1,6 +1,6 @@
 # Events reference
 
-<!-- covers: packages/events/src/** -->
+<!-- covers: packages/whorl/src/events/** -->
 
 Every [event](./glossary.md#event) Whorl writes is an envelope plus a payload. The envelope answers, years
 later, who did this, in which conversation, and in what order. The payload carries the
@@ -28,8 +28,8 @@ This page covers the envelope, the names and the reader rules.
 
 ## The envelope
 
-The event type is [`WhorlEvent`](./reference/api/@rrharvey/whorl-events.md#whorlevent)
-in `@rrharvey/whorl-events`. Its envelope fields:
+The event type is [`WhorlEvent`](./reference/api/@rrharvey/whorl/events.md#whorlevent)
+in `@rrharvey/whorl/events`. Its envelope fields:
 
 | Field                                            | What it holds                                                        |
 | ------------------------------------------------ | -------------------------------------------------------------------- |
@@ -130,7 +130,7 @@ content goes to the [blob](./glossary.md#blob) store ([`content-parts.md`](./con
 
 ## Reader rules
 
-[`packages/events/README.md`](../packages/events/README.md) publishes these rules for
+[`packages/events/README.md`](../packages/whorl/src/events/README.md) publishes these rules for
 anyone writing a reader. Change both together.
 
 - **Ignore what you do not know.** Unknown types and unknown fields are skipped. So adding

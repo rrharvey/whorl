@@ -429,8 +429,7 @@ function checkExamples(examples, problems) {
       noUnusedParameters: false,
       types: ['node'],
       paths: {
-        '@rrharvey/whorl-*': [relative(dir, join(ROOT, 'packages', '*', 'src', 'index.ts'))],
-        ...subpathEntries(dir),
+        ...packageEntries(dir),
       },
     },
     include: ['**/*.ts'],
@@ -479,7 +478,7 @@ function stripJsonComments(text) {
 }
 
 function packagesVersion() {
-  return JSON.parse(readFileSync(join(ROOT, 'packages', 'events', 'package.json'), 'utf8')).version
+  return JSON.parse(readFileSync(join(ROOT, 'packages', 'whorl', 'package.json'), 'utf8')).version
 }
 
 async function checkGenerated(file) {
@@ -541,19 +540,19 @@ function globPattern(glob) {
 }
 
 /**
- * A path for each subpath entry a package exports, such as
- * `@rrharvey/whorl-run/testing`, pointing at the source file it is built from.
+ * A path for each entry a package exports, such as `@rrharvey/whorl` or
+ * `@rrharvey/whorl/run`, pointing at the source file it is built from.
  */
-function subpathEntries(dir) {
+function packageEntries(dir) {
   const paths = {}
   for (const name of readdirSync(join(ROOT, 'packages'))) {
     const manifestPath = join(ROOT, 'packages', name, 'package.json')
     if (!existsSync(manifestPath)) continue
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     for (const [key, target] of Object.entries(manifest.exports ?? {})) {
-      if (key === '.' || typeof target !== 'object' || typeof target.default !== 'string') continue
+      if (typeof target !== 'object' || typeof target.default !== 'string') continue
       const source = target.default.replace(/^\.\/dist\//, 'src/').replace(/\.js$/, '.ts')
-      paths[`${manifest.name}/${key.slice(2)}`] = [
+      paths[key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`] = [
         relative(dir, join(ROOT, 'packages', name, source)),
       ]
     }

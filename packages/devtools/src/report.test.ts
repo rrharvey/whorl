@@ -1,13 +1,13 @@
-import { openConversation, type ConversationWriter } from '@rrharvey/whorl-conversation'
+import { openConversation, type ConversationWriter } from '@rrharvey/whorl/conversation'
 import {
   eventId,
   runId as toRunId,
   toolCallId as toToolCallId,
   type DurableEvent,
   type RunId,
-} from '@rrharvey/whorl-events'
-import type { StorageDriver } from '@rrharvey/whorl-log'
-import { staticPriceSheet, totalUp, type HostRecord } from '@rrharvey/whorl-metrics'
+} from '@rrharvey/whorl/events'
+import type { StorageDriver } from '@rrharvey/whorl/log'
+import { staticPriceSheet, totalUp, type HostRecord } from '@rrharvey/whorl/metrics'
 import {
   expireSuspension,
   inlineText,
@@ -19,9 +19,9 @@ import {
   TOOL_CALL_COMPLETED,
   TOOL_CALL_STARTED,
   type TurnRequest,
-} from '@rrharvey/whorl-run'
-import { SqliteDriver } from '@rrharvey/whorl-sqlite'
-import { toolRegistry, type ToolResult } from '@rrharvey/whorl-tools'
+} from '@rrharvey/whorl/run'
+import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { toolRegistry, type ToolResult } from '@rrharvey/whorl/tools'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { metricsOf, type ReadStream } from './cost.js'
 import {

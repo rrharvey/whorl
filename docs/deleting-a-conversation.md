@@ -1,6 +1,6 @@
 # Deleting a conversation
 
-<!-- covers: packages/conversation/src/destroy.ts packages/log/src/gate.ts packages/eval/src/erasure.ts packages/devtools/src/deletion.ts -->
+<!-- covers: packages/whorl/src/conversation/destroy.ts packages/whorl/src/log/gate.ts packages/whorl/src/eval/erasure.ts packages/devtools/src/deletion.ts -->
 
 Deletion is where "the [log](./glossary.md#log) is forever" collides with "someone asked us to erase their
 data." So it takes more than a `DELETE` statement. Deletion happens in two steps. The
