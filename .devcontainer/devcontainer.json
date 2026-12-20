@@ -5,7 +5,7 @@
   // Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
   "image": "mcr.microsoft.com/devcontainers/typescript-node:4-24-trixie",
   "containerEnv": {
-    "TZ": "${localEnv:TZ:America/Chicago}",
+    "TZ": "${localEnv:TZ:UTC}",
     // Puts .claude.json inside ~/.claude, which the volume below persists.
     // Left at its default it sits at ~/.claude.json, on the container
     // filesystem, and a rebuild drops the login and onboarding state.
@@ -13,12 +13,7 @@
   },
   // ~/.claude survives a rebuild. It holds user settings, the status line
   // script, credentials, transcripts, and memory.
-  // The recipe repo sits next to this one on the host, and the bind mount
-  // makes it readable and writable from inside the container.
-  "mounts": [
-    "source=whorl-claude-home,target=/home/node/.claude,type=volume",
-    "source=${localWorkspaceFolder}/../host-app,target=/workspaces/host-app,type=bind"
-  ],
+  "mounts": ["source=whorl-claude-home,target=/home/node/.claude,type=volume"],
   "postCreateCommand": "./.devcontainer/post-create.sh",
   "features": {
     "ghcr.io/devcontainers/features/github-cli:1": {},
