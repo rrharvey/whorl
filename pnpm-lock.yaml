@@ -269,6 +269,25 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  examples/web-host:
+    dependencies:
+      '@rrharvey/whorl':
+        specifier: workspace:^
+        version: link:../../packages/whorl
+      '@rrharvey/whorl-anthropic':
+        specifier: workspace:^
+        version: link:../../packages/anthropic
+      '@rrharvey/whorl-postgres':
+        specifier: workspace:^
+        version: link:../../packages/postgres
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.13.3
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   packages/anthropic:
     dependencies:
       '@anthropic-ai/sdk':

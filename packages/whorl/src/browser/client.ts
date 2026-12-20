@@ -14,7 +14,7 @@ import {
   type NodeId,
   type RunId,
   type ToolCallId,
-} from '../events/index.js'
+} from '../events/ids.js'
 import { currentPath, pathTo, type ConversationTree } from './fold.js'
 import type { ToolCallProgress } from './reconcile.js'
 import { EMPTY_FOLDED_STATE, foldEvent, resetProvisional, type FoldedState } from './state.js'

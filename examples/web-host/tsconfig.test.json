@@ -1,0 +1,12 @@
+{
+  // Type-checks the server and its test. The page has its own config, because
+  // it runs in a browser and sees the DOM instead of Node.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false
+  },
+  "exclude": ["src/page/**"]
+}
