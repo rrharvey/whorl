@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Writes the API reference pages in docs/reference/api from the TSDoc comments in packages/*/src",
+  "license": "MIT",
   "type": "module",
   "devDependencies": {
     "@types/node": "catalog:",

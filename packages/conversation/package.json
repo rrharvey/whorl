@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-conversation",
   "version": "1.15.0",
   "description": "The conversation tree: a fold over the log, and the commands that move its head",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

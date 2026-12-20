@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-openai",
   "version": "1.15.0",
   "description": "The OpenAI renderer and model adapter",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

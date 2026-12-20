@@ -1,0 +1,35 @@
+name: Bug
+description: Whorl does something other than what its docs say.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what Whorl did. Paste the error or the event that looks wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened, and the docs page that says so if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest agent definition or test that shows it. A scripted model is enough; no API key is needed.
+  - type: input
+    id: version
+    attributes:
+      label: Whorl version
+      placeholder: '1.15.0'
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Node version and storage driver
+      placeholder: Node 24.1, SQLite

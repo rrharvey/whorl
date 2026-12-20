@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-http",
   "version": "1.15.0",
   "description": "An HTTP host: SSE event stream plus the request/response commands that drive a run",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

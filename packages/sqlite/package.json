@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-sqlite",
   "version": "1.15.0",
   "description": "The reference storage driver, on node:sqlite",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-sqlite-stores",
   "version": "1.15.0",
   "description": "Durable audit, metrics, and eval stores on the reference SQLite file",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

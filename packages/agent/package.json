@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-agent",
   "version": "1.15.0",
   "description": "defineAgent, createAgent and tool: describe an agent once and run it anywhere",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

@@ -2,6 +2,7 @@
   "name": "@rrharvey/whorl-log",
   "version": "1.15.0",
   "description": "The durable event log: the storage driver interface, and the writer that owns buffering and seq",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rrharvey/whorl.git",

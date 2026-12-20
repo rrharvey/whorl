@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "An agent framework built on an append-only event log",
+  "license": "MIT",
   "author": "Ryan Harvey",
   "repository": {
     "type": "git",
