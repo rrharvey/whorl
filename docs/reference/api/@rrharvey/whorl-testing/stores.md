@@ -18,8 +18,9 @@ projections and the record shapes, and nothing about any one database.
 
 ### DurableAuditStore
 
-Where audit records go. Keyed by record id and reader name, so folding the
-same event twice leaves one record.
+**`Stable`**
+
+An audit store whose reads return promises, as every durable driver's do.
 
 #### Extends
 
@@ -128,7 +129,9 @@ records(query?): Promise<readonly AuditRecord[]>;
 
 ### DurableEvalStore
 
-Keyed by record id and reader name, so folding the same event twice leaves one row.
+**`Stable`**
+
+An eval store whose reads return promises, as every durable driver's do.
 
 #### Extends
 
@@ -247,7 +250,9 @@ summarize(query?): Promise<readonly ScoreSummary[]>;
 
 ### DurableMetricsStore
 
-Keyed by record id and reader name, so folding the same event twice leaves one row.
+**`Stable`**
+
+A metrics store whose reads return promises, as every durable driver's do.
 
 #### Extends
 
@@ -364,71 +369,9 @@ totals(query?): Promise<MetricsTotals>;
 
 ***
 
-### HostRecordStoreFamily
-
-What a host record store hands the shared tests: a way to open fresh storage
-and a store on top of it.
-
-#### Type Parameters
-
-##### TStorage
-
-`TStorage`
-
-#### Methods
-
-##### close()?
-
-```ts
-close?(storage): Promise<void>;
-```
-
-Closes what `fresh`'s function opened. Leave it out when there is nothing to close.
-
-###### Parameters
-
-###### storage
-
-`TStorage`
-
-###### Returns
-
-`Promise`\<`void`\>
-
-##### fresh()
-
-```ts
-fresh(): Promise<() => Promise<TStorage>>;
-```
-
-Starts a case on storage nothing else has touched, and returns a function
-that opens it. The cases call that function a second time, after closing
-the first, to stand in for a restart. So every call must open the same
-storage.
-
-###### Returns
-
-`Promise`\<() => `Promise`\<`TStorage`\>\>
-
-##### open()
-
-```ts
-open(storage): Promise<HostRecordStore>;
-```
-
-###### Parameters
-
-###### storage
-
-`TStorage`
-
-###### Returns
-
-`Promise`\<[`HostRecordStore`](../whorl/metrics.md#hostrecordstore)\>
-
-***
-
 ### RecordQuery
+
+**`Stable`**
 
 The narrowing every record store's `records` takes.
 
@@ -474,7 +417,9 @@ readonly tenantId?: TenantId;
 
 ### ScoreRecordQuery
 
-The narrowing every record store's `records` takes.
+**`Stable`**
+
+A query for eval score records, narrowed the way the store kit checks it.
 
 #### Extends
 
@@ -561,6 +506,8 @@ readonly variantId?: string;
 ***
 
 ### StoreFamily
+
+**`Stable`**
 
 One family, as the kit drives it.
 
@@ -769,42 +716,13 @@ store opened over them should refuse.
 
 ## Functions
 
-### runHostRecordStoreConformance()
-
-```ts
-function runHostRecordStoreConformance<TStorage>(name, family): void;
-```
-
-Registers the shared vitest cases that every host record store must pass.
-Call it from a test file, once per store.
-
-#### Type Parameters
-
-##### TStorage
-
-`TStorage`
-
-#### Parameters
-
-##### name
-
-`string`
-
-##### family
-
-[`HostRecordStoreFamily`](#hostrecordstorefamily)\<`TStorage`\>
-
-#### Returns
-
-`void`
-
-***
-
 ### runStoreConformance()
 
 ```ts
 function runStoreConformance<TDriver>(name, family): void;
 ```
+
+**`Stable`**
 
 Registers the suite. Call it inside a test file.
 

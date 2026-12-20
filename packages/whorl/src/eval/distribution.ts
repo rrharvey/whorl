@@ -28,7 +28,11 @@ import type { CaseId } from './case.js'
 import type { ExperimentExecution, VariantState } from './execution.js'
 import type { ScoreRecord } from './record.js'
 
-/** One case's trials under one variant and one scorer. */
+/**
+ * One case's trials under one variant and one scorer.
+ *
+ * @stable
+ */
 export interface CaseDistribution {
   readonly caseRef: CaseId
   /** Rows for this case under this variant and scorer. */
@@ -51,6 +55,8 @@ export interface CaseDistribution {
  * Grouped by scorer **and version**, and never merged across versions, for the
  * reason a score summary is not: two versions of a scorer are two different
  * measurements.
+ *
+ * @stable
  */
 export interface VariantDistribution {
   readonly variantId: string
@@ -80,7 +86,11 @@ export interface VariantDistribution {
   readonly perCase: readonly CaseDistribution[]
 }
 
-/** Which scores to summarize: by reader, scorer and variant. */
+/**
+ * Which scores to summarize: by reader, scorer and variant.
+ *
+ * @stable
+ */
 export interface DistributionQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -103,6 +113,8 @@ export interface DistributionQuery {
  * A variant with no rows produces no group. That is not it being hidden — the
  * execution's own `variants` list says what happened to it and why, which is
  * more than an empty row could.
+ *
+ * @advanced
  */
 export function distributionsOf(
   execution: ExperimentExecution,

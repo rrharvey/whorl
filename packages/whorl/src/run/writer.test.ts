@@ -5,7 +5,6 @@ import {
 } from '../conversation/index.js'
 import {
   conversationId,
-  decodeEvent,
   principalId,
   stepId,
   tenantId,
@@ -15,8 +14,8 @@ import {
   type EventId,
   type NodeId,
 } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import {
-  streamKey,
   type AppendHandle,
   type BlobRecord,
   type Checkpoint,
@@ -29,6 +28,7 @@ import {
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { streamKey } from '../log/stream.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inlineText } from './content.js'

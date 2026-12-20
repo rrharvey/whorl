@@ -25,10 +25,16 @@ import { readStream, RUN_CANCELLED, RUN_COMPLETED, RUN_FAILED } from '../run/ind
  * `unfinished` is a run whose stream has no ending on it: it is still going, or
  * the process died. Either way it is not a finished exchange, and a case cut
  * out of one would be cut at a point nothing chose.
+ *
+ * @stable
  */
 export type RunOutcome = 'completed' | 'failed' | 'cancelled' | 'unfinished'
 
-/** A run in the log, with how it ended and its parent run if it has one. */
+/**
+ * A run in the log, with how it ended and its parent run if it has one.
+ *
+ * @stable
+ */
 export interface RecordedRun {
   readonly runId: RunId
   readonly outcome: RunOutcome
@@ -39,6 +45,8 @@ export interface RecordedRun {
 /**
  * Which finished runs to capture as cases: one in every so many successes, and
  * optionally every failure.
+ *
+ * @stable
  */
 export interface SamplingRule {
   /**
@@ -65,6 +73,8 @@ export interface SamplingRule {
  *
  * One read per run stream. A conversation holds few runs, so this is not where
  * the time goes, and it is the same walk fixture loading already makes.
+ *
+ * @advanced
  */
 export async function listRecordedRuns(
   driver: StorageDriver,
@@ -87,7 +97,11 @@ export async function listRecordedRuns(
   return runs
 }
 
-/** The same, for a caller that already has the records rather than the driver. */
+/**
+ * The same, for a caller that already has the records rather than the driver.
+ *
+ * @internal
+ */
 export function outcomeOf(events: readonly { readonly type: string }[]): RunOutcome {
   for (const event of events) {
     if (event.type === RUN_COMPLETED) return 'completed'
@@ -97,7 +111,11 @@ export function outcomeOf(events: readonly { readonly type: string }[]): RunOutc
   return 'unfinished'
 }
 
-/** Which of these runs the rule says to capture, in the order they were given. */
+/**
+ * Which of these runs the rule says to capture, in the order they were given.
+ *
+ * @stable
+ */
 export function selectForCapture(
   runs: readonly RecordedRun[],
   rule: SamplingRule,

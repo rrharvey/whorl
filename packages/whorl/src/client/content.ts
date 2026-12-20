@@ -17,7 +17,8 @@
  * for free — an unrecognized string was never going to be `in` it.
  */
 
-import type { ContentHash, ContentPart, ContentTag } from '../events/index.js'
+import type { ContentHash, ContentPart } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 
 interface ClientContentBase {
   readonly mediaType: string
@@ -26,13 +27,21 @@ interface ClientContentBase {
   readonly tags: readonly ContentTag[]
 }
 
-/** Inline text, revealed. */
+/**
+ * Inline text, revealed.
+ *
+ * @stable
+ */
 export interface VisibleInlineContent extends ClientContentBase {
   readonly kind: 'inline'
   readonly data: string
 }
 
-/** A reference, revealed. The client still has to resolve it itself. */
+/**
+ * A reference, revealed. The client still has to resolve it itself.
+ *
+ * @stable
+ */
 export interface VisibleRefContent extends ClientContentBase {
   readonly kind: 'ref'
   readonly uri: string
@@ -44,12 +53,18 @@ export interface VisibleRefContent extends ClientContentBase {
  * dropped at emit alike — the client never gets to tell the two apart, because
  * from where it sits there is nothing else to tell: no data, no reference,
  * proof it was there.
+ *
+ * @stable
  */
 export interface RedactedContent extends ClientContentBase {
   readonly kind: 'redacted'
 }
 
-/** One content part as a client sees it: shown in full, shown as a reference, or redacted. */
+/**
+ * One content part as a client sees it: shown in full, shown as a reference, or redacted.
+ *
+ * @stable
+ */
 export type ClientContent = VisibleInlineContent | VisibleRefContent | RedactedContent
 
 /**
@@ -58,6 +73,8 @@ export type ClientContent = VisibleInlineContent | VisibleRefContent | RedactedC
  * arguments and results, dropped secrets — is redacted by default. The client
  * is the least trusted reader of the log, so anything not known to be safe
  * for it stays hidden unless the host says otherwise.
+ *
+ * @internal
  */
 export const DEFAULT_REVEAL_TAGS: ReadonlySet<ContentTag> = new Set([
   'user-content',
@@ -73,6 +90,8 @@ export const DEFAULT_REVEAL_TAGS: ReadonlySet<ContentTag> = new Set([
  * `revealTags`. Empty `tags` and unrecognized tags both fail that check, which
  * is what makes "untagged means restricted" (the taxonomy's rule for storage)
  * hold here too, with no separate case for it.
+ *
+ * @internal
  */
 export function projectContent(
   part: ContentPart,

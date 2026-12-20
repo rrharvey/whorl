@@ -26,7 +26,11 @@ import type { StorageDriver } from './driver.js'
 import { walkTail } from './gate.js'
 import type { StreamId } from './stream.js'
 
-/** How far one reader is behind on one stream. */
+/**
+ * How far one reader is behind on one stream.
+ *
+ * @stable
+ */
 export interface ReaderLag {
   readonly reader: string
   readonly stream: StreamId
@@ -38,7 +42,11 @@ export interface ReaderLag {
   readonly lag: number
 }
 
-/** How many records to read at a time while measuring lag. */
+/**
+ * How many records to read at a time while measuring lag.
+ *
+ * @stable
+ */
 export interface ReaderLagOptions {
   /** Records per read while walking to the end. Defaults to 256. */
   readonly batchSize?: number
@@ -46,7 +54,11 @@ export interface ReaderLagOptions {
 
 const DEFAULT_BATCH_SIZE = 256
 
-/** Reads one reader's position on one stream, and how far that is from the end. */
+/**
+ * Reads one reader's position on one stream, and how far that is from the end.
+ *
+ * @stable
+ */
 export async function readerLag(
   driver: StorageDriver,
   reader: string,

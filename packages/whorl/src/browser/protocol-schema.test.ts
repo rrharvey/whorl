@@ -26,7 +26,6 @@ import {
 } from '../conversation/index.js'
 import {
   conversationId,
-  eventId,
   principalId,
   runId,
   tenantId,
@@ -34,6 +33,7 @@ import {
   traceId,
   type WhorlEvent,
 } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import {
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_DENIED,
@@ -42,7 +42,8 @@ import {
   RUN_STATUS_CHANGED,
   TOOL_CALL_EXPIRED,
 } from '../run/index.js'
-import { ToolError, toolRegistry, type ReadOnlyTool, type ToolDeclaration } from '../tools/index.js'
+import { toolRegistry, type ReadOnlyTool, type ToolDeclaration } from '../tools/index.js'
+import { ToolError } from '../tools/execute.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { everyForwardedType, frame } from './protocol-fixtures.test-support.js'
 import { protocolValidator } from './protocol-schema.test-support.js'

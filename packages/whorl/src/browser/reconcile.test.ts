@@ -1,5 +1,6 @@
 import type { ClientEvent } from '../client/index.js'
-import { conversationId, eventId, runId, stepId, toolCallId } from '../events/index.js'
+import { conversationId, runId, stepId, toolCallId } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import { applyClientEvent as applyToTree, EMPTY_TREE } from './fold.js'
 import { applyClientEvent, EMPTY_RECONCILED, reconcileAgainstTree } from './reconcile.js'

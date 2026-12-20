@@ -35,6 +35,8 @@ Scope, the same as the driver underneath it: single-user development and test.
 
 ### SqliteAuditStore
 
+**`Stable`**
+
 Keeps audit records in a SQLite database.
 
 #### Implements
@@ -179,7 +181,9 @@ trail would read it back differently, and a rebuild would reorder it.
 
 ### SqliteDatasetStore
 
-Where datasets, their cases and the cases' copied content are kept.
+**`Stable`**
+
+A dataset store that keeps eval datasets in SQLite.
 
 #### Implements
 
@@ -497,6 +501,8 @@ case survive.
 
 ### SqliteEvalStore
 
+**`Stable`**
+
 Keeps eval scores in a SQLite database.
 
 #### Implements
@@ -685,17 +691,9 @@ default lives.
 
 ### SqliteExecutionStore
 
-Where executions go.
+**`Stable`**
 
-Separate from the declaration store because the two rows have opposite rules:
-a declaration is written once and never changed, and an execution is written
-when it starts and again when it stops. Keyed on `experimentRef`, so writing
-one twice leaves one row.
-
-Not a projection, and never registered with the deletion gate — for the same
-reason the dataset and declaration stores are not. A reader that holds a
-person's erasure until it has caught up should be a reader that keeps what it
-read, and this store's rows are configuration and bookkeeping.
+An execution store that keeps eval executions in SQLite.
 
 #### Implements
 
@@ -789,7 +787,9 @@ record(execution): Promise<void>;
 
 ### SqliteExperimentStore
 
-Where experiment declarations and their executions are kept.
+**`Stable`**
+
+An experiment store that keeps eval experiments in SQLite.
 
 #### Implements
 
@@ -896,7 +896,9 @@ Every version of one experiment, oldest first. Empty when there is no such exper
 
 ### SqliteHostRecordStore
 
-Where a recorder keeps its rows.
+**`Stable`**
+
+A host record store that keeps the records a host writes beside its runs in SQLite.
 
 #### Implements
 
@@ -1003,6 +1005,8 @@ readonly [`RunId`](events.md#runid)[]
 ***
 
 ### SqliteMetricsStore
+
+**`Stable`**
 
 Keeps metrics rows in a SQLite database.
 
@@ -1172,6 +1176,8 @@ That is fine for one machine's database and would not be for a real one.
 
 ### AuditQuery
 
+**`Stable`**
+
 Filters for reading audit records back from a [SqliteAuditStore](#sqliteauditstore). Every
 field is optional, and each one narrows the result.
 
@@ -1216,6 +1222,8 @@ readonly tenantId?: TenantId;
 ***
 
 ### EvalQuery
+
+**`Stable`**
 
 Filters for reading scores back from a [SqliteEvalStore](#sqliteevalstore). Every field
 is optional, and each one narrows the result.
@@ -1296,6 +1304,8 @@ One variant's rows. The baseline's are under its own reserved id, never under no
 
 ### MetricsQuery
 
+**`Stable`**
+
 Filters for reading metrics rows back from a [SqliteMetricsStore](#sqlitemetricsstore).
 Every field is optional, and each one narrows the result.
 
@@ -1346,6 +1356,8 @@ readonly tenantId?: TenantId;
 ```ts
 const STORE_SCHEMA_VERSION: 1 = 1;
 ```
+
+**`Stable`**
 
 Bumped whenever the tables below change shape. Nothing is published, so there
 is no migration path: delete the development database and let it rebuild.

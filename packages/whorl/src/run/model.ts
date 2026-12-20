@@ -26,6 +26,8 @@ import type { ProviderRequest, Renderer } from './render.js'
  * different facts that look identical in the transcript. `other` is where a
  * provider-specific reason lands, so a new one never becomes an unreadable
  * event.
+ *
+ * @stable
  */
 export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
 
@@ -37,6 +39,8 @@ export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | '
  * framework only stores and adds them. The input side splits into three counts
  * that never overlap, so their sum is everything the request sent and each one
  * can carry its own price.
+ *
+ * @stable
  */
 export interface NormalizedUsage {
   /**
@@ -59,14 +63,22 @@ export interface NormalizedUsage {
   readonly reasoningTokens?: number
 }
 
-/** The usage a model call reported, normalized for Whorl, plus the provider's own object. */
+/**
+ * The usage a model call reported, normalized for Whorl, plus the provider's own object.
+ *
+ * @stable
+ */
 export interface ModelUsage {
   readonly normalized: NormalizedUsage
   /** The provider's own object, verbatim. The framework never reads it. */
   readonly provider: unknown
 }
 
-/** One piece of output as it arrived. The writer assigns its anchor and index. */
+/**
+ * One piece of output as it arrived. The writer assigns its anchor and index.
+ *
+ * @stable
+ */
 export interface ModelDelta {
   readonly kind: 'output' | 'reasoning' | 'tool-arguments'
   readonly text: string
@@ -79,6 +91,8 @@ export interface ModelDelta {
  *
  * Reported just before the wait begins, never awaited. The final failure is
  * not one of these. It arrives as a {@link ModelStreamError} instead.
+ *
+ * @stable
  */
 export interface ModelRetryNotice {
   /** 1-based. The attempt that failed. The retry will be attempt + 1. */
@@ -95,7 +109,11 @@ export interface ModelRetryNotice {
   readonly delayMs: number
 }
 
-/** Callbacks for streamed output and retries, and a signal to cancel the call. */
+/**
+ * Callbacks for streamed output and retries, and a signal to cancel the call.
+ *
+ * @stable
+ */
 export interface SendOptions {
   /** Called as bytes arrive, never awaited. A slow consumer must not skew timing. */
   readonly onDelta?: (delta: ModelDelta) => void
@@ -104,7 +122,11 @@ export interface SendOptions {
   readonly signal?: AbortSignal
 }
 
-/** What arrived before the stream broke. Enough to write an honest partial record. */
+/**
+ * What arrived before the stream broke. Enough to write an honest partial record.
+ *
+ * @stable
+ */
 export interface PartialResponse {
   readonly parts: readonly ContentPart[]
   readonly deltaCount: number
@@ -122,7 +144,11 @@ export interface PartialResponse {
   readonly toolCalls?: readonly ToolCall[]
 }
 
-/** A whole answer. The same shape as a partial one, plus what only a finished response has. */
+/**
+ * A whole answer. The same shape as a partial one, plus what only a finished response has.
+ *
+ * @stable
+ */
 export interface ModelResponse extends PartialResponse {
   readonly reasoning?: ProviderReasoning
   readonly stopReason: StopReason
@@ -137,6 +163,8 @@ export interface ModelResponse extends PartialResponse {
  * `firstTokenAt` would then measure the consumer's event loop rather than the
  * provider. The completed response is the return value, so no caller can
  * consume the stream and forget to ask for the result.
+ *
+ * @stable
  */
 export interface ModelAdapter {
   readonly providerId: string
@@ -150,6 +178,8 @@ export interface ModelAdapter {
  * `send`'s success type stays a plain {@link ModelResponse} and a caller that
  * only handles the happy path cannot silently treat half an answer as a whole
  * one.
+ *
+ * @advanced
  */
 export class ModelStreamError extends Error {
   override readonly name = 'ModelStreamError'
@@ -174,6 +204,8 @@ export class ModelStreamError extends Error {
  * One model provider as a single value: the renderer that builds its requests
  * and the adapter that sends them. A provider package builds one, such as
  * `anthropicProvider()`, and a host passes it wherever an agent runs.
+ *
+ * @stable
  */
 export interface ModelProvider {
   readonly renderer: Renderer

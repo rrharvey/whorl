@@ -127,9 +127,18 @@ export type {
 
 const DEFAULT_DB = 'data/agent.db'
 
+/**
+ * Everything `createAgent` takes: the agent's definition and how to serve it.
+ *
+ * @stable
+ */
 export interface CreateAgentOptions extends AgentDefinitionOptions, AgentServeOptions {}
 
-/** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
+/**
+ * Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
+ *
+ * @stable
+ */
 export interface AgentServeOptions {
   /** The model provider every turn talks to, such as `anthropicProvider()`. */
   readonly provider: ModelProvider
@@ -182,6 +191,8 @@ export interface AgentServeOptions {
  * reads it from `<db>.secret-key` beside the database it opens, and generates
  * that file on the first run. It has the same shape as `ConfigHostOptions` in
  * `@rrharvey/whorl-devtools`.
+ *
+ * @stable
  */
 export interface AgentHostOptions extends AgentRunConfig {
   readonly secretHashKey?: SecretHashKey
@@ -193,6 +204,8 @@ export interface AgentHostOptions extends AgentRunConfig {
  * The shape `whorl-dev --config` loads: a database path, a host to run turns
  * with and, when given, the price sheet, the host records provider, the
  * recorder, the readers a delete waits for and any more renderers.
+ *
+ * @stable
  */
 export interface AgentConfig {
   readonly db: string
@@ -210,6 +223,8 @@ export interface AgentConfig {
  * It reads and writes no files. `whorl-dev` finds the secret key the keyed
  * hashes need once it knows which database it opens, in `<db>.secret-key`
  * beside it.
+ *
+ * @stable
  */
 export function agentServeConfig(
   definition: AgentDefinition,
@@ -230,7 +245,11 @@ export function agentServeConfig(
   }
 }
 
-/** Defines an agent and places it in `whorl-dev`, in one call. */
+/**
+ * Defines an agent and places it in `whorl-dev`, in one call.
+ *
+ * @stable
+ */
 export function createAgent(options: CreateAgentOptions): AgentConfig {
   return agentServeConfig(defineAgent(options), options)
 }

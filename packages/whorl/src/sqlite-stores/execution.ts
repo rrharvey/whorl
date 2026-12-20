@@ -20,10 +20,16 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type { ExecutionStore, ExperimentExecution, ExperimentId } from '../eval/index.js'
+import type { ExecutionStore, ExperimentExecution } from '../eval/index.js'
+import type { ExperimentId } from '../eval/experiment.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asText, prepareStoreSchema } from './schema.js'
 
+/**
+ * An execution store that keeps eval executions in SQLite.
+ *
+ * @stable
+ */
 export class SqliteExecutionStore implements ExecutionStore {
   readonly #database: DatabaseSync
 

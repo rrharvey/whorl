@@ -24,7 +24,11 @@ import type { HostOptions } from './host.js'
 
 export type { ReplayResult, RunAddress, RunTaint }
 
-/** Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`. */
+/**
+ * Everything `replayRun` needs, minus what a caller already fixed in `HostOptions`.
+ *
+ * @internal
+ */
 export type ReplayInput = Omit<
   ReplayRequest,
   | 'driver'
@@ -38,7 +42,11 @@ export type ReplayInput = Omit<
   | 'secretHashKey'
 >
 
-/** Replays a recorded run with the host's agent and records the result as a new eval run. */
+/**
+ * Replays a recorded run with the host's agent and records the result as a new eval run.
+ *
+ * @internal
+ */
 export async function runReplay(
   driver: StorageDriver,
   host: HostOptions,
@@ -68,6 +76,8 @@ export async function runReplay(
  * The version travels with it — a prompt edited without a new version string
  * still counts as a different variant for anyone reading the replay back, so
  * this refuses to reuse the recorded one silently and requires a fresh one.
+ *
+ * @internal
  */
 export async function editPrompt(
   driver: StorageDriver,
@@ -88,7 +98,11 @@ export async function editPrompt(
   )
 }
 
-/** Where a replay stopped being comparable to the recording it came from. */
+/**
+ * Where a replay stopped being comparable to the recording it came from.
+ *
+ * @internal
+ */
 export async function compareRuns(
   driver: StorageDriver,
   replay: RunAddress,

@@ -1,9 +1,9 @@
 import {
-  foldStream,
   openConversation,
   type CommandContext,
   type ConversationWriter,
 } from '../conversation/index.js'
+import { foldStream } from '../conversation/fold.js'
 import {
   conversationId,
   principalId,
@@ -16,10 +16,10 @@ import {
 import type { ToolCall } from '../conversation/index.js'
 import { toolCallId } from '../events/index.js'
 import { StreamDestroyedError, type ConversationScope, type StorageDriver } from '../log/index.js'
-import { emptySlotState, type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { type SlotDeclaration, type SlotOperation } from '../slots/index.js'
+import { emptySlotState } from '../slots/fold.js'
 import {
   idempotencyKey,
-  ToolError,
   toolRegistry,
   type ToolArguments,
   type ToolContext,
@@ -27,6 +27,7 @@ import {
   type ToolHandler,
   type ToolResult,
 } from '../tools/index.js'
+import { ToolError } from '../tools/execute.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { CompactionOutcome } from './compaction.js'

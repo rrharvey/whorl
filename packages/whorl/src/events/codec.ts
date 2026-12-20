@@ -24,7 +24,11 @@ import { parseEnvelope, type ParseResult } from './parse.js'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-/** Turns an event into the bytes the log stores. */
+/**
+ * Turns an event into the bytes the log stores.
+ *
+ * @advanced
+ */
 export function encodeEvent(event: WhorlEvent): Uint8Array {
   return encoder.encode(JSON.stringify(event))
 }
@@ -37,6 +41,8 @@ export function encodeEvent(event: WhorlEvent): Uint8Array {
  * So malformed bytes and malformed JSON come back as issues instead of a
  * thrown error, in the same `{ ok: false, issues }` shape a failed envelope
  * check uses.
+ *
+ * @internal
  */
 export function decodeEvent(bytes: Uint8Array): ParseResult<WhorlEvent> {
   let parsed: unknown

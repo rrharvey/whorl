@@ -20,8 +20,6 @@ import {
 import type { StorageDriver } from '../log/index.js'
 import {
   inlineText,
-  ModelStreamError,
-  proposalHookRegistry,
   readStream,
   type ModelAdapter,
   type ModelResponse,
@@ -30,6 +28,8 @@ import {
   type RenderInput,
   type Renderer,
 } from '../run/index.js'
+import { ModelStreamError } from '../run/model.js'
+import { proposalHookRegistry } from '../run/hook.js'
 import {
   toolRegistry,
   type ToolContext,

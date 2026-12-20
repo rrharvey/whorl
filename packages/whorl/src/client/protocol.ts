@@ -17,22 +17,42 @@
  * package already.
  */
 
-/** The version of the client protocol this code speaks. */
+/**
+ * The version of the client protocol this code speaks.
+ *
+ * @stable
+ */
 export const CLIENT_PROTOCOL_VERSION = 1
 
-/** The request and response header that names the protocol version. */
+/**
+ * The request and response header that names the protocol version.
+ *
+ * @stable
+ */
 export const CLIENT_PROTOCOL_HEADER = 'Whorl-Protocol'
 
-/** The `error` code in the body of a 406 refusal. */
+/**
+ * The `error` code in the body of a 406 refusal.
+ *
+ * @internal
+ */
 export const UNSUPPORTED_PROTOCOL = 'unsupported-protocol'
 
-/** The body of a 406: the refusal code and every version the host can speak. */
+/**
+ * The body of a 406: the refusal code and every version the host can speak.
+ *
+ * @internal
+ */
 export interface UnsupportedProtocolBody {
   readonly error: typeof UNSUPPORTED_PROTOCOL
   readonly supported: readonly number[]
 }
 
-/** The `data` of the `caught-up` frame: the version this connection speaks. */
+/**
+ * The `data` of the `caught-up` frame: the version this connection speaks.
+ *
+ * @internal
+ */
 export interface CaughtUpData {
   readonly protocol: number
 }
@@ -41,6 +61,8 @@ export interface CaughtUpData {
  * Reads a `Whorl-Protocol` header value. Returns the version, or undefined
  * for a missing header or anything other than a positive whole number written
  * in plain digits.
+ *
+ * @internal
  */
 export function parseProtocolVersion(value: string | null): number | undefined {
   if (value === null) return undefined

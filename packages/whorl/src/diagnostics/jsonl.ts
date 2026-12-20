@@ -34,7 +34,11 @@ import { dirname } from 'node:path'
 import type { DiagnosticRecord } from './record.js'
 import type { DiagnosticSink } from './sink.js'
 
-/** Where a {@link JsonlDiagnosticSink} writes, and how it batches. */
+/**
+ * Where a {@link JsonlDiagnosticSink} writes, and how it batches.
+ *
+ * @stable
+ */
 export interface JsonlSinkOptions {
   /** The file to write. Its directory is created if missing. */
   readonly path: string
@@ -73,6 +77,8 @@ const DEFAULT_MAX_BUFFERED = 10_000
 /**
  * A sink that writes diagnostic records to a file, one JSON record per line. It
  * buffers records and writes them in batches.
+ *
+ * @stable
  */
 export class JsonlDiagnosticSink implements DiagnosticSink {
   readonly #options: Required<Omit<JsonlSinkOptions, 'onError'>>
@@ -214,6 +220,8 @@ export class JsonlDiagnosticSink implements DiagnosticSink {
  * A line that will not parse is skipped rather than thrown on. The last line of
  * a file being written to may be half there, and refusing to show any of the
  * others because of it would be the wrong trade for a debugging aid.
+ *
+ * @stable
  */
 export async function readJsonlTail(
   path: string,

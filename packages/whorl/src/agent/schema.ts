@@ -7,13 +7,21 @@
 
 import type { ToolArguments } from '../tools/index.js'
 
-/** One problem a schema found in a value: what is wrong, and where. */
+/**
+ * One problem a schema found in a value: what is wrong, and where.
+ *
+ * @stable
+ */
 export interface SchemaIssue {
   readonly message: string
   readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }> | undefined
 }
 
-/** A schema's answer for one value: the parsed value, or the issues it found. */
+/**
+ * A schema's answer for one value: the parsed value, or the issues it found.
+ *
+ * @stable
+ */
 export type SchemaResult<Output> =
   | { readonly value: Output; readonly issues?: undefined }
   | { readonly issues: readonly SchemaIssue[] }
@@ -22,6 +30,8 @@ export type SchemaResult<Output> =
  * A schema that can both check a value and describe itself as JSON Schema.
  * `tool()` takes one as `inputSchema`, sends the model the JSON Schema it
  * describes, and checks each call's arguments with `validate` before `run`.
+ *
+ * @stable
  */
 export interface StandardToolSchema<Input = unknown, Output = Input> {
   readonly '~standard': {
@@ -38,10 +48,18 @@ export interface StandardToolSchema<Input = unknown, Output = Input> {
   }
 }
 
-/** What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself. */
+/**
+ * What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself.
+ *
+ * @stable
+ */
 export type ToolInputSchema = Readonly<Record<string, unknown>> | StandardToolSchema
 
-/** The arguments `run` receives for a schema: the schema's output type, or plain JSON. */
+/**
+ * The arguments `run` receives for a schema: the schema's output type, or plain JSON.
+ *
+ * @stable
+ */
 export type ArgumentsOf<Schema extends ToolInputSchema> =
   Schema extends StandardToolSchema<unknown, infer Output> ? Output : ToolArguments
 

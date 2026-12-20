@@ -7,7 +7,8 @@
  * so an untagged part stays untagged and a secret that reached disk stays on it.
  */
 
-import type { ContentPart, ContentTag } from '../events/index.js'
+import type { ContentPart } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import type { SecretHasher } from './content.js'
 import type { MessageNode, MessageRole } from './node.js'
 
@@ -51,6 +52,8 @@ function drop(
  * A tag the caller set is never removed. Hosts may be stricter than the
  * framework and never looser, so a part that arrives already tagged is left
  * exactly as it came.
+ *
+ * @internal
  */
 export function tagAtEmit(
   part: ContentPart,
@@ -74,6 +77,8 @@ export function tagAtEmit(
  * every projection reads as "treat this as sensitive". So this half is offered
  * on its own: the part that must happen, without the part that would be a
  * guess.
+ *
+ * @internal
  */
 export function dropSecretAtEmit(part: ContentPart, hashSecret: SecretHasher): ContentPart {
   return part.tags.includes('secret') ? drop(part, part.tags, hashSecret) : part
@@ -89,6 +94,8 @@ export function dropSecretAtEmit(part: ContentPart, hashSecret: SecretHasher): C
  * the model — but "meant to" is not a guarantee. This tagging step is the
  * actual mechanism that catches one if it slips through and drops it before
  * it reaches the log.
+ *
+ * @internal
  */
 export function tagNodeAtEmit(node: MessageNode, hashSecret: SecretHasher): MessageNode {
   const implied = IMPLIED[node.role]

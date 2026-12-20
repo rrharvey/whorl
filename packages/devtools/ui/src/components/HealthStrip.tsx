@@ -19,7 +19,7 @@
  * projection that has not folded it yet, and only this can tell you which.
  */
 
-import type { HealthReport } from '../../../dist/index.js'
+import type { HealthReport } from '../../../dist/advanced.js'
 import { For, Show } from 'solid-js'
 import { formatMs } from '../format.js'
 

@@ -21,16 +21,20 @@ import {
   type ToolFulfiller,
 } from '../run/index.js'
 import {
-  defaultEvalSpec,
   type ToolDeclaration,
   type ToolEvalSpec,
   type ToolResult,
   type ToolSlotWrite,
 } from '../tools/index.js'
+import { defaultEvalSpec } from '../tools/eval.js'
 import type { FixtureSet } from './fixtures.js'
 import { createFixturePool, REPLAY_TIERS } from './match.js'
 
-/** What the replay fulfiller needs to answer tool calls from a recording. */
+/**
+ * What the replay fulfiller needs to answer tool calls from a recording.
+ *
+ * @internal
+ */
 export interface ReplayFulfillerOptions {
   /** Reads the source conversation's blobs, for a result the recording kept in one. */
   readonly driver: StorageDriver
@@ -51,6 +55,8 @@ export interface ReplayFulfillerOptions {
  *
  * Stateful and single-use. Fixtures are spent as they answer, so a second
  * replay needs a second one of these, built over a freshly loaded set.
+ *
+ * @internal
  */
 export function createReplayFulfiller(options: ReplayFulfillerOptions): ToolFulfiller {
   const { driver, fixtures, specs } = options

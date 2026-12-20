@@ -19,11 +19,14 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import { streamKey, type StreamId } from '../log/index.js'
+import { type StreamId } from '../log/index.js'
+import { streamKey } from '../log/stream.js'
 
 /**
  * Bumped whenever the tables below change shape. Nothing is published, so there
  * is no migration path: delete the development database and let it rebuild.
+ *
+ * @stable
  */
 export const STORE_SCHEMA_VERSION = 1
 

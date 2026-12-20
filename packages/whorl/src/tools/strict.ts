@@ -69,6 +69,8 @@ function walk(schema: unknown, path: string, issues: string[]): void {
  *
  * Each issue names where the object sits, starting from `inputSchema`, such as
  * `inputSchema.properties.location is an object without additionalProperties: false`.
+ *
+ * @internal
  */
 export function strictSchemaIssues(schema: Readonly<Record<string, unknown>>): string[] {
   const issues: string[] = []

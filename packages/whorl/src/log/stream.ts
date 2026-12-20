@@ -18,6 +18,8 @@ import type { ConversationId, RunId, TenantId } from '../events/index.js'
  * without decoding records first. The envelope makes it required on every
  * event, so tenancy was day-one. Adding it to the key later would change the
  * interface and break every driver written before then.
+ *
+ * @stable
  */
 export type StreamId =
   | {
@@ -32,7 +34,11 @@ export type StreamId =
       readonly runId: RunId
     }
 
-/** One conversation, and everything stored under it. */
+/**
+ * One conversation, and everything stored under it.
+ *
+ * @stable
+ */
 export interface ConversationScope {
   readonly tenantId: TenantId
   readonly conversationId: ConversationId
@@ -45,6 +51,8 @@ export interface ConversationScope {
  * The separator is a character the identifier constructors permit, so a crafted
  * id could in principle collide with a different stream. Each segment is length
  * -prefixed to close that off, which costs nothing and needs no upkeep.
+ *
+ * @advanced
  */
 export function streamKey(stream: StreamId): string {
   const parts =
@@ -54,7 +62,11 @@ export function streamKey(stream: StreamId): string {
   return parts.map((part) => `${part.length}:${part}`).join('/')
 }
 
-/** True when both name the same stream. */
+/**
+ * True when both name the same stream.
+ *
+ * @internal
+ */
 export function sameStream(a: StreamId, b: StreamId): boolean {
   return streamKey(a) === streamKey(b)
 }

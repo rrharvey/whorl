@@ -17,16 +17,17 @@
  */
 
 import type { DatabaseSync } from 'node:sqlite'
-import type {
-  ExperimentDeclaration,
-  ExperimentId,
-  ExperimentInput,
-  ExperimentStore,
-} from '../eval/index.js'
-import { resolveExperiment, wrongTenant } from '../eval/index.js'
+import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '../eval/index.js'
+import type { ExperimentId } from '../eval/experiment.js'
+import { resolveExperiment, wrongTenant } from '../eval/experiment-store.js'
 import type { SqliteDriver } from '../sqlite/index.js'
 import { asInteger, asText, prepareStoreSchema, transaction } from './schema.js'
 
+/**
+ * An experiment store that keeps eval experiments in SQLite.
+ *
+ * @stable
+ */
 export class SqliteExperimentStore implements ExperimentStore {
   readonly #database: DatabaseSync
 

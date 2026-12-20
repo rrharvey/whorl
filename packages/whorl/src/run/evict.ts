@@ -19,6 +19,8 @@ import type { Block } from './render.js'
  *
  * A tool result without its call is a transcript that lies about what happened,
  * so an assistant node and the tool result blocks after it are one group.
+ *
+ * @advanced
  */
 export interface Group {
   readonly blocks: readonly Block[]
@@ -32,7 +34,11 @@ export interface Group {
   readonly pinned: boolean
 }
 
-/** What dropping old turns to fit the budget kept and dropped. */
+/**
+ * What dropping old turns to fit the budget kept and dropped.
+ *
+ * @advanced
+ */
 export interface EvictionResult {
   readonly kept: readonly Group[]
   readonly dropped: readonly Group[]
@@ -55,6 +61,8 @@ interface Draft {
  * leading `tool` block with nothing ahead of it starts its own group rather
  * than being dropped on the floor — the tree should not produce one, and
  * silently losing it would be worse than carrying it.
+ *
+ * @internal
  */
 export function groupBlocks(
   blocks: readonly Block[],
@@ -85,7 +93,11 @@ export function groupBlocks(
   }))
 }
 
-/** `floor(budgetLimit * (1 - headroom))`. */
+/**
+ * `floor(budgetLimit * (1 - headroom))`.
+ *
+ * @internal
+ */
 export function evictionTarget(budgetLimit: number, headroom: number): number {
   return Math.floor(budgetLimit * (1 - headroom))
 }
@@ -98,6 +110,8 @@ export function evictionTarget(budgetLimit: number, headroom: number): number {
  *
  * Whole groups, never parts of them. A reader diffing the payload against the
  * tree can see a missing node; half a message looks like corruption.
+ *
+ * @advanced
  */
 export function evict(groups: readonly Group[], fixedCost: number, target: number): EvictionResult {
   let total = groups.reduce((sum, group) => sum + group.cost, fixedCost)

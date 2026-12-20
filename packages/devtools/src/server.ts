@@ -75,6 +75,8 @@ import { watchConversation } from './watch.js'
 /**
  * What the dev tools server reads and runs: the driver, and the host's agent
  * when it should send, replay or rebuild.
+ *
+ * @stable
  */
 export interface DevtoolsServerOptions {
   readonly driver: StorageDriver
@@ -127,7 +129,11 @@ export interface DevtoolsServerOptions {
   readonly labelTenant?: TenantLabeler
 }
 
-/** The dev tools HTTP server: a request listener, and a way to start listening. */
+/**
+ * The dev tools HTTP server: a request listener, and a way to start listening.
+ *
+ * @stable
+ */
 export interface DevtoolsServer {
   readonly requestListener: RequestListener
   /**
@@ -184,6 +190,8 @@ const DELETE_PATIENCE = { attempts: 6, delayMs: 500 }
 /**
  * Creates the dev tools HTTP server. It serves the web UI and the JSON routes
  * the UI and the CLI share.
+ *
+ * @stable
  */
 export function createDevtoolsServer(options: DevtoolsServerOptions): DevtoolsServer {
   const { driver } = options

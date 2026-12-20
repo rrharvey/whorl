@@ -1,4 +1,4 @@
-import type { TimelineModelCall } from '../../dist/index.js'
+import type { TimelineModelCall } from '../../dist/advanced.js'
 import { describe, expect, it } from 'vitest'
 import { callDetail, guardrailCheck, inputTotal, stepEventLines, usageLines } from './call.js'
 import type { TraceEvent } from './call.js'

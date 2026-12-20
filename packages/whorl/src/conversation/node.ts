@@ -14,7 +14,11 @@
 
 import type { ContentPart, NodeId, ToolCallId } from '../events/index.js'
 
-/** Who the message came from. */
+/**
+ * Who the message came from.
+ *
+ * @stable
+ */
 export type MessageRole = 'user' | 'assistant' | 'system' | 'tool'
 
 /**
@@ -30,6 +34,8 @@ export type MessageRole = 'user' | 'assistant' | 'system' | 'tool'
  * There is no `result` here. The result is a separate `tool` node under this
  * one, because the call and the answer are two facts written at two different
  * times, and a run can crash between them.
+ *
+ * @stable
  */
 export interface ToolCall {
   readonly toolCallId: ToolCallId
@@ -50,13 +56,19 @@ export interface ToolCall {
  * `ContentPart`. The slot names one provider rather than holding a map, because
  * one message comes from one provider. A block minted by one provider is
  * meaningless to another.
+ *
+ * @stable
  */
 export interface ProviderReasoning {
   readonly provider: string
   readonly block: ContentPart
 }
 
-/** One message in the conversation tree, with a link to its parent message. */
+/**
+ * One message in the conversation tree, with a link to its parent message.
+ *
+ * @stable
+ */
 export interface MessageNode {
   readonly nodeId: NodeId
   /** Absent on a root — the first message in the conversation, or the first on a fork. */
@@ -111,6 +123,8 @@ export interface MessageNode {
  * A closed set, fixed before the first event. The four moves that fork a tree
  * are all the same write, so the reason is the only thing that tells them apart
  * afterwards.
+ *
+ * @stable
  */
 export type BranchReason =
   /** The user changed an earlier message and sent it again. */

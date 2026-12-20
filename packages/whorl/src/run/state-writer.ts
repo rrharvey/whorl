@@ -18,12 +18,12 @@
 import type { CommandContext, ConversationWriter } from '../conversation/index.js'
 import type { ContentPart, EventId, Initiator, NodeId } from '../events/index.js'
 import {
-  checkOperation,
   type FoldedSlotState,
   type SlotDeclaration,
   type SlotMember,
   type SlotOperation,
 } from '../slots/index.js'
+import { checkOperation } from '../slots/check.js'
 import {
   CONTEXT_STATE_APPENDED,
   CONTEXT_STATE_APPENDED_VERSION,
@@ -218,6 +218,8 @@ async function pinnedPayload(
 /**
  * Whether a slot operation was applied, and where its event landed in the log.
  * A rejected operation is written too, with the reason.
+ *
+ * @stable
  */
 export type AppendSlotOperationResult =
   | { readonly ok: true; readonly seq: number; readonly eventId: EventId }
@@ -236,6 +238,8 @@ export type AppendSlotOperationResult =
  * The caller has to build `state` first — usually by calling
  * `foldConversationSlotState` in `state-reader.ts` — since this function
  * only checks and writes, it doesn't read anything back.
+ *
+ * @stable
  */
 export async function appendSlotOperation(
   conversation: ConversationWriter,
@@ -291,6 +295,8 @@ export async function appendSlotOperation(
  *
  * `refs` ties the event to the step and the tool call that asked for it, when
  * a tool did. A hook's write leaves them out.
+ *
+ * @internal
  */
 export async function appendSlotOperationToRun(
   run: RunWriter,

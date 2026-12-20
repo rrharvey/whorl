@@ -24,7 +24,11 @@ import {
 import type { ConversationId, TenantId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 
-/** What deleting needs from the host: the readers to wait for, and the stores to erase. */
+/**
+ * What deleting needs from the host: the readers to wait for, and the stores to erase.
+ *
+ * @internal
+ */
 export interface DeletionSettings {
   /**
    * The readers destruction waits for, by the name each saves its checkpoints
@@ -35,7 +39,11 @@ export interface DeletionSettings {
   readonly erasers?: readonly ConversationEraser[]
 }
 
-/** How a delete ended. */
+/**
+ * How a delete ended.
+ *
+ * @advanced
+ */
 export type DeleteOutcome =
   | {
       readonly destroyed: true
@@ -48,19 +56,29 @@ export type DeleteOutcome =
       readonly waitingOn: readonly string[]
     }
 
-/** How many times to look again, and how long to wait between, while readers catch up. */
+/**
+ * How many times to look again, and how long to wait between, while readers catch up.
+ *
+ * @internal
+ */
 export interface DestroyPatience {
   readonly attempts: number
   readonly delayMs: number
 }
 
-/** Looks once and answers. The CLI's default, since a reader in another process may take a while. */
+/**
+ * Looks once and answers. The CLI's default, since a reader in another process may take a while.
+ *
+ * @internal
+ */
 export const NO_PATIENCE: DestroyPatience = { attempts: 1, delayMs: 0 }
 
 /**
  * Marks the conversation deleted, with reason `user-request`. A conversation
  * that is already marked stays as it is, so a second delete goes straight on
  * to the destroy step.
+ *
+ * @internal
  */
 export async function markForDeletion(
   conversation: ConversationWriter,
@@ -73,6 +91,8 @@ export async function markForDeletion(
  * Runs the destroy step on a marked conversation, looking again up to
  * `patience.attempts` times while a reader catches up or a late write races
  * the removal.
+ *
+ * @internal
  */
 export async function destroyWhenReady(
   driver: StorageDriver,
@@ -117,7 +137,11 @@ export async function destroyWhenReady(
   return { destroyed: false, waitingOn }
 }
 
-/** One conversation `retryDeletions` looked at, and how it ended. */
+/**
+ * One conversation `retryDeletions` looked at, and how it ended.
+ *
+ * @internal
+ */
 export interface DeletionRetry {
   readonly conversationId: ConversationId
   /** When it was marked, in epoch milliseconds. */
@@ -129,6 +153,8 @@ export interface DeletionRetry {
  * Runs the destroy step on every conversation in the tenant that is marked
  * deleted and still stored, longest wait first. Reads every conversation's own
  * stream to find them, so it suits a command, not a request path.
+ *
+ * @internal
  */
 export async function retryDeletions(
   driver: StorageDriver,
@@ -159,6 +185,8 @@ const READER_SCAN_PAGE = 100
  *
  * It reads every stream's checkpoints, which is fine for a development
  * database and is only done when a delete asks.
+ *
+ * @internal
  */
 export async function readersSeen(driver: StorageDriver): Promise<readonly string[]> {
   const seen = new Set<string>()

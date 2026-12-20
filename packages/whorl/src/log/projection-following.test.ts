@@ -10,14 +10,14 @@
 
 import {
   conversationId,
-  encodeEvent,
-  eventId,
   principalId,
   runId,
   tenantId,
   traceId,
   type DurableEvent,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { eventId } from '../events/ids.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type {
   Checkpoint,

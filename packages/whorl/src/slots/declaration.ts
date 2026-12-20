@@ -21,13 +21,23 @@ import type { ContentPart, Initiator } from '../events/index.js'
  * shape. `sequence` — ordered, positional operations — is a documented
  * third shape with no operations shipped for it yet; declared ordering
  * covers the pressure that was driving it.
+ *
+ * @stable
  */
 export type SlotShape = 'register' | 'set'
 
-/** Where an operation on this slot may be written. Fixed on the declaration, not chosen per write. */
+/**
+ * Where an operation on this slot may be written. Fixed on the declaration, not chosen per write.
+ *
+ * @stable
+ */
 export type SlotScope = 'conversation' | 'run' | 'local'
 
-/** Framework-owned rendering for a member a removal left behind. */
+/**
+ * Framework-owned rendering for a member a removal left behind.
+ *
+ * @stable
+ */
 export type OnRemoved = 'tombstone' | 'silent'
 
 /**
@@ -35,6 +45,8 @@ export type OnRemoved = 'tombstone' | 'silent'
  * (`insertion`), or by when each was last written (`recency`). Only
  * `insertion` is applied at assembly today, and assembly refuses `recency`
  * so that nothing is silently sorted the wrong way.
+ *
+ * @stable
  */
 export type SlotOrder = { readonly kind: 'insertion' } | { readonly kind: 'recency' }
 
@@ -49,6 +61,8 @@ export type SlotOrder = { readonly kind: 'insertion' } | { readonly kind: 'recen
  * about the user. The model is told it may rely on it. Only the host may write
  * to such a slot, so {@link parseSlotDeclaration} refuses `host` on a slot
  * whose `addBy` lets a user or the model add members.
+ *
+ * @stable
  */
 export type SlotTrust = 'external' | 'host'
 
@@ -60,6 +74,8 @@ export type SlotTrust = 'external' | 'host'
  * such as a user's profile, caches best `before`. A slot that changes on most
  * steps, such as a draft the model keeps editing, costs least `after`, because
  * a change there re-sends only what comes after the conversation.
+ *
+ * @stable
  */
 export type SlotPosition = 'before' | 'after'
 
@@ -74,6 +90,8 @@ export type SlotPosition = 'before' | 'after'
  * A least-recently-used ordering is the obvious second one, and it is missing
  * the same fact `recency` render ordering is missing: nothing records when a
  * member was last written.
+ *
+ * @internal
  */
 export type SlotEviction = 'oldest'
 
@@ -87,6 +105,8 @@ export type SlotEviction = 'oldest'
  *
  * A `register` slot holds a single value, so a budget on one would mean
  * nothing. {@link parseSlotDeclaration} refuses that pairing.
+ *
+ * @stable
  */
 export interface SlotBudget {
   readonly maxMembers: number
@@ -100,6 +120,8 @@ export interface SlotBudget {
  * Deliberately small. A renderer gets the content and the key and nothing else
  * — no clock, no config, no view of the other members — so the same member
  * always comes out the same way.
+ *
+ * @stable
  */
 export interface RenderableMember {
   /** The member's key. Absent for a `register` slot, which holds one unnamed value. */
@@ -121,6 +143,8 @@ export interface RenderableMember {
  * together, and that code cannot wait for anything. So a renderer cannot read a
  * file or call a service — everything it needs must already be on the member.
  * A resolver may be async only because it runs earlier, on its own.
+ *
+ * @stable
  */
 export interface MemberRenderer {
   /** Written to the assembly record as `id@version`, together with `version`. */
@@ -179,13 +203,19 @@ interface SlotDeclarationBase {
  * The resolver id is required here because the declaration is what wires a
  * `ref` member to the code that renders it — there is no other place that
  * pairing is recorded.
+ *
+ * @stable
  */
 export interface RefMemberSlot extends SlotDeclarationBase {
   readonly member: 'ref'
   readonly resolver: string
 }
 
-/** A slot whose members are inline values, rendered as recorded, no resolver. */
+/**
+ * A slot whose members are inline values, rendered as recorded, no resolver.
+ *
+ * @stable
+ */
 export interface ValueMemberSlot extends SlotDeclarationBase {
   readonly member: 'value'
   readonly resolver?: never
@@ -195,5 +225,7 @@ export interface ValueMemberSlot extends SlotDeclarationBase {
  * Two variants rather than one interface with an optional `resolver`, so
  * `member` narrows: a slot of references must name the resolver that reads
  * them, and a slot of inline values may not pretend it needs one.
+ *
+ * @stable
  */
 export type SlotDeclaration = RefMemberSlot | ValueMemberSlot

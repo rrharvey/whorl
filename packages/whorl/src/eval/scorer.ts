@@ -34,8 +34,8 @@ import type {
   ToolCallId,
   TraceId,
   ContentHash,
-  ContentTag,
 } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import type {
   CacheBreakpoint,
   ContextIntegrity,
@@ -49,7 +49,11 @@ import type {
   ToolChoice,
 } from '../run/index.js'
 
-/** One tool call the run made, stripped of its arguments and its result. */
+/**
+ * One tool call the run made, stripped of its arguments and its result.
+ *
+ * @stable
+ */
 export interface ToolCallSummary {
   readonly toolCallId: ToolCallId
   /**
@@ -69,7 +73,11 @@ export interface ToolCallSummary {
   readonly failureCode?: string
 }
 
-/** Token counts added up over the run's responses. Zero where nothing was reported. */
+/**
+ * Token counts added up over the run's responses. Zero where nothing was reported.
+ *
+ * @stable
+ */
 export interface SummaryUsage {
   readonly inputTokens: number
   readonly outputTokens: number
@@ -84,6 +92,8 @@ export interface SummaryUsage {
  * configured the way the experiment declared", and the answer that matters is
  * the one that was still in force at the end. The restated values —
  * `systemPrompt`, `tools`, `slots` — are not here, being content.
+ *
+ * @stable
  */
 export interface RecipeSummary {
   readonly model: string
@@ -158,7 +168,11 @@ export interface RecipeSummary {
   readonly contextIntegrity: ContextIntegrity
 }
 
-/** One finished run, as everything in this package sees it. */
+/**
+ * One finished run, as everything in this package sees it.
+ *
+ * @stable
+ */
 export interface RunSummary {
   readonly tenantId: TenantId
   readonly conversationId: ConversationId
@@ -202,14 +216,22 @@ export interface RunSummary {
   readonly recipe?: RecipeSummary
 }
 
-/** What a scorer says about a run. */
+/**
+ * What a scorer says about a run.
+ *
+ * @stable
+ */
 export interface ScoreResult {
   readonly value: number
   /** Omit unless this scorer makes a pass/fail claim. A number alone makes none. */
   readonly passed?: boolean
 }
 
-/** A scorer with no content to read. It gets the summary and nothing else. */
+/**
+ * A scorer with no content to read. It gets the summary and nothing else.
+ *
+ * @stable
+ */
 export interface Scorer {
   /** Stable, and namespaced by whoever wrote it. Reports pin this with the version. */
   readonly id: string
@@ -230,6 +252,8 @@ export interface Scorer {
  * its tags is in the list, the same rule the client stream applies. Untagged
  * content and a tag this list does not name both come out withheld. Tool
  * arguments and results carry `tool-io` when the framework writes them.
+ *
+ * @stable
  */
 export interface ToolContentPolicy {
   /** Tool names. A call to any other tool never reaches the scorer. */
@@ -237,7 +261,11 @@ export interface ToolContentPolicy {
   readonly revealTags: readonly ContentTag[]
 }
 
-/** What the record says about a part, whether or not the scorer gets to read it. */
+/**
+ * What the record says about a part, whether or not the scorer gets to read it.
+ *
+ * @stable
+ */
 export interface ToolContentMetadata {
   readonly mediaType: string
   readonly bytes: number
@@ -255,6 +283,8 @@ export interface ToolContentMetadata {
  *
  * A scorer has to decide what the last two mean for its claim. It can return
  * undefined to write no row, or throw to write a row saying it could not score.
+ *
+ * @stable
  */
 export type ToolContent =
   | (ToolContentMetadata & { readonly state: 'revealed'; readonly text: string })
@@ -264,7 +294,11 @@ export type ToolContent =
       readonly reason: 'missing' | 'unreadable'
     })
 
-/** One call to a tool a scorer declared, in the order the run requested them. */
+/**
+ * One call to a tool a scorer declared, in the order the run requested them.
+ *
+ * @stable
+ */
 export interface ToolCallContent {
   /** Joins to {@link RunSummary.toolCalls}, which holds the timing and the failure code. */
   readonly toolCallId: ToolCallId
@@ -283,7 +317,11 @@ export interface ToolCallContent {
   readonly result?: ToolContent
 }
 
-/** A scorer that reads the arguments and results of the tools it names. */
+/**
+ * A scorer that reads the arguments and results of the tools it names.
+ *
+ * @stable
+ */
 export interface ToolContentScorer {
   readonly id: string
   /**
@@ -301,12 +339,18 @@ export interface ToolContentScorer {
   score(run: RunSummary, toolCalls: readonly ToolCallContent[]): ScoreResult | undefined
 }
 
-/** Anything the fold can run. */
+/**
+ * Anything the fold can run.
+ *
+ * @stable
+ */
 export type AnyScorer = Scorer | ToolContentScorer
 
 /**
  * Whether a scorer reads tool arguments and results. Such a scorer only runs
  * where the host has revealed tool content.
+ *
+ * @internal
  */
 export function readsToolContent(scorer: AnyScorer): scorer is ToolContentScorer {
   return 'toolContent' in scorer

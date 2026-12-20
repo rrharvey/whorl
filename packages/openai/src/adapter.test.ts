@@ -1,11 +1,7 @@
 import type OpenAI from 'openai'
 import { APIConnectionError, APIError } from 'openai'
-import {
-  ModelStreamError,
-  type ModelDelta,
-  type ModelRetryNotice,
-  type ProviderRequest,
-} from '@rrharvey/whorl/run'
+import { type ModelDelta, type ModelRetryNotice, type ProviderRequest } from '@rrharvey/whorl/run'
+import { ModelStreamError } from '@rrharvey/whorl/run/advanced'
 import { describe, expect, it } from 'vitest'
 import { openaiAdapter, usageOf, type ResponsesClient } from './adapter.js'
 import { openaiRenderer } from './render.js'

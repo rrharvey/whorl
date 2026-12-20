@@ -13,7 +13,7 @@
  * reaches the DOM as text nodes only.
  */
 
-import type { ConversationReport } from '../../../dist/index.js'
+import type { ConversationReport } from '../../../dist/advanced.js'
 import { For, Show } from 'solid-js'
 import type { Thing } from '../chat.js'
 import { Badge, outcomeKind } from '../components/Badge.jsx'

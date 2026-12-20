@@ -14,10 +14,15 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import { openWriter, type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
+import { type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
+import { openWriter } from '@rrharvey/whorl/log/advanced'
 import { describe, expect, it } from 'vitest'
 
-/** What the crash suite needs to know about a driver. */
+/**
+ * What the crash suite needs to know about a driver.
+ *
+ * @stable
+ */
 export interface CrashTarget {
   /**
    * The absolute path of a module the child process imports. Its default
@@ -57,6 +62,8 @@ const CHILD_TIMEOUT_MS = 60_000
  * The child imports built packages, the kit's own and the driver's, so the
  * workspace has to be built first, which `pnpm check` does before it runs
  * tests.
+ *
+ * @stable
  */
 export function runCrashConformance(name: string, target: CrashTarget): void {
   describe(`${name} — a process killed mid-write`, () => {

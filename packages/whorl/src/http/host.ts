@@ -32,14 +32,10 @@
  */
 
 import type { RequestListener } from 'node:http'
-import type { CaughtUpData, ClientEvent, UnsupportedProtocolBody } from '../client/index.js'
-import {
-  CLIENT_PROTOCOL_HEADER,
-  CLIENT_PROTOCOL_VERSION,
-  parseProtocolVersion,
-  toClientEvent,
-  UNSUPPORTED_PROTOCOL,
-} from '../client/index.js'
+import type { ClientEvent } from '../client/index.js'
+import type { CaughtUpData, UnsupportedProtocolBody } from '../client/protocol.js'
+import { CLIENT_PROTOCOL_HEADER, CLIENT_PROTOCOL_VERSION, toClientEvent } from '../client/index.js'
+import { parseProtocolVersion, UNSUPPORTED_PROTOCOL } from '../client/protocol.js'
 import type {
   ApplyResult,
   BranchReason,
@@ -81,7 +77,8 @@ import {
   runTurn,
   type AgentRunConfig,
 } from '../run/index.js'
-import { NO_TOOLS, type ToolResult } from '../tools/index.js'
+import { type ToolResult } from '../tools/index.js'
+import { NO_TOOLS } from '../tools/execute.js'
 import { ConversationPool, type ConversationLease } from './conversation-pool.js'
 import {
   IdentityRejectedError,
@@ -135,7 +132,11 @@ const RESPONSE_HEADERS = {
   [CLIENT_PROTOCOL_HEADER]: String(CLIENT_PROTOCOL_VERSION),
 } as const
 
-/** What every host takes, however many agents it serves. */
+/**
+ * What every host takes, however many agents it serves.
+ *
+ * @stable
+ */
 export interface HttpHostSharedOptions {
   /** The storage driver that holds the log every route reads and writes. */
   readonly driver: StorageDriver
@@ -208,6 +209,8 @@ export interface HttpHostSharedOptions {
  * One agent a host serves: what each of its turns and resumes runs with. It is
  * the same {@link AgentRunConfig} every host takes, so a host spreads an
  * agent's run options in.
+ *
+ * @stable
  */
 export interface HttpHostAgent extends AgentRunConfig {
   /**
@@ -223,6 +226,8 @@ export interface HttpHostAgent extends AgentRunConfig {
  * With `agent` set, the host binds each new conversation to that name and
  * refuses a conversation bound to any other. With `agent` unset, it binds
  * nothing and serves only conversations that have no binding.
+ *
+ * @stable
  */
 export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostAgent {
   /** Absent: a host with `agents` uses {@link MultiAgentHostOptions}. */
@@ -238,6 +243,8 @@ export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostA
  * database. Each host keeps its own writers, and a second writer on a
  * conversation takes over from the first, whose next write is rejected. So two
  * hosts sharing a conversation would keep turning each other's writes away.
+ *
+ * @stable
  */
 export interface MultiAgentHostOptions extends HttpHostSharedOptions {
   /** Every agent this host serves, by name. */
@@ -250,15 +257,25 @@ export interface MultiAgentHostOptions extends HttpHostSharedOptions {
   readonly defaultAgent: string
 }
 
-/** Settings for {@link createHttpHost}: one agent, or several served side by side. */
+/**
+ * Settings for {@link createHttpHost}: one agent, or several served side by side.
+ *
+ * @stable
+ */
 export type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions
 
-/** The body cap a host gets when `maxBodyBytes` is unset: 1 MiB. */
+/**
+ * The body cap a host gets when `maxBodyBytes` is unset: 1 MiB.
+ *
+ * @internal
+ */
 export const DEFAULT_MAX_BODY_BYTES = 1024 * 1024
 
 /**
  * The same eight routes in two shapes, sharing one set of handlers, writers and
  * stream tails. Mount whichever one the server in front speaks.
+ *
+ * @stable
  */
 export interface HttpHost {
   /**
@@ -767,7 +784,11 @@ function agentTurnFields(choice: Extract<AgentChoice, { ok: true }>) {
   }
 }
 
-/** Builds an HTTP host that serves one or more agents over the client protocol. */
+/**
+ * Builds an HTTP host that serves one or more agents over the client protocol.
+ *
+ * @stable
+ */
 export function createHttpHost(options: HttpHostOptions): HttpHost {
   const now = options.now ?? Date.now
   const served = servedAgents(options)

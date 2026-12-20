@@ -10,21 +10,9 @@ the reasoning.
 
 ## Interfaces
 
-### CaughtUpData
-
-The `data` of the `caught-up` frame: the version this connection speaks.
-
-#### Properties
-
-##### protocol
-
-```ts
-readonly protocol: number;
-```
-
-***
-
 ### ClientEvent
+
+**`Stable`**
 
 A redacted envelope. The full field list a client ever sees.
 
@@ -102,6 +90,8 @@ readonly type: string;
 
 ### ClientMessageNode
 
+**`Stable`**
+
 A message node as a client receives it, with content the client may not see already removed.
 
 #### Properties
@@ -172,6 +162,8 @@ readonly toolCalls?: readonly ClientToolCall[];
 
 ### ClientModelResponseCompletedPayload
 
+**`Stable`**
+
 What a client receives in `model.response.completed`.
 
 #### Properties
@@ -210,12 +202,9 @@ readonly usage: NormalizedUsage;
 
 ### ClientModelResponseFailedPayload
 
-What a `*.failed` payload carries, everywhere.
+**`Stable`**
 
-`run.failed`, `step.failed`, and `model.response.failed` all use this one
-shape. One shape means a
-diagnostics reader has one thing to render, and `retriable` is optional
-because "we do not know" is a real answer and is not the same as "no".
+Why a model response failed, as a client sees it.
 
 #### Extends
 
@@ -233,7 +222,7 @@ Stable and machine-readable. `stale-head`, `over-hard-limit`, `unresolvable-ref`
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`code`](run.md#code-2)
+[`Failure`](run.md#failure).[`code`](run.md#code)
 
 ##### deltaCount
 
@@ -263,7 +252,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message-2)
+[`Failure`](run.md#failure).[`message`](run.md#message)
 
 ##### parts
 
@@ -279,7 +268,7 @@ readonly retriable?: boolean;
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`retriable`](run.md#retriable-1)
+[`Failure`](run.md#failure).[`retriable`](run.md#retriable)
 
 ##### usage?
 
@@ -291,6 +280,8 @@ readonly usage?: NormalizedUsage;
 
 ### ClientProjectionOptions
 
+**`Stable`**
+
 Which content tags a client may see.
 
 #### Properties
@@ -301,11 +292,13 @@ Which content tags a client may see.
 readonly revealTags?: ReadonlySet<"user-content" | "model-output" | "internal" | "tool-io" | "secret">;
 ```
 
-Defaults to [DEFAULT\_REVEAL\_TAGS](#default_reveal_tags).
+Defaults to DEFAULT\_REVEAL\_TAGS.
 
 ***
 
 ### ClientProviderReasoning
+
+**`Stable`**
 
 The model's reasoning block, as a client receives it.
 
@@ -326,6 +319,8 @@ readonly provider: string;
 ***
 
 ### ClientRunCancelledPayload
+
+**`Stable`**
 
 What a client receives in `run.cancelled`.
 
@@ -365,6 +360,8 @@ readonly usage?: NormalizedUsage;
 
 ### ClientRunStartedPayload
 
+**`Stable`**
+
 What a client receives in `run.started`.
 
 #### Properties
@@ -378,6 +375,8 @@ readonly runKind: RunKind;
 ***
 
 ### ClientToolCall
+
+**`Stable`**
 
 A tool call on an assistant message, as a client receives it.
 
@@ -404,6 +403,8 @@ readonly toolCallId: ToolCallId;
 ***
 
 ### ClientToolCallCompletedPayload
+
+**`Stable`**
 
 What a client receives in `tool.call.completed`.
 
@@ -457,12 +458,9 @@ readonly result: ClientContent;
 
 ### ClientToolCallFailedPayload
 
-What a `*.failed` payload carries, everywhere.
+**`Stable`**
 
-`run.failed`, `step.failed`, and `model.response.failed` all use this one
-shape. One shape means a
-diagnostics reader has one thing to render, and `retriable` is optional
-because "we do not know" is a real answer and is not the same as "no".
+Why a tool call failed, as a client sees it.
 
 #### Extends
 
@@ -480,7 +478,7 @@ Stable and machine-readable. `stale-head`, `over-hard-limit`, `unresolvable-ref`
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`code`](run.md#code-2)
+[`Failure`](run.md#failure).[`code`](run.md#code)
 
 ##### durationMs
 
@@ -510,7 +508,7 @@ For a human. Never parsed.
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`message`](run.md#message-2)
+[`Failure`](run.md#failure).[`message`](run.md#message)
 
 ##### name
 
@@ -526,11 +524,13 @@ readonly retriable?: boolean;
 
 ###### Inherited from
 
-[`Failure`](run.md#failure).[`retriable`](run.md#retriable-1)
+[`Failure`](run.md#failure).[`retriable`](run.md#retriable)
 
 ***
 
 ### ClientToolCallRequestedPayload
+
+**`Stable`**
 
 What a client receives in `tool.call.requested`.
 
@@ -558,6 +558,8 @@ readonly name: string;
 
 ### ClientToolCallStartedPayload
 
+**`Stable`**
+
 What a client receives in `tool.call.started`.
 
 #### Properties
@@ -571,6 +573,8 @@ readonly name: string;
 ***
 
 ### RedactedContent
+
+**`Stable`**
 
 Metadata only. Covers a policy-redacted part and a `secret`-tagged part
 dropped at emit alike — the client never gets to tell the two apart, because
@@ -631,27 +635,9 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 
 ***
 
-### UnsupportedProtocolBody
-
-The body of a 406: the refusal code and every version the host can speak.
-
-#### Properties
-
-##### error
-
-```ts
-readonly error: "unsupported-protocol";
-```
-
-##### supported
-
-```ts
-readonly supported: readonly number[];
-```
-
-***
-
 ### VisibleInlineContent
+
+**`Stable`**
 
 Inline text, revealed.
 
@@ -716,6 +702,8 @@ readonly tags: readonly ("user-content" | "model-output" | "internal" | "tool-io
 ***
 
 ### VisibleRefContent
+
+**`Stable`**
 
 A reference, revealed. The client still has to resolve it itself.
 
@@ -794,6 +782,8 @@ type ClientContent =
   | RedactedContent;
 ```
 
+**`Stable`**
+
 One content part as a client sees it: shown in full, shown as a reference, or redacted.
 
 ## Variables
@@ -803,6 +793,8 @@ One content part as a client sees it: shown in full, shown as a reference, or re
 ```ts
 const CLIENT_PROTOCOL_HEADER: "Whorl-Protocol" = 'Whorl-Protocol';
 ```
+
+**`Stable`**
 
 The request and response header that names the protocol version.
 
@@ -814,117 +806,19 @@ The request and response header that names the protocol version.
 const CLIENT_PROTOCOL_VERSION: 1 = 1;
 ```
 
+**`Stable`**
+
 The version of the client protocol this code speaks.
 
-***
-
-### DEFAULT\_REVEAL\_TAGS
-
-```ts
-const DEFAULT_REVEAL_TAGS: ReadonlySet<ContentTag>;
-```
-
-What a client sees with no host override: the user's own words and the
-model's own output. Everything else — reasoning, system prompts, tool
-arguments and results, dropped secrets — is redacted by default. The client
-is the least trusted reader of the log, so anything not known to be safe
-for it stays hidden unless the host says otherwise.
-
-***
-
-### UNSUPPORTED\_PROTOCOL
-
-```ts
-const UNSUPPORTED_PROTOCOL: "unsupported-protocol" = 'unsupported-protocol';
-```
-
-The `error` code in the body of a 406 refusal.
-
 ## Functions
-
-### parseProtocolVersion()
-
-```ts
-function parseProtocolVersion(value): number | undefined;
-```
-
-Reads a `Whorl-Protocol` header value. Returns the version, or undefined
-for a missing header or anything other than a positive whole number written
-in plain digits.
-
-#### Parameters
-
-##### value
-
-`string` \| `null`
-
-#### Returns
-
-`number` \| `undefined`
-
-***
-
-### projectContent()
-
-```ts
-function projectContent(part, revealTags?): ClientContent;
-```
-
-Redacts one piece of content for the client sink.
-
-A `dropped` part (a secret, thrown away before the event was even written)
-is always redacted, whatever `revealTags` says — there is no data behind it
-to reveal. Otherwise the part is visible when at least one of its tags is in
-`revealTags`. Empty `tags` and unrecognized tags both fail that check, which
-is what makes "untagged means restricted" (the taxonomy's rule for storage)
-hold here too, with no separate case for it.
-
-#### Parameters
-
-##### part
-
-[`ContentPart`](events.md#contentpart)
-
-##### revealTags?
-
-`ReadonlySet`\<`"user-content"` \| `"model-output"` \| `"internal"` \| `"tool-io"` \| `"secret"`\> = `DEFAULT_REVEAL_TAGS`
-
-#### Returns
-
-[`ClientContent`](#clientcontent)
-
-***
-
-### projectMessageNode()
-
-```ts
-function projectMessageNode(node, revealTags?): ClientMessageNode;
-```
-
-Turns a stored message node into what a client may see. Content whose tags
-are not in `revealTags` arrives redacted.
-
-#### Parameters
-
-##### node
-
-[`MessageNode`](conversation.md#messagenode)
-
-##### revealTags?
-
-`ReadonlySet`\<`"user-content"` \| `"model-output"` \| `"internal"` \| `"tool-io"` \| `"secret"`\> = `DEFAULT_REVEAL_TAGS`
-
-#### Returns
-
-[`ClientMessageNode`](#clientmessagenode)
-
-***
 
 ### toClientEvent()
 
 ```ts
 function toClientEvent(event, options?): ClientEvent | undefined;
 ```
+
+**`Stable`**
 
 Turns one raw event into what the client-stream sink may forward, or
 `undefined` when the event is not client surface at all.

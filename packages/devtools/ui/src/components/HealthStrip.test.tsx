@@ -8,7 +8,7 @@
  * arriving event would be a request per event for the life of a run.
  */
 
-import type { TimelineEvent } from '../../../dist/index.js'
+import type { TimelineEvent } from '../../../dist/advanced.js'
 import { render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

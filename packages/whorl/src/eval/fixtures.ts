@@ -27,12 +27,12 @@
  */
 
 import {
-  decodeEvent,
   type ContentPart,
   type DurableEvent,
   type RunId,
   type ToolCallId,
 } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { ConversationScope, StorageDriver, StreamId } from '../log/index.js'
 import {
   readStream,
@@ -45,7 +45,8 @@ import {
   type ToolCallFailedPayload,
   type ToolCallRequestedPayload,
 } from '../run/index.js'
-import { parseArguments, type ToolArguments, type ToolSlotWrite } from '../tools/index.js'
+import { type ToolArguments, type ToolSlotWrite } from '../tools/index.js'
+import { parseArguments } from '../tools/execute.js'
 
 /** A stream holding one run's events. */
 type RunStream = Extract<StreamId, { scope: 'run' }>
@@ -56,6 +57,8 @@ type RunStream = Extract<StreamId, { scope: 'run' }>
  * The result is the `ContentPart` exactly as the source run wrote it, which
  * may be text in the event or a reference to a blob. It is turned into a
  * string only when it answers a call.
+ *
+ * @stable
  */
 export type FixtureOutcome =
   | {
@@ -70,7 +73,11 @@ export type FixtureOutcome =
     }
   | { readonly kind: 'failure'; readonly failure: Failure }
 
-/** One recorded call, and what answered it. */
+/**
+ * One recorded call, and what answered it.
+ *
+ * @stable
+ */
 export interface Fixture {
   /** The run whose stream this was read from — the source run or one of its sub-runs. */
   readonly sourceRunId: RunId
@@ -81,7 +88,11 @@ export interface Fixture {
   readonly outcome: FixtureOutcome
 }
 
-/** Every fixture one replay may answer from, and where its blobs live. */
+/**
+ * Every fixture one replay may answer from, and where its blobs live.
+ *
+ * @stable
+ */
 export interface FixtureSet {
   /** The run being replayed. Sub-runs contribute fixtures but are not this. */
   readonly sourceRunId: RunId
@@ -96,6 +107,8 @@ export interface FixtureSet {
  * The set holds no eval specs and knows nothing about matching. A spec decides
  * how a fixture is compared to a live call, and that happens later, so one
  * loaded set can serve runs configured differently.
+ *
+ * @internal
  */
 export async function loadFixtures(
   driver: StorageDriver,

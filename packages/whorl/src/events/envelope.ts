@@ -29,6 +29,8 @@ import type {
  * That last case is why the field exists at all. An event's scope is worked out
  * from whether `runId` is present. Change how that works and every consumer
  * misreads all of history, with no error to show for it.
+ *
+ * @internal
  */
 export const ENVELOPE_VERSION = 1
 
@@ -43,13 +45,23 @@ export const ENVELOPE_VERSION = 1
  *
  * You could work this out from `type`, but then every subscriber would need
  * the whole type list just to filter.
+ *
+ * @stable
  */
 export type Durability = 'durable' | 'transient'
 
-/** The *kind* of actor. Which one is `principal`. */
+/**
+ * The *kind* of actor. Which one is `principal`.
+ *
+ * @stable
+ */
 export type Initiator = 'model' | 'user' | 'system'
 
-/** Kind plus principal — used for the actor that resolved a suspended call. */
+/**
+ * Kind plus principal — used for the actor that resolved a suspended call.
+ *
+ * @advanced
+ */
 export interface Actor {
   readonly kind: Initiator
   readonly principal: PrincipalId
@@ -145,13 +157,21 @@ interface Sequenced<TPayload> {
   readonly payload: TPayload
 }
 
-/** A durable event belonging to a run. */
+/**
+ * A durable event belonging to a run.
+ *
+ * @stable
+ */
 export type RunScopedEvent<
   TType extends string = string,
   TPayload = unknown,
 > = EnvelopeCommon<TType> & RunRefs & Sequenced<TPayload>
 
-/** A durable event belonging to a conversation, with no run in flight. */
+/**
+ * A durable event belonging to a conversation, with no run in flight.
+ *
+ * @stable
+ */
 export type ConversationScopedEvent<
   TType extends string = string,
   TPayload = unknown,
@@ -166,6 +186,8 @@ export type ConversationScopedEvent<
  * because that tail holds every number ever issued.
  *
  * Ordering is local only. Delta payloads carry their own anchor and index.
+ *
+ * @stable
  */
 export type TransientEvent<
   TType extends string = string,
@@ -177,12 +199,20 @@ export type TransientEvent<
     readonly payload: TPayload
   }
 
-/** An event the log keeps, on a run's stream or a conversation's. */
+/**
+ * An event the log keeps, on a run's stream or a conversation's.
+ *
+ * @stable
+ */
 export type DurableEvent<TType extends string = string, TPayload = unknown> =
   | RunScopedEvent<TType, TPayload>
   | ConversationScopedEvent<TType, TPayload>
 
-/** Any event, durable or transient. */
+/**
+ * Any event, durable or transient.
+ *
+ * @stable
+ */
 export type WhorlEvent<TType extends string = string, TPayload = unknown> =
   | DurableEvent<TType, TPayload>
   | TransientEvent<TType, TPayload>

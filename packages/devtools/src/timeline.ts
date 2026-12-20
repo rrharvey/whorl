@@ -13,12 +13,12 @@ import { BRANCH_CREATED, MESSAGE_APPENDED, type MessageNode } from '@rrharvey/wh
 import type { RunId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
 import {
-  totalUp,
   type CostFigure,
   type HostRecordsProvider,
   type MetricsTotals,
   type ModelPrice,
 } from '@rrharvey/whorl/metrics'
+import { totalUp } from '@rrharvey/whorl/metrics/advanced'
 import { CONTEXT_ASSEMBLED, readStream, type NormalizedUsage } from '@rrharvey/whorl/run'
 import { metricsOf, type CostOptions, type ReadStream } from './cost.js'
 import {
@@ -40,7 +40,11 @@ import {
   type RunListing,
 } from './runs.js'
 
-/** One event on a conversation's timeline. */
+/**
+ * One event on a conversation's timeline.
+ *
+ * @advanced
+ */
 export interface TimelineEvent {
   /** The event's own id. Other events point at it as their cause. */
   readonly id: string
@@ -82,6 +86,11 @@ export interface TimelineEvent {
   readonly envelope: EventEnvelope
 }
 
+/**
+ * One run in a conversation timeline, with the report the dev tools show for it.
+ *
+ * @stable
+ */
 export interface TimelineRun extends RunListing {
   /**
    * Which run this is, counting from 1 in the order the conversation recorded
@@ -111,6 +120,8 @@ export interface TimelineRun extends RunListing {
  *
  * A call is named by the event that closed it: `seq` is that event's place in
  * the run's stream, so `runId` and `seq` together find its row in `events`.
+ *
+ * @advanced
  */
 export interface TimelineModelCall {
   readonly runId: RunId
@@ -142,6 +153,8 @@ export interface TimelineModelCall {
 /**
  * Everything that happened in a conversation, in order: its events, its runs
  * and each model call's cost.
+ *
+ * @advanced
  */
 export interface ConversationTimeline {
   readonly events: readonly TimelineEvent[]
@@ -169,6 +182,11 @@ export interface ConversationTimeline {
   readonly report?: ConversationReport
 }
 
+/**
+ * What `conversationTimeline` takes beyond the cost options.
+ *
+ * @internal
+ */
 export interface TimelineOptions extends CostOptions {
   /** Where the host's records come from. Without one the reports hold none. */
   readonly hostRecords?: HostRecordsProvider
@@ -187,6 +205,8 @@ export interface TimelineOptions extends CostOptions {
  * provider that throws does not fail the timeline. The reports then hold no
  * records, and `hostRecords` says the read failed. `report` adds those reports
  * up for the whole conversation, the same object `conversationReport` answers.
+ *
+ * @internal
  */
 export async function conversationTimeline(
   driver: StorageDriver,

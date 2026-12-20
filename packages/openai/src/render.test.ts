@@ -1,12 +1,7 @@
 import type { ProviderReasoning } from '@rrharvey/whorl/conversation'
 import { nodeId, toolCallId } from '@rrharvey/whorl/events'
-import {
-  inlineText,
-  markData,
-  renderedHash,
-  type Block,
-  type RenderInput,
-} from '@rrharvey/whorl/run'
+import { inlineText, renderedHash, type Block, type RenderInput } from '@rrharvey/whorl/run'
+import { markData } from '@rrharvey/whorl/run/advanced'
 import { describe, expect, it } from 'vitest'
 import { openaiRenderer, RENDERER_VERSION, takesCacheMarks } from './render.js'
 

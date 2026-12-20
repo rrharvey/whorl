@@ -37,7 +37,6 @@
  */
 
 import {
-  foldStream,
   openConversation,
   pathTo,
   type CommandContext,
@@ -45,6 +44,7 @@ import {
   type MessageDraft,
   type SecretHashKey,
 } from '../conversation/index.js'
+import { foldStream } from '../conversation/fold.js'
 import type { EventId, NodeId, RunId } from '../events/index.js'
 import type { ConversationScope, LogNotifier, StorageDriver } from '../log/index.js'
 import {
@@ -65,7 +65,11 @@ import { entryNodeOf, heldSlotContent, readRecipes } from './entry.js'
 import { loadFixtures, type FixtureSet } from './fixtures.js'
 import { createReplayFulfiller } from './fulfiller.js'
 
-/** A run and the conversation to read it from. Both halves are needed: a run stream is addressed by conversation. */
+/**
+ * A run and the conversation to read it from. Both halves are needed: a run stream is addressed by conversation.
+ *
+ * @stable
+ */
 export interface RunAddress {
   readonly scope: ConversationScope
   readonly runId: RunId
@@ -77,6 +81,8 @@ export interface RunAddress {
  * Thrown rather than returned, because none of these are races the caller
  * lost — each one is a request that does not describe a replay anyone could
  * run, and answering with a failed run would put a made-up run on the log.
+ *
+ * @advanced
  */
 export class ReplayError extends Error {
   override readonly name = 'ReplayError'
@@ -94,6 +100,8 @@ type EvalFields = Omit<RunSourcedEval, 'sourceRunId' | 'sourceConversationId'>
 /**
  * What replaying a recorded run needs: the run, where the new run goes, and the
  * configuration under test.
+ *
+ * @stable
  */
 export interface ReplayRequest {
   readonly driver: StorageDriver
@@ -174,6 +182,8 @@ export interface ReplayRequest {
 /**
  * What a replay produced: the turn's result, where the replayed run is, and the
  * recorded calls it answered from.
+ *
+ * @stable
  */
 export interface ReplayResult {
   /** What the turn did, exactly as a live turn reports it. */
@@ -196,6 +206,8 @@ export interface ReplayResult {
  * transcript and everything the replay appended. Reading it is how scores and
  * divergence are worked out afterwards, so the caller marks it deleted once
  * those are durable — not before.
+ *
+ * @stable
  */
 export async function replayRun(request: ReplayRequest): Promise<ReplayResult> {
   const { driver, source, into } = request

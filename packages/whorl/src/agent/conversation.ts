@@ -25,7 +25,11 @@ import type { ToolResult } from '../tools/index.js'
 import type { ModelProvider } from '../run/index.js'
 import { agentRunOptions, type AgentDefinition } from './definition.js'
 
-/** Where a conversation started with {@link startConversation} keeps its log, and who it speaks as. */
+/**
+ * Where a conversation started with {@link startConversation} keeps its log, and who it speaks as.
+ *
+ * @stable
+ */
 export interface StartConversationOptions<HostContext = unknown> {
   /**
    * The value every tool, hook and guardrail reads as `host` on each turn of
@@ -55,7 +59,11 @@ export interface StartConversationOptions<HostContext = unknown> {
   readonly conversationId?: string
 }
 
-/** What one message to the agent came back with. */
+/**
+ * What one message to the agent came back with.
+ *
+ * @stable
+ */
 export interface AgentReply {
   /** The text of the answer. Empty when the run failed or paused for a client-side tool. */
   readonly text: string
@@ -64,7 +72,11 @@ export interface AgentReply {
   readonly result: TurnResult
 }
 
-/** A conversation with one agent. Each `send` is one turn. */
+/**
+ * A conversation with one agent. Each `send` is one turn.
+ *
+ * @stable
+ */
 export interface AgentConversation {
   readonly conversationId: ConversationId
   /** Sends the user's text, runs a turn, and answers with its reply. */
@@ -107,6 +119,8 @@ function textOf(writer: ConversationWriter, result: TurnResult): string {
  * random one, unless the options give a driver and a key. Each `send` waits
  * for its turn to finish, so sends run one at a time, and a second `send`
  * continues the same conversation.
+ *
+ * @stable
  */
 export async function startConversation<HostContext>(
   definition: AgentDefinition<HostContext>,

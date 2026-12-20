@@ -60,13 +60,13 @@
 
 import type { ConversationId, TenantId } from '../events/index.js'
 import {
-  checkDeletionGate,
   type ConversationScope,
   type ReaderBehind,
   type ReaderRegister,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { checkDeletionGate } from '../log/gate.js'
 import { DestroyRacedError } from '../log/index.js'
 import { foldStream } from './fold.js'
 
@@ -83,6 +83,8 @@ function conversationStream(scope: ConversationScope): StreamId {
  * Removes one store's rows for a conversation, such as a host recorder's. The
  * destroy step calls it after the conversation's streams are gone, so content
  * the store copied out of the log goes with the conversation.
+ *
+ * @stable
  */
 export interface ConversationEraser {
   /** Names the store in the outcome, such as `host-records`. */
@@ -95,12 +97,20 @@ export interface ConversationEraser {
   erase(scope: ConversationScope): Promise<number>
 }
 
-/** What one eraser did: how many rows it removed, or why it failed. */
+/**
+ * What one eraser did: how many rows it removed, or why it failed.
+ *
+ * @stable
+ */
 export type ErasedRows =
   | { readonly name: string; readonly removed: number }
   | { readonly name: string; readonly error: string }
 
-/** Whether a destroy removed the conversation, and the reason when it did not. */
+/**
+ * Whether a destroy removed the conversation, and the reason when it did not.
+ *
+ * @stable
+ */
 export type DestroyOutcome =
   | {
       readonly destroyed: true
@@ -155,6 +165,8 @@ export type DestroyOutcome =
 /**
  * What destroying one marked conversation needs: the driver, the readers to
  * wait for, and the conversation.
+ *
+ * @stable
  */
 export interface DestroyRequest {
   readonly driver: StorageDriver
@@ -201,6 +213,8 @@ export interface DestroyRequest {
  * `not-marked`, because a destroyed stream reads as empty and an empty stream
  * carries no mark — there is nothing left to delete either way. Its erasers
  * still run, so a retry after an eraser failed removes what that one left.
+ *
+ * @stable
  */
 export async function destroyMarkedConversation(request: DestroyRequest): Promise<DestroyOutcome> {
   const tree = await foldStream(request.driver, conversationStream(request.scope))
@@ -276,7 +290,11 @@ async function runErasers(request: DestroyRequest): Promise<readonly ErasedRows[
   return erased
 }
 
-/** A conversation that was marked deleted and whose bytes are still here. */
+/**
+ * A conversation that was marked deleted and whose bytes are still here.
+ *
+ * @stable
+ */
 export interface MarkedConversation {
   readonly scope: ConversationScope
   /** When the mark was written, off its envelope. */
@@ -285,7 +303,11 @@ export interface MarkedConversation {
   readonly waitedMs: number
 }
 
-/** Which tenant to list marked conversations for, and how many to ask the driver for at a time. */
+/**
+ * Which tenant to list marked conversations for, and how many to ask the driver for at a time.
+ *
+ * @stable
+ */
 export interface MarkedConversationQuery {
   readonly driver: StorageDriver
   readonly tenantId: TenantId
@@ -324,6 +346,8 @@ const DEFAULT_PAGE_SIZE = 100
  * conversation's own stream is the long one. That is the price of asking the
  * log rather than an index, and it puts this on an operator's command or a slow
  * timer, not in a request path.
+ *
+ * @stable
  */
 export async function findMarkedConversations(
   query: MarkedConversationQuery,

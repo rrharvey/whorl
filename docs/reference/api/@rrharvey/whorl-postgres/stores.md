@@ -25,6 +25,8 @@ deletion gate.
 
 ### PostgresAuditStore
 
+**`Stable`**
+
 Keeps audit records in a Postgres database.
 
 #### Implements
@@ -163,7 +165,9 @@ and this writes only its own table and a reader's position.
 
 ### PostgresDatasetStore
 
-Where datasets, their cases and the cases' copied content are kept.
+**`Stable`**
+
+A dataset store that keeps eval datasets in Postgres.
 
 #### Implements
 
@@ -476,6 +480,8 @@ Creates the tables if they are missing, and refuses ones written by another vers
 
 ### PostgresEvalStore
 
+**`Stable`**
+
 The eval store on Postgres. It writes score rows and the reader's position in
 one transaction.
 
@@ -646,17 +652,9 @@ Creates the table if it is missing, and refuses one written by another version.
 
 ### PostgresExecutionStore
 
-Where executions go.
+**`Stable`**
 
-Separate from the declaration store because the two rows have opposite rules:
-a declaration is written once and never changed, and an execution is written
-when it starts and again when it stops. Keyed on `experimentRef`, so writing
-one twice leaves one row.
-
-Not a projection, and never registered with the deletion gate — for the same
-reason the dataset and declaration stores are not. A reader that holds a
-person's erasure until it has caught up should be a reader that keeps what it
-read, and this store's rows are configuration and bookkeeping.
+An execution store that keeps eval executions in Postgres.
 
 #### Implements
 
@@ -752,7 +750,9 @@ Creates the table if it is missing, and refuses one written by another version.
 
 ### PostgresExperimentStore
 
-Where experiment declarations and their executions are kept.
+**`Stable`**
+
+An experiment store that keeps eval experiments in Postgres.
 
 #### Implements
 
@@ -861,7 +861,9 @@ Creates the table if it is missing, and refuses one written by another version.
 
 ### PostgresHostRecordStore
 
-Where a recorder keeps its rows.
+**`Stable`**
+
+A host record store that keeps the records a host writes beside its runs in Postgres.
 
 #### Implements
 
@@ -964,6 +966,8 @@ Creates the table if it is missing, and refuses one written by another version.
 ***
 
 ### PostgresMetricsStore
+
+**`Stable`**
 
 The metrics store on Postgres. It writes metrics rows and the reader's
 position in one transaction.
@@ -1123,6 +1127,8 @@ Creates the table if it is missing, and refuses one written by another version.
 
 ### EvalQuery
 
+**`Stable`**
+
 Which score rows to read from the Postgres eval store.
 
 #### Properties
@@ -1205,6 +1211,8 @@ One variant's rows. The baseline's are under its own reserved id, never under no
 type AuditQuery = RecordQuery;
 ```
 
+**`Stable`**
+
 Filters for reading audit records back from a [PostgresAuditStore](#postgresauditstore).
 
 ***
@@ -1215,6 +1223,8 @@ Filters for reading audit records back from a [PostgresAuditStore](#postgresaudi
 type MetricsQuery = RecordQuery;
 ```
 
+**`Stable`**
+
 Which metrics rows to read from the Postgres metrics store.
 
 ## Variables
@@ -1224,6 +1234,8 @@ Which metrics rows to read from the Postgres metrics store.
 ```ts
 const STORE_SCHEMA_VERSION: 1 = 1;
 ```
+
+**`Stable`**
 
 Bumped whenever the tables below change shape. Nothing is published, so there
 is no migration path: drop the tables and let the stores rebuild them.

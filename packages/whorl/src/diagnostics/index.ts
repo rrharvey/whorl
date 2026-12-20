@@ -15,13 +15,12 @@
  */
 
 export type { ContentShape } from './content.js'
-export { contentShape, contentShapes } from './content.js'
+export { contentShape } from './content.js'
 
 export type { Severity } from './severity.js'
 export { severityOf } from './severity.js'
 
 export type { Sampler } from './sample.js'
-export { hashTrace, SAMPLE_ALL, sampleRate, tracePosition } from './sample.js'
 
 export type {
   DeltaRecord,
@@ -33,13 +32,10 @@ export type {
 } from './record.js'
 
 export type { FaultDetail } from './fault.js'
-export { classifyReaderFault, classifyWriteFault, messageOf } from './fault.js'
+export { classifyWriteFault } from './fault.js'
 
 export type { DiagnosticSink } from './sink.js'
 export { callbackSink, MemoryDiagnosticSink, NO_DIAGNOSTICS, safeSink } from './sink.js'
-
-export type { TraceRecordInput } from './trace.js'
-export { traceRecord } from './trace.js'
 
 export type { DeltaSinkOptions, TeeOptions } from './tee.js'
 export { deltaSink, tee } from './tee.js'
@@ -57,4 +53,4 @@ export type { StalledRun, StalledRunQuery } from './stalled.js'
 export { findStalledRuns, MODEL_REQUEST_STARTED } from './stalled.js'
 
 export type { Measurement, MeasurementReporter, MeasurementReporterConfig } from './measurement.js'
-export { CLIENT_TTFT, measurementReporter } from './measurement.js'
+export { measurementReporter } from './measurement.js'

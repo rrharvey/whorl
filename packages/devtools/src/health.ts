@@ -14,11 +14,13 @@ import { findMarkedConversations } from '@rrharvey/whorl/conversation'
 import type { ConversationId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl/log'
 import { readerLag, type ReaderLag } from '@rrharvey/whorl/log'
-import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl/run'
+import { findExpiredSuspensions, type SuspensionWait } from '@rrharvey/whorl/run/advanced'
 
 /**
  * A run stream that stopped mid-request, with its last event type and how long
  * ago it was written.
+ *
+ * @advanced
  */
 export interface StalledRunView {
   readonly stream: StreamId
@@ -29,6 +31,8 @@ export interface StalledRunView {
 /**
  * How far behind each reader is, which runs look stalled, and which suspended
  * tool calls have expired.
+ *
+ * @advanced
  */
 export interface HealthReport {
   /**
@@ -65,7 +69,11 @@ export interface HealthReport {
   }[]
 }
 
-/** Which readers to report on, and when a run counts as stalled. */
+/**
+ * Which readers to report on, and when a run counts as stalled.
+ *
+ * @internal
+ */
 export interface HealthOptions {
   /**
    * The readers the host expects on this stream, by checkpoint name. A named
@@ -94,6 +102,8 @@ const DEFAULT_FAULT_LINES = 20
  * their deadline, and — when told where to look — the fault channel's own
  * tail. All of it is a query, not state — nothing here is itself a reader
  * that could be mistaken for one belonging in a deletion register.
+ *
+ * @internal
  */
 export async function healthReport(
   driver: StorageDriver,

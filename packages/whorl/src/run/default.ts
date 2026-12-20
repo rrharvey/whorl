@@ -35,7 +35,7 @@ import {
   type ToolCallId,
 } from '../events/index.js'
 import type { MemberRenderer, RenderableMember, SlotTrust } from '../slots/index.js'
-import { parseArguments } from '../tools/index.js'
+import { parseArguments } from '../tools/execute.js'
 import { textHash, utf8Bytes } from './content.js'
 import { dataNotice, markData } from './data-marking.js'
 import {
@@ -72,15 +72,25 @@ import {
   type RenderedPart,
 } from './render.js'
 
-/** The id the default policy records on every `context.assembled`. */
+/**
+ * The id the default policy records on every `context.assembled`.
+ *
+ * @internal
+ */
 export const DEFAULT_POLICY_ID = 'whorl/default'
 /**
  * The default policy's version. It goes up whenever the policy would build a
  * different prompt from the same input.
+ *
+ * @advanced
  */
 export const DEFAULT_POLICY_VERSION = 8
 
-/** No custom reducer is declared, so the recipe records the framework's. */
+/**
+ * No custom reducer is declared, so the recipe records the framework's.
+ *
+ * @internal
+ */
 export const FRAMEWORK_REDUCER_VERSION = 'whorl/reducer@1'
 
 /** The only ordering built so far: a slot's members in the order they were added. */
@@ -92,6 +102,8 @@ export const FRAMEWORK_SLOT_ORDER_VERSION = 'whorl/slot-order-insertion@1'
  * The wording is fixed here rather than left for a host to choose, so it's
  * covered by `renderedHash` the same as everything else in the payload.
  * Changing this exact string later is an `assemblyPolicyVersion` bump.
+ *
+ * @internal
  */
 export function secretTombstone(part: ContentPart): string {
   return `[secret removed: ${part.mediaType}, ${part.bytes} bytes]`
@@ -225,6 +237,8 @@ function toBlock(
  * `renderedHash` covers it, so a host choosing its own text would make two
  * runs of the same path produce different bytes. Changing it is an
  * `assemblyPolicyVersion` bump.
+ *
+ * @internal
  */
 export const UNANSWERED_TOOL_RESULT = '[no result: this call was never answered]'
 
@@ -361,6 +375,8 @@ function noticeLine(input: SystemRegionInput, config: ResolvedConfig): string | 
  * What the system region reads from a step's input: the clock for the date
  * line, and each declared slot's trust for the notice. A slot's members never
  * reach the system region.
+ *
+ * @advanced
  */
 export interface SystemRegionInput {
   readonly assembledAt: number
@@ -378,6 +394,8 @@ export interface SystemRegionInput {
  * Exported so a reader can show the system region of a step it cannot rebuild
  * in full. None of it depends on what a slot holds, so a `context.assembled`
  * record whose slot text can no longer be read still gives the exact text.
+ *
+ * @advanced
  */
 export function systemRegion(input: SystemRegionInput, config: ResolvedConfig): readonly Block[] {
   const lines: string[] = []
@@ -420,6 +438,8 @@ function goesToRenderer(member: RenderableMember): boolean {
  *
  * Exported so a reader can show a member the way the model was shown it. The
  * dev tools call it to print a slot member's text beside the messages.
+ *
+ * @advanced
  */
 export function slotMemberText(
   member: RenderableMember,
@@ -683,6 +703,8 @@ function spliceSubstitutions(
  *
  * Reads only the path and the declared counts. A rebuild never runs it: the
  * evictions are recorded, and so are the nodes a compaction kept.
+ *
+ * @advanced
  */
 export function keptNodes(
   nodes: readonly MessageNode[],
@@ -750,7 +772,11 @@ function blockCost(estimator: Estimator, block: Block): number {
     : parts + estimator.measure(block.reasoning.block.bytes)
 }
 
-/** The hash a restated `systemPrompt` carries, over the configured text and nothing else. */
+/**
+ * The hash a restated `systemPrompt` carries, over the configured text and nothing else.
+ *
+ * @internal
+ */
 export function systemPromptHash(text: string): ContentHash {
   return textHash(text)
 }
@@ -760,6 +786,8 @@ export function systemPromptHash(text: string): ContentHash {
  *
  * `JSON.stringify` writes keys in insertion order, so a reader recomputing this
  * from the recorded statement — a JSON round trip — gets the same bytes.
+ *
+ * @internal
  */
 export function toolsHash(tools: readonly OfferedTool[]): ContentHash {
   return textHash(JSON.stringify(tools))
@@ -1090,6 +1118,8 @@ function headOf(input: AssemblyInput): NodeId {
 /**
  * Whorl's own assembly policy. It builds the prompt from the system text, the
  * slots and the transcript, and drops old turns to fit the budget.
+ *
+ * @stable
  */
 export const DEFAULT_POLICY: AssemblyPolicy = {
   id: DEFAULT_POLICY_ID,

@@ -11,29 +11,41 @@ import type { DurableEvent, RunId } from '@rrharvey/whorl/events'
 import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl/log'
 import { StreamHub } from '@rrharvey/whorl/log'
 import {
-  createMetricsFold,
   createMetricsProjection,
   MemoryMetricsStore,
   type MetricsRecord,
   type MetricsTotals,
   type PriceSheet,
 } from '@rrharvey/whorl/metrics'
+import { createMetricsFold } from '@rrharvey/whorl/metrics/advanced'
 import { withScratchCheckpoints } from './scratch.js'
 
 /** The reader name these ad hoc rows carry. Nothing stores them, so no checkpoint uses it. */
 const COST_READER = 'devtools-cost'
 
-/** The price sheet to turn token counts into money. Without one, every cost reads as unpriced. */
+/**
+ * The price sheet to turn token counts into money. Without one, every cost reads as unpriced.
+ *
+ * @internal
+ */
 export interface CostOptions {
   readonly prices?: PriceSheet
 }
 
-/** What a conversation or run spent. */
+/**
+ * What a conversation or run spent.
+ *
+ * @advanced
+ */
 export interface CostReport {
   readonly totals: MetricsTotals
 }
 
-/** Everything a conversation has spent, sub-runs included. */
+/**
+ * Everything a conversation has spent, sub-runs included.
+ *
+ * @internal
+ */
 export async function conversationCost(
   driver: StorageDriver,
   scope: ConversationScope,
@@ -45,7 +57,11 @@ export async function conversationCost(
   return { totals }
 }
 
-/** What one run cost, not following sub-runs — a compaction or a judge is its own row. */
+/**
+ * What one run cost, not following sub-runs — a compaction or a judge is its own row.
+ *
+ * @internal
+ */
 export async function runCost(
   driver: StorageDriver,
   scope: ConversationScope,

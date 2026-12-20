@@ -28,7 +28,7 @@ import {
   type ToolCallId,
 } from '../events/index.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
-import { NO_TOOLS } from '../tools/index.js'
+import { NO_TOOLS } from '../tools/execute.js'
 import { CONTEXT_COMPACTED, type Substitution } from './events.js'
 import { DEFAULT_POLICY } from './default.js'
 import { NO_HOOKS } from './hook.js'
@@ -93,6 +93,8 @@ function readSubstitutions(event: DurableEvent): readonly Substitution[] {
  * This re-reads every run stream on every step, mirroring `resolveTurnSlots`'s
  * existing no-cache approach. That is cheap enough because compactions are
  * rare next to steps.
+ *
+ * @internal
  */
 export async function resolveActiveSubstitutions(
   driver: StorageDriver,
@@ -116,7 +118,11 @@ export async function resolveActiveSubstitutions(
   return substitutions.filter((substitution) => onPath.has(substitution.toNodeId))
 }
 
-/** Which messages to summarize, and what to ask the summarizing model. */
+/**
+ * Which messages to summarize, and what to ask the summarizing model.
+ *
+ * @stable
+ */
 export interface CompactionRangeRequest {
   readonly fromNodeId: NodeId
   /** Must be an ancestor-or-self of the current head at call time. */
@@ -125,7 +131,11 @@ export interface CompactionRangeRequest {
   readonly instructions: string
 }
 
-/** Whether a compaction wrote its summary, and the summary's node and run when it did. */
+/**
+ * Whether a compaction wrote its summary, and the summary's node and run when it did.
+ *
+ * @stable
+ */
 export type CompactionOutcome =
   | { readonly ok: true; readonly summaryNodeId: NodeId; readonly childRunId: RunId }
   | { readonly ok: false; readonly code: string; readonly message: string }
@@ -248,6 +258,8 @@ function checkBalancedRange(
  * and it's what lets the very next step's `resolveActiveSubstitutions` (a
  * plain disk read, with no in-memory fallback the way slot state has) see
  * what this step just produced.
+ *
+ * @internal
  */
 export async function compactRange(
   parentRun: RunWriter,

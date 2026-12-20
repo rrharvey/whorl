@@ -23,10 +23,6 @@
  */
 
 import {
-  encodeEvent,
-  ENVELOPE_VERSION,
-  newEventId,
-  newNodeId,
   type ContentPart,
   type ConversationId,
   type ConversationScopedEvent,
@@ -36,14 +32,17 @@ import {
   type PrincipalId,
   type ToolCallId,
 } from '../events/index.js'
+import { encodeEvent } from '../events/codec.js'
+import { ENVELOPE_VERSION } from '../events/envelope.js'
+import { newEventId, newNodeId } from '../events/ulid.js'
 import {
-  openWriter,
   type ConversationScope,
   type LogNotifier,
   type LogWriter,
   type StorageDriver,
   type StreamId,
 } from '../log/index.js'
+import { openWriter } from '../log/writer.js'
 import type {
   AppendMessageCommand,
   ApplyResult,
@@ -79,7 +78,11 @@ import { secretHasher, type SecretHasher, type SecretHashKey } from './content.j
 import { applyEvent, foldStream, type ConversationTree } from './fold.js'
 import type { MessageNode } from './node.js'
 
-/** Settings for a {@link ConversationWriter}. */
+/**
+ * Settings for a {@link ConversationWriter}.
+ *
+ * @stable
+ */
 export interface ConversationWriterOptions {
   /**
    * Keys the hash left behind when a secret is dropped. Required, because the
@@ -110,6 +113,8 @@ export interface ConversationWriterOptions {
  * The head-touching commands answer with a rejection instead. This one has no
  * result to put a rejection in, and a silent no-op would let a caller believe
  * its event is on the log.
+ *
+ * @stable
  */
 export class ConversationDeletedError extends Error {
   override readonly name = 'ConversationDeletedError'
@@ -142,6 +147,8 @@ function draftNode(draft: MessageDraft, parentNodeId: NodeId | undefined): Messa
 /**
  * The one writer for a conversation's own stream. It appends messages, branches
  * and path moves, and refuses a command whose expected head is stale.
+ *
+ * @stable
  */
 export class ConversationWriter {
   readonly scope: ConversationScope
@@ -503,6 +510,8 @@ export class ConversationWriter {
  * The order matters and is not an implementation detail. `openWriter` mints the
  * epoch first, so any other writer's next write is rejected, so nothing can append between the fold
  * and the first command.
+ *
+ * @stable
  */
 export async function openConversation(
   driver: StorageDriver,

@@ -19,7 +19,7 @@
  * @packageDocumentation
  */
 
-export { createMetricsFold, type MetricsFoldOptions, type UsageEstimateInput } from './fold.js'
+export { type UsageEstimateInput } from './fold.js'
 
 export {
   priceSpend,
@@ -33,12 +33,7 @@ export {
   type PricedModel,
 } from './price.js'
 
-export {
-  createMetricsProjection,
-  DEFAULT_METRICS_READER,
-  type MetricsProjection,
-  type MetricsProjectionConfig,
-} from './projection.js'
+export { createMetricsProjection, type MetricsProjectionConfig } from './projection.js'
 
 export {
   METRICS_VERSION,
@@ -56,7 +51,6 @@ export {
 
 export {
   MemoryMetricsStore,
-  totalUp,
   type MetricsBatch,
   type MetricsStore,
   type MetricsTotals,
@@ -65,7 +59,7 @@ export {
 
 export type { HostModelUsage, HostRecord, HostRecordsProvider } from './host-record.js'
 
-export { priceHostRecord, type HostCost, type TokenSums } from './host-cost.js'
+export { priceHostRecord, type HostCost } from './host-cost.js'
 
 export {
   createHostRecorder,

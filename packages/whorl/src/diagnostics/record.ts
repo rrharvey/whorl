@@ -36,6 +36,8 @@ interface RecordBase {
  * What a `*.failed` payload carries, copied out because every one of them
  * shares a shape. `run.failed`, `step.failed`, and `model.response.failed` all
  * use it, which is what lets a destination render one thing.
+ *
+ * @stable
  */
 export interface FailureDetail {
   readonly code: string
@@ -43,7 +45,11 @@ export interface FailureDetail {
   readonly retriable?: boolean
 }
 
-/** One durable event from a sampled trace. */
+/**
+ * One durable event from a sampled trace.
+ *
+ * @stable
+ */
 export interface TraceRecord extends RecordBase {
   readonly kind: 'trace'
   readonly type: string
@@ -75,6 +81,8 @@ export interface TraceRecord extends RecordBase {
  * and almost all of their value is in the timing, so what is kept is when one
  * arrived and how big it was. A destination that wants the text of a response
  * reads the durable event that restates it.
+ *
+ * @stable
  */
 export interface DeltaRecord extends RecordBase {
   readonly kind: 'delta'
@@ -93,7 +101,11 @@ export interface DeltaRecord extends RecordBase {
   readonly length: number
 }
 
-/** Something broke in a place that could not write an event about it. */
+/**
+ * Something broke in a place that could not write an event about it.
+ *
+ * @stable
+ */
 export interface FaultRecord extends RecordBase {
   readonly kind: 'fault'
   readonly detail: FaultDetail
@@ -114,6 +126,8 @@ export interface FaultRecord extends RecordBase {
  *
  * It never becomes a log event. The framework did not witness it, and an event
  * is a record of something the framework saw.
+ *
+ * @stable
  */
 export interface MeasurementRecord extends RecordBase {
   readonly kind: 'measurement'
@@ -127,5 +141,9 @@ export interface MeasurementRecord extends RecordBase {
   readonly source: 'client' | 'host'
 }
 
-/** Any record diagnostics hands to a sink. */
+/**
+ * Any record diagnostics hands to a sink.
+ *
+ * @stable
+ */
 export type DiagnosticRecord = TraceRecord | DeltaRecord | FaultRecord | MeasurementRecord

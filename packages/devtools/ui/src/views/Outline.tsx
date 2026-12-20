@@ -22,12 +22,12 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
+import type { HostRecord } from '../../../dist/index.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
-  HostRecord,
   TimelineEvent,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createEffect, createMemo, For, Match, Show, Switch } from 'solid-js'
 import { callDetail } from '../call.js'
 import { previousCall, type ChatItem, type ChatToolCall, type Thing } from '../chat.js'

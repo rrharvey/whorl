@@ -18,31 +18,17 @@
  * @packageDocumentation
  */
 
-export {
-  APPROVAL_PREFIX,
-  AUDIT_FILTER_VERSION,
-  CONFIG_CHANGED,
-  createAuditFilter,
-  DEFAULT_AUDIT_FILTER,
-  DEFAULT_AUDIT_TYPES,
-  type AuditFilter,
-  type AuditFilterSpec,
-} from './filter.js'
+export { AUDIT_FILTER_VERSION, type AuditFilter } from './filter.js'
 
 export { readerLag, type ReaderLag, type ReaderLagOptions } from './lag.js'
-
-export { DEFAULT_AUDIT_READER, toAuditRecord, type AuditRecordOptions } from './project.js'
 
 export {
   AuditStoppedError,
   createAuditProjection,
-  UnreadableRecordError,
-  type AuditProjection,
   type AuditProjectionConfig,
 } from './projection.js'
 
 export {
-  contentRef,
   type AuditActor,
   type AuditContentRef,
   type AuditDetails,

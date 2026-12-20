@@ -70,6 +70,11 @@ never heard of the host that asked for it.
   each other by relative path. A new package is only for code that needs an outside
   library. The conformance kits live in `whorl-testing`, and the tests that run them
   against the SQLite and memory drivers live there too, so `whorl` has no dependency on it.
+- **Every export has a tier.** Tag its TSDoc comment `@stable`, `@advanced` or `@internal`.
+  Stable exports go in a part's own entry (`src/<part>/index.ts`), advanced ones in its
+  `src/<part>/advanced.ts` entry, and internal ones in neither: other parts import them by
+  module path. A new export starts advanced unless the docs or examples use it.
+  `pnpm docs:api:check` fails on a missing tag or one that does not match its entry.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
   `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.

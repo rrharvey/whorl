@@ -25,7 +25,11 @@ import { messageOf } from './fault.js'
 import type { DiagnosticSink } from './sink.js'
 import { safeSink } from './sink.js'
 
-/** Which readers and streams to watch, where to report, and how often. */
+/**
+ * Which readers and streams to watch, where to report, and how often.
+ *
+ * @stable
+ */
 export interface LagWatchConfig {
   readonly driver: StorageDriver
   readonly sink: DiagnosticSink
@@ -47,7 +51,11 @@ export interface LagWatchConfig {
   readonly now?: () => number
 }
 
-/** A running check on how far readers are behind. Stop it when the host shuts down. */
+/**
+ * A running check on how far readers are behind. Stop it when the host shuts down.
+ *
+ * @stable
+ */
 export interface LagWatch {
   /** Reads every reader against every stream once, and reports what is behind. */
   sweep(): Promise<void>
@@ -59,6 +67,8 @@ const DEFAULT_INTERVAL_MS = 60_000
 /**
  * Starts sweeping on an interval. Call `sweep` directly to do one by hand,
  * which is what a test and a health endpoint both want.
+ *
+ * @stable
  */
 export function watchReaderLag(config: LagWatchConfig): LagWatch {
   const sink = safeSink(config.sink)

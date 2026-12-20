@@ -18,9 +18,14 @@
  * can do is record less than it could have.
  */
 
-import type { ContentHash, ContentPart, ContentTag } from '../events/index.js'
+import type { ContentHash, ContentPart } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 
-/** One piece of content, as its size, type, hash, and tags. Never its bytes. */
+/**
+ * One piece of content, as its size, type, hash, and tags. Never its bytes.
+ *
+ * @stable
+ */
 export interface ContentShape {
   /** `inline`, `ref`, or `dropped` — which of the three a part was. */
   readonly kind: ContentPart['kind']
@@ -39,7 +44,11 @@ export interface ContentShape {
  */
 const MAX_DEPTH = 8
 
-/** The four metadata fields, copied off a part by name. */
+/**
+ * The four metadata fields, copied off a part by name.
+ *
+ * @stable
+ */
 export function contentShape(part: ContentPart): ContentShape {
   return {
     kind: part.kind,
@@ -57,6 +66,8 @@ export function contentShape(part: ContentPart): ContentShape {
  * recognizes a part by its fields rather than by knowing where one lives. A
  * reader that knew the paths would go quietly blind the first time a payload
  * grew a new place to put content.
+ *
+ * @internal
  */
 export function contentShapes(payload: unknown): readonly ContentShape[] {
   const found: ContentShape[] = []

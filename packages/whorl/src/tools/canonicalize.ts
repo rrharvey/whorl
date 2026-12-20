@@ -42,7 +42,11 @@ function canonicalValue(value: unknown): unknown {
   return value
 }
 
-/** The canonical JSON text for any value. */
+/**
+ * The canonical JSON text for any value.
+ *
+ * @internal
+ */
 export function canonicalize(value: unknown): string {
   const canonical = canonicalValue(value)
   return canonical === undefined ? 'null' : JSON.stringify(canonical)
@@ -53,6 +57,8 @@ export function canonicalize(value: unknown): string {
  *
  * Stripping is top-level only. A spec names its own argument list, and reaching
  * into nested objects would need a path syntax, and no tool needs one.
+ *
+ * @internal
  */
 export function canonicalArguments(
   spec: ToolEvalSpec,
@@ -73,6 +79,8 @@ export function canonicalArguments(
  * A plain hash, not a keyed one. This addresses a call so two runs can compare
  * them. It never stands in as proof of deleted content, which is the job
  * `ContentHash` documents keyed hashes for.
+ *
+ * @internal
  */
 export function canonicalArgumentsHash(
   spec: ToolEvalSpec,
@@ -94,6 +102,8 @@ export function canonicalArgumentsHash(
  * tool would match the first recording of it whatever its arguments were. That
  * covers a spec whose field list is empty, one whose field names are misspelled
  * or nested, and a genuinely optional field neither call passed.
+ *
+ * @internal
  */
 export function identityArguments(
   spec: ToolEvalSpec,

@@ -18,7 +18,7 @@
  * and unit-tested.
  */
 
-import type { CostRollup, ReportNode, RunReport } from '../../dist/index.js'
+import type { CostRollup, ReportNode, RunReport } from '../../dist/advanced.js'
 import type { Thing } from './chat.js'
 
 /** A model call's price with a figure per usage field, or the reason it has none. */

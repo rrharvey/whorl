@@ -11,24 +11,40 @@ import type { SlotDeclaration } from './declaration.js'
 import type { FoldedSlotState } from './fold.js'
 import type { SlotOperation } from './operation.js'
 
-/** The operation fits the slot and can be applied. */
+/**
+ * The operation fits the slot and can be applied.
+ *
+ * @internal
+ */
 export interface OperationAllowed {
   readonly allowed: true
 }
 
-/** The operation does not fit the slot. `reason` says why, in words a model can act on. */
+/**
+ * The operation does not fit the slot. `reason` says why, in words a model can act on.
+ *
+ * @internal
+ */
 export interface OperationDenied {
   readonly allowed: false
   readonly reason: string
 }
 
-/** The answer from `checkOperation`: allowed, or denied with a reason. */
+/**
+ * The answer from `checkOperation`: allowed, or denied with a reason.
+ *
+ * @internal
+ */
 export type CheckResult = OperationAllowed | OperationDenied
 
 const ADDING_OPS = new Set(['state.set', 'state.add'])
 const REMOVING_OPS = new Set(['state.clear', 'state.remove'])
 
-/** Checks one operation against the slot it names, and the state folded so far. */
+/**
+ * Checks one operation against the slot it names, and the state folded so far.
+ *
+ * @internal
+ */
 export function checkOperation(
   declaration: SlotDeclaration,
   state: FoldedSlotState,

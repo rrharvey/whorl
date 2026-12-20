@@ -47,10 +47,18 @@ import {
 import { readStream } from './read.js'
 import { openRun } from './writer.js'
 
-/** The code an abandoned request, and the step and run it ends, carry. */
+/**
+ * The code an abandoned request, and the step and run it ends, carry.
+ *
+ * @internal
+ */
 export const REQUEST_ABANDONED = 'request-abandoned'
 
-/** One request a run stream started and nothing ever answered. */
+/**
+ * One request a run stream started and nothing ever answered.
+ *
+ * @stable
+ */
 export interface AbandonedRequest {
   readonly runId: RunId
   /** Set when the run is a sub-run, such as a compaction or a tool's own model call. */
@@ -83,6 +91,8 @@ function text(payload: Record<string, unknown>, key: string): string {
  * ending was written by a live process, so nothing died there to recover.
  * Pure and total over log data, like `reconcile`: a record this build cannot
  * read is skipped, never thrown on.
+ *
+ * @internal
  */
 export function openRequest(
   runId: RunId,
@@ -132,7 +142,11 @@ export function openRequest(
   return open
 }
 
-/** Where `findAbandonedRequests` looks: one conversation in one storage driver. */
+/**
+ * Where `findAbandonedRequests` looks: one conversation in one storage driver.
+ *
+ * @internal
+ */
 export interface AbandonedRequestQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope
@@ -145,6 +159,8 @@ export interface AbandonedRequestQuery {
  * It only reads, so asking costs nothing but a read per run stream. Sub-runs
  * are included: a compaction's summary request and a tool's own model call are
  * spend like any other.
+ *
+ * @internal
  */
 export async function findAbandonedRequests(
   query: AbandonedRequestQuery,
@@ -162,7 +178,11 @@ export async function findAbandonedRequests(
   return found
 }
 
-/** Settings for `abandonRequest`. */
+/**
+ * Settings for `abandonRequest`.
+ *
+ * @internal
+ */
 export interface AbandonRequestOptions {
   readonly driver: StorageDriver
   /** A writer the caller already holds. Never opened here, so nobody else's is taken over. */
@@ -185,6 +205,8 @@ export interface AbandonRequestOptions {
  * Opening the run stream takes over its writer slot, the same as an expiry
  * does. A process that was only stalled then has its next write rejected,
  * which is what should happen to a run that has been declared over.
+ *
+ * @internal
  */
 export async function abandonRequest(options: AbandonRequestOptions): Promise<void> {
   const { abandoned } = options
@@ -216,7 +238,11 @@ export async function abandonRequest(options: AbandonRequestOptions): Promise<vo
   }
 }
 
-/** Settings for `recoverAbandonedRequests`. */
+/**
+ * Settings for `recoverAbandonedRequests`.
+ *
+ * @stable
+ */
 export interface RecoverRequest {
   readonly driver: StorageDriver
   /** The conversation's writer, which the starting host has just opened. */
@@ -234,6 +260,8 @@ export interface RecoverRequest {
  * a closed request's run has ended and is not found again. Calling it while
  * another process is still running a turn in the same conversation ends that
  * turn, so a host that shares a conversation across processes must not.
+ *
+ * @stable
  */
 export async function recoverAbandonedRequests(
   request: RecoverRequest,

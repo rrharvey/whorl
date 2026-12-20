@@ -31,7 +31,6 @@
  */
 
 import {
-  unknownPart,
   type Block,
   type OfferedTool,
   type ProviderRequest,
@@ -40,8 +39,13 @@ import {
   type RenderInput,
   type ToolChoice,
 } from '@rrharvey/whorl/run'
+import { unknownPart } from '@rrharvey/whorl/run/advanced'
 
-/** The provider id this package writes on every request and response it handles. */
+/**
+ * The provider id this package writes on every request and response it handles.
+ *
+ * @advanced
+ */
 export const PROVIDER_ID = 'openai'
 
 /**
@@ -50,10 +54,16 @@ export const PROVIDER_ID = 'openai'
  * Bump it for **any** change that moves a byte: a reordered key, a field that
  * starts or stops being written, a different default. The golden-hash test
  * exists so that cannot happen quietly.
+ *
+ * @advanced
  */
 export const RENDERER_VERSION = 'openai/responses@1'
 
-/** What the model is called when the caller does not say. */
+/**
+ * What the model is called when the caller does not say.
+ *
+ * @stable
+ */
 export const DEFAULT_MODEL = 'gpt-6.2-sol'
 
 const UTF8 = new TextEncoder()
@@ -82,7 +92,11 @@ const NO_CACHE_MARKS: readonly RegExp[] = [
   /(^|\/)gpt-5\.[1-5](-|$)/,
 ]
 
-/** Whether this model takes `prompt_cache_breakpoint`. */
+/**
+ * Whether this model takes `prompt_cache_breakpoint`.
+ *
+ * @stable
+ */
 export function takesCacheMarks(model: string): boolean {
   return !NO_CACHE_MARKS.some((pattern) => pattern.test(model))
 }
@@ -441,7 +455,11 @@ function body(input: RenderInput): Record<string, unknown> {
   return built
 }
 
-/** Turns the blocks an assembly policy chose into a request body for OpenAI's Responses API. */
+/**
+ * Turns the blocks an assembly policy chose into a request body for OpenAI's Responses API.
+ *
+ * @stable
+ */
 export const openaiRenderer: Renderer = {
   providerId: PROVIDER_ID,
   version: RENDERER_VERSION,

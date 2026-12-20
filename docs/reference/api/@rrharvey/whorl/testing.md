@@ -20,6 +20,8 @@ const model = scriptedModel([
 
 ### ScriptedAnswer
 
+**`Stable`**
+
 One answer from the scripted model.
 
 #### Properties
@@ -44,6 +46,8 @@ The reply text. Defaults to `hi there` when the answer asks for no calls.
 
 ### ScriptedCall
 
+**`Stable`**
+
 A tool call a script asks for.
 
 #### Properties
@@ -65,6 +69,8 @@ readonly name: string;
 ***
 
 ### ScriptedMessage
+
+**`Stable`**
 
 One block of a scripted request, as the script sees it.
 
@@ -88,6 +94,8 @@ a tool call as `name(arguments)`, and a tool result as its content.
 ***
 
 ### ScriptedModel
+
+**`Stable`**
 
 A renderer and an adapter that answer from a script, plus every request sent.
 
@@ -116,6 +124,8 @@ Every request the adapter was sent, in order, as the script saw it.
 ***
 
 ### ScriptedRequest
+
+**`Stable`**
 
 What a script function is told about the request it answers.
 
@@ -161,6 +171,8 @@ type ScriptStep =
   | ((request) => ScriptedAnswer);
 ```
 
+**`Stable`**
+
 One step of a script: a fixed answer, or a function that reads the request and answers.
 
 ## Variables
@@ -171,17 +183,9 @@ One step of a script: a fixed answer, or a function that reads the request and a
 const SCRIPTED_PROVIDER_ID: "scripted" = 'scripted';
 ```
 
+**`Stable`**
+
 The provider id the scripted renderer and adapter both carry.
-
-***
-
-### SCRIPTED\_RENDERER\_VERSION
-
-```ts
-const SCRIPTED_RENDERER_VERSION: "scripted/json@1" = 'scripted/json@1';
-```
-
-The scripted renderer's version, recorded on every request it renders.
 
 ## Functions
 
@@ -190,6 +194,8 @@ The scripted renderer's version, recorded on every request it renders.
 ```ts
 function scriptedModel(script?): ScriptedModel;
 ```
+
+**`Stable`**
 
 A model that answers from a script, for tests and examples that need no API
 key.

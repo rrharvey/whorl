@@ -20,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 /**
  * What a host record store hands the shared tests: a way to open fresh storage
  * and a store on top of it.
+ *
+ * @advanced
  */
 export interface HostRecordStoreFamily<TStorage> {
   /**
@@ -69,6 +71,8 @@ function byId(records: readonly HostRecord[]): HostRecord[] {
 /**
  * Registers the shared vitest cases that every host record store must pass.
  * Call it from a test file, once per store.
+ *
+ * @advanced
  */
 export function runHostRecordStoreConformance<TStorage>(
   name: string,

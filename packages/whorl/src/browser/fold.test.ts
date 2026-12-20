@@ -1,5 +1,6 @@
 import type { ClientEvent } from '../client/index.js'
-import { conversationId, eventId, nodeId } from '../events/index.js'
+import { conversationId, nodeId } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import { applyClientEvent, currentPath, EMPTY_TREE, pathTo } from './fold.js'
 

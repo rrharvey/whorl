@@ -17,20 +17,32 @@
 
 import { ENVELOPE_VERSION, type Durability, type Initiator, type WhorlEvent } from './envelope.js'
 
-/** A value that parsed. */
+/**
+ * A value that parsed.
+ *
+ * @stable
+ */
 export interface ParseSuccess<T> {
   readonly ok: true
   readonly value: T
 }
 
-/** A value that failed to parse, with every problem found. */
+/**
+ * A value that failed to parse, with every problem found.
+ *
+ * @stable
+ */
 export interface ParseFailure {
   readonly ok: false
   /** Every problem found, not just the first. One at a time means another round trip. */
   readonly issues: readonly string[]
 }
 
-/** The result of parsing a value: the value, or the problems found. */
+/**
+ * The result of parsing a value: the value, or the problems found.
+ *
+ * @stable
+ */
 export type ParseResult<T> = ParseSuccess<T> | ParseFailure
 
 const DURABILITIES: readonly Durability[] = ['durable', 'transient']
@@ -107,6 +119,8 @@ function checkActor(value: unknown, field: string, issues: string[]): void {
  * Checks the envelope. `principal` is checked for shape only. The
  * no-raw-identity rule lives where events are minted, because refusing to read
  * an old event that was minted badly helps nobody.
+ *
+ * @internal
  */
 export function parseEnvelope(value: unknown): ParseResult<WhorlEvent> {
   if (!isRecord(value)) {

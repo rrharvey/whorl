@@ -8,7 +8,8 @@
  * that decides what content a client may see.
  */
 
-import type { ContentTag, NodeId, ToolCallId } from '../events/index.js'
+import type { NodeId, ToolCallId } from '../events/index.js'
+import type { ContentTag } from '../events/tags.js'
 import type {
   MessageNode,
   MessageRole,
@@ -17,20 +18,32 @@ import type {
 } from '../conversation/index.js'
 import { DEFAULT_REVEAL_TAGS, projectContent, type ClientContent } from './content.js'
 
-/** A tool call on an assistant message, as a client receives it. */
+/**
+ * A tool call on an assistant message, as a client receives it.
+ *
+ * @stable
+ */
 export interface ClientToolCall {
   readonly toolCallId: ToolCallId
   readonly name: string
   readonly arguments: ClientContent
 }
 
-/** The model's reasoning block, as a client receives it. */
+/**
+ * The model's reasoning block, as a client receives it.
+ *
+ * @stable
+ */
 export interface ClientProviderReasoning {
   readonly provider: string
   readonly block: ClientContent
 }
 
-/** A message node as a client receives it, with content the client may not see already removed. */
+/**
+ * A message node as a client receives it, with content the client may not see already removed.
+ *
+ * @stable
+ */
 export interface ClientMessageNode {
   readonly nodeId: NodeId
   readonly parentNodeId?: NodeId
@@ -63,6 +76,8 @@ function projectReasoning(
 /**
  * Turns a stored message node into what a client may see. Content whose tags
  * are not in `revealTags` arrives redacted.
+ *
+ * @internal
  */
 export function projectMessageNode(
   node: MessageNode,

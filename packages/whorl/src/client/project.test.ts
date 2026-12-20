@@ -6,18 +6,18 @@ import {
 } from '../conversation/index.js'
 import {
   conversationId,
-  eventId,
   nodeId,
   principalId,
   runId,
   tenantId,
   toolCallId,
   traceId,
-  type ContentTag,
   type ConversationScopedEvent,
   type RunScopedEvent,
   type TransientEvent,
 } from '../events/index.js'
+import { eventId } from '../events/ids.js'
+import { type ContentTag } from '../events/tags.js'
 import {
   CONTEXT_ASSEMBLED,
   inlineText,

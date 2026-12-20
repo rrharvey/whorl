@@ -7,12 +7,12 @@
  * never through `innerHTML`.
  */
 
+import type { HostRecord } from '../../../dist/index.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
-  HostRecord,
   TimelineEvent,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { IconChevronRight, IconPlayerPlay } from '@tabler/icons-solidjs'
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { optionStats } from '../branch.js'

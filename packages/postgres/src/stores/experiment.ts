@@ -14,17 +14,18 @@
  * copy of anybody's content.
  */
 
-import type {
-  ExperimentDeclaration,
-  ExperimentId,
-  ExperimentInput,
-  ExperimentStore,
-} from '@rrharvey/whorl/eval'
-import { resolveExperiment, wrongTenant } from '@rrharvey/whorl/eval'
+import type { ExperimentDeclaration, ExperimentInput, ExperimentStore } from '@rrharvey/whorl/eval'
+import type { ExperimentId } from '@rrharvey/whorl/eval/advanced'
+import { resolveExperiment, wrongTenant } from '@rrharvey/whorl/eval/advanced'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema, transaction, type Queryable } from './schema.js'
 
+/**
+ * An experiment store that keeps eval experiments in Postgres.
+ *
+ * @stable
+ */
 export class PostgresExperimentStore implements ExperimentStore {
   readonly #driver: PostgresDriver
   readonly #s: string

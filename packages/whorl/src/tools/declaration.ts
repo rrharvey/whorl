@@ -114,6 +114,8 @@ interface ToolDeclarationBase {
  *
  * Two consequences. It never executes live under the replay shim, and its
  * intent is written durably before it runs.
+ *
+ * @stable
  */
 export interface EffectfulTool extends ToolDeclarationBase {
   readonly effectful: true
@@ -137,6 +139,8 @@ export interface EffectfulTool extends ToolDeclarationBase {
  * No intent barrier and nothing for resume to reconcile, so the key question an
  * effectful tool has to answer does not apply — and the type refuses it rather
  * than letting a host answer it pointlessly.
+ *
+ * @stable
  */
 export interface ReadOnlyTool extends ToolDeclarationBase {
   readonly effectful: false
@@ -167,6 +171,8 @@ export interface ReadOnlyTool extends ToolDeclarationBase {
  * Two variants rather than one interface with optional fields, so `effectful`
  * narrows: a tool that changes the world must say whether the key is safe to
  * retry, and a tool that does not may not pretend to answer.
+ *
+ * @stable
  */
 export type ToolDeclaration = EffectfulTool | ReadOnlyTool
 
@@ -177,6 +183,8 @@ export type ToolDeclaration = EffectfulTool | ReadOnlyTool
  * said no. It becomes a `tool` node with `isError` set, so the model sees the
  * refusal rather than a silence it has to guess at. A thrown error is the other
  * thing — the tool did not get to answer — and becomes `tool.call.failed`.
+ *
+ * @stable
  */
 export interface ToolResult {
   /** What the model reads. It becomes the `tool` node the next step sends. */
@@ -216,6 +224,8 @@ export interface ToolResult {
 /**
  * A slot's content as a tool hands it over: a value the model reads as it
  * stands, or a pointer the slot's resolver turns into content.
+ *
+ * @stable
  */
 export type ToolSlotMember =
   | { readonly kind: 'value'; readonly value: ContentPart }
@@ -228,6 +238,8 @@ export type ToolSlotMember =
  *
  * A slot that holds one value takes `state.set` and `state.clear`. A slot that
  * holds a keyed set takes `state.add`, `state.remove` and `state.clear`.
+ *
+ * @stable
  */
 export type ToolSlotWrite =
   | { readonly op: 'state.set'; readonly slot: string; readonly member: ToolSlotMember }

@@ -12,13 +12,13 @@ import {
 import type { StorageDriver } from '../log/index.js'
 import {
   inlineText,
-  ModelStreamError,
   type ModelAdapter,
   type ModelResponse,
   type ProviderRequest,
   type RenderInput,
   type Renderer,
 } from '../run/index.js'
+import { ModelStreamError } from '../run/model.js'
 import type { ToolDeclaration } from '../tools/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'

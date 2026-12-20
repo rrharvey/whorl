@@ -7,7 +7,8 @@
  * listing stays the way conversations are found. This file only narrows it.
  */
 
-import { decodeEvent, type ConversationId } from '../events/index.js'
+import { type ConversationId } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { ConversationQuery, ConversationScope, StorageDriver, StreamId } from '../log/index.js'
 import { CONVERSATION_AGENT_BOUND } from './events.js'
 
@@ -15,6 +16,8 @@ import { CONVERSATION_AGENT_BOUND } from './events.js'
  * The agent a conversation is bound to, read off seq 1 of its stream.
  * Undefined for a conversation with no binding, and for one that does not
  * exist.
+ *
+ * @advanced
  */
 export async function conversationAgent(
   driver: StorageDriver,
@@ -31,7 +34,11 @@ export async function conversationAgent(
   return typeof agent === 'string' && agent.length > 0 ? agent : undefined
 }
 
-/** Which conversations to list for one agent. */
+/**
+ * Which conversations to list for one agent.
+ *
+ * @stable
+ */
 export interface AgentConversationQuery extends ConversationQuery {
   readonly agent: string
   /**
@@ -63,6 +70,8 @@ const PAGE = 100
  * those bound to `agent`, and the unbound ones too when `unboundAs` names it.
  * With `order: 'id'` a page shorter than `limit` means there are no more, the
  * same rule `StorageDriver.listConversations` follows.
+ *
+ * @stable
  */
 export async function listAgentConversations(
   driver: StorageDriver,

@@ -29,6 +29,8 @@ import { asInteger, asText, prepareStoreSchema, transaction, writeCheckpointRow 
 /**
  * Filters for reading audit records back from a {@link SqliteAuditStore}. Every
  * field is optional, and each one narrows the result.
+ *
+ * @stable
  */
 export interface AuditQuery {
   /** Defaults to every reader in the store. */
@@ -41,7 +43,11 @@ export interface AuditQuery {
   readonly limit?: number
 }
 
-/** Keeps audit records in a SQLite database. */
+/**
+ * Keeps audit records in a SQLite database.
+ *
+ * @stable
+ */
 export class SqliteAuditStore implements AuditStore {
   /**
    * Set, because {@link SqliteAuditStore.append} writes the checkpoint row

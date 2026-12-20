@@ -15,8 +15,6 @@
  */
 
 import {
-  distributionsOf,
-  summarize as summarizeRecords,
   type DistributionQuery,
   type EvalStore,
   type ExperimentExecution,
@@ -26,6 +24,7 @@ import {
   type ScoreSummary,
   type VariantDistribution,
 } from '@rrharvey/whorl/eval'
+import { distributionsOf, summarize as summarizeRecords } from '@rrharvey/whorl/eval/advanced'
 import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl/events'
 import { saveCheckpointWith, type PostgresDriver } from '../index.js'
 import type { RunKind } from '@rrharvey/whorl/run'
@@ -39,7 +38,11 @@ import {
   transaction,
 } from './schema.js'
 
-/** Which score rows to read from the Postgres eval store. */
+/**
+ * Which score rows to read from the Postgres eval store.
+ *
+ * @stable
+ */
 export interface EvalQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -61,6 +64,8 @@ export interface EvalQuery {
 /**
  * The eval store on Postgres. It writes score rows and the reader's position in
  * one transaction.
+ *
+ * @stable
  */
 export class PostgresEvalStore implements EvalStore {
   /**

@@ -13,6 +13,8 @@ package is the shell a real server wires up: bring a `StorageDriver`, a
 
 ### IdentityRejectedError
 
+**`Stable`**
+
 Thrown by a resolver to refuse a request. 401 means the request proved no
 identity at all, such as a missing or expired token. 403 means it proved one
 that may not use these routes.
@@ -217,10 +219,9 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ### RunBus
 
-Fan-out for transient client events, as an interface so a host can swap in
-one that crosses processes (Redis, NATS). Deltas are losable echoes — every
-one is superseded by a later durable event — so a lossy transport is a
-valid implementation.
+**`Stable`**
+
+A delta bus that hands a run's streamed deltas to every listener in this process.
 
 #### Implements
 
@@ -294,6 +295,8 @@ Returns an unsubscribe function.
 
 ### DeltaBus
 
+**`Stable`**
+
 Fan-out for transient client events, as an interface so a host can swap in
 one that crosses processes (Redis, NATS). Deltas are losable echoes — every
 one is superseded by a later durable event — so a lossy transport is a
@@ -347,6 +350,8 @@ Returns an unsubscribe function.
 
 ### HttpHost
 
+**`Stable`**
+
 The same eight routes in two shapes, sharing one set of handlers, writers and
 stream tails. Mount whichever one the server in front speaks.
 
@@ -395,6 +400,8 @@ close(): Promise<void>;
 ***
 
 ### HttpHostAgent
+
+**`Stable`**
 
 One agent a host serves: what each of its turns and resumes runs with. It is
 the same [AgentRunConfig](run.md#agentrunconfig) every host takes, so a host spreads an
@@ -455,7 +462,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-3)
+[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-2)
 
 ##### guardrails?
 
@@ -470,7 +477,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-2)
+[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-1)
 
 ##### hooks?
 
@@ -554,7 +561,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-7)
+[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-6)
 
 ##### stepSettings?
 
@@ -588,11 +595,13 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-10)
+[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-9)
 
 ***
 
 ### HttpHostSharedOptions
+
+**`Stable`**
 
 What every host takes, however many agents it serves.
 
@@ -728,6 +737,8 @@ the slow poll.
 
 ### IdentityRequest
 
+**`Stable`**
+
 The parts of an incoming request a resolver may look at. The body is never included.
 
 #### Properties
@@ -753,6 +764,8 @@ readonly url: URL;
 ***
 
 ### MultiAgentHostOptions
+
+**`Stable`**
 
 A host that serves several named agents over one driver.
 
@@ -954,6 +967,8 @@ the slow poll.
 
 ### ResolvedIdentity
 
+**`Stable`**
+
 The tenant every read and write of this request is confined to, and the
 principal recorded as the actor on everything it writes.
 
@@ -988,6 +1003,8 @@ readonly tenantId: string;
 ***
 
 ### SingleAgentHostOptions
+
+**`Stable`**
 
 A host that serves one agent, given inline.
 
@@ -1101,7 +1118,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-3)
+[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-2)
 
 ##### guardrails?
 
@@ -1116,7 +1133,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-2)
+[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-1)
 
 ##### hooks?
 
@@ -1312,7 +1329,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-7)
+[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-6)
 
 ##### stepSettings?
 
@@ -1346,7 +1363,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-10)
+[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-9)
 
 ##### trustedWake?
 
@@ -1373,6 +1390,8 @@ type HttpHostOptions =
   | MultiAgentHostOptions;
 ```
 
+**`Stable`**
+
 Settings for [createHttpHost](#createhttphost): one agent, or several served side by side.
 
 ***
@@ -1384,6 +1403,8 @@ type IdentityResolver = (request) =>
   | ResolvedIdentity
 | Promise<ResolvedIdentity>;
 ```
+
+**`Stable`**
 
 Turns a request into an identity, or throws `IdentityRejectedError` to
 refuse it. Any other throw answers 500, because it means the resolver
@@ -1408,6 +1429,8 @@ itself broke.
 type RunBusListener = (event) => void;
 ```
 
+**`Stable`**
+
 Receives each streamed client event published under a key.
 
 #### Parameters
@@ -1420,16 +1443,6 @@ Receives each streamed client event published under a key.
 
 `void`
 
-## Variables
-
-### DEFAULT\_MAX\_BODY\_BYTES
-
-```ts
-const DEFAULT_MAX_BODY_BYTES: number;
-```
-
-The body cap a host gets when `maxBodyBytes` is unset: 1 MiB.
-
 ## Functions
 
 ### createHttpHost()
@@ -1437,6 +1450,8 @@ The body cap a host gets when `maxBodyBytes` is unset: 1 MiB.
 ```ts
 function createHttpHost(options): HttpHost;
 ```
+
+**`Stable`**
 
 Builds an HTTP host that serves one or more agents over the client protocol.
 
@@ -1457,6 +1472,8 @@ Builds an HTTP host that serves one or more agents over the client protocol.
 ```ts
 function insecureLocalDevIdentity(identity?): IdentityResolver;
 ```
+
+**`Stable`**
 
 A resolver that gives every request the same fixed identity and checks
 nothing.

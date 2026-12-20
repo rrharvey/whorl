@@ -26,7 +26,11 @@ import {
   UnsupportedProtocolError,
 } from './types.js'
 
-/** Settings for {@link createConversationClient}. */
+/**
+ * Settings for {@link createConversationClient}.
+ *
+ * @stable
+ */
 export interface ConversationClientOptions {
   readonly baseUrl: string
   readonly conversationId: string
@@ -46,7 +50,11 @@ export interface ConversationClientOptions {
   readonly agent?: string
 }
 
-/** The run currently answering in a conversation, as the browser client sees it. */
+/**
+ * The run currently answering in a conversation, as the browser client sees it.
+ *
+ * @stable
+ */
 export interface ActiveRun {
   readonly runId: RunId
   readonly finished: boolean
@@ -56,6 +64,8 @@ export interface ActiveRun {
 /**
  * Everything the browser client knows about one conversation at a moment: the
  * connection, the messages, and the active run.
+ *
+ * @stable
  */
 export interface ClientState {
   readonly connectionStatus: 'connecting' | 'live' | 'reconnecting' | 'closed'
@@ -76,7 +86,11 @@ export interface ClientState {
   readonly unsupportedProtocol: UnsupportedProtocolError | undefined
 }
 
-/** Whether a cancel request reached a running run. */
+/**
+ * Whether a cancel request reached a running run.
+ *
+ * @stable
+ */
 export interface CancelResult {
   readonly ok: boolean
   readonly reason?: 'not-running' | 'unknown'
@@ -85,6 +99,8 @@ export interface CancelResult {
 /**
  * A browser-side handle on one conversation. It sends messages, streams the
  * answers, and keeps a {@link ClientState} current.
+ *
+ * @stable
  */
 export interface ConversationClient {
   getState(): ClientState
@@ -139,6 +155,8 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
 /**
  * Connects to one conversation on a Whorl HTTP host and returns a client that
  * keeps its state current.
+ *
+ * @stable
  */
 export function createConversationClient(options: ConversationClientOptions): ConversationClient {
   const transport = createTransport({

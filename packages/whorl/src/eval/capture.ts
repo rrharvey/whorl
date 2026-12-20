@@ -26,13 +26,8 @@
  * later — it never existed.
  */
 
-import {
-  applyEvent,
-  EMPTY_TREE,
-  MESSAGE_APPENDED,
-  pathTo,
-  type MessageNode,
-} from '../conversation/index.js'
+import { MESSAGE_APPENDED, pathTo, type MessageNode } from '../conversation/index.js'
+import { applyEvent, EMPTY_TREE } from '../conversation/fold.js'
 import {
   ulid,
   type ContentHash,
@@ -40,7 +35,8 @@ import {
   type DurableEvent,
   type PrincipalId,
 } from '../events/index.js'
-import { blobHash, type BlobRecord, type StorageDriver } from '../log/index.js'
+import { type BlobRecord, type StorageDriver } from '../log/index.js'
+import { blobHash } from '../log/driver.js'
 import {
   hasValue,
   isStated,
@@ -72,6 +68,8 @@ import type { RunAddress } from './replay.js'
 /**
  * What capturing a recorded run as a case needs: the run, the dataset, and the
  * basis for keeping its content.
+ *
+ * @stable
  */
 export interface CaptureRequest {
   readonly driver: StorageDriver
@@ -99,6 +97,8 @@ export interface CaptureRequest {
  * Nothing was written in any of these but the last kind of `source-deleted`:
  * a mark that landed while the capture was reading leaves a case that was
  * written and then destroyed again, which is two membership changes.
+ *
+ * @stable
  */
 export type CaptureRefusal =
   /** The basis arrived as data and is not one: no kind, no principal, or no answer about erasure. */
@@ -124,7 +124,11 @@ export type CaptureRefusal =
   | 'unreadable-slots'
   | 'store-refused'
 
-/** Whether a run was captured as a case, and if not, why. */
+/**
+ * Whether a run was captured as a case, and if not, why.
+ *
+ * @stable
+ */
 export type CaptureOutcome =
   | {
       readonly ok: true
@@ -140,7 +144,11 @@ export type CaptureOutcome =
     }
   | { readonly ok: false; readonly code: CaptureRefusal; readonly message: string }
 
-/** Promotes one recorded exchange into a case in `datasetId`. */
+/**
+ * Promotes one recorded exchange into a case in `datasetId`.
+ *
+ * @stable
+ */
 export async function captureCase(request: CaptureRequest): Promise<CaptureOutcome> {
   const { driver, store, datasetId, source } = request
   const now = request.now ?? Date.now

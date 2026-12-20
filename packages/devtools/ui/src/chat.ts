@@ -15,8 +15,8 @@
  */
 
 import type { CallSection } from './outline.js'
-import type { ConversationTreeView } from '../../dist/index.js'
-import { isEventType, type EventType } from '@rrharvey/whorl/events'
+import type { ConversationTreeView } from '../../dist/advanced.js'
+import { isEventType, type EventType } from '@rrharvey/whorl/events/advanced'
 import type { FoldEvent } from './folds.js'
 import type { BranchOption, StreamEvent, StreamItem } from './stream.js'
 

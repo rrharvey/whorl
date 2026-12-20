@@ -6,18 +6,19 @@ import {
   runId as toRunId,
   toolCallId as toToolCallId,
 } from '../events/index.js'
-import { blobUri, type StorageDriver } from '../log/index.js'
+import { type StorageDriver } from '../log/index.js'
+import { blobUri } from '../log/driver.js'
 import { MemoryDriver } from '../memory/index.js'
 import type { SlotDeclaration } from '../slots/index.js'
 import {
   CONTEXT_ASSEMBLED,
   inlineText,
   readStream,
-  sha256,
   TOOL_CALL_REQUESTED,
   type ContextAssembledPayload,
   type ToolCallRequestedPayload,
 } from '../run/index.js'
+import { sha256 } from '../run/content.js'
 import type { EvalCase } from './case.js'
 import { captureCase } from './capture.js'
 import { MemoryDatasetStore } from './dataset-store.js'

@@ -12,6 +12,8 @@ thin layer on top of this, not part of this package.
 
 ### ConversationDeletedError
 
+**`Stable`**
+
 `POST /conversations/:id/messages` — `410 {error: 'deleted'}`.
 
 Its own type rather than a generic failure, because it is the one refusal
@@ -228,6 +230,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ### NoSuchRunError
 
+**`Stable`**
+
 `GET /runs/:id` — `404 {error: 'no-such-run'}`.
 
 #### Extends
@@ -439,6 +443,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 ***
 
 ### OtherAgentError
+
+**`Stable`**
 
 `409 {error: 'other-agent', agent}`: the conversation belongs to an agent
 other than the one this message named, or one this host does not serve.
@@ -661,6 +667,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ### RunNotRunningError
 
+**`Stable`**
+
 `POST /runs/:id/cancel` — `404 {error: 'not-running'}`.
 
 #### Extends
@@ -872,6 +880,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 ***
 
 ### StaleHeadConflict
+
+**`Stable`**
 
 `POST /conversations/:id/messages` — `409 {error: 'stale-head', actualHead}`.
 
@@ -1090,6 +1100,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 ***
 
 ### UnsupportedProtocolError
+
+**`Stable`**
 
 Any route — `406 {error: 'unsupported-protocol', supported}`.
 
@@ -1334,6 +1346,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ### WhorlHttpError
 
+**`Stable`**
+
 Thrown for any non-2xx response this file doesn't have a specific type for.
 
 #### Extends
@@ -1559,6 +1573,8 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ### ActiveRun
 
+**`Stable`**
+
 The run currently answering in a conversation, as the browser client sees it.
 
 #### Properties
@@ -1585,6 +1601,8 @@ readonly runId: RunId;
 
 ### BranchPoint
 
+**`Stable`**
+
 Where a branch started, and why: an edit, regenerate, retry or fork.
 
 #### Properties
@@ -1605,6 +1623,8 @@ readonly reason: string;
 
 ### CancelResult
 
+**`Stable`**
+
 Whether a cancel request reached a running run.
 
 #### Properties
@@ -1624,6 +1644,8 @@ readonly reason?: "not-running" | "unknown";
 ***
 
 ### ClientState
+
+**`Stable`**
 
 Everything the browser client knows about one conversation at a moment: the
 connection, the messages, and the active run.
@@ -1686,6 +1708,8 @@ user needs to update it.
 ***
 
 ### ConversationClient
+
+**`Stable`**
 
 A browser-side handle on one conversation. It sends messages, streams the
 answers, and keeps a [ClientState](#clientstate) current.
@@ -1812,6 +1836,8 @@ readonly [`ClientMessageNode`](client.md#clientmessagenode)[]
 
 ### ConversationClientOptions
 
+**`Stable`**
+
 Settings for [createConversationClient](#createconversationclient).
 
 #### Properties
@@ -1853,6 +1879,8 @@ so a refreshed token is used from the next one on.
 ***
 
 ### ConversationTree
+
+**`Stable`**
 
 The conversation as the client sees it: every message node, how they connect,
 and the current head.
@@ -1899,67 +1927,9 @@ Nodes with no parent, in the order they were appended.
 
 ***
 
-### DeltaProgress
-
-The text streamed so far for one answer, before its durable event arrives.
-
-#### Properties
-
-##### anchorId
-
-```ts
-readonly anchorId: EventId;
-```
-
-##### lastIndex
-
-```ts
-readonly lastIndex: number;
-```
-
-##### runId
-
-```ts
-readonly runId: RunId;
-```
-
-##### stepId?
-
-```ts
-readonly stepId?: StepId;
-```
-
-##### text
-
-```ts
-readonly text: string;
-```
-
-Accumulated in `deltaIndex` order. A gap is legal (coalescing or a drop) and is not treated as an error.
-
-***
-
-### ReconciledState
-
-What the client shows ahead of the log: streamed text and tool calls still in flight.
-
-#### Properties
-
-##### deltas
-
-```ts
-readonly deltas: ReadonlyMap<EventId, DeltaProgress>;
-```
-
-##### toolCalls
-
-```ts
-readonly toolCalls: ReadonlyMap<ToolCallId, ToolCallProgress>;
-```
-
-***
-
 ### ToolCallProgress
+
+**`Stable`**
 
 Where one tool call stands, as far as the client has seen.
 
@@ -2007,6 +1977,8 @@ type RequestHeaders =
   | Promise<Readonly<Record<string, string>>>);
 ```
 
+**`Stable`**
+
 Headers sent on every request, the event stream included. This is where a
 page puts the credential the server's identity resolver reads, such as
 `{ authorization: 'Bearer ...' }`. A function is called again before every
@@ -2028,52 +2000,19 @@ type ToolCallStatus =
   | "expired";
 ```
 
+**`Stable`**
+
 The last thing that happened to a tool call.
 
-## Variables
-
-### EMPTY\_TREE
-
-```ts
-const EMPTY_TREE: ConversationTree;
-```
-
-The tree of a conversation with no messages.
-
 ## Functions
-
-### applyClientEventToTree()
-
-```ts
-function applyClientEventToTree(tree, event): ConversationTree;
-```
-
-Folds one `ClientEvent` into the tree, returning the tree it produces.
-
-Returns the tree unchanged when the event doesn't apply: an unrecognized
-type, a duplicate node, a parent or branch target not seen yet.
-
-#### Parameters
-
-##### tree
-
-[`ConversationTree`](#conversationtree)
-
-##### event
-
-[`ClientEvent`](client.md#clientevent)
-
-#### Returns
-
-[`ConversationTree`](#conversationtree)
-
-***
 
 ### createConversationClient()
 
 ```ts
 function createConversationClient(options): ConversationClient;
 ```
+
+**`Stable`**
 
 Connects to one conversation on a Whorl HTTP host and returns a client that
 keeps its state current.
@@ -2096,6 +2035,8 @@ keeps its state current.
 function currentPath(tree): readonly ClientMessageNode[];
 ```
 
+**`Stable`**
+
 The path down to the head — the primary view most consumers want. Empty until the first message lands.
 
 #### Parameters
@@ -2115,6 +2056,8 @@ readonly [`ClientMessageNode`](client.md#clientmessagenode)[]
 ```ts
 function pathTo(tree, node): readonly ClientMessageNode[];
 ```
+
+**`Stable`**
 
 The messages from a root down to `node`, oldest first. Empty when the
 node isn't in the tree.

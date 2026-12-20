@@ -18,7 +18,11 @@
 
 import { createHash } from 'node:crypto'
 
-/** Everything the key is derived from, and nothing else. */
+/**
+ * Everything the key is derived from, and nothing else.
+ *
+ * @stable
+ */
 export interface IdempotencyInput {
   readonly runId: string
   /** 0-based within the run. Two steps asking the same thing are two calls. */
@@ -37,6 +41,8 @@ export interface IdempotencyInput {
  * separator, so no pair of values can be arranged to produce the same bytes as
  * a different pair. A joiner would need a character none of them can contain,
  * and none of them promise that.
+ *
+ * @stable
  */
 export function idempotencyKey(input: IdempotencyInput): string {
   const material = JSON.stringify([input.runId, input.stepIndex, input.toolCallId])
@@ -51,6 +57,8 @@ export function idempotencyKey(input: IdempotencyInput): string {
  * One hour. Long enough that a person who stepped away from an approval prompt
  * comes back to a live run, short enough that a forgotten one does not hold a
  * run open for a week.
+ *
+ * @internal
  */
 export const FRAMEWORK_SUSPENSION_TIMEOUT_MS = 60 * 60 * 1000
 
@@ -61,6 +69,8 @@ export const FRAMEWORK_SUSPENSION_TIMEOUT_MS = 60 * 60 * 1000
  * There is always an answer. A timeout that could be absent is a suspension
  * that could hang forever, and "never expires" is not something a host should
  * be able to configure by leaving a field out.
+ *
+ * @stable
  */
 export function suspensionTimeoutMs(
   declared: number | undefined,

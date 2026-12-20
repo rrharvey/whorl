@@ -14,13 +14,13 @@
  * counts over the part of it that ends at the selection.
  */
 
+import type { HostRecord } from '../../../dist/index.js'
 import type {
   ConversationTimeline,
   ConversationTreeView,
   HealthReport,
-  HostRecord,
   TimelineEvent,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import {
   createEffect,
   createMemo,

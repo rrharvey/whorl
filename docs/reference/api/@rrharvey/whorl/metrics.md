@@ -21,6 +21,8 @@ the log. It lives here because its rows are priced with the same sheet.
 
 ### MemoryHostRecordStore
 
+**`Stable`**
+
 Rows in a `Map`, which last as long as the process. Suits a test.
 
 #### Implements
@@ -118,6 +120,8 @@ readonly [`RunId`](events.md#runid)[]
 ***
 
 ### MemoryMetricsStore
+
+**`Stable`**
 
 A metrics store that keeps everything in a Map. For tests and for reading a
 short-lived process's numbers — it is durable for exactly as long as the
@@ -246,6 +250,8 @@ totals(query?): MetricsTotals;
 
 ### CostBreakdown
 
+**`Stable`**
+
 What a figure cost, split into input, output, cache and other meters.
 
 #### Properties
@@ -286,6 +292,8 @@ readonly output: number;
 
 ### HostModelUsage
 
+**`Stable`**
+
 The token counts of a model call the host made, and which model made it.
 
 #### Properties
@@ -311,6 +319,8 @@ readonly usage: NormalizedUsage;
 ***
 
 ### HostRecord
+
+**`Stable`**
 
 One thing a host recorded under a run, such as a paid call a tool made.
 
@@ -426,6 +436,8 @@ When it started, in milliseconds since the epoch, on the same clock as an event'
 
 ### HostRecordContext
 
+**`Stable`**
+
 Where a record was made. A tool's context, a reply check's input and a hook's
 context each already hold these fields, so a handler passes its own context
 as it is. The recorder copies these fields and nothing else.
@@ -459,6 +471,8 @@ readonly toolCallId?: string;
 ***
 
 ### HostRecorder
+
+**`Stable`**
 
 Records the work a tool does inside its call, such as a paid outside call,
 keyed by the run and tool call.
@@ -565,6 +579,8 @@ said, because an error message can quote the request it failed on.
 
 ### HostRecorderOptions
 
+**`Stable`**
+
 Where a host recorder writes, its clock, and whether it keeps request bodies.
 
 #### Properties
@@ -622,6 +638,8 @@ Where rows go. Without one, they stay in memory until `bind` gives the recorder 
 ***
 
 ### HostRecordItem
+
+**`Stable`**
 
 What the work reports about itself while it runs. Calls after the work ends are ignored.
 
@@ -738,6 +756,8 @@ A quantity the price sheet prices by meter, such as one search query. Calls nami
 
 ### HostRecordStart
 
+**`Stable`**
+
 What the work names about itself before it starts.
 
 #### Properties
@@ -761,6 +781,8 @@ One line for the row, such as `forecast search`.
 ***
 
 ### HostRecordStore
+
+**`Stable`**
 
 Where a recorder keeps its rows.
 
@@ -832,6 +854,8 @@ readonly [`RunId`](events.md#runid)[]
 
 ### MeteredSpend
 
+**`Stable`**
+
 A quantity of something paid for that is not a model call, such as one
 search query against a paid API, named the way the price sheet names it.
 
@@ -860,6 +884,8 @@ readonly quantity: number;
 
 ### MeterPrice
 
+**`Stable`**
+
 One unit of a named meter, in the sheet's currency.
 
 #### Properties
@@ -872,63 +898,9 @@ readonly perUnit: number;
 
 ***
 
-### MetricsFoldOptions
-
-Settings for `createMetricsFold`.
-
-#### Properties
-
-##### estimateUsage?
-
-```ts
-readonly estimateUsage?: (input) => NormalizedUsage | undefined;
-```
-
-Fills in usage a provider did not report, on an interrupted response.
-
-There is no default, on purpose. Tokens per delta vary by provider, by
-model, and by whether reasoning was on, so a built-in guess would misbill
-quietly — the same argument that keeps prices out of this package. Whatever
-an estimator returns is marked `estimated` and never passed off as reported.
-
-###### Parameters
-
-###### input
-
-[`UsageEstimateInput`](#usageestimateinput)
-
-###### Returns
-
-[`NormalizedUsage`](run.md#normalizedusage) \| `undefined`
-
-##### maxRewind?
-
-```ts
-readonly maxRewind?: number;
-```
-
-How far back a restart may re-read to rebuild a span it was part-way
-through. Defaults to the start of the stream, which is where a run's own
-span begins. A host with enormous runs can cap it; a span whose opening
-falls outside the cap is reported absent rather than guessed.
-
-##### prices?
-
-```ts
-readonly prices?: PriceSheet;
-```
-
-No sheet means every figure reads `unpriced`. Tokens and timings land regardless.
-
-##### reader
-
-```ts
-readonly reader: string;
-```
-
-***
-
 ### MetricsProjectionConfig
+
+**`Stable`**
 
 What the metrics reader needs: the driver, the shared hub, the store, and an
 optional price sheet.
@@ -1021,7 +993,7 @@ Tokens, latency and time to first token all land either way.
 readonly reader?: string;
 ```
 
-Defaults to [DEFAULT\_METRICS\_READER](#default_metrics_reader). Give a rebuild its own name.
+Defaults to DEFAULT\_METRICS\_READER. Give a rebuild its own name.
 
 ##### store
 
@@ -1032,6 +1004,8 @@ readonly store: MetricsStore;
 ***
 
 ### MetricsRecordCommon
+
+**`Stable`**
 
 The fields every metrics row carries.
 
@@ -1079,7 +1053,7 @@ The id of the event that closed the span.
 The same id on purpose. A crash between writing a record and moving the
 checkpoint makes a restart fold those events again, so a store keys on this
 and overwrites rather than appending a second copy. Key on
-[MetricsRecordCommon.reader](#reader-2) too — a rebuild under a second name is
+[MetricsRecordCommon.reader](#reader-1) too — a rebuild under a second name is
 meant to produce its own rows for the same events.
 
 ##### metricsVersion
@@ -1167,6 +1141,8 @@ readonly ts: number;
 ***
 
 ### MetricsTotals
+
+**`Stable`**
 
 Counts, tokens, time and cost summed over a set of metrics rows.
 
@@ -1270,6 +1246,8 @@ total at all.
 
 ### ModelCallMetrics
 
+**`Stable`**
+
 One model call's tokens, timing, outcome and cost.
 
 #### Extends
@@ -1345,7 +1323,7 @@ The id of the event that closed the span.
 The same id on purpose. A crash between writing a record and moving the
 checkpoint makes a restart fold those events again, so a store keys on this
 and overwrites rather than appending a second copy. Key on
-[MetricsRecordCommon.reader](#reader-2) too — a rebuild under a second name is
+[MetricsRecordCommon.reader](#reader-1) too — a rebuild under a second name is
 meant to produce its own rows for the same events.
 
 ###### Inherited from
@@ -1440,7 +1418,7 @@ Which projection wrote this. `metrics` unless a rebuild is running beside it.
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-2)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-1)
 
 ##### requestedAt?
 
@@ -1572,6 +1550,8 @@ readonly usageBasis: UsageBasis;
 
 ### ModelPrice
 
+**`Stable`**
+
 Rates per million tokens, which is how providers publish them. Per-token
 rates would be a config file full of `3e-6` that nobody can proofread.
 
@@ -1605,6 +1585,8 @@ readonly outputPerMillion: number;
 
 ### PricedModel
 
+**`Stable`**
+
 Which model a figure is being priced for.
 
 #### Properties
@@ -1624,6 +1606,8 @@ readonly providerId: string;
 ***
 
 ### PriceSheet
+
+**`Stable`**
 
 Turns token counts and other quantities into money, for each provider and model.
 
@@ -1697,6 +1681,8 @@ reads `unpriced` under it.
 
 ### PriceSheetSpec
 
+**`Stable`**
+
 The prices a static price sheet holds, with the version stamped on every figure it prices.
 
 #### Properties
@@ -1734,6 +1720,8 @@ readonly version: string;
 ***
 
 ### RunMetrics
+
+**`Stable`**
 
 One run's outcome, timing, step count and cost.
 
@@ -1818,7 +1806,7 @@ The id of the event that closed the span.
 The same id on purpose. A crash between writing a record and moving the
 checkpoint makes a restart fold those events again, so a store keys on this
 and overwrites rather than appending a second copy. Key on
-[MetricsRecordCommon.reader](#reader-2) too — a rebuild under a second name is
+[MetricsRecordCommon.reader](#reader-1) too — a rebuild under a second name is
 meant to produce its own rows for the same events.
 
 ###### Inherited from
@@ -1897,7 +1885,7 @@ Which projection wrote this. `metrics` unless a rebuild is running beside it.
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-2)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-1)
 
 ##### runId?
 
@@ -2005,6 +1993,8 @@ readonly usageBasis?: UsageBasis;
 
 ### StepMetrics
 
+**`Stable`**
+
 One step's outcome and timing.
 
 #### Extends
@@ -2072,7 +2062,7 @@ The id of the event that closed the span.
 The same id on purpose. A crash between writing a record and moving the
 checkpoint makes a restart fold those events again, so a store keys on this
 and overwrites rather than appending a second copy. Key on
-[MetricsRecordCommon.reader](#reader-2) too — a rebuild under a second name is
+[MetricsRecordCommon.reader](#reader-1) too — a rebuild under a second name is
 meant to produce its own rows for the same events.
 
 ###### Inherited from
@@ -2137,7 +2127,7 @@ Which projection wrote this. `metrics` unless a rebuild is running beside it.
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-2)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-1)
 
 ##### runId?
 
@@ -2231,39 +2221,9 @@ readonly ts: number;
 
 ***
 
-### TokenSums
-
-The four token counts, summed. Used wherever a report totals tokens.
-
-#### Properties
-
-##### cacheReadTokens
-
-```ts
-readonly cacheReadTokens: number;
-```
-
-##### cacheWriteTokens
-
-```ts
-readonly cacheWriteTokens: number;
-```
-
-##### inputTokens
-
-```ts
-readonly inputTokens: number;
-```
-
-##### outputTokens
-
-```ts
-readonly outputTokens: number;
-```
-
-***
-
 ### ToolCallMetrics
+
+**`Stable`**
 
 One tool call's outcome and timing.
 
@@ -2340,7 +2300,7 @@ The id of the event that closed the span.
 The same id on purpose. A crash between writing a record and moving the
 checkpoint makes a restart fold those events again, so a store keys on this
 and overwrites rather than appending a second copy. Key on
-[MetricsRecordCommon.reader](#reader-2) too — a rebuild under a second name is
+[MetricsRecordCommon.reader](#reader-1) too — a rebuild under a second name is
 meant to produce its own rows for the same events.
 
 ###### Inherited from
@@ -2419,7 +2379,7 @@ Which projection wrote this. `metrics` unless a rebuild is running beside it.
 
 ###### Inherited from
 
-[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-2)
+[`MetricsRecordCommon`](#metricsrecordcommon).[`reader`](#reader-1)
 
 ##### runId?
 
@@ -2523,6 +2483,8 @@ On an expiry: how long the call waited, and what it was allowed.
 
 ### TotalsQuery
 
+**`Stable`**
+
 Which metrics rows to sum: by reader, conversation or run, with or without the runs beneath.
 
 #### Properties
@@ -2574,6 +2536,8 @@ readonly runId?: RunId;
 ***
 
 ### UsageEstimateInput
+
+**`Stable`**
 
 What a host-supplied estimator is told about a partial it might fill in.
 
@@ -2635,6 +2599,8 @@ type CostFigure =
   state: "unpriced";
 };
 ```
+
+**`Stable`**
 
 What a call cost, or why nobody can say.
 
@@ -2755,6 +2721,8 @@ type HostCost =
 };
 ```
 
+**`Stable`**
+
 What one host record cost, and on what grounds.
 
 - `priced`: the price sheet priced every token and every meter the record used.
@@ -2771,6 +2739,8 @@ What one host record cost, and on what grounds.
 ```ts
 type HostRecordsProvider = (scope, runIds) => Promise<readonly HostRecord[]>;
 ```
+
+**`Stable`**
 
 Answers with every record the host holds for these runs, in any order.
 
@@ -2799,18 +2769,10 @@ readonly [`RunId`](events.md#runid)[]
 type MetricsBatch = ProjectionBatch<MetricsRecord>;
 ```
 
+**`Stable`**
+
 The metrics rows one batch of events produced, written together with the
 reader's new position.
-
-***
-
-### MetricsProjection
-
-```ts
-type MetricsProjection = Projection;
-```
-
-The metrics reader: it turns model calls, tool calls, steps and runs into metrics rows.
 
 ***
 
@@ -2824,6 +2786,8 @@ type MetricsRecord =
   | RunMetrics;
 ```
 
+**`Stable`**
+
 Any metrics row: a model call, a tool call, a step or a run.
 
 ***
@@ -2833,6 +2797,8 @@ Any metrics row: a model call, a tool call, a step or a run.
 ```ts
 type MetricsStore = ProjectionStore<MetricsRecord>;
 ```
+
+**`Stable`**
 
 Keyed by record id and reader name, so folding the same event twice leaves one row.
 
@@ -2849,6 +2815,8 @@ type UnpricedReason =
   | "unknown-model";
 ```
 
+**`Stable`**
+
 Why a figure has no cost.
 
 ***
@@ -2859,25 +2827,19 @@ Why a figure has no cost.
 type UsageBasis = "reported" | "estimated" | "absent";
 ```
 
+**`Stable`**
+
 Where a row's token counts came from.
 
 ## Variables
-
-### DEFAULT\_METRICS\_READER
-
-```ts
-const DEFAULT_METRICS_READER: "metrics" = 'metrics';
-```
-
-The reader name the metrics reader saves its position under, unless given another.
-
-***
 
 ### METRICS\_VERSION
 
 ```ts
 const METRICS_VERSION: 2 = 2;
 ```
+
+**`Stable`**
 
 The version of the derivation rules this build ships.
 
@@ -2900,6 +2862,8 @@ logs from whorl 0.1 to 0.4. A tool-call row now carries no cost.
 function createHostRecorder(options?): HostRecorder;
 ```
 
+**`Stable`**
+
 Creates a host recorder. Without a store, rows stay in memory until the dev tools bind one.
 
 #### Parameters
@@ -2914,39 +2878,13 @@ Creates a host recorder. Without a store, rows stay in memory until the dev tool
 
 ***
 
-### createMetricsFold()
-
-```ts
-function createMetricsFold(start, options): Promise<StreamFold<MetricsRecord>>;
-```
-
-Builds the fold for one stream.
-
-Conversation streams get a stateless one. Metrics reads exactly one thing off
-a conversation stream — `tool.call.expired`, which states `waitedMs` and
-`timeoutMs` and needs no join — so there is nothing to rewind for.
-
-#### Parameters
-
-##### start
-
-[`StreamStart`](log.md#streamstart)
-
-##### options
-
-[`MetricsFoldOptions`](#metricsfoldoptions)
-
-#### Returns
-
-`Promise`\<[`StreamFold`](log.md#streamfold)\<[`MetricsRecord`](#metricsrecord)\>\>
-
-***
-
 ### createMetricsProjection()
 
 ```ts
 function createMetricsProjection(config): Projection;
 ```
+
+**`Stable`**
 
 Creates the metrics reader. It follows each conversation's streams and writes
 one row per closed span.
@@ -2968,6 +2906,8 @@ one row per closed span.
 ```ts
 function priceHostRecord(record, sheet): HostCost;
 ```
+
+**`Stable`**
 
 Prices one host record, or says why it could not.
 
@@ -3001,6 +2941,8 @@ function reports it as stated and never converts it.
 ```ts
 function priceSpend(spend, sheet): CostFigure;
 ```
+
+**`Stable`**
 
 Prices quantities that are not model calls, or says why it could not.
 
@@ -3038,6 +2980,8 @@ function priceUsage(
 ): CostFigure;
 ```
 
+**`Stable`**
+
 Prices one response's usage, or says why it could not.
 
 A usage field that is present and non-zero with no rate behind it refuses the
@@ -3071,6 +3015,8 @@ produces a number that looks whole and is not.
 function staticPriceSheet(spec): PriceSheet;
 ```
 
+**`Stable`**
+
 A sheet from a plain table.
 
 Matching is exact, never by prefix. A model name comes from the renderer's
@@ -3086,27 +3032,3 @@ model silently gets last year's price.
 #### Returns
 
 [`PriceSheet`](#pricesheet)
-
-***
-
-### totalUp()
-
-```ts
-function totalUp(records, query?): MetricsTotals;
-```
-
-Adds up whichever rows the query selects. Exported so a host store can reuse it.
-
-#### Parameters
-
-##### records
-
-readonly [`MetricsRecord`](#metricsrecord)[]
-
-##### query?
-
-[`TotalsQuery`](#totalsquery) = `{}`
-
-#### Returns
-
-[`MetricsTotals`](#metricstotals)

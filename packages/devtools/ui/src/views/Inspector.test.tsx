@@ -9,7 +9,7 @@
  * are fetched once however many of its rows are opened.
  */
 
-import type { ConversationTimeline, TimelineEvent } from '../../../dist/index.js'
+import type { ConversationTimeline, TimelineEvent } from '../../../dist/advanced.js'
 import { fireEvent, render } from '@solidjs/testing-library'
 import { createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

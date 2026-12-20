@@ -34,40 +34,15 @@
  * @packageDocumentation
  */
 
-export { loadFixtures, type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'
+export { type Fixture, type FixtureOutcome, type FixtureSet } from './fixtures.js'
 
-export {
-  createFixturePool,
-  REPLAY_TIERS,
-  type FixtureMatch,
-  type FixturePool,
-  type ReplayTier,
-} from './match.js'
+export { replayRun, type ReplayRequest, type ReplayResult, type RunAddress } from './replay.js'
 
-export { createReplayFulfiller, type ReplayFulfillerOptions } from './fulfiller.js'
+export { taintOf, type RunTaint, type StepTaint, type TaintCause } from './taint.js'
 
-export {
-  replayRun,
-  ReplayError,
-  type ReplayRequest,
-  type ReplayResult,
-  type RunAddress,
-} from './replay.js'
+export { createScoringProjection, type ScoringProjectionConfig } from './projection.js'
 
-export { taintOf, TAINT_VERSION, type RunTaint, type StepTaint, type TaintCause } from './taint.js'
-
-export { createScoringFold, recordId, type ScoringFoldOptions } from './fold.js'
-
-export {
-  createScoringProjection,
-  DEFAULT_SCORING_READER,
-  type ScoringProjection,
-  type ScoringProjectionConfig,
-} from './projection.js'
-
-export { SUMMARY_VERSION, type ScoreOutcome, type ScoreRecord } from './record.js'
-
-export { readsToolContent } from './scorer.js'
+export { type ScoreOutcome, type ScoreRecord } from './record.js'
 
 export type {
   AnyScorer,
@@ -87,18 +62,14 @@ export type {
 export {
   contextDeviations,
   DEFAULT_SCORERS,
-  recipeMatches,
   runCompleted,
   stepCount,
   tokensUsed,
-  toolCalled,
   toolFailures,
-  toolSucceeded,
 } from './scorers.js'
 
 export {
   MemoryEvalStore,
-  summarize,
   type EvalStore,
   type ScoreBatch,
   type ScoreQuery,
@@ -107,13 +78,10 @@ export {
 
 export type {
   CaseContent,
-  CaseId,
-  CaseMessage,
   CaseProvenance,
   CaseReference,
   CaseTerminal,
   CaseTombstone,
-  DatasetId,
   EvalCase,
   RetentionBasis,
   TombstoneReason,
@@ -124,7 +92,6 @@ export {
   type AddCaseOutcome,
   type Dataset,
   type DatasetInput,
-  type DatasetMember,
   type DatasetStore,
 } from './dataset-store.js'
 
@@ -135,36 +102,19 @@ export {
   type CaptureRequest,
 } from './capture.js'
 
-export {
-  checkSeedable,
-  replayCase,
-  type ReplayCaseRequest,
-  type ReplayCaseResult,
-} from './replay-case.js'
+export { replayCase, type ReplayCaseRequest, type ReplayCaseResult } from './replay-case.js'
 
 export {
   sweepErasedSources,
   type ErasedSource,
   type ErasureSweep,
   type ErasureSweepRequest,
-  type SourceState,
   type SweptCase,
 } from './erasure.js'
 
-export {
-  listRecordedRuns,
-  outcomeOf,
-  selectForCapture,
-  type RecordedRun,
-  type RunOutcome,
-  type SamplingRule,
-} from './sample.js'
+export { selectForCapture, type RecordedRun, type RunOutcome, type SamplingRule } from './sample.js'
 
 export {
-  applyVariant,
-  BASELINE_VARIANT_ID,
-  checkSpecsAgainstTools,
-  VariantError,
   type AssemblyConfigDelta,
   type Variant,
   type VariantCatalog,
@@ -173,31 +123,12 @@ export {
 } from './variant.js'
 
 export {
-  configFor,
-  DEFAULT_FAIL_FAST_AFTER,
-  DEFAULT_TRIALS,
-  ExperimentError,
-  variantsOf,
   type ExperimentDeclaration,
-  type ExperimentId,
   type ExperimentInput,
   type SpendCeiling,
 } from './experiment.js'
 
-export {
-  checkExperiment,
-  checkVariantDelta,
-  parseExperiment,
-  parseVariant,
-  parseVariantDelta,
-} from './experiment-parse.js'
-
-export {
-  MemoryExperimentStore,
-  resolveExperiment,
-  wrongTenant,
-  type ExperimentStore,
-} from './experiment-store.js'
+export { MemoryExperimentStore, type ExperimentStore } from './experiment-store.js'
 
 export {
   MemoryExecutionStore,
@@ -223,7 +154,6 @@ export {
 } from './runner.js'
 
 export {
-  distributionsOf,
   type CaseDistribution,
   type DistributionQuery,
   type VariantDistribution,

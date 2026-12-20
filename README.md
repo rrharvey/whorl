@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.26.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.27.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -65,6 +65,23 @@ from its own entry. The rest are split off because they need an outside library.
 | `@rrharvey/whorl/sqlite-stores` | Durable rows for every projection and store, in the log's own file          |
 | `@rrharvey/whorl/http`          | An HTTP host over the client stream, on SSE                                 |
 | `@rrharvey/whorl/browser`       | The other end of that host: transport, and the tree it rebuilds             |
+
+### Stable and advanced exports
+
+Every export carries one of three tiers, so a host knows which imports a minor release
+may break.
+
+- **Stable** exports live in the entries above. They keep their shape until the next major
+  release. They are what the docs and examples use, plus every type those exports mention.
+- **Advanced** exports live in an entry of the same name with `/advanced` on the end, such
+  as `@rrharvey/whorl/run/advanced`. They are what a provider, a storage driver or Whorl's
+  own dev tools build on, and they may change in any minor release. The import path shows
+  a reviewer that the host has opted in.
+- **Internal** exports are for Whorl's own modules and are in no entry.
+
+Each package's `API.md` lists its exports by entry, and `pnpm lint` fails when an export's
+`@stable`, `@advanced` or `@internal` tag does not match the entry it is in.
+[Record 0057](./docs/decisions/0057-exports-carry-a-stability-tier.md) explains the split.
 
 ## Examples
 

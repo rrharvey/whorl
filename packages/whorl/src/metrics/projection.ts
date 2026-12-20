@@ -23,28 +23,34 @@
  * forever, so no conversation could ever be destroyed.
  */
 
-import {
-  createProjection,
-  type Projection,
-  type StorageDriver,
-  type StreamHub,
-  type StreamId,
-} from '../log/index.js'
+import { type Projection, type StorageDriver, type StreamHub, type StreamId } from '../log/index.js'
+import { createProjection } from '../log/projection.js'
 import { createMetricsFold, type UsageEstimateInput } from './fold.js'
 import type { PriceSheet } from './price.js'
-import { endsRun, type NormalizedUsage } from '../run/index.js'
+import { type NormalizedUsage } from '../run/index.js'
+import { endsRun } from '../run/events.js'
 import type { MetricsRecord } from './record.js'
 import type { MetricsStore } from './store.js'
 
-/** The reader name the metrics reader saves its position under, unless given another. */
+/**
+ * The reader name the metrics reader saves its position under, unless given another.
+ *
+ * @internal
+ */
 export const DEFAULT_METRICS_READER = 'metrics'
 
-/** The metrics reader: it turns model calls, tool calls, steps and runs into metrics rows. */
+/**
+ * The metrics reader: it turns model calls, tool calls, steps and runs into metrics rows.
+ *
+ * @internal
+ */
 export type MetricsProjection = Projection
 
 /**
  * What the metrics reader needs: the driver, the shared hub, the store, and an
  * optional price sheet.
+ *
+ * @stable
  */
 export interface MetricsProjectionConfig {
   readonly driver: StorageDriver
@@ -77,6 +83,8 @@ export interface MetricsProjectionConfig {
 /**
  * Creates the metrics reader. It follows each conversation's streams and writes
  * one row per closed span.
+ *
+ * @stable
  */
 export function createMetricsProjection(config: MetricsProjectionConfig): MetricsProjection {
   const reader = config.reader ?? DEFAULT_METRICS_READER

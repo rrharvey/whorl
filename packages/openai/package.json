@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-openai",
-  "version": "1.26.0",
+  "version": "1.27.0",
   "description": "The OpenAI renderer and model adapter",
   "license": "MIT",
   "repository": {
@@ -16,6 +16,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./advanced": {
+      "types": "./dist/advanced.d.ts",
+      "default": "./dist/advanced.js"
     }
   },
   "publishConfig": {

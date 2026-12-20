@@ -54,7 +54,11 @@ export interface StreamParams {
   readonly sinceRunSeq?: number
 }
 
-/** Thrown for any non-2xx response this file doesn't have a specific type for. */
+/**
+ * Thrown for any non-2xx response this file doesn't have a specific type for.
+ *
+ * @stable
+ */
 export class WhorlHttpError extends Error {
   readonly status: number
   readonly body: unknown
@@ -66,7 +70,11 @@ export class WhorlHttpError extends Error {
   }
 }
 
-/** `POST /conversations/:id/messages` — `409 {error: 'stale-head', actualHead}`. */
+/**
+ * `POST /conversations/:id/messages` — `409 {error: 'stale-head', actualHead}`.
+ *
+ * @stable
+ */
 export class StaleHeadConflict extends WhorlHttpError {
   readonly actualHead: string | null
 
@@ -81,6 +89,8 @@ export class StaleHeadConflict extends WhorlHttpError {
  * other than the one this message named, or one this host does not serve.
  * `agent` is the conversation's agent, or null for one with no binding.
  * Retrying the same request cannot succeed.
+ *
+ * @stable
  */
 export class OtherAgentError extends WhorlHttpError {
   readonly agent: string | null
@@ -101,6 +111,8 @@ export class OtherAgentError extends WhorlHttpError {
  * Its own type rather than a generic failure, because it is the one refusal
  * retrying cannot fix. The conversation was deleted and its bytes are on their
  * way out.
+ *
+ * @stable
  */
 export class ConversationDeletedError extends WhorlHttpError {
   constructor(conversationId: string) {
@@ -108,7 +120,11 @@ export class ConversationDeletedError extends WhorlHttpError {
   }
 }
 
-/** `POST /runs/:id/cancel` — `404 {error: 'not-running'}`. */
+/**
+ * `POST /runs/:id/cancel` — `404 {error: 'not-running'}`.
+ *
+ * @stable
+ */
 export class RunNotRunningError extends WhorlHttpError {
   constructor(runId: string) {
     super(404, { error: 'not-running' }, `run ${runId} is not running`)
@@ -122,6 +138,8 @@ export class RunNotRunningError extends WhorlHttpError {
  * cannot fix it, so the stream stops reconnecting. `outdated` says which side
  * is behind: true when every version the host speaks is newer than this
  * client's, which means the app needs an update.
+ *
+ * @stable
  */
 export class UnsupportedProtocolError extends WhorlHttpError {
   /** The version this client sent. */
@@ -142,7 +160,11 @@ export class UnsupportedProtocolError extends WhorlHttpError {
   }
 }
 
-/** `GET /runs/:id` — `404 {error: 'no-such-run'}`. */
+/**
+ * `GET /runs/:id` — `404 {error: 'no-such-run'}`.
+ *
+ * @stable
+ */
 export class NoSuchRunError extends WhorlHttpError {
   constructor(runId: string) {
     super(404, { error: 'no-such-run' }, `no such run: ${runId}`)

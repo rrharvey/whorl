@@ -42,10 +42,18 @@ import {
 import { DEFAULT_AUDIT_FILTER, type AuditFilter } from './filter.js'
 import { contentRef, type AuditDetails, type AuditRecord } from './record.js'
 
-/** The name a projection saves its checkpoints under when nothing says otherwise. */
+/**
+ * The name a projection saves its checkpoints under when nothing says otherwise.
+ *
+ * @internal
+ */
 export const DEFAULT_AUDIT_READER = 'audit'
 
-/** Which reader name and filter to use when turning events into audit records. */
+/**
+ * Which reader name and filter to use when turning events into audit records.
+ *
+ * @internal
+ */
 export interface AuditRecordOptions {
   /** Defaults to {@link DEFAULT_AUDIT_READER}. */
   readonly reader?: string
@@ -151,6 +159,8 @@ function detailsFor(event: DurableEvent): AuditDetails | undefined {
 /**
  * Turns one durable event into an audit record, or `undefined` when the filter
  * leaves it out.
+ *
+ * @internal
  */
 export function toAuditRecord(
   event: DurableEvent,

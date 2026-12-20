@@ -28,17 +28,15 @@ import {
   PATH_MOVED,
   type BranchCreated,
   type BranchReason,
-  type ConversationDeletionMarked,
   type DeletionReason,
   type MessageAppended,
   type MessageNode,
   type PathMoved,
   type ToolCall,
 } from '../conversation/index.js'
+import { type ConversationDeletionMarked } from '../conversation/events.js'
 import {
   conversationId,
-  ENVELOPE_VERSION,
-  eventId,
   nodeId,
   principalId,
   runId,
@@ -55,6 +53,8 @@ import {
   type ToolCallId,
   type WhorlEvent,
 } from '../events/index.js'
+import { ENVELOPE_VERSION } from '../events/envelope.js'
+import { eventId } from '../events/ids.js'
 import {
   CONTEXT_COMPACTED,
   CONTEXT_COMPACTED_VERSION,
@@ -90,7 +90,6 @@ import {
   type RunFailed,
   type RunPaused,
   type RunStarted,
-  type RunStatusChanged,
   type RunStatusChangedPayload,
   type StepCompleted,
   type StepFailed,
@@ -98,11 +97,11 @@ import {
   type ToolCallAuthorized,
   type ToolCallCompleted,
   type ToolCallDenied,
-  type ToolCallExpired,
   type ToolCallFailed,
   type ToolCallRequested,
   type ToolCallStarted,
 } from '../run/index.js'
+import { type RunStatusChanged, type ToolCallExpired } from '../run/events.js'
 import type { StreamQuery } from './resume.js'
 
 // ── The fixture file shape. `protocol/fixture.schema.json` describes the same. ──

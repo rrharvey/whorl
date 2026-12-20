@@ -36,7 +36,7 @@
  * out the facts and the host owns the schedule.
  */
 
-import { applyEvent, EMPTY_TREE } from '../conversation/index.js'
+import { applyEvent, EMPTY_TREE } from '../conversation/fold.js'
 import type { ConversationId, TenantId } from '../events/index.js'
 import type { StorageDriver } from '../log/index.js'
 import { readStream } from '../run/index.js'
@@ -51,10 +51,16 @@ import type { DatasetStore } from './dataset-store.js'
  * `destroyed` is the second: the bytes are gone. Both mean erased, and the
  * sweep treats them the same — waiting for the bytes to go before propagating
  * would make a dataset erase later than the log did, for no reason.
+ *
+ * @internal
  */
 export type SourceState = 'live' | 'marked' | 'destroyed'
 
-/** One source conversation the sweep found erased. */
+/**
+ * One source conversation the sweep found erased.
+ *
+ * @stable
+ */
 export interface ErasedSource {
   readonly conversationId: ConversationId
   readonly state: 'marked' | 'destroyed'
@@ -62,7 +68,11 @@ export interface ErasedSource {
   readonly erasedAt: number
 }
 
-/** What the sweep did about one case. */
+/**
+ * What the sweep did about one case.
+ *
+ * @stable
+ */
 export interface SweptCase {
   readonly caseId: CaseId
   readonly datasetId: DatasetId
@@ -76,7 +86,11 @@ export interface SweptCase {
   readonly outcome: 'tombstoned' | 'kept'
 }
 
-/** What an erasure sweep found: the conversations it read and the cases it took out of use. */
+/**
+ * What an erasure sweep found: the conversations it read and the cases it took out of use.
+ *
+ * @stable
+ */
 export interface ErasureSweep {
   /**
    * The source conversations the sweep read the log for.
@@ -94,6 +108,8 @@ export interface ErasureSweep {
 /**
  * What an erasure sweep needs: the driver, the dataset store, the tenant, and
  * optionally which source conversations to check.
+ *
+ * @stable
  */
 export interface ErasureSweepRequest {
   readonly driver: StorageDriver
@@ -135,6 +151,8 @@ export interface ErasureSweepRequest {
  * re-run is safe — but it starts over rather than carrying on, and a source
  * that fails the same way every time stops it at the same place. Nothing after
  * that source is ever reached, which is a fault to fix rather than to retry.
+ *
+ * @stable
  */
 export async function sweepErasedSources(request: ErasureSweepRequest): Promise<ErasureSweep> {
   const { driver, store, tenantId } = request

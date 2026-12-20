@@ -26,13 +26,25 @@ import type { ProjectionBatch, ProjectionStore } from '../log/index.js'
 import type { RunKind } from '../run/index.js'
 import type { ScoreRecord } from './record.js'
 
-/** The score rows one batch of events produced, written together with the reader's new position. */
+/**
+ * The score rows one batch of events produced, written together with the reader's new position.
+ *
+ * @stable
+ */
 export type ScoreBatch = ProjectionBatch<ScoreRecord>
 
-/** Keyed by record id and reader name, so folding the same event twice leaves one row. */
+/**
+ * Keyed by record id and reader name, so folding the same event twice leaves one row.
+ *
+ * @stable
+ */
 export type EvalStore = ProjectionStore<ScoreRecord>
 
-/** Which score rows to read: by reader, scorer, conversation, run kind or experiment. */
+/**
+ * Which score rows to read: by reader, scorer, conversation, run kind or experiment.
+ *
+ * @stable
+ */
 export interface ScoreQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -59,6 +71,8 @@ export interface ScoreQuery {
  * Grouped by scorer **and version**, and never merged across versions.
  * Comparing scores from two versions of a scorer is a category error, and the
  * cheapest way to make it impossible is to never produce the merged number.
+ *
+ * @stable
  */
 export interface ScoreSummary {
   readonly scorerId: string
@@ -85,6 +99,8 @@ export interface ScoreSummary {
  * short-lived process's scores — it is durable for exactly as long as the
  * process is. See the warning at the top of this file before pairing one with a
  * durable checkpoint.
+ *
+ * @stable
  */
 export class MemoryEvalStore implements EvalStore {
   readonly #records = new Map<string, ScoreRecord>()
@@ -112,7 +128,11 @@ export class MemoryEvalStore implements EvalStore {
   }
 }
 
-/** Adds up whichever rows the query selects. Exported so a host store can reuse it. */
+/**
+ * Adds up whichever rows the query selects. Exported so a host store can reuse it.
+ *
+ * @advanced
+ */
 export function summarize(
   records: readonly ScoreRecord[],
   query: ScoreQuery = {},

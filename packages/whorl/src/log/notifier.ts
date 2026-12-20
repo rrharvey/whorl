@@ -10,7 +10,11 @@
 
 import { streamKey, type StreamId } from './stream.js'
 
-/** Told that a stream is durable through `tailSeq`. The number is a hint, never data. */
+/**
+ * Told that a stream is durable through `tailSeq`. The number is a hint, never data.
+ *
+ * @stable
+ */
 export type AppendListener = (tailSeq: number) => void
 
 /**
@@ -19,6 +23,8 @@ export type AppendListener = (tailSeq: number) => void
  * An interface rather than a class so a host can swap in an implementation
  * that crosses processes — say, one backed by Redis pub/sub. Because a hint
  * may be lost without harm, even an unreliable transport is a correct one.
+ *
+ * @stable
  */
 export interface LogNotifier {
   /** Returns an unsubscribe function. */
@@ -37,6 +43,8 @@ export interface LogNotifier {
  * This only reaches listeners in the same process. A second process appending
  * to the same stream is invisible to it — that gap is covered by
  * `StorageDriver.watch`, a cross-process notifier, and the backstop poll.
+ *
+ * @stable
  */
 export class LocalLogNotifier implements LogNotifier {
   readonly #listeners = new Map<string, Set<AppendListener>>()

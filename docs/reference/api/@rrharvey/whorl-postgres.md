@@ -12,8 +12,9 @@ another.
 
 ### PostgresDriver
 
-Where the log lives. A host picks a driver, such as SQLite or Postgres, and
-every part of Whorl reads and writes the log through it.
+**`Stable`**
+
+A storage driver that keeps the log in Postgres, so several processes can share it.
 
 #### Implements
 
@@ -80,7 +81,7 @@ or when it holds a stream the caller did not name — both mean the gate was
 computed against a conversation that has changed since, and the answer is
 to run it again. Nothing is removed in that case.
 
-What survives is a tombstone per stream: enough for [open](whorl/log.md#open-1) to refuse
+What survives is a tombstone per stream: enough for [open](whorl/log.md#open) to refuse
 and never enough to read. Without it a writer stalled since before the
 deletion would append, find no stream, and recreate the conversation from
 whatever it still held in memory. Checkpoint rows for the destroyed streams
@@ -321,7 +322,7 @@ them.
 
 ###### Implementation of
 
-[`StorageDriver`](whorl/log.md#storagedriver).[`open`](whorl/log.md#open-1)
+[`StorageDriver`](whorl/log.md#storagedriver).[`open`](whorl/log.md#open)
 
 ##### putBlob()
 
@@ -593,6 +594,8 @@ type PostgresDriverOptions = (
 }) & object;
 ```
 
+**`Stable`**
+
 Where the driver finds its database. Give one of the two.
 
 #### Type Declaration
@@ -608,21 +611,13 @@ letters, digits and underscores, at most 56 characters.
 
 ## Variables
 
-### DEFAULT\_SCHEMA
-
-```ts
-const DEFAULT_SCHEMA: "whorl" = 'whorl';
-```
-
-Where the tables go when the host does not name a schema.
-
-***
-
 ### SCHEMA\_VERSION
 
 ```ts
 const SCHEMA_VERSION: 1 = 1;
 ```
+
+**`Stable`**
 
 Bumped whenever the tables below change shape. The driver refuses a schema
 written by a different version instead of failing later on a confusing SQL
@@ -642,6 +637,8 @@ function saveCheckpointWith(
    seq
 ): Promise<void>;
 ```
+
+**`Stable`**
 
 Saves a reader's position through `queryable`, which may be the pool or a
 connection inside an open transaction.

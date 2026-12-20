@@ -9,12 +9,8 @@
  */
 
 export {
-  MATCH_TIERS,
-  type MatchTier,
-  isMatchTier,
   MISS_POLICIES,
   type MissPolicy,
-  isMissPolicy,
   type EffectfulMissPolicy,
   type OfflineMissPolicy,
 } from './matching.js'
@@ -29,8 +25,6 @@ export type {
 } from './declaration.js'
 
 export {
-  allowsTier,
-  defaultEvalSpec,
   type EffectfulEvalSpec,
   type OfflineEvalSpec,
   type ReadOnlyEvalSpec,
@@ -39,11 +33,7 @@ export {
 } from './eval.js'
 
 export {
-  NO_TOOLS,
-  parseArguments,
-  ToolError,
   toolRegistry,
-  type ArgumentsResult,
   type EffectfulToolHandler,
   type ReadOnlyToolHandler,
   type ToolArguments,
@@ -55,25 +45,10 @@ export {
   type ToolScope,
 } from './execute.js'
 
-export {
-  FRAMEWORK_SUSPENSION_TIMEOUT_MS,
-  idempotencyKey,
-  suspensionTimeoutMs,
-  type IdempotencyInput,
-} from './idempotency.js'
-
-export {
-  canonicalize,
-  canonicalArguments,
-  canonicalArgumentsHash,
-  identityArguments,
-} from './canonicalize.js'
-
-export { strictSchemaIssues } from './strict.js'
+export { idempotencyKey, suspensionTimeoutMs, type IdempotencyInput } from './idempotency.js'
 
 export {
   parseToolDeclaration,
-  parseToolEvalSpec,
   type ParseFailure,
   type ParseResult,
   type ParseSuccess,

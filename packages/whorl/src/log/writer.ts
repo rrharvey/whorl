@@ -25,10 +25,16 @@ import { streamKey, type StreamId } from './stream.js'
  * encoded bytes, and this writer is what assigns `seq`. Encoding first would
  * need the number, and assigning first would need the bytes. The callback breaks
  * that circle without teaching this package what an event is.
+ *
+ * @stable
  */
 export type Appendable = Uint8Array | ((seq: number) => Uint8Array)
 
-/** One writer holds one stream. Open it with {@link openWriter}. */
+/**
+ * One writer holds one stream. Open it with {@link openWriter}.
+ *
+ * @stable
+ */
 export class LogWriter {
   readonly stream: StreamId
   readonly #handle: AppendHandle
@@ -147,7 +153,11 @@ export class LogWriter {
   }
 }
 
-/** What {@link openWriter} takes beyond what the driver's `open` understands. */
+/**
+ * What {@link openWriter} takes beyond what the driver's `open` understands.
+ *
+ * @stable
+ */
 export interface WriterOptions extends OpenOptions {
   /** Poked after every successful flush, so readers in this process learn at once. */
   readonly notifier?: LogNotifier
@@ -160,6 +170,8 @@ export interface WriterOptions extends OpenOptions {
  * resume and crash recovery one mechanism. Transient events never consume
  * sequence numbers, so the tail holds every number ever issued and there are no
  * gaps to reason about.
+ *
+ * @advanced
  */
 export async function openWriter(
   driver: StorageDriver,

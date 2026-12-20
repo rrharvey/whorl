@@ -19,7 +19,11 @@
 import { markData } from './data-marking.js'
 import type { Block } from './render.js'
 
-/** One guardrail's note, as the request carries it. */
+/**
+ * One guardrail's note, as the request carries it.
+ *
+ * @stable
+ */
 export interface GuardrailNote {
   /** The guardrail that asked for the retry. */
   readonly guardrailId: string
@@ -34,6 +38,8 @@ export interface GuardrailNote {
  * Every byte here goes into the request, so a change to the wording changes
  * what a run sends. A rebuild reads the recorded text, never this function, so
  * a change here does not break the rebuild of an older run.
+ *
+ * @advanced
  */
 export function guardrailNoteText(guardrailId: string, note: string): string {
   return markData(
@@ -51,6 +57,8 @@ export function guardrailNoteText(guardrailId: string, note: string): string {
  *
  * The loop calls this on every step after a retry, and a rebuild calls it with
  * the notes the record states, so both build the same request.
+ *
+ * @advanced
  */
 export function appendGuardrailNotes(
   blocks: readonly Block[],

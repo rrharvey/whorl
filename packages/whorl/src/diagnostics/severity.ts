@@ -13,7 +13,11 @@
  * being filed as ordinary.
  */
 
-/** `error` is something broke, `warn` is something nobody answered, `info` is everything else. */
+/**
+ * `error` is something broke, `warn` is something nobody answered, `info` is everything else.
+ *
+ * @stable
+ */
 export type Severity = 'error' | 'warn' | 'info'
 
 /**
@@ -38,7 +42,11 @@ const BY_SUFFIX: Readonly<Record<string, Severity>> = {
   cancelled: 'info',
 }
 
-/** The severity of one event type, such as `model.response.failed`. */
+/**
+ * The severity of one event type, such as `model.response.failed`.
+ *
+ * @stable
+ */
 export function severityOf(type: string): Severity {
   const suffix = type.slice(type.lastIndexOf('.') + 1)
   return BY_SUFFIX[suffix] ?? 'info'

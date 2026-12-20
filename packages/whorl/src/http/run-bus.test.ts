@@ -1,5 +1,6 @@
 import type { ClientEvent } from '../client/index.js'
-import { conversationId, eventId } from '../events/index.js'
+import { conversationId } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import { describe, expect, it } from 'vitest'
 import { RunBus } from './run-bus.js'
 

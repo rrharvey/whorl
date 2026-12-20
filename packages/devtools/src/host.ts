@@ -13,6 +13,8 @@ import type { AgentRunConfig } from '@rrharvey/whorl/run'
 
 /**
  * The agent's run options, plus the key every conversation write needs.
+ *
+ * @stable
  */
 export interface HostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
@@ -26,6 +28,8 @@ export interface HostOptions extends AgentRunConfig {
  * database it opens, and generates that file on the first run.
  * `createAgent` and `agentServeConfig` in `@rrharvey/whorl` build this
  * without a key.
+ *
+ * @stable
  */
 export interface ConfigHostOptions extends AgentRunConfig {
   readonly secretHashKey?: SecretHashKey

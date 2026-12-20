@@ -16,7 +16,7 @@ import type {
   ConversationTimeline,
   ConversationTreeView,
   TimelineEvent,
-} from '../../../dist/index.js'
+} from '../../../dist/advanced.js'
 import { createMemo, For, Show } from 'solid-js'
 import type { Thing } from '../chat.js'
 import { ContentParts, nodePreview } from '../components/ContentParts.jsx'

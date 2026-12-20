@@ -18,4 +18,4 @@
  */
 
 export { runCrashConformance, type CrashTarget } from './crash.js'
-export { readAll, runDriverConformance, type DriverFactory } from './suite.js'
+export { runDriverConformance, type DriverFactory } from './suite.js'

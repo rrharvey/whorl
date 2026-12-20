@@ -30,6 +30,8 @@ export type { SlotBlockPosition } from './events.js'
 /**
  * How the policy measures. It takes a byte count and nothing else, which is
  * what lets a `ref` part be measured without being resolved.
+ *
+ * @stable
  */
 export interface Estimator {
   /** Lands on `context.assembled` as `budgetEstimatorVersion`. */
@@ -47,6 +49,8 @@ export interface Estimator {
  *
  * The version never changes. It is a pure function of bytes the store already
  * holds, so there is no cache to invalidate and nothing to get better at.
+ *
+ * @advanced
  */
 export const CHARS_4: Estimator = {
   version: 'whorl/chars-4@1',
@@ -55,7 +59,11 @@ export const CHARS_4: Estimator = {
   },
 }
 
-/** The system prompt text, with a version that is recorded on each `context.assembled` event. */
+/**
+ * The system prompt text, with a version that is recorded on each `context.assembled` event.
+ *
+ * @stable
+ */
 export interface SystemPrompt {
   readonly text: string
   /** Lands on `context.assembled` as `systemPromptVersion`. */
@@ -75,6 +83,8 @@ export interface SystemPrompt {
  * run shorter than the cadence never triggers it — under the default
  * {@link MAX_STEPS} no run is longer — so it matters only when a host raises
  * `maxSteps` and lets runs go long.
+ *
+ * @internal
  */
 export const RESTATEMENT_STEPS = 20
 
@@ -85,6 +95,8 @@ export const RESTATEMENT_STEPS = 20
  * model calls a tool, reads the result, calls it again, forever. Twenty is
  * generous for real work and short enough that a runaway costs a few dollars
  * rather than a few hundred.
+ *
+ * @internal
  */
 export const MAX_STEPS = 20
 
@@ -95,10 +107,16 @@ export const MAX_STEPS = 20
  * Four lets a model that asks for a handful of lookups get them in about the
  * time of the slowest, without letting one step open dozens of requests to the
  * services behind its tools.
+ *
+ * @internal
  */
 export const TOOL_CONCURRENCY = 4
 
-/** Everything a host can set on the default assembly policy. */
+/**
+ * Everything a host can set on the default assembly policy.
+ *
+ * @stable
+ */
 export interface AssemblyConfig {
   readonly systemPrompt?: SystemPrompt
   /**
@@ -184,6 +202,8 @@ export interface AssemblyConfig {
  * `exactOptionalPropertyTypes` is on, so "absent" and "present and undefined"
  * are different types, and code that reads config should not have to care which
  * one it got.
+ *
+ * @stable
  */
 export interface ResolvedConfig {
   readonly systemPrompt: SystemPrompt | undefined
@@ -216,6 +236,8 @@ export interface ResolvedConfig {
 /**
  * Checks an {@link AssemblyConfig}, fills in its defaults, and throws a
  * `TypeError` on a value out of range.
+ *
+ * @stable
  */
 export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
   if (!Number.isFinite(config.budgetLimit) || config.budgetLimit <= 0) {
@@ -290,6 +312,8 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
  * There is no clock here and no entropy. `assembledAt` is the clock, passed in,
  * because a policy that reads the wall clock cannot be reconstructed and there
  * is nothing to show for it.
+ *
+ * @stable
  */
 export interface AssemblyInput {
   /** Root to head, oldest first. That is `pathTo` from `@rrharvey/whorl/conversation`. */
@@ -321,7 +345,11 @@ export interface AssemblyInput {
   readonly prior?: PriorStatements
 }
 
-/** What a pointer needs to point back at an earlier full statement. */
+/**
+ * What a pointer needs to point back at an earlier full statement.
+ *
+ * @stable
+ */
 export interface PriorStatement {
   readonly hash: ContentHash
   /** The `seq` of the event that carried the value. */
@@ -330,7 +358,11 @@ export interface PriorStatement {
   readonly stepIndex: number
 }
 
-/** One entry per restated field, keyed the way the recipe keys them. */
+/**
+ * One entry per restated field, keyed the way the recipe keys them.
+ *
+ * @stable
+ */
 export interface PriorStatements {
   readonly systemPrompt?: PriorStatement
   readonly tools?: PriorStatement
@@ -343,6 +375,8 @@ export interface PriorStatements {
  * and `renderedHash`. The loop supplies `toolChoice`, which changes the request
  * and never the blocks, so a policy has nothing to decide about it. The loop
  * supplies `guardrailNotes` too, because it adds them after the policy decided.
+ *
+ * @stable
  */
 export type PolicyRecipe = Omit<
   ContextAssembledPayload,
@@ -352,6 +386,8 @@ export type PolicyRecipe = Omit<
 /**
  * What an {@link AssemblyPolicy} chose for one step: the blocks to send, the
  * rules it bent, and how it got there.
+ *
+ * @stable
  */
 export interface Decision {
   readonly blocks: readonly Block[]
@@ -374,6 +410,8 @@ export interface Decision {
  *
  * Thrown rather than returned, because none of these are races a caller lost.
  * The loop turns it into `step.failed` carrying `code`.
+ *
+ * @advanced
  */
 export class AssemblyError extends Error {
   override readonly name = 'AssemblyError'
@@ -388,6 +426,8 @@ export class AssemblyError extends Error {
 /**
  * Decides which blocks go into the model's context on each step, and in what
  * order. The run loop calls `decide` once per step.
+ *
+ * @stable
  */
 export interface AssemblyPolicy {
   /** Which policy ran. Lands on `context.assembled` as `assemblyPolicyId`. */

@@ -13,7 +13,6 @@
 
 export {
   createHttpHost,
-  DEFAULT_MAX_BODY_BYTES,
   type HttpHost,
   type HttpHostAgent,
   type HttpHostOptions,

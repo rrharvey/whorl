@@ -6,7 +6,8 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
-import type { ContentSummary, ConversationTreeView, HostRecord } from '../../../dist/index.js'
+import type { HostRecord } from '../../../dist/index.js'
+import type { ContentSummary, ConversationTreeView } from '../../../dist/advanced.js'
 import { createMemo, For, Show } from 'solid-js'
 import type { JSX } from 'solid-js'
 import { asJson, type ChatToolCall } from '../chat.js'

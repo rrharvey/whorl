@@ -33,13 +33,23 @@ import type { MetricsRecord } from './record.js'
 /**
  * The metrics rows one batch of events produced, written together with the
  * reader's new position.
+ *
+ * @stable
  */
 export type MetricsBatch = ProjectionBatch<MetricsRecord>
 
-/** Keyed by record id and reader name, so folding the same event twice leaves one row. */
+/**
+ * Keyed by record id and reader name, so folding the same event twice leaves one row.
+ *
+ * @stable
+ */
 export type MetricsStore = ProjectionStore<MetricsRecord>
 
-/** Which metrics rows to sum: by reader, conversation or run, with or without the runs beneath. */
+/**
+ * Which metrics rows to sum: by reader, conversation or run, with or without the runs beneath.
+ *
+ * @stable
+ */
 export interface TotalsQuery {
   /** Defaults to every reader in the store. */
   readonly reader?: string
@@ -53,7 +63,11 @@ export interface TotalsQuery {
   readonly agent?: string
 }
 
-/** Counts, tokens, time and cost summed over a set of metrics rows. */
+/**
+ * Counts, tokens, time and cost summed over a set of metrics rows.
+ *
+ * @stable
+ */
 export interface MetricsTotals {
   readonly modelCalls: number
   readonly toolCalls: number
@@ -109,6 +123,8 @@ export interface MetricsTotals {
  *
  * Either way, do not register a volatile reader with the deletion gate. A gating
  * reader is one that has genuinely kept what it read.
+ *
+ * @stable
  */
 export class MemoryMetricsStore implements MetricsStore {
   readonly #records = new Map<string, MetricsRecord>()
@@ -136,7 +152,11 @@ export class MemoryMetricsStore implements MetricsStore {
   }
 }
 
-/** Adds up whichever rows the query selects. Exported so a host store can reuse it. */
+/**
+ * Adds up whichever rows the query selects. Exported so a host store can reuse it.
+ *
+ * @advanced
+ */
 export function totalUp(records: readonly MetricsRecord[], query: TotalsQuery = {}): MetricsTotals {
   const scoped = records.filter((record) => matches(record, query, runIds(records, query)))
 

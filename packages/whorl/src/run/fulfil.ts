@@ -18,7 +18,11 @@ import type { ContentPart, ToolCallId } from '../events/index.js'
 import type { ToolArguments, ToolDeclaration, ToolResult } from '../tools/index.js'
 import type { Failure, FixtureProvenance } from './events.js'
 
-/** What the loop tells a fulfiller about the call it is about to answer. */
+/**
+ * What the loop tells a fulfiller about the call it is about to answer.
+ *
+ * @stable
+ */
 export interface FulfilmentRequest {
   readonly toolCallId: ToolCallId
   readonly name: string
@@ -42,6 +46,8 @@ export interface FulfilmentRequest {
  * `fixture` is where the answer came from, and is left out when there is no
  * recorded call behind it — a stand-in result made up from a declaration has
  * no source call, and inventing one would put a lie in a permanent event.
+ *
+ * @stable
  */
 export type Fulfilment =
   | {
@@ -60,6 +66,8 @@ export type Fulfilment =
  *
  * Every call the run makes goes here, including calls to tools that have no
  * handler registered at all.
+ *
+ * @stable
  */
 export interface ToolFulfiller {
   fulfil(request: FulfilmentRequest): Promise<Fulfilment> | Fulfilment

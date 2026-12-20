@@ -1,6 +1,5 @@
 import {
   conversationId,
-  decodeEvent,
   nodeId,
   principalId,
   tenantId,
@@ -9,6 +8,7 @@ import {
   type ContentPart,
   type NodeId,
 } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { ConversationScope, StorageDriver } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, describe, expect, it } from 'vitest'

@@ -7,7 +7,8 @@
  * caller in order.
  */
 
-import { decodeEvent, type DurableEvent } from '../events/index.js'
+import { type DurableEvent } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { StreamHub, StreamId } from '../log/index.js'
 
 export interface TailOptions {

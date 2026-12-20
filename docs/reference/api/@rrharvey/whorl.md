@@ -42,6 +42,8 @@ without a model SDK or an API key.
 
 ### AgentConfig
 
+**`Stable`**
+
 The shape `whorl-dev --config` loads: a database path, a host to run turns
 with and, when given, the price sheet, the host records provider, the
 recorder, the readers a delete waits for and any more renderers.
@@ -93,6 +95,8 @@ readonly renderers?: readonly Renderer[];
 ***
 
 ### AgentConversation
+
+**`Stable`**
 
 A conversation with one agent. Each `send` is one turn.
 
@@ -171,6 +175,8 @@ Sends the user's text, runs a turn, and answers with its reply.
 ***
 
 ### AgentDefinition
+
+**`Stable`**
 
 A definition with every default filled in.
 
@@ -323,6 +329,8 @@ readonly tools: readonly AgentTool[];
 ***
 
 ### AgentDefinitionOptions
+
+**`Stable`**
 
 Everything an agent definition holds. Pass it to `defineAgent`.
 
@@ -549,6 +557,8 @@ They are offered in this order.
 
 ### AgentHostOptions
 
+**`Stable`**
+
 What `whorl-dev` runs turns with: the agent's run options and, when the host
 keeps its own, the key the keyed hashes need. Without a key, `whorl-dev`
 reads it from `<db>.secret-key` beside the database it opens, and generates
@@ -608,7 +618,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-2)
 
 ##### guardrails?
 
@@ -623,7 +633,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-1)
 
 ##### hooks?
 
@@ -721,7 +731,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-6)
 
 ##### stepSettings?
 
@@ -755,11 +765,13 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-9)
 
 ***
 
 ### AgentReply
+
+**`Stable`**
 
 What one message to the agent came back with.
 
@@ -790,6 +802,8 @@ The text of the answer. Empty when the run failed or paused for a client-side to
 ***
 
 ### AgentServeOptions
+
+**`Stable`**
 
 Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
 
@@ -880,6 +894,8 @@ another one wrote, such as an experiment variant on another provider.
 
 ### ClientTool
 
+**`Stable`**
+
 A tool the client runs, such as a confirm dialog. Build one with [clientTool](#clienttool-1).
 
 #### Properties
@@ -907,6 +923,8 @@ readonly clientSide: true;
 ***
 
 ### ClientToolSpec
+
+**`Stable`**
 
 What `clientTool` needs: the tool as the model sees it, and how long a call may wait.
 
@@ -953,7 +971,9 @@ Left out, the agent's default applies.
 
 ### CreateAgentOptions
 
-Everything an agent definition holds. Pass it to `defineAgent`.
+**`Stable`**
+
+Everything `createAgent` takes: the agent's definition and how to serve it.
 
 #### Extends
 
@@ -1372,6 +1392,8 @@ They are offered in this order.
 
 ### EffectfulToolSpec
 
+**`Stable`**
+
 A tool that changes something outside the conversation, such as sending an email.
 
 #### Extends
@@ -1520,6 +1542,8 @@ typed by the tool's `HostContext` parameter.
 
 ### ReadOnlyToolSpec
 
+**`Stable`**
+
 A tool that only reads, such as a clock or a search.
 
 #### Extends
@@ -1664,6 +1688,8 @@ typed by the tool's `HostContext` parameter.
 
 ### SchemaIssue
 
+**`Stable`**
+
 One problem a schema found in a value: what is wrong, and where.
 
 #### Properties
@@ -1687,6 +1713,8 @@ readonly path?: readonly (
 ***
 
 ### Skill
+
+**`Stable`**
 
 One skill, as a host declares it on `defineAgent`.
 
@@ -1757,6 +1785,8 @@ version loads again.
 
 ### SkillFile
 
+**`Stable`**
+
 One reference file a skill offers, read only when the model asks for it.
 
 #### Properties
@@ -1792,6 +1822,8 @@ How the skill names the file, such as `wind-thresholds.md`. Unique within the sk
 ***
 
 ### StandardToolSchema
+
+**`Stable`**
 
 A schema that can both check a value and describe itself as JSON Schema.
 `tool()` takes one as `inputSchema`, sends the model the JSON Schema it
@@ -1896,6 +1928,8 @@ validate(value):
 
 ### StartConversationOptions
 
+**`Stable`**
+
 Where a conversation started with [startConversation](#startconversation) keeps its log, and who it speaks as.
 
 #### Type Parameters
@@ -1975,6 +2009,8 @@ type AgentAssemblyOptions = Pick<AssemblyConfig,
 | "defaultSuspensionTimeoutMs">;
 ```
 
+**`Stable`**
+
 The assembly settings a definition passes through as they are. The fields
 the definition sets itself, such as the system prompt, the budget and the
 step limits, have options of their own.
@@ -1986,6 +2022,8 @@ step limits, have options of their own.
 ```ts
 type AgentRunOptions = AgentRunConfig;
 ```
+
+**`Stable`**
 
 The agent's share of a run's arguments.
 
@@ -2002,6 +2040,8 @@ writer.
 type AgentTool = ToolHandler | ClientTool;
 ```
 
+**`Stable`**
+
 Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
 
 ***
@@ -2011,6 +2051,8 @@ Anything `defineAgent` takes in `tools`: a tool the server runs, or one the clie
 ```ts
 type ArgumentsOf<Schema> = Schema extends StandardToolSchema<unknown, infer Output> ? Output : ToolArguments;
 ```
+
+**`Stable`**
 
 The arguments `run` receives for a schema: the schema's output type, or plain JSON.
 
@@ -2035,6 +2077,8 @@ type SchemaResult<Output> =
 };
 ```
 
+**`Stable`**
+
 A schema's answer for one value: the parsed value, or the issues it found.
 
 #### Type Parameters
@@ -2053,6 +2097,8 @@ type ToolInputSchema =
   | StandardToolSchema;
 ```
 
+**`Stable`**
+
 What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself.
 
 ***
@@ -2062,6 +2108,8 @@ What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describe
 ```ts
 type ToolOutcome = ToolResult | string;
 ```
+
+**`Stable`**
 
 What `run` may answer with. A plain string is shorthand for `{ content: string }`.
 
@@ -2074,6 +2122,8 @@ type ToolSpec<HostContext, Schema> =
   | ReadOnlyToolSpec<HostContext, Schema>
 | EffectfulToolSpec<HostContext, Schema>;
 ```
+
+**`Stable`**
 
 What `tool` needs to build a tool: its name, description, input schema and `run` function.
 
@@ -2095,6 +2145,8 @@ What `tool` needs to build a tool: its name, description, input schema and `run`
 const DEFAULT_SKILL_LIMIT: 4 = 4;
 ```
 
+**`Stable`**
+
 How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
 
 ## Functions
@@ -2104,6 +2156,8 @@ How many loaded skills stay in view when old turns are trimmed, unless the host 
 ```ts
 function agentRunOptions(definition, provider): AgentRunOptions;
 ```
+
+**`Stable`**
 
 Joins a definition to a provider, in the shape the run functions take.
 
@@ -2138,6 +2192,8 @@ follow the host's own, and the skill catalog goes to the policy.
 function agentServeConfig(definition, options): AgentConfig;
 ```
 
+**`Stable`**
+
 Places a definition in `whorl-dev`.
 
 It reads and writes no files. `whorl-dev` finds the secret key the keyed
@@ -2166,6 +2222,8 @@ beside it.
 function clientTool(spec): ClientTool;
 ```
 
+**`Stable`**
+
 Builds a tool that the client runs, such as a confirm dialog or a file
 picker. It has no `run`. When the model calls it, the run pauses, the
 client answers on the run's tool-result route, and the run carries on.
@@ -2188,6 +2246,8 @@ client answers on the run's tool-result route, and the run carries on.
 function createAgent(options): AgentConfig;
 ```
 
+**`Stable`**
+
 Defines an agent and places it in `whorl-dev`, in one call.
 
 #### Parameters
@@ -2207,6 +2267,8 @@ Defines an agent and places it in `whorl-dev`, in one call.
 ```ts
 function defineAgent<HostContext>(options): AgentDefinition<HostContext>;
 ```
+
+**`Stable`**
 
 Fills in the defaults and checks the tools, slots, resolvers and hooks.
 
@@ -2238,6 +2300,8 @@ Without these checks the mistake would surface on the first run.
 function isClientTool(entry): entry is ClientTool;
 ```
 
+**`Stable`**
+
 Whether a tool in an agent's list is run by the client.
 
 #### Parameters
@@ -2257,6 +2321,8 @@ Whether a tool in an agent's list is run by the client.
 ```ts
 function skillTools(skills, skillLimit): readonly ToolHandler[];
 ```
+
+**`Stable`**
 
 The tools Whorl builds for a list of skills: `load_skill`, and
 `read_skill_file` when some skill has reference files. None at all for an
@@ -2287,6 +2353,8 @@ function startConversation<HostContext>(
    ...rest
 ): Promise<AgentConversation>;
 ```
+
+**`Stable`**
 
 Starts a conversation with an agent and returns it, ready to send to.
 
@@ -2333,6 +2401,8 @@ continues the same conversation.
 ```ts
 function tool<HostContext, Schema>(spec): ToolHandler;
 ```
+
+**`Stable`**
 
 Builds a tool the model can call from a name, a description, an input
 schema and a function. `run` may return the text the model reads, or a full

@@ -9,6 +9,7 @@
  * library, so they're declared here instead.
  */
 
+import type { ReplayResult, RunListing, RunTaint, TenantListing } from '../../dist/index.js'
 import type {
   ArchiveOutcome,
   DeleteOutcome,
@@ -18,17 +19,13 @@ import type {
   ConversationTreeView,
   CostReport,
   HealthReport,
-  ReplayResult,
-  RunListing,
-  RunTaint,
   RunSlots,
   RunVerification,
   scoreRun,
   StepRequest,
   StalledRunView,
   SuspendedCallView,
-  TenantListing,
-} from '../../dist/index.js'
+} from '../../dist/advanced.js'
 
 export type ScoreRecord = Awaited<ReturnType<typeof scoreRun>>[number]
 export type ReaderLagEntry = HealthReport['readerLag'][number]

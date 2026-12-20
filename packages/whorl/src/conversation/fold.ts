@@ -15,7 +15,8 @@
  * one bad record could still read everything after it.
  */
 
-import { decodeEvent, nodeId, type DurableEvent, type NodeId } from '../events/index.js'
+import { nodeId, type DurableEvent, type NodeId } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { LogRecord, StorageDriver, StreamId } from '../log/index.js'
 import {
   BRANCH_CREATED,
@@ -28,7 +29,11 @@ import {
 } from './events.js'
 import type { MessageNode } from './node.js'
 
-/** Where a fork was cut, and why. */
+/**
+ * Where a fork was cut, and why.
+ *
+ * @stable
+ */
 export interface BranchPoint {
   readonly fromNodeId: NodeId
   /**
@@ -41,6 +46,8 @@ export interface BranchPoint {
 /**
  * The conversation as the log records it: every message node, how they connect,
  * the head, and whether it is archived or marked deleted.
+ *
+ * @stable
  */
 export interface ConversationTree {
   readonly nodes: ReadonlyMap<NodeId, MessageNode>
@@ -89,7 +96,11 @@ export interface ConversationTree {
   readonly agent?: string
 }
 
-/** The tree of a conversation with no events. */
+/**
+ * The tree of a conversation with no events.
+ *
+ * @advanced
+ */
 export const EMPTY_TREE: ConversationTree = {
   nodes: new Map(),
   children: new Map(),
@@ -192,6 +203,8 @@ function applyAgentBound(tree: ConversationTree, event: DurableEvent): Conversat
  * Returns the tree it was given when the event does not apply: an unknown type,
  * a duplicate node, a parent that is not here yet, a move to a node that does
  * not exist.
+ *
+ * @advanced
  */
 export function applyEvent(tree: ConversationTree, event: DurableEvent): ConversationTree {
   switch (event.type) {
@@ -221,7 +234,11 @@ export function applyEvent(tree: ConversationTree, event: DurableEvent): Convers
   }
 }
 
-/** Folds a batch of records, skipping any this build cannot read. */
+/**
+ * Folds a batch of records, skipping any this build cannot read.
+ *
+ * @internal
+ */
 export function applyRecords(
   tree: ConversationTree,
   records: readonly LogRecord[],
@@ -245,6 +262,8 @@ export function applyRecords(
  * `@rrharvey/whorl-testing` uses. There is no checkpoint here yet; a
  * conversation is small enough to fold whole, and `saveCheckpoint` is for
  * projections that span every stream in a tenant.
+ *
+ * @advanced
  */
 export async function foldStream(
   driver: StorageDriver,
@@ -273,6 +292,8 @@ export async function foldStream(
  * This is what a model context assembly walks. It follows `parentNodeId`, so it
  * gives the one line of conversation that led here and none of the branches
  * that were abandoned along the way.
+ *
+ * @stable
  */
 export function pathTo(tree: ConversationTree, node: NodeId | undefined): readonly MessageNode[] {
   const path: MessageNode[] = []
@@ -288,7 +309,11 @@ export function pathTo(tree: ConversationTree, node: NodeId | undefined): readon
   return path.toReversed()
 }
 
-/** The path down to the head. Empty until the first message lands. */
+/**
+ * The path down to the head. Empty until the first message lands.
+ *
+ * @stable
+ */
 export function currentPath(tree: ConversationTree): readonly MessageNode[] {
   return pathTo(tree, tree.head)
 }
@@ -314,6 +339,8 @@ export function currentPath(tree: ConversationTree): readonly MessageNode[] {
  * This function does not need to know what an item actually is, only that
  * it has an `anchor` field — so code that isn't allowed to depend on
  * whichever package defines that item's full type can still use this.
+ *
+ * @internal
  */
 export function selectByPath<T extends { readonly anchor?: NodeId }>(
   tree: ConversationTree,

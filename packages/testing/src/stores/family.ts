@@ -34,7 +34,11 @@ import type {
   TotalsQuery,
 } from '@rrharvey/whorl/metrics'
 
-/** The narrowing every record store's `records` takes. */
+/**
+ * The narrowing every record store's `records` takes.
+ *
+ * @stable
+ */
 export interface RecordQuery {
   readonly reader?: string
   readonly tenantId?: TenantId
@@ -44,6 +48,11 @@ export interface RecordQuery {
   readonly limit?: number
 }
 
+/**
+ * An audit store whose reads return promises, as every durable driver's do.
+ *
+ * @stable
+ */
 export interface DurableAuditStore extends AuditStore {
   get(reader: string, id: string): Promise<AuditRecord | undefined>
   records(query?: RecordQuery): Promise<readonly AuditRecord[]>
@@ -51,6 +60,11 @@ export interface DurableAuditStore extends AuditStore {
   count(query?: RecordQuery): Promise<number>
 }
 
+/**
+ * A metrics store whose reads return promises, as every durable driver's do.
+ *
+ * @stable
+ */
 export interface DurableMetricsStore extends MetricsStore {
   get(reader: string, id: string): Promise<MetricsRecord | undefined>
   records(query?: RecordQuery): Promise<readonly MetricsRecord[]>
@@ -59,6 +73,11 @@ export interface DurableMetricsStore extends MetricsStore {
   totals(query?: TotalsQuery): Promise<MetricsTotals>
 }
 
+/**
+ * A query for eval score records, narrowed the way the store kit checks it.
+ *
+ * @stable
+ */
 export interface ScoreRecordQuery extends RecordQuery {
   readonly scorerId?: string
   readonly experimentRef?: string
@@ -66,6 +85,11 @@ export interface ScoreRecordQuery extends RecordQuery {
   readonly caseRef?: string
 }
 
+/**
+ * An eval store whose reads return promises, as every durable driver's do.
+ *
+ * @stable
+ */
 export interface DurableEvalStore extends EvalStore {
   records(query?: ScoreRecordQuery): Promise<readonly ScoreRecord[]>
   /** How many rows the store holds. */
@@ -82,6 +106,8 @@ export interface DurableEvalStore extends EvalStore {
  *
  * `TDriver` is the family's own driver type, so each method can reach what it
  * needs, such as a SQLite connection or a Postgres pool, without a cast.
+ *
+ * @stable
  */
 export interface StoreFamily<TDriver extends StorageDriver> {
   /**

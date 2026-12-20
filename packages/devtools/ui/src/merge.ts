@@ -10,7 +10,8 @@
  * Framework-free and unit-tested.
  */
 
-import type { ConversationTimeline, TimelineEvent, TimelineRun } from '../../dist/index.js'
+import type { TimelineRun } from '../../dist/index.js'
+import type { ConversationTimeline, TimelineEvent } from '../../dist/advanced.js'
 import { compositeKey } from './keys.js'
 
 /**

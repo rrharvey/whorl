@@ -15,12 +15,12 @@ import { createMetricsProjection, MemoryMetricsStore } from '../metrics/index.js
 import {
   CONTEXT_ASSEMBLED,
   inlineText,
-  ModelStreamError,
   readStream,
   type ContextAssembledPayload,
   type ModelAdapter,
   type ModelResponse,
 } from '../run/index.js'
+import { ModelStreamError } from '../run/model.js'
 import { toolCallId as toToolCallId } from '../events/index.js'
 import { captureCase } from './capture.js'
 import type { CaseId } from './case.js'

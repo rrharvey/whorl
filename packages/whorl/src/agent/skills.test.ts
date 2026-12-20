@@ -1,5 +1,6 @@
 import { conversationId, nodeId, principalId, runId, tenantId } from '../events/index.js'
-import { inlineText, markSkill, type ModelAdapter, type Renderer } from '../run/index.js'
+import { inlineText, type ModelAdapter, type Renderer } from '../run/index.js'
+import { markSkill } from '../run/skills.js'
 import type { ToolContext, ToolHandler, ToolPathMessage } from '../tools/index.js'
 import { describe, expect, it } from 'vitest'
 import { agentRunOptions, defineAgent } from './definition.js'

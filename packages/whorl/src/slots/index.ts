@@ -18,7 +18,6 @@ export type {
   RenderableMember,
   SlotBudget,
   SlotDeclaration,
-  SlotEviction,
   SlotOrder,
   SlotPosition,
   SlotScope,
@@ -36,21 +35,7 @@ export type {
   StateSet,
 } from './operation.js'
 
-export {
-  emptySlotState,
-  foldSlotOperation,
-  foldSlotOperations,
-  type FoldedSlotState,
-  type RegisterState,
-  type SetState,
-} from './fold.js'
-
-export {
-  checkOperation,
-  type CheckResult,
-  type OperationAllowed,
-  type OperationDenied,
-} from './check.js'
+export { type FoldedSlotState, type RegisterState, type SetState } from './fold.js'
 
 export {
   parseSlotDeclaration,

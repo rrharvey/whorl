@@ -1,11 +1,7 @@
 import { tenantId } from '../events/index.js'
 import { MemoryDriver } from '../memory/index.js'
-import {
-  ModelStreamError,
-  readStream,
-  type GuardrailInput,
-  type ProposalHookContext,
-} from '../run/index.js'
+import { readStream, type GuardrailInput, type ProposalHookContext } from '../run/index.js'
+import { ModelStreamError } from '../run/model.js'
 import { scriptedModel } from '../run/testing.js'
 import { describe, expect, it } from 'vitest'
 import { startConversation } from './conversation.js'

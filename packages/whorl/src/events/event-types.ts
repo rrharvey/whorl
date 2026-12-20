@@ -11,16 +11,26 @@
  * This file imports nothing, so a script can load it straight from source.
  */
 
-/** Which stream an event goes on: its run's, its conversation's, or either. */
+/**
+ * Which stream an event goes on: its run's, its conversation's, or either.
+ *
+ * @advanced
+ */
 export type EventStream = 'run' | 'conversation' | 'either'
 
 /**
  * Whether the log keeps the event. A transient event goes only to the clients
  * watching live, and the durable event after it carries the same content.
+ *
+ * @internal
  */
 export type EventDurability = 'durable' | 'transient'
 
-/** One event type and what it records. */
+/**
+ * One event type and what it records.
+ *
+ * @internal
+ */
 export interface EventTypeInfo {
   /** The type name, such as `run.started`. */
   readonly type: string
@@ -37,7 +47,11 @@ export interface EventTypeInfo {
   readonly notWritten?: true
 }
 
-/** Every event type, grouped by the thing it describes. */
+/**
+ * Every event type, grouped by the thing it describes.
+ *
+ * @stable
+ */
 export const EVENT_TYPES = [
   {
     type: 'run.started',
@@ -294,7 +308,11 @@ export const EVENT_TYPES = [
   },
 ] as const satisfies readonly EventTypeInfo[]
 
-/** The name of any event type in {@link EVENT_TYPES}. */
+/**
+ * The name of any event type in {@link EVENT_TYPES}.
+ *
+ * @advanced
+ */
 export type EventType = (typeof EVENT_TYPES)[number]['type']
 
 const KNOWN: ReadonlySet<string> = new Set(EVENT_TYPES.map((entry) => entry.type))
@@ -302,6 +320,8 @@ const KNOWN: ReadonlySet<string> = new Set(EVENT_TYPES.map((entry) => entry.type
 /**
  * Whether this build knows the type. A log can hold types a newer build
  * wrote, so a reader keeps an event of an unknown type and shows it plainly.
+ *
+ * @advanced
  */
 export function isEventType(type: string): type is EventType {
   return KNOWN.has(type)

@@ -8,7 +8,8 @@
  */
 
 import { PostgresDriver } from '../index.js'
-import { runHostRecordStoreConformance, runStoreConformance } from '@rrharvey/whorl-testing/stores'
+import { runStoreConformance } from '@rrharvey/whorl-testing/stores'
+import { runHostRecordStoreConformance } from '@rrharvey/whorl-testing/stores/advanced'
 import { describe } from 'vitest'
 import { PostgresAuditStore } from './audit.js'
 import { PostgresDatasetStore } from './dataset.js'

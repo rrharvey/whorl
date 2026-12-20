@@ -31,12 +31,16 @@ import type { AuditRecord } from './record.js'
 /**
  * The audit records one batch of events produced, written to the store together
  * with the reader's new position.
+ *
+ * @stable
  */
 export type AuditBatch = ProjectionBatch<AuditRecord>
 
 /**
  * Where audit records go. Keyed by record id and reader name, so folding the
  * same event twice leaves one record.
+ *
+ * @stable
  */
 export type AuditStore = ProjectionStore<AuditRecord>
 
@@ -44,6 +48,8 @@ export type AuditStore = ProjectionStore<AuditRecord>
  * An audit store that keeps everything in a Map. For tests and for reading a
  * short-lived process's trail — it is durable for exactly as long as the
  * process is.
+ *
+ * @stable
  */
 export class MemoryAuditStore implements AuditStore {
   readonly #records = new Map<string, AuditRecord>()

@@ -21,6 +21,8 @@ import type { ConversationScope, StreamId } from './stream.js'
  * stores bytes and never decodes them. A SQL driver could index `type` or `ts`
  * if it received structured fields, but nothing in this design queries the log
  * that way. Projections read forward from a checkpoint and fold.
+ *
+ * @stable
  */
 export interface LogRecord {
   /** Starts at 1. Zero is the writer's "no events yet" sentinel. */
@@ -36,6 +38,8 @@ export interface LogRecord {
  * because the `ContentPart` that references it already carries both — the
  * metadata is on the event, where a reader can act on it without fetching
  * anything.
+ *
+ * @stable
  */
 export interface BlobRecord {
   /**
@@ -59,6 +63,8 @@ const BLOB_SCHEME = 'blob:'
  * The format is defined here rather than left to each driver so that two
  * drivers produce the same address for the same content, and a `ContentPart`
  * carrying one still resolves after a conversation moves between them.
+ *
+ * @advanced
  */
 export function blobUri(hash: ContentHash): string {
   return `${BLOB_SCHEME}${hash}`
@@ -70,6 +76,8 @@ export function blobUri(hash: ContentHash): string {
  * Split and rebuilt rather than sliced whole, which both checks the shape — an
  * algorithm name and a digest, neither empty — and gives back the `a:b` type
  * without asserting it.
+ *
+ * @advanced
  */
 export function blobHash(uri: string): ContentHash | undefined {
   if (!uri.startsWith(BLOB_SCHEME)) return undefined
@@ -84,6 +92,8 @@ export function blobHash(uri: string): ContentHash | undefined {
  *
  * The handle carries the epoch rather than `append` taking it, so no call site
  * can pass a stale one.
+ *
+ * @stable
  */
 export interface AppendHandle {
   /** Monotonic. Minted by {@link StorageDriver.open}. */
@@ -104,7 +114,11 @@ export interface AppendHandle {
   close(): Promise<void>
 }
 
-/** What {@link StorageDriver.open} hands back. */
+/**
+ * What {@link StorageDriver.open} hands back.
+ *
+ * @stable
+ */
 export interface OpenedStream {
   readonly handle: AppendHandle
   /**
@@ -114,7 +128,11 @@ export interface OpenedStream {
   readonly tailSeq: number
 }
 
-/** What a caller can tell the driver when it opens a stream. */
+/**
+ * What a caller can tell the driver when it opens a stream.
+ *
+ * @stable
+ */
 export interface OpenOptions {
   /**
    * Who is opening this stream. Recorded on the stream so
@@ -135,6 +153,8 @@ export interface OpenOptions {
  * has to be stable across restarts, because that is the only way a restarted
  * process finds its own place. Never derive it from a process id or a start
  * time.
+ *
+ * @stable
  */
 export interface Checkpoint {
   readonly reader: string
@@ -153,6 +173,8 @@ export interface Checkpoint {
  * marked is the ordinary case, since it holds its own stream and only finds out
  * on its next conversation write. So the caller says what it verified and the
  * driver refuses if reality has moved.
+ *
+ * @stable
  */
 export interface VerifiedTail {
   readonly stream: StreamId
@@ -160,7 +182,11 @@ export interface VerifiedTail {
   readonly tailSeq: number
 }
 
-/** Which conversations to list, in what order, and how many. */
+/**
+ * Which conversations to list, in what order, and how many.
+ *
+ * @stable
+ */
 export interface ConversationQuery {
   readonly tenantId: TenantId
   /**
@@ -194,6 +220,8 @@ export interface ConversationQuery {
 /**
  * Where the log lives. A host picks a driver, such as SQLite or Postgres, and
  * every part of Whorl reads and writes the log through it.
+ *
+ * @stable
  */
 export interface StorageDriver {
   /**
@@ -443,6 +471,8 @@ export interface StorageDriver {
  *
  * Carries the epoch that won, so the zombie halts and diagnostics can say what
  * happened rather than reporting a generic write failure.
+ *
+ * @stable
  */
 export class StaleEpochError extends Error {
   override readonly name = 'StaleEpochError'
@@ -467,6 +497,8 @@ export class StaleEpochError extends Error {
  * Nothing was removed. The caller runs its gate again and asks a second time,
  * which is the whole recovery: a stream that grew is a stream some reader has
  * not folded yet.
+ *
+ * @stable
  */
 export class DestroyRacedError extends Error {
   override readonly name = 'DestroyRacedError'
@@ -493,6 +525,8 @@ export class DestroyRacedError extends Error {
  * The tombstone outlives the records so this can be said out loud. A writer
  * that had been stalled since before the deletion halts here instead of
  * appending to a stream that would then look new.
+ *
+ * @stable
  */
 export class StreamDestroyedError extends Error {
   override readonly name = 'StreamDestroyedError'

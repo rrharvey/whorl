@@ -14,7 +14,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SqliteDriver } from '@rrharvey/whorl/sqlite'
-import { runHostRecordStoreConformance, runStoreConformance } from './index.js'
+import { runStoreConformance } from './index.js'
+import { runHostRecordStoreConformance } from './host-records.js'
 import { afterAll } from 'vitest'
 import {
   SqliteAuditStore,

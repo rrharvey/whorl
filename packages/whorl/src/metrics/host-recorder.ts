@@ -29,6 +29,8 @@ import type { MeteredSpend } from './price.js'
  * Where a record was made. A tool's context, a reply check's input and a hook's
  * context each already hold these fields, so a handler passes its own context
  * as it is. The recorder copies these fields and nothing else.
+ *
+ * @stable
  */
 export interface HostRecordContext {
   readonly scope: ConversationScope
@@ -37,7 +39,11 @@ export interface HostRecordContext {
   readonly stepIndex?: number
 }
 
-/** What the work names about itself before it starts. */
+/**
+ * What the work names about itself before it starts.
+ *
+ * @stable
+ */
 export interface HostRecordStart {
   /** A short word the host picks, such as `model` or `search`. */
   readonly kind: string
@@ -45,7 +51,11 @@ export interface HostRecordStart {
   readonly label: string
 }
 
-/** What the work reports about itself while it runs. Calls after the work ends are ignored. */
+/**
+ * What the work reports about itself while it runs. Calls after the work ends are ignored.
+ *
+ * @stable
+ */
 export interface HostRecordItem {
   /**
    * The token counts of a model call. Calls naming the same model add up. A
@@ -69,7 +79,11 @@ export interface HostRecordItem {
   payload(value: unknown): void
 }
 
-/** Where a recorder keeps its rows. */
+/**
+ * Where a recorder keeps its rows.
+ *
+ * @stable
+ */
 export interface HostRecordStore {
   /** Writes the record, replacing one with the same id in the same conversation. */
   put(scope: ConversationScope, record: HostRecord): Promise<void>
@@ -82,6 +96,8 @@ export interface HostRecordStore {
 /**
  * Records the work a tool does inside its call, such as a paid outside call,
  * keyed by the run and tool call.
+ *
+ * @stable
  */
 export interface HostRecorder {
   /**
@@ -110,7 +126,11 @@ export interface HostRecorder {
   readonly canBind: boolean
 }
 
-/** Where a host recorder writes, its clock, and whether it keeps request bodies. */
+/**
+ * Where a host recorder writes, its clock, and whether it keeps request bodies.
+ *
+ * @stable
+ */
 export interface HostRecorderOptions {
   /** Where rows go. Without one, they stay in memory until `bind` gives the recorder a store. */
   readonly store?: HostRecordStore
@@ -122,7 +142,11 @@ export interface HostRecorderOptions {
   readonly onError?: (error: unknown, record: HostRecord) => void
 }
 
-/** Rows in a `Map`, which last as long as the process. Suits a test. */
+/**
+ * Rows in a `Map`, which last as long as the process. Suits a test.
+ *
+ * @stable
+ */
 export class MemoryHostRecordStore implements HostRecordStore {
   readonly #rows = new Map<string, Map<string, HostRecord>>()
 
@@ -157,7 +181,11 @@ function scopeKey(scope: ConversationScope): string {
   return JSON.stringify([scope.tenantId, scope.conversationId])
 }
 
-/** Creates a host recorder. Without a store, rows stay in memory until the dev tools bind one. */
+/**
+ * Creates a host recorder. Without a store, rows stay in memory until the dev tools bind one.
+ *
+ * @stable
+ */
 export function createHostRecorder(options: HostRecorderOptions = {}): HostRecorder {
   const now = options.now ?? Date.now
   const onError = options.onError ?? reportToConsole

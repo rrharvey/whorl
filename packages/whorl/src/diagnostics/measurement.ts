@@ -20,10 +20,18 @@ import type { MeasurementRecord } from './record.js'
 import type { DiagnosticSink } from './sink.js'
 import { safeSink } from './sink.js'
 
-/** The name a client-measured time to first token is reported under. */
+/**
+ * The name a client-measured time to first token is reported under.
+ *
+ * @internal
+ */
 export const CLIENT_TTFT = 'client.ttft.ms'
 
-/** A number measured outside the log, such as a client's time to first token. */
+/**
+ * A number measured outside the log, such as a client's time to first token.
+ *
+ * @stable
+ */
 export interface Measurement {
   readonly name: string
   readonly value: number
@@ -32,14 +40,22 @@ export interface Measurement {
   readonly runId?: RunId
 }
 
-/** The sink a {@link MeasurementReporter} sends to. */
+/**
+ * The sink a {@link MeasurementReporter} sends to.
+ *
+ * @stable
+ */
 export interface MeasurementReporterConfig {
   readonly sink: DiagnosticSink
   /** Injectable so a test gets fixed timestamps. Defaults to `Date.now`. */
   readonly now?: () => number
 }
 
-/** Sends measurements to the diagnostics sink, marked with where they came from. */
+/**
+ * Sends measurements to the diagnostics sink, marked with where they came from.
+ *
+ * @stable
+ */
 export interface MeasurementReporter {
   /** Records a number a client reported about itself. */
   fromClient(measurement: Measurement): void
@@ -47,7 +63,11 @@ export interface MeasurementReporter {
   fromHost(measurement: Measurement): void
 }
 
-/** Creates a {@link MeasurementReporter}. A value that is not a finite number is dropped. */
+/**
+ * Creates a {@link MeasurementReporter}. A value that is not a finite number is dropped.
+ *
+ * @stable
+ */
 export function measurementReporter(config: MeasurementReporterConfig): MeasurementReporter {
   const sink = safeSink(config.sink)
   const now = config.now ?? Date.now

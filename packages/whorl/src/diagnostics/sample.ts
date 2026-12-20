@@ -18,10 +18,18 @@
 
 import type { TraceId } from '../events/index.js'
 
-/** Whether this trace is kept. */
+/**
+ * Whether this trace is kept.
+ *
+ * @stable
+ */
 export type Sampler = (traceId: TraceId) => boolean
 
-/** Keeps everything. */
+/**
+ * Keeps everything.
+ *
+ * @internal
+ */
 export const SAMPLE_ALL: Sampler = () => true
 
 /**
@@ -46,6 +54,8 @@ export const SAMPLE_ALL: Sampler = () => true
  * a quarter of its traces gets a fifth. Trace ids come from the host, so their
  * shape is not ours to assume. Five more operations buy a rate that means what
  * it says whatever the host names its traces.
+ *
+ * @internal
  */
 export function hashTrace(traceId: string): number {
   let hash = 0x811c9dc5
@@ -63,7 +73,11 @@ export function hashTrace(traceId: string): number {
   return hash >>> 0
 }
 
-/** Where a trace falls in `[0, 1)`. Keeping rate `r` means keeping this below `r`. */
+/**
+ * Where a trace falls in `[0, 1)`. Keeping rate `r` means keeping this below `r`.
+ *
+ * @internal
+ */
 export function tracePosition(traceId: string): number {
   return hashTrace(traceId) / 0x1_0000_0000
 }
@@ -74,6 +88,8 @@ export function tracePosition(traceId: string): number {
  * The default elsewhere is to keep everything, because the two ways of being
  * wrong are not symmetric: too high costs money quietly, and too low costs an
  * incident loudly.
+ *
+ * @advanced
  */
 export function sampleRate(rate: number): Sampler {
   if (rate >= 1) return SAMPLE_ALL

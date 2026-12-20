@@ -24,32 +24,35 @@
  * saved its place after writing a row would sit at zero on them forever.
  */
 
-import {
-  createProjection,
-  type Projection,
-  type StorageDriver,
-  type StreamHub,
-  type StreamId,
-} from '../log/index.js'
-import { endsRun } from '../run/index.js'
+import { type Projection, type StorageDriver, type StreamHub, type StreamId } from '../log/index.js'
+import { createProjection } from '../log/projection.js'
+import { endsRun } from '../run/events.js'
 import { createScoringFold } from './fold.js'
 import type { ScoreRecord } from './record.js'
 import type { AnyScorer } from './scorer.js'
 import { DEFAULT_SCORERS } from './scorers.js'
 import type { EvalStore } from './store.js'
 
-/** The reader name the scoring reader saves its position under, unless given another. */
+/**
+ * The reader name the scoring reader saves its position under, unless given another.
+ *
+ * @advanced
+ */
 export const DEFAULT_SCORING_READER = 'scores'
 
 /**
  * The scoring reader: it scores each run as it finishes and writes the scores
  * to the eval store.
+ *
+ * @internal
  */
 export type ScoringProjection = Projection
 
 /**
  * What the scoring reader needs: the driver, the shared hub, the eval store,
  * and the scorers to run.
+ *
+ * @stable
  */
 export interface ScoringProjectionConfig {
   readonly driver: StorageDriver
@@ -79,6 +82,8 @@ export interface ScoringProjectionConfig {
 /**
  * Creates the scoring reader. It follows each conversation's streams and writes
  * one score row per scorer for every run that ends.
+ *
+ * @stable
  */
 export function createScoringProjection(config: ScoringProjectionConfig): ScoringProjection {
   const reader = config.reader ?? DEFAULT_SCORING_READER

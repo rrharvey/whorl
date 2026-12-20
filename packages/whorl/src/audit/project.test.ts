@@ -1,6 +1,5 @@
 import {
   conversationId,
-  eventId,
   principalId,
   runId,
   stepId,
@@ -10,6 +9,7 @@ import {
   type ConversationScopedEvent,
   type RunScopedEvent,
 } from '../events/index.js'
+import { eventId } from '../events/ids.js'
 import {
   inlineText,
   MODEL_RESPONSE_COMPLETED,

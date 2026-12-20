@@ -21,12 +21,20 @@ import {
 } from '@rrharvey/whorl/eval'
 import { withScratchCheckpoints } from './scratch.js'
 
-/** The scorers to run. Defaults to the eval package's default scorers. */
+/**
+ * The scorers to run. Defaults to the eval package's default scorers.
+ *
+ * @advanced
+ */
 export interface ScoreOptions {
   readonly scorers?: readonly AnyScorer[]
 }
 
-/** Every row this run's own set of scorers wrote for it. Empty for a run that never ended. */
+/**
+ * Every row this run's own set of scorers wrote for it. Empty for a run that never ended.
+ *
+ * @advanced
+ */
 export async function scoreRun(
   driver: StorageDriver,
   scope: ConversationScope,

@@ -21,14 +21,14 @@ import { StreamHub, type ConversationScope } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'
 import {
   inlineText,
-  ModelStreamError,
-  openRun,
   recoverAbandonedRequests,
   runTurn,
   type ModelResponse,
   type ProviderRequest,
   type RenderInput,
 } from '../run/index.js'
+import { ModelStreamError } from '../run/model.js'
+import { openRun } from '../run/writer.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { UsageEstimateInput } from './fold.js'
 import { staticPriceSheet } from './price.js'

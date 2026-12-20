@@ -34,9 +34,6 @@ import {
   DestroyRacedError,
   StaleEpochError,
   StreamDestroyedError,
-  blobHash,
-  blobUri,
-  streamKey,
   type AppendHandle,
   type BlobRecord,
   type Checkpoint,
@@ -49,11 +46,21 @@ import {
   type StreamId,
   type VerifiedTail,
 } from '../log/index.js'
+import { blobHash, blobUri } from '../log/driver.js'
+import { streamKey } from '../log/stream.js'
 
-/** Where a host's log lives unless it says otherwise. */
+/**
+ * Where a host's log lives unless it says otherwise.
+ *
+ * @advanced
+ */
 export const DEFAULT_DATABASE_PATH = 'data/whorl.db'
 
-/** Settings for {@link SqliteDriver}. */
+/**
+ * Settings for {@link SqliteDriver}.
+ *
+ * @stable
+ */
 export interface SqliteDriverOptions {
   /** A file path, or `:memory:` for tests. Defaults to {@link DEFAULT_DATABASE_PATH}. */
   readonly path?: string
@@ -145,6 +152,11 @@ CREATE TABLE IF NOT EXISTS blobs (
 ) STRICT;
 `
 
+/**
+ * A storage driver that keeps the log in one SQLite file.
+ *
+ * @stable
+ */
 export class SqliteDriver implements StorageDriver {
   /**
    * The open database.

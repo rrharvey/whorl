@@ -12,7 +12,7 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
-import type { StepRequest } from '../../../dist/index.js'
+import type { StepRequest } from '../../../dist/advanced.js'
 import { createMemo, For, Match, Show, Switch } from 'solid-js'
 import { errorMessage } from '../components/Notice.jsx'
 import { formatExactBytes, formatInt, formatShare } from '../format.js'

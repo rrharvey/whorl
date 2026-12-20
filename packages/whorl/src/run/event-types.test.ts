@@ -1,5 +1,6 @@
 import * as conversation from '../conversation/index.js'
-import { EVENT_TYPES, isEventType } from '../events/index.js'
+import { EVENT_TYPES } from '../events/index.js'
+import { isEventType } from '../events/event-types.js'
 import { describe, expect, it } from 'vitest'
 import * as run from './index.js'
 

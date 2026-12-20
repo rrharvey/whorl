@@ -29,6 +29,8 @@ import { openRun } from './writer.js'
 /**
  * A suspended call, how long it has waited, and the deadline it is measured
  * against. Not necessarily expired — {@link isExpired} is what says that.
+ *
+ * @advanced
  */
 export interface SuspensionWait {
   readonly runId: RunId
@@ -43,7 +45,11 @@ export interface SuspensionWait {
   readonly stepIndex: number
 }
 
-/** What expiring a suspended tool call needs: the driver and a writer the caller already holds. */
+/**
+ * What expiring a suspended tool call needs: the driver and a writer the caller already holds.
+ *
+ * @advanced
+ */
 export interface ExpireRequest {
   readonly driver: StorageDriver
   /**
@@ -57,12 +63,20 @@ export interface ExpireRequest {
   readonly notifier?: LogNotifier
 }
 
-/** The message both paths report, so one wording describes one situation. */
+/**
+ * The message both paths report, so one wording describes one situation.
+ *
+ * @internal
+ */
 export function expiryMessage(expired: SuspensionWait): string {
   return `${expired.name} waited ${expired.waitedMs}ms against a ${expired.timeoutMs}ms suspension timeout`
 }
 
-/** Whether a wait is over its deadline. Exactly the deadline is not, the way a deadline reads. */
+/**
+ * Whether a wait is over its deadline. Exactly the deadline is not, the way a deadline reads.
+ *
+ * @internal
+ */
 export function isExpired(wait: SuspensionWait): boolean {
   return wait.waitedMs > wait.timeoutMs
 }
@@ -76,6 +90,8 @@ export function isExpired(wait: SuspensionWait): boolean {
  * moment the call started, not the moment the run paused: those differ by
  * however many earlier calls in the same batch ran first, and a call should be
  * measured from when it began waiting.
+ *
+ * @internal
  */
 export function measureSuspension(
   runId: RunId,
@@ -105,7 +121,11 @@ export function measureSuspension(
   }
 }
 
-/** Which conversation to look in for suspended tool calls past their timeout. */
+/**
+ * Which conversation to look in for suspended tool calls past their timeout.
+ *
+ * @advanced
+ */
 export interface ExpiredSuspensionQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope
@@ -132,6 +152,8 @@ export interface ExpiredSuspensionQuery {
  *
  * Sub-runs are included. A compaction that suspends on a client-side tool is as
  * stuck as any other run, and its stream is under the same conversation.
+ *
+ * @advanced
  */
 export async function findExpiredSuspensions(
   query: ExpiredSuspensionQuery,
@@ -159,7 +181,11 @@ export async function findExpiredSuspensions(
   return expired
 }
 
-/** The code a run's failure carries when its suspension ran out. */
+/**
+ * The code a run's failure carries when its suspension ran out.
+ *
+ * @internal
+ */
 export const SUSPENSION_EXPIRED = 'suspension-expired'
 
 /**
@@ -193,6 +219,8 @@ export const SUSPENSION_EXPIRED = 'suspension-expired'
  * was in the right. An expiry is not that: it is a decision that the run is
  * over, and a stalled process waking up to continue an expired call is exactly
  * what should have its next write rejected.
+ *
+ * @advanced
  */
 export async function expireSuspension(request: ExpireRequest): Promise<void> {
   const payload: ToolCallExpiredPayload = {

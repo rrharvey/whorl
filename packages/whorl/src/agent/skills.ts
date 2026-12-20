@@ -16,18 +16,22 @@
  * catalog, and it pays for a skill's full text only after it asks for it.
  */
 
+import { type SkillCatalogEntry } from '../run/index.js'
 import {
   keptSkillLoads,
   LOAD_SKILL_TOOL,
   markSkill,
   READ_SKILL_FILE_TOOL,
   skillOpening,
-  type SkillCatalogEntry,
-} from '../run/index.js'
+} from '../run/skills.js'
 import type { ToolHandler, ToolPathMessage } from '../tools/index.js'
 import { tool } from './tool.js'
 
-/** How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`. */
+/**
+ * How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
+ *
+ * @stable
+ */
 export const DEFAULT_SKILL_LIMIT = 4
 
 /** The longest description the Agent Skills format allows. */
@@ -40,7 +44,11 @@ const MAX_DESCRIPTION_LENGTH = 1024
 const SKILL_NAME = /^[a-z0-9](?:-?[a-z0-9])*$/u
 const MAX_NAME_LENGTH = 64
 
-/** One reference file a skill offers, read only when the model asks for it. */
+/**
+ * One reference file a skill offers, read only when the model asks for it.
+ *
+ * @stable
+ */
 export interface SkillFile {
   /** How the skill names the file, such as `wind-thresholds.md`. Unique within the skill. */
   readonly path: string
@@ -50,7 +58,11 @@ export interface SkillFile {
   readonly load: () => string | Promise<string>
 }
 
-/** One skill, as a host declares it on `defineAgent`. */
+/**
+ * One skill, as a host declares it on `defineAgent`.
+ *
+ * @stable
+ */
 export interface Skill {
   /**
    * How the model asks for the skill. Lowercase letters, digits and hyphens,
@@ -175,6 +187,8 @@ export const SKILL_TOOL_NAMES: readonly string[] = [LOAD_SKILL_TOOL, READ_SKILL_
  * The tools Whorl builds for a list of skills: `load_skill`, and
  * `read_skill_file` when some skill has reference files. None at all for an
  * agent with no skills.
+ *
+ * @stable
  */
 export function skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[] {
   if (skills.length === 0) return []

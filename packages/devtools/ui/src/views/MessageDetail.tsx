@@ -9,7 +9,7 @@
  * Everything here is log content and reaches the DOM as text nodes only.
  */
 
-import type { ConversationTreeView, TimelineEvent } from '../../../dist/index.js'
+import type { ConversationTreeView, TimelineEvent } from '../../../dist/advanced.js'
 import { createMemo, For, Show } from 'solid-js'
 import type { ChatItem, Thing } from '../chat.js'
 import { branchReason, forksAhead } from '../detail-rows.js'

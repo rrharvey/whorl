@@ -7,7 +7,7 @@
  * on screen, so a branch nobody is looking at never enters the count.
  */
 
-import type { ConversationTreeView } from '../../dist/index.js'
+import type { ConversationTreeView } from '../../dist/advanced.js'
 
 type Node = ConversationTreeView['nodes'][number]
 

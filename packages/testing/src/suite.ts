@@ -22,18 +22,21 @@ import {
   type ConversationId,
 } from '@rrharvey/whorl/events'
 import {
-  blobUri,
   DestroyRacedError,
-  openWriter,
   StaleEpochError,
   StreamDestroyedError,
   type LogRecord,
   type StorageDriver,
   type StreamId,
 } from '@rrharvey/whorl/log'
+import { blobUri, openWriter } from '@rrharvey/whorl/log/advanced'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-/** Builds a driver over storage no earlier driver in the suite has touched. */
+/**
+ * Builds a driver over storage no earlier driver in the suite has touched.
+ *
+ * @stable
+ */
 export type DriverFactory = () => Promise<StorageDriver> | StorageDriver
 
 const TENANT = tenantId('acme')
@@ -70,7 +73,11 @@ const names = (found: readonly StreamId[]) =>
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
-/** Reads a whole stream by looping until a short batch comes back. */
+/**
+ * Reads a whole stream by looping until a short batch comes back.
+ *
+ * @advanced
+ */
 export async function readAll(
   driver: StorageDriver,
   stream: StreamId,
@@ -123,6 +130,8 @@ async function appendEach(
  *
  * @param name How the driver should be named in test output.
  * @param factory Builds a fresh driver over storage nothing else has touched.
+ *
+ * @stable
  */
 export function runDriverConformance(name: string, factory: DriverFactory): void {
   describe(`${name} — storage driver conformance`, () => {

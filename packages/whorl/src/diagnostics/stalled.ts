@@ -26,14 +26,22 @@
  * or a health endpoint rather than in a loop.
  */
 
-import { decodeEvent } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { ConversationScope, StorageDriver, StreamId } from '../log/index.js'
-import { streamTail } from '../log/index.js'
+import { streamTail } from '../log/gate.js'
 
-/** The event a stalled run's stream ends on. */
+/**
+ * The event a stalled run's stream ends on.
+ *
+ * @stable
+ */
 export const MODEL_REQUEST_STARTED = 'model.request.started'
 
-/** A run stream that ends on an event that should have been followed by more. */
+/**
+ * A run stream that ends on an event that should have been followed by more.
+ *
+ * @stable
+ */
 export interface StalledRun {
   readonly stream: StreamId
   /** The type its stream ends on. */
@@ -43,7 +51,11 @@ export interface StalledRun {
   readonly lastTs: number
 }
 
-/** Which conversation to look in, and which last event types count as stalled. */
+/**
+ * Which conversation to look in, and which last event types count as stalled.
+ *
+ * @stable
+ */
 export interface StalledRunQuery {
   readonly driver: StorageDriver
   readonly scope: ConversationScope
@@ -62,6 +74,8 @@ export interface StalledRunQuery {
  *
  * A conversation's own stream is skipped: it has no spans, and it is the one
  * stream that is meant to sit idle between turns.
+ *
+ * @stable
  */
 export async function findStalledRuns(query: StalledRunQuery): Promise<readonly StalledRun[]> {
   const open = new Set(query.openSpanTypes ?? [MODEL_REQUEST_STARTED])

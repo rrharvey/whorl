@@ -12,14 +12,10 @@
  * fixtures from tells you nothing.
  */
 
-import {
-  allowsTier,
-  canonicalArgumentsHash,
-  identityArguments,
-  type MatchTier,
-  type ToolArguments,
-  type ToolEvalSpec,
-} from '../tools/index.js'
+import { type ToolArguments, type ToolEvalSpec } from '../tools/index.js'
+import { allowsTier } from '../tools/eval.js'
+import { canonicalArgumentsHash, identityArguments } from '../tools/canonicalize.js'
+import { type MatchTier } from '../tools/matching.js'
 import type { Fixture } from './fixtures.js'
 
 /**
@@ -34,16 +30,24 @@ import type { Fixture } from './fixtures.js'
  * neither tier below answers. That is the point of driving the loop off this
  * list rather than off the full set: a call can only ever be answered at a
  * tier that is actually implemented.
+ *
+ * @internal
  */
 export const REPLAY_TIERS = ['exact', 'identity'] as const satisfies readonly MatchTier[]
 
 /**
  * A way a replay may match a live tool call to a recorded one: exactly by
  * arguments, or by the call's identity.
+ *
+ * @internal
  */
 export type ReplayTier = (typeof REPLAY_TIERS)[number]
 
-/** A recorded call chosen to answer a live one, and how closely it matched. */
+/**
+ * A recorded call chosen to answer a live one, and how closely it matched.
+ *
+ * @internal
+ */
 export interface FixtureMatch {
   readonly fixture: Fixture
   readonly tier: ReplayTier
@@ -54,6 +58,8 @@ export interface FixtureMatch {
  *
  * Stateful and single-use: one pool belongs to one replayed run, and taking a
  * fixture spends it.
+ *
+ * @internal
  */
 export interface FixturePool {
   /**
@@ -82,6 +88,8 @@ export interface FixturePool {
  * comparison key depends on the spec of the tool being called — which fields
  * are incidental, which are the identity — and that is not known until the
  * call arrives, so the keys are computed then.
+ *
+ * @internal
  */
 export function createFixturePool(fixtures: readonly Fixture[]): FixturePool {
   const spent = new Set<Fixture>()

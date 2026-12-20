@@ -26,7 +26,11 @@ import { SAMPLE_ALL } from './sample.js'
 import type { DiagnosticSink } from './sink.js'
 import { NO_DIAGNOSTICS } from './sink.js'
 
-/** Where to report a sink that throws. */
+/**
+ * Where to report a sink that throws.
+ *
+ * @stable
+ */
 export interface TeeOptions {
   /** Told when one of the sinks throws. Defaults to dropping it, as the run writer does. */
   readonly diagnostics?: DiagnosticSink
@@ -38,6 +42,8 @@ export interface TeeOptions {
  * Every sink is called even when an earlier one threw, which is the answer a
  * list on the writer would have had to pick. A sink that throws does not stop
  * its siblings, and does not stop the run.
+ *
+ * @stable
  */
 export function tee(sinks: readonly TransientSink[], options: TeeOptions = {}): TransientSink {
   const diagnostics = options.diagnostics ?? NO_DIAGNOSTICS
@@ -59,7 +65,11 @@ export function tee(sinks: readonly TransientSink[], options: TeeOptions = {}): 
   }
 }
 
-/** The diagnostics sink streamed deltas go to, and the sampler that picks which traces are kept. */
+/**
+ * The diagnostics sink streamed deltas go to, and the sampler that picks which traces are kept.
+ *
+ * @stable
+ */
 export interface DeltaSinkOptions {
   readonly sink: DiagnosticSink
   /** Defaults to keeping every trace. */
@@ -75,6 +85,8 @@ export interface DeltaSinkOptions {
  * when, and the durable event that follows restates what it said. Keeping every
  * token would make deltas the largest thing diagnostics produces by a wide
  * margin, for the part of them that is already written down elsewhere.
+ *
+ * @stable
  */
 export function deltaSink(options: DeltaSinkOptions): TransientSink {
   const sample = options.sample ?? SAMPLE_ALL

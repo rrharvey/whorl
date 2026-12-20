@@ -13,6 +13,8 @@ actually gets called.
 
 ### MemberRenderer
 
+**`Stable`**
+
 Host code that turns one member into the text the model sees, instead of the
 framework's default of showing the member's content as it stands.
 
@@ -75,41 +77,9 @@ render(member): string;
 
 ***
 
-### OperationAllowed
-
-The operation fits the slot and can be applied.
-
-#### Properties
-
-##### allowed
-
-```ts
-readonly allowed: true;
-```
-
-***
-
-### OperationDenied
-
-The operation does not fit the slot. `reason` says why, in words a model can act on.
-
-#### Properties
-
-##### allowed
-
-```ts
-readonly allowed: false;
-```
-
-##### reason
-
-```ts
-readonly reason: string;
-```
-
-***
-
 ### ParseFailure
+
+**`Stable`**
 
 A parse that found problems, with every problem listed.
 
@@ -132,6 +102,8 @@ Every problem found, not just the first. One at a time means another round trip.
 ***
 
 ### ParseSuccess
+
+**`Stable`**
 
 A parse that found no problems, with the checked value.
 
@@ -159,6 +131,8 @@ readonly value: T;
 
 ### RefMemberSlot
 
+**`Stable`**
+
 A slot whose members are references a resolver turns into text at assembly.
 
 The resolver id is required here because the declaration is what wires a
@@ -177,7 +151,7 @@ pairing is recorded.
 readonly addBy: readonly Initiator[];
 ```
 
-Which initiators may add or set a member. Checked by [checkOperation](#checkoperation).
+Which initiators may add or set a member. Checked by checkOperation.
 
 ###### Inherited from
 
@@ -319,6 +293,8 @@ that points at a page someone else controls.
 
 ### RegisterState
 
+**`Stable`**
+
 The contents of a register slot, which holds one value at a time.
 
 #### Properties
@@ -338,6 +314,8 @@ readonly value: SlotMember | undefined;
 ***
 
 ### RenderableMember
+
+**`Stable`**
 
 One member, as a [MemberRenderer](#memberrenderer) sees it: what it is showing, and what
 it is called.
@@ -368,6 +346,8 @@ The member's key. Absent for a `register` slot, which holds one unnamed value.
 
 ### SetState
 
+**`Stable`**
+
 The contents of a set slot, which holds many values, each under its own key.
 
 #### Properties
@@ -389,6 +369,8 @@ readonly shape: "set";
 ***
 
 ### SlotBudget
+
+**`Stable`**
 
 How many members a `set`-shaped slot may show the model, and which ones
 leave past that.
@@ -417,6 +399,8 @@ readonly maxMembers: number;
 ***
 
 ### StateAdd
+
+**`Stable`**
 
 Set shape: idempotent membership. `key` is the set-membership identity — a
 host-supplied string, since only the host knows what makes two adds the
@@ -484,6 +468,8 @@ The declared slot this operation targets, by name.
 
 ### StateClear
 
+**`Stable`**
+
 Empties a slot of either shape: a register loses its value, a set loses
 every member at once. It names no keys, so a writer can empty a set
 without first reading what it holds.
@@ -537,6 +523,8 @@ The declared slot this operation targets, by name.
 ***
 
 ### StateRemove
+
+**`Stable`**
 
 Removes the member stored under `key` from a set slot.
 
@@ -596,6 +584,8 @@ The declared slot this operation targets, by name.
 
 ### StateSet
 
+**`Stable`**
+
 Register shape: last write on the path wins.
 
 #### Extends
@@ -654,6 +644,8 @@ The declared slot this operation targets, by name.
 
 ### ValueMemberSlot
 
+**`Stable`**
+
 A slot whose members are inline values, rendered as recorded, no resolver.
 
 #### Extends
@@ -668,7 +660,7 @@ A slot whose members are inline values, rendered as recorded, no resolver.
 readonly addBy: readonly Initiator[];
 ```
 
-Which initiators may add or set a member. Checked by [checkOperation](#checkoperation).
+Which initiators may add or set a member. Checked by checkOperation.
 
 ###### Inherited from
 
@@ -808,23 +800,13 @@ that points at a page someone else controls.
 
 ## Type Aliases
 
-### CheckResult
-
-```ts
-type CheckResult = 
-  | OperationAllowed
-  | OperationDenied;
-```
-
-The answer from `checkOperation`: allowed, or denied with a reason.
-
-***
-
 ### FoldedSlotState
 
 ```ts
 type FoldedSlotState = RegisterState | SetState;
 ```
+
+**`Stable`**
 
 The current contents of one slot, built by replaying its operations in order.
 
@@ -836,6 +818,8 @@ The current contents of one slot, built by replaying its operations in order.
 type OnRemoved = "tombstone" | "silent";
 ```
 
+**`Stable`**
+
 Framework-owned rendering for a member a removal left behind.
 
 ***
@@ -845,6 +829,8 @@ Framework-owned rendering for a member a removal left behind.
 ```ts
 type ParseResult<T> = ParseSuccess<T> | ParseFailure;
 ```
+
+**`Stable`**
 
 The result of parsing untrusted input: the value, or the list of problems.
 
@@ -862,28 +848,11 @@ The result of parsing untrusted input: the value, or the list of problems.
 type SlotDeclaration = RefMemberSlot | ValueMemberSlot;
 ```
 
+**`Stable`**
+
 Two variants rather than one interface with an optional `resolver`, so
 `member` narrows: a slot of references must name the resolver that reads
 them, and a slot of inline values may not pretend it needs one.
-
-***
-
-### SlotEviction
-
-```ts
-type SlotEviction = "oldest";
-```
-
-Which members leave when a `set` slot has more than its budget allows.
-
-`oldest` keeps the last `maxMembers` that were added and drops the rest, so
-the slot is a window on the newest ones. It is the only one there is,
-because the order members were added is the only thing the fold knows about
-when they arrived.
-
-A least-recently-used ordering is the obvious second one, and it is missing
-the same fact `recency` render ordering is missing: nothing records when a
-member was last written.
 
 ***
 
@@ -902,6 +871,8 @@ type SlotMember =
   value: ContentPart;
 };
 ```
+
+**`Stable`**
 
 What a member actually is: a `ref` a resolver reads later, or an inline
 `value` rendered as recorded.
@@ -925,6 +896,8 @@ type SlotOperation =
   | StateRemove;
 ```
 
+**`Stable`**
+
 One change to a slot's contents: set, clear, add, or remove.
 
 ***
@@ -941,6 +914,8 @@ type SlotOrder =
 };
 ```
 
+**`Stable`**
+
 How members are laid out when rendered: in the order they were first added
 (`insertion`), or by when each was last written (`recency`). Only
 `insertion` is applied at assembly today, and assembly refuses `recency`
@@ -953,6 +928,8 @@ so that nothing is silently sorted the wrong way.
 ```ts
 type SlotPosition = "before" | "after";
 ```
+
+**`Stable`**
 
 Which side of the conversation a slot's members go on in each request.
 
@@ -970,6 +947,8 @@ a change there re-sends only what comes after the conversation.
 type SlotScope = "conversation" | "run" | "local";
 ```
 
+**`Stable`**
+
 Where an operation on this slot may be written. Fixed on the declaration, not chosen per write.
 
 ***
@@ -979,6 +958,8 @@ Where an operation on this slot may be written. Fixed on the declaration, not ch
 ```ts
 type SlotShape = "register" | "set";
 ```
+
+**`Stable`**
 
 Which operations a slot accepts. `register` is last-write-wins
 (`state.set`); `set` is idempotent membership
@@ -995,6 +976,8 @@ covers the pressure that was driving it.
 type SlotTrust = "external" | "host";
 ```
 
+**`Stable`**
+
 Who stands behind a slot's content.
 
 `external` is content the host cannot vouch for: a file, a web page, a
@@ -1008,111 +991,13 @@ whose `addBy` lets a user or the model add members.
 
 ## Functions
 
-### checkOperation()
-
-```ts
-function checkOperation(
-   declaration, 
-   state, 
-   operation
-): CheckResult;
-```
-
-Checks one operation against the slot it names, and the state folded so far.
-
-#### Parameters
-
-##### declaration
-
-[`SlotDeclaration`](#slotdeclaration)
-
-##### state
-
-[`FoldedSlotState`](#foldedslotstate)
-
-##### operation
-
-[`SlotOperation`](#slotoperation)
-
-#### Returns
-
-[`CheckResult`](#checkresult)
-
-***
-
-### emptySlotState()
-
-```ts
-function emptySlotState(shape): FoldedSlotState;
-```
-
-Returns the contents of a slot that no operation has touched yet.
-
-#### Parameters
-
-##### shape
-
-[`SlotShape`](#slotshape)
-
-#### Returns
-
-[`FoldedSlotState`](#foldedslotstate)
-
-***
-
-### foldSlotOperation()
-
-```ts
-function foldSlotOperation(state, operation): FoldedSlotState;
-```
-
-Folds one operation into a slot's state. Returns the state unchanged when the operation's shape does not match.
-
-#### Parameters
-
-##### state
-
-[`FoldedSlotState`](#foldedslotstate)
-
-##### operation
-
-[`SlotOperation`](#slotoperation)
-
-#### Returns
-
-[`FoldedSlotState`](#foldedslotstate)
-
-***
-
-### foldSlotOperations()
-
-```ts
-function foldSlotOperations(shape, operations): FoldedSlotState;
-```
-
-Folds an ordered list of operations, starting from an empty state of the given shape.
-
-#### Parameters
-
-##### shape
-
-[`SlotShape`](#slotshape)
-
-##### operations
-
-readonly [`SlotOperation`](#slotoperation)[]
-
-#### Returns
-
-[`FoldedSlotState`](#foldedslotstate)
-
-***
-
 ### parseSlotDeclaration()
 
 ```ts
 function parseSlotDeclaration(value): ParseResult<SlotDeclaration>;
 ```
+
+**`Stable`**
 
 Checks a slot's declared config field by field. This looks like a lot of
 work TypeScript would normally do for free — and it would, if the input

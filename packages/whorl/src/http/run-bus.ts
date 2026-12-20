@@ -12,7 +12,11 @@
 
 import type { ClientEvent } from '../client/index.js'
 
-/** Receives each streamed client event published under a key. */
+/**
+ * Receives each streamed client event published under a key.
+ *
+ * @stable
+ */
 export type RunBusListener = (event: ClientEvent) => void
 
 /**
@@ -20,6 +24,8 @@ export type RunBusListener = (event: ClientEvent) => void
  * one that crosses processes (Redis, NATS). Deltas are losable echoes — every
  * one is superseded by a later durable event — so a lossy transport is a
  * valid implementation.
+ *
+ * @stable
  */
 export interface DeltaBus {
   /** Returns an unsubscribe function. */
@@ -27,6 +33,11 @@ export interface DeltaBus {
   publish(key: string, event: ClientEvent): void
 }
 
+/**
+ * A delta bus that hands a run's streamed deltas to every listener in this process.
+ *
+ * @stable
+ */
 export class RunBus implements DeltaBus {
   readonly #subscribers = new Map<string, Set<RunBusListener>>()
 

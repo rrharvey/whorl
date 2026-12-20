@@ -15,10 +15,18 @@
 import type { SlotTrust } from '../slots/index.js'
 import { escapeSkillTags, SKILL_TAG } from './skills.js'
 
-/** The tag around content the host cannot vouch for. */
+/**
+ * The tag around content the host cannot vouch for.
+ *
+ * @internal
+ */
 export const UNTRUSTED_DATA_TAG = 'untrusted_data'
 
-/** The tag around content the host wrote and vouches for. */
+/**
+ * The tag around content the host wrote and vouches for.
+ *
+ * @internal
+ */
 export const HOST_DATA_TAG = 'context'
 
 /**
@@ -43,6 +51,8 @@ const TAG_START = new RegExp(
  *
  * Only the one character changes. A file that happens to hold a tag still
  * reads plainly, and content without any of them goes out byte for byte.
+ *
+ * @stable
  */
 export function escapeDataTags(text: string): string {
   return escapeSkillTags(text.replace(TAG_START, '&lt;'))
@@ -56,6 +66,8 @@ export function escapeDataTags(text: string): string {
  * name goes through `JSON.stringify`, so a `"` in it cannot end the attribute.
  * It goes through {@link escapeDataTags} as well, because a set slot's member
  * key can come from a user and needs the same care as the text.
+ *
+ * @advanced
  */
 export function markData(source: string, text: string, trust: SlotTrust): string {
   const tag = trust === 'host' ? HOST_DATA_TAG : UNTRUSTED_DATA_TAG
@@ -63,7 +75,11 @@ export function markData(source: string, text: string, trust: SlotTrust): string
   return `<${tag} source=${name}>\n${escapeDataTags(text)}\n</${tag}>`
 }
 
-/** Which kinds of content the payload may hold, and so which sentences the notice needs. */
+/**
+ * Which kinds of content the payload may hold, and so which sentences the notice needs.
+ *
+ * @stable
+ */
 export interface DataNoticeKinds {
   /** At least one declared slot is `external`. */
   readonly externalData: boolean
@@ -97,6 +113,8 @@ export interface DataNoticeKinds {
  * arrives in a `<skill>` tag that only the built `load_skill` tool writes, and
  * the policy escapes that tag everywhere else, so the notice can name it as
  * the exception.
+ *
+ * @stable
  */
 export function dataNotice(kinds: DataNoticeKinds): string | undefined {
   const sentences: string[] = []

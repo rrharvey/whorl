@@ -9,7 +9,7 @@
  * unit-tested.
  */
 
-import type { RequestBlock, StepRequest } from '../../dist/index.js'
+import type { RequestBlock, StepRequest } from '../../dist/advanced.js'
 
 /** A request that was rebuilt, whether or not its hash matched. */
 export type RebuiltRequest = Extract<StepRequest, { readonly body: string }>

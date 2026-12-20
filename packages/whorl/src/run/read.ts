@@ -6,7 +6,8 @@
  * those use the log package's projections and the client package.
  */
 
-import { decodeEvent, type DurableEvent } from '../events/index.js'
+import { type DurableEvent } from '../events/index.js'
+import { decodeEvent } from '../events/codec.js'
 import type { StorageDriver, StreamId } from '../log/index.js'
 
 /**
@@ -15,6 +16,8 @@ import type { StorageDriver, StreamId } from '../log/index.js'
  * Pages until a short batch comes back, the same loop `foldStream` uses.
  * Records this build cannot decode are skipped rather than thrown on — a reader
  * that stops at the first record it does not understand can never read past it.
+ *
+ * @stable
  */
 export async function readStream(
   driver: StorageDriver,

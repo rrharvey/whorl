@@ -311,7 +311,11 @@ function checkAssembly(value: unknown, at: string, issues: string[]): void {
   rejectUnknown(value, KNOWN_ASSEMBLY_FIELDS, issues, `${at}assembly.`)
 }
 
-/** Every problem with one delta, named as the caller would find it. */
+/**
+ * Every problem with one delta, named as the caller would find it.
+ *
+ * @internal
+ */
 export function checkVariantDelta(value: unknown, prefix: string, issues: string[]): void {
   if (!isRecord(value)) {
     issues.push(`${prefix}delta must be an object`)
@@ -349,7 +353,11 @@ export function checkVariantDelta(value: unknown, prefix: string, issues: string
   rejectUnknown(value, KNOWN_DELTA_FIELDS, issues, prefix, misplaced)
 }
 
-/** Checks a delta on its own, for a host reading one out of config. */
+/**
+ * Checks a delta on its own, for a host reading one out of config.
+ *
+ * @internal
+ */
 export function parseVariantDelta(value: unknown): ParseResult<VariantDelta> {
   const issues: string[] = []
   checkVariantDelta(value, '', issues)
@@ -378,7 +386,11 @@ function checkVariant(value: unknown, at: number, issues: string[]): void {
   rejectUnknown(value, KNOWN_VARIANT_FIELDS, issues, prefix)
 }
 
-/** Checks that a value is a valid variant, and lists every problem when it is not. */
+/**
+ * Checks that a value is a valid variant, and lists every problem when it is not.
+ *
+ * @internal
+ */
 export function parseVariant(value: unknown): ParseResult<Variant> {
   const issues: string[] = []
   checkVariant(value, 0, issues)
@@ -426,7 +438,11 @@ function checkCeiling(value: unknown, issues: string[]): void {
   issues.push('ceiling.kind must be one of: money, tokens')
 }
 
-/** Every problem with a whole declaration, so a person fixes them in one pass. */
+/**
+ * Every problem with a whole declaration, so a person fixes them in one pass.
+ *
+ * @internal
+ */
 export function checkExperiment(value: unknown): readonly string[] {
   if (!isRecord(value)) return ['an experiment declaration must be an object']
 
@@ -484,7 +500,11 @@ export function checkExperiment(value: unknown): readonly string[] {
   return issues
 }
 
-/** Checks a declaration that arrived as data, and hands back the typed one. */
+/**
+ * Checks a declaration that arrived as data, and hands back the typed one.
+ *
+ * @internal
+ */
 export function parseExperiment(value: unknown): ParseResult<ExperimentInput> {
   const issues = checkExperiment(value)
   if (issues.length > 0) return { ok: false, issues }

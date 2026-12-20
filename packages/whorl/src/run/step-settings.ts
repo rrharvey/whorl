@@ -26,6 +26,8 @@ import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
  * same values after a suspension that the live loop would have. A function
  * that reads anything else, a clock or a counter of its own, gives a resumed
  * run different choices with nothing on the record to say why.
+ *
+ * @stable
  */
 export interface StepContext {
   /** Which step of the run this is, counting from 0. */
@@ -47,7 +49,11 @@ export interface StepContext {
   readonly offeredTools: readonly string[]
 }
 
-/** What a step may set. A field left out keeps the turn's own value. */
+/**
+ * What a step may set. A field left out keeps the turn's own value.
+ *
+ * @stable
+ */
 export interface StepSettings {
   readonly model?: string
   /** Replaces the turn's `sampling` whole. Half a sampling block is not one. */
@@ -110,6 +116,8 @@ export interface StepSettings {
  * Synchronous and pure in the sense {@link StepContext} describes. Throwing an
  * `AssemblyError` fails the step with that error's code. Any other throw is a
  * bug in the host and propagates.
+ *
+ * @stable
  */
 export type StepSettingsFunction = (step: StepContext) => StepSettings
 

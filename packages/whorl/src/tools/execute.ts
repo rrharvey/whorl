@@ -26,7 +26,11 @@ import type { EffectfulTool, ReadOnlyTool, ToolDeclaration, ToolResult } from '.
 import type { EffectfulEvalSpec, ReadOnlyEvalSpec } from './eval.js'
 import { strictSchemaIssues } from './strict.js'
 
-/** The arguments a tool is called with, after parsing. */
+/**
+ * The arguments a tool is called with, after parsing.
+ *
+ * @stable
+ */
 export type ToolArguments = Readonly<Record<string, unknown>>
 
 /**
@@ -36,6 +40,8 @@ export type ToolArguments = Readonly<Record<string, unknown>>
  * hand this straight to a driver or to its own tenant-keyed store. It is
  * written out here because this package sits below the one that defines the
  * storage layer's copy.
+ *
+ * @stable
  */
 export interface ToolScope {
   readonly tenantId: TenantId
@@ -56,6 +62,8 @@ export interface ToolScope {
  * names the call it answers in `toolCallId`. A tool that should not repeat
  * itself in one conversation, such as one that opens a note already open,
  * matches the two to find the results it gave before.
+ *
+ * @stable
  */
 export interface ToolPathMessage {
   readonly nodeId: NodeId
@@ -69,7 +77,11 @@ export interface ToolPathMessage {
   readonly isError?: boolean
 }
 
-/** One call an assistant message asked for: its id and the tool's name. */
+/**
+ * One call an assistant message asked for: its id and the tool's name.
+ *
+ * @stable
+ */
 export interface ToolPathCall {
   readonly toolCallId: string
   readonly name: string
@@ -93,6 +105,8 @@ export interface ToolPathCall {
  * nothing the handler does inside it. A handler that calls a model or a paid
  * service of its own keeps that record in the host's own store. `runId` and
  * `toolCallId` are the keys that join such a record back to the log.
+ *
+ * @stable
  */
 export interface ToolContext<HostContext = unknown> {
   readonly toolCallId: string
@@ -141,13 +155,19 @@ interface ToolHandlerBase {
  *
  * `evalSpec` is optional because eval is opt-in — see `eval.ts` for what a tool
  * that skips it gets.
+ *
+ * @stable
  */
 export interface EffectfulToolHandler extends ToolHandlerBase {
   readonly declaration: EffectfulTool
   readonly evalSpec?: EffectfulEvalSpec
 }
 
-/** A handler for a read-only tool, with the matching spec it may carry. */
+/**
+ * A handler for a read-only tool, with the matching spec it may carry.
+ *
+ * @stable
+ */
 export interface ReadOnlyToolHandler extends ToolHandlerBase {
   readonly declaration: ReadOnlyTool
   readonly evalSpec?: ReadOnlyEvalSpec
@@ -160,6 +180,8 @@ export interface ReadOnlyToolHandler extends ToolHandlerBase {
  * A generic would say the same thing at the call site and then lose it, because
  * `toolRegistry` takes a `readonly ToolHandler[]` and the parameter would widen
  * to `unknown` the moment two differently-shaped handlers went into one array.
+ *
+ * @stable
  */
 export type ToolHandler = EffectfulToolHandler | ReadOnlyToolHandler
 
@@ -169,6 +191,8 @@ export type ToolHandler = EffectfulToolHandler | ReadOnlyToolHandler
  * Anything else a handler throws becomes `tool-failed`, which is honest but
  * says nothing. This is how a tool says `rate-limited` or `not-found` and has
  * it survive into the log where a projection can count it.
+ *
+ * @advanced
  */
 export class ToolError extends Error {
   override readonly name = 'ToolError'
@@ -189,6 +213,8 @@ export class ToolError extends Error {
 /**
  * Finds the handler for a tool name, and lists every tool declaration for the
  * request sent to the model.
+ *
+ * @stable
  */
 export interface ToolRegistry {
   /** Undefined for a name nothing declared. The model can and does invent them. */
@@ -206,6 +232,8 @@ export interface ToolRegistry {
  * invisible: same name, same schema, different effect. A strict tool with an
  * open object is a startup error because the provider would refuse every
  * request that offers it.
+ *
+ * @stable
  */
 export function toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry {
   const byName = new Map<string, ToolHandler>()
@@ -228,10 +256,18 @@ export function toolRegistry(handlers: readonly ToolHandler[]): ToolRegistry {
   }
 }
 
-/** The empty registry, for a run with no tools. Shared, because it holds nothing. */
+/**
+ * The empty registry, for a run with no tools. Shared, because it holds nothing.
+ *
+ * @internal
+ */
 export const NO_TOOLS: ToolRegistry = toolRegistry([])
 
-/** The arguments of a tool call, parsed, or the reason they could not be. */
+/**
+ * The arguments of a tool call, parsed, or the reason they could not be.
+ *
+ * @internal
+ */
 export type ArgumentsResult =
   | { readonly ok: true; readonly value: ToolArguments }
   | { readonly ok: false; readonly reason: string }
@@ -245,6 +281,8 @@ export type ArgumentsResult =
  *
  * Empty text parses as `{}`. A tool that takes no arguments is a real tool, and
  * providers differ about whether they send `{}` or nothing at all.
+ *
+ * @internal
  */
 export function parseArguments(text: string): ArgumentsResult {
   const trimmed = text.trim()

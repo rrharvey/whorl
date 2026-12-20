@@ -21,6 +21,8 @@ const MIN_KEY_BYTES = 32
 /**
  * The key Whorl uses to hash a dropped secret, so the hash can be checked later
  * without keeping the secret.
+ *
+ * @stable
  */
 export interface SecretHashKey {
   /**
@@ -33,7 +35,11 @@ export interface SecretHashKey {
   readonly key: Uint8Array
 }
 
-/** Turns the plain hash of content into the keyed hash its tombstone keeps. */
+/**
+ * Turns the plain hash of content into the keyed hash its tombstone keeps.
+ *
+ * @stable
+ */
 export type SecretHasher = (hash: ContentHash) => ContentHash
 
 /**
@@ -46,6 +52,8 @@ export type SecretHasher = (hash: ContentHash) => ContentHash
  * The result is `hmac-sha256:<key id>:<64 hex>`, over the complete plain hash
  * string including its own `sha256:` prefix. Hashing the whole string rather
  * than the digest alone leaves nothing for a later verifier to guess about.
+ *
+ * @internal
  */
 export function secretHasher(config: SecretHashKey): SecretHasher {
   if (config.id.length === 0 || config.id.includes(':')) {

@@ -1,4 +1,4 @@
-import type { RequestBlock, RequestPart, StepRecord } from '../../dist/index.js'
+import type { RequestBlock, RequestPart, StepRecord } from '../../dist/advanced.js'
 import { describe, expect, it } from 'vitest'
 import {
   blockText,

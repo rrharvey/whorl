@@ -14,7 +14,11 @@ import { tenantId, type TenantId } from '@rrharvey/whorl/events'
 import type { StorageDriver } from '@rrharvey/whorl/log'
 import { lastActivityOf } from './conversations.js'
 
-/** One tenant in a list, with the host's label and when it was last active. */
+/**
+ * One tenant in a list, with the host's label and when it was last active.
+ *
+ * @stable
+ */
 export interface TenantListing {
   readonly tenantId: TenantId
   /** What the host calls this tenant, when it told us. Never derived here. */
@@ -31,10 +35,16 @@ export interface TenantListing {
  * Names a tenant for a person reading the dev tools. The host owns the mapping
  * from a tenant id to whatever it stands for, so only the host can write this.
  * `undefined` leaves the tenant with its id alone.
+ *
+ * @stable
  */
 export type TenantLabeler = (tenantId: TenantId) => string | undefined | Promise<string | undefined>
 
-/** How to label each tenant. The host supplies the labels. */
+/**
+ * How to label each tenant. The host supplies the labels.
+ *
+ * @stable
+ */
 export interface ListTenantsOptions {
   readonly label?: TenantLabeler
 }
@@ -44,6 +54,8 @@ export interface ListTenantsOptions {
  * each with its label from the host and when it was last active. The activity
  * time comes from the tenant's most recently active conversation, which the
  * driver already sorts first.
+ *
+ * @stable
  */
 export async function listTenants(
   driver: StorageDriver,
@@ -73,7 +85,11 @@ async function describeTenant(
   }
 }
 
-/** No tenant is findable, or more than one exists and none was named. */
+/**
+ * No tenant is findable, or more than one exists and none was named.
+ *
+ * @advanced
+ */
 export class TenantResolutionError extends Error {
   override readonly name = 'TenantResolutionError'
   readonly code: 'no-tenants' | 'ambiguous-tenant'
@@ -87,6 +103,8 @@ export class TenantResolutionError extends Error {
 /**
  * An explicit tenant wins. Otherwise: the sole tenant in the database, or an
  * error naming every candidate — never a silent guess among several.
+ *
+ * @advanced
  */
 export async function resolveTenant(driver: StorageDriver, explicit?: string): Promise<TenantId> {
   if (explicit !== undefined) return tenantId(explicit)

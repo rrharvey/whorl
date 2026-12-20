@@ -58,13 +58,13 @@ import {
   toolCallId as toToolCallId,
   ulid,
   type ContentPart,
-  type ContentTag,
   type EventId,
   type NodeId,
   type PrincipalId,
   type RunId,
   type ToolCallId,
 } from '../events/index.js'
+import { type ContentTag } from '../events/tags.js'
 import {
   StreamDestroyedError,
   type ConversationScope,
@@ -74,9 +74,6 @@ import {
 import type { SlotDeclaration } from '../slots/index.js'
 import {
   idempotencyKey,
-  NO_TOOLS,
-  parseArguments,
-  ToolError,
   type ToolContext,
   type ToolDeclaration,
   type ToolHandler,
@@ -85,6 +82,7 @@ import {
   type ToolResult,
   type ToolSlotWrite,
 } from '../tools/index.js'
+import { NO_TOOLS, parseArguments, ToolError } from '../tools/execute.js'
 import type { CommandContext } from '../conversation/index.js'
 import {
   compactRange,
@@ -163,6 +161,8 @@ import {
 /**
  * What running a turn needs: the driver, the conversation writer, the model,
  * the renderer and the agent's settings.
+ *
+ * @stable
  */
 export interface TurnRequest {
   readonly driver: StorageDriver
@@ -282,6 +282,8 @@ export interface TurnRequest {
  * `@rrharvey/whorl` builds it from a definition. A host spreads it into
  * `runTurn` or `resumeTurn` and adds what belongs to where it runs, such as
  * the driver, the conversation writer and the command context.
+ *
+ * @stable
  */
 export type AgentRunConfig = Pick<
   TurnRequest,
@@ -300,7 +302,11 @@ export type AgentRunConfig = Pick<
   | 'policy'
 >
 
-/** A turn that ended with an answer at the conversation's new head. */
+/**
+ * A turn that ended with an answer at the conversation's new head.
+ *
+ * @stable
+ */
 export interface TurnSucceeded {
   readonly ok: true
   readonly runId: RunId
@@ -320,7 +326,11 @@ export interface TurnSucceeded {
   readonly endedBy?: ToolCallId
 }
 
-/** A turn that ended without an answer, with the failure code. */
+/**
+ * A turn that ended without an answer, with the failure code.
+ *
+ * @stable
+ */
 export interface TurnFailed {
   readonly ok: false
   readonly runId: RunId
@@ -333,6 +343,8 @@ export interface TurnFailed {
 /**
  * The run is waiting on a client-side tool. `run.paused` is durable, so the
  * process may exit here — resume rebuilds this same position from the log.
+ *
+ * @stable
  */
 export interface TurnSuspended {
   readonly ok: 'suspended'
@@ -342,18 +354,32 @@ export interface TurnSuspended {
   readonly head: NodeId
 }
 
-/** How a turn ended: with an answer, with a failure, or paused for a client-side tool. */
+/**
+ * How a turn ended: with an answer, with a failure, or paused for a client-side tool.
+ *
+ * @stable
+ */
 export type TurnResult = TurnSucceeded | TurnFailed | TurnSuspended
 
-/** Stable code for every refusal that comes from the conversation being deleted. */
+/**
+ * Stable code for every refusal that comes from the conversation being deleted.
+ *
+ * @internal
+ */
 export const CONVERSATION_DELETED = 'conversation-deleted'
 
-/** The failure code for a run whose conversation is bound to another agent. */
+/**
+ * The failure code for a run whose conversation is bound to another agent.
+ *
+ * @internal
+ */
 export const OTHER_AGENT = 'other-agent'
 
 /**
  * Whether a run of `agent` may write to this conversation. A run that names no
  * agent, and a conversation with no binding, are never refused.
+ *
+ * @internal
  */
 export function servesConversation(
   agent: string | undefined,
@@ -432,6 +458,8 @@ export interface TurnEnding {
  * The loop terminates on four things: a response with no calls, a tool result
  * that ends the turn, a failure, or `maxSteps`. A model that keeps calling forever is a real failure mode and the
  * cap is what makes it cost a few dollars rather than a few hundred.
+ *
+ * @stable
  */
 export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   const policy = request.policy ?? DEFAULT_POLICY
