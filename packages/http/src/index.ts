@@ -15,7 +15,11 @@ export {
   createHttpHost,
   DEFAULT_MAX_BODY_BYTES,
   type HttpHost,
+  type HttpHostAgent,
   type HttpHostOptions,
+  type HttpHostSharedOptions,
+  type MultiAgentHostOptions,
+  type SingleAgentHostOptions,
 } from './host.js'
 
 export {

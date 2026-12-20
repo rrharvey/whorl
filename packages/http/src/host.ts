@@ -137,6 +137,7 @@ const RESPONSE_HEADERS = {
 
 /** What every host takes, however many agents it serves. */
 export interface HttpHostSharedOptions {
+  /** The storage driver that holds the log every route reads and writes. */
   readonly driver: StorageDriver
   /**
    * Decides which tenant and principal each request acts as. Required, so a
@@ -151,7 +152,14 @@ export interface HttpHostSharedOptions {
    * strips its own prefix before handing the request over.
    */
   readonly basePath?: string
+  /**
+   * The key for the keyed hashes Whorl keeps in place of content tagged
+   * `secret`. Load it from a secret store, keep it apart from the database,
+   * and keep it for as long as the database: without it, nobody can check
+   * those hashes.
+   */
   readonly secretHashKey: SecretHashKey
+  /** The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a fixed one. */
   readonly now?: () => number
   /**
    * Base backstop poll for the shared stream tails. Leave unset in real use —
@@ -163,11 +171,16 @@ export interface HttpHostSharedOptions {
   readonly notifier?: LogNotifier
   /** Carries transient deltas to SSE connections. Defaults to in-process. */
   readonly bus?: DeltaBus
-  /** Passed to the hub: start every stream on the slow backstop. See `StreamHubOptions`. */
+  /**
+   * Starts every stream on the slow backstop poll at once, because the
+   * deployment guarantees that every writer pokes the notifier. Leave it unset
+   * unless that holds: a stream whose writer never pokes would then wait on
+   * the slow poll.
+   */
   readonly trustedWake?: boolean
   /**
    * How often to look for pooled conversation writers nothing is using. Unset
-   * means never, which is what every host got before this existed.
+   * means never.
    *
    * A writer unused across two consecutive looks is closed, so one survives
    * between one and two intervals after its last use. Left open forever, a
@@ -209,11 +222,12 @@ export interface HttpHostAgent extends AgentRunConfig {
  *
  * With `agent` set, the host binds each new conversation to that name and
  * refuses a conversation bound to any other. With `agent` unset, it binds
- * nothing and serves only conversations that have no binding, which is how
- * every host worked before agents had names.
+ * nothing and serves only conversations that have no binding.
  */
 export interface SingleAgentHostOptions extends HttpHostSharedOptions, HttpHostAgent {
+  /** Absent: a host with `agents` uses {@link MultiAgentHostOptions}. */
   readonly agents?: never
+  /** Absent: only a host with several agents names a default. */
   readonly defaultAgent?: never
 }
 
@@ -230,9 +244,8 @@ export interface MultiAgentHostOptions extends HttpHostSharedOptions {
   readonly agents: Readonly<Record<string, HttpHostAgent>>
   /**
    * The agent a new conversation gets when its first message names none, and
-   * the one that serves a conversation with no binding. Every conversation
-   * started before bindings existed has none, so this is the agent that served
-   * them. It has to be a key of `agents`.
+   * the one that serves a conversation with no binding. It has to be a key of
+   * `agents`.
    */
   readonly defaultAgent: string
 }
