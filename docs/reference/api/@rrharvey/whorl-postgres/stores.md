@@ -1237,5 +1237,6 @@ const STORE_SCHEMA_VERSION: 1 = 1;
 
 **`Stable`**
 
-Bumped whenever the tables below change shape. Nothing is published, so there
-is no migration path: drop the tables and let the stores rebuild them.
+Bumped whenever the tables below change shape, together with a new entry in
+the store migrations that moves the tables from the old shape to the new
+one. Opening a store runs the migrations older tables need.

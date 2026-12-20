@@ -1359,5 +1359,6 @@ const STORE_SCHEMA_VERSION: 1 = 1;
 
 **`Stable`**
 
-Bumped whenever the tables below change shape. Nothing is published, so there
-is no migration path: delete the development database and let it rebuild.
+Bumped whenever the tables below change shape, together with a new entry in
+the store migrations that moves a file from the old shape to the new one.
+Opening a store runs the migrations an older file needs.

@@ -246,7 +246,9 @@ Advanced. Imported from `@rrharvey/whorl/log/advanced`. The [reference page](../
 
 - function `blobHash(uri: string): `${string}:${string}` | undefined`: The hash back out of a blob uri, or `undefined` for anything that is not one.
 - function `blobUri(hash: `${string}:${string}`): string`: The address of a blob inside its conversation's namespace.
+- function `migrationsToRun(migrations: readonly SchemaMigration<Connection>[], found: number, current: number, where: string): readonly SchemaMigration<Connection>[]`: The migrations that take a database at `found` to `current`, in the order they must run.
 - function `openWriter(driver: StorageDriver, stream: StreamId, options?: WriterOptions): Promise<LogWriter>`: Opens a stream and returns a writer positioned after its durable tail.
+- interface `SchemaMigration`: One step that moves a schema from `version - 1` to `version`.
 - interface `StreamFold`: One stream's fold.
 - function `streamKey(stream: StreamId): string`: A stable string for one stream, for drivers that key rows or name files by it.
 - interface `StreamStart`: What a fold is told about the stream it is about to read.
@@ -909,7 +911,7 @@ Stable. Imported from `@rrharvey/whorl/sqlite-stores`. The [reference page](../.
 - class `SqliteExperimentStore`: An experiment store that keeps eval experiments in SQLite.
 - class `SqliteHostRecordStore`: A host record store that keeps the records a host writes beside its runs in SQLite.
 - class `SqliteMetricsStore`: Keeps metrics rows in a SQLite database.
-- const `STORE_SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape.
+- const `STORE_SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape, together with a new entry in the store migrations that moves a file from the old shape to the new one.
 
 ## @rrharvey/whorl/http
 

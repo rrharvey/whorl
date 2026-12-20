@@ -619,10 +619,9 @@ const SCHEMA_VERSION: 1 = 1;
 
 **`Stable`**
 
-Bumped whenever the tables below change shape. The driver refuses a schema
-written by a different version instead of failing later on a confusing SQL
-error. Nothing is published, so there is no migration path: drop the schema
-and let the driver rebuild it.
+Bumped whenever the tables below change shape, together with a new entry in
+the driver's migrations that moves a schema from the old shape to the new
+one. `connect` runs the migrations an older schema needs.
 
 ## Functions
 

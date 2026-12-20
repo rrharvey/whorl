@@ -20,15 +20,24 @@
 
 import type { DatabaseSync } from 'node:sqlite'
 import { type StreamId } from '../log/index.js'
+import { migrationsToRun, type SchemaMigration } from '../log/migration.js'
 import { streamKey } from '../log/stream.js'
 
 /**
- * Bumped whenever the tables below change shape. Nothing is published, so there
- * is no migration path: delete the development database and let it rebuild.
+ * Bumped whenever the tables below change shape, together with a new entry in
+ * the store migrations that moves a file from the old shape to the new one.
+ * Opening a store runs the migrations an older file needs.
  *
  * @stable
  */
 export const STORE_SCHEMA_VERSION = 1
+
+/**
+ * The steps that bring older store tables up to {@link STORE_SCHEMA_VERSION},
+ * one per version after the first. Empty while the tables still have their
+ * first shape.
+ */
+const STORE_MIGRATIONS: readonly SchemaMigration<DatabaseSync>[] = []
 
 /**
  * The driver schema versions these tables have been checked to sit beside.
@@ -37,9 +46,8 @@ export const STORE_SCHEMA_VERSION = 1
  * here, looking at `checkpoints` and `meta`, and adding the new number once
  * those two still line up with what {@link writeCheckpointRow} writes.
  *
- * One number, not a growing list: the driver has no migration path, so a
- * database at an older version is one the driver itself refuses to open, and
- * these stores would never be handed it.
+ * Only the current number is needed: the driver migrates an older file when it
+ * opens it, before any store is handed the database.
  */
 const KNOWN_DRIVER_VERSIONS: readonly number[] = [1]
 
@@ -312,11 +320,10 @@ const SCHEMAS: Readonly<Record<StoreTable, string>> = {
  */
 export function prepareStoreSchema(database: DatabaseSync, table: StoreTable): void {
   assertDriverVersion(database)
-  assertStoreVersion(database)
-  database.exec(SCHEMAS[table])
-  database
-    .prepare('INSERT OR REPLACE INTO projection_meta (id, version) VALUES (1, ?)')
-    .run(STORE_SCHEMA_VERSION)
+  transaction(database, () => {
+    migrateStoreTables(database, STORE_SCHEMA_VERSION, STORE_MIGRATIONS)
+    database.exec(SCHEMAS[table])
+  })
 }
 
 function assertDriverVersion(database: DatabaseSync): void {
@@ -329,11 +336,20 @@ function assertDriverVersion(database: DatabaseSync): void {
 }
 
 /**
- * Read before the record table is created. A file written by a different version
- * of this package holds a table whose shape `CREATE TABLE IF NOT EXISTS` would
- * leave alone, and saying so here beats failing later on a missing column.
+ * Brings the store tables to `current` and records it in `projection_meta`.
+ *
+ * Runs before a record table is created. A file written by an older version
+ * holds tables whose shape `CREATE TABLE IF NOT EXISTS` would leave alone, so
+ * the migrations reshape them first. Refuses tables a newer version wrote.
+ * Call it inside a write transaction, so a failed step changes nothing.
+ *
+ * @internal
  */
-function assertStoreVersion(database: DatabaseSync): void {
+export function migrateStoreTables(
+  database: DatabaseSync,
+  current: number,
+  migrations: readonly SchemaMigration<DatabaseSync>[],
+): void {
   database.exec(`
     CREATE TABLE IF NOT EXISTS projection_meta (
       id      INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
@@ -341,13 +357,30 @@ function assertStoreVersion(database: DatabaseSync): void {
     ) STRICT;
   `)
   const row = database.prepare('SELECT version FROM projection_meta WHERE id = 1').get()
-  if (row === undefined) return
-  const version = asInteger(row['version'])
-  if (version !== STORE_SCHEMA_VERSION) {
-    throw new Error(
-      `this database's projection tables were written by version ${version}, and this build speaks ${STORE_SCHEMA_VERSION}. Delete it and let it rebuild.`,
-    )
+  if (row !== undefined) {
+    const found = asInteger(row['version'])
+    for (const step of migrationsToRun(
+      migrations,
+      found,
+      current,
+      "this database's store tables",
+    )) {
+      try {
+        const result = step.up(database)
+        if (result instanceof Promise) {
+          throw new Error('a SQLite migration must finish synchronously, as node:sqlite does')
+        }
+      } catch (error) {
+        throw new Error(
+          `the store migration to version ${step.version} (${step.description}) failed`,
+          { cause: error },
+        )
+      }
+    }
   }
+  database
+    .prepare('INSERT OR REPLACE INTO projection_meta (id, version) VALUES (1, ?)')
+    .run(current)
 }
 
 /**

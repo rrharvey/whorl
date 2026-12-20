@@ -1,6 +1,6 @@
 # Storage
 
-<!-- covers: packages/whorl/src/log/driver.ts packages/whorl/src/sqlite/** packages/whorl/src/memory/** -->
+<!-- covers: packages/whorl/src/log/driver.ts packages/whorl/src/log/migration.ts packages/whorl/src/sqlite/** packages/whorl/src/memory/** -->
 
 Whorl keeps every [event](./glossary.md#event) in a [log](./glossary.md#log), and the log lives in storage the [host](./glossary.md#host) picks. The host
 picks it by choosing a storage driver: an object that implements Whorl's
@@ -147,6 +147,15 @@ from the single file:
 - Deleting a conversation runs a `DELETE` over its rows. No file is removed.
 
 A host that needs a different layout writes another driver, or uses Postgres.
+
+### When a release changes the tables
+
+The driver keeps its schema version in `PRAGMA user_version`, and the SQLite stores keep
+theirs in a `projection_meta` table. Opening a file written by an older release runs the
+migrations it needs, one per version, inside one write transaction, so a crash partway
+leaves the file as it was. A file written by a newer release is refused, because an older
+build cannot know what changed. The log is the only copy of a conversation, so an old file
+is always upgraded in place, never rebuilt.
 
 ## The memory driver
 

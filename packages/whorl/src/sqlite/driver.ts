@@ -47,6 +47,7 @@ import {
   type VerifiedTail,
 } from '../log/index.js'
 import { blobHash, blobUri } from '../log/driver.js'
+import { migrationsToRun, type SchemaMigration } from '../log/migration.js'
 import { streamKey } from '../log/stream.js'
 
 /**
@@ -67,12 +68,17 @@ export interface SqliteDriverOptions {
 }
 
 /**
- * Bumped whenever the tables below change shape. The driver refuses a database
- * written by a different one rather than failing later with a confusing SQL
- * error. Nothing is published yet, so there is no migration path: delete the
- * development database and let it rebuild.
+ * Bumped whenever the tables below change shape, together with a new entry in
+ * {@link MIGRATIONS} that moves a file from the old shape to the new one. The
+ * number is kept in `PRAGMA user_version`.
  */
 const SCHEMA_VERSION = 1
+
+/**
+ * The steps that bring an older file up to {@link SCHEMA_VERSION}, one per
+ * version after the first. Empty while the tables still have their first shape.
+ */
+const MIGRATIONS: readonly SchemaMigration<DatabaseSync>[] = []
 
 /**
  * `created` and `updated` are ticks from `meta`, not wall clock. A clock can go
@@ -184,14 +190,7 @@ export class SqliteDriver implements StorageDriver {
     this.database.exec('PRAGMA synchronous = FULL')
     this.database.exec('PRAGMA foreign_keys = ON')
 
-    const existing = asInteger(this.database.prepare('PRAGMA user_version').get()?.['user_version'])
-    if (existing !== 0 && existing !== SCHEMA_VERSION) {
-      throw new Error(
-        `${path} was written by schema version ${existing}, and this driver speaks ${SCHEMA_VERSION}. Delete it and let it rebuild.`,
-      )
-    }
-    this.database.exec(SCHEMA)
-    this.database.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+    migrateSqliteSchema(this.database, path, SCHEMA_VERSION, MIGRATIONS)
   }
 
   // Every method here is `async` even though `node:sqlite` is synchronous. The
@@ -575,6 +574,52 @@ export class SqliteDriver implements StorageDriver {
       throw new StreamDestroyedError(key)
     }
   }
+}
+
+/**
+ * Brings the file to `current`: creates the tables in a new file, or runs the
+ * migrations an older file needs, in one write transaction that also sets
+ * `PRAGMA user_version`. A crash partway leaves the file at the version it
+ * started from. Refuses a file written by a newer schema.
+ *
+ * @internal
+ */
+export function migrateSqliteSchema(
+  database: DatabaseSync,
+  path: string,
+  current: number,
+  migrations: readonly SchemaMigration<DatabaseSync>[],
+): void {
+  database.exec('BEGIN IMMEDIATE')
+  try {
+    const found = asInteger(database.prepare('PRAGMA user_version').get()?.['user_version'])
+    if (found !== 0) {
+      for (const step of migrationsToRun(migrations, found, current, path)) {
+        runStep(database, path, step)
+      }
+    }
+    database.exec(SCHEMA)
+    database.exec(`PRAGMA user_version = ${current}`)
+    database.exec('COMMIT')
+  } catch (error) {
+    database.exec('ROLLBACK')
+    throw error
+  }
+}
+
+function runStep(database: DatabaseSync, path: string, step: SchemaMigration<DatabaseSync>): void {
+  try {
+    const result = step.up(database)
+    if (result instanceof Promise) {
+      throw new Error('a SQLite migration must finish synchronously, as node:sqlite does')
+    }
+  } catch (error) {
+    throw new Error(
+      `${path}: the migration to schema version ${step.version} (${step.description}) failed`,
+      { cause: error },
+    )
+  }
+  database.exec(`PRAGMA user_version = ${step.version}`)
 }
 
 function asInteger(value: unknown): number {

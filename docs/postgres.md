@@ -39,8 +39,8 @@ const driver = await PostgresDriver.connect({
 ```
 
 `connect` is async because it talks to the server before it returns. It checks that the
-server is durable, creates the schema if it is missing, refuses a schema written by
-another version, and starts listening. The listener is ready before `connect` resolves,
+server is durable, creates the schema if it is missing, migrates one an older release
+wrote, and starts listening. The listener is ready before `connect` resolves,
 so a `watch` registered right after cannot miss an append.
 
 A host that already holds a `pg` pool passes `pool` instead of `connectionString`. The
@@ -53,9 +53,12 @@ driver made from a connection string, it closes.
   `synchronous_commit = off`, Postgres can report a commit before it is on disk.
   `append` promises the records are on disk when it returns, so the driver refuses to
   start. Postgres sets these per server or per role, so the driver can only check them.
-- **A schema from another version.** The driver writes `SCHEMA_VERSION` into its `meta`
-  table and refuses a different one. A release that changes it, or the stores'
-  `STORE_SCHEMA_VERSION`, is a major release.
+- **A schema from a newer version.** The driver writes `SCHEMA_VERSION` into its `meta`
+  table. A schema an older release wrote is migrated in place when `connect` runs, one
+  step per version, inside the same locked transaction that creates the tables, so a
+  failed step changes nothing. A schema a newer release wrote is refused, because an
+  older build cannot know what changed. The stores do the same with
+  `STORE_SCHEMA_VERSION` in `projection_meta` when each one opens.
 - **A bad schema name.** The name must be lowercase letters, digits and underscores, at
   most 56 characters, so it means the same thing quoted or not.
 
@@ -195,9 +198,8 @@ Each test gets a fresh schema and drops it when it finishes. The test files:
   no further than the log.
 - `driver.test.ts` covers two drivers on one database, a cut listener, and the refusals
   at connect.
-- `packages/postgres-stores` runs the store kit's `runStoreConformance`.
+- `stores/stores.test.ts` runs the store kit's `runStoreConformance`.
 
 ## Open issues
 
-- Schema migrations for both drivers and the stores ([#52](https://github.com/rrharvey/whorl/issues/52))
 - NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))

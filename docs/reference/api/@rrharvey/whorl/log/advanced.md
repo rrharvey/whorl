@@ -241,6 +241,61 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## Interfaces
 
+### SchemaMigration
+
+**`Advanced`**
+
+One step that moves a schema from `version - 1` to `version`.
+
+`up` runs inside the transaction that also records the new version, so a
+step that throws leaves the database at the version it started from. A step
+must cope with a table that was never created: stores create only the tables
+a host opens, so an older database may lack some of them.
+
+#### Type Parameters
+
+##### Connection
+
+`Connection`
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+What the step changes, for the error that names a failed step.
+
+##### up
+
+```ts
+readonly up: (connection) => void | Promise<void>;
+```
+
+Changes the tables.
+
+###### Parameters
+
+###### connection
+
+`Connection`
+
+###### Returns
+
+`void` \| `Promise`\<`void`\>
+
+##### version
+
+```ts
+readonly version: number;
+```
+
+The version this step produces. The first migration a schema ever gets is version 2.
+
+***
+
 ### StreamFold
 
 **`Advanced`**
@@ -383,6 +438,57 @@ carrying one still resolves after a conversation moves between them.
 #### Returns
 
 `string`
+
+***
+
+### migrationsToRun()
+
+```ts
+function migrationsToRun<Connection>(
+   migrations, 
+   found, 
+   current, 
+   where
+): readonly SchemaMigration<Connection>[];
+```
+
+**`Advanced`**
+
+The migrations that take a database at `found` to `current`, in the order
+they must run.
+
+Throws when the database was written by a newer schema than `current`,
+because an older build cannot know what a newer one changed, and when a
+version between the two has no migration. `where` names the database in the
+error.
+
+#### Type Parameters
+
+##### Connection
+
+`Connection`
+
+#### Parameters
+
+##### migrations
+
+readonly [`SchemaMigration`](#schemamigration)\<`Connection`\>[]
+
+##### found
+
+`number`
+
+##### current
+
+`number`
+
+##### where
+
+`string`
+
+#### Returns
+
+readonly [`SchemaMigration`](#schemamigration)\<`Connection`\>[]
 
 ***
 

@@ -22,17 +22,36 @@
  *   without colliding with them.
  */
 
+import { migrationsToRun, type SchemaMigration } from '@rrharvey/whorl/log/advanced'
 import { escapeIdentifier, type PoolClient } from 'pg'
 
 /**
- * Bumped whenever the tables below change shape. The driver refuses a schema
- * written by a different version instead of failing later on a confusing SQL
- * error. Nothing is published, so there is no migration path: drop the schema
- * and let the driver rebuild it.
+ * Bumped whenever the tables below change shape, together with a new entry in
+ * the driver's migrations that moves a schema from the old shape to the new
+ * one. `connect` runs the migrations an older schema needs.
  *
  * @stable
  */
 export const SCHEMA_VERSION = 1
+
+/**
+ * The steps that bring an older schema up to {@link SCHEMA_VERSION}, one per
+ * version after the first. Each gets the connection holding the migration's
+ * transaction, and the quoted schema name. Empty while the tables still have
+ * their first shape.
+ */
+const MIGRATIONS: readonly SchemaMigration<MigrationConnection>[] = []
+
+/**
+ * What a Postgres migration step is handed: the connection that holds the
+ * transaction, and the schema's name quoted for splicing into SQL.
+ *
+ * @internal
+ */
+export interface MigrationConnection {
+  readonly client: Pick<PoolClient, 'query'>
+  readonly quotedSchema: string
+}
 
 /**
  * Where the tables go when the host does not name a schema.
@@ -159,39 +178,99 @@ CREATE TABLE IF NOT EXISTS ${s}.blobs (
 }
 
 /**
- * Creates the schema if it is missing, and refuses one written by another
- * version.
+ * Creates the schema if it is missing, runs the migrations an older one needs,
+ * and refuses one written by a newer version.
  *
  * Two processes starting at once would both run the `CREATE` statements, and
  * Postgres can fail one of them on a duplicate catalog entry even with
  * `IF NOT EXISTS`. An advisory lock (a named lock Postgres holds for whoever
- * asks, with no table behind it) makes the second wait for the first. The lock
- * is keyed by the schema name, so two schemas never wait on each other.
+ * asks, with no table behind it) makes the second wait for the first, so only
+ * one of them migrates. The lock is keyed by the schema name, so two schemas
+ * never wait on each other.
  */
 export async function prepareSchema(client: PoolClient, names: SchemaNames): Promise<void> {
+  await migrateSchema(client, names, SCHEMA_VERSION, MIGRATIONS)
+}
+
+/**
+ * Brings the schema to `current` in one transaction: creates the tables in a
+ * new schema, or runs the steps an older one needs and records the version in
+ * `meta`. A step that throws rolls everything back.
+ *
+ * @internal
+ */
+export async function migrateSchema(
+  client: PoolClient,
+  names: SchemaNames,
+  current: number,
+  migrations: readonly SchemaMigration<MigrationConnection>[],
+): Promise<void> {
   await client.query('BEGIN')
   try {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `whorl schema ${names.schema}`,
     ])
-    await client.query(schemaSql(names.quoted))
-    const found = await client.query<{ version: number }>(
-      `SELECT version FROM ${names.quoted}.meta WHERE id = 1`,
-    )
-    const existing = found.rows[0]?.version
-    if (existing === undefined) {
-      await client.query(`INSERT INTO ${names.quoted}.meta (id, version) VALUES (1, $1)`, [
-        SCHEMA_VERSION,
-      ])
-    } else if (existing !== SCHEMA_VERSION) {
-      throw new Error(
-        `schema ${names.schema} was written by schema version ${existing}, and this driver speaks ${SCHEMA_VERSION}. Drop it and let it rebuild.`,
-      )
+    // Read the version before the `CREATE` statements run. An older schema
+    // holds tables whose shape `CREATE TABLE IF NOT EXISTS` would leave alone,
+    // so the migrations reshape them first.
+    const found = await readVersion(client, `${names.quoted}.meta`)
+    if (found !== undefined) {
+      const connection = { client, quotedSchema: names.quoted }
+      for (const step of migrationsToRun(migrations, found, current, `schema ${names.schema}`)) {
+        // Each step builds on the one before, so they run one at a time.
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await runStep(step, connection, `schema ${names.schema}`)
+      }
     }
+    await client.query(schemaSql(names.quoted))
+    await client.query(
+      `INSERT INTO ${names.quoted}.meta (id, version) VALUES (1, $1)
+       ON CONFLICT (id) DO UPDATE SET version = excluded.version`,
+      [current],
+    )
     await client.query('COMMIT')
   } catch (error) {
     await client.query('ROLLBACK')
     throw error
+  }
+}
+
+/**
+ * The version in a one-row version table, or `undefined` when the table does
+ * not exist yet or holds no row.
+ *
+ * @internal
+ */
+export async function readVersion(
+  client: Pick<PoolClient, 'query'>,
+  table: string,
+): Promise<number | undefined> {
+  const exists = await client.query<{ found: string | null }>(
+    'SELECT to_regclass($1)::text AS found',
+    [table],
+  )
+  if (exists.rows[0]?.found === null || exists.rows[0]?.found === undefined) return undefined
+  const row = await client.query<{ version: number }>(`SELECT version FROM ${table} WHERE id = 1`)
+  return row.rows[0]?.version
+}
+
+/**
+ * Runs one migration step, naming it in the error when it fails.
+ *
+ * @internal
+ */
+export async function runStep<Connection>(
+  step: SchemaMigration<Connection>,
+  connection: Connection,
+  where: string,
+): Promise<void> {
+  try {
+    await step.up(connection)
+  } catch (error) {
+    throw new Error(
+      `${where}: the migration to schema version ${step.version} (${step.description}) failed`,
+      { cause: error },
+    )
   }
 }
 
