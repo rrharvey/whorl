@@ -321,11 +321,13 @@ async function main(): Promise<void> {
         continue
       }
       if (line === '/cost') {
-        showCost(meterRows)
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await showCost(meterRows)
         continue
       }
       if (line === '/audit') {
-        showTrail(trailRows)
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await showTrail(trailRows)
         continue
       }
       if (line === '/diag') {
@@ -374,11 +376,11 @@ async function showTurnCost(rows: SqliteMetricsStore, runId: RunId | undefined):
   // The run is over, so its stream has stopped moving and the fold is only a
   // poll behind. A projection is a reader, not a step in the turn — waiting for
   // it is this example wanting to print something, never the run needing it.
-  await until(() => rows.totals(scope).runs > 0)
+  await until(async () => (await rows.totals(scope)).runs > 0)
 
-  const totals = rows.totals(scope)
+  const totals = await rows.totals(scope)
   if (totals.modelCalls === 0) return
-  const call = rows.records(scope).find((row) => row.kind === 'model-call')
+  const call = (await rows.records(scope)).find((row) => row.kind === 'model-call')
   const ttft = call?.kind === 'model-call' ? call.ttftMs : undefined
   console.log(
     `  metered: ${totals.inputTokens} in · ${totals.outputTokens} out` +
@@ -388,17 +390,18 @@ async function showTurnCost(rows: SqliteMetricsStore, runId: RunId | undefined):
 }
 
 /** Polls until `ready`, giving up after a second rather than holding the prompt. */
-async function until(ready: () => boolean): Promise<void> {
+async function until(ready: () => Promise<boolean>): Promise<void> {
   const deadline = Date.now() + 1000
-  while (!ready() && Date.now() < deadline) {
+  // oxlint-disable-next-line eslint/no-await-in-loop -- one poll at a time is the point
+  while (!(await ready()) && Date.now() < deadline) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one poll at a time is the point
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
 
 /** Everything this conversation has spent, sub-agent runs included. */
-function showCost(rows: SqliteMetricsStore): void {
-  const totals = rows.totals({ conversationId: SCOPE.conversationId })
+async function showCost(rows: SqliteMetricsStore): Promise<void> {
+  const totals = await rows.totals({ conversationId: SCOPE.conversationId })
   console.log(
     `\n  ${totals.runs} runs · ${totals.modelCalls} model calls · ${totals.toolCalls} tool calls`,
   )
@@ -536,12 +539,12 @@ async function showStalled(store: StorageDriver): Promise<void> {
   }
 }
 
-function showTrail(rows: SqliteAuditStore): void {
+async function showTrail(rows: SqliteAuditStore): Promise<void> {
   // Counted before it is read. This table is the one meant to outlive the
   // conversation, so it only grows — printing all of it would be fine today and
   // a screenful per turn after a few hundred of them.
-  const total = rows.count({ conversationId: SCOPE.conversationId })
-  const records = rows.records({ conversationId: SCOPE.conversationId, limit: TRAIL_LINES })
+  const total = await rows.count({ conversationId: SCOPE.conversationId })
+  const records = await rows.records({ conversationId: SCOPE.conversationId, limit: TRAIL_LINES })
 
   // Off the records, not off this build. A record says which filter version let
   // it through, and a trail written before the scope widened will say something
@@ -609,7 +612,7 @@ function proof(ref: AuditContentRef): string {
   return `${ref.bytes}b ${ref.mediaType} ${ref.hash.slice(0, 16)}… [${ref.tags.join(' ')}]`
 }
 
-function money(cost: ReturnType<SqliteMetricsStore['totals']>['cost']): string {
+function money(cost: Awaited<ReturnType<SqliteMetricsStore['totals']>>['cost']): string {
   if (cost === undefined) return 'nothing priced'
   return `${cost.amount.toFixed(6)} ${cost.currency} · sheet ${cost.priceSheetVersions.join(', ')}`
 }

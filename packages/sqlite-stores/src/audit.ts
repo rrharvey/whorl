@@ -106,7 +106,7 @@ export class SqliteAuditStore implements AuditStore {
     })
   }
 
-  get(reader: string, id: string): AuditRecord | undefined {
+  async get(reader: string, id: string): Promise<AuditRecord | undefined> {
     const row = this.#database
       .prepare('SELECT record FROM audit_records WHERE reader = ? AND id = ?')
       .get(reader, id)
@@ -122,7 +122,7 @@ export class SqliteAuditStore implements AuditStore {
    * one depends on which streams were folded when — two hosts with the same
    * trail would read it back differently, and a rebuild would reorder it.
    */
-  records(query: AuditQuery = {}): readonly AuditRecord[] {
+  async records(query: AuditQuery = {}): Promise<readonly AuditRecord[]> {
     const { limit } = query
     if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
       throw new RangeError(`limit must be a positive integer, got ${limit}`)
@@ -154,7 +154,7 @@ export class SqliteAuditStore implements AuditStore {
    * outlive everything else in the file, so it is the one a caller should ask
    * the size of before deciding how much of it to pull back. `limit` is ignored.
    */
-  count(query: AuditQuery = {}): number {
+  async count(query: AuditQuery = {}): Promise<number> {
     const row = this.#database
       .prepare(
         `SELECT COUNT(*) AS n FROM audit_records
@@ -170,11 +170,6 @@ export class SqliteAuditStore implements AuditStore {
         query.runId ?? null,
       )
     return asInteger(row?.['n'])
-  }
-
-  /** Every record held, for parity with the memory store. */
-  get size(): number {
-    return this.count()
   }
 }
 

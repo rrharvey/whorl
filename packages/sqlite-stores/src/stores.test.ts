@@ -5,9 +5,9 @@
  * family runs too. This file only says how to make a fresh database file, how
  * to open each store over it, and how to reach the tables directly.
  *
- * These stores answer reads synchronously, because `node:sqlite` does. The kit
- * speaks promises, so each read is wrapped in one here. The wrapper turns a
- * synchronous throw into a rejection, which is what the kit's cases expect.
+ * The kit's own setup steps, such as reaching a table directly, are
+ * synchronous over `node:sqlite`, so each is wrapped in a promise here. The
+ * wrapper turns a synchronous throw into a rejection.
  */
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -54,55 +54,9 @@ runStoreConformance<SqliteDriver>('sqlite-stores', {
     return Promise.resolve(() => Promise.resolve(new SqliteDriver({ path })))
   },
 
-  audit: promised((driver: SqliteDriver) => {
-    const store = new SqliteAuditStore(driver)
-    return {
-      savesCheckpoint: store.savesCheckpoint,
-      append: (batch) => store.append(batch),
-      get: promised((reader: string, id: string) => store.get(reader, id)),
-      records: promised((query?: Parameters<SqliteAuditStore['records']>[0]) =>
-        store.records(query),
-      ),
-      count: promised((query?: Parameters<SqliteAuditStore['count']>[0]) => store.count(query)),
-    }
-  }),
-
-  metrics: promised((driver: SqliteDriver) => {
-    const store = new SqliteMetricsStore(driver)
-    return {
-      savesCheckpoint: store.savesCheckpoint,
-      append: (batch) => store.append(batch),
-      get: promised((reader: string, id: string) => store.get(reader, id)),
-      records: promised((query?: Parameters<SqliteMetricsStore['records']>[0]) =>
-        store.records(query),
-      ),
-      count: promised(() => store.size),
-      totals: promised((query?: Parameters<SqliteMetricsStore['totals']>[0]) =>
-        store.totals(query),
-      ),
-    }
-  }),
-
-  eval: promised((driver: SqliteDriver) => {
-    const store = new SqliteEvalStore(driver)
-    return {
-      savesCheckpoint: store.savesCheckpoint,
-      append: (batch) => store.append(batch),
-      records: promised((query?: Parameters<SqliteEvalStore['records']>[0]) =>
-        store.records(query),
-      ),
-      count: promised(() => store.size),
-      summarize: promised((query?: Parameters<SqliteEvalStore['summarize']>[0]) =>
-        store.summarize(query),
-      ),
-      distributions: promised(
-        (
-          execution: Parameters<SqliteEvalStore['distributions']>[0],
-          query?: Parameters<SqliteEvalStore['distributions']>[1],
-        ) => store.distributions(execution, query),
-      ),
-    }
-  }),
+  audit: promised((driver: SqliteDriver) => new SqliteAuditStore(driver)),
+  metrics: promised((driver: SqliteDriver) => new SqliteMetricsStore(driver)),
+  eval: promised((driver: SqliteDriver) => new SqliteEvalStore(driver)),
 
   dataset: promised((driver: SqliteDriver) => new SqliteDatasetStore(driver)),
   experiment: promised((driver: SqliteDriver) => new SqliteExperimentStore(driver)),

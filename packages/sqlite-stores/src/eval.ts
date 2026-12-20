@@ -161,7 +161,7 @@ export class SqliteEvalStore implements EvalStore {
     })
   }
 
-  get(reader: string, id: string): ScoreRecord | undefined {
+  async get(reader: string, id: string): Promise<ScoreRecord | undefined> {
     const row = this.#database
       .prepare('SELECT record FROM eval_records WHERE reader = ? AND id = ?')
       .get(reader, id)
@@ -180,7 +180,7 @@ export class SqliteEvalStore implements EvalStore {
    * Sub-runs are included. A compaction that failed is a real fact, and it is
    * {@link SqliteEvalStore.summarize} that leaves them out by default.
    */
-  records(query: EvalQuery = {}): readonly ScoreRecord[] {
+  async records(query: EvalQuery = {}): Promise<readonly ScoreRecord[]> {
     const { limit } = query
     if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
       throw new RangeError(`limit must be a positive integer, got ${limit}`)
@@ -215,7 +215,8 @@ export class SqliteEvalStore implements EvalStore {
     return rows.map((row) => parse(row['record']))
   }
 
-  get size(): number {
+  /** How many rows the store holds. */
+  async count(): Promise<number> {
     return asInteger(this.#database.prepare('SELECT COUNT(*) AS n FROM eval_records').get()?.['n'])
   }
 
@@ -228,8 +229,8 @@ export class SqliteEvalStore implements EvalStore {
    * the two would drift. Sub-runs are left to it because that is where the
    * default lives.
    */
-  summarize(query: ScoreQuery = {}): readonly ScoreSummary[] {
-    return summarizeRecords(this.records(narrow(query)), query)
+  async summarize(query: ScoreQuery = {}): Promise<readonly ScoreSummary[]> {
+    return summarizeRecords(await this.records(narrow(query)), query)
   }
 
   /**
@@ -240,13 +241,13 @@ export class SqliteEvalStore implements EvalStore {
    * reuses one too. A variance written here in SQL would be a second answer to
    * "what counts as scored", and the two would drift.
    */
-  distributions(
+  async distributions(
     execution: ExperimentExecution,
     query: DistributionQuery = {},
-  ): readonly VariantDistribution[] {
+  ): Promise<readonly VariantDistribution[]> {
     return distributionsOf(
       execution,
-      this.records({ ...narrow(query), experimentRef: execution.experimentRef }),
+      await this.records({ ...narrow(query), experimentRef: execution.experimentRef }),
       query,
     )
   }

@@ -7,9 +7,8 @@
  * another. The kit runs the same cases against each, so the two cannot drift
  * apart.
  *
- * The read methods below return promises. A store over a network database has
- * no other choice, and a store over `node:sqlite` can wrap a synchronous answer
- * in one. The shapes are the ones the suite calls and nothing more, so a family
+ * The read methods below return promises in both families, so a host can move
+ * from one database to the other without rewriting its reads. The shapes are the ones the suite calls and nothing more, so a family
  * is free to offer more on top.
  */
 

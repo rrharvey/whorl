@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-browser",
-  "version": "1.23.0",
+  "version": "1.24.0",
   "description": "A framework-agnostic client for @rrharvey/whorl-http's HTTP API: REST + SSE wrapped in a subscribe-based facade",
   "license": "MIT",
   "repository": {

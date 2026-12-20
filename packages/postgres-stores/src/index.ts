@@ -9,9 +9,9 @@
  * and the reader's checkpoint in one transaction, and say so through
  * `savesCheckpoint`.
  *
- * Every read returns a promise, unlike the SQLite family, whose `node:sqlite`
- * answers synchronously. Each store is made with an async `open(driver)`,
- * because creating its table talks to the server.
+ * Every read returns a promise, with the same arguments as the SQLite
+ * family's. Each store is made with an async `open(driver)`, because creating
+ * its table talks to the server.
  *
  * Both families pass `@rrharvey/whorl-store-conformance`, one body of cases, so
  * the two cannot drift apart.
