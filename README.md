@@ -193,7 +193,8 @@ runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGR
 already set, it skips the container and uses that server.
 
 The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
-pull request. The Postgres job points `WHORL_POSTGRES_URL` at a Postgres service container.
+pull request. A docs-only pull request, where every file is under `docs/` or ends in
+`.md`, runs only `pnpm lint`, because it cannot break the build or a test. The Postgres job points `WHORL_POSTGRES_URL` at a Postgres service container.
 [`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 Individual steps:

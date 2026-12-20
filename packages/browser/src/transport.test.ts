@@ -161,6 +161,9 @@ afterEach(async () => {
     closing.map(async ({ server, host, driver }) => {
       await host.close()
       await driver.close()
+      // A fetch client keeps its socket open for 4 seconds after a response, and
+      // server.close() waits for it. Closing the sockets first ends the test at once.
+      server.closeAllConnections()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     }),
   )

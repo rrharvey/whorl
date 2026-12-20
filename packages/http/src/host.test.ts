@@ -280,7 +280,12 @@ async function serve(host: HttpHost): Promise<{ baseUrl: string; close: () => Pr
   if (address === null || typeof address === 'string') throw new Error('expected a network address')
   return {
     baseUrl: `http://127.0.0.1:${address.port}`,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    // A fetch client keeps its socket open for 4 seconds after a response, and
+    // server.close() waits for it. Closing the sockets first ends the test at once.
+    close: () => {
+      server.closeAllConnections()
+      return new Promise<void>((resolve) => server.close(() => resolve()))
+    },
   }
 }
 

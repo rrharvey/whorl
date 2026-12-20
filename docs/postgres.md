@@ -183,8 +183,9 @@ removes the container. `WHORL_POSTGRES_PORT` and `WHORL_POSTGRES_IMAGE` change t
 and image. With `WHORL_POSTGRES_URL` already set, it starts no container and uses that
 server.
 
-On every pull request, `.github/workflows/pull-request-checks.yml` runs `pnpm check` in
-one job and `pnpm test:postgres` in another, against a Postgres service container.
+On every pull request that changes more than docs, `.github/workflows/pull-request-checks.yml`
+runs `pnpm check` in one job and `pnpm test:postgres` in another, against a Postgres
+service container.
 
 Each test gets a fresh schema and drops it when it finishes. The test files:
 
