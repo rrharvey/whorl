@@ -123,7 +123,8 @@ The host answers browser preflight requests and unknown paths before the resolve
 Its cross-origin (CORS) headers allow any origin and list `Authorization` and
 `Whorl-Protocol`. Browsers never attach cookies to a request answered with a `*` origin,
 so a host that authenticates with cookies across origins needs its own CORS layer in
-front.
+front. [`SECURITY.md`](../SECURITY.md) lists this limit with the others a host should know
+before it serves real users.
 
 ## How big a request can be
 

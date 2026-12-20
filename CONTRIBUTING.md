@@ -44,8 +44,7 @@ the rules an agent working in this repository follows, so point yours at it.
 
 ## Report a bug or ask a question
 
-Use the issue templates. Report a security problem privately through
-[GitHub's advisory form](https://github.com/rrharvey/whorl/security/advisories/new), and
-do not open a public issue.
+Use the issue templates. To report a security problem, follow
+[`SECURITY.md`](./SECURITY.md) and do not open a public issue.
 
 Everyone taking part follows the [code of conduct](./CODE_OF_CONDUCT.md).
