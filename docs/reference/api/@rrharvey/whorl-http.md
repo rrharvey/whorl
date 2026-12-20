@@ -394,6 +394,324 @@ close(): Promise<void>;
 
 ***
 
+### HttpHostAgent
+
+One agent a host serves: what each of its turns and resumes runs with. It is
+the same [AgentRunConfig](whorl-run.md#agentrunconfig) every host takes, so a host spreads an
+agent's run options in.
+
+#### Extends
+
+- [`AgentRunConfig`](whorl-run.md#agentrunconfig)
+
+#### Extended by
+
+- [`SingleAgentHostOptions`](#singleagenthostoptions)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent's name, as `agentRunOptions` sets it. In `agents` the key names
+the agent, and a name here that differs from its key is refused at startup.
+
+###### Overrides
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`agent`](whorl-run.md#agent-2)
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+
+##### sampling
+
+```ts
+readonly sampling: SamplingParams;
+```
+
+The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`slots`](whorl-run.md#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `sampling` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`stepSettings`](whorl-run.md#stepsettings-2)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
+
+***
+
+### HttpHostSharedOptions
+
+What every host takes, however many agents it serves.
+
+#### Extended by
+
+- [`MultiAgentHostOptions`](#multiagenthostoptions)
+- [`SingleAgentHostOptions`](#singleagenthostoptions)
+
+#### Properties
+
+##### basePath?
+
+```ts
+readonly basePath?: string;
+```
+
+A path prefix the eight routes sit under, such as `/whorl`. A request
+outside it answers 404. Leave it unset when the server in front already
+strips its own prefix before handing the request over.
+
+##### bus?
+
+```ts
+readonly bus?: DeltaBus;
+```
+
+Carries transient deltas to SSE connections. Defaults to in-process.
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+The storage driver that holds the log every route reads and writes.
+
+##### identity
+
+```ts
+readonly identity: IdentityResolver;
+```
+
+Decides which tenant and principal each request acts as. Required, so a
+host cannot go live without someone choosing how callers prove who they
+are. `insecureLocalDevIdentity()` is the choice for a laptop and nowhere
+else.
+
+##### idleWriterSweepMs?
+
+```ts
+readonly idleWriterSweepMs?: number;
+```
+
+How often to look for pooled conversation writers nothing is using. Unset
+means never.
+
+A writer unused across two consecutive looks is closed, so one survives
+between one and two intervals after its last use. Left open forever, a
+writer holds a folded tree that grows with its conversation, a buffer, a
+driver handle and an epoch — per conversation this process has ever touched.
+
+The cost lands on the next request for a closed conversation: reopening
+bumps the epoch and folds the whole conversation again. So a short interval
+turns a quiet-but-alive conversation into a full fold per message, and the
+right number depends on how many conversations a deployment holds against
+how long they sit between turns.
+
+##### maxBodyBytes?
+
+```ts
+readonly maxBodyBytes?: number;
+```
+
+The largest request body, in bytes, a route will read. A larger body
+answers 413 and the host stops reading it. Defaults to 1 MiB
+(`DEFAULT_MAX_BODY_BYTES`), far above what a message, a branch or a tool
+result needs, and small enough that one caller cannot hold much memory
+with a single request.
+
+##### notifier?
+
+```ts
+readonly notifier?: LogNotifier;
+```
+
+Supplied to share one notifier across hosts, or to swap in a cross-process one.
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a fixed one.
+
+###### Returns
+
+`number`
+
+##### pollIntervalMs?
+
+```ts
+readonly pollIntervalMs?: number;
+```
+
+Base backstop poll for the shared stream tails. Leave unset in real use —
+the hub then paces itself, slow once writer pokes prove themselves. Tests
+set it low to make a missed wake visible quickly.
+
+##### secretHashKey
+
+```ts
+readonly secretHashKey: SecretHashKey;
+```
+
+The key for the keyed hashes Whorl keeps in place of content tagged
+`secret`. Load it from a secret store, keep it apart from the database,
+and keep it for as long as the database: without it, nobody can check
+those hashes.
+
+##### trustedWake?
+
+```ts
+readonly trustedWake?: boolean;
+```
+
+Starts every stream on the slow backstop poll at once, because the
+deployment guarantees that every writer pokes the notifier. Leave it unset
+unless that holds: a stream whose writer never pokes would then wait on
+the slow poll.
+
+***
+
 ### IdentityRequest
 
 The parts of an incoming request a resolver may look at. The body is never included.
@@ -420,6 +738,206 @@ readonly url: URL;
 
 ***
 
+### MultiAgentHostOptions
+
+A host that serves several named agents over one driver.
+
+Several agents belong in one host, never in two hosts over the same
+database. Each host keeps its own writers, and a second writer on a
+conversation takes over from the first, whose next write is rejected. So two
+hosts sharing a conversation would keep turning each other's writes away.
+
+#### Extends
+
+- [`HttpHostSharedOptions`](#httphostsharedoptions)
+
+#### Properties
+
+##### agents
+
+```ts
+readonly agents: Readonly<Record<string, HttpHostAgent>>;
+```
+
+Every agent this host serves, by name.
+
+##### basePath?
+
+```ts
+readonly basePath?: string;
+```
+
+A path prefix the eight routes sit under, such as `/whorl`. A request
+outside it answers 404. Leave it unset when the server in front already
+strips its own prefix before handing the request over.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`basePath`](#basepath)
+
+##### bus?
+
+```ts
+readonly bus?: DeltaBus;
+```
+
+Carries transient deltas to SSE connections. Defaults to in-process.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`bus`](#bus)
+
+##### defaultAgent
+
+```ts
+readonly defaultAgent: string;
+```
+
+The agent a new conversation gets when its first message names none, and
+the one that serves a conversation with no binding. It has to be a key of
+`agents`.
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+The storage driver that holds the log every route reads and writes.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver)
+
+##### identity
+
+```ts
+readonly identity: IdentityResolver;
+```
+
+Decides which tenant and principal each request acts as. Required, so a
+host cannot go live without someone choosing how callers prove who they
+are. `insecureLocalDevIdentity()` is the choice for a laptop and nowhere
+else.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`identity`](#identity)
+
+##### idleWriterSweepMs?
+
+```ts
+readonly idleWriterSweepMs?: number;
+```
+
+How often to look for pooled conversation writers nothing is using. Unset
+means never.
+
+A writer unused across two consecutive looks is closed, so one survives
+between one and two intervals after its last use. Left open forever, a
+writer holds a folded tree that grows with its conversation, a buffer, a
+driver handle and an epoch — per conversation this process has ever touched.
+
+The cost lands on the next request for a closed conversation: reopening
+bumps the epoch and folds the whole conversation again. So a short interval
+turns a quiet-but-alive conversation into a full fold per message, and the
+right number depends on how many conversations a deployment holds against
+how long they sit between turns.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`idleWriterSweepMs`](#idlewritersweepms)
+
+##### maxBodyBytes?
+
+```ts
+readonly maxBodyBytes?: number;
+```
+
+The largest request body, in bytes, a route will read. A larger body
+answers 413 and the host stops reading it. Defaults to 1 MiB
+(`DEFAULT_MAX_BODY_BYTES`), far above what a message, a branch or a tool
+result needs, and small enough that one caller cannot hold much memory
+with a single request.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`maxBodyBytes`](#maxbodybytes)
+
+##### notifier?
+
+```ts
+readonly notifier?: LogNotifier;
+```
+
+Supplied to share one notifier across hosts, or to swap in a cross-process one.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`notifier`](#notifier)
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a fixed one.
+
+###### Returns
+
+`number`
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`now`](#now)
+
+##### pollIntervalMs?
+
+```ts
+readonly pollIntervalMs?: number;
+```
+
+Base backstop poll for the shared stream tails. Leave unset in real use —
+the hub then paces itself, slow once writer pokes prove themselves. Tests
+set it low to make a missed wake visible quickly.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`pollIntervalMs`](#pollintervalms)
+
+##### secretHashKey
+
+```ts
+readonly secretHashKey: SecretHashKey;
+```
+
+The key for the keyed hashes Whorl keeps in place of content tagged
+`secret`. Load it from a secret store, keep it apart from the database,
+and keep it for as long as the database: without it, nobody can check
+those hashes.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`secretHashKey`](#secrethashkey)
+
+##### trustedWake?
+
+```ts
+readonly trustedWake?: boolean;
+```
+
+Starts every stream on the slow backstop poll at once, because the
+deployment guarantees that every writer pokes the notifier. Leave it unset
+unless that holds: a stream whose writer never pokes would then wait on
+the slow poll.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`trustedWake`](#trustedwake)
+
+***
+
 ### ResolvedIdentity
 
 The tenant every read and write of this request is confined to, and the
@@ -443,12 +961,378 @@ readonly principal: string;
 readonly tenantId: string;
 ```
 
+***
+
+### SingleAgentHostOptions
+
+A host that serves one agent, given inline.
+
+With `agent` set, the host binds each new conversation to that name and
+refuses a conversation bound to any other. With `agent` unset, it binds
+nothing and serves only conversations that have no binding.
+
+#### Extends
+
+- [`HttpHostSharedOptions`](#httphostsharedoptions)
+- [`HttpHostAgent`](#httphostagent)
+
+#### Properties
+
+##### adapter
+
+```ts
+readonly adapter: ModelAdapter;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`adapter`](whorl-run.md#adapter-1)
+
+##### agent?
+
+```ts
+readonly agent?: string;
+```
+
+The agent's name, as `agentRunOptions` sets it. In `agents` the key names
+the agent, and a name here that differs from its key is refused at startup.
+
+###### Inherited from
+
+[`HttpHostAgent`](#httphostagent).[`agent`](#agent)
+
+##### agents?
+
+```ts
+readonly agents?: undefined;
+```
+
+Absent: a host with `agents` uses [MultiAgentHostOptions](#multiagenthostoptions).
+
+##### assembly
+
+```ts
+readonly assembly: AssemblyConfig;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`assembly`](whorl-run.md#assembly-1)
+
+##### basePath?
+
+```ts
+readonly basePath?: string;
+```
+
+A path prefix the eight routes sit under, such as `/whorl`. A request
+outside it answers 404. Leave it unset when the server in front already
+strips its own prefix before handing the request over.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`basePath`](#basepath)
+
+##### bus?
+
+```ts
+readonly bus?: DeltaBus;
+```
+
+Carries transient deltas to SSE connections. Defaults to in-process.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`bus`](#bus)
+
+##### defaultAgent?
+
+```ts
+readonly defaultAgent?: undefined;
+```
+
+Absent: only a host with several agents names a default.
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+The storage driver that holds the log every route reads and writes.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`driver`](#driver)
+
+##### ~~guardrail?~~
+
+```ts
+readonly guardrail?: Guardrail;
+```
+
+###### Deprecated
+
+Use `guardrails`. A single check is read as a list of one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrail`](whorl-run.md#guardrail-3)
+
+##### guardrails?
+
+```ts
+readonly guardrails?: readonly Guardrail[];
+```
+
+Checks each covered step's final text before the client sees it or the
+conversation stores it, in the order listed, and writes
+`guardrail.evaluated` for every check asked. Absent or empty means no step
+is checked and every text streams as it arrives.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`guardrails`](whorl-run.md#guardrails-2)
+
+##### hooks?
+
+```ts
+readonly hooks?: ProposalHookRegistry;
+```
+
+Pre-assembly hooks, run in declared order before every step's `decide`. Defaults to none.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
+
+##### identity
+
+```ts
+readonly identity: IdentityResolver;
+```
+
+Decides which tenant and principal each request acts as. Required, so a
+host cannot go live without someone choosing how callers prove who they
+are. `insecureLocalDevIdentity()` is the choice for a laptop and nowhere
+else.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`identity`](#identity)
+
+##### idleWriterSweepMs?
+
+```ts
+readonly idleWriterSweepMs?: number;
+```
+
+How often to look for pooled conversation writers nothing is using. Unset
+means never.
+
+A writer unused across two consecutive looks is closed, so one survives
+between one and two intervals after its last use. Left open forever, a
+writer holds a folded tree that grows with its conversation, a buffer, a
+driver handle and an epoch — per conversation this process has ever touched.
+
+The cost lands on the next request for a closed conversation: reopening
+bumps the epoch and folds the whole conversation again. So a short interval
+turns a quiet-but-alive conversation into a full fold per message, and the
+right number depends on how many conversations a deployment holds against
+how long they sit between turns.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`idleWriterSweepMs`](#idlewritersweepms)
+
+##### maxBodyBytes?
+
+```ts
+readonly maxBodyBytes?: number;
+```
+
+The largest request body, in bytes, a route will read. A larger body
+answers 413 and the host stops reading it. Defaults to 1 MiB
+(`DEFAULT_MAX_BODY_BYTES`), far above what a message, a branch or a tool
+result needs, and small enough that one caller cannot hold much memory
+with a single request.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`maxBodyBytes`](#maxbodybytes)
+
+##### model
+
+```ts
+readonly model: string;
+```
+
+The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+
+##### notifier?
+
+```ts
+readonly notifier?: LogNotifier;
+```
+
+Supplied to share one notifier across hosts, or to swap in a cross-process one.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`notifier`](#notifier)
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+The clock, in milliseconds since the epoch. Defaults to `Date.now`; tests pass a fixed one.
+
+###### Returns
+
+`number`
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`now`](#now)
+
+##### pollIntervalMs?
+
+```ts
+readonly pollIntervalMs?: number;
+```
+
+Base backstop poll for the shared stream tails. Leave unset in real use —
+the hub then paces itself, slow once writer pokes prove themselves. Tests
+set it low to make a missed wake visible quickly.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`pollIntervalMs`](#pollintervalms)
+
+##### renderer
+
+```ts
+readonly renderer: Renderer;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`renderer`](whorl-run.md#renderer-2)
+
+##### sampling
+
+```ts
+readonly sampling: SamplingParams;
+```
+
+The sampling every step uses, unless [stepSettings](whorl-run.md#stepsettings-2) picks another for that step.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`sampling`](whorl-run.md#sampling-6)
+
+##### secretHashKey
+
+```ts
+readonly secretHashKey: SecretHashKey;
+```
+
+The key for the keyed hashes Whorl keeps in place of content tagged
+`secret`. Load it from a secret store, keep it apart from the database,
+and keep it for as long as the database: without it, nobody can check
+those hashes.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`secretHashKey`](#secrethashkey)
+
+##### slots?
+
+```ts
+readonly slots?: object;
+```
+
+The run's declared slots, if it has any, and the resolvers their `ref` members need.
+
+###### declarations
+
+```ts
+readonly declarations: readonly SlotDeclaration[];
+```
+
+###### resolvers?
+
+```ts
+readonly resolvers?: ResolverRegistry;
+```
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`slots`](whorl-run.md#slots-7)
+
+##### stepSettings?
+
+```ts
+readonly stepSettings?: StepSettingsFunction;
+```
+
+Picks the model, the sampling and the tool choice for one step. Asked once
+per step, after the hooks and before assembly. Absent means every step
+runs with `model` and `sampling` and says nothing about tool choice.
+
+`resumeTurn` asks the same function for the steps after a suspension, with
+a context rebuilt from the log, so a host passes the same function to both.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`stepSettings`](whorl-run.md#stepsettings-2)
+
+##### tools?
+
+```ts
+readonly tools?: ToolRegistry;
+```
+
+The handlers behind the declarations.
+
+When `assembly.tools` is left out, the registry's declarations are what the
+request offers — which is the shape a host wants nine times in ten. Setting
+both is for a host that offers a tool it cannot run here, such as a
+client-side one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`tools`](whorl-run.md#tools-10)
+
+##### trustedWake?
+
+```ts
+readonly trustedWake?: boolean;
+```
+
+Starts every stream on the slow backstop poll at once, because the
+deployment guarantees that every writer pokes the notifier. Leave it unset
+unless that holds: a stream whose writer never pokes would then wait on
+the slow poll.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`trustedWake`](#trustedwake)
+
 ## Type Aliases
 
 ### HttpHostOptions
 
 ```ts
-type HttpHostOptions = SingleAgentHostOptions | MultiAgentHostOptions;
+type HttpHostOptions = 
+  | SingleAgentHostOptions
+  | MultiAgentHostOptions;
 ```
 
 Settings for [createHttpHost](#createhttphost): one agent, or several served side by side.

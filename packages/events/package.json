@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-events",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "The event envelope, content parts, and identifiers",
   "license": "MIT",
   "repository": {
