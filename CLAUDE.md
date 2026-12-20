@@ -39,8 +39,8 @@ run. The Postgres job uses a service container and sets
 ## Scope
 
 Whorl is a standalone agent harness. Any host can build an agent on it, and
-another-host is one host among them. Every change here has to make sense to a
-host that has never heard of another-host.
+no host is special. Every change here has to make sense to a host that has
+never heard of the host that asked for it.
 
 - A change is named in whorl's own terms. A field is called `result` or
   `outcome`, never after one host's feature. Types, docs, comments, tests and
