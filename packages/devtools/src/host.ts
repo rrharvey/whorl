@@ -16,6 +16,8 @@ import type { AgentRunConfig } from '@rrharvey/whorl-run'
  */
 export interface HostOptions extends AgentRunConfig {
   readonly secretHashKey: SecretHashKey
+  /** The value every tool, hook and guardrail reads as `host` on each turn. Never logged. */
+  readonly hostContext?: unknown
 }
 
 /**
@@ -27,10 +29,14 @@ export interface HostOptions extends AgentRunConfig {
  */
 export interface ConfigHostOptions extends AgentRunConfig {
   readonly secretHashKey?: SecretHashKey
+  /** The value every tool, hook and guardrail reads as `host` on each turn. Never logged. */
+  readonly hostContext?: unknown
 }
 
 /** The agent's share of a turn: every field of `host` but the secret key. */
-export function agentRunConfig(host: HostOptions): AgentRunConfig {
+export function agentRunConfig(
+  host: HostOptions,
+): AgentRunConfig & { readonly hostContext?: unknown } {
   const { secretHashKey: _, ...config } = host
   return config
 }

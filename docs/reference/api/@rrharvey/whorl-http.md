@@ -963,6 +963,16 @@ keeps the mapping from that id to a person outside the event log.
 
 #### Properties
 
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+A value for the turns this request starts or resumes, such as a database
+handle or the signed-in user's record. Every tool, hook and guardrail
+reads it as `host`. Whorl never writes it to the log.
+
 ##### principal
 
 ```ts

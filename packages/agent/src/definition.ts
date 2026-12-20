@@ -189,12 +189,24 @@ export interface AgentDefinitionOptions {
 }
 
 /**
+ * Carries a definition's host context type. Never set on a value. A symbol
+ * key keeps it out of the fields a reader sees.
+ */
+declare const HOST_CONTEXT: unique symbol
+
+/**
  * A definition with every default filled in.
  *
  * It has the same fields as {@link AgentDefinitionOptions}, so a variant is a
  * spread: `defineAgent({ ...weather, model: 'small-model' })`.
+ *
+ * `HostContext` is the type of the value the host passes each turn as
+ * `hostContext`, which every tool, hook and guardrail reads as `host`.
+ * `defineAgent<Db>(...)` sets it, and `startConversation` then requires a
+ * `hostContext` of that type.
  */
-export interface AgentDefinition {
+export interface AgentDefinition<HostContext = unknown> {
+  readonly [HOST_CONTEXT]?: HostContext
   readonly name?: string
   readonly model: string
   readonly systemPrompt: string
@@ -274,7 +286,9 @@ function checkSlots(slots: readonly SlotDeclaration[], resolvers: readonly Resol
  * time, and so does a slot that names a resolver the definition lacks.
  * Without these checks the mistake would surface on the first run.
  */
-export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
+export function defineAgent<HostContext = undefined>(
+  options: AgentDefinitionOptions,
+): AgentDefinition<HostContext> {
   const tools = options.tools ?? []
   // Checks names and strict schemas across both kinds. A client tool stands in
   // with a handler that is never called, because the registry built here is

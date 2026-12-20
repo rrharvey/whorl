@@ -149,6 +149,7 @@ beside the arguments:
 | `runId`     | The run that asked for the call. A resumed run keeps its first id                          |
 | `principal` | The resolver's principal for the request that started or resumed the run                   |
 | `path`      | The conversation from its first message to the head, as `{nodeId, role, parts}`            |
+| `host`      | The resolver's `hostContext` for the request, or `undefined` when it returned none         |
 
 A handler answers with a `ToolResult`: the `content` the model reads, and optionally
 `isError`, `endTurn` and `slots`. `slots` lists changes to the agent's [slots](./glossary.md#slot), which the
@@ -172,6 +173,37 @@ checks `kind` before reading `data`.
 A principal can change partway through a run. A client-side tool's answer resumes the
 run under the principal of the request that sent the answer. Calls after the resume
 see that principal.
+
+### Handing tools your own values
+
+A handler often needs something the ids alone do not give it, such as a database handle
+or the signed-in user's record. The resolver can return it as `hostContext` beside the
+tenant and principal, and every tool, hook and guardrail of the turns that request starts
+or resumes reads it as `host`. Whorl never writes it to the log, so it may hold a live
+connection or private data.
+
+<!-- docs-check setup
+import type { IdentityResolver } from '@rrharvey/whorl-http'
+declare function verifySession(headers: Headers): Promise<{ tenant: string; user: string }>
+declare const db: { forTenant(tenant: string): unknown }
+-->
+
+```ts
+const identity: IdentityResolver = async ({ headers }) => {
+  const session = await verifySession(headers)
+  return {
+    tenantId: session.tenant,
+    principal: session.user,
+    hostContext: { db: db.forTenant(session.tenant) },
+  }
+}
+```
+
+To have the type checker hold every piece to the same shape, name it once:
+`defineAgent<NotesHost>(...)` for the definition, `tool<NotesHost>(...)` for each tool,
+and `ProposalHookContext<NotesHost>` or `GuardrailInput<NotesHost>` in a hook or
+guardrail. `startConversation` then refuses a call with no `hostContext`. `runTurn` takes
+`hostContext` directly, and `whorl-dev` takes one fixed value from its config.
 
 ## What Whorl records and what it leaves to you
 

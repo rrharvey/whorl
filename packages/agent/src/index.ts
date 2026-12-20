@@ -110,6 +110,11 @@ export interface CreateAgentOptions extends AgentDefinitionOptions, AgentServeOp
 /** Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path. */
 export interface AgentServeOptions extends AgentProvider {
   /**
+   * The value every tool, hook and guardrail reads as `host` on each turn
+   * `whorl-dev` runs. Whorl never writes it to the log.
+   */
+  readonly hostContext?: unknown
+  /**
    * Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
    * reads a relative path from the config file's folder, and keeps the secret
    * key beside the database as `<db>.secret-key`.
@@ -156,6 +161,8 @@ export interface AgentServeOptions extends AgentProvider {
  */
 export interface AgentHostOptions extends AgentRunConfig {
   readonly secretHashKey?: SecretHashKey
+  /** The value every tool, hook and guardrail reads as `host` on each turn. */
+  readonly hostContext?: unknown
 }
 
 /**
@@ -187,7 +194,10 @@ export function agentServeConfig(
   const db = options.db ?? DEFAULT_DB
   return {
     db,
-    hostOptions: agentRunOptions(definition, options),
+    hostOptions: {
+      ...agentRunOptions(definition, options),
+      ...(options.hostContext === undefined ? {} : { hostContext: options.hostContext }),
+    },
     ...(options.prices === undefined ? {} : { prices: options.prices }),
     ...(options.hostRecords === undefined ? {} : { hostRecords: options.hostRecords }),
     ...(options.hostRecorder === undefined ? {} : { hostRecorder: options.hostRecorder }),

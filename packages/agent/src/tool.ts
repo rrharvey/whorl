@@ -23,7 +23,7 @@ import type {
 /** What `run` may answer with. A plain string is shorthand for `{ content: string }`. */
 export type ToolOutcome = ToolResult | string
 
-interface ToolSpecBase {
+interface ToolSpecBase<HostContext> {
   readonly name: string
   readonly description: string
   readonly inputSchema: Readonly<Record<string, unknown>>
@@ -39,11 +39,15 @@ interface ToolSpecBase {
    * `additionalProperties: false`, and `defineAgent` throws when one does not.
    */
   readonly strict?: boolean
-  run(args: ToolArguments, context: ToolContext): ToolOutcome | Promise<ToolOutcome>
+  /**
+   * Runs the call. `context.host` is the value the host passed for this turn,
+   * typed by the tool's `HostContext` parameter.
+   */
+  run(args: ToolArguments, context: ToolContext<HostContext>): ToolOutcome | Promise<ToolOutcome>
 }
 
 /** A tool that only reads, such as a clock or a search. */
-export interface ReadOnlyToolSpec extends ToolSpecBase {
+export interface ReadOnlyToolSpec<HostContext = unknown> extends ToolSpecBase<HostContext> {
   readonly effectful?: false
   /**
    * Lets this tool's calls run at the same time as other calls in the step
@@ -58,7 +62,7 @@ export interface ReadOnlyToolSpec extends ToolSpecBase {
 }
 
 /** A tool that changes something outside the conversation, such as sending an email. */
-export interface EffectfulToolSpec extends ToolSpecBase {
+export interface EffectfulToolSpec<HostContext = unknown> extends ToolSpecBase<HostContext> {
   readonly effectful: true
   /** Whether calling `run` again with the same arguments after a crash is safe. */
   readonly honorsIdempotencyKey: boolean
@@ -69,7 +73,9 @@ export interface EffectfulToolSpec extends ToolSpecBase {
 }
 
 /** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
-export type ToolSpec = ReadOnlyToolSpec | EffectfulToolSpec
+export type ToolSpec<HostContext = unknown> =
+  | ReadOnlyToolSpec<HostContext>
+  | EffectfulToolSpec<HostContext>
 
 function toResult(outcome: ToolOutcome): ToolResult {
   return typeof outcome === 'string' ? { content: outcome } : outcome
@@ -79,9 +85,12 @@ function toResult(outcome: ToolOutcome): ToolResult {
  * Builds a tool the model can call from a name, a description, a JSON schema
  * and a function. `run` may return the text the model reads, or a full result.
  */
-export function tool(spec: ToolSpec): ToolHandler {
+export function tool<HostContext = unknown>(spec: ToolSpec<HostContext>): ToolHandler {
   async function run(args: ToolArguments, context: ToolContext): Promise<ToolResult> {
-    return toResult(await spec.run(args, context))
+    // The host's value is typed by the agent that runs this tool, and the
+    // loop hands every handler the value the host passed for the turn.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    return toResult(await spec.run(args, context as ToolContext<HostContext>))
   }
 
   const keep = {

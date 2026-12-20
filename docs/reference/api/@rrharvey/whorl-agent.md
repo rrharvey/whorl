@@ -178,7 +178,24 @@ A definition with every default filled in.
 It has the same fields as [AgentDefinitionOptions](#agentdefinitionoptions), so a variant is a
 spread: `defineAgent({ ...weather, model: 'small-model' })`.
 
+`HostContext` is the type of the value the host passes each turn as
+`hostContext`, which every tool, hook and guardrail reads as `host`.
+`defineAgent<Db>(...)` sets it, and `startConversation` then requires a
+`hostContext` of that type.
+
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Properties
+
+##### \[HOST\_CONTEXT\]?
+
+```ts
+readonly [HOST_CONTEXT]?: HostContext;
+```
 
 ##### assembly
 
@@ -621,6 +638,14 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`hooks`](whorl-run.md#hooks-2)
 
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn.
+
 ##### model
 
 ```ts
@@ -822,6 +847,15 @@ readonly db?: string;
 Where the SQLite file goes. Defaults to `'data/agent.db'`. `whorl-dev`
 reads a relative path from the config file's folder, and keeps the secret
 key beside the database as `<db>.secret-key`.
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn
+`whorl-dev` runs. Whorl never writes it to the log.
 
 ##### hostRecorder?
 
@@ -1077,6 +1111,19 @@ a message. A hook is how a slot gets members without the model asking.
 ###### Inherited from
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`hooks`](#hooks-1)
+
+##### hostContext?
+
+```ts
+readonly hostContext?: unknown;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn
+`whorl-dev` runs. Whorl never writes it to the log.
+
+###### Inherited from
+
+[`AgentServeOptions`](#agentserveoptions).[`hostContext`](#hostcontext-2)
 
 ##### hostRecorder?
 
@@ -1376,7 +1423,13 @@ A tool that changes something outside the conversation, such as sending an email
 
 #### Extends
 
-- `ToolSpecBase`
+- `ToolSpecBase`\<`HostContext`\>
+
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
 
 #### Properties
 
@@ -1396,7 +1449,7 @@ readonly description: string;
 
 ###### Inherited from
 
-`ToolSpecBase.description`
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`description`](#description-2)
 
 ##### effectful
 
@@ -1428,7 +1481,7 @@ readonly inputSchema: Readonly<Record<string, unknown>>;
 
 ###### Inherited from
 
-`ToolSpecBase.inputSchema`
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`inputSchema`](#inputschema-2)
 
 ##### keepNewestResults?
 
@@ -1442,7 +1495,7 @@ like any other turn.
 
 ###### Inherited from
 
-`ToolSpecBase.keepNewestResults`
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`keepNewestResults`](#keepnewestresults-1)
 
 ##### name
 
@@ -1452,7 +1505,7 @@ readonly name: string;
 
 ###### Inherited from
 
-`ToolSpecBase.name`
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`name`](#name-5)
 
 ##### strict?
 
@@ -1466,7 +1519,7 @@ Asks the provider to guarantee that every call's arguments match
 
 ###### Inherited from
 
-`ToolSpecBase.strict`
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`strict`](#strict-2)
 
 #### Methods
 
@@ -1478,6 +1531,9 @@ run(args, context):
 | Promise<ToolOutcome>;
 ```
 
+Runs the call. `context.host` is the value the host passed for this turn,
+typed by the tool's `HostContext` parameter.
+
 ###### Parameters
 
 ###### args
@@ -1486,7 +1542,7 @@ run(args, context):
 
 ###### context
 
-[`ToolContext`](whorl-tools.md#toolcontext)
+[`ToolContext`](whorl-tools.md#toolcontext)\<`HostContext`\>
 
 ###### Returns
 
@@ -1505,7 +1561,13 @@ A tool that only reads, such as a clock or a search.
 
 #### Extends
 
-- `ToolSpecBase`
+- `ToolSpecBase`\<`HostContext`\>
+
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
 
 #### Properties
 
@@ -1603,6 +1665,9 @@ run(args, context):
 | Promise<ToolOutcome>;
 ```
 
+Runs the call. `context.host` is the value the host passed for this turn,
+typed by the tool's `HostContext` parameter.
+
 ###### Parameters
 
 ###### args
@@ -1611,7 +1676,7 @@ run(args, context):
 
 ###### context
 
-[`ToolContext`](whorl-tools.md#toolcontext)
+[`ToolContext`](whorl-tools.md#toolcontext)\<`HostContext`\>
 
 ###### Returns
 
@@ -1733,6 +1798,12 @@ How the skill names the file, such as `wind-thresholds.md`. Unique within the sk
 
 Where a conversation started with [startConversation](#startconversation) keeps its log, and who it speaks as.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Properties
 
 ##### conversationId?
@@ -1752,6 +1823,16 @@ readonly driver?: StorageDriver;
 
 The storage driver. Defaults to an in-memory one that the conversation
 closes with it, so nothing is written to disk.
+
+##### hostContext?
+
+```ts
+readonly hostContext?: HostContext;
+```
+
+The value every tool, hook and guardrail reads as `host` on each turn of
+this conversation. Required when the definition names a host context type.
+Whorl never writes it to the log.
 
 ##### principal?
 
@@ -1838,12 +1919,18 @@ What `run` may answer with. A plain string is shorthand for `{ content: string }
 ### ToolSpec
 
 ```ts
-type ToolSpec = 
-  | ReadOnlyToolSpec
-  | EffectfulToolSpec;
+type ToolSpec<HostContext> = 
+  | ReadOnlyToolSpec<HostContext>
+| EffectfulToolSpec<HostContext>;
 ```
 
 What `tool` needs to build a tool: its name, description, input schema and `run` function.
+
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
 
 ## Variables
 
@@ -1963,7 +2050,7 @@ Defines an agent and places it in `whorl-dev`, in one call.
 ### defineAgent()
 
 ```ts
-function defineAgent(options): AgentDefinition;
+function defineAgent<HostContext>(options): AgentDefinition<HostContext>;
 ```
 
 Fills in the defaults and checks the tools, slots, resolvers and hooks.
@@ -1971,6 +2058,12 @@ Fills in the defaults and checks the tools, slots, resolvers and hooks.
 Two tools, resolvers or hooks with the same id throw here, at definition
 time, and so does a slot that names a resolver the definition lacks.
 Without these checks the mistake would surface on the first run.
+
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `undefined`
 
 #### Parameters
 
@@ -1980,7 +2073,7 @@ Without these checks the mistake would surface on the first run.
 
 #### Returns
 
-[`AgentDefinition`](#agentdefinition)
+[`AgentDefinition`](#agentdefinition)\<`HostContext`\>
 
 ***
 
@@ -2033,10 +2126,10 @@ readonly [`ToolHandler`](whorl-tools.md#toolhandler)[]
 ### startConversation()
 
 ```ts
-function startConversation(
+function startConversation<HostContext>(
    definition, 
    provider, 
-   options?
+   ...rest
 ): Promise<AgentConversation>;
 ```
 
@@ -2054,19 +2147,25 @@ random one, unless the options give a driver and a key. Each `send` waits
 for its turn to finish, so sends run one at a time, and a second `send`
 continues the same conversation.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext`
+
 #### Parameters
 
 ##### definition
 
-[`AgentDefinition`](#agentdefinition)
+[`AgentDefinition`](#agentdefinition)\<`HostContext`\>
 
 ##### provider
 
 [`AgentProvider`](#agentprovider)
 
-##### options?
+##### rest
 
-[`StartConversationOptions`](#startconversationoptions) = `{}`
+...`undefined` *extends* `HostContext` ? \[`options?`: [`StartConversationOptions`](#startconversationoptions)\<`HostContext`\>\] : \[`options`: [`StartConversationOptions`](#startconversationoptions)\<`HostContext`\> & `object`\]
 
 #### Returns
 
@@ -2077,17 +2176,23 @@ continues the same conversation.
 ### tool()
 
 ```ts
-function tool(spec): ToolHandler;
+function tool<HostContext>(spec): ToolHandler;
 ```
 
 Builds a tool the model can call from a name, a description, a JSON schema
 and a function. `run` may return the text the model reads, or a full result.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Parameters
 
 ##### spec
 
-[`ToolSpec`](#toolspec)
+[`ToolSpec`](#toolspec)\<`HostContext`\>
 
 #### Returns
 

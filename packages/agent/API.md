@@ -25,7 +25,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - interface `CreateAgentOptions`: Everything an agent definition holds.
 - re-export `createHostRecorder`
 - const `DEFAULT_SKILL_LIMIT: 4`: How many loaded skills stay in view when old turns are trimmed, unless the host sets `skillLimit`.
-- function `defineAgent(options: AgentDefinitionOptions): AgentDefinition`: Fills in the defaults and checks the tools, slots, resolvers and hooks.
+- function `defineAgent(options: AgentDefinitionOptions): AgentDefinition<HostContext>`: Fills in the defaults and checks the tools, slots, resolvers and hooks.
 - interface `EffectfulToolSpec`: A tool that changes something outside the conversation, such as sending an email.
 - re-export `HostCost`
 - re-export `HostModelUsage`
@@ -47,10 +47,10 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
-- function `startConversation(definition: AgentDefinition, provider: AgentProvider, options: StartConversationOptions): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
+- function `startConversation(definition: AgentDefinition<HostContext>, provider: AgentProvider, rest: undefined extends HostContext ? [options?: StartConversationOptions<HostContext>] : [options: StartConversationOptions<HostContext> & { hostContext: HostContext }]): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
 - interface `StartConversationOptions`: Where a conversation started with startConversation keeps its log, and who it speaks as.
 - re-export `staticPriceSheet`
-- function `tool(spec: ToolSpec): ToolHandler`: Builds a tool the model can call from a name, a description, a JSON schema and a function.
+- function `tool(spec: ToolSpec<HostContext>): ToolHandler`: Builds a tool the model can call from a name, a description, a JSON schema and a function.
 - type `ToolOutcome`: What `run` may answer with.
 - re-export `ToolResult`
 - re-export `ToolSlotMember`

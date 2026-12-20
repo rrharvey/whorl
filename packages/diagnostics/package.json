@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-diagnostics",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "description": "The diagnostics sink: sampled traces, live deltas, and the faults that never become events",
   "license": "MIT",
   "repository": {

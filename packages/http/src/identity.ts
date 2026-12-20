@@ -27,6 +27,12 @@ export interface IdentityRequest {
 export interface ResolvedIdentity {
   readonly tenantId: string
   readonly principal: string
+  /**
+   * A value for the turns this request starts or resumes, such as a database
+   * handle or the signed-in user's record. Every tool, hook and guardrail
+   * reads it as `host`. Whorl never writes it to the log.
+   */
+  readonly hostContext?: unknown
 }
 
 /**

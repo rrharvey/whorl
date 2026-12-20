@@ -218,6 +218,13 @@ export interface TurnRequest {
    */
   readonly policy?: AssemblyPolicy
   /**
+   * A value from the host for this turn, such as a database handle or the
+   * signed-in user's record. Every tool handler, hook and guardrail receives
+   * it as `host`. Whorl never writes it to the log, so a resume must pass it
+   * again.
+   */
+  readonly hostContext?: unknown
+  /**
    * Answers every tool call in place of the registry, and is what makes this
    * run a replay of a recorded one. Absent for every normal turn.
    *
@@ -591,6 +598,7 @@ export async function runSteps(
           declarations: request.slots?.declarations ?? [],
           resolvers: request.slots?.resolvers ?? NO_RESOLVERS,
           context: request.context,
+          host: request.hostContext,
         })
         // Built once per step, from whatever's already open — every hook this
         // step shares the same closure, since none of it varies per hook.
@@ -896,6 +904,7 @@ export async function runSteps(
           {
             scope: request.conversation.scope,
             runId: run.runId,
+            host: request.hostContext,
             stepId,
             stepIndex,
             toolCalls: calls,
@@ -964,6 +973,7 @@ export async function runSteps(
       ...(held.size === 0 ? {} : { held }),
       conversation: request.conversation,
       principal: request.context.principal,
+      host: request.hostContext,
       ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       endingChecked: checksEndings(guardrails),
@@ -1024,6 +1034,7 @@ export async function runSteps(
           {
             scope: request.conversation.scope,
             runId: run.runId,
+            host: request.hostContext,
             stepId,
             stepIndex,
             path: currentPath(request.conversation.tree),
@@ -1080,7 +1091,7 @@ export async function checkEnding(
   ending: TurnEnding,
   response: ModelResponse,
   refs: StageRefs,
-  input: Pick<GuardrailInput, 'scope' | 'runId' | 'stepId' | 'stepIndex' | 'path'>,
+  input: Pick<GuardrailInput, 'scope' | 'runId' | 'stepId' | 'stepIndex' | 'path' | 'host'>,
   retries: RetryRoom,
   now: () => number,
 ): Promise<EndingOutcome> {
@@ -1534,6 +1545,8 @@ interface CallOptions {
   readonly signal?: AbortSignal
   /** A guardrail checks endings, so an ending's text goes on the event tagged `internal`. */
   readonly endingChecked: boolean
+  /** The host's value for this turn, handed to the handler as `host`. */
+  readonly host: unknown
 }
 
 /** The run suspended on this call. It never ran here. */
@@ -1980,13 +1993,14 @@ function whoseCall(
   runId: RunId,
   options: Omit<CallOptions, 'head'>,
   path?: readonly ToolPathMessage[],
-): Pick<ToolContext, 'scope' | 'runId' | 'stepIndex' | 'principal' | 'path'> {
+): Pick<ToolContext, 'scope' | 'runId' | 'stepIndex' | 'principal' | 'path' | 'host'> {
   const { tenantId, conversationId } = options.conversation.scope
   return {
     scope: { tenantId, conversationId },
     runId,
     stepIndex: options.stepIndex,
     principal: options.principal,
+    host: options.host,
     path: path ?? currentPath(options.conversation.tree).map(toPathMessage),
   }
 }

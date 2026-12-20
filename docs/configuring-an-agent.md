@@ -134,7 +134,7 @@ export const notesAgent = defineAgent({
 the same text for the same `ref` and `versionId` every time, because a later rebuild of
 the prompt relies on that. So a reference names a version of the note, and the resolver
 reads that version. A hook reads `context.scope` to learn whose turn it is, because one
-hook serves every [conversation](./glossary.md#conversation). `addBy` lists who may write a slot. A hook writes as
+hook serves every [conversation](./glossary.md#conversation), and `context.host` for the host's own values. `addBy` lists who may write a slot. A hook writes as
 `system`, and a tool writes as `model`. [`conversation.md`](./conversation.md) covers slot shapes and operations, and
 [`context-assembly.md`](./context-assembly.md) covers hooks and resolvers.
 
@@ -453,6 +453,10 @@ The log is in memory and the secret key is random, so nothing outlives the proce
 `driver` and `secretHashKey` to keep the log, and `conversationId` to continue a
 conversation already in it. A failed run, or one paused for a client-side tool, answers
 with empty text, and its `result` says why.
+
+A definition built with `defineAgent<NotesHost>(...)` also needs `hostContext`, the value
+its tools, hooks and guardrails read as `host`
+([Handing tools your own values](./hosting.md#handing-tools-your-own-values)).
 
 ## Running it as a service
 

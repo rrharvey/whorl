@@ -921,7 +921,23 @@ nothing the handler does inside it. A handler that calls a model or a paid
 service of its own keeps that record in the host's own store. `runId` and
 `toolCallId` are the keys that join such a record back to the log.
 
+#### Type Parameters
+
+##### HostContext
+
+`HostContext` = `unknown`
+
 #### Properties
+
+##### host
+
+```ts
+readonly host: HostContext;
+```
+
+The value the host passed for this turn as `hostContext`, such as a
+database handle or the signed-in user's record. `undefined` when the host
+passed none. Whorl never writes it to the log.
 
 ##### idempotencyKey
 

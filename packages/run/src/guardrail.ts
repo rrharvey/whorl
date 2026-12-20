@@ -35,9 +35,14 @@ import type { ConversationScope } from '@rrharvey/whorl-log'
 import type { StepContext } from './step-settings.js'
 
 /** What a check is told about the text it judges. */
-export interface GuardrailInput {
+export interface GuardrailInput<HostContext = unknown> {
   readonly scope: ConversationScope
   readonly runId: RunId
+  /**
+   * The value the host passed for this turn as `hostContext`. `undefined`
+   * when the host passed none. Whorl never writes it to the log.
+   */
+  readonly host: HostContext
   /**
    * The id every event of this step carries, `guardrail.evaluated` included.
    * A host keys its own records of the check, such as a model call it made,
