@@ -7,10 +7,12 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 
 - type `AgentAssemblyOptions`: The assembly settings a definition passes through as they are.
 - interface `AgentConfig`: The shape `whorl-dev --config` loads: a database path, a host to run turns with and, when given, the price sheet, the host records provider, the recorder, the readers a delete waits for and any more renderers.
+- interface `AgentConversation`: A conversation with one agent.
 - interface `AgentDefinition`: A definition with every default filled in.
 - interface `AgentDefinitionOptions`: Everything an agent definition holds.
 - interface `AgentHostOptions`: What `whorl-dev` runs turns with: the agent's run options and, when the host keeps its own, the key the keyed hashes need.
 - interface `AgentProvider`: The model provider a run talks to.
+- interface `AgentReply`: What one message to the agent came back with.
 - function `agentRunOptions(definition: AgentDefinition, provider: AgentProvider): AgentRunOptions`: Joins a definition to a provider, in the shape the run functions take.
 - type `AgentRunOptions`: The agent's share of a run's arguments.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
@@ -40,6 +42,8 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
+- function `startConversation(definition: AgentDefinition, provider: AgentProvider, options: StartConversationOptions): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
+- interface `StartConversationOptions`: Where a conversation started with startConversation keeps its log, and who it speaks as.
 - re-export `staticPriceSheet`
 - function `tool(spec: ToolSpec): ToolHandler`: Builds a tool the model can call from a name, a description, a JSON schema and a function.
 - type `ToolOutcome`: What `run` may answer with.

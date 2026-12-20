@@ -428,6 +428,32 @@ in the database. Name them when a reader you have retired still has a place save
 with the renderer whose version that step recorded, so an experiment variant that ran on
 another provider, such as [OpenAI](./openai.md), still shows its exact request.
 
+## Running it from a script
+
+`startConversation` runs the definition with no server, for a script, a test or a quick
+check. Each `send` appends the user's text, runs one turn, and answers with the reply's
+text, the run id and the full turn result. A second `send` continues the conversation.
+
+<!-- docs-check setup
+import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+declare const notesAgent: AgentDefinition
+declare const provider: AgentProvider
+-->
+
+```ts
+import { startConversation } from '@rrharvey/whorl-agent'
+
+const chat = await startConversation(notesAgent, provider)
+const reply = await chat.send('Add milk to my list')
+if (reply.result.ok !== true) console.error(reply.result)
+await chat.close()
+```
+
+The log is in memory and the secret key is random, so nothing outlives the process. Pass
+`driver` and `secretHashKey` to keep the log, and `conversationId` to continue a
+conversation already in it. A failed run, or one paused for a client-side tool, answers
+with empty text, and its `result` says why.
+
 ## Running it as a service
 
 A production host gives `createHttpHost` the agent's run options and the settings only it

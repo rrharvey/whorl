@@ -1,6 +1,6 @@
 # Testing an agent without a model
 
-<!-- covers: packages/run/src/testing.ts packages/run/src/fake-model.ts -->
+<!-- covers: packages/run/src/testing.ts packages/run/src/fake-model.ts packages/agent/src/conversation.ts -->
 
 A test of an agent should not need an API key, a network or a model that answers
 differently each time. `scriptedModel` from `@rrharvey/whorl-run/testing` stands in for a
@@ -26,35 +26,36 @@ provider's request format, so it cannot check a provider's renderer.
 ## A script
 
 <!-- docs-check setup
-import { tool } from '@rrharvey/whorl-agent'
+import { defineAgent, tool } from '@rrharvey/whorl-agent'
 const getForecast = tool({
   name: 'get_forecast',
   description: 'The forecast for a city.',
   inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
   run: () => 'sunny',
 })
+const weather = defineAgent({ model: 'scripted-1', systemPrompt: 'Answer about weather.', tools: [getForecast] })
 -->
 
 ```ts
-import { createAgent } from '@rrharvey/whorl-agent'
+import { startConversation } from '@rrharvey/whorl-agent'
 import { scriptedModel } from '@rrharvey/whorl-run/testing'
 
 const model = scriptedModel([
   { calls: [{ name: 'get_forecast', arguments: { city: 'Lisbon' } }] },
   { text: 'Sunny in Lisbon.' },
 ])
+const chat = await startConversation(weather, model)
+const reply = await chat.send('Will it rain in Lisbon?')
+await chat.close()
 
-export default createAgent({
-  renderer: model.renderer,
-  adapter: model.adapter,
-  model: 'scripted-1',
-  systemPrompt: 'Answer weather questions with the forecast tool.',
-  tools: [getForecast],
-})
+console.assert(reply.text === 'Sunny in Lisbon.')
+console.assert(model.requests[1]?.messages.at(-1)?.text === 'sunny')
 ```
 
-The first call asks for the forecast tool, and the second answers with the text. After
-the turn, `model.requests` holds both requests.
+The first call asks for the forecast tool, and the second answers with the text.
+`startConversation` keeps the log in memory, so the test needs no files. The second
+request's newest block is the tool's result, which is how a test checks what the model was
+shown.
 
 ## What a step can say
 

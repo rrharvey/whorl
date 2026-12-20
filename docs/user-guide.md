@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.18.0.
+written against Whorl 1.19.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -147,6 +147,10 @@ cost in dollars if you give it a price list, because Whorl ships with no prices.
 `anthropic/<model>`. A model with no row shows as `unpriced`.
 [`configuring-an-agent.md`](./configuring-an-agent.md#showing-what-it-costs) has an
 example.
+
+To run the agent from a script or a test instead, `startConversation(agent, provider)`
+returns a conversation you `send` text to, with the log in memory.
+[`configuring-an-agent.md`](./configuring-an-agent.md#running-it-from-a-script) shows it.
 
 Read next: [`devtools.md`](./devtools.md) and
 [`devtools-inspector.md`](./devtools-inspector.md).

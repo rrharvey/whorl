@@ -53,6 +53,12 @@ import {
 } from './definition.js'
 
 export {
+  startConversation,
+  type AgentConversation,
+  type AgentReply,
+  type StartConversationOptions,
+} from './conversation.js'
+export {
   agentRunOptions,
   defineAgent,
   type AgentAssemblyOptions,

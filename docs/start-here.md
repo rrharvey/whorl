@@ -135,6 +135,23 @@ eval suite, export the definition and pass it to `agentRunOptions` there, so eve
 runs the same agent. [`configuring-an-agent.md`](./configuring-an-agent.md) covers every
 field.
 
+To talk to the agent from a script or a test, with no server, use `startConversation`.
+It keeps the log in memory and needs no key file:
+
+<!-- docs-check setup
+import type { AgentDefinition, AgentProvider } from '@rrharvey/whorl-agent'
+declare const agent: AgentDefinition
+declare const provider: AgentProvider
+-->
+
+```ts
+import { startConversation } from '@rrharvey/whorl-agent'
+
+const chat = await startConversation(agent, provider)
+console.log((await chat.send('Is it raining in Lisbon?')).text)
+await chat.close()
+```
+
 [`examples/chat`](../examples/chat) is a terminal chat that wires the same pieces by hand,
 with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/cost` and
 `/audit` to read back what your turn wrote.
