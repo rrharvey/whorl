@@ -27,6 +27,13 @@ describe('parseSlotDeclaration', () => {
     expect(result.issues).toContain('unknown field: extra')
   })
 
+  it('rejects an order the framework does not have', () => {
+    const result = parseSlotDeclaration({ ...VALID, order: { kind: 'rank', field: 'score' } })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.issues).toContain('order.kind must be one of: insertion, recency')
+  })
+
   it('requires a resolver when member is ref', () => {
     const { resolver: _resolver, ...withoutResolver } = VALID
     const result = parseSlotDeclaration(withoutResolver)

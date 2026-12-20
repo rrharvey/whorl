@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-audit",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "The audit projection: a versioned filter over the log, checkpointed per stream",
   "license": "MIT",
   "repository": {

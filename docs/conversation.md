@@ -93,7 +93,7 @@ slot "<name>" {
   shape:     register | set
   member:    ref<...> | value<...>
   resolver:  <resolver id>
-  order:     insertion | recency | rank(<member field>)
+  order:     insertion | recency
   scope:     conversation | run | local
   addBy:     [model, user, system]
   removeBy:  [user]
@@ -107,10 +107,8 @@ slot "<name>" {
 Whorl understands the shape without the meaning, so budgets, permission checks, replay
 and audit work for any slot.
 
-- **`order` sets the order members appear in.** Only `insertion` is built. `recency` and
-  `rank` parse, and assembly refuses them so nothing is silently mis-sorted.
-  [#62](https://github.com/rrharvey/whorl/issues/62) tracks taking `rank` out until it
-  can be applied.
+- **`order` sets the order members appear in.** Only `insertion` is built. `recency`
+  parses, and assembly refuses it so nothing is silently mis-sorted.
 - **`budget` limits what is shown, never what is stored.** `maxMembers` decides how many
   of a set slot's members reach the request, newest first. Every write still stays in the
   log and is replayed on every step.
@@ -177,7 +175,3 @@ conversation you are done with but may want to read again.
 
 [Record 0050](./decisions/0050-archive-is-an-event-and-changes-only-listing.md) explains
 why archive is an event and how it differs from delete.
-
-## Open issues
-
-- Removing `rank` until it can be applied ([#62](https://github.com/rrharvey/whorl/issues/62))

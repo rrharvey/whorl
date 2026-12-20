@@ -31,20 +31,12 @@ export type SlotScope = 'conversation' | 'run' | 'local'
 export type OnRemoved = 'tombstone' | 'silent'
 
 /**
- * How members are laid out when rendered. `insertion` and `recency` need no
- * further detail. `rank` names the member field the framework's ordering
- * policy sorts by; the policy itself is framework code, so it is what gets a
- * version, not this declaration.
- *
- * Only `insertion` is applied at assembly today, and `rank` cannot be applied
- * at all until something decides where a rank number is written — a member is a
- * ref and a version, or a piece of content, and neither carries a field a host
- * could put one in. See `checkOrderSupported` in `packages/run`.
+ * How members are laid out when rendered: in the order they were first added
+ * (`insertion`), or by when each was last written (`recency`). Only
+ * `insertion` is applied at assembly today, and assembly refuses `recency`
+ * so that nothing is silently sorted the wrong way.
  */
-export type SlotOrder =
-  | { readonly kind: 'insertion' }
-  | { readonly kind: 'recency' }
-  | { readonly kind: 'rank'; readonly field: string }
+export type SlotOrder = { readonly kind: 'insertion' } | { readonly kind: 'recency' }
 
 /**
  * Who stands behind a slot's content.
