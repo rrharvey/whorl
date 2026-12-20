@@ -282,9 +282,6 @@ importers:
       '@rrharvey/whorl-agent':
         specifier: workspace:^
         version: link:../../packages/agent
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../../packages/events
       '@rrharvey/whorl-run':
         specifier: workspace:^
         version: link:../../packages/run

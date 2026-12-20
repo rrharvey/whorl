@@ -21,6 +21,7 @@
 - [@rrharvey/whorl-postgres-stores](@rrharvey/whorl-postgres-stores.md)
 - [@rrharvey/whorl-postgres](@rrharvey/whorl-postgres.md)
 - [@rrharvey/whorl-run](@rrharvey/whorl-run.md)
+- [@rrharvey/whorl-run/testing](@rrharvey/whorl-run/testing.md)
 - [@rrharvey/whorl-slots](@rrharvey/whorl-slots.md)
 - [@rrharvey/whorl-sqlite-stores](@rrharvey/whorl-sqlite-stores.md)
 - [@rrharvey/whorl-sqlite](@rrharvey/whorl-sqlite.md)

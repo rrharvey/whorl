@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-conformance",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "The kit that qualifies a storage driver",
   "license": "MIT",
   "repository": {

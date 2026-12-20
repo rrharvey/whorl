@@ -33,9 +33,27 @@ function workspacePackages() {
     if (SKIP.has(dir) || !existsSync(manifestPath)) continue
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     const deps = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies })
-    found.set(manifest.name, { dir, name: manifest.name, deps })
+    found.set(manifest.name, { dir, name: manifest.name, deps, entries: entriesOf(dir, manifest) })
   }
   return found
+}
+
+// Each entry in the manifest's `exports` gets its own module: "." is the
+// package's name, and "./testing" is "<name>/testing". A subpath entry's source
+// is the file its built `default` was compiled from.
+function entriesOf(dir, manifest) {
+  const entries = []
+  for (const [key, target] of Object.entries(manifest.exports ?? { '.': {} })) {
+    const built = typeof target === 'string' ? target : (target.default ?? './dist/index.js')
+    const source = built.replace(/^\.\/dist\//, 'src/').replace(/\.js$/, '.ts')
+    const name = key === '.' ? manifest.name : `${manifest.name}/${key.slice(2)}`
+    entries.push({
+      name,
+      file: join(ROOT, 'packages', dir, source),
+      module: source.replace(/\.ts$/, ''),
+    })
+  }
+  return entries
 }
 
 // TypeDoc gives a symbol to the first entry point that exports it, and every
@@ -58,7 +76,7 @@ function inDependencyOrder(packages) {
 async function render(out) {
   const packages = inDependencyOrder(workspacePackages())
   const app = await Application.bootstrapWithPlugins({
-    entryPoints: packages.map((pkg) => join(ROOT, 'packages', pkg.dir, 'src/index.ts')),
+    entryPoints: packages.flatMap((pkg) => pkg.entries.map((entry) => entry.file)),
     entryPointStrategy: 'resolve',
     tsconfig: TSCONFIG,
     plugin: ['typedoc-plugin-markdown'],
@@ -84,7 +102,14 @@ async function render(out) {
 
   // TypeDoc names each module after its folder, such as "agent/src". Readers
   // know the packages by their npm names.
-  const byDir = new Map(packages.map((pkg) => [`${pkg.dir}/src`, pkg.name]))
+  const byDir = new Map(
+    packages.flatMap((pkg) =>
+      pkg.entries.flatMap((entry) => [
+        [`${pkg.dir}/${entry.module}`, entry.name],
+        ...(entry.module === 'src/index' ? [[`${pkg.dir}/src`, entry.name]] : []),
+      ]),
+    ),
+  )
   for (const module of project.children ?? []) {
     module.name = byDir.get(module.name) ?? module.name
   }
@@ -184,20 +209,43 @@ function signatureOf(reflection) {
 
 /** Each package's API.md text, keyed by the package's folder name. */
 function summaries(project) {
-  const byName = new Map([...workspacePackages().values()].map((pkg) => [pkg.name, pkg.dir]))
+  const modules = new Map((project.children ?? []).map((module) => [module.name, module]))
   const out = new Map()
-  for (const module of project.children ?? []) {
-    const dir = byName.get(module.name)
-    if (dir === undefined) continue
+  for (const pkg of workspacePackages().values()) {
+    const root = modules.get(pkg.name)
+    if (root === undefined) continue
     const lines = [
-      `# ${module.name} API`,
+      `# ${pkg.name} API`,
       '',
       'Every export of this package, with its signature and the first sentence of its comment.',
       '`pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of',
       'date. Do not edit it by hand.',
-      `The [reference page](../../docs/reference/api/${module.name}.md) has the full comments.`,
+      `The [reference page](../../docs/reference/api/${pkg.name}.md) has the full comments.`,
       '',
     ]
+    for (const entry of pkg.entries) {
+      const module = modules.get(entry.name)
+      if (module === undefined) continue
+      if (entry.name !== pkg.name) {
+        lines.push(
+          '',
+          `## ${entry.name}`,
+          '',
+          `Imported from \`${entry.name}\`. The [reference page](../../docs/reference/api/${entry.name}.md) has the full comments.`,
+          '',
+        )
+      }
+      lines.push(...exportLines(module))
+    }
+    out.set(pkg.dir, `${lines.join('\n')}\n`)
+  }
+  return out
+}
+
+/** One line per export of a module: its kind, its signature and its first sentence. */
+function exportLines(module) {
+  const lines = []
+  {
     const children = (module.children ?? []).toSorted((a, b) => a.name.localeCompare(b.name))
     for (const child of children) {
       if (child.kind === ReflectionKind.Reference) {
@@ -209,9 +257,8 @@ function summaries(project) {
       const sentence = firstSentence(child)
       lines.push(`- ${kind} \`${signatureOf(child)}\`${sentence === '' ? '' : `: ${sentence}`}`)
     }
-    out.set(dir, `${lines.join('\n')}\n`)
   }
-  return out
+  return lines
 }
 
 function summaryPath(dir) {

@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-anthropic",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "The Anthropic renderer and model adapter",
   "license": "MIT",
   "repository": {

@@ -1054,7 +1054,7 @@ readonly parts: readonly ContentPart[];
 ##### role
 
 ```ts
-readonly role: "user" | "system" | "assistant" | "tool";
+readonly role: "system" | "user" | "assistant" | "tool";
 ```
 
 ##### toolCallId?

@@ -9,13 +9,13 @@ the one tool call, priced and added into the run's total.
 The model is scripted, so the example needs no API key. It asks the weather tool about
 whatever place the message names, then repeats the tool's answer.
 
-| File                  | What it holds                                                    |
-| --------------------- | ---------------------------------------------------------------- |
-| `src/weather.ts`      | The tool, and its three `recorder.record` calls                  |
-| `src/services.ts`     | The three outside services                                       |
-| `src/model.ts`        | The scripted model and the renderer that feeds it                |
-| `src/config.ts`       | The recorder, the price sheet and the agent `whorl-dev` runs     |
-| `devtools.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config. |
+| File                  | What it holds                                                              |
+| --------------------- | -------------------------------------------------------------------------- |
+| `src/weather.ts`      | The tool, and its three `recorder.record` calls                            |
+| `src/services.ts`     | The three outside services                                                 |
+| `src/model.ts`        | The script `scriptedModel` from `@rrharvey/whorl-run/testing` answers with |
+| `src/config.ts`       | The recorder, the price sheet and the agent `whorl-dev` runs               |
+| `devtools.config.mjs` | What `whorl-dev --config` loads. It re-exports the built config.           |
 
 ## Running it
 
