@@ -40,7 +40,7 @@ import {
   type StepSettingsFunction,
 } from '@rrharvey/whorl-run'
 import { parseSlotDeclaration, type SlotDeclaration } from '@rrharvey/whorl-slots'
-import { toolRegistry, type ToolHandler } from '@rrharvey/whorl-tools'
+import { toolRegistry, type ToolDeclaration, type ToolHandler } from '@rrharvey/whorl-tools'
 import {
   checkSkills,
   DEFAULT_SKILL_LIMIT,
@@ -49,6 +49,7 @@ import {
   skillTools,
   type Skill,
 } from './skills.js'
+import { isClientTool, type AgentTool } from './tool.js'
 
 const DEFAULT_BUDGET_LIMIT = 200_000
 const DEFAULT_SAMPLING: SamplingParams = { maxOutputTokens: 1024, effort: 'low' }
@@ -84,7 +85,12 @@ export interface AgentDefinitionOptions {
   readonly systemPrompt: string
   /** Bump this when `systemPrompt`'s text changes. Defaults to `'agent@1'`. */
   readonly systemPromptVersion?: string
-  readonly tools?: readonly ToolHandler[]
+  /**
+   * The tools the model may call: handlers built with `tool()`, which the
+   * server runs, and tools built with `clientTool()`, which the client runs.
+   * They are offered in this order.
+   */
+  readonly tools?: readonly AgentTool[]
   /** Defaults to 1024 output tokens at low effort. */
   readonly sampling?: SamplingParams
   /**
@@ -193,7 +199,7 @@ export interface AgentDefinition {
   readonly model: string
   readonly systemPrompt: string
   readonly systemPromptVersion: string
-  readonly tools: readonly ToolHandler[]
+  readonly tools: readonly AgentTool[]
   readonly sampling: SamplingParams
   readonly stepSettings?: StepSettingsFunction
   readonly maxSteps?: number
@@ -270,7 +276,10 @@ function checkSlots(slots: readonly SlotDeclaration[], resolvers: readonly Resol
  */
 export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   const tools = options.tools ?? []
-  toolRegistry(tools)
+  // Checks names and strict schemas across both kinds. A client tool stands in
+  // with a handler that is never called, because the registry built here is
+  // thrown away.
+  toolRegistry(tools.map(checkableHandler))
   const skills = options.skills ?? []
   const skillLimit = options.skillLimit ?? DEFAULT_SKILL_LIMIT
   checkSkills(skills, skillLimit)
@@ -344,6 +353,17 @@ export function defineAgent(options: AgentDefinitionOptions): AgentDefinition {
   })
 }
 
+/** A stand-in handler for a client tool, so the registry can check its name and schema. */
+function checkableHandler(entry: AgentTool): ToolHandler {
+  if (!isClientTool(entry)) return entry
+  return {
+    declaration: entry.declaration,
+    run: () => {
+      throw new TypeError(`${entry.declaration.name} is run by the client`)
+    },
+  }
+}
+
 /**
  * Joins a definition to a provider, in the shape the run functions take.
  *
@@ -360,7 +380,19 @@ export function agentRunOptions(
   definition: AgentDefinition,
   provider: AgentProvider,
 ): AgentRunOptions {
-  const tools = [...definition.tools, ...skillTools(definition.skills, definition.skillLimit)]
+  const handlers: ToolHandler[] = [
+    ...definition.tools.filter((entry): entry is ToolHandler => !isClientTool(entry)),
+    ...skillTools(definition.skills, definition.skillLimit),
+  ]
+  // A client tool has no handler, so the registry cannot offer it. The full
+  // list goes to assembly instead, in the definition's order, and the loop
+  // pauses the run when the model calls a declared tool marked clientSide.
+  const offered: ToolDeclaration[] | undefined = definition.tools.some(isClientTool)
+    ? [
+        ...definition.tools.map((entry) => entry.declaration),
+        ...skillTools(definition.skills, definition.skillLimit).map((each) => each.declaration),
+      ]
+    : undefined
   return {
     ...(definition.name === undefined ? {} : { agent: definition.name }),
     renderer: provider.renderer,
@@ -379,8 +411,9 @@ export function agentRunOptions(
       slotBlockPosition: definition.slotBlockPosition,
       dataNotice: definition.dataNotice,
       ...(definition.skills.length === 0 ? {} : { skills: skillCatalogEntries(definition.skills) }),
+      ...(offered === undefined ? {} : { tools: offered }),
     },
-    ...(tools.length === 0 ? {} : { tools: toolRegistry(tools) }),
+    ...(handlers.length === 0 ? {} : { tools: toolRegistry(handlers) }),
     ...(definition.slots.length === 0
       ? {}
       : {

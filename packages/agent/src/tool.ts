@@ -10,7 +10,15 @@
  * alongside it.
  */
 
-import type { ToolArguments, ToolContext, ToolHandler, ToolResult } from '@rrharvey/whorl-tools'
+import type {
+  EffectfulEvalSpec,
+  ReadOnlyEvalSpec,
+  ReadOnlyTool,
+  ToolArguments,
+  ToolContext,
+  ToolHandler,
+  ToolResult,
+} from '@rrharvey/whorl-tools'
 
 /** What `run` may answer with. A plain string is shorthand for `{ content: string }`. */
 export type ToolOutcome = ToolResult | string
@@ -45,6 +53,8 @@ export interface ReadOnlyToolSpec extends ToolSpecBase {
    * run beside itself and the others.
    */
   readonly concurrent?: boolean
+  /** How an eval replays this tool's calls. Left out, an eval uses the default for a read-only tool. */
+  readonly evalSpec?: ReadOnlyEvalSpec
 }
 
 /** A tool that changes something outside the conversation, such as sending an email. */
@@ -54,6 +64,8 @@ export interface EffectfulToolSpec extends ToolSpecBase {
   readonly honorsIdempotencyKey: boolean
   /** An effectful call always runs alone. */
   readonly concurrent?: never
+  /** How an eval replays this tool's calls. Left out, an eval uses the default for an effectful tool. */
+  readonly evalSpec?: EffectfulEvalSpec
 }
 
 /** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
@@ -94,6 +106,7 @@ export function tool(spec: ToolSpec): ToolHandler {
         ...keep,
       },
       run,
+      ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
     }
   }
   return {
@@ -107,5 +120,57 @@ export function tool(spec: ToolSpec): ToolHandler {
       ...(spec.concurrent === true ? { concurrent: true } : {}),
     },
     run,
+    ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
+  }
+}
+
+/** What `clientTool` needs: the tool as the model sees it, and how long a call may wait. */
+export interface ClientToolSpec {
+  readonly name: string
+  readonly description: string
+  readonly inputSchema: Readonly<Record<string, unknown>>
+  /** Asks the provider to guarantee that every call's arguments match `inputSchema`. */
+  readonly strict?: boolean
+  /**
+   * How long a call may wait for the client's answer before it expires.
+   * Left out, the agent's default applies.
+   */
+  readonly suspensionTimeoutMs?: number
+}
+
+/** A tool the client runs, such as a confirm dialog. Build one with {@link clientTool}. */
+export interface ClientTool {
+  readonly clientSide: true
+  readonly declaration: ReadOnlyTool & { readonly clientSide: true }
+}
+
+/** Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs. */
+export type AgentTool = ToolHandler | ClientTool
+
+/** Whether a tool in an agent's list is run by the client. */
+export function isClientTool(entry: AgentTool): entry is ClientTool {
+  return 'clientSide' in entry
+}
+
+/**
+ * Builds a tool that the client runs, such as a confirm dialog or a file
+ * picker. It has no `run`. When the model calls it, the run pauses, the
+ * client answers on the run's tool-result route, and the run carries on.
+ */
+export function clientTool(spec: ClientToolSpec): ClientTool {
+  return {
+    clientSide: true,
+    declaration: {
+      name: spec.name,
+      description: spec.description,
+      inputSchema: spec.inputSchema,
+      schemaVersion: '1',
+      effectful: false,
+      clientSide: true,
+      ...(spec.strict === true ? { strict: true } : {}),
+      ...(spec.suspensionTimeoutMs === undefined
+        ? {}
+        : { suspensionTimeoutMs: spec.suspensionTimeoutMs }),
+    },
   }
 }

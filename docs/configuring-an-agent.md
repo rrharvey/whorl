@@ -30,27 +30,27 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 
 ## What a definition holds
 
-| Field                 | What it is                                                                  |
-| --------------------- | --------------------------------------------------------------------------- |
-| `name`                | The agent's name. A host serving several agents binds conversations by it   |
-| `model`               | The model every step calls, unless `stepSettings` picks another             |
-| `systemPrompt`        | What the model is told about who it is                                      |
-| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                 |
-| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort             |
-| `stepSettings`        | A function that picks the model, sampling and tool choice per step          |
-| `maxSteps`            | How many steps one turn may take                                            |
-| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                  |
-| `tools`               | Tool handlers, usually built with `tool()`. See "Keeping a tool's results"  |
-| `slots`               | Slot declarations: named state the model sees beside the transcript         |
-| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                     |
-| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content      |
-| `resolvers`           | Code that turns a slot member's reference into text                         |
-| `hooks`               | Code that runs before every step and may write slot operations              |
-| `guardrails`          | Checks on each covered step's text before it is sent or stored, in order    |
-| `skills`              | Instructions the model loads when a task needs them. See "Skills"           |
-| `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
-| `policy`              | The assembly policy. Defaults to `DEFAULT_POLICY`                           |
-| `assembly`            | More policy settings, such as `estimator`, `headroom` and `includeDate`     |
+| Field                 | What it is                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------- |
+| `name`                | The agent's name. A host serving several agents binds conversations by it                |
+| `model`               | The model every step calls, unless `stepSettings` picks another                          |
+| `systemPrompt`        | What the model is told about who it is                                                   |
+| `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
+| `sampling`            | Output tokens and effort. Defaults to 1024 tokens at low effort                          |
+| `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
+| `maxSteps`            | How many steps one turn may take                                                         |
+| `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                               |
+| `tools`               | Built with `tool()`, or `clientTool()` for [one the client runs](./client-side-tools.md) |
+| `slots`               | Slot declarations: named state the model sees beside the transcript                      |
+| `slotBlockPosition`   | `after` (default) or `before` the transcript. See below                                  |
+| `dataNotice`          | Whether the system prompt ends with the notice on reading slot content                   |
+| `resolvers`           | Code that turns a slot member's reference into text                                      |
+| `hooks`               | Code that runs before every step and may write slot operations                           |
+| `guardrails`          | Checks on each covered step's text before it is sent or stored, in order                 |
+| `skills`              | Instructions the model loads when a task needs them. See "Skills"                        |
+| `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4              |
+| `policy`              | The assembly policy. Defaults to `DEFAULT_POLICY`                                        |
+| `assembly`            | More policy settings, such as `estimator`, `headroom` and `includeDate`                  |
 
 `createHttpHost`, `whorl-dev`, `runTurn` and replays all take the definition's `policy`
 and `assembly` through `agentRunOptions`, so every host runs the same policy and a replay
