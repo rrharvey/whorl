@@ -18,6 +18,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
 - interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
 - type `AgentTool`: Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
+- type `ArgumentsOf`: The arguments `run` receives for a schema: the schema's output type, or plain JSON.
 - function `clientTool(spec: ClientToolSpec): ClientTool`: Builds a tool that the client runs, such as a confirm dialog or a file picker.
 - interface `ClientTool`: A tool the client runs, such as a confirm dialog.
 - interface `ClientToolSpec`: What `clientTool` needs: the tool as the model sees it, and how long a call may wait.
@@ -44,13 +45,19 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-agent.md) has the 
 - re-export `ModelPrice`
 - re-export `PriceSheet`
 - interface `ReadOnlyToolSpec`: A tool that only reads, such as a clock or a search.
+- interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
+- type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
 - interface `Skill`: One skill, as a host declares it on `defineAgent`.
 - interface `SkillFile`: One reference file a skill offers, read only when the model asks for it.
 - function `skillTools(skills: readonly Skill[], skillLimit: number): readonly ToolHandler[]`: The tools Whorl builds for a list of skills: `load_skill`, and `read_skill_file` when some skill has reference files.
+- interface `StandardToolSchema`: A schema that can both check a value and describe itself as JSON Schema.
 - function `startConversation(definition: AgentDefinition<HostContext>, provider: AgentProvider, rest: undefined extends HostContext ? [options?: StartConversationOptions<HostContext>] : [options: StartConversationOptions<HostContext> & { hostContext: HostContext }]): Promise<AgentConversation>`: Starts a conversation with an agent and returns it, ready to send to.
 - interface `StartConversationOptions`: Where a conversation started with startConversation keeps its log, and who it speaks as.
 - re-export `staticPriceSheet`
-- function `tool(spec: ToolSpec<HostContext>): ToolHandler`: Builds a tool the model can call from a name, a description, a JSON schema and a function.
+- function `tool(spec: ToolSpec<HostContext, Schema>): ToolHandler`: Builds a tool the model can call from a name, a description, an input schema and a function.
+- re-export `ToolArguments`
+- re-export `ToolContext`
+- type `ToolInputSchema`: What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself.
 - type `ToolOutcome`: What `run` may answer with.
 - re-export `ToolResult`
 - re-export `ToolSlotMember`

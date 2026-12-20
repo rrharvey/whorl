@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.21.0.
+written against Whorl 1.22.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -196,6 +196,9 @@ What else to set depends on what the tool does:
   `inputSchema`. Every object in the schema must then set `additionalProperties: false`.
   [`configuring-an-agent.md`](./configuring-an-agent.md#strict-tool-arguments) explains
   the rules.
+- **You want typed, checked arguments.** Pass a Zod, Valibot or ArkType schema as
+  `inputSchema`. `run`'s arguments take its type, and a call that fails it never reaches
+  `run` ([Typed tool arguments](./configuring-an-agent.md#typed-tool-arguments)).
 
 Sometimes a tool's result is the whole answer, and another call to the model would add
 nothing. [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) shows how to end

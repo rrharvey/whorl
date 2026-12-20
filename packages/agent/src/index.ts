@@ -101,7 +101,20 @@ export {
   type ToolOutcome,
   type ToolSpec,
 } from './tool.js'
-export type { ToolResult, ToolSlotMember, ToolSlotWrite } from '@rrharvey/whorl-tools'
+export type {
+  ArgumentsOf,
+  SchemaIssue,
+  SchemaResult,
+  StandardToolSchema,
+  ToolInputSchema,
+} from './schema.js'
+export type {
+  ToolArguments,
+  ToolContext,
+  ToolResult,
+  ToolSlotMember,
+  ToolSlotWrite,
+} from '@rrharvey/whorl-tools'
 
 const DEFAULT_DB = 'data/agent.db'
 

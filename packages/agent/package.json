@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-agent",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "defineAgent, createAgent and tool: describe an agent once and run it anywhere",
   "license": "MIT",
   "repository": {
@@ -39,6 +39,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   }
 }

@@ -962,8 +962,10 @@ readonly description: string;
 ##### inputSchema
 
 ```ts
-readonly inputSchema: Readonly<Record<string, unknown>>;
+readonly inputSchema: ToolInputSchema;
 ```
+
+Plain JSON Schema, or a Standard Schema whose JSON Schema the model is sent.
 
 ##### name
 
@@ -1423,13 +1425,17 @@ A tool that changes something outside the conversation, such as sending an email
 
 #### Extends
 
-- `ToolSpecBase`\<`HostContext`\>
+- `ToolSpecBase`\<`HostContext`, `Schema`\>
 
 #### Type Parameters
 
 ##### HostContext
 
 `HostContext` = `unknown`
+
+##### Schema
+
+`Schema` *extends* [`ToolInputSchema`](#toolinputschema) = `PlainSchema`
 
 #### Properties
 
@@ -1476,12 +1482,18 @@ Whether calling `run` again with the same arguments after a crash is safe.
 ##### inputSchema
 
 ```ts
-readonly inputSchema: Readonly<Record<string, unknown>>;
+readonly inputSchema: Schema;
 ```
+
+The arguments the model must send: plain JSON Schema, or a schema from a
+library that implements Standard Schema and its JSON Schema extension,
+such as Zod. With the second, the model is sent the JSON Schema it
+describes, `run`'s arguments take its type, and a call whose arguments
+fail it gets an error result without `run` being called.
 
 ###### Inherited from
 
-[`ReadOnlyToolSpec`](#readonlytoolspec).[`inputSchema`](#inputschema-2)
+`ToolSpecBase.inputSchema`
 
 ##### keepNewestResults?
 
@@ -1538,7 +1550,7 @@ typed by the tool's `HostContext` parameter.
 
 ###### args
 
-[`ToolArguments`](whorl-tools.md#toolarguments)
+[`ArgumentsOf`](#argumentsof)\<`Schema`\>
 
 ###### context
 
@@ -1561,13 +1573,17 @@ A tool that only reads, such as a clock or a search.
 
 #### Extends
 
-- `ToolSpecBase`\<`HostContext`\>
+- `ToolSpecBase`\<`HostContext`, `Schema`\>
 
 #### Type Parameters
 
 ##### HostContext
 
 `HostContext` = `unknown`
+
+##### Schema
+
+`Schema` *extends* [`ToolInputSchema`](#toolinputschema) = `PlainSchema`
 
 #### Properties
 
@@ -1610,8 +1626,14 @@ How an eval replays this tool's calls. Left out, an eval uses the default for a 
 ##### inputSchema
 
 ```ts
-readonly inputSchema: Readonly<Record<string, unknown>>;
+readonly inputSchema: Schema;
 ```
+
+The arguments the model must send: plain JSON Schema, or a schema from a
+library that implements Standard Schema and its JSON Schema extension,
+such as Zod. With the second, the model is sent the JSON Schema it
+describes, `run`'s arguments take its type, and a call whose arguments
+fail it gets an error result without `run` being called.
 
 ###### Inherited from
 
@@ -1672,7 +1694,7 @@ typed by the tool's `HostContext` parameter.
 
 ###### args
 
-[`ToolArguments`](whorl-tools.md#toolarguments)
+[`ArgumentsOf`](#argumentsof)\<`Schema`\>
 
 ###### context
 
@@ -1686,6 +1708,30 @@ typed by the tool's `HostContext` parameter.
 ###### Inherited from
 
 `ToolSpecBase.run`
+
+***
+
+### SchemaIssue
+
+One problem a schema found in a value: what is wrong, and where.
+
+#### Properties
+
+##### message
+
+```ts
+readonly message: string;
+```
+
+##### path?
+
+```ts
+readonly path?: readonly (
+  | PropertyKey
+  | {
+  key: PropertyKey;
+})[];
+```
 
 ***
 
@@ -1791,6 +1837,109 @@ readonly path: string;
 ```
 
 How the skill names the file, such as `wind-thresholds.md`. Unique within the skill.
+
+***
+
+### StandardToolSchema
+
+A schema that can both check a value and describe itself as JSON Schema.
+`tool()` takes one as `inputSchema`, sends the model the JSON Schema it
+describes, and checks each call's arguments with `validate` before `run`.
+
+#### Type Parameters
+
+##### Input
+
+`Input` = `unknown`
+
+##### Output
+
+`Output` = `Input`
+
+#### Properties
+
+##### ~standard
+
+```ts
+readonly "~standard": object;
+```
+
+###### jsonSchema
+
+```ts
+readonly jsonSchema: object;
+```
+
+###### jsonSchema.input()
+
+```ts
+input(options): Record<string, unknown>;
+```
+
+###### Parameters
+
+###### options
+
+###### libraryOptions?
+
+`Record`\<`string`, `unknown`\>
+
+###### target
+
+`string`
+
+###### Returns
+
+`Record`\<`string`, `unknown`\>
+
+###### types?
+
+```ts
+readonly types?: object;
+```
+
+###### types.input
+
+```ts
+readonly input: Input;
+```
+
+###### types.output
+
+```ts
+readonly output: Output;
+```
+
+###### vendor
+
+```ts
+readonly vendor: string;
+```
+
+###### version
+
+```ts
+readonly version: 1;
+```
+
+###### validate()
+
+```ts
+validate(value): 
+  | SchemaResult<Output>
+| Promise<SchemaResult<Output>>;
+```
+
+###### Parameters
+
+###### value
+
+`unknown`
+
+###### Returns
+
+  \| [`SchemaResult`](#schemaresult)\<`Output`\>
+  \| `Promise`\<[`SchemaResult`](#schemaresult)\<`Output`\>\>
 
 ***
 
@@ -1906,6 +2055,57 @@ Anything `defineAgent` takes in `tools`: a tool the server runs, or one the clie
 
 ***
 
+### ArgumentsOf
+
+```ts
+type ArgumentsOf<Schema> = Schema extends StandardToolSchema<unknown, infer Output> ? Output : ToolArguments;
+```
+
+The arguments `run` receives for a schema: the schema's output type, or plain JSON.
+
+#### Type Parameters
+
+##### Schema
+
+`Schema` *extends* [`ToolInputSchema`](#toolinputschema)
+
+***
+
+### SchemaResult
+
+```ts
+type SchemaResult<Output> = 
+  | {
+  issues?: undefined;
+  value: Output;
+}
+  | {
+  issues: readonly SchemaIssue[];
+};
+```
+
+A schema's answer for one value: the parsed value, or the issues it found.
+
+#### Type Parameters
+
+##### Output
+
+`Output`
+
+***
+
+### ToolInputSchema
+
+```ts
+type ToolInputSchema = 
+  | Readonly<Record<string, unknown>>
+  | StandardToolSchema;
+```
+
+What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself.
+
+***
+
 ### ToolOutcome
 
 ```ts
@@ -1919,9 +2119,9 @@ What `run` may answer with. A plain string is shorthand for `{ content: string }
 ### ToolSpec
 
 ```ts
-type ToolSpec<HostContext> = 
-  | ReadOnlyToolSpec<HostContext>
-| EffectfulToolSpec<HostContext>;
+type ToolSpec<HostContext, Schema> = 
+  | ReadOnlyToolSpec<HostContext, Schema>
+| EffectfulToolSpec<HostContext, Schema>;
 ```
 
 What `tool` needs to build a tool: its name, description, input schema and `run` function.
@@ -1931,6 +2131,10 @@ What `tool` needs to build a tool: its name, description, input schema and `run`
 ##### HostContext
 
 `HostContext` = `unknown`
+
+##### Schema
+
+`Schema` *extends* [`ToolInputSchema`](#toolinputschema) = `PlainSchema`
 
 ## Variables
 
@@ -2176,11 +2380,17 @@ continues the same conversation.
 ### tool()
 
 ```ts
-function tool<HostContext>(spec): ToolHandler;
+function tool<HostContext, Schema>(spec): ToolHandler;
 ```
 
-Builds a tool the model can call from a name, a description, a JSON schema
-and a function. `run` may return the text the model reads, or a full result.
+Builds a tool the model can call from a name, a description, an input
+schema and a function. `run` may return the text the model reads, or a full
+result.
+
+With a Standard Schema such as a Zod object as `inputSchema`, `run`'s
+arguments are typed from it. To type `context.host` as well, annotate the
+context parameter, `(args, context: ToolContext<Db>) => ...`, because a type
+argument written out by hand stops TypeScript from inferring the schema's.
 
 #### Type Parameters
 
@@ -2188,11 +2398,15 @@ and a function. `run` may return the text the model reads, or a full result.
 
 `HostContext` = `unknown`
 
+##### Schema
+
+`Schema` *extends* [`ToolInputSchema`](#toolinputschema) = `Readonly`\<`Record`\<`string`, `unknown`\>\>
+
 #### Parameters
 
 ##### spec
 
-[`ToolSpec`](#toolspec)\<`HostContext`\>
+[`ToolSpec`](#toolspec)\<`HostContext`, `Schema`\>
 
 #### Returns
 
@@ -2299,6 +2513,18 @@ Re-exports [PriceSheet](whorl-metrics.md#pricesheet)
 ### staticPriceSheet
 
 Re-exports [staticPriceSheet](whorl-metrics.md#staticpricesheet)
+
+***
+
+### ToolArguments
+
+Re-exports [ToolArguments](whorl-tools.md#toolarguments)
+
+***
+
+### ToolContext
+
+Re-exports [ToolContext](whorl-tools.md#toolcontext)
 
 ***
 

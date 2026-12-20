@@ -19,6 +19,7 @@ catalog:
   vite: ^8.2.0
   vite-plugin-solid: ^2.11.14
   vitest: ^4.1.10
+  zod: ^4.6.7
 
 # TypeDoc reads code through the TypeScript compiler's JavaScript API, which
 # TypeScript 7 does not have. tools/api-docs uses this TypeScript 6 copy for

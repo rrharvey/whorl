@@ -240,6 +240,42 @@ The policy keeps each kept result with the call that asked for it. A result mark
 `isError` takes no place, and a result past the count is trimmed like any other.
 [`default-assembly-policy.md`](./default-assembly-policy.md) gives the full rule.
 
+## Typed tool arguments
+
+Write a tool's schema once with a library that implements
+[Standard Schema](https://standardschema.dev) and its JSON Schema extension, such as Zod,
+Valibot or ArkType, and pass it as `inputSchema`. `run`'s arguments then take the
+schema's type, with defaults filled in.
+
+<!-- docs-check setup
+declare function readForecast(city: string, days: number): Promise<string>
+-->
+
+```ts
+import { tool } from '@rrharvey/whorl-agent'
+import { z } from 'zod'
+
+const forecast = tool({
+  name: 'get_forecast',
+  description: 'The forecast for a city.',
+  inputSchema: z.object({ city: z.string(), days: z.number().int().max(7).default(1) }),
+  run: ({ city, days }) => readForecast(city, days),
+})
+```
+
+- **The model sees plain JSON Schema.** `tool()` asks the schema for its draft 2020-12
+  JSON Schema and records that, so the context record and the dev tools read the same as
+  for a hand-written schema.
+- **Arguments are checked before `run`.** A call that fails the schema gets an error
+  result naming each problem, and the model can correct the call. `run` is never called
+  with it.
+- **The host value needs an annotation.** Writing `tool<Db>(...)` by hand stops
+  TypeScript from inferring the schema's type, so type the host value on the parameter:
+  `run: (args, context: ToolContext<Db>) => ...`.
+
+Whorl depends on no schema library ([record 0054](./decisions/0054-tools-take-a-standard-schema-through-types-alone.md)).
+A library that cannot describe itself as JSON Schema is refused when the tool is built.
+
 ## Strict tool arguments
 
 A model usually sends arguments that match a tool's `inputSchema`, but nothing makes it.
