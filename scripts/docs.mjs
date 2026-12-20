@@ -430,6 +430,7 @@ function checkExamples(examples, problems) {
       types: ['node'],
       paths: {
         '@rrharvey/whorl-*': [relative(dir, join(ROOT, 'packages', '*', 'src', 'index.ts'))],
+        ...subpathEntries(dir),
       },
     },
     include: ['**/*.ts'],
@@ -537,6 +538,27 @@ function globPattern(glob) {
     })
     .join('')
   return new RegExp(`^${body}$`)
+}
+
+/**
+ * A path for each subpath entry a package exports, such as
+ * `@rrharvey/whorl-run/testing`, pointing at the source file it is built from.
+ */
+function subpathEntries(dir) {
+  const paths = {}
+  for (const name of readdirSync(join(ROOT, 'packages'))) {
+    const manifestPath = join(ROOT, 'packages', name, 'package.json')
+    if (!existsSync(manifestPath)) continue
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    for (const [key, target] of Object.entries(manifest.exports ?? {})) {
+      if (key === '.' || typeof target !== 'object' || typeof target.default !== 'string') continue
+      const source = target.default.replace(/^\.\/dist\//, 'src/').replace(/\.js$/, '.ts')
+      paths[`${manifest.name}/${key.slice(2)}`] = [
+        relative(dir, join(ROOT, 'packages', name, source)),
+      ]
+    }
+  }
+  return paths
 }
 
 /** Every file git knows about, as repo-relative paths. */

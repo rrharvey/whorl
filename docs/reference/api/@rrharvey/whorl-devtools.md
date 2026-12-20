@@ -2251,7 +2251,7 @@ Bytes of stored reasoning the block carries back to the provider that wrote it.
 ##### region
 
 ```ts
-readonly region: "slots" | "system" | "transcript" | "notes";
+readonly region: "system" | "slots" | "transcript" | "notes";
 ```
 
 Where the block sits. `notes` is the user block of guardrail notes the

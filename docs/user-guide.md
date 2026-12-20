@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.17.0.
+written against Whorl 1.18.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -408,6 +408,7 @@ behaves:
 | When you want to…                                    | Read                                                                                                              |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                      |
+| Test the agent without an API key                    | [`testing.md`](./testing.md)                                                                                      |
 | Serve real users over HTTP                           | [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service), then [`hosting.md`](./hosting.md) |
 | Run several agents from one host                     | [`serving-several-agents.md`](./serving-several-agents.md)                                                        |
 | Move from SQLite to Postgres                         | [`postgres.md`](./postgres.md) and [`running-on-several-machines.md`](./running-on-several-machines.md)           |

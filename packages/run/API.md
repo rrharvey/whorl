@@ -308,3 +308,17 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-run.md) has the fu
 - function `unknownPart(part: never): never`: The `default` arm of a switch over RenderedPart.
 - const `UNTRUSTED_DATA_TAG: "untrusted_data"`: The tag around content the host cannot vouch for.
 - function `utf8Bytes(text: string): number`: Byte length as UTF-8, which is what `ContentPart.bytes` means.
+
+## @rrharvey/whorl-run/testing
+
+Imported from `@rrharvey/whorl-run/testing`. The [reference page](../../docs/reference/api/@rrharvey/whorl-run/testing.md) has the full comments.
+
+- const `SCRIPTED_PROVIDER_ID: "scripted"`: The provider id the scripted renderer and adapter both carry.
+- const `SCRIPTED_RENDERER_VERSION: "scripted/json@1"`: The scripted renderer's version, recorded on every request it renders.
+- interface `ScriptedAnswer`: One answer from the scripted model.
+- interface `ScriptedCall`: A tool call a script asks for.
+- interface `ScriptedMessage`: One block of a scripted request, as the script sees it.
+- function `scriptedModel(script: ScriptStep | readonly ScriptStep[]): ScriptedModel`: A model that answers from a script, for tests and examples that need no API key.
+- interface `ScriptedModel`: A renderer and an adapter that answer from a script, plus every request sent.
+- interface `ScriptedRequest`: What a script function is told about the request it answers.
+- type `ScriptStep`: One step of a script: a fixed answer, or a function that reads the request and answers.

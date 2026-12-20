@@ -1,9 +1,8 @@
 /**
  * A scripted {@link ModelAdapter}, for tests.
  *
- * Not exported from `index.ts`. It is a test double, not public surface — a
- * host that wants a fake writes one, and shipping this would make its script
- * shape something we had to keep working.
+ * Not exported. Whorl's own tests script it directly, and hosts get
+ * `scriptedModel` from the `testing` entry, which answers through this.
  */
 
 import type { ToolCall } from '@rrharvey/whorl-conversation'
