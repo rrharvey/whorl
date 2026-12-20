@@ -28,7 +28,7 @@ The [reference page](../../docs/reference/api/@rrharvey/whorl-slots.md) has the 
 - type `SlotEviction`: Which members leave when a `set` slot has more than its budget allows.
 - type `SlotMember`: What a member actually is: a `ref` a resolver reads later, or an inline `value` rendered as recorded.
 - type `SlotOperation`: One change to a slot's contents: set, clear, add, or remove.
-- type `SlotOrder`: How members are laid out when rendered.
+- type `SlotOrder`: How members are laid out when rendered: in the order they were first added (`insertion`), or by when each was last written (`recency`).
 - type `SlotPosition`: Which side of the conversation a slot's members go on in each request.
 - type `SlotScope`: Where an operation on this slot may be written.
 - type `SlotShape`: Which operations a slot accepts.

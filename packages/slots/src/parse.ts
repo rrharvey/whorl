@@ -82,14 +82,7 @@ function parseOrder(value: unknown, issues: string[]): SlotOrder | undefined {
   if (value['kind'] === 'insertion' || value['kind'] === 'recency') {
     return { kind: value['kind'] }
   }
-  if (value['kind'] === 'rank') {
-    if (!isNonEmptyString(value['field'])) {
-      issues.push('order.field must be a non-empty string when order.kind is rank')
-      return undefined
-    }
-    return { kind: 'rank', field: value['field'] }
-  }
-  issues.push('order.kind must be one of: insertion, recency, rank')
+  issues.push('order.kind must be one of: insertion, recency')
   return undefined
 }
 
