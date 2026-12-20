@@ -121,8 +121,3 @@ can change in a point release.
   keep every fault.
 - [0020](./decisions/0020-diagnostics-sends-shape-never-content.md): diagnostics sends
   the shape of content, never the content.
-
-## Open issues
-
-- Durable events for faults ([#37](https://github.com/rrharvey/whorl/issues/37))
-- [Delta](./glossary.md#delta) text in sampled traces ([#38](https://github.com/rrharvey/whorl/issues/38))

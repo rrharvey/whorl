@@ -167,8 +167,7 @@ the two cannot drift apart.
 
 - **Appends commit one at a time across the server.** Postgres takes one server-wide lock
   while it commits a transaction that sent a notification, for about one disk [flush](./glossary.md#flush).
-  Hundreds of appends per second fit comfortably. Past that, this is the first limit
-  ([#51](https://github.com/rrharvey/whorl/issues/51)).
+  Hundreds of appends per second fit comfortably. Past that, this is the first limit.
 - **Each driver holds one connection beyond its pool**, for the listener.
 - **Deleting a conversation is a `DELETE`**, the same as SQLite. Postgres reclaims the
   space later, during its routine cleanup of dead rows.
@@ -199,7 +198,6 @@ Each test gets a fresh schema and drops it when it finishes. The test files:
 
 ## Open issues
 
-- NOTIFY write ceiling ([#51](https://github.com/rrharvey/whorl/issues/51))
 - Schema migrations ([#52](https://github.com/rrharvey/whorl/issues/52))
 - Async SQLite store reads ([#53](https://github.com/rrharvey/whorl/issues/53))
 - NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))

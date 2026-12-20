@@ -122,7 +122,3 @@ Each reader declares what it may fetch, through the same tags:
 Audit holds proof of content, never content. When a conversation is deleted, its blobs
 go, and audit's references stop resolving. Do not plan to read message text out of an
 audit record years later.
-
-## Open issues
-
-- Extended tag vocabulary ([#23](https://github.com/rrharvey/whorl/issues/23))

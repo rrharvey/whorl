@@ -152,4 +152,3 @@ its input.
 - Headroom at 5% ([#27](https://github.com/rrharvey/whorl/issues/27))
 - Accurate estimator as an opt-in ([#28](https://github.com/rrharvey/whorl/issues/28))
 - Where `includeDate` belongs ([#29](https://github.com/rrharvey/whorl/issues/29))
-- Secret marker in member [renderers](./glossary.md#renderer) ([#30](https://github.com/rrharvey/whorl/issues/30))
