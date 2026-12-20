@@ -102,6 +102,14 @@ spread: `defineAgent({ ...weather, model: 'small-model' })`.
 
 #### Properties
 
+##### assembly
+
+```ts
+readonly assembly: AgentAssemblyOptions;
+```
+
+The extra assembly settings. Empty when the definition sets none.
+
 ##### budgetLimit
 
 ```ts
@@ -144,6 +152,12 @@ readonly model: string;
 
 ```ts
 readonly name?: string;
+```
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
 ```
 
 ##### resolvers
@@ -224,6 +238,16 @@ Everything an agent definition holds. Pass it to `defineAgent`.
 
 #### Properties
 
+##### assembly?
+
+```ts
+readonly assembly?: AgentAssemblyOptions;
+```
+
+More settings for the assembly policy, such as the estimator, the
+headroom or whether the date is included. Each one left out keeps the
+policy's default.
+
 ##### budgetLimit?
 
 ```ts
@@ -302,6 +326,16 @@ readonly name?: string;
 The agent's name, such as `weather`. Written on every run's `run.started`,
 and the name a host serving several agents binds each conversation to.
 Leave it out for a host that runs one agent and binds nothing.
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Leave it out for
+`DEFAULT_POLICY`. A replay of a run uses the same definition, so it
+rebuilds requests with the same policy.
 
 ##### resolvers?
 
@@ -516,6 +550,20 @@ The model every step calls, unless [stepSettings](whorl-run.md#stepsettings-2) p
 ###### Inherited from
 
 [`TurnRequest`](whorl-run.md#turnrequest).[`model`](whorl-run.md#model-8)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+replay of a run has to use the policy that ran it, or the rebuilt request
+will not match the recorded one.
+
+###### Inherited from
+
+[`TurnRequest`](whorl-run.md#turnrequest).[`policy`](whorl-run.md#policy-1)
 
 ##### renderer
 
@@ -746,6 +794,20 @@ readonly adapter: ModelAdapter;
 
 [`AgentServeOptions`](#agentserveoptions).[`adapter`](#adapter-2)
 
+##### assembly?
+
+```ts
+readonly assembly?: AgentAssemblyOptions;
+```
+
+More settings for the assembly policy, such as the estimator, the
+headroom or whether the date is included. Each one left out keeps the
+policy's default.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`assembly`](#assembly-1)
+
 ##### budgetLimit?
 
 ```ts
@@ -898,6 +960,20 @@ Leave it out for a host that runs one agent and binds nothing.
 ###### Inherited from
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`name`](#name-1)
+
+##### policy?
+
+```ts
+readonly policy?: AssemblyPolicy;
+```
+
+Decides what each step's request holds. Leave it out for
+`DEFAULT_POLICY`. A replay of a run uses the same definition, so it
+rebuilds requests with the same policy.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`policy`](#policy-1)
 
 ##### prices?
 
@@ -1449,6 +1525,25 @@ readonly path: string;
 How the skill names the file, such as `wind-thresholds.md`. Unique within the skill.
 
 ## Type Aliases
+
+### AgentAssemblyOptions
+
+```ts
+type AgentAssemblyOptions = Pick<AssemblyConfig, 
+  | "headroom"
+  | "estimator"
+  | "restatementSteps"
+  | "includeDate"
+  | "includeInterrupted"
+  | "placementPolicy"
+| "defaultSuspensionTimeoutMs">;
+```
+
+The assembly settings a definition passes through as they are. The fields
+the definition sets itself, such as the system prompt, the budget and the
+step limits, have options of their own.
+
+***
 
 ### AgentRunOptions
 

@@ -68,8 +68,11 @@ A policy is an object with an `id`, a numeric `version`, and two functions:
 A policy reads its input and its configuration and nothing else. The input holds the
 path, the slots, any summaries in force, the step index, and the model and its settings.
 The only clock is `assembledAt`, a time the loop takes once per step and records. Bump
-`version` whenever the policy's behavior changes. Pass your own policy as `policy` to
-`runTurn`. Without one, the loop uses `DEFAULT_POLICY`.
+`version` whenever the policy's behavior changes. Set your own policy as `policy` on the
+agent definition, and every host that runs the agent uses it: `runTurn`, `createHttpHost`,
+`whorl-dev` and replays. Without one, the loop uses `DEFAULT_POLICY`. The definition's
+`assembly` field passes more settings to the policy, such as the estimator and the
+headroom.
 
 [Record 0033](./decisions/0033-assembly-decides-then-renders.md) explains why deciding
 and rendering are separate.

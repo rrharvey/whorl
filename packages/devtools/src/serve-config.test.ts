@@ -17,6 +17,12 @@ describe('checking what whorl-dev loads', () => {
     expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
   })
 
+  it('takes a host with its own assembly policy', () => {
+    const policy = { id: 'test/custom', version: 1, decide: () => ({}), replay: () => [] }
+    const config = { db: 'data/agent.db', hostOptions: { ...HOST, policy } }
+    expect(checkServeConfig(config, 'devtools.local.mjs')).toBe(config)
+  })
+
   it('takes a config with no host, which only reads', () => {
     expect(checkServeConfig({ db: 'data/agent.db' }, 'devtools.local.mjs')).toEqual({
       db: 'data/agent.db',

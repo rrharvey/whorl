@@ -55,6 +55,7 @@ import {
 export {
   agentRunOptions,
   defineAgent,
+  type AgentAssemblyOptions,
   type AgentDefinition,
   type AgentDefinitionOptions,
   type AgentProvider,

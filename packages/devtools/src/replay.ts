@@ -56,6 +56,7 @@ export async function runReplay(
     ...(host.tools === undefined ? {} : { tools: host.tools }),
     ...(host.guardrails === undefined ? {} : { guardrails: host.guardrails }),
     ...(host.guardrail === undefined ? {} : { guardrail: host.guardrail }),
+    ...(host.policy === undefined ? {} : { policy: host.policy }),
     ...input,
   })
 }

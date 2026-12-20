@@ -49,6 +49,12 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `guardrails`          | Checks on each covered step's text before it is sent or stored, in order    |
 | `skills`              | Instructions the model loads when a task needs them. See "Skills"           |
 | `skillLimit`          | How many skill loads stay in view when old turns are trimmed. Defaults to 4 |
+| `policy`              | The assembly policy. Defaults to `DEFAULT_POLICY`                           |
+| `assembly`            | More policy settings, such as `estimator`, `headroom` and `includeDate`     |
+
+`createHttpHost`, `whorl-dev`, `runTurn` and replays all take the definition's `policy`
+and `assembly` through `agentRunOptions`, so every host runs the same policy and a replay
+rebuilds requests the way the run built them.
 
 ## Slots, resolvers and hooks
 

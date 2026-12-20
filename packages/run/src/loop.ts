@@ -211,6 +211,11 @@ export interface TurnRequest {
   readonly guardrails?: readonly Guardrail[]
   /** @deprecated Use `guardrails`. A single check is read as a list of one. */
   readonly guardrail?: Guardrail
+  /**
+   * Decides what each step's request holds. Defaults to `DEFAULT_POLICY`. A
+   * replay of a run has to use the policy that ran it, or the rebuilt request
+   * will not match the recorded one.
+   */
   readonly policy?: AssemblyPolicy
   /**
    * Answers every tool call in place of the registry, and is what makes this
@@ -285,6 +290,7 @@ export type AgentRunConfig = Pick<
   | 'hooks'
   | 'guardrails'
   | 'guardrail'
+  | 'policy'
 >
 
 /** A turn that ended with an answer at the conversation's new head. */

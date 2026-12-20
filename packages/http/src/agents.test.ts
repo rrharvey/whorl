@@ -14,6 +14,7 @@ import {
 } from '@rrharvey/whorl-events'
 import type { StorageDriver } from '@rrharvey/whorl-log'
 import {
+  DEFAULT_POLICY,
   inlineText,
   readStream,
   RUN_STARTED,
@@ -379,5 +380,30 @@ describe('a host serving one agent', () => {
     await settledTexts(store, 'conv_w', 2)
     expect((await events(store, 'conv_w'))[0]?.payload).toStrictEqual({ agent: 'weather' })
     expect(await runAgent(store, 'conv_w', run)).toBe('weather')
+  })
+})
+
+describe('an agent with its own assembly policy', () => {
+  it('assembles every step with that policy', async () => {
+    const store = driver()
+    let decided = 0
+    const host = createHttpHost({
+      driver: store,
+      identity,
+      secretHashKey: SECRET_HASH_KEY,
+      ...agent('counted'),
+      policy: {
+        ...DEFAULT_POLICY,
+        id: 'test/counting',
+        decide(input, config) {
+          decided += 1
+          return DEFAULT_POLICY.decide(input, config)
+        },
+      },
+    })
+    hosts.push(host)
+    await accepted(await send(host, 'conv_p', { text: 'hello', expectedHeadNodeId: null }))
+    expect(await settledTexts(store, 'conv_p', 2)).toStrictEqual(['hello', 'counted'])
+    expect(decided).toBe(1)
   })
 })

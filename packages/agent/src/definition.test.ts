@@ -1,4 +1,5 @@
 import {
+  DEFAULT_POLICY,
   inlineText,
   type Guardrail,
   type ModelAdapter,
@@ -99,6 +100,7 @@ describe('defineAgent', () => {
       guardrails: [],
       skills: [],
       skillLimit: 4,
+      assembly: {},
     })
     expect(Object.isFrozen(weather)).toBe(true)
   })
@@ -221,6 +223,29 @@ describe('defineAgent', () => {
     )
     const weather = defineAgent({ model: 'm', systemPrompt: 'p', toolConcurrency: 2 })
     expect(agentRunOptions(weather, PROVIDER).assembly.toolConcurrency).toBe(2)
+  })
+
+  it('hands its own policy and assembly settings to the run', () => {
+    const policy = { ...DEFAULT_POLICY, id: 'test/custom' }
+    const weather = defineAgent({
+      model: 'm',
+      systemPrompt: 'p',
+      budgetLimit: 50_000,
+      policy,
+      assembly: { includeDate: false, headroom: 0.2 },
+    })
+    const options = agentRunOptions(weather, PROVIDER)
+    expect(options.policy).toBe(policy)
+    expect(options.assembly).toMatchObject({
+      includeDate: false,
+      headroom: 0.2,
+      budgetLimit: 50_000,
+    })
+  })
+
+  it('hands no policy to the run when it sets none', () => {
+    const weather = defineAgent({ model: 'm', systemPrompt: 'p' })
+    expect('policy' in agentRunOptions(weather, PROVIDER)).toBe(false)
   })
 })
 
