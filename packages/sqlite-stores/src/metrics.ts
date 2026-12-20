@@ -122,7 +122,7 @@ export class SqliteMetricsStore implements MetricsStore {
     })
   }
 
-  get(reader: string, id: string): MetricsRecord | undefined {
+  async get(reader: string, id: string): Promise<MetricsRecord | undefined> {
     const row = this.#database
       .prepare('SELECT record FROM metrics_records WHERE reader = ? AND id = ?')
       .get(reader, id)
@@ -136,7 +136,7 @@ export class SqliteMetricsStore implements MetricsStore {
    * an expired tool call is recorded from the conversation's stream but names
    * the run whose call it was.
    */
-  records(query: MetricsQuery = {}): readonly MetricsRecord[] {
+  async records(query: MetricsQuery = {}): Promise<readonly MetricsRecord[]> {
     const { limit } = query
     if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
       throw new RangeError(`limit must be a positive integer, got ${limit}`)
@@ -161,10 +161,23 @@ export class SqliteMetricsStore implements MetricsStore {
     return rows.map((row) => parse(row['record']))
   }
 
-  get size(): number {
-    return asInteger(
-      this.#database.prepare('SELECT COUNT(*) AS n FROM metrics_records').get()?.['n'],
-    )
+  /** How many rows the query selects, reading none of them. `limit` is ignored. */
+  async count(query: MetricsQuery = {}): Promise<number> {
+    const row = this.#database
+      .prepare(
+        `SELECT COUNT(*) AS n FROM metrics_records
+         WHERE (?1 IS NULL OR reader = ?1)
+           AND (?2 IS NULL OR tenant = ?2)
+           AND (?3 IS NULL OR conversation = ?3)
+           AND (?4 IS NULL OR run = ?4)`,
+      )
+      .get(
+        query.reader ?? null,
+        query.tenantId ?? null,
+        query.conversationId ?? null,
+        query.runId ?? null,
+      )
+    return asInteger(row?.['n'])
   }
 
   /**
@@ -182,8 +195,8 @@ export class SqliteMetricsStore implements MetricsStore {
    * So a query naming a run but no conversation reads every row for the reader.
    * That is fine for one machine's database and would not be for a real one.
    */
-  totals(query: TotalsQuery = {}): MetricsTotals {
-    const scoped = this.records({
+  async totals(query: TotalsQuery = {}): Promise<MetricsTotals> {
+    const scoped = await this.records({
       ...(query.reader === undefined ? {} : { reader: query.reader }),
       ...(query.conversationId === undefined ? {} : { conversationId: query.conversationId }),
     })

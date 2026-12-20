@@ -84,22 +84,6 @@ itself. The projection above then writes none.
 
 `AuditStore.savesCheckpoint`
 
-#### Accessors
-
-##### size
-
-###### Get Signature
-
-```ts
-get size(): number;
-```
-
-Every record held, for parity with the memory store.
-
-###### Returns
-
-`number`
-
 #### Methods
 
 ##### append()
@@ -128,7 +112,7 @@ folding the same event twice leaves one record.
 ##### count()
 
 ```ts
-count(query?): number;
+count(query?): Promise<number>;
 ```
 
 How many records the query selects, without reading any of them.
@@ -145,12 +129,12 @@ the size of before deciding how much of it to pull back. `limit` is ignored.
 
 ###### Returns
 
-`number`
+`Promise`\<`number`\>
 
 ##### get()
 
 ```ts
-get(reader, id): AuditRecord | undefined;
+get(reader, id): Promise<AuditRecord | undefined>;
 ```
 
 ###### Parameters
@@ -165,12 +149,12 @@ get(reader, id): AuditRecord | undefined;
 
 ###### Returns
 
-[`AuditRecord`](whorl-audit.md#auditrecord) \| `undefined`
+`Promise`\<[`AuditRecord`](whorl-audit.md#auditrecord) \| `undefined`\>
 
 ##### records()
 
 ```ts
-records(query?): readonly AuditRecord[];
+records(query?): Promise<readonly AuditRecord[]>;
 ```
 
 The trail, grouped by reader, then conversation, then run, and within a run
@@ -189,7 +173,7 @@ trail would read it back differently, and a rebuild would reorder it.
 
 ###### Returns
 
-readonly [`AuditRecord`](whorl-audit.md#auditrecord)[]
+`Promise`\<readonly [`AuditRecord`](whorl-audit.md#auditrecord)[]\>
 
 ***
 
@@ -562,20 +546,6 @@ itself. The projection above then writes none.
 
 `EvalStore.savesCheckpoint`
 
-#### Accessors
-
-##### size
-
-###### Get Signature
-
-```ts
-get size(): number;
-```
-
-###### Returns
-
-`number`
-
 #### Methods
 
 ##### append()
@@ -601,10 +571,22 @@ folding the same event twice leaves one record.
 
 `EvalStore.append`
 
+##### count()
+
+```ts
+count(): Promise<number>;
+```
+
+How many rows the store holds.
+
+###### Returns
+
+`Promise`\<`number`\>
+
 ##### distributions()
 
 ```ts
-distributions(execution, query?): readonly VariantDistribution[];
+distributions(execution, query?): Promise<readonly VariantDistribution[]>;
 ```
 
 One execution's results, per variant and per case.
@@ -626,12 +608,12 @@ reuses one too. A variance written here in SQL would be a second answer to
 
 ###### Returns
 
-readonly [`VariantDistribution`](whorl-eval.md#variantdistribution)[]
+`Promise`\<readonly [`VariantDistribution`](whorl-eval.md#variantdistribution)[]\>
 
 ##### get()
 
 ```ts
-get(reader, id): ScoreRecord | undefined;
+get(reader, id): Promise<ScoreRecord | undefined>;
 ```
 
 ###### Parameters
@@ -646,12 +628,12 @@ get(reader, id): ScoreRecord | undefined;
 
 ###### Returns
 
-[`ScoreRecord`](whorl-eval.md#scorerecord) \| `undefined`
+`Promise`\<[`ScoreRecord`](whorl-eval.md#scorerecord) \| `undefined`\>
 
 ##### records()
 
 ```ts
-records(query?): readonly ScoreRecord[];
+records(query?): Promise<readonly ScoreRecord[]>;
 ```
 
 Every row the query selects, ordered by reader, then conversation, then run,
@@ -673,12 +655,12 @@ Sub-runs are included. A compaction that failed is a real fact, and it is
 
 ###### Returns
 
-readonly [`ScoreRecord`](whorl-eval.md#scorerecord)[]
+`Promise`\<readonly [`ScoreRecord`](whorl-eval.md#scorerecord)[]\>
 
 ##### summarize()
 
 ```ts
-summarize(query?): readonly ScoreSummary[];
+summarize(query?): Promise<readonly ScoreSummary[]>;
 ```
 
 What the query selects, grouped by scorer and version.
@@ -697,7 +679,7 @@ default lives.
 
 ###### Returns
 
-readonly [`ScoreSummary`](whorl-eval.md#scoresummary)[]
+`Promise`\<readonly [`ScoreSummary`](whorl-eval.md#scoresummary)[]\>
 
 ***
 
@@ -1075,20 +1057,6 @@ itself. The projection above then writes none.
 
 `MetricsStore.savesCheckpoint`
 
-#### Accessors
-
-##### size
-
-###### Get Signature
-
-```ts
-get size(): number;
-```
-
-###### Returns
-
-`number`
-
 #### Methods
 
 ##### append()
@@ -1114,10 +1082,28 @@ folding the same event twice leaves one record.
 
 `MetricsStore.append`
 
+##### count()
+
+```ts
+count(query?): Promise<number>;
+```
+
+How many rows the query selects, reading none of them. `limit` is ignored.
+
+###### Parameters
+
+###### query?
+
+[`MetricsQuery`](#metricsquery) = `{}`
+
+###### Returns
+
+`Promise`\<`number`\>
+
 ##### get()
 
 ```ts
-get(reader, id): MetricsRecord | undefined;
+get(reader, id): Promise<MetricsRecord | undefined>;
 ```
 
 ###### Parameters
@@ -1132,12 +1118,12 @@ get(reader, id): MetricsRecord | undefined;
 
 ###### Returns
 
-[`MetricsRecord`](whorl-metrics.md#metricsrecord) \| `undefined`
+`Promise`\<[`MetricsRecord`](whorl-metrics.md#metricsrecord) \| `undefined`\>
 
 ##### records()
 
 ```ts
-records(query?): readonly MetricsRecord[];
+records(query?): Promise<readonly MetricsRecord[]>;
 ```
 
 Every row the query selects, ordered the same way the audit store's are:
@@ -1154,12 +1140,12 @@ the run whose call it was.
 
 ###### Returns
 
-readonly [`MetricsRecord`](whorl-metrics.md#metricsrecord)[]
+`Promise`\<readonly [`MetricsRecord`](whorl-metrics.md#metricsrecord)[]\>
 
 ##### totals()
 
 ```ts
-totals(query?): MetricsTotals;
+totals(query?): Promise<MetricsTotals>;
 ```
 
 What the query selects, added up.
@@ -1184,7 +1170,7 @@ That is fine for one machine's database and would not be for a real one.
 
 ###### Returns
 
-[`MetricsTotals`](whorl-metrics.md#metricstotals)
+`Promise`\<[`MetricsTotals`](whorl-metrics.md#metricstotals)\>
 
 ## Interfaces
 

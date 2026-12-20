@@ -148,8 +148,8 @@ const spend = await meter.totals({ conversationId })
 ```
 
 - **Every store opens with an async `open`, and every read returns a promise.** The
-  SQLite stores answer reads synchronously. The [experiment](./glossary.md#experiment) runner accepts either kind of
-  metrics store.
+  SQLite stores' reads take the same arguments and return promises too, so code moves
+  from one family to the other with no change but how each store is made.
 - **Rows and the [checkpoint](./glossary.md#checkpoint) commit together.** The audit, metrics and eval stores write a
   batch and the reader's checkpoint in one transaction, through `saveCheckpointWith`
   from the driver package. [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)
@@ -200,5 +200,4 @@ Each test gets a fresh schema and drops it when it finishes. The test files:
 ## Open issues
 
 - Schema migrations for both drivers and the stores ([#52](https://github.com/rrharvey/whorl/issues/52))
-- One read signature for both store families ([#53](https://github.com/rrharvey/whorl/issues/53))
 - NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))
