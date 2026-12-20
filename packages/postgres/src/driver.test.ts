@@ -18,6 +18,7 @@ import { openWriter } from '@rrharvey/whorl/log/advanced'
 import { Client, Pool } from 'pg'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PostgresDriver } from './driver.js'
+import { migrateSchema, schemaNames } from './schema.js'
 import {
   POSTGRES_URL,
   dropSchemasAfterAll,
@@ -252,6 +253,69 @@ describe.skipIf(POSTGRES_URL === undefined)('postgres, connecting', () => {
     await expect(
       PostgresDriver.connect({ connectionString: postgresUrl(), schema }),
     ).rejects.toThrow(/schema version 99/)
+  })
+
+  it('migrates a schema an older version wrote, and keeps its records', async () => {
+    const schema = freshSchema()
+    const driver = await PostgresDriver.connect({ connectionString: postgresUrl(), schema })
+    const writer = await openWriter(driver, conversation)
+    await writer.appendDurable(encode('{"type":"note"}'))
+    await driver.close()
+
+    // The tables have had one shape so far, so a made-up version 2 gives
+    // `streams` a label, and opening the version 1 schema with it runs the step.
+    const pool = new Pool({ connectionString: postgresUrl() })
+    const client = await pool.connect()
+    try {
+      await migrateSchema(client, schemaNames(schema), 2, [
+        {
+          version: 2,
+          description: 'add a label to each stream',
+          up: async ({ client: c, quotedSchema }) => {
+            await c.query(
+              `ALTER TABLE ${quotedSchema}.streams ADD COLUMN label text NOT NULL DEFAULT ''`,
+            )
+          },
+        },
+      ])
+      const meta = await client.query(`SELECT version FROM ${schema}.meta`)
+      expect(meta.rows).toStrictEqual([{ version: 2 }])
+      const label = await client.query(`SELECT label FROM ${schema}.streams`)
+      expect(label.rows.length).toBeGreaterThan(0)
+    } finally {
+      client.release()
+      await pool.end()
+    }
+    await expect(
+      PostgresDriver.connect({ connectionString: postgresUrl(), schema }),
+    ).rejects.toThrow(/newer than this build's 1/)
+  })
+
+  it('rolls a failed migration back', async () => {
+    const schema = freshSchema()
+    const driver = await PostgresDriver.connect({ connectionString: postgresUrl(), schema })
+    await driver.close()
+    const pool = new Pool({ connectionString: postgresUrl() })
+    const client = await pool.connect()
+    try {
+      await expect(
+        migrateSchema(client, schemaNames(schema), 2, [
+          {
+            version: 2,
+            description: 'a step that fails halfway',
+            up: async ({ client: c, quotedSchema }) => {
+              await c.query(`ALTER TABLE ${quotedSchema}.streams ADD COLUMN label text`)
+              throw new Error('disk full')
+            },
+          },
+        ]),
+      ).rejects.toThrow(/migration to schema version 2 \(a step that fails halfway\) failed/)
+      const meta = await client.query(`SELECT version FROM ${schema}.meta`)
+      expect(meta.rows).toStrictEqual([{ version: 1 }])
+    } finally {
+      client.release()
+      await pool.end()
+    }
   })
 
   it('refuses a connection that would commit before the disk has the write', async () => {

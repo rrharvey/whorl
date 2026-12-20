@@ -20,20 +20,30 @@
  * `saveCheckpointWith` from `@rrharvey/whorl-postgres`, the same function the
  * driver itself uses. So a change to the driver's tables cannot leave these
  * stores writing a stale shape, and they have no driver version to check.
- * Their own tables carry a version in `projection_meta`, and a store refuses
- * tables written by another one.
+ * Their own tables carry a version in `projection_meta`. A store migrates
+ * older tables when it opens, and refuses tables a newer version wrote.
  */
 
 import type { PostgresDriver } from '../index.js'
+import { migrationsToRun, type SchemaMigration } from '@rrharvey/whorl/log/advanced'
 import { escapeIdentifier, type Pool, type PoolClient } from 'pg'
+import { readVersion, runStep, type MigrationConnection } from '../schema.js'
 
 /**
- * Bumped whenever the tables below change shape. Nothing is published, so there
- * is no migration path: drop the tables and let the stores rebuild them.
+ * Bumped whenever the tables below change shape, together with a new entry in
+ * the store migrations that moves the tables from the old shape to the new
+ * one. Opening a store runs the migrations older tables need.
  *
  * @stable
  */
 export const STORE_SCHEMA_VERSION = 1
+
+/**
+ * The steps that bring older store tables up to {@link STORE_SCHEMA_VERSION},
+ * one per version after the first. Empty while the tables still have their
+ * first shape.
+ */
+const STORE_MIGRATIONS: readonly SchemaMigration<MigrationConnection>[] = []
 
 /** A connection or a pool, either of which can run a query. */
 export type Queryable = Pick<PoolClient, 'query'> | Pick<Pool, 'query'>
@@ -269,33 +279,48 @@ export function quotedSchema(driver: PostgresDriver): string {
  * two identical `CREATE` statements even with `IF NOT EXISTS`.
  */
 export async function prepareStoreSchema(driver: PostgresDriver, table: StoreTable): Promise<void> {
+  await migrateStoreTables(driver, table, STORE_SCHEMA_VERSION, STORE_MIGRATIONS)
+}
+
+/**
+ * Brings the store tables to `current`, creates `table`, and records the
+ * version in `projection_meta`, all in one transaction. Runs the steps older
+ * tables need before the `CREATE` statement, because `CREATE TABLE IF NOT
+ * EXISTS` leaves an old table's shape alone. Refuses tables a newer version
+ * wrote.
+ *
+ * @internal
+ */
+export async function migrateStoreTables(
+  driver: PostgresDriver,
+  table: StoreTable,
+  current: number,
+  migrations: readonly SchemaMigration<MigrationConnection>[],
+): Promise<void> {
   const s = quotedSchema(driver)
   await transaction(driver.pool, async (client) => {
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `whorl stores ${driver.schema}`,
     ])
+    const where = `the store tables in schema ${driver.schema}`
+    const found = await readVersion(client, `${s}.projection_meta`)
+    if (found !== undefined) {
+      for (const step of migrationsToRun(migrations, found, current, where)) {
+        // Each step builds on the one before, so they run one at a time.
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        await runStep(step, { client, quotedSchema: s }, where)
+      }
+    }
     await client.query(`
       CREATE TABLE IF NOT EXISTS ${s}.projection_meta (
         id      integer NOT NULL PRIMARY KEY CHECK (id = 1),
         version integer NOT NULL
       )`)
-    // Read before the record table is created. A schema written by another
-    // version holds a table whose shape `CREATE TABLE IF NOT EXISTS` would
-    // leave alone, and saying so here beats failing later on a missing column.
-    const found = await client.query<{ version: number }>(
-      `SELECT version FROM ${s}.projection_meta WHERE id = 1`,
-    )
-    const existing = found.rows[0]?.version
-    if (existing !== undefined && existing !== STORE_SCHEMA_VERSION) {
-      throw new Error(
-        `schema ${driver.schema} holds projection tables written by version ${existing}, and this build speaks ${STORE_SCHEMA_VERSION}. Drop them and let them rebuild.`,
-      )
-    }
     await client.query(SCHEMAS[table](s))
     await client.query(
       `INSERT INTO ${s}.projection_meta (id, version) VALUES (1, $1)
        ON CONFLICT (id) DO UPDATE SET version = excluded.version`,
-      [STORE_SCHEMA_VERSION],
+      [current],
     )
   })
 }

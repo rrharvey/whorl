@@ -2,7 +2,7 @@
 
 An agent framework built on an append-only event log.
 
-> **Status: Whorl 1.27.0.** The packages are published privately to GitHub Packages, and never to
+> **Status: Whorl 1.28.0.** The packages are published privately to GitHub Packages, and never to
 > the public npm registry. The design and its current state are written down in
 > [`docs/`](./docs). Start with [`docs/start-here.md`](./docs/start-here.md) for what whorl
 > is, and [`docs/user-guide.md`](./docs/user-guide.md) to build an agent on it.
@@ -154,8 +154,10 @@ launch, a minor bump may also change the public surface, and such a PR carries t
 `breaking` label so the change leads its release notes. The whorl packages
 depend on each other with ranges like `^1.0.0`, which accept minor and patch releases. So
 a host never mixes two major versions. A change to the storage schema is always a major
-release, and it ships with a migration that runs when the database opens
-([`docs/postgres.md`](./docs/postgres.md)).
+release, and it ships with a migration that runs when the database opens: bump the
+driver's or stores' schema version, add one step for the new number to that schema's
+migrations, and test it by opening a database the previous version wrote
+([`docs/storage.md`](./docs/storage.md), [`docs/postgres.md`](./docs/postgres.md)).
 
 To release, set the version, commit it, and merge it to `main`:
 

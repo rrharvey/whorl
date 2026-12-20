@@ -12,7 +12,7 @@ major release.
 - class `PostgresDriver`: A storage driver that keeps the log in Postgres, so several processes can share it.
 - type `PostgresDriverOptions`: Where the driver finds its database.
 - function `saveCheckpointWith(queryable: Pick<PoolClient, "query">, schema: string, reader: string, stream: StreamId, seq: number): Promise<void>`: Saves a reader's position through `queryable`, which may be the pool or a connection inside an open transaction.
-- const `SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape.
+- const `SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape, together with a new entry in the driver's migrations that moves a schema from the old shape to the new one.
 
 ## @rrharvey/whorl-postgres/stores
 
@@ -28,4 +28,4 @@ Stable. Imported from `@rrharvey/whorl-postgres/stores`. The [reference page](..
 - class `PostgresExperimentStore`: An experiment store that keeps eval experiments in Postgres.
 - class `PostgresHostRecordStore`: A host record store that keeps the records a host writes beside its runs in Postgres.
 - class `PostgresMetricsStore`: The metrics store on Postgres.
-- const `STORE_SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape.
+- const `STORE_SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape, together with a new entry in the store migrations that moves the tables from the old shape to the new one.

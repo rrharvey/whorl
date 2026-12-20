@@ -75,6 +75,10 @@ never heard of the host that asked for it.
   `src/<part>/advanced.ts` entry, and internal ones in neither: other parts import them by
   module path. A new export starts advanced unless the docs or examples use it.
   `pnpm docs:api:check` fails on a missing tag or one that does not match its entry.
+- **Changing a table** of a driver or a store family means bumping its schema version and
+  adding one `SchemaMigration` for the new number to that schema's migrations list, with a
+  test that opens a database the previous version wrote. Never tell a host to delete or
+  drop a database: the log is the only copy of a conversation.
 - **Adding a package** (see README for the exact file contents): `packages/<name>/` with
   `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.

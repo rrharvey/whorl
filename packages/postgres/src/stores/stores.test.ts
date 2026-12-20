@@ -10,7 +10,7 @@
 import { PostgresDriver } from '../index.js'
 import { runStoreConformance } from '@rrharvey/whorl-testing/stores'
 import { runHostRecordStoreConformance } from '@rrharvey/whorl-testing/stores/advanced'
-import { describe } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { PostgresAuditStore } from './audit.js'
 import { PostgresDatasetStore } from './dataset.js'
 import { PostgresEvalStore } from './eval.js'
@@ -24,7 +24,7 @@ import {
   freshSchema,
   postgresUrl,
 } from './postgres.test-support.js'
-import { quotedSchema, transaction } from './schema.js'
+import { migrateStoreTables, quotedSchema, transaction } from './schema.js'
 
 describe.skipIf(POSTGRES_URL === undefined)('postgres', () => {
   runStoreConformance<PostgresDriver>('postgres-stores', {
@@ -77,3 +77,35 @@ describe.skipIf(POSTGRES_URL === undefined)('postgres', () => {
 })
 
 dropSchemasAfterAll()
+
+describe.skipIf(POSTGRES_URL === undefined)('postgres store tables from an older version', () => {
+  // The store tables have had one shape so far, so a made-up version 2 gives
+  // `metrics_records` a note, and opening version 1 tables with it runs the step.
+  it('runs the migrations they need, and a store then refuses them as newer', async () => {
+    const driver = await PostgresDriver.connect({
+      connectionString: postgresUrl(),
+      schema: freshSchema(),
+    })
+    try {
+      await PostgresMetricsStore.open(driver)
+      await migrateStoreTables(driver, 'metrics_records', 2, [
+        {
+          version: 2,
+          description: 'add a note to each metrics row',
+          up: async ({ client, quotedSchema: s }) => {
+            await client.query(
+              `ALTER TABLE ${s}.metrics_records ADD COLUMN note text NOT NULL DEFAULT ''`,
+            )
+          },
+        },
+      ])
+      const meta = await driver.pool.query(
+        `SELECT version FROM ${quotedSchema(driver)}.projection_meta`,
+      )
+      expect(meta.rows).toStrictEqual([{ version: 2 }])
+      await expect(PostgresMetricsStore.open(driver)).rejects.toThrow(/newer than this build's 1/)
+    } finally {
+      await driver.close()
+    }
+  })
+})
