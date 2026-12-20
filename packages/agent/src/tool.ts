@@ -19,14 +19,28 @@ import type {
   ToolHandler,
   ToolResult,
 } from '@rrharvey/whorl-tools'
+import {
+  describeIssues,
+  isStandardSchema,
+  jsonSchemaOf,
+  type ArgumentsOf,
+  type ToolInputSchema,
+} from './schema.js'
 
 /** What `run` may answer with. A plain string is shorthand for `{ content: string }`. */
 export type ToolOutcome = ToolResult | string
 
-interface ToolSpecBase<HostContext> {
+interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
   readonly name: string
   readonly description: string
-  readonly inputSchema: Readonly<Record<string, unknown>>
+  /**
+   * The arguments the model must send: plain JSON Schema, or a schema from a
+   * library that implements Standard Schema and its JSON Schema extension,
+   * such as Zod. With the second, the model is sent the JSON Schema it
+   * describes, `run`'s arguments take its type, and a call whose arguments
+   * fail it gets an error result without `run` being called.
+   */
+  readonly inputSchema: Schema
   /**
    * How many of this tool's newest successful results stay in the request when
    * old turns are trimmed to fit the budget. Left out, its results are trimmed
@@ -43,11 +57,19 @@ interface ToolSpecBase<HostContext> {
    * Runs the call. `context.host` is the value the host passed for this turn,
    * typed by the tool's `HostContext` parameter.
    */
-  run(args: ToolArguments, context: ToolContext<HostContext>): ToolOutcome | Promise<ToolOutcome>
+  run(
+    args: ArgumentsOf<Schema>,
+    context: ToolContext<HostContext>,
+  ): ToolOutcome | Promise<ToolOutcome>
 }
 
+type PlainSchema = Readonly<Record<string, unknown>>
+
 /** A tool that only reads, such as a clock or a search. */
-export interface ReadOnlyToolSpec<HostContext = unknown> extends ToolSpecBase<HostContext> {
+export interface ReadOnlyToolSpec<
+  HostContext = unknown,
+  Schema extends ToolInputSchema = PlainSchema,
+> extends ToolSpecBase<HostContext, Schema> {
   readonly effectful?: false
   /**
    * Lets this tool's calls run at the same time as other calls in the step
@@ -62,7 +84,10 @@ export interface ReadOnlyToolSpec<HostContext = unknown> extends ToolSpecBase<Ho
 }
 
 /** A tool that changes something outside the conversation, such as sending an email. */
-export interface EffectfulToolSpec<HostContext = unknown> extends ToolSpecBase<HostContext> {
+export interface EffectfulToolSpec<
+  HostContext = unknown,
+  Schema extends ToolInputSchema = PlainSchema,
+> extends ToolSpecBase<HostContext, Schema> {
   readonly effectful: true
   /** Whether calling `run` again with the same arguments after a crash is safe. */
   readonly honorsIdempotencyKey: boolean
@@ -73,24 +98,53 @@ export interface EffectfulToolSpec<HostContext = unknown> extends ToolSpecBase<H
 }
 
 /** What `tool` needs to build a tool: its name, description, input schema and `run` function. */
-export type ToolSpec<HostContext = unknown> =
-  | ReadOnlyToolSpec<HostContext>
-  | EffectfulToolSpec<HostContext>
+export type ToolSpec<HostContext = unknown, Schema extends ToolInputSchema = PlainSchema> =
+  | ReadOnlyToolSpec<HostContext, Schema>
+  | EffectfulToolSpec<HostContext, Schema>
 
 function toResult(outcome: ToolOutcome): ToolResult {
   return typeof outcome === 'string' ? { content: outcome } : outcome
 }
 
 /**
- * Builds a tool the model can call from a name, a description, a JSON schema
- * and a function. `run` may return the text the model reads, or a full result.
+ * Builds a tool the model can call from a name, a description, an input
+ * schema and a function. `run` may return the text the model reads, or a full
+ * result.
+ *
+ * With a Standard Schema such as a Zod object as `inputSchema`, `run`'s
+ * arguments are typed from it. To type `context.host` as well, annotate the
+ * context parameter, `(args, context: ToolContext<Db>) => ...`, because a type
+ * argument written out by hand stops TypeScript from inferring the schema's.
  */
-export function tool<HostContext = unknown>(spec: ToolSpec<HostContext>): ToolHandler {
+export function tool<HostContext = unknown, Schema extends ToolInputSchema = PlainSchema>(
+  spec: ToolSpec<HostContext, Schema>,
+): ToolHandler {
+  const schema: ToolInputSchema = spec.inputSchema
+  const inputSchema = isStandardSchema(schema) ? jsonSchemaOf(spec.name, schema) : schema
+
   async function run(args: ToolArguments, context: ToolContext): Promise<ToolResult> {
-    // The host's value is typed by the agent that runs this tool, and the
-    // loop hands every handler the value the host passed for the turn.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    return toResult(await spec.run(args, context as ToolContext<HostContext>))
+    let checked: unknown = args
+    if (isStandardSchema(schema)) {
+      const result = await schema['~standard'].validate(args)
+      if (result.issues !== undefined) {
+        return {
+          content: `The arguments do not match the schema: ${describeIssues(result.issues)}`,
+          isError: true,
+        }
+      }
+      checked = result.value
+    }
+    // The schema's output type is what `run` declared it takes, and the check
+    // above produced it. The host's value is typed by the agent that runs
+    // this tool, and the loop hands every handler the value the host passed.
+    return toResult(
+      await spec.run(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+        checked as ArgumentsOf<Schema>,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+        context as ToolContext<HostContext>,
+      ),
+    )
   }
 
   const keep = {
@@ -108,7 +162,7 @@ export function tool<HostContext = unknown>(spec: ToolSpec<HostContext>): ToolHa
       declaration: {
         name: spec.name,
         description: spec.description,
-        inputSchema: spec.inputSchema,
+        inputSchema,
         schemaVersion: '1',
         effectful: true,
         honorsIdempotencyKey: spec.honorsIdempotencyKey,
@@ -122,7 +176,7 @@ export function tool<HostContext = unknown>(spec: ToolSpec<HostContext>): ToolHa
     declaration: {
       name: spec.name,
       description: spec.description,
-      inputSchema: spec.inputSchema,
+      inputSchema,
       schemaVersion: '1',
       effectful: false,
       ...keep,
@@ -137,7 +191,8 @@ export function tool<HostContext = unknown>(spec: ToolSpec<HostContext>): ToolHa
 export interface ClientToolSpec {
   readonly name: string
   readonly description: string
-  readonly inputSchema: Readonly<Record<string, unknown>>
+  /** Plain JSON Schema, or a Standard Schema whose JSON Schema the model is sent. */
+  readonly inputSchema: ToolInputSchema
   /** Asks the provider to guarantee that every call's arguments match `inputSchema`. */
   readonly strict?: boolean
   /**
@@ -172,7 +227,9 @@ export function clientTool(spec: ClientToolSpec): ClientTool {
     declaration: {
       name: spec.name,
       description: spec.description,
-      inputSchema: spec.inputSchema,
+      inputSchema: isStandardSchema(spec.inputSchema)
+        ? jsonSchemaOf(spec.name, spec.inputSchema)
+        : spec.inputSchema,
       schemaVersion: '1',
       effectful: false,
       clientSide: true,
