@@ -10,6 +10,9 @@
   "exclude": ["src/**/*.test.ts"],
   "references": [
     { "path": "../conversation" },
+    { "path": "../events" },
+    { "path": "../log" },
+    { "path": "../memory" },
     { "path": "../metrics" },
     { "path": "../run" },
     { "path": "../slots" },

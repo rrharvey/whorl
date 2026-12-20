@@ -298,6 +298,15 @@ importers:
       '@rrharvey/whorl-conversation':
         specifier: workspace:^
         version: link:../conversation
+      '@rrharvey/whorl-events':
+        specifier: workspace:^
+        version: link:../events
+      '@rrharvey/whorl-log':
+        specifier: workspace:^
+        version: link:../log
+      '@rrharvey/whorl-memory':
+        specifier: workspace:^
+        version: link:../memory
       '@rrharvey/whorl-metrics':
         specifier: workspace:^
         version: link:../metrics
@@ -311,9 +320,6 @@ importers:
         specifier: workspace:^
         version: link:../tools
     devDependencies:
-      '@rrharvey/whorl-events':
-        specifier: workspace:^
-        version: link:../events
       '@types/node':
         specifier: 'catalog:'
         version: 24.13.3

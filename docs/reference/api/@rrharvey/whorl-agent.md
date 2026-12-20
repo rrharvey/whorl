@@ -93,6 +93,52 @@ readonly renderers?: readonly Renderer[];
 
 ***
 
+### AgentConversation
+
+A conversation with one agent. Each `send` is one turn.
+
+#### Properties
+
+##### conversationId
+
+```ts
+readonly conversationId: ConversationId;
+```
+
+#### Methods
+
+##### close()
+
+```ts
+close(): Promise<void>;
+```
+
+Closes the conversation, and the driver when the conversation opened it.
+
+###### Returns
+
+`Promise`\<`void`\>
+
+##### send()
+
+```ts
+send(text): Promise<AgentReply>;
+```
+
+Sends the user's text, runs a turn, and answers with its reply.
+
+###### Parameters
+
+###### text
+
+`string`
+
+###### Returns
+
+`Promise`\<[`AgentReply`](#agentreply)\>
+
+***
+
 ### AgentDefinition
 
 A definition with every default filled in.
@@ -674,6 +720,36 @@ readonly adapter: ModelAdapter;
 ```ts
 readonly renderer: Renderer;
 ```
+
+***
+
+### AgentReply
+
+What one message to the agent came back with.
+
+#### Properties
+
+##### result
+
+```ts
+readonly result: TurnResult;
+```
+
+The run's full result, which says why a run with no text ended.
+
+##### runId
+
+```ts
+readonly runId: RunId;
+```
+
+##### text
+
+```ts
+readonly text: string;
+```
+
+The text of the answer. Empty when the run failed or paused for a client-side tool.
 
 ***
 
@@ -1524,6 +1600,58 @@ readonly path: string;
 
 How the skill names the file, such as `wind-thresholds.md`. Unique within the skill.
 
+***
+
+### StartConversationOptions
+
+Where a conversation started with [startConversation](#startconversation) keeps its log, and who it speaks as.
+
+#### Properties
+
+##### conversationId?
+
+```ts
+readonly conversationId?: string;
+```
+
+The conversation's id. Defaults to a new one. Pass the id of a
+conversation already in the driver to continue it.
+
+##### driver?
+
+```ts
+readonly driver?: StorageDriver;
+```
+
+The storage driver. Defaults to an in-memory one that the conversation
+closes with it, so nothing is written to disk.
+
+##### principal?
+
+```ts
+readonly principal?: string;
+```
+
+Who sends the messages. Defaults to `user`.
+
+##### secretHashKey?
+
+```ts
+readonly secretHashKey?: SecretHashKey;
+```
+
+The key for the keyed hashes Whorl keeps in place of content tagged
+`secret`. Defaults to a random key that lives as long as the process. Pass
+a real one with a driver whose log outlives the process.
+
+##### tenant?
+
+```ts
+readonly tenant?: string;
+```
+
+The tenant the conversation belongs to. Defaults to `local`.
+
 ## Type Aliases
 
 ### AgentAssemblyOptions
@@ -1720,6 +1848,50 @@ readonly [`Skill`](#skill)[]
 #### Returns
 
 readonly [`ToolHandler`](whorl-tools.md#toolhandler)[]
+
+***
+
+### startConversation()
+
+```ts
+function startConversation(
+   definition, 
+   provider, 
+   options?
+): Promise<AgentConversation>;
+```
+
+Starts a conversation with an agent and returns it, ready to send to.
+
+```ts
+const chat = await startConversation(weather, provider)
+const reply = await chat.send('Is it raining in Lisbon?')
+console.log(reply.text)
+await chat.close()
+```
+
+It needs no files and no key: the log is in memory and the secret key is a
+random one, unless the options give a driver and a key. Each `send` waits
+for its turn to finish, so sends run one at a time, and a second `send`
+continues the same conversation.
+
+#### Parameters
+
+##### definition
+
+[`AgentDefinition`](#agentdefinition)
+
+##### provider
+
+[`AgentProvider`](#agentprovider)
+
+##### options?
+
+[`StartConversationOptions`](#startconversationoptions) = `{}`
+
+#### Returns
+
+`Promise`\<[`AgentConversation`](#agentconversation)\>
 
 ***
 

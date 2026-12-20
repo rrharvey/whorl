@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-agent",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "defineAgent, createAgent and tool: describe an agent once and run it anywhere",
   "license": "MIT",
   "repository": {
@@ -28,13 +28,15 @@
   },
   "dependencies": {
     "@rrharvey/whorl-conversation": "workspace:^",
+    "@rrharvey/whorl-events": "workspace:^",
+    "@rrharvey/whorl-log": "workspace:^",
+    "@rrharvey/whorl-memory": "workspace:^",
     "@rrharvey/whorl-metrics": "workspace:^",
     "@rrharvey/whorl-run": "workspace:^",
     "@rrharvey/whorl-slots": "workspace:^",
     "@rrharvey/whorl-tools": "workspace:^"
   },
   "devDependencies": {
-    "@rrharvey/whorl-events": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

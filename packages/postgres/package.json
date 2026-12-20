@@ -1,6 +1,6 @@
 {
   "name": "@rrharvey/whorl-postgres",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "A storage driver on Postgres, for hosts that already run one",
   "license": "MIT",
   "repository": {
