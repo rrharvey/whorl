@@ -359,6 +359,17 @@ function ResponseTab(props: {
         </div>
       </Show>
 
+      <Show when={props.call.invalidReply !== undefined}>
+        <div class="req-group">
+          <p class="mono req-group-title">invalidReply</p>
+          <p class="rail-hint">
+            The reply missed the step's reply schema, so it never became a message. The problem says
+            why.
+          </p>
+          <JsonView value={props.call.invalidReply} label="invalidReply" />
+        </div>
+      </Show>
+
       <Show when={props.call.providerUsage !== undefined}>
         <div class="req-group">
           <p class="mono req-group-title">usage.provider</p>

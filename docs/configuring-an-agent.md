@@ -38,6 +38,8 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
 | `sampling`            | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
 | `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
+| `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
+| `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |
 | `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                               |
 | `tools`               | Built with `tool()`, or `clientTool()` for [one the client runs](./client-side-tools.md) |
@@ -326,6 +328,15 @@ them together, at most `toolConcurrency` at once, 4 unless the agent sets it.
 [Running tool calls at the same time](./running-tools-at-once.md) covers what a handler
 then sees.
 
+## Tools from an MCP server
+
+`mcpTools` in `@rharvey/whorl/mcp` turns an MCP server's tools into handlers for
+`tools`, built from a list the host saved with `listMcpTools`. The saved list keeps the
+tools the same in every run, rebuild and replay, even after the server changes its own.
+Each tool reaches the model as `<server>__<tool>`, and each is effectful until the host
+names it in `readOnly`. [Tools from an MCP server](./mcp-tools.md) covers saving the list,
+the names, the results and replays.
+
 ## Skills
 
 A skill is a named set of instructions the model loads only when a task needs them. The
@@ -372,8 +383,8 @@ export default agentServeConfig(notesAgent, {
 })
 ```
 
-`provider` is one value holding the provider's renderer and adapter. `anthropicProvider()`
-and `openaiProvider()` build one, and `scriptedModel()` gives one for tests. `createAgent`
+`provider` is one value holding the provider's renderer and adapter. `anthropicProvider()`,
+`openaiProvider()` and `chatCompletionsProvider()` build one, and `scriptedModel()` gives one for tests. `createAgent`
 takes the definition's fields and these together. `whorl-dev` checks the file when it
 starts, and stops on a field it would not use, with the field named. `--config <path>`
 names another file.

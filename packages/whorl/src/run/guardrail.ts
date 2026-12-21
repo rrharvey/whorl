@@ -32,6 +32,7 @@
 import type { MessageNode, ToolCall } from '../conversation/index.js'
 import type { RunId, StepId, ToolCallId } from '../events/index.js'
 import type { ConversationScope } from '../log/index.js'
+import { REPLY_NOTE_ID } from './reply.js'
 import type { StepContext } from './step-settings.js'
 
 /**
@@ -244,6 +245,11 @@ export function resolveGuardrails(source: GuardrailSource): readonly Guardrail[]
   const list = source.guardrails ?? (source.guardrail === undefined ? [] : [source.guardrail])
   const seen = new Set<string>()
   for (const guardrail of list) {
+    if (guardrail.id === REPLY_NOTE_ID) {
+      throw new TypeError(
+        `a guardrail may not use the id ${REPLY_NOTE_ID}, which the reply schema's retry note carries`,
+      )
+    }
     if (seen.has(guardrail.id)) {
       throw new TypeError(`two guardrails are declared with the id ${guardrail.id}`)
     }

@@ -117,6 +117,7 @@ export type {
   StandardToolSchema,
   ToolInputSchema,
 } from './schema.js'
+export type { ReplyOf, ReplySchema } from '../run/reply.js'
 export type {
   ApprovalRule,
   ToolArguments,

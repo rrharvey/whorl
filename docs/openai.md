@@ -6,8 +6,9 @@
 halves as every provider package. `openaiRenderer`, the [renderer](./glossary.md#renderer), turns the
 [blocks](./glossary.md#block) an [assembly policy](./glossary.md#assembly-policy) chose into
 the exact bytes of a request. `openaiAdapter`, the [adapter](./glossary.md#adapter), sends them, streams the answer and
-retries what can be retried. Swap the Anthropic pair for this pair, name an OpenAI model,
-and the rest of the agent stays as it is.
+retries what can be retried. For any other host that copies OpenAI's API, such as Ollama
+or Groq, use `chatCompletionsProvider()` from the same package, which
+[`openai-compatible-hosts.md`](./openai-compatible-hosts.md) covers.
 
 The package talks to the Responses API, the one OpenAI recommends for new work. It is the
 only OpenAI API that calls tools on the GPT-6 models, and the only one that carries the
@@ -25,6 +26,21 @@ Four things behave differently from the Anthropic package:
   models refuse them.
 - **Stop sequences are refused.** The Responses API has no such field, so a step that
   sets one fails before it is sent.
+
+## Which provider to use
+
+The package holds two providers. Pick by who serves the model.
+
+| You run                                    | Use                         |
+| ------------------------------------------ | --------------------------- |
+| OpenAI's models, on OpenAI or Azure OpenAI | `openaiProvider()`          |
+| Models on any other OpenAI-style host      | `chatCompletionsProvider()` |
+
+- **`openaiProvider()` speaks the Responses API.** It gets cache marks, reasoning carried
+  between steps, and tool calls on every OpenAI model. Other hosts rarely offer this API.
+- **`chatCompletionsProvider()` speaks Chat Completions,** the older format nearly every
+  other host copies. On OpenAI's own GPT-6 models it cannot call tools, so do not point it
+  at OpenAI.
 
 ## Using it
 
@@ -65,6 +81,7 @@ The renderer writes one item per message, call and result, in the order the poli
 | `ToolChoice` `any`       | `tool_choice: required`                     |
 | `disableParallelToolUse` | `parallel_tool_calls: false`                |
 | `maxOutputTokens`        | `max_output_tokens`                         |
+| `replySchema`            | `text.format`, a strict `json_schema`       |
 
 - **The system prompt is a message, not `instructions`.** OpenAI refuses a cache mark on
   `instructions`, and the policy may mark the end of the system region.

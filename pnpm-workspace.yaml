@@ -7,6 +7,8 @@ packages:
 # of a version range, so every workspace package moves in lockstep.
 catalog:
   '@anthropic-ai/sdk': ^0.116.0
+  '@modelcontextprotocol/client': ^2.6.0
+  '@modelcontextprotocol/server': ^2.6.0
   '@types/node': ^24.13.3
   '@types/pg': ^8.23.1
   ajv: ^8.20.0

@@ -26,7 +26,8 @@ The terms are listed in alphabetical order.
 ### Adapter
 
 The code that sends a rendered request to one model provider and reads the reply as it
-streams back. `anthropicAdapter` and `openaiAdapter` are the two Whorl ships.
+streams back. Whorl ships three: `anthropicAdapter`, `openaiAdapter` for OpenAI's
+Responses API, and `chatCompletionsAdapter` for hosts that copy OpenAI's Chat Completions.
 
 ### Assembly policy
 
@@ -206,7 +207,7 @@ applies the recipe to the same messages.
 ### Renderer
 
 The code that turns the blocks the assembly policy chose into the bytes one provider
-expects. `anthropic/messages@7` is the one Whorl ships.
+expects. `anthropic/messages@8` is the one Whorl ships.
 
 ### Replay
 

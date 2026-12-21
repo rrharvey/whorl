@@ -31,6 +31,7 @@
 - [@rharvey/whorl/http](@rharvey/whorl/http.md)
 - [@rharvey/whorl/log](@rharvey/whorl/log.md)
 - [@rharvey/whorl/log/advanced](@rharvey/whorl/log/advanced.md)
+- [@rharvey/whorl/mcp](@rharvey/whorl/mcp.md)
 - [@rharvey/whorl/memory](@rharvey/whorl/memory.md)
 - [@rharvey/whorl/metrics](@rharvey/whorl/metrics.md)
 - [@rharvey/whorl/metrics/advanced](@rharvey/whorl/metrics/advanced.md)

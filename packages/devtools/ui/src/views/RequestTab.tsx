@@ -571,6 +571,9 @@ export function settingRows(
     label: 'toolChoice',
     value: record.toolChoice === undefined ? 'not set' : JSON.stringify(record.toolChoice),
   })
+  if (record.replySchema !== undefined) {
+    rows.push({ label: 'replySchema', value: JSON.stringify(record.replySchema) })
+  }
   rows.push(
     { label: 'assemblyPolicy', value: record.assemblyPolicy },
     { label: 'rendererVersion', value: record.rendererVersion },

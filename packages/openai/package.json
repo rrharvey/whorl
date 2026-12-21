@@ -1,7 +1,7 @@
 {
   "name": "@rharvey/whorl-openai",
   "version": "0.2.0",
-  "description": "The OpenAI renderer and model adapter",
+  "description": "OpenAI models, and any host that speaks Chat Completions",
   "license": "MIT",
   "repository": {
     "type": "git",

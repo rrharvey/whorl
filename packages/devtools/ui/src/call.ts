@@ -98,6 +98,8 @@ export interface CallDetail<E extends TraceEvent = TraceEvent> {
   readonly partial?: readonly unknown[]
   /** Set when the model wrote something shaped like a tool call that could not be read as one. */
   readonly missedToolCall?: unknown
+  /** Set when the step had a reply schema and the reply missed it: the text, and what was wrong. */
+  readonly invalidReply?: unknown
   readonly firstTokenAt?: number
   readonly lastTokenAt?: number
   readonly retries: readonly Retry[]
@@ -231,6 +233,7 @@ export function callDetail<E extends TraceEvent>(
       ? { partial: streamed }
       : {}),
     ...kept('missedToolCall', answered['missedToolCall']),
+    ...kept('invalidReply', answered['invalidReply']),
     ...kept('firstTokenAt', firstTokenAt),
     ...kept('lastTokenAt', lastTokenAt),
     retries,

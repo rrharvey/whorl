@@ -11,13 +11,7 @@
  * author of the request body that `renderedHash` covers.
  */
 
-import { setTimeout as delay } from 'node:timers/promises'
-import OpenAI, {
-  APIConnectionError,
-  APIConnectionTimeoutError,
-  APIError,
-  APIUserAbortError,
-} from 'openai'
+import OpenAI from 'openai'
 import type { ProviderReasoning, ToolCall } from '@rharvey/whorl/conversation'
 import {
   toolCallId as toToolCallId,
@@ -34,8 +28,17 @@ import {
   type SendOptions,
   type StopReason,
 } from '@rharvey/whorl/run'
-import { ModelStreamError } from '@rharvey/whorl/run/advanced'
 import { PROVIDER_ID } from './render.js'
+import {
+  countOf,
+  decodeBody,
+  defaultSleep,
+  isRecord,
+  ResponseFailedError,
+  sendWithRetries,
+  stringOf,
+  type AttemptOutcome,
+} from './shared.js'
 
 /** One item of a response's `output` list, as the API sent it. */
 type OutputItem = Record<string, unknown>
@@ -79,34 +82,6 @@ export interface OpenAIAdapterOptions {
 }
 
 /**
- * A response the API ended as failed after it had started streaming, or an
- * `error` event on the stream. The SDK raises neither as an error of its own.
- *
- * @advanced
- */
-export class ResponseFailedError extends Error {
-  override readonly name = 'ResponseFailedError'
-  readonly code: string
-
-  constructor(code: string, message: string) {
-    super(message)
-    this.code = code
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function countOf(value: unknown): number | undefined {
-  return typeof value === 'number' ? value : undefined
-}
-
-function stringOf(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined
-}
-
-/**
  * Usage, normalized, with the provider's own object carried verbatim beside it.
  *
  * OpenAI's `input_tokens` counts every input token, the ones read from the
@@ -143,9 +118,10 @@ export function usageOf(raw: unknown): ModelUsage | undefined {
 /**
  * Why the response stopped, in Whorl's words.
  *
- * A finished response that asked for a call stopped to have it run. An
- * unfinished one names its reason, and anything Whorl has no word for becomes
- * `other`, so a new reason never makes an event unreadable.
+ * A finished response that asked for a call stopped to have it run, and one
+ * whose message holds a `refusal` block declined to answer. An unfinished one
+ * names its reason, and anything Whorl has no word for becomes `other`, so a
+ * new reason never makes an event unreadable.
  */
 function stopReason(response: Record<string, unknown>, output: readonly OutputItem[]): StopReason {
   if (response['status'] === 'incomplete') {
@@ -154,7 +130,14 @@ function stopReason(response: Record<string, unknown>, output: readonly OutputIt
     return reason === 'max_output_tokens' ? 'max-tokens' : 'other'
   }
   if (response['status'] !== 'completed') return 'other'
-  return output.some((item) => item['type'] === 'function_call') ? 'tool-use' : 'end'
+  if (output.some((item) => item['type'] === 'function_call')) return 'tool-use'
+  return output.some(refused) ? 'refusal' : 'end'
+}
+
+/** Whether a message item holds a `refusal` block. */
+function refused(item: OutputItem): boolean {
+  if (item['type'] !== 'message' || !Array.isArray(item['content'])) return false
+  return item['content'].some((block: unknown) => isRecord(block) && block['type'] === 'refusal')
 }
 
 /** The text of one message item: its `output_text` blocks, and a refusal's words. */
@@ -238,13 +221,9 @@ function reasoningOf(output: readonly OutputItem[]): ProviderReasoning | undefin
  * transport switch.
  */
 function paramsOf(request: ProviderRequest): OpenAI.Responses.ResponseCreateParamsStreaming {
-  const decoded: unknown = JSON.parse(new TextDecoder().decode(request.body))
-  if (!isRecord(decoded)) {
-    throw new TypeError('a rendered request body must be a JSON object')
-  }
   // The renderer built these bytes and the renderer is in this package. There
   // is no untrusted input here to validate against.
-  return { ...decoded, stream: true }
+  return { ...decodeBody(request.body), stream: true }
 }
 
 /**
@@ -256,17 +235,6 @@ function defaultClient(apiKey: string | undefined): ResponsesClient {
   const sdk = new OpenAI(apiKey === undefined ? {} : { apiKey })
   return { responses: { create: (params, options) => sdk.responses.create(params, options) } }
 }
-
-/** What one attempt produced. The failure side carries what had arrived. */
-type AttemptOutcome =
-  | { readonly ok: true; readonly response: ModelResponse }
-  | {
-      readonly ok: false
-      readonly error: unknown
-      readonly partial: PartialResponse
-      /** Whether the provider yielded anything. An established stream is never retried. */
-      readonly sawStream: boolean
-    }
 
 /**
  * A model adapter that sends requests to OpenAI's Responses API, streams the
@@ -284,51 +252,14 @@ export function openaiAdapter(options: OpenAIAdapterOptions = {}): ModelAdapter 
   return {
     providerId: PROVIDER_ID,
 
-    /**
-     * Retries live here, not in the SDK. A retry inside the SDK is silent: its
-     * wait lands inside the response time with nothing in the log to explain
-     * it. So each attempt passes `maxRetries: 0` down, and every retry this
-     * loop chooses goes out through `onRetry` first.
-     */
     async send(request: ProviderRequest, sendOptions: SendOptions): Promise<ModelResponse> {
       const params = paramsOf(request)
-
-      for (let attempt = 1; ; attempt += 1) {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- attempts are sequential by nature
-        const outcome = await attemptOnce(client, params, sendOptions, now)
-        if (outcome.ok) return outcome.response
-
-        const { error, partial, sawStream } = outcome
-        const retriable = isRetriable(error)
-        // An established stream is never retried. Whatever streamed may have
-        // reached the user, and a second answer behind it would not be a retry
-        // of the same request any more.
-        if (sawStream || !retriable || attempt > budget || isAborted(sendOptions.signal)) {
-          throw new ModelStreamError(codeOf(error), messageOf(error), partial, {
-            retriable,
-            cause: error,
-          })
-        }
-
-        const asked = retryAfterMs(error, now)
-        const delayMs = asked ?? backoffMs(attempt - 1, random)
-        const status = statusOf(error)
-        sendOptions.onRetry?.({
-          attempt,
-          code: codeOf(error),
-          message: messageOf(error),
-          ...(status === undefined ? {} : { status }),
-          ...(asked === undefined ? {} : { retryAfterMs: asked }),
-          delayMs,
-        })
-        // oxlint-disable-next-line eslint/no-await-in-loop -- the wait is the point
-        await sleep(delayMs, sendOptions.signal)
-        if (isAborted(sendOptions.signal)) {
-          throw new ModelStreamError('cancelled', 'aborted while waiting to retry', partial, {
-            retriable: false,
-          })
-        }
-      }
+      return sendWithRetries(() => attemptOnce(client, params, sendOptions, now), sendOptions, {
+        budget,
+        now,
+        sleep,
+        random,
+      })
     },
   }
 }
@@ -490,90 +421,5 @@ function deltaOf(
     }
     default:
       return undefined
-  }
-}
-
-/** Stable and machine-readable. The provider's own code where it gave us one. */
-function codeOf(error: unknown): string {
-  // Most specific first. The abort and connection classes descend from
-  // `APIError` with no status, and the generic arm would call them
-  // `http-undefined`.
-  if (error instanceof APIUserAbortError) return 'cancelled'
-  if (error instanceof APIConnectionTimeoutError) return 'timeout'
-  if (error instanceof APIConnectionError) return 'connection-error'
-  if (error instanceof ResponseFailedError) return error.code
-  if (error instanceof APIError) {
-    return stringOf(error.code) ?? stringOf(error.type) ?? `http-${String(error.status)}`
-  }
-  if (error instanceof Error && error.name === 'AbortError') return 'cancelled'
-  return 'stream-broken'
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-/**
- * Whether trying again could work.
- *
- * Rate limits, overloads, server errors, and connections that dropped or timed
- * out before an answer are the retriable ones. A bad request is not, so a
- * setting the model refuses fails at once with the API's own message.
- */
-function isRetriable(error: unknown): boolean {
-  if (error instanceof APIUserAbortError) return false
-  if (error instanceof APIConnectionError) return true
-  if (!(error instanceof APIError)) return false
-  const { status } = error
-  return (
-    status === 408 || status === 409 || status === 429 || (status !== undefined && status >= 500)
-  )
-}
-
-function statusOf(error: unknown): number | undefined {
-  return error instanceof APIError ? error.status : undefined
-}
-
-// A function on purpose. An inline `signal?.aborted === true` after the sleep
-// gets narrowed to `false` by the check before it, and the await in between is
-// exactly when the flag can flip.
-function isAborted(signal: AbortSignal | undefined): boolean {
-  return signal?.aborted === true
-}
-
-/**
- * How long the provider asked us to wait, read off the failed response's
- * headers. `retry-after-ms` is milliseconds. `retry-after` is seconds, or an
- * HTTP date. Anything unreadable or negative counts as no request at all, and
- * the backoff schedule decides instead.
- */
-function retryAfterMs(error: unknown, now: () => number): number | undefined {
-  if (!(error instanceof APIError) || error.headers === undefined) return undefined
-  const exact = error.headers.get('retry-after-ms')
-  if (exact !== null) {
-    const ms = Number.parseFloat(exact)
-    if (Number.isFinite(ms) && ms >= 0) return ms
-  }
-  const header = error.headers.get('retry-after')
-  if (header === null) return undefined
-  const seconds = Number.parseFloat(header)
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
-  const at = Date.parse(header)
-  if (Number.isNaN(at)) return undefined
-  const wait = at - now()
-  return wait >= 0 ? wait : undefined
-}
-
-/** Half a second doubling to eight, minus up to 25% jitter. */
-function backoffMs(retriesDone: number, random: () => number): number {
-  return Math.min(500 * 2 ** retriesDone, 8_000) * (1 - random() * 0.25)
-}
-
-/** Waits, and stops early when the caller aborts. The caller checks the signal after. */
-async function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
-  try {
-    await delay(ms, undefined, signal === undefined ? undefined : { signal })
-  } catch {
-    // An abort ends the wait early, and the caller reads the signal to see why.
   }
 }

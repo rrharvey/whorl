@@ -241,7 +241,7 @@ describe('the completed response', () => {
       ['model_context_window_exceeded', 'max-tokens'],
       ['stop_sequence', 'stop-sequence'],
       ['tool_use', 'tool-use'],
-      ['refusal', 'other'],
+      ['refusal', 'refusal'],
       ['pause_turn', 'other'],
       [null, 'other'],
     ]

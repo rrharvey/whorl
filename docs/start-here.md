@@ -161,7 +161,7 @@ the ones above it. The other five are split off for the outside library each nee
 | The log     | `whorl/log`, `whorl/sqlite`, `whorl/memory`, `whorl-postgres`                     | Storage drivers and the writer that keeps events in order   |
 | The core    | `whorl/conversation`, `whorl/run`                                                 | The message tree, and the turn loop                         |
 | Views       | `whorl/client`, `whorl/audit`, `whorl/metrics`, `whorl/diagnostics`, `whorl/eval` | Projections over the log                                    |
-| Hosts       | `whorl/http`, `whorl/browser`, `whorl`, `whorl-anthropic`, `whorl-openai`         | A web server, its browser client, the facade, two providers |
+| Hosts       | `whorl/http`, `whorl/browser`, `whorl`, `whorl-anthropic`, `whorl-openai`         | A web server, its browser client, the facade, the providers |
 | Tools       | `whorl-devtools`, `whorl-testing`                                                 | `whorl-dev` with its web UI, and the conformance kits       |
 
 ## Open issues
