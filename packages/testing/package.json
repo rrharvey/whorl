@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl-testing",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Conformance kits that qualify a storage driver, a family of durable stores and a model provider, on vitest",
   "license": "MIT",
   "repository": {
