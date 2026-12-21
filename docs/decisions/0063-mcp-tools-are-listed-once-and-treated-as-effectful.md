@@ -37,6 +37,8 @@ A new package, `@rharvey/whorl-mcp`, on the official `@modelcontextprotocol/clie
 
 - A replay or eval needs only the saved list, never the server.
 - Approval and guardrails treat MCP tools like any effectful tool.
+- A skill can hold a server's tools back until it loads, as with any tool. Finding tools
+  on demand is [#140](https://github.com/rrharvey/whorl/issues/140).
 - Images, resources, prompts and live list changes wait for follow-up issues.
 - Whorl gains a seventh package, under the rule in
   [0055](./0055-whorl-ships-as-six-packages.md): it brings an outside library.
