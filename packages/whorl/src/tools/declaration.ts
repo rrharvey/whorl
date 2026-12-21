@@ -18,6 +18,7 @@
  */
 
 import type { ContentPart } from '../events/index.js'
+import type { FileInput } from '../run/media.js'
 
 interface ToolDeclarationBase {
   /** Stable across versions. Renaming a tool orphans every fixture naming it. */
@@ -190,6 +191,14 @@ export interface ToolResult {
   /** What the model reads. It becomes the `tool` node the next step sends. */
   readonly content: string
   readonly isError?: boolean
+  /**
+   * Images and files for the model to see beside `content`, such as a chart
+   * the tool drew. Each is stored as a blob in the conversation, tagged
+   * `tool-io`, and sent inside the result on every later step. A provider
+   * that takes no files in a tool result gets them in a user message right
+   * after the result. Only a tool the server runs can return files.
+   */
+  readonly files?: readonly FileInput[]
   /**
    * Ends the run once this step's calls have run, with `text` as the
    * assistant's answer. No model step follows. Set it when the host already

@@ -36,6 +36,7 @@ import {
   type GuardrailNote,
   type OfferedTool,
   type RecordedDeviation,
+  type RenderedMedia,
   type RenderedPart,
   type Renderer,
   type Restated,
@@ -837,6 +838,11 @@ function regionOf(block: Block): RequestBlock['region'] {
   return block.parts.some((part) => part.kind === 'data') ? 'slots' : 'transcript'
 }
 
+/** A file as the request view shows it: its type, name and size, since its bytes are base64. */
+function mediaMarker(part: RenderedMedia): string {
+  return `[${part.mediaType}${part.name === undefined ? '' : ` ${part.name}`}, ${part.bytes} bytes]`
+}
+
 function describePart(part: RenderedPart): Omit<RequestPart, 'bytes'> {
   switch (part.kind) {
     case 'text':
@@ -851,7 +857,8 @@ function describePart(part: RenderedPart): Omit<RequestPart, 'bytes'> {
     case 'tool-result':
       return {
         kind: 'tool-result',
-        text: part.content,
+        // The files ride with the result. Each shows as a marker after the text.
+        text: part.content + (part.media ?? []).map(mediaMarker).join(''),
         toolCallId: part.toolCallId,
         isError: part.isError,
       }
@@ -878,7 +885,11 @@ function partBytes(part: RenderedPart): number {
     case 'tool-call':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
-      return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+      return (
+        utf8Bytes(part.toolCallId) +
+        utf8Bytes(part.content) +
+        (part.media ?? []).reduce((sum, each) => sum + mediaWeight(each), 0)
+      )
     // The stand-in the policy's budget counts in place of the base64.
     case 'media':
       return mediaWeight(part)

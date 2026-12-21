@@ -170,7 +170,17 @@ function contentBlock(part: RenderedPart): TextContent | OpaqueContent {
       return {
         type: 'tool_result',
         tool_use_id: part.toolCallId,
-        content: part.content,
+        // A string while the tool returned only text, so those bytes stay as
+        // they were. With files, a list: the text first, then each file.
+        content:
+          part.media === undefined
+            ? part.content
+            : [
+                // The API refuses an empty text block, so a result of files
+                // alone has none.
+                ...(part.content === '' ? [] : [{ type: 'text', text: part.content }]),
+                ...part.media.map(mediaBlock),
+              ],
         // Written only when true. A key set to `false` is still bytes, and
         // `renderedHash` stays stable for hosts whose tools never fail.
         ...(part.isError ? { is_error: true } : {}),

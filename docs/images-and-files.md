@@ -1,9 +1,10 @@
 # Images and files
 
-<!-- covers: packages/whorl/src/run/media.ts packages/whorl/src/agent/conversation.ts packages/anthropic/src/render.ts packages/openai/src/render.ts packages/openai/src/chat-render.ts packages/whorl/src/http/uploads.ts packages/devtools/ui/src/components/Composer.tsx -->
+<!-- covers: packages/whorl/src/run/media.ts packages/whorl/src/agent/conversation.ts packages/anthropic/src/render.ts packages/openai/src/render.ts packages/openai/src/chat-render.ts packages/whorl/src/http/uploads.ts packages/whorl/src/tools/declaration.ts packages/whorl/src/mcp/tools.ts packages/devtools/ui/src/components/Composer.tsx -->
 
 A user can send the model a photo, a PDF or a text file along with a message, and the
-model reads it the way it reads the message's text. Read this page to send files from
+model reads it the way it reads the message's text. A tool can return images and files
+the same way. Read this page to send files from
 your code, to learn what each provider takes, and to know what a file costs in requests
 and budget.
 
@@ -91,6 +92,36 @@ a public host from storing anything a model cannot read.
 `DEFAULT_UPLOAD_MEDIA_TYPES` holds the four image types, PDF, plain text, Markdown, CSV
 and JSON. A type outside the list gets `415 {"error":"unsupported-media"}`, and a file
 over the size gets 413. Add a type only when every provider the host uses can take it.
+
+## Files from a tool
+
+A tool shows the model an image or a file by returning it in `files`, beside `content`.
+
+<!-- docs-check setup
+import { tool } from '@rharvey/whorl'
+declare function drawChart(): Uint8Array
+-->
+
+```ts
+const chart = tool({
+  name: 'rain_chart',
+  description: 'A chart of the week ahead.',
+  inputSchema: { type: 'object', properties: {} },
+  run: () => ({
+    content: 'Here is the week.',
+    files: [{ data: drawChart(), mediaType: 'image/png', name: 'week.png' }],
+  }),
+})
+```
+
+- **Each file is stored as a blob tagged `tool-io`** and named by the `tool` message, so
+  later steps send it again like a user's file.
+- **Anthropic and Responses get the files inside the result**, after its text.
+- **Chat Completions gets them in a user message** right after the tool messages, because
+  a `tool` message holds text only. It opens with `Files returned by tool call <id>:`, so
+  the model knows where they came from.
+- **An MCP image** reaches the model the same way ([`mcp-tools.md`](./mcp-tools.md)).
+- **A client-side tool cannot return files.** Its answer arrives as JSON over HTTP.
 
 ## What each provider takes
 

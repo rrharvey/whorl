@@ -71,6 +71,7 @@ import {
   type Block,
   type BlockRole,
   type OfferedTool,
+  type RenderedMedia,
   type RenderedPart,
 } from './render.js'
 
@@ -156,23 +157,33 @@ function partText(part: ContentPart): string {
 function toolResultParts(
   node: MessageNode,
   skillLoads: ReadonlySet<ToolCallId>,
+  refContent: ReadonlyMap<string, Uint8Array> | undefined,
 ): readonly RenderedPart[] {
   if (node.toolCallId === undefined) {
     return node.parts.map((part) => {
-      const rendered = renderPart(part)
+      const rendered = renderPart(part, refContent)
       return rendered.kind === 'text'
         ? { ...rendered, text: escapeSkillTags(rendered.text) }
         : rendered
     })
   }
   const isError = node.isError ?? false
-  const content = node.parts.map(partText).join('')
+  // Text, and text files, join into the one string. Images and other files
+  // travel beside it, in the order the tool returned them.
+  let content = ''
+  const media: RenderedMedia[] = []
+  for (const part of node.parts) {
+    const rendered = renderPart(part, refContent)
+    if (rendered.kind === 'text') content += rendered.text
+    else if (rendered.kind === 'media') media.push(rendered)
+  }
   return [
     {
       kind: 'tool-result',
       toolCallId: node.toolCallId,
       content: skillLoads.has(node.toolCallId) && !isError ? content : escapeSkillTags(content),
       isError,
+      ...(media.length === 0 ? {} : { media }),
     },
   ]
 }
@@ -228,7 +239,7 @@ function toBlock(
 ): Block {
   const parts =
     node.role === 'tool'
-      ? toolResultParts(node, skillLoads)
+      ? toolResultParts(node, skillLoads, refContent)
       : [
           ...node.parts.map((part) => renderPart(part, refContent)),
           ...(node.toolCalls ?? []).filter(keep).map(toolCallPart),
@@ -768,7 +779,11 @@ function partBytes(part: RenderedPart): number {
     case 'tool-call':
       return utf8Bytes(part.toolCallId) + utf8Bytes(part.name) + utf8Bytes(part.arguments)
     case 'tool-result':
-      return utf8Bytes(part.toolCallId) + utf8Bytes(part.content)
+      return (
+        utf8Bytes(part.toolCallId) +
+        utf8Bytes(part.content) +
+        (part.media ?? []).reduce((sum, each) => sum + mediaWeight(each), 0)
+      )
     // The text already holds the tag around it, so this is every byte the
     // renderer will send for the part.
     case 'data':

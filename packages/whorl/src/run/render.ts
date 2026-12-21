@@ -95,6 +95,11 @@ export interface RenderedToolResult {
   readonly toolCallId: ToolCallId
   readonly content: string
   readonly isError: boolean
+  /**
+   * Images and files the tool returned, in order, sent with the result. Absent
+   * when it returned none, so a result of text alone renders as it always has.
+   */
+  readonly media?: readonly RenderedMedia[]
 }
 
 /**

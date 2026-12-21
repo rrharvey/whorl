@@ -314,3 +314,72 @@ describe('images and files', () => {
     )
   })
 })
+
+const answered = (id: string, content: string, files?: readonly RenderedMedia[]): Block => ({
+  role: 'tool',
+  nodeId: nodeId(`r-${id}`),
+  parts: [
+    {
+      kind: 'tool-result',
+      toolCallId: toolCallId(id),
+      content,
+      isError: false,
+      ...(files === undefined ? {} : { media: files }),
+    },
+  ],
+})
+
+describe('files in a tool result', () => {
+  it('sends them in a user message after the last tool message, naming the call', () => {
+    const body = decode(
+      input([
+        answered('c1', 'Here is the chart.', [
+          media('image/png'),
+          media('application/pdf', 'week.pdf'),
+        ]),
+        answered('c2', 'sunny'),
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      { role: 'tool', tool_call_id: 'c1', content: 'Here is the chart.' },
+      { role: 'tool', tool_call_id: 'c2', content: 'sunny' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Files returned by tool call c1:' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,AAEC' } },
+          {
+            type: 'file',
+            file: { filename: 'week.pdf', file_data: 'data:application/pdf;base64,AAEC' },
+          },
+        ],
+      },
+    ])
+  })
+
+  it('sends the files before the next message that is not a tool result', () => {
+    const body = decode(
+      input([
+        answered('c1', 'chart', [media('image/png')]),
+        asked({ kind: 'text', text: 'thanks' }),
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      { role: 'tool', tool_call_id: 'c1', content: 'chart' },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Files returned by tool call c1:' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,AAEC' } },
+        ],
+      },
+      { role: 'user', content: 'thanks' },
+    ])
+  })
+
+  it('refuses a file type the format cannot take', () => {
+    expect(() => decode(input([answered('c1', 'x', [media('text/html', 'a.html')])]))).toThrow(
+      expect.objectContaining({ code: 'unsupported-media' }),
+    )
+  })
+})

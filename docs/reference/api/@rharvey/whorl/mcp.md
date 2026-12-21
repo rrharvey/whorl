@@ -127,6 +127,14 @@ the other fields name what a non-text block held.
 
 #### Properties
 
+##### data?
+
+```ts
+readonly data?: string;
+```
+
+An image or audio block's bytes, in base64.
+
 ##### mimeType?
 
 ```ts
@@ -145,7 +153,13 @@ readonly name?: string;
 readonly resource?: object;
 ```
 
-An embedded resource: its address, type and text when it has some.
+An embedded resource: its address, type, and its text or base64 bytes.
+
+###### blob?
+
+```ts
+readonly blob?: string;
+```
 
 ###### mimeType?
 

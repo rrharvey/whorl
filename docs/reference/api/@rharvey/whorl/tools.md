@@ -1053,6 +1053,18 @@ text first, and may change it or drop it so the model answers instead.
 readonly text: string;
 ```
 
+##### files?
+
+```ts
+readonly files?: readonly FileInput[];
+```
+
+Images and files for the model to see beside `content`, such as a chart
+the tool drew. Each is stored as a blob in the conversation, tagged
+`tool-io`, and sent inside the result on every later step. A provider
+that takes no files in a tool result gets them in a user message right
+after the result. Only a tool the server runs can return files.
+
 ##### isError?
 
 ```ts

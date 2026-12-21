@@ -149,7 +149,7 @@ import {
   type Renderer,
   type SamplingParams,
 } from './render.js'
-import { readRefContent } from './media.js'
+import { readRefContent, storeFile, type FileInput } from './media.js'
 import {
   checkReply,
   REPLY_INVALID,
@@ -497,6 +497,8 @@ function interruptedDraft(response: {
 export interface CallOutcome {
   readonly content: string
   readonly isError: boolean
+  /** The images and files the result carried, stored when the result is committed. */
+  readonly files?: readonly FileInput[]
   /** The answer the result offered to end the turn with. Only a completed call has one. */
   readonly endTurn?: string
   /** The slot writes the result carried, and the completed event they hang off. */
@@ -2316,10 +2318,16 @@ export async function commitCall(
   head: NodeId | undefined,
 ): Promise<{ readonly ok: true; readonly head: NodeId; readonly seq: number } | CommitFailed> {
   const deleted = 'the conversation was deleted while a tool was running'
+  // Each file's blob is written before the node that names it.
+  const files = await Promise.all(
+    (outcome.files ?? []).map((file) =>
+      storeFile(request.driver, request.conversation.scope, file, ['tool-io']),
+    ),
+  )
   const result = await run.appendMessage(
     {
       role: 'tool',
-      parts: [inlineText(outcome.content, ['tool-io'])],
+      parts: [inlineText(outcome.content, ['tool-io']), ...files],
       toolCallId,
       ...(outcome.isError ? { isError: true } : {}),
     },
@@ -2647,9 +2655,11 @@ function complete(
     },
     refs,
   )
+  const files = result.files === undefined || result.files.length === 0 ? undefined : result.files
   return {
     content: result.content,
     isError,
+    ...(files === undefined ? {} : { files }),
     ...(ending === undefined ? {} : { endTurn: ending }),
     ...(writes === undefined ? {} : { slots: { writes, completedEventId: staged.event.id } }),
   }

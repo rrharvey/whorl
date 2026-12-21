@@ -22,7 +22,14 @@ import { toolCallId } from '../events/index.js'
 import { inlineText } from './content.js'
 import { fakeModel, type FakeModel, type FakeScript } from './fake-model.js'
 import type { ModelAdapter, ModelResponse, SendOptions } from './model.js'
-import type { BlockRole, ProviderRequest, RenderedPart, RenderInput, Renderer } from './render.js'
+import type {
+  BlockRole,
+  ProviderRequest,
+  RenderedMedia,
+  RenderedPart,
+  RenderInput,
+  Renderer,
+} from './render.js'
 
 /**
  * The provider id the scripted renderer and adapter both carry.
@@ -107,6 +114,11 @@ export interface ScriptedModel {
   readonly requests: readonly ScriptedRequest[]
 }
 
+/** A file as a short marker naming its type, name and size, since the script reads text. */
+function mediaText(part: RenderedMedia): string {
+  return `[${part.mediaType}${part.name === undefined ? '' : ` ${part.name}`}, ${part.bytes} bytes]`
+}
+
 function partText(part: RenderedPart): string {
   switch (part.kind) {
     case 'text':
@@ -115,9 +127,9 @@ function partText(part: RenderedPart): string {
     case 'tool-call':
       return `${part.name}(${part.arguments})`
     case 'tool-result':
-      return part.content
+      return part.content + (part.media ?? []).map(mediaText).join('')
     case 'media':
-      return `[${part.mediaType}${part.name === undefined ? '' : ` ${part.name}`}, ${part.bytes} bytes]`
+      return mediaText(part)
     default:
       return ''
   }

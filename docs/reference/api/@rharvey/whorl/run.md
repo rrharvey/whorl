@@ -4114,6 +4114,15 @@ readonly isError: boolean;
 readonly kind: "tool-result";
 ```
 
+##### media?
+
+```ts
+readonly media?: readonly RenderedMedia[];
+```
+
+Images and files the tool returned, in order, sent with the result. Absent
+when it returned none, so a result of text alone renders as it always has.
+
 ##### toolCallId
 
 ```ts
