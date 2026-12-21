@@ -145,7 +145,7 @@ async function toolTurn(): Promise<{ driver: StorageDriver; runId: RunId; hub: S
       },
     ]),
   })
-  if (result.ok !== true) throw new Error('the turn did not finish')
+  if (result.status !== 'completed') throw new Error('the turn did not finish')
   return { driver, runId: result.runId, hub }
 }
 

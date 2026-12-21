@@ -67,7 +67,7 @@ beforeEach(async () => {
 async function captured(script: readonly ScriptedStep[] = SEARCHED): Promise<string> {
   const { registry } = countingTools()
   const recorded = await recordSlotRun(driver, script, { tools: registry })
-  expect(recorded.ok).toBe(true)
+  expect(recorded.status).toBe('completed')
 
   const outcome = await captureCase({
     driver,
@@ -155,7 +155,7 @@ describe('replayCase', () => {
   it('runs a recording a bare replay refuses, and reaches the same tool calls', async () => {
     const { registry } = countingTools()
     const recorded = await recordSlotRun(driver, SEARCHED, { tools: registry })
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     // Mode 1 turns this run down: the slot's member is folded from the source
     // conversation's own stream, and only the message path gets copied.
@@ -204,7 +204,7 @@ describe('replayCase', () => {
       now: NOW,
     })
 
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
     expect(replayed.seededSlotMembers).toBe(1)
     // The same call the recording made, answered from the recording. No handler
     // was reached, which is what a replay promises.
@@ -238,7 +238,7 @@ describe('replayCase', () => {
       now: NOW,
     })
 
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
     // What the hook pinned in the recording is in the replayed prompt, and it
     // got there from the case rather than from a stream this run can read.
     expect(sent.join('')).toContain(TICKET_TEXT)
@@ -400,7 +400,7 @@ describe('replayCase', () => {
       now: NOW,
     })
 
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
     expect(replayed.seededSlotMembers).toBe(2)
     // Both members are in the prompt, which they only can be if each was seeded
     // under its own key. Written keyless they would be one `state.set` after
@@ -505,7 +505,7 @@ describe('replayCase', () => {
       now: NOW,
     })
 
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
     expect(entered).toStrictEqual([])
     // The bytes were written into the eval conversation before anything read
     // them, and the same address found them there.
@@ -636,7 +636,7 @@ describe('replayCase', () => {
     })
 
     // The case is the copy, so nothing here reads the source at all.
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
     expect(replayed.seededMessages).toBe(1)
   })
 })

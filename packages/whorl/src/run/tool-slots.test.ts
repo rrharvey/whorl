@@ -241,7 +241,7 @@ describe('a tool that writes slots', () => {
       ]),
       slots: { declarations: [OPEN_NOTE] },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const events = await runEvents(store, result)
     expect(assembledSlots(events, 0)).toBeUndefined()
@@ -291,7 +291,7 @@ describe('a tool that writes slots', () => {
       tools,
       slots: { declarations: [PINNED] },
     })
-    expect(first.ok).toBe(true)
+    expect(first.status).toBe('completed')
     const events = await runEvents(store, first)
     expect(assembledSlots(events, 1)).toStrictEqual([
       { slot: 'pinned', members: [{ key: 'n1', member: value('bread') }] },
@@ -321,7 +321,7 @@ describe('a tool that writes slots', () => {
       ]),
       slots: { declarations: [SETTINGS] },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const denied = ofType(await readStream(store, conversation.stream), 'context.state.denied')
     expect(denied).toHaveLength(1)
@@ -350,7 +350,7 @@ describe('a tool that writes slots', () => {
       ]),
       slots: { declarations: [OPEN_NOTE] },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const events = await runEvents(store, result)
     expect(ofType(events, 'tool.call.completed')).toHaveLength(1)
@@ -390,7 +390,7 @@ describe('a tool that writes slots', () => {
       tools,
       slots: { declarations: [PINNED] },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     const events = await runEvents(store, result)
     expect(ofType(events, 'context.state.denied')).toHaveLength(0)
@@ -412,7 +412,7 @@ describe('a tool that writes slots', () => {
       ]),
       slots: { declarations: [OPEN_NOTE] },
     })
-    expect(first.ok).toBe(true)
+    expect(first.status).toBe('completed')
 
     const again = await conversation.appendMessage({
       ...USER,
@@ -447,7 +447,7 @@ describe('a tool that writes slots', () => {
       ]),
       slots: { declarations: [LINKED_NOTE], resolvers: resolverRegistry([NOTES]) },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     expect(new TextDecoder().decode(adapter.sent[1]?.body)).toContain('eggs, flour (v2)')
     const appended = ofType(await readStream(store, conversation.stream), 'context.state.appended')
@@ -484,7 +484,7 @@ describe('a tool that writes slots', () => {
         resolvers: resolverRegistry([NOTES]),
       },
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(adapter.sent).toHaveLength(2)
 
     const conversationEvents = await readStream(store, conversation.stream)
@@ -542,7 +542,7 @@ describe('a tool that writes slots', () => {
       },
       slots: { declarations: [OPEN_NOTE] },
     })
-    expect(suspended.ok).toBe('suspended')
+    expect(suspended.status).toBe('suspended')
 
     const resumed = await resumeTurn({
       driver: store,
@@ -562,6 +562,6 @@ describe('a tool that writes slots', () => {
         slots: [{ op: 'state.set', slot: 'open-note', member: value('from the client') }],
       } as ToolResult,
     })
-    expect(resumed).toMatchObject({ ok: false, code: 'client-slot-writes' })
+    expect(resumed).toMatchObject({ status: 'failed', code: 'client-slot-writes' })
   })
 })

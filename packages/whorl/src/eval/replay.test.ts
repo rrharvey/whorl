@@ -99,12 +99,12 @@ describe('replaying a recorded run', () => {
   it('reaches the same tool calls and completes', async () => {
     const tools = countingTools()
     const recorded = await recordRun(driver, SEARCHED, tools.registry)
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
     expect(tools.calls).toEqual(['search'])
 
     const outcome = await replay(recorded.runId, SEARCHED)
 
-    expect(outcome.result.ok).toBe(true)
+    expect(outcome.result.status).toBe('completed')
     expect(types(await replayEvents(outcome))).toStrictEqual([
       'run.started',
       'step.started',
@@ -224,7 +224,7 @@ describe('replaying a recorded run', () => {
       now: NOW,
     })
 
-    expect(outcome.result.ok).toBe(true)
+    expect(outcome.result.status).toBe('completed')
     expect(tools.entered).toEqual([])
     const events = await replayEvents(outcome)
     // Nothing threw, so nothing ran: a handler that had been entered would have
@@ -251,7 +251,7 @@ describe('replaying a recorded run', () => {
 
     // The call fails; the step does not. The model is told and carries on,
     // which is the same thing a tool that threw would get.
-    expect(outcome.result.ok).toBe(true)
+    expect(outcome.result.status).toBe('completed')
     const events = await replayEvents(outcome)
     expect(types(events)).toContain('tool.call.failed')
     expect(types(events)).toContain('run.completed')
@@ -306,7 +306,7 @@ describe('replaying a recorded run', () => {
       ],
       specifiedTools(),
     )
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     // A different request id, which the registered spec calls incidental. With
     // the strict default this would miss and fail the step.
@@ -335,7 +335,7 @@ describe('replaying a recorded run', () => {
 
   it('lets the request override the spec a tool was registered with', async () => {
     const recorded = await recordRun(driver, SEARCHED, specifiedTools())
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     // The registered spec calls the request id incidental and would strip it,
     // matching at exact. This replay says the whole argument list has to agree.
@@ -368,7 +368,7 @@ describe('replaying a recorded run', () => {
 
   it('replays a recorded failure as a failure, not as a result that says no', async () => {
     const recorded = await recordRun(driver, SEARCHED, failingTools())
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     const outcome = await replay(recorded.runId, SEARCHED)
 
@@ -424,7 +424,7 @@ describe('a replay that cannot be set up', () => {
 
   it('replays a run that declared a slot and put nothing in it', async () => {
     const recorded = await recordSlotRun(driver, [{ text: 'nothing pinned' }], { pin: false })
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     const outcome = await replayRun({
       driver,
@@ -442,12 +442,12 @@ describe('a replay that cannot be set up', () => {
 
     // An empty slot put nothing in the prompt, so there is nothing the replay
     // has to rebuild and no reason to refuse it.
-    expect(outcome.result.ok).toBe(true)
+    expect(outcome.result.status).toBe('completed')
   })
 
   it('refuses a run whose prompt held slot content, which it could not rebuild', async () => {
     const recorded = await recordSlotRun(driver, [{ text: 'the flaky test' }])
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
 
     const attempt = replayRun({
       driver,
@@ -495,13 +495,13 @@ describe('replaying a run whose steps chose their own settings', () => {
     const recorded = await recordRun(driver, SEARCHED, countingTools().registry, {
       stepSettings: TWO_ROLES,
     })
-    expect(recorded.ok).toBe(true)
+    expect(recorded.status).toBe('completed')
     const source = recipesOf(
       await readStream(driver, { scope: 'run', ...SOURCE_SCOPE, runId: recorded.runId }),
     )
 
     const outcome = await replay(recorded.runId, SEARCHED, { stepSettings: TWO_ROLES })
-    expect(outcome.result.ok).toBe(true)
+    expect(outcome.result.status).toBe('completed')
     const replayed = recipesOf(await replayEvents(outcome))
 
     expect(source.map(choiceOf)).toStrictEqual([

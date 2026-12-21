@@ -160,7 +160,7 @@ describe('a tool a skill holds back', () => {
         adapter: fakeModel([{ toolCalls: [LOAD] }, { toolCalls: [SHELTER] }, {}]),
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(offered).toStrictEqual([
       ['get_forecast', 'load_skill'],
       ['get_forecast', 'find_shelter', 'load_skill'],
@@ -188,7 +188,7 @@ describe('a tool a skill holds back', () => {
         ]),
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(ran).toBe(0)
     const events = await readStream(store, { scope: 'run', ...SCOPE, runId: result.runId })
     const denied = events.find((event) => event.type === 'tool.call.denied')
@@ -212,7 +212,7 @@ describe('a tool a skill holds back', () => {
         },
       }),
     )
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
     expect(seen[0]?.offeredTools).toStrictEqual(['get_forecast', 'load_skill'])
     expect(offered).toStrictEqual([['load_skill']])
   })
@@ -224,7 +224,7 @@ describe('a tool a skill holds back', () => {
         stepSettings: () => ({ toolChoice: { kind: 'tool', name: 'find_shelter' } }),
       }),
     )
-    expect(result).toMatchObject({ ok: false, code: 'tool-choice-not-offered' })
+    expect(result).toMatchObject({ status: 'failed', code: 'tool-choice-not-offered' })
   })
 
   it('throws before the run starts when a skill names a tool the run does not declare', async () => {

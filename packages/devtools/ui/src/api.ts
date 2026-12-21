@@ -473,6 +473,13 @@ export interface ResumeRunRequest {
   readonly result: { readonly content: string; readonly isError?: boolean }
 }
 
+/** How a resumed run ended, as `resumeTurn` reports it. */
+export interface ResumeRunOutcome {
+  readonly status: 'completed' | 'failed' | 'suspended'
+  readonly code?: string
+  readonly message?: string
+}
+
 /**
  * Submits the client's answer to a suspended call. The server validates it
  * against the log — a stale `toolCallId`, an expired suspension — and answers
@@ -483,7 +490,7 @@ export function resumeRun(
   scope: Scope,
   runId: string,
   request: ResumeRunRequest,
-): Promise<{ readonly ok: boolean; readonly code?: string; readonly message?: string }> {
+): Promise<ResumeRunOutcome> {
   return postJson(`/runs/${encodeURIComponent(runId)}/resume`, request, {
     conversation: scope.conversationId,
     tenant: scope.tenant,

@@ -40,7 +40,7 @@ describe('startConversation', () => {
     const reply = await chat.send('Lisbon?')
     await chat.close()
     expect(reply.text).toBe('The tool said: sunny in Lisbon')
-    expect(reply.result.ok).toBe(true)
+    expect(reply.result.status).toBe('completed')
     expect(reply.runId).toMatch(/^run_/)
   })
 
@@ -60,7 +60,7 @@ describe('startConversation', () => {
     const reply = await chat.send('hi')
     await chat.close()
     expect(reply.text).toBe('')
-    expect(reply.result.ok).toBe(false)
+    expect(reply.result.status).toBe('failed')
   })
 })
 
@@ -97,7 +97,7 @@ describe('a client-side tool', () => {
     ])
     const chat = await startConversation(notes, model)
     const paused = await chat.send('Delete my note')
-    if (paused.result.ok !== 'suspended') throw new Error('the run did not pause')
+    if (paused.result.status !== 'suspended') throw new Error('the run did not pause')
     const reply = await chat.answer(paused.runId, paused.result.toolCallId, { content: 'yes' })
     await chat.close()
     expect(reply.text).toBe('The user said yes.')

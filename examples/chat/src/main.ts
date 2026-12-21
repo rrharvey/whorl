@@ -685,11 +685,11 @@ async function turn(
 
   stdout.write('\n')
 
-  if (result.ok === 'suspended') {
+  if (result.status === 'suspended') {
     console.log(`\n  suspended, waiting on ${result.toolCallId}`)
     return result.runId
   }
-  if (!result.ok) {
+  if (result.status === 'failed') {
     console.error(`\n  ${result.code}: ${result.message}`)
     return result.runId
   }

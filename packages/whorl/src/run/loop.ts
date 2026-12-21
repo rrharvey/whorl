@@ -308,7 +308,7 @@ export type AgentRunConfig = Pick<
  * @stable
  */
 export interface TurnSucceeded {
-  readonly ok: true
+  readonly status: 'completed'
   readonly runId: RunId
   /** The assistant node of the last step. The conversation head now points at it. */
   readonly head: NodeId
@@ -332,7 +332,7 @@ export interface TurnSucceeded {
  * @stable
  */
 export interface TurnFailed {
-  readonly ok: false
+  readonly status: 'failed'
   readonly runId: RunId
   readonly code: string
   readonly message: string
@@ -347,7 +347,7 @@ export interface TurnFailed {
  * @stable
  */
 export interface TurnSuspended {
-  readonly ok: 'suspended'
+  readonly status: 'suspended'
   readonly runId: RunId
   readonly toolCallId: ToolCallId
   /** The assistant node that requested the call. The conversation head points at it. */
@@ -356,6 +356,7 @@ export interface TurnSuspended {
 
 /**
  * How a turn ended: with an answer, with a failure, or paused for a client-side tool.
+ * Switch on `status` to narrow it.
  *
  * @stable
  */
@@ -390,7 +391,7 @@ export function servesConversation(
 
 function otherAgentTurn(named: RunId | undefined, bound: string | undefined): TurnFailed {
   return {
-    ok: false,
+    status: 'failed',
     runId: named ?? toRunId(`run_${ulid()}`),
     code: OTHER_AGENT,
     message: `the conversation is bound to the agent ${bound ?? '(none)'}`,
@@ -409,7 +410,7 @@ function otherAgentTurn(named: RunId | undefined, bound: string | undefined): Tu
  */
 function deletedTurn(named: RunId | undefined): TurnFailed {
   return {
-    ok: false,
+    status: 'failed',
     runId: named ?? toRunId(`run_${ulid()}`),
     code: CONVERSATION_DELETED,
     message: 'the conversation was deleted',
@@ -545,7 +546,13 @@ export async function failRun(
   const failed = run.stage(RUN_FAILED, base)
   await run.flushThrough(failed.seq)
   await run.recordStatus('finished')
-  return { ok: false, runId: run.runId, code, message, ...(head === undefined ? {} : { head }) }
+  return {
+    status: 'failed',
+    runId: run.runId,
+    code,
+    message,
+    ...(head === undefined ? {} : { head }),
+  }
 }
 
 /**
@@ -984,7 +991,14 @@ export async function runSteps(
       const finished = run.stage(RUN_COMPLETED, { stepCount: stepIndex + 1 })
       await run.flushThrough(finished.seq)
       await run.recordStatus('finished')
-      return { ok: true, runId: run.runId, head, seq, response, stepCount: stepIndex + 1 }
+      return {
+        status: 'completed',
+        runId: run.runId,
+        head,
+        seq,
+        response,
+        stepCount: stepIndex + 1,
+      }
     }
 
     // The first result in this step that offered to end the turn. Every call
@@ -1035,7 +1049,7 @@ export async function runSteps(
           )
         }
         if ('suspended' in outcome) {
-          return { ok: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
+          return { status: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
         }
         settled.push([call, outcome])
       }
@@ -1450,7 +1464,7 @@ export async function endTurn(
   await run.flushThrough(finished.seq)
   await run.recordStatus('finished')
   return {
-    ok: true,
+    status: 'completed',
     runId: run.runId,
     head: appended.head,
     seq: appended.seq,

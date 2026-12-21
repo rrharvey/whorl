@@ -3585,7 +3585,7 @@ readonly modelCalls: number;
 ##### outcome
 
 ```ts
-readonly outcome: "failed" | "cancelled" | "completed";
+readonly outcome: "failed" | "completed" | "cancelled";
 ```
 
 ##### parentRunId?
@@ -4894,7 +4894,7 @@ readonly startedAt: number;
 ##### state
 
 ```ts
-readonly state: "failed" | "suspended" | "completed";
+readonly state: "failed" | "completed" | "suspended";
 ```
 
 `completed` is the only one fail-fast does not count against the variant.

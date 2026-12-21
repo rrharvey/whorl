@@ -5738,16 +5738,16 @@ The partial answer, when there was one and it reached the tree.
 readonly message: string;
 ```
 
-##### ok
-
-```ts
-readonly ok: false;
-```
-
 ##### runId
 
 ```ts
 readonly runId: RunId;
+```
+
+##### status
+
+```ts
+readonly status: "failed";
 ```
 
 ***
@@ -6041,12 +6041,6 @@ readonly head: NodeId;
 
 The assistant node of the last step. The conversation head now points at it.
 
-##### ok
-
-```ts
-readonly ok: true;
-```
-
 ##### response
 
 ```ts
@@ -6068,6 +6062,12 @@ readonly seq: number;
 ```
 
 Its `seq` on the conversation stream, which is all read-your-writes needs.
+
+##### status
+
+```ts
+readonly status: "completed";
+```
 
 ##### stepCount
 
@@ -6096,16 +6096,16 @@ readonly head: NodeId;
 
 The assistant node that requested the call. The conversation head points at it.
 
-##### ok
-
-```ts
-readonly ok: "suspended";
-```
-
 ##### runId
 
 ```ts
 readonly runId: RunId;
+```
+
+##### status
+
+```ts
+readonly status: "suspended";
 ```
 
 ##### toolCallId
@@ -7492,6 +7492,7 @@ type TurnResult =
 **`Stable`**
 
 How a turn ended: with an answer, with a failure, or paused for a client-side tool.
+Switch on `status` to narrow it.
 
 ## Variables
 

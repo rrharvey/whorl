@@ -1008,7 +1008,7 @@ describe('answering a suspended run', () => {
       result: { content: 'approved' },
     })
     expect(status).toBe(200)
-    expect(resumed).toMatchObject({ ok: true })
+    expect(resumed).toMatchObject({ status: 'completed' })
 
     // The run finished rather than suspending again, so there is nothing left
     // to answer.
@@ -1037,7 +1037,7 @@ describe('answering a suspended run', () => {
     // an HTTP error — because the mismatch is a fact about the run, the same
     // way a stale head is a fact about the conversation.
     expect(status).toBe(200)
-    expect(resumed).toMatchObject({ ok: false, code: 'wrong-call' })
+    expect(resumed).toMatchObject({ status: 'failed', code: 'wrong-call' })
   })
 
   it('resume with no host configured answers 501', async () => {

@@ -251,7 +251,7 @@ describe('a turn whose steps choose their own model and tool choice', () => {
       ]),
       now: () => NOW,
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     // What went to the provider.
     const bodies = sentBodies(adapter.sent)
@@ -308,7 +308,7 @@ describe('a turn whose steps choose their own model and tool choice', () => {
       ]),
       now: () => NOW,
     })
-    expect(result.ok).toBe(true)
+    expect(result.status).toBe('completed')
 
     // Without the ask, a step with tool_choice none would think.
     const bodies = sentBodies(adapter.sent)

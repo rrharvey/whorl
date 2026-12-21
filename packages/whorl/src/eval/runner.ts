@@ -894,8 +894,8 @@ async function runTrial(
       startedAt,
       endedAt: input.now(),
     }
-    if (result.ok === true) return { record: { ...base, state: 'completed' } }
-    if (result.ok === 'suspended') {
+    if (result.status === 'completed') return { record: { ...base, state: 'completed' } }
+    if (result.status === 'suspended') {
       return {
         record: {
           ...base,

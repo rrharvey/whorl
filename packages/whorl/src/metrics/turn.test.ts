@@ -117,7 +117,7 @@ describe('a real turn', () => {
       agent: 'weather',
       now: () => 1_770_000_000_000,
     })
-    if (result.ok !== true) throw new Error('the turn did not finish')
+    if (result.status !== 'completed') throw new Error('the turn did not finish')
 
     const store = new MemoryMetricsStore()
     const metrics = createMetricsProjection({ driver, hub, store, prices: PRICES })

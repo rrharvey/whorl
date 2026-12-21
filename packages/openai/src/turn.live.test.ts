@@ -100,7 +100,7 @@ describe.skipIf(KEY === undefined)('a real turn', () => {
         sink: (event) => streamed.push(event),
       })
 
-      if (!result.ok) throw new Error(`${result.code}: ${result.message}`)
+      if (result.status === 'failed') throw new Error(`${result.code}: ${result.message}`)
 
       const answer = conversation.tree.nodes.get(result.head)
       const said = answer?.parts

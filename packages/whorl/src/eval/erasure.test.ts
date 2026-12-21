@@ -85,7 +85,7 @@ async function captured(
 ): Promise<EvalCase> {
   const { registry } = countingTools()
   const recorded = await recordRun(driver, SEARCHED, registry, { scope })
-  expect(recorded.ok).toBe(true)
+  expect(recorded.status).toBe('completed')
 
   const outcome = await captureCase({
     driver,
@@ -331,7 +331,7 @@ describe('what a tombstone keeps and what it destroys', () => {
       tools: explodingTools().registry,
       now: NOW,
     })
-    expect(replayed.result.ok).toBe(true)
+    expect(replayed.result.status).toBe('completed')
 
     const scores = new MemoryEvalStore()
     const hub = new StreamHub(driver, { pollIntervalMs: 5, maxPollIntervalMs: 5 })
