@@ -351,6 +351,23 @@ Not part of what the model sees, so it does not move `schemaVersion`.
 
 `ToolHandlerBase.needsApproval`
 
+##### timeoutMs?
+
+```ts
+readonly timeoutMs?: number;
+```
+
+How long one call may take, in milliseconds. Wins over the agent's
+`toolTimeoutMs`. When it runs out, the call's signal aborts, the run stops
+waiting, and the call fails with the code `tool-timeout`. A handler that
+ignores its signal keeps running, and its answer is dropped.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolHandlerBase.timeoutMs`
+
 #### Methods
 
 ##### run()
@@ -709,6 +726,23 @@ Not part of what the model sees, so it does not move `schemaVersion`.
 
 `ToolHandlerBase.needsApproval`
 
+##### timeoutMs?
+
+```ts
+readonly timeoutMs?: number;
+```
+
+How long one call may take, in milliseconds. Wins over the agent's
+`toolTimeoutMs`. When it runs out, the call's signal aborts, the run stops
+waiting, and the call fails with the code `tool-timeout`. A handler that
+ignores its signal keeps running, and its answer is dropped.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolHandlerBase.timeoutMs`
+
 #### Methods
 
 ##### run()
@@ -828,7 +862,9 @@ The tenant and conversation the run belongs to.
 readonly signal?: AbortSignal;
 ```
 
-Aborted when the run is cancelled. A handler that ignores it delays cancellation.
+Aborted when the run is cancelled, or when this call or the turn runs out
+of time. A handler that ignores it delays cancellation. On a time limit
+the run stops waiting for it.
 
 ##### stepIndex
 

@@ -682,6 +682,28 @@ describe('carrying on a run a crash left open', () => {
     })
   })
 
+  it('does not count the time the process lay dead against the turn limit', async () => {
+    const store = driver()
+    const conversation = await asked(store)
+    const { reached, reach } = signal()
+    // The crashed process's clock reads an hour ago, so the run has been dead
+    // for an hour by the time recovery runs.
+    const anHourAgo = Date.now() - 3_600_000
+    void runTurn(
+      turn(store, conversation, { adapter: hangingAdapter(reach), now: () => anHourAgo }),
+    )
+    await reached
+
+    const [recovered] = await recoverRuns({
+      driver: store,
+      conversation: await restarted(store),
+      context: RECOVERY,
+      carryOn: carryOn({ assembly: { budgetLimit: 100_000, turnTimeoutMs: 60_000 } }),
+    })
+
+    expect(recovered?.result).toMatchObject({ status: 'completed' })
+  })
+
   it('ends a run whose answer is already on the conversation', async () => {
     const store = driver()
     const conversation = await asked(store)

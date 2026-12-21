@@ -58,6 +58,7 @@ import {
   commitCall,
   failRun,
   servesConversation,
+  withSignal,
   type CallOutcome,
   type TurnRequest,
   type TurnResult,
@@ -67,6 +68,7 @@ import { readStream } from './read.js'
 import { finishStep, runNextSteps, type StepSettings } from './resume-turn.js'
 import { reconcile, type DanglingCall, type RunState } from './resume.js'
 import { checkSkillTools } from './skills.js'
+import { limitTurn, workingTimeMs } from './time-limit.js'
 import { openRun, type RunWriter, type StageRefs } from './writer.js'
 
 /**
@@ -519,6 +521,11 @@ async function carryOnRun(
     now,
     ...(turn.sink === undefined ? {} : { sink: turn.sink }),
   })
+  // The turn's clock picks up with the working time the dead process used.
+  // The time it lay dead does not count, so a host that restarts late does not
+  // find the turn already out of time.
+  const turnLimit = limitTurn(turn.signal, config.turnTimeoutMs, workingTimeMs(open.events))
+  const live = withSignal(turn, turnLimit.signal)
   let result: TurnResult
   try {
     await run.recordStatus('running')
@@ -532,7 +539,7 @@ async function carryOnRun(
       open.abandoned === undefined ||
       (appendedAt.get(node.nodeId) ?? 0) >= open.abandoned.requestedAt
     if (owed.kind === 'calls' && answered(owed.node)) {
-      result = await finishCalls(run, turn, settings, open, step, owed, decided)
+      result = await finishCalls(run, live, settings, open, step, owed, decided)
     } else {
       // The step never got its answer, so it ends here and a new one asks again.
       if (step.open) {
@@ -546,7 +553,7 @@ async function carryOnRun(
           stepRefs,
         )
       }
-      result = await runNextSteps(run, turn, settings, {
+      result = await runNextSteps(run, live, settings, {
         events: open.events,
         stepIndex: step.stepIndex + 1,
         head: request.conversation.head,
@@ -554,6 +561,7 @@ async function carryOnRun(
       })
     }
   } finally {
+    turnLimit.stop()
     await run.close()
   }
   return {

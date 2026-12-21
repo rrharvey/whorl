@@ -39,6 +39,7 @@ import { proposalHookRegistry } from '../run/hook.js'
 import { resolverRegistry } from '../run/resolver.js'
 import { resolveGuardrails } from '../run/guardrail.js'
 import { checkReplySettings } from '../run/loop.js'
+import { checkTimeLimit } from '../run/policy.js'
 import type { ReplySchema } from '../run/reply.js'
 import { parseSlotDeclaration, type SlotDeclaration } from '../slots/index.js'
 import { toolRegistry, type ToolDeclaration, type ToolHandler } from '../tools/index.js'
@@ -125,6 +126,26 @@ export interface AgentDefinitionOptions {
    * call alone.
    */
   readonly toolConcurrency?: number
+  /**
+   * How long one turn may spend working, in milliseconds. Time the run spends
+   * paused, waiting for an approval or a client-side tool, does not count.
+   * When it runs out, the run fails with the code `turn-timeout`. Left out, a
+   * turn has no time limit.
+   */
+  readonly turnTimeoutMs?: number
+  /**
+   * How long one model request may take, in milliseconds, with the provider's
+   * own retries inside it. When it runs out, the run fails with the code
+   * `model-call-timeout`. Left out, a request has no time limit.
+   */
+  readonly modelCallTimeoutMs?: number
+  /**
+   * How long one tool call may take, in milliseconds, when its tool sets no
+   * `timeoutMs` of its own. When it runs out, the call fails with the code
+   * `tool-timeout`, the model reads that failure, and the run goes on. Left
+   * out, a call has no time limit.
+   */
+  readonly toolTimeoutMs?: number
   /** In the context estimator's units. Defaults to 200,000. */
   readonly budgetLimit?: number
   /**
@@ -238,6 +259,9 @@ export interface AgentDefinition<HostContext = unknown> {
   readonly replyRetries?: number
   readonly maxSteps?: number
   readonly toolConcurrency?: number
+  readonly turnTimeoutMs?: number
+  readonly modelCallTimeoutMs?: number
+  readonly toolTimeoutMs?: number
   readonly budgetLimit: number
   readonly slots: readonly SlotDeclaration[]
   readonly slotBlockPosition: SlotBlockPosition
@@ -348,6 +372,16 @@ export function defineAgent<HostContext = undefined>(
       `toolConcurrency must be a whole number of at least 1, got ${options.toolConcurrency}`,
     )
   }
+  for (const field of ['turnTimeoutMs', 'modelCallTimeoutMs', 'toolTimeoutMs'] as const) {
+    checkTimeLimit(field, options[field])
+  }
+  const limits = {
+    ...(options.turnTimeoutMs === undefined ? {} : { turnTimeoutMs: options.turnTimeoutMs }),
+    ...(options.modelCallTimeoutMs === undefined
+      ? {}
+      : { modelCallTimeoutMs: options.modelCallTimeoutMs }),
+    ...(options.toolTimeoutMs === undefined ? {} : { toolTimeoutMs: options.toolTimeoutMs }),
+  }
   const slotBlockPosition = options.slotBlockPosition ?? 'after'
   // Checked here because a definition often comes from a plain JavaScript
   // config file, and a misspelled value would otherwise reach the run loop.
@@ -376,6 +410,7 @@ export function defineAgent<HostContext = undefined>(
     ...(options.replyRetries === undefined ? {} : { replyRetries: options.replyRetries }),
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
     ...(options.toolConcurrency === undefined ? {} : { toolConcurrency: options.toolConcurrency }),
+    ...limits,
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
     slots,
     slotBlockPosition,
@@ -449,6 +484,15 @@ export function agentRunOptions(
       ...(definition.toolConcurrency === undefined
         ? {}
         : { toolConcurrency: definition.toolConcurrency }),
+      ...(definition.turnTimeoutMs === undefined
+        ? {}
+        : { turnTimeoutMs: definition.turnTimeoutMs }),
+      ...(definition.modelCallTimeoutMs === undefined
+        ? {}
+        : { modelCallTimeoutMs: definition.modelCallTimeoutMs }),
+      ...(definition.toolTimeoutMs === undefined
+        ? {}
+        : { toolTimeoutMs: definition.toolTimeoutMs }),
       slotBlockPosition: definition.slotBlockPosition,
       dataNotice: definition.dataNotice,
       ...(definition.skills.length === 0 ? {} : { skills: skillCatalogEntries(definition.skills) }),

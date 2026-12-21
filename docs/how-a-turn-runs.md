@@ -1,6 +1,6 @@
 # How a turn runs
 
-<!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/run/writer.ts packages/whorl/src/conversation/writer.ts examples/chat/** -->
+<!-- covers: packages/whorl/src/run/loop.ts packages/whorl/src/run/time-limit.ts packages/whorl/src/run/writer.ts packages/whorl/src/conversation/writer.ts examples/chat/** -->
 
 A [turn](./glossary.md#turn) is what happens between a user sending one message and the agent finishing its
 answer. This page follows one turn from start to end, and names every [event](./glossary.md#event) Whorl writes
@@ -137,6 +137,32 @@ because an empty answer would be a message that never happened. Then it writes
 A turn also fails with `stale-head` when someone else moved the conversation while the
 model was answering. The [head](./glossary.md#head) is the message the conversation currently ends on. The
 answer has nowhere to go, and the loop records that and stops.
+
+## When a turn runs out of time
+
+A turn has no time limit unless the agent sets one. Three optional limits, each in
+milliseconds, stop work that hangs:
+
+- **`turnTimeoutMs`** bounds the turn's working time. When it fires, the run ends with
+  `run.failed`, code `turn-timeout`. Time the run spends paused, waiting for an approval
+  or a client-side tool, does not count, so a person who answers late does not find the
+  turn already over. A resumed run starts with the working time its earlier events show.
+  A run that recovery carries on after a crash does the same, and the time the process
+  lay dead does not count either.
+- **`modelCallTimeoutMs`** bounds each model request, with the provider's own retries
+  inside it. When it fires, the run ends with code `model-call-timeout`, and text that
+  already arrived is kept the way a broken stream keeps it.
+- **`toolTimeoutMs`** bounds each tool call, and a tool's own `timeoutMs` wins over it.
+  When it fires, the call ends with `tool.call.failed`, code `tool-timeout`. The model
+  reads that failure like any other tool error, and the run goes on. For an effectful
+  tool the message says the call may still have finished, because Whorl cannot know.
+
+A limit aborts the signal the work was handed, and Whorl stops waiting at once. A host's
+own cancel aborts the same signal but still waits for the work to stop. A handler that
+ignores its signal keeps running after its limit, and its answer is dropped. A model
+request gets half a second after its limit to hand back the text it holds.
+[Record 0068](./decisions/0068-a-turn-a-model-call-and-a-tool-call-can-each-have-a-time-limit.md)
+explains the choices.
 
 ## How a turn ends
 

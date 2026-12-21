@@ -280,6 +280,12 @@ readonly maxSteps?: number;
 readonly model: string;
 ```
 
+##### modelCallTimeoutMs?
+
+```ts
+readonly modelCallTimeoutMs?: number;
+```
+
 ##### name?
 
 ```ts
@@ -368,6 +374,18 @@ readonly toolConcurrency?: number;
 
 ```ts
 readonly tools: readonly AgentTool[];
+```
+
+##### toolTimeoutMs?
+
+```ts
+readonly toolTimeoutMs?: number;
+```
+
+##### turnTimeoutMs?
+
+```ts
+readonly turnTimeoutMs?: number;
 ```
 
 ***
@@ -462,6 +480,16 @@ readonly model: string;
 ```
 
 The model every step calls, unless `stepSettings` picks another for that step.
+
+##### modelCallTimeoutMs?
+
+```ts
+readonly modelCallTimeoutMs?: number;
+```
+
+How long one model request may take, in milliseconds, with the provider's
+own retries inside it. When it runs out, the run fails with the code
+`model-call-timeout`. Left out, a request has no time limit.
 
 ##### name?
 
@@ -615,6 +643,28 @@ readonly tools?: readonly AgentTool[];
 The tools the model may call: handlers built with `tool()`, which the
 server runs, and tools built with `clientTool()`, which the client runs.
 They are offered in this order.
+
+##### toolTimeoutMs?
+
+```ts
+readonly toolTimeoutMs?: number;
+```
+
+How long one tool call may take, in milliseconds, when its tool sets no
+`timeoutMs` of its own. When it runs out, the call fails with the code
+`tool-timeout`, the model reads that failure, and the run goes on. Left
+out, a call has no time limit.
+
+##### turnTimeoutMs?
+
+```ts
+readonly turnTimeoutMs?: number;
+```
+
+How long one turn may spend working, in milliseconds. Time the run spends
+paused, waiting for an approval or a client-side tool, does not count.
+When it runs out, the run fails with the code `turn-timeout`. Left out, a
+turn has no time limit.
 
 ***
 
@@ -1243,6 +1293,20 @@ The model every step calls, unless `stepSettings` picks another for that step.
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`model`](#model-1)
 
+##### modelCallTimeoutMs?
+
+```ts
+readonly modelCallTimeoutMs?: number;
+```
+
+How long one model request may take, in milliseconds, with the provider's
+own retries inside it. When it runs out, the run fails with the code
+`model-call-timeout`. Left out, a request has no time limit.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`modelCallTimeoutMs`](#modelcalltimeoutms-1)
+
 ##### name?
 
 ```ts
@@ -1510,6 +1574,36 @@ They are offered in this order.
 
 [`AgentDefinitionOptions`](#agentdefinitionoptions).[`tools`](#tools-1)
 
+##### toolTimeoutMs?
+
+```ts
+readonly toolTimeoutMs?: number;
+```
+
+How long one tool call may take, in milliseconds, when its tool sets no
+`timeoutMs` of its own. When it runs out, the call fails with the code
+`tool-timeout`, the model reads that failure, and the run goes on. Left
+out, a call has no time limit.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`toolTimeoutMs`](#tooltimeoutms-1)
+
+##### turnTimeoutMs?
+
+```ts
+readonly turnTimeoutMs?: number;
+```
+
+How long one turn may spend working, in milliseconds. Time the run spends
+paused, waiting for an approval or a client-side tool, does not count.
+When it runs out, the run fails with the code `turn-timeout`. Left out, a
+turn has no time limit.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`turnTimeoutMs`](#turntimeoutms-1)
+
 ***
 
 ### EffectfulToolSpec
@@ -1643,6 +1737,21 @@ Asks the provider to guarantee that every call's arguments match
 ###### Inherited from
 
 [`ReadOnlyToolSpec`](#readonlytoolspec).[`strict`](#strict-2)
+
+##### timeoutMs?
+
+```ts
+readonly timeoutMs?: number;
+```
+
+How long one call may take, in milliseconds. Wins over the agent's
+`toolTimeoutMs`. When it runs out, the call's signal aborts and the call
+fails with the code `tool-timeout`, which the model reads like any other
+tool error.
+
+###### Inherited from
+
+[`ReadOnlyToolSpec`](#readonlytoolspec).[`timeoutMs`](#timeoutms-1)
 
 #### Methods
 
@@ -1805,6 +1914,21 @@ Asks the provider to guarantee that every call's arguments match
 ###### Inherited from
 
 `ToolSpecBase.strict`
+
+##### timeoutMs?
+
+```ts
+readonly timeoutMs?: number;
+```
+
+How long one call may take, in milliseconds. Wins over the agent's
+`toolTimeoutMs`. When it runs out, the call's signal aborts and the call
+fails with the code `tool-timeout`, which the model reads like any other
+tool error.
+
+###### Inherited from
+
+`ToolSpecBase.timeoutMs`
 
 #### Methods
 
