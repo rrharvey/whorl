@@ -65,6 +65,7 @@ The renderer writes one item per message, call and result, in the order the poli
 | `ToolChoice` `any`       | `tool_choice: required`                     |
 | `disableParallelToolUse` | `parallel_tool_calls: false`                |
 | `maxOutputTokens`        | `max_output_tokens`                         |
+| `replySchema`            | `text.format`, a strict `json_schema`       |
 
 - **The system prompt is a message, not `instructions`.** OpenAI refuses a cache mark on
   `instructions`, and the policy may mark the end of the system region.

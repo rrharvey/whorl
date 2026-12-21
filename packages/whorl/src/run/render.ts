@@ -253,6 +253,12 @@ export interface RenderInput {
    * the record.
    */
   readonly tools: readonly OfferedTool[]
+  /**
+   * The JSON Schema the step's reply must match. Absent means the reply is
+   * free text, and a renderer writes no format field at all, so a request
+   * with no schema keeps the bytes it had before the field existed.
+   */
+  readonly replySchema?: Readonly<Record<string, unknown>>
 }
 
 /**

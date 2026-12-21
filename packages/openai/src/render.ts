@@ -5,7 +5,7 @@
  * `context.assembled` and compares the hash, with no API key, no network and no
  * clock. Everything that varies arrives in `RenderInput`.
  *
- * Six shapes here are OpenAI's rather than Whorl's:
+ * Seven shapes here are OpenAI's rather than Whorl's:
  *
  * - **The request is a list of items, not a list of messages.** A tool call and
  *   a tool result are items of their own beside the messages, so blocks are
@@ -25,6 +25,8 @@
  *   what a non-strict tool accepts without the host asking.
  * - **There is no stop-sequence field.** The Responses API has none on any
  *   model, so a step that sets `stopSequences` fails here, before any call.
+ * - **A reply schema is a strict `text.format`** named `reply`, and the API
+ *   holds the model's text to it.
  *
  * Every request goes out with `store: false`. Whorl's log holds the history,
  * so OpenAI keeps no copy, and each request carries everything it needs.
@@ -57,7 +59,7 @@ export const PROVIDER_ID = 'openai'
  *
  * @advanced
  */
-export const RENDERER_VERSION = 'openai/responses@1'
+export const RENDERER_VERSION = 'openai/responses@2'
 
 /**
  * What the model is called when the caller does not say.
@@ -442,6 +444,14 @@ function body(input: RenderInput): Record<string, unknown> {
   // model's own default applies.
   const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
   if (effort !== undefined) built['reasoning'] = { effort }
+
+  // A reply schema is a strict `json_schema` text format. The API wants a
+  // name, and the model reads it, so every schema goes out as `reply`.
+  if (input.replySchema !== undefined) {
+    built['text'] = {
+      format: { type: 'json_schema', name: 'reply', schema: input.replySchema, strict: true },
+    }
+  }
 
   // Explicit marks need the request to say so. The models that refuse marks
   // refuse this field too.
