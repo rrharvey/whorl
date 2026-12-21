@@ -153,14 +153,28 @@ function textParts(content: readonly Anthropic.ContentBlock[]): readonly Content
  * renderer sends back; a parsed object stored on the node would have to be
  * re-serialized on every later step instead of once here.
  */
-function toolCalls(content: readonly Anthropic.ContentBlock[]): readonly ToolCall[] {
+function toolCalls(
+  content: readonly Anthropic.ContentBlock[],
+  streamed: ReadonlyMap<string, string>,
+): readonly ToolCall[] {
   return content
     .filter((block) => block.type === 'tool_use')
     .map((block) => ({
       toolCallId: toToolCallId(block.id),
       name: block.name,
-      arguments: inlineText(JSON.stringify(block.input), ['tool-io'], 'application/json'),
+      // The text the model streamed, so the arguments read exactly as the
+      // deltas that carried them. The parsed `input` stands in only when no
+      // text streamed, as for a call that takes no arguments.
+      arguments: inlineText(
+        nonEmpty(streamed.get(block.id)) ?? JSON.stringify(block.input),
+        ['tool-io'],
+        'application/json',
+      ),
     }))
+}
+
+function nonEmpty(text: string | undefined): string | undefined {
+  return text === undefined || text === '' ? undefined : text
 }
 
 /**
@@ -405,7 +419,10 @@ async function attemptOnce(
     const found = message.content.map(reasoning).find((block) => block !== undefined)
     // The finished message, not what the stream accumulated. The two agree,
     // and the one the provider signed off on is the one to trust.
-    const calls = toolCalls(message.content)
+    const streamed = new Map<string, string>(
+      [...building.values()].map((call) => [call.id, call.json.join('')]),
+    )
+    const calls = toolCalls(message.content, streamed)
     return {
       ok: true,
       response: {

@@ -21,7 +21,8 @@ shown, such as whether a slot's content reached it or a tool was offered on a st
 Use it for tests of your tools, hooks, slots, guardrails and skills, and for examples and
 demos that must run anywhere. It does not test how a real model behaves, so keep a few
 live tests against your real provider as well. The scripted renderer writes JSON, not any
-provider's request format, so it cannot check a provider's renderer.
+provider's request format, so it cannot check a provider's renderer. To test a provider
+you wrote, use the conformance kit in [`writing-a-provider.md`](./writing-a-provider.md).
 
 ## A script
 

@@ -42,6 +42,9 @@ The package holds two providers. Pick by who serves the model.
   other host copies. On OpenAI's own GPT-6 models it cannot call tools, so do not point it
   at OpenAI.
 
+For an API that speaks neither format, write a provider of your own
+([`writing-a-provider.md`](./writing-a-provider.md)).
+
 ## Using it
 
 Install the package, then hand `openaiProvider()` to `createAgent` as its `provider`. The

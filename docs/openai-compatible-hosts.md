@@ -32,11 +32,12 @@ Four things to know before you start:
 
 ## Which provider to use
 
-| You run                                    | Use                         |
-| ------------------------------------------ | --------------------------- |
-| OpenAI's models, on OpenAI or Azure OpenAI | `openaiProvider()`          |
-| Models on any other OpenAI-style host      | `chatCompletionsProvider()` |
-| Claude models                              | `anthropicProvider()`       |
+| You run                                    | Use                                                           |
+| ------------------------------------------ | ------------------------------------------------------------- |
+| OpenAI's models, on OpenAI or Azure OpenAI | `openaiProvider()`                                            |
+| Models on any other OpenAI-style host      | `chatCompletionsProvider()`                                   |
+| Claude models                              | `anthropicProvider()`                                         |
+| A model API that speaks none of these      | your own ([`writing-a-provider.md`](./writing-a-provider.md)) |
 
 `openaiProvider()` gets cache marks, encrypted reasoning carried between steps, and tool
 calls on every OpenAI model. `chatCompletionsProvider()` gives those up to reach every
