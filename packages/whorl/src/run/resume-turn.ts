@@ -63,7 +63,9 @@ import {
   settleDecision,
   skillLoadLimit,
   type ToolCallDecision,
+  withSignal,
 } from './loop.js'
+import { limitTurn, workingTimeMs } from './time-limit.js'
 import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '../tools/execute.js'
 import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
@@ -468,13 +470,18 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
     ...(request.notifier === undefined ? {} : { notifier: request.notifier }),
   })
 
+  // The turn's clock picks up where the earlier parts of the run left it.
+  // Time spent paused does not count, so a person who answers late does not
+  // find the turn already out of time.
+  const turnLimit = limitTurn(request.signal, config.turnTimeoutMs, workingTimeMs(events))
+  const live = withSignal(request, turnLimit.signal)
   try {
     await run.recordStatus('running')
     const refs: StageRefs = {
       ...(state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }),
       toolCallId: request.toolCallId,
     }
-    const answered = await answerCall(run, request, {
+    const answered = await answerCall(run, live, {
       refs,
       registry,
       config,
@@ -505,7 +512,7 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
       )
       const rest = await runStepCalls(
         run,
-        request,
+        live,
         registry,
         asked.rest,
         {
@@ -519,7 +526,8 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
           principal: request.context.principal,
           host: request.hostContext,
           ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
-          ...(request.signal === undefined ? {} : { signal: request.signal }),
+          ...(live.signal === undefined ? {} : { signal: live.signal }),
+          ...(config.toolTimeoutMs === undefined ? {} : { toolTimeoutMs: config.toolTimeoutMs }),
           endingChecked: checksEndings(guardrails),
         },
         { head, seq, toolCalls, concurrency: config.toolConcurrency },
@@ -598,7 +606,7 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
     // The loop parses the reply with the request's own schema, so the value
     // has the type that schema gives it.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    return (await runSteps(run, request, config, policy, registry, now, {
+    return (await runSteps(run, live, config, policy, registry, now, {
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
       head,
@@ -609,6 +617,7 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
       replyRetries: replyRetriesFrom(events),
     })) as TurnResult<ReplyOf<Schema>>
   } finally {
+    turnLimit.stop()
     await run.close()
   }
 }
@@ -617,7 +626,10 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
 interface AnswerInput {
   readonly refs: StageRefs
   readonly registry: ToolRegistry
-  readonly config: { readonly tools: readonly ToolDeclaration[] }
+  readonly config: {
+    readonly tools: readonly ToolDeclaration[]
+    readonly toolTimeoutMs: number | undefined
+  }
   readonly guardrails: readonly Guardrail[]
   readonly now: () => number
   readonly stepIndex: number
@@ -671,6 +683,9 @@ async function answerCall(
       principal: request.context.principal,
       host: request.hostContext,
       ...(request.signal === undefined ? {} : { signal: request.signal }),
+      ...(input.config.toolTimeoutMs === undefined
+        ? {}
+        : { toolTimeoutMs: input.config.toolTimeoutMs }),
       endingChecked: checksEndings(guardrails),
     })
     if (outcome === undefined) {

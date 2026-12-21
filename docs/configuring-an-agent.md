@@ -41,6 +41,9 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
 | `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |
+| `turnTimeoutMs`       | How long one turn may spend working. See "Time limits"                                   |
+| `modelCallTimeoutMs`  | How long one model request may take                                                      |
+| `toolTimeoutMs`       | How long one tool call may take, unless the tool sets its own `timeoutMs`                |
 | `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                               |
 | `tools`               | Built with `tool()`, or `clientTool()` for [one the client runs](./client-side-tools.md) |
 | `slots`               | Slot declarations: named state the model sees beside the transcript                      |
@@ -327,6 +330,39 @@ A model that asks for three forecasts in one step waits for each in turn. Set
 them together, at most `toolConcurrency` at once, 4 unless the agent sets it.
 [Running tool calls at the same time](./running-tools-at-once.md) covers what a handler
 then sees.
+
+## Time limits
+
+A turn, a model request and a tool call have no time limit unless the agent sets one.
+Each limit is in milliseconds, and each that fires leaves its own failure code on the log,
+so metrics and the dev tools can tell a timeout from a cancel:
+
+```ts
+import { defineAgent, tool } from '@rharvey/whorl'
+
+const forecast = tool({
+  name: 'forecast',
+  description: 'The forecast for a city.',
+  inputSchema: { type: 'object', properties: { city: { type: 'string' } } },
+  // This tool's own limit wins over the agent's toolTimeoutMs.
+  timeoutMs: 5_000,
+  run: () => 'sunny',
+})
+
+export const weather = defineAgent({
+  model: 'my-model',
+  systemPrompt: 'You answer questions about the weather.',
+  tools: [forecast],
+  turnTimeoutMs: 120_000,
+  modelCallTimeoutMs: 60_000,
+  toolTimeoutMs: 10_000,
+})
+```
+
+A tool call that runs out fails with `tool-timeout` and the run goes on. A turn or a model
+request that runs out fails the run with `turn-timeout` or `model-call-timeout`. Time the
+run spends paused for an approval or a client-side tool does not count against the turn.
+[How a turn runs](./how-a-turn-runs.md#when-a-turn-runs-out-of-time) covers the details.
 
 ## Tools from an MCP server
 
