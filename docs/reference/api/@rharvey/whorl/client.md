@@ -689,6 +689,14 @@ readonly mediaType: string;
 
 `ClientContentBase.mediaType`
 
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the content arrived with, when it was a file.
+
 ##### tags
 
 ```ts
@@ -748,6 +756,14 @@ readonly mediaType: string;
 ###### Inherited from
 
 `ClientContentBase.mediaType`
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the content arrived with, when it was a file.
 
 ##### preview?
 

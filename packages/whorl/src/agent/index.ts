@@ -54,6 +54,7 @@ export {
   startConversation,
   type AgentConversation,
   type AgentReply,
+  type SendOptions,
   type StartConversationOptions,
 } from './conversation.js'
 export {

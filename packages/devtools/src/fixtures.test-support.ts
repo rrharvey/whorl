@@ -29,7 +29,9 @@ import {
   type Guardrail,
   type SamplingParams,
   type StepSettingsFunction,
+  type FileInput,
 } from '@rharvey/whorl/run'
+import { storeFile } from '@rharvey/whorl/run/advanced'
 import {
   toolRegistry,
   type EffectfulTool,
@@ -209,17 +211,22 @@ export async function recordTurn(
     readonly renderer?: Renderer
     /** Records the turn as a run beneath this one. */
     readonly parentRunId?: RunId
+    /** Files sent with the message, stored as blobs. */
+    readonly files?: readonly FileInput[]
   } = {},
 ): Promise<RunId> {
   const conversation = await openConversation(driver, SCOPE, {
     secretHashKey: SECRET_HASH_KEY,
     principal: PRINCIPAL,
   })
+  const files = await Promise.all(
+    (options.files ?? []).map((file) => storeFile(driver, SCOPE, file, ['user-content'])),
+  )
   const asked = await conversation.appendMessage({
     ...context(),
     expectedHeadNodeId: conversation.head,
     role: 'user',
-    parts: [inlineText(text)],
+    parts: [inlineText(text), ...files],
   })
   if (!asked.ok) throw new Error(`fixture message did not land: ${asked.reason}`)
 

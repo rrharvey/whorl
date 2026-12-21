@@ -5,6 +5,7 @@ import {
   renderedHash,
   type Block,
   type RenderedData,
+  type RenderedMedia,
   type RenderInput,
 } from '@rharvey/whorl/run'
 import { appendGuardrailNotes, guardrailNoteText, markData } from '@rharvey/whorl/run/advanced'
@@ -638,5 +639,80 @@ describe('a guardrail note', () => {
         ],
       },
     ])
+  })
+})
+
+const media = (mediaType: string, name?: string): RenderedMedia => ({
+  kind: 'media',
+  mediaType,
+  ...(name === undefined ? {} : { name }),
+  data: 'AAEC',
+  bytes: 3,
+})
+const asked = (...parts: Block['parts']): Block => ({ role: 'user', parts, nodeId: nodeId('n1') })
+
+describe('images and files', () => {
+  it('sends an image as an `image` block with a base64 source, after the text', () => {
+    const body = decode(input([asked({ kind: 'text', text: 'what is this?' }, media('image/png'))]))
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'what is this?' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAEC' } },
+        ],
+      },
+    ])
+  })
+
+  it('sends a PDF as a `document` block titled with its name', () => {
+    const body = decode(input([asked(media('application/pdf', 'report.pdf'))]))
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'document',
+            source: { type: 'base64', media_type: 'application/pdf', data: 'AAEC' },
+            title: 'report.pdf',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('puts the cache flag on the media block when it ends the marked block', () => {
+    const block: Block = { ...asked(media('image/webp')), cacheBreakpoint: true }
+    const body = decode(input([block]))
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/webp', data: 'AAEC' },
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+      },
+    ])
+  })
+
+  it('refuses a type the API cannot take, before any call', () => {
+    expect(() => decode(input([asked(media('image/heic'))]))).toThrow(
+      expect.objectContaining({ code: 'unsupported-media' }),
+    )
+    expect(() =>
+      decode(
+        input([
+          asked(
+            media(
+              'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+              'a.docx',
+            ),
+          ),
+        ]),
+      ),
+    ).toThrow(expect.objectContaining({ code: 'unsupported-media' }))
   })
 })

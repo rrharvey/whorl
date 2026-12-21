@@ -36,6 +36,7 @@
     "openai": "catalog:"
   },
   "devDependencies": {
+    "@rharvey/whorl-testing": "workspace:^",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

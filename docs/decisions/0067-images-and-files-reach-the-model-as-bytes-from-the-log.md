@@ -1,8 +1,8 @@
 # 0067. Images and files reach the model as bytes from the log
 
-**Status:** proposed. Drafted on 2026-12-21 for
+**Status:** accepted. Drafted on 2026-12-21 for
 [#112](https://github.com/rrharvey/whorl/issues/112) and
-[#142](https://github.com/rrharvey/whorl/issues/142), awaiting approval.
+[#142](https://github.com/rrharvey/whorl/issues/142), approved the same day.
 
 ## Context
 

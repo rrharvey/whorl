@@ -138,6 +138,14 @@ readonly mediaType: string;
 
 `ContentPartBase.mediaType`
 
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the content arrived with. Absent on content that was never a file.
+
 ##### tags
 
 ```ts
@@ -253,6 +261,14 @@ readonly mediaType: string;
 ###### Inherited from
 
 `ContentPartBase.mediaType`
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name the content arrived with. Absent on content that was never a file.
 
 ##### preview?
 

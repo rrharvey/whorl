@@ -701,6 +701,17 @@ readonly providerId: string;
 
 Compared against a node's `reasoning.provider`, never switched on.
 
+##### refContent?
+
+```ts
+readonly refContent?: ReadonlyMap<string, Uint8Array<ArrayBufferLike>>;
+```
+
+The bytes of every `ref` part on the path, keyed by its `uri`. The loop
+reads them from the conversation's blob store before `decide` runs, so a
+policy can send a file without waiting on storage. Absent or missing a
+uri, a policy treats that part as one it cannot read.
+
 ##### sampling
 
 ```ts
@@ -1577,6 +1588,39 @@ For a human. Never parsed.
 ```ts
 readonly retriable?: boolean;
 ```
+
+***
+
+### FileInput
+
+**`Stable`**
+
+A file to send with a message: its bytes, its media type, and the name it
+goes by.
+
+#### Properties
+
+##### data
+
+```ts
+readonly data: Uint8Array;
+```
+
+##### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+Such as `image/png`, `application/pdf` or `text/markdown`.
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name. OpenAI needs one for a file that is not an image, so give one where you have it.
 
 ***
 
@@ -3381,6 +3425,63 @@ readonly text: string;
 ```ts
 readonly trust: SlotTrust;
 ```
+
+***
+
+### RenderedMedia
+
+**`Stable`**
+
+An image or a file the model should see, with its bytes.
+
+The policy reads the bytes from the conversation's blob store before it
+decides, so a renderer writes them into the request as they stand. Each
+renderer writes its provider's own shape, and refuses a media type its
+provider cannot take with an `AssemblyError` whose code is
+`unsupported-media`, before any call goes out.
+
+Text files never arrive as this part. The policy sends them as text, which
+every provider takes.
+
+#### Properties
+
+##### bytes
+
+```ts
+readonly bytes: number;
+```
+
+The size of the bytes before encoding.
+
+##### data
+
+```ts
+readonly data: string;
+```
+
+The bytes, base64-encoded.
+
+##### kind
+
+```ts
+readonly kind: "media";
+```
+
+##### mediaType
+
+```ts
+readonly mediaType: string;
+```
+
+Such as `image/png` or `application/pdf`.
+
+##### name?
+
+```ts
+readonly name?: string;
+```
+
+The file name, when the content arrived as a file.
 
 ***
 
@@ -7150,12 +7251,14 @@ type RenderedPart =
   | RenderedText
   | RenderedToolCall
   | RenderedToolResult
-  | RenderedData;
+  | RenderedData
+  | RenderedMedia;
 ```
 
 **`Stable`**
 
-One piece of a rendered block: text, a tool call, a tool result, or structured data.
+One piece of a rendered block: text, a tool call, a tool result, structured
+data, or media.
 
 ***
 

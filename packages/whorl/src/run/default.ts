@@ -38,6 +38,7 @@ import type { MemberRenderer, RenderableMember, SlotTrust } from '../slots/index
 import { parseArguments } from '../tools/execute.js'
 import { textHash, utf8Bytes } from './content.js'
 import { dataNotice, markData } from './data-marking.js'
+import { fileText, refPart } from './media.js'
 import {
   escapeSkillTags,
   LOAD_SKILL_TOOL,
@@ -65,6 +66,7 @@ import {
   type ResolvedConfig,
 } from './policy.js'
 import {
+  mediaWeight,
   unknownPart,
   type Block,
   type BlockRole,
@@ -114,7 +116,7 @@ function dateLine(assembledAt: number): string {
   return `Current date: ${new Date(assembledAt).toISOString().slice(0, 10)}`
 }
 
-function renderPart(part: ContentPart): RenderedPart {
+function renderPart(part: ContentPart, refContent?: ReadonlyMap<string, Uint8Array>): RenderedPart {
   // The tag check as well as the kind check. `tagAtEmit` turns a secret into a
   // `dropped` part before it reaches the log, so the second case should be
   // unreachable — and a secret rendered verbatim because it took an unexpected
@@ -122,11 +124,13 @@ function renderPart(part: ContentPart): RenderedPart {
   if (part.kind === 'dropped' || part.tags.includes('secret')) {
     return { kind: 'text', text: secretTombstone(part) }
   }
-  if (part.kind === 'inline') return { kind: 'text', text: part.data }
-  throw new AssemblyError(
-    'unresolvable-ref',
-    `a ref part (${part.uri}) needs a resolver, and none is declared`,
-  )
+  if (part.kind === 'inline') {
+    return {
+      kind: 'text',
+      text: part.name === undefined ? part.data : fileText(part.name, part.mediaType, part.data),
+    }
+  }
+  return refPart(part, refContent)
 }
 
 /** The text of a part, for the places that need a string rather than a part. */
@@ -220,11 +224,15 @@ function toBlock(
   providerId: string,
   keep: (call: ToolCall) => boolean,
   skillLoads: ReadonlySet<ToolCallId>,
+  refContent: ReadonlyMap<string, Uint8Array> | undefined,
 ): Block {
   const parts =
     node.role === 'tool'
       ? toolResultParts(node, skillLoads)
-      : [...node.parts.map(renderPart), ...(node.toolCalls ?? []).filter(keep).map(toolCallPart)]
+      : [
+          ...node.parts.map((part) => renderPart(part, refContent)),
+          ...(node.toolCalls ?? []).filter(keep).map(toolCallPart),
+        ]
   const base: Block = { role: node.role satisfies BlockRole, parts, nodeId: node.nodeId }
   if (node.reasoning === undefined || node.reasoning.provider !== providerId) return base
   return { ...base, reasoning: node.reasoning }
@@ -330,12 +338,19 @@ function buildTranscript(
   providerId: string,
   plan: UnpairedPlan,
   skillLoads: ReadonlySet<ToolCallId>,
+  refContent: ReadonlyMap<string, Uint8Array> | undefined,
 ): readonly Block[] {
   const blocks: Block[] = []
   for (const node of nodes) {
     if (plan.droppedNodes.has(node.nodeId)) continue
     blocks.push(
-      toBlock(node, providerId, (call) => !plan.droppedCalls.has(call.toolCallId), skillLoads),
+      toBlock(
+        node,
+        providerId,
+        (call) => !plan.droppedCalls.has(call.toolCallId),
+        skillLoads,
+        refContent,
+      ),
     )
     for (const call of node.toolCalls ?? []) {
       const result = plan.synthesized.get(call.toolCallId)
@@ -758,6 +773,10 @@ function partBytes(part: RenderedPart): number {
     // renderer will send for the part.
     case 'data':
       return utf8Bytes(part.text)
+    // The base64 text says nothing about what the provider charges, so a
+    // media part counts a stand-in instead.
+    case 'media':
+      return mediaWeight(part)
     default:
       return unknownPart(part)
   }
@@ -1152,7 +1171,13 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
 
     const result = evict(
       groupBlocks(
-        buildTranscript(nodes, input.providerId, unpaired.plan, skillLoadCalls(nodes, config)),
+        buildTranscript(
+          nodes,
+          input.providerId,
+          unpaired.plan,
+          skillLoadCalls(nodes, config),
+          input.refContent,
+        ),
         cost,
         kept,
       ),
@@ -1302,6 +1327,7 @@ export const DEFAULT_POLICY: AssemblyPolicy = {
         input.providerId,
         { synthesized, droppedCalls, droppedNodes },
         skillLoadCalls(splicedNodes, config),
+        input.refContent,
       ),
       () => 0,
     )

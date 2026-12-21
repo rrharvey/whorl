@@ -334,6 +334,13 @@ export interface AssemblyInput {
    */
   readonly substitutions: readonly Substitution[]
   /**
+   * The bytes of every `ref` part on the path, keyed by its `uri`. The loop
+   * reads them from the conversation's blob store before `decide` runs, so a
+   * policy can send a file without waiting on storage. Absent or missing a
+   * uri, a policy treats that part as one it cannot read.
+   */
+  readonly refContent?: ReadonlyMap<string, Uint8Array>
+  /**
    * The last full statement of each restated field on this run, or absent on
    * the first step.
    *

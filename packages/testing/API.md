@@ -19,6 +19,8 @@ major release.
 Advanced. Imported from `@rharvey/whorl-testing/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-testing/advanced.md) has the full comments.
 
 - function `readAll(driver: StorageDriver, stream: StreamId, batchSize: number): Promise<LogRecord[]>`: Reads a whole stream by looping until a short batch comes back.
+- function `wordPdf(word: string): Uint8Array`: A one-page PDF whose only text reads `The secret word is <word>.` Use a word a model could not guess, so a reply that names it proves the model read the document.
+- function `wordPng(word: string): Uint8Array`: A PNG of `word` in black block capitals on white.
 
 ## @rharvey/whorl-testing/stores
 

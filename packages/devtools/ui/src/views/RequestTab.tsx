@@ -298,6 +298,7 @@ function partMeta(part: RequestPart): string {
     return `tool-result · ${part.toolCallId ?? ''}${part.isError === true ? ' · isError' : ''}`
   }
   if (part.kind === 'data') return `slot · ${part.source ?? ''} · ${part.trust ?? ''}`
+  if (part.kind === 'media') return `media${part.name === undefined ? '' : ` · ${part.name}`}`
   return ''
 }
 

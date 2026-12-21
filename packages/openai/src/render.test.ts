@@ -1,6 +1,12 @@
 import type { ProviderReasoning } from '@rharvey/whorl/conversation'
 import { nodeId, toolCallId } from '@rharvey/whorl/events'
-import { inlineText, renderedHash, type Block, type RenderInput } from '@rharvey/whorl/run'
+import {
+  inlineText,
+  renderedHash,
+  type Block,
+  type RenderedMedia,
+  type RenderInput,
+} from '@rharvey/whorl/run'
 import { markData } from '@rharvey/whorl/run/advanced'
 import { describe, expect, it } from 'vitest'
 import { openaiRenderer, RENDERER_VERSION, takesCacheMarks } from './render.js'
@@ -442,6 +448,81 @@ describe('the renderer version', () => {
     )
     expect(renderedHash(request.body)).toBe(
       'sha256:9f5385ddfaaf24225618425710e793c5668bd3780d73c6ef643334f708fbd06a',
+    )
+  })
+})
+
+const media = (mediaType: string, name?: string): RenderedMedia => ({
+  kind: 'media',
+  mediaType,
+  ...(name === undefined ? {} : { name }),
+  data: 'AAEC',
+  bytes: 3,
+})
+const asked = (...parts: Block['parts']): Block => ({ role: 'user', parts, nodeId: nodeId('n1') })
+
+describe('images and files', () => {
+  it('sends an image as an `input_image` data URL in the same message as the text', () => {
+    const body = decode(input([asked({ kind: 'text', text: 'what is this?' }, media('image/png'))]))
+    expect(items(body)).toStrictEqual([
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: 'what is this?' },
+          { type: 'input_image', image_url: 'data:image/png;base64,AAEC', detail: 'auto' },
+        ],
+      },
+    ])
+  })
+
+  it('sends any other file as an `input_file` with its name', () => {
+    const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    const body = decode(
+      input([asked(media('application/pdf', 'report.pdf'), media(docx, 'a.docx'))]),
+    )
+    expect(items(body)).toStrictEqual([
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          {
+            type: 'input_file',
+            filename: 'report.pdf',
+            file_data: 'data:application/pdf;base64,AAEC',
+          },
+          { type: 'input_file', filename: 'a.docx', file_data: `data:${docx};base64,AAEC` },
+        ],
+      },
+    ])
+  })
+
+  it('names a PDF that arrived with no name', () => {
+    const body = decode(input([asked(media('application/pdf'))]))
+    expect(JSON.stringify(items(body))).toContain('"filename":"file.pdf"')
+  })
+
+  it('puts the cache mark on the media when it ends the marked block', () => {
+    const body = decode(input([{ ...asked(media('image/jpeg')), cacheBreakpoint: true }]))
+    expect(items(body)).toStrictEqual([
+      {
+        type: 'message',
+        role: 'user',
+        content: [
+          {
+            type: 'input_image',
+            image_url: 'data:image/jpeg;base64,AAEC',
+            detail: 'auto',
+            prompt_cache_breakpoint: { mode: 'explicit' },
+          },
+        ],
+      },
+    ])
+  })
+
+  it('refuses an image type `input_image` cannot take, before any call', () => {
+    expect(() => decode(input([asked(media('image/svg+xml'))]))).toThrow(
+      expect.objectContaining({ code: 'unsupported-media' }),
     )
   })
 })

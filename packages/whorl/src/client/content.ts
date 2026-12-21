@@ -35,6 +35,8 @@ interface ClientContentBase {
 export interface VisibleInlineContent extends ClientContentBase {
   readonly kind: 'inline'
   readonly data: string
+  /** The file name the content arrived with, when it was a file. */
+  readonly name?: string
 }
 
 /**
@@ -46,6 +48,8 @@ export interface VisibleRefContent extends ClientContentBase {
   readonly kind: 'ref'
   readonly uri: string
   readonly preview?: string
+  /** The file name the content arrived with, when it was a file. */
+  readonly name?: string
 }
 
 /**
@@ -109,11 +113,13 @@ export function projectContent(
   const visible = part.tags.some((tag) => revealTags.has(tag))
   if (!visible) return { ...base, kind: 'redacted' }
 
-  if (part.kind === 'inline') return { ...base, kind: 'inline', data: part.data }
+  const name = part.name === undefined ? {} : { name: part.name }
+  if (part.kind === 'inline') return { ...base, kind: 'inline', data: part.data, ...name }
   return {
     ...base,
     kind: 'ref',
     uri: part.uri,
     ...(part.preview === undefined ? {} : { preview: part.preview }),
+    ...name,
   }
 }

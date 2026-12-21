@@ -116,6 +116,8 @@ function partText(part: RenderedPart): string {
       return `${part.name}(${part.arguments})`
     case 'tool-result':
       return part.content
+    case 'media':
+      return `[${part.mediaType}${part.name === undefined ? '' : ` ${part.name}`}, ${part.bytes} bytes]`
     default:
       return ''
   }

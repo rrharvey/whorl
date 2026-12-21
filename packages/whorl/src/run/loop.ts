@@ -142,7 +142,14 @@ import {
   type PriorStatement,
   type PriorStatements,
 } from './policy.js'
-import type { Renderer, SamplingParams } from './render.js'
+import {
+  mediaWeight,
+  type Block,
+  type ProviderRequest,
+  type Renderer,
+  type SamplingParams,
+} from './render.js'
+import { readRefContent } from './media.js'
 import {
   checkReply,
   REPLY_INVALID,
@@ -781,6 +788,8 @@ export async function runSteps(
         request.conversation.head,
       )
       const path = currentPath(request.conversation.tree)
+      // Read before the policy runs, because `decide` never waits on storage.
+      const refContent = await readRefContent(request.driver, request.conversation.scope, path)
       // Worked out from the path alone, so a resumed run and a rebuild see
       // the same tools held back that the live step did.
       held = skillHeldTools(config.skills, path, skillLoadLimit(config.tools))
@@ -809,6 +818,7 @@ export async function runSteps(
           stepIndex,
           slots,
           substitutions,
+          refContent,
           prior,
         },
         // The step's own prompt reaches the policy as the config's, so every
@@ -829,14 +839,23 @@ export async function runSteps(
     // A retry's note goes after the blocks the policy chose, as one user block.
     // The policy never sees it, so every policy works with notes unchanged.
     const stepNotes = [...notes.values()]
-    const rendered = request.renderer.render({
-      model: step.model,
-      blocks: appendGuardrailNotes(decision.blocks, stepNotes),
-      sampling: step.sampling,
-      tools: step.tools,
-      ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
-      ...(step.replySchema === undefined ? {} : { replySchema: step.replySchema.jsonSchema }),
-    })
+    const sent = appendGuardrailNotes(decision.blocks, stepNotes)
+    let rendered: ProviderRequest
+    try {
+      rendered = request.renderer.render({
+        model: step.model,
+        blocks: sent,
+        sampling: step.sampling,
+        tools: step.tools,
+        ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
+        ...(step.replySchema === undefined ? {} : { replySchema: step.replySchema.jsonSchema }),
+      })
+    } catch (error) {
+      // A renderer refuses what its provider cannot take, such as a media type,
+      // with an `AssemblyError`. The step fails before any call goes out.
+      if (!(error instanceof AssemblyError)) throw error
+      return await fail(error.code, error.message)
+    }
 
     // Before the event that names them, never after.
     const recorded =
@@ -881,7 +900,9 @@ export async function runSteps(
     // Measured once, against the real limit, on the bytes that would actually
     // go out. There is no second eviction round: a loop between measuring and
     // deciding would put a decision back inside the render pass.
-    const measured = config.estimator.measure(rendered.body.byteLength)
+    // A media part's base64 is counted as its stand-in weight, the same way
+    // the policy counted it, never by its encoded length.
+    const measured = config.estimator.measure(measuredBytes(rendered.body.byteLength, sent))
     if (measured > config.budgetLimit) {
       return await fail(
         'over-hard-limit',
@@ -2585,4 +2606,18 @@ export function skillLoadLimit(tools: readonly ToolDeclaration[]): number {
     tools.find((tool) => tool.name === LOAD_SKILL_TOOL)?.keepNewestResults ??
     Number.POSITIVE_INFINITY
   )
+}
+
+/**
+ * The request's size for the budget: its bytes, with each media part's base64
+ * swapped for that part's stand-in weight.
+ */
+function measuredBytes(bodyBytes: number, blocks: readonly Block[]): number {
+  let bytes = bodyBytes
+  for (const block of blocks) {
+    for (const part of block.parts) {
+      if (part.kind === 'media') bytes += mediaWeight(part) - part.data.length
+    }
+  }
+  return Math.max(bytes, 0)
 }
