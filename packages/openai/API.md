@@ -30,6 +30,6 @@ Advanced. Imported from `@rharvey/whorl-openai/advanced`. The [reference page](.
 - const `CHAT_RENDERER_VERSION: "openai/chat-completions@1"`: Lands on `context.assembled` as `rendererVersion`.
 - function `chatUsageOf(raw: unknown): ModelUsage | undefined`: Usage, normalized, with the host's own object carried verbatim beside it.
 - const `PROVIDER_ID: "openai"`: The provider id this package writes on every request and response it handles.
-- const `RENDERER_VERSION: "openai/responses@1"`: Lands on `context.assembled` as `rendererVersion`.
+- const `RENDERER_VERSION: "openai/responses@2"`: Lands on `context.assembled` as `rendererVersion`.
 - class `ResponseFailedError`: A stream that ended badly in a way the SDK does not raise as an error of its own: a response the API ended as failed, an `error` event, a stream that stopped before the response did, or one that never reported usage.
 - function `usageOf(raw: unknown): ModelUsage | undefined`: Usage, normalized, with the provider's own object carried verbatim beside it.

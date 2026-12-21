@@ -58,6 +58,8 @@ function stopReason(reason: string | null): StopReason {
       return 'stop-sequence'
     case 'tool_use':
       return 'tool-use'
+    case 'refusal':
+      return 'refusal'
     default:
       return 'other'
   }

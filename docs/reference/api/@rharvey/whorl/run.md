@@ -1145,6 +1145,18 @@ readonly renderedHash: `${string}:${string}`;
 readonly rendererVersion: string;
 ```
 
+##### replySchema?
+
+```ts
+readonly replySchema?: Readonly<Record<string, unknown>>;
+```
+
+The JSON Schema the step's reply had to match, exactly as the renderer
+was given it. Absent when the reply was free text, which is also every
+record written before the field existed. The loop writes it, and a
+rebuild hands it back to the renderer. A new optional field is why
+`CONTEXT_ASSEMBLED`'s version does not bump for it.
+
 ##### resolverVersions
 
 ```ts
@@ -2531,6 +2543,31 @@ readonly deltaCount: number;
 readonly firstTokenAt?: number;
 ```
 
+##### invalidReply?
+
+```ts
+readonly invalidReply?: object;
+```
+
+Present when the step had a reply schema and the reply missed it: the
+model refused, stopped at the token limit, wrote text that is not JSON, or
+wrote JSON the schema rejected. That text never became a message, so this
+is the only record of it, tagged `internal` so no client is sent it.
+`problem` says what was wrong, in the words a retry's note sends. The run
+either failed or retried the step.
+
+###### parts
+
+```ts
+readonly parts: readonly ContentPart[];
+```
+
+###### problem
+
+```ts
+readonly problem: string;
+```
+
 ##### lastTokenAt?
 
 ```ts
@@ -3570,6 +3607,16 @@ readonly blocks: readonly Block[];
 readonly model: string;
 ```
 
+##### replySchema?
+
+```ts
+readonly replySchema?: Readonly<Record<string, unknown>>;
+```
+
+The JSON Schema the step's reply must match. Absent means the reply is
+free text, and a renderer writes no format field at all, so a request
+with no schema keeps the bytes it had before the field existed.
+
 ##### sampling
 
 ```ts
@@ -4308,6 +4355,38 @@ readonly renderer: Renderer;
 ###### Inherited from
 
 [`TurnRequest`](#turnrequest).[`renderer`](#renderer-3)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`replyRetries`](#replyretries-1)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](#stepsettings-2) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](#turnrequest).[`replySchema`](#replyschema-4)
 
 ##### result
 
@@ -5179,6 +5258,20 @@ What a step may set. A field left out keeps the turn's own value.
 readonly model?: string;
 ```
 
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape this step's reply must take, in place of the turn's. A turn
+whose last step classifies or extracts sets it on that step alone, and
+its other steps answer in free text.
+
+It shapes only the model's text. Tool calls on the same step are
+unaffected, so a step may still call a tool and answer in JSON once the
+results are back.
+
 ##### requireToolCall?
 
 ```ts
@@ -5941,6 +6034,30 @@ will not match the recorded one.
 readonly renderer: Renderer;
 ```
 
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](#stepsettings-2) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
 ##### runId?
 
 ```ts
@@ -6021,6 +6138,12 @@ client-side one.
 
 A turn that ended with an answer at the conversation's new head.
 
+#### Type Parameters
+
+##### Reply
+
+`Reply` = `unknown`
+
 #### Properties
 
 ##### endedBy?
@@ -6040,6 +6163,17 @@ readonly head: NodeId;
 ```
 
 The assistant node of the last step. The conversation head now points at it.
+
+##### reply?
+
+```ts
+readonly reply?: Reply;
+```
+
+The reply parsed from JSON, and validated when the reply schema is a
+Standard Schema, whose output type it takes. Set only when the last step
+had a reply schema and the model wrote the reply. A turn a tool ended has
+none.
 
 ##### response
 
@@ -6126,6 +6260,8 @@ type AgentRunConfig = Pick<TurnRequest,
   | "model"
   | "sampling"
   | "stepSettings"
+  | "replySchema"
+  | "replyRetries"
   | "assembly"
   | "tools"
   | "slots"
@@ -6761,7 +6897,12 @@ How a new slot member takes the place of an old one: in the same position, or at
 ### PolicyRecipe
 
 ```ts
-type PolicyRecipe = Omit<ContextAssembledPayload, "rendererVersion" | "renderedHash" | "toolChoice" | "guardrailNotes">;
+type PolicyRecipe = Omit<ContextAssembledPayload, 
+  | "rendererVersion"
+  | "renderedHash"
+  | "toolChoice"
+  | "guardrailNotes"
+| "replySchema">;
 ```
 
 **`Stable`**
@@ -6769,7 +6910,8 @@ type PolicyRecipe = Omit<ContextAssembledPayload, "rendererVersion" | "renderedH
 The recipe fields the policy knows. The renderer supplies `rendererVersion`
 and `renderedHash`. The loop supplies `toolChoice`, which changes the request
 and never the blocks, so a policy has nothing to decide about it. The loop
-supplies `guardrailNotes` too, because it adds them after the policy decided.
+supplies `guardrailNotes` too, because it adds them after the policy decided,
+and `replySchema`, which changes the request and never the blocks.
 
 ***
 
@@ -6916,6 +7058,51 @@ type RenderedPart =
 **`Stable`**
 
 One piece of a rendered block: text, a tool call, a tool result, or structured data.
+
+***
+
+### ReplyOf
+
+```ts
+type ReplyOf<Schema> = Schema extends StandardToolSchema<unknown, infer Output> ? Output : unknown;
+```
+
+**`Stable`**
+
+The value a reply schema parses a reply into: the Standard Schema's output
+type, or `unknown` for plain JSON Schema.
+
+#### Type Parameters
+
+##### Schema
+
+`Schema`
+
+***
+
+### ReplySchema
+
+```ts
+type ReplySchema<Output> = 
+  | Readonly<Record<string, unknown>>
+| StandardToolSchema<unknown, Output>;
+```
+
+**`Stable`**
+
+The shape a step's reply must take: plain JSON Schema, or a schema that
+implements Standard Schema and its JSON Schema extension, such as one from
+Zod, Valibot or ArkType.
+
+Every object in it must set `additionalProperties: false`, because every
+provider's structured output refuses an open object. Whorl checks that when
+the turn starts.
+
+#### Type Parameters
+
+##### Output
+
+`Output` = `unknown`
 
 ***
 
@@ -7242,7 +7429,7 @@ The `step.started` event.
 ### StopReason
 
 ```ts
-type StopReason = "end" | "max-tokens" | "stop-sequence" | "tool-use" | "other";
+type StopReason = "end" | "max-tokens" | "stop-sequence" | "tool-use" | "refusal" | "other";
 ```
 
 **`Stable`**
@@ -7251,9 +7438,10 @@ Why the model stopped.
 
 Nothing else in the record tells a reader the answer was cut off rather than
 finished, and "the model ran out of room" and "the model was done" are
-different facts that look identical in the transcript. `other` is where a
-provider-specific reason lands, so a new one never becomes an unreadable
-event.
+different facts that look identical in the transcript. `refusal` means the
+model declined to answer, which a provider says in its own field. `other` is
+where a provider-specific reason lands, so a new one never becomes an
+unreadable event.
 
 ***
 
@@ -7483,8 +7671,8 @@ a later durable event, which is what makes that safe.
 ### TurnResult
 
 ```ts
-type TurnResult = 
-  | TurnSucceeded
+type TurnResult<Reply> = 
+  | TurnSucceeded<Reply>
   | TurnFailed
   | TurnSuspended;
 ```
@@ -7493,6 +7681,12 @@ type TurnResult =
 
 How a turn ended: with an answer, with a failure, or paused for a client-side tool.
 Switch on `status` to narrow it.
+
+#### Type Parameters
+
+##### Reply
+
+`Reply` = `unknown`
 
 ## Variables
 
@@ -8372,7 +8566,7 @@ Checks an [AssemblyConfig](#assemblyconfig), fills in its defaults, and throws a
 ### resumeTurn()
 
 ```ts
-function resumeTurn(request): Promise<TurnResult>;
+function resumeTurn<Schema>(request): Promise<TurnResult<ReplyOf<Schema>>>;
 ```
 
 **`Stable`**
@@ -8380,22 +8574,28 @@ function resumeTurn(request): Promise<TurnResult>;
 Submits a client's result for a suspended call and, if the run has more to
 do, continues it — the same step loop `runTurn` runs, picked up mid-run.
 
+#### Type Parameters
+
+##### Schema
+
+`Schema` *extends* [`ReplySchema`](#replyschema-5) \| `undefined` = `undefined`
+
 #### Parameters
 
 ##### request
 
-[`ResumeTurnRequest`](#resumeturnrequest)
+[`ResumeTurnRequest`](#resumeturnrequest) & `object`
 
 #### Returns
 
-`Promise`\<[`TurnResult`](#turnresult)\>
+`Promise`\<[`TurnResult`](#turnresult)\<[`ReplyOf`](#replyof)\<`Schema`\>\>\>
 
 ***
 
 ### runTurn()
 
 ```ts
-function runTurn(request): Promise<TurnResult>;
+function runTurn<Schema>(request): Promise<TurnResult<ReplyOf<Schema>>>;
 ```
 
 **`Stable`**
@@ -8406,12 +8606,18 @@ The loop terminates on four things: a response with no calls, a tool result
 that ends the turn, a failure, or `maxSteps`. A model that keeps calling forever is a real failure mode and the
 cap is what makes it cost a few dollars rather than a few hundred.
 
+#### Type Parameters
+
+##### Schema
+
+`Schema` *extends* [`ReplySchema`](#replyschema-5) \| `undefined` = `undefined`
+
 #### Parameters
 
 ##### request
 
-[`TurnRequest`](#turnrequest)
+[`TurnRequest`](#turnrequest) & `object`
 
 #### Returns
 
-`Promise`\<[`TurnResult`](#turnresult)\>
+`Promise`\<[`TurnResult`](#turnresult)\<[`ReplyOf`](#replyof)\<`Schema`\>\>\>

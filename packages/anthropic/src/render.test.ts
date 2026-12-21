@@ -134,6 +134,31 @@ describe('the request body', () => {
     expect(withEffort['output_config']).toStrictEqual({ effort: 'xhigh' })
   })
 
+  it('sends a reply schema as the output format, beside the effort', () => {
+    const replySchema = {
+      type: 'object',
+      properties: { city: { type: 'string' } },
+      required: ['city'],
+      additionalProperties: false,
+    }
+    const body = decode(
+      input([text('user', 'n1', 'hi')], {
+        sampling: { maxOutputTokens: 64, effort: 'low' },
+        replySchema,
+      }),
+    )
+    expect(body['output_config']).toStrictEqual({
+      effort: 'low',
+      format: { type: 'json_schema', schema: replySchema },
+    })
+    expect(
+      decode(input([text('user', 'n1', 'hi')], { replySchema }))['output_config'],
+    ).toStrictEqual({
+      format: { type: 'json_schema', schema: replySchema },
+    })
+    expect('output_config' in decode(input([text('user', 'n1', 'hi')]))).toBe(false)
+  })
+
   it('turns thinking off when the sampling says so, and keeps effort', () => {
     const body = decode(
       input([text('user', 'n1', 'hi')], {

@@ -190,6 +190,19 @@ describe('the request body', () => {
     })
   })
 
+  it('sends a reply schema as a strict json_schema text format named reply', () => {
+    const replySchema = {
+      type: 'object',
+      properties: { city: { type: 'string' } },
+      required: ['city'],
+      additionalProperties: false,
+    }
+    expect(decode(input([text('user', 'n1', 'hi')], { replySchema }))['text']).toStrictEqual({
+      format: { type: 'json_schema', name: 'reply', schema: replySchema, strict: true },
+    })
+    expect('text' in decode(input([text('user', 'n1', 'hi')]))).toBe(false)
+  })
+
   it('keeps reasoning on when a step forces a call, because the API allows it', () => {
     const body = decode(
       input([text('user', 'n1', 'hi')], {

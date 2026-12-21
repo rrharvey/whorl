@@ -21,4 +21,4 @@ major release.
 Advanced. Imported from `@rharvey/whorl-anthropic/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-anthropic/advanced.md) has the full comments.
 
 - const `PROVIDER_ID: "anthropic"`: The provider id this package writes on every request and response it handles.
-- const `RENDERER_VERSION: "anthropic/messages@7"`: Lands on `context.assembled` as `rendererVersion`.
+- const `RENDERER_VERSION: "anthropic/messages@8"`: Lands on `context.assembled` as `rendererVersion`.

@@ -260,6 +260,18 @@ readonly name?: string;
 readonly policy?: AssemblyPolicy;
 ```
 
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
 ##### resolvers
 
 ```ts
@@ -438,6 +450,25 @@ readonly policy?: AssemblyPolicy;
 Decides what each step's request holds. Leave it out for
 `DEFAULT_POLICY`. A replay of a run uses the same definition, so it
 rebuilds requests with the same policy.
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a turn may ask the model to write a reply again after it
+missed the reply schema. Defaults to 0, so the first miss fails the turn.
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every reply must take, as JSON: plain JSON Schema, or a schema
+from a library that implements Standard Schema. A step's settings may set
+another. The parsed value comes back on the turn's result as `reply`.
 
 ##### resolvers?
 
@@ -690,6 +721,38 @@ readonly renderer: Renderer;
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-1)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](whorl/run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-4)
 
 ##### sampling
 
@@ -1229,6 +1292,33 @@ another one wrote, such as an experiment variant on another provider.
 ###### Inherited from
 
 [`AgentServeOptions`](#agentserveoptions).[`renderers`](#renderers-1)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a turn may ask the model to write a reply again after it
+missed the reply schema. Defaults to 0, so the first miss fails the turn.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`replyRetries`](#replyretries-1)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every reply must take, as JSON: plain JSON Schema, or a schema
+from a library that implements Standard Schema. A step's settings may set
+another. The parsed value comes back on the turn's result as `reply`.
+
+###### Inherited from
+
+[`AgentDefinitionOptions`](#agentdefinitionoptions).[`replySchema`](#replyschema-1)
 
 ##### resolvers?
 
@@ -2570,6 +2660,18 @@ Re-exports [ProposalHook](whorl/run.md#proposalhook)
 ### ProposalHookContext
 
 Re-exports [ProposalHookContext](whorl/run.md#proposalhookcontext)
+
+***
+
+### ReplyOf
+
+Re-exports [ReplyOf](whorl/run.md#replyof)
+
+***
+
+### ReplySchema
+
+Re-exports [ReplySchema](whorl/run.md#replyschema-5)
 
 ***
 

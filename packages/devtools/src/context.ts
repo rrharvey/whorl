@@ -256,6 +256,8 @@ export interface StepRecord {
   readonly sampling: SamplingParams
   /** Absent when the step set none, which sends no tool choice at all. */
   readonly toolChoice?: ToolChoice
+  /** The JSON Schema the step's reply had to match. Absent when the reply was free text. */
+  readonly replySchema?: Readonly<Record<string, unknown>>
   /** The assembly policy as `id@version`. */
   readonly assemblyPolicy: string
   readonly rendererVersion: string
@@ -616,6 +618,7 @@ async function rebuildStep(
     // Off the record like the rest. Absent on a step that set none, and on
     // every record written before the field existed.
     ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
+    ...(recipe.replySchema === undefined ? {} : { replySchema: recipe.replySchema }),
   })
   const system = blocks
     .filter((block) => block.role === 'system')
@@ -666,6 +669,7 @@ function recordOf(recipe: ContextAssembledPayload): StepRecord {
     providerId: recipe.providerId,
     sampling: recipe.sampling,
     ...(recipe.toolChoice === undefined ? {} : { toolChoice: recipe.toolChoice }),
+    ...(recipe.replySchema === undefined ? {} : { replySchema: recipe.replySchema }),
     assemblyPolicy: `${recipe.assemblyPolicyId}@${recipe.assemblyPolicyVersion}`,
     rendererVersion: recipe.rendererVersion,
     budgetEstimatorVersion: recipe.budgetEstimatorVersion,

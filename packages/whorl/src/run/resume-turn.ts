@@ -43,6 +43,7 @@ import {
   OTHER_AGENT,
   servesConversation,
   checkEnding,
+  checkReplySettings,
   checksEndings,
   endingTags,
   endTurn,
@@ -62,6 +63,7 @@ import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
 import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
+import type { ReplyOf, ReplySchema } from './reply.js'
 import { checkSkillTools } from './skills.js'
 import { reconcile } from './resume.js'
 import { openRun, type StageRefs } from './writer.js'
@@ -171,6 +173,20 @@ function guardrailRetriesFrom(events: readonly DurableEvent[]): {
   return { used, notes }
 }
 
+/**
+ * How many times the run asked for a reply again after one missed its schema.
+ * Every miss before a pause was retried, because a miss the run could not
+ * retry failed it, so each `invalidReply` on the log counts.
+ */
+function replyRetriesFrom(events: readonly DurableEvent[]): number {
+  return events.filter(
+    (event) =>
+      event.type === MODEL_RESPONSE_COMPLETED &&
+      isRecord(event.payload) &&
+      event.payload['invalidReply'] !== undefined,
+  ).length
+}
+
 /** The notes a `context.assembled` states, skipping any entry without both fields. */
 function notesIn(value: unknown): readonly GuardrailNote[] {
   if (!Array.isArray(value)) return []
@@ -250,7 +266,9 @@ function pausedResponse(
  *
  * @stable
  */
-export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult> {
+export async function resumeTurn<Schema extends ReplySchema | undefined = undefined>(
+  request: ResumeTurnRequest & { readonly replySchema?: Schema },
+): Promise<TurnResult<ReplyOf<Schema>>> {
   const policy = request.policy ?? DEFAULT_POLICY
   const registry = request.tools ?? NO_TOOLS
   const config = resolveConfig({
@@ -260,6 +278,7 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
   // Checked here, before the run is touched, so a bad list fails the call and
   // leaves the run as it was.
   const guardrails = resolveGuardrails(request)
+  checkReplySettings(request)
   checkSkillTools(
     config.skills,
     config.tools.map((tool) => tool.name),
@@ -466,7 +485,10 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
 
     run.stage(STEP_COMPLETED, { stepIndex: state.lastStepIndex }, refs)
 
-    return await runSteps(run, request, config, policy, registry, now, {
+    // The loop parses the reply with the request's own schema, so the value
+    // has the type that schema gives it.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    return (await runSteps(run, request, config, policy, registry, now, {
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
       head: appended.head,
@@ -474,7 +496,8 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       toolCalls: toolCallsFrom(events),
       guardrailRetries: used,
       guardrailNotes: [...notes.values()],
-    })
+      replyRetries: replyRetriesFrom(events),
+    })) as TurnResult<ReplyOf<Schema>>
   } finally {
     await run.close()
   }

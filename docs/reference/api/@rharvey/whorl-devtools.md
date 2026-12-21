@@ -274,6 +274,38 @@ readonly renderer: Renderer;
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
 
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-1)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](whorl/run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-4)
+
 ##### sampling
 
 ```ts
@@ -743,6 +775,38 @@ readonly renderer: Renderer;
 ###### Inherited from
 
 [`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
+
+##### replyRetries?
+
+```ts
+readonly replyRetries?: number;
+```
+
+How many times a run may ask the model to write a reply again after it
+missed the reply schema, each time with a note that says what was wrong.
+Defaults to 0, so the first miss fails the turn. A refusal is never
+retried.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-1)
+
+##### replySchema?
+
+```ts
+readonly replySchema?: ReplySchema;
+```
+
+The shape every step's reply must take, as JSON, unless
+[stepSettings](whorl/run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+its provider's own field, the step's text reaches clients whole once
+checked, and the parsed value comes back as `reply`. A reply that misses
+fails the turn with `reply-invalid`, or `reply-refused` when the model
+refused. Absent means free text.
+
+###### Inherited from
+
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-4)
 
 ##### sampling
 

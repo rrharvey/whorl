@@ -208,6 +208,9 @@ export function stopPhrase(reason: string): string {
     case 'stop-sequence': {
       return 'it hit a stop sequence'
     }
+    case 'refusal': {
+      return 'it refused'
+    }
     default: {
       return reason
     }

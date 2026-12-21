@@ -802,6 +802,14 @@ export interface ContextAssembledPayload {
    * ignores a key it does not recognize.
    */
   readonly guardrailNotes?: readonly GuardrailNote[]
+  /**
+   * The JSON Schema the step's reply had to match, exactly as the renderer
+   * was given it. Absent when the reply was free text, which is also every
+   * record written before the field existed. The loop writes it, and a
+   * rebuild hands it back to the renderer. A new optional field is why
+   * `CONTEXT_ASSEMBLED`'s version does not bump for it.
+   */
+  readonly replySchema?: Readonly<Record<string, unknown>>
 
   // ── The system prompt ─────────────────────────────────────────────────────
   // Either the text, or a pointer back to the step that last stated it.
@@ -1072,6 +1080,15 @@ export interface ModelResponseCompletedPayload {
    * the model wrote. The run went on to its next step.
    */
   readonly missedToolCall?: { readonly parts: readonly ContentPart[] }
+  /**
+   * Present when the step had a reply schema and the reply missed it: the
+   * model refused, stopped at the token limit, wrote text that is not JSON, or
+   * wrote JSON the schema rejected. That text never became a message, so this
+   * is the only record of it, tagged `internal` so no client is sent it.
+   * `problem` says what was wrong, in the words a retry's note sends. The run
+   * either failed or retried the step.
+   */
+  readonly invalidReply?: { readonly parts: readonly ContentPart[]; readonly problem: string }
 }
 
 /**

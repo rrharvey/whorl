@@ -207,7 +207,7 @@ applies the recipe to the same messages.
 ### Renderer
 
 The code that turns the blocks the assembly policy chose into the bytes one provider
-expects. `anthropic/messages@7` is the one Whorl ships.
+expects. `anthropic/messages@8` is the one Whorl ships.
 
 ### Replay
 

@@ -118,9 +118,10 @@ export function usageOf(raw: unknown): ModelUsage | undefined {
 /**
  * Why the response stopped, in Whorl's words.
  *
- * A finished response that asked for a call stopped to have it run. An
- * unfinished one names its reason, and anything Whorl has no word for becomes
- * `other`, so a new reason never makes an event unreadable.
+ * A finished response that asked for a call stopped to have it run, and one
+ * whose message holds a `refusal` block declined to answer. An unfinished one
+ * names its reason, and anything Whorl has no word for becomes `other`, so a
+ * new reason never makes an event unreadable.
  */
 function stopReason(response: Record<string, unknown>, output: readonly OutputItem[]): StopReason {
   if (response['status'] === 'incomplete') {
@@ -129,7 +130,14 @@ function stopReason(response: Record<string, unknown>, output: readonly OutputIt
     return reason === 'max_output_tokens' ? 'max-tokens' : 'other'
   }
   if (response['status'] !== 'completed') return 'other'
-  return output.some((item) => item['type'] === 'function_call') ? 'tool-use' : 'end'
+  if (output.some((item) => item['type'] === 'function_call')) return 'tool-use'
+  return output.some(refused) ? 'refusal' : 'end'
+}
+
+/** Whether a message item holds a `refusal` block. */
+function refused(item: OutputItem): boolean {
+  if (item['type'] !== 'message' || !Array.isArray(item['content'])) return false
+  return item['content'].some((block: unknown) => isRecord(block) && block['type'] === 'refusal')
 }
 
 /** The text of one message item: its `output_text` blocks, and a refusal's words. */
