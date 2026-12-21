@@ -1,6 +1,8 @@
 # 0041. The host closes requests left open by a dead process
 
-**Status:** accepted. Recorded on 2026-12-05 from the design notes in `metrics.md`.
+**Status:** superseded by [0066](./0066-a-host-recovers-every-run-a-crash-left-open.md), which
+keeps its rule and widens it to every run a crash left open. Recorded on 2026-12-05 from
+the design notes in `metrics.md`.
 
 ## Context
 

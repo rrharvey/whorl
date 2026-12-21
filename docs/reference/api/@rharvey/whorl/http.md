@@ -425,7 +425,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`adapter`](run.md#adapter-2)
+[`TurnRequest`](run.md#turnrequest).[`adapter`](run.md#adapter-3)
 
 ##### agent?
 
@@ -438,7 +438,7 @@ the agent, and a name here that differs from its key is refused at startup.
 
 ###### Overrides
 
-[`TurnRequest`](run.md#turnrequest).[`agent`](run.md#agent-2)
+[`TurnRequest`](run.md#turnrequest).[`agent`](run.md#agent-3)
 
 ##### assembly
 
@@ -448,7 +448,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`assembly`](run.md#assembly-1)
+[`TurnRequest`](run.md#turnrequest).[`assembly`](run.md#assembly-2)
 
 ##### ~~guardrail?~~
 
@@ -462,7 +462,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-2)
+[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-3)
 
 ##### guardrails?
 
@@ -477,7 +477,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-1)
+[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-2)
 
 ##### hooks?
 
@@ -489,7 +489,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`hooks`](run.md#hooks-2)
+[`TurnRequest`](run.md#turnrequest).[`hooks`](run.md#hooks-3)
 
 ##### model
 
@@ -497,11 +497,11 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](run.md#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-8)
+[`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-9)
 
 ##### policy?
 
@@ -515,7 +515,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`policy`](run.md#policy-1)
+[`TurnRequest`](run.md#turnrequest).[`policy`](run.md#policy-2)
 
 ##### renderer
 
@@ -525,7 +525,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`renderer`](run.md#renderer-3)
+[`TurnRequest`](run.md#turnrequest).[`renderer`](run.md#renderer-4)
 
 ##### replyRetries?
 
@@ -540,7 +540,7 @@ retried.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`replyRetries`](run.md#replyretries-1)
+[`TurnRequest`](run.md#turnrequest).[`replyRetries`](run.md#replyretries-2)
 
 ##### replySchema?
 
@@ -549,7 +549,7 @@ readonly replySchema?: ReplySchema;
 ```
 
 The shape every step's reply must take, as JSON, unless
-[stepSettings](run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+[stepSettings](run.md#stepsettings-3) sets another for a step. Each renderer sends it with
 its provider's own field, the step's text reaches clients whole once
 checked, and the parsed value comes back as `reply`. A reply that misses
 fails the turn with `reply-invalid`, or `reply-refused` when the model
@@ -557,7 +557,7 @@ refused. Absent means free text.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-4)
+[`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-5)
 
 ##### sampling
 
@@ -565,11 +565,11 @@ refused. Absent means free text.
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](run.md#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-6)
+[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-7)
 
 ##### slots?
 
@@ -593,7 +593,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-6)
+[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-7)
 
 ##### stepSettings?
 
@@ -610,7 +610,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`stepSettings`](run.md#stepsettings-2)
+[`TurnRequest`](run.md#turnrequest).[`stepSettings`](run.md#stepsettings-3)
 
 ##### tools?
 
@@ -627,7 +627,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-9)
+[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-10)
 
 ***
 
@@ -1109,7 +1109,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`adapter`](run.md#adapter-2)
+[`TurnRequest`](run.md#turnrequest).[`adapter`](run.md#adapter-3)
 
 ##### agent?
 
@@ -1167,7 +1167,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`assembly`](run.md#assembly-1)
+[`TurnRequest`](run.md#turnrequest).[`assembly`](run.md#assembly-2)
 
 ##### basePath?
 
@@ -1227,7 +1227,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-2)
+[`TurnRequest`](run.md#turnrequest).[`guardrail`](run.md#guardrail-3)
 
 ##### guardrails?
 
@@ -1242,7 +1242,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-1)
+[`TurnRequest`](run.md#turnrequest).[`guardrails`](run.md#guardrails-2)
 
 ##### hooks?
 
@@ -1254,7 +1254,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`hooks`](run.md#hooks-2)
+[`TurnRequest`](run.md#turnrequest).[`hooks`](run.md#hooks-3)
 
 ##### identity
 
@@ -1317,11 +1317,11 @@ with a single request.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](run.md#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-8)
+[`TurnRequest`](run.md#turnrequest).[`model`](run.md#model-9)
 
 ##### notifier?
 
@@ -1363,7 +1363,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`policy`](run.md#policy-1)
+[`TurnRequest`](run.md#turnrequest).[`policy`](run.md#policy-2)
 
 ##### pollIntervalMs?
 
@@ -1387,7 +1387,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`renderer`](run.md#renderer-3)
+[`TurnRequest`](run.md#turnrequest).[`renderer`](run.md#renderer-4)
 
 ##### replyRetries?
 
@@ -1402,7 +1402,7 @@ retried.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`replyRetries`](run.md#replyretries-1)
+[`TurnRequest`](run.md#turnrequest).[`replyRetries`](run.md#replyretries-2)
 
 ##### replySchema?
 
@@ -1411,7 +1411,7 @@ readonly replySchema?: ReplySchema;
 ```
 
 The shape every step's reply must take, as JSON, unless
-[stepSettings](run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+[stepSettings](run.md#stepsettings-3) sets another for a step. Each renderer sends it with
 its provider's own field, the step's text reaches clients whole once
 checked, and the parsed value comes back as `reply`. A reply that misses
 fails the turn with `reply-invalid`, or `reply-refused` when the model
@@ -1419,7 +1419,7 @@ refused. Absent means free text.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-4)
+[`TurnRequest`](run.md#turnrequest).[`replySchema`](run.md#replyschema-5)
 
 ##### sampling
 
@@ -1427,11 +1427,11 @@ refused. Absent means free text.
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](run.md#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-6)
+[`TurnRequest`](run.md#turnrequest).[`sampling`](run.md#sampling-7)
 
 ##### secretHashKey
 
@@ -1470,7 +1470,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-6)
+[`TurnRequest`](run.md#turnrequest).[`slots`](run.md#slots-7)
 
 ##### stepSettings?
 
@@ -1487,7 +1487,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`stepSettings`](run.md#stepsettings-2)
+[`TurnRequest`](run.md#turnrequest).[`stepSettings`](run.md#stepsettings-3)
 
 ##### tools?
 
@@ -1504,7 +1504,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-9)
+[`TurnRequest`](run.md#turnrequest).[`tools`](run.md#tools-10)
 
 ##### trustedWake?
 

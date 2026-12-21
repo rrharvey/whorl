@@ -1,6 +1,6 @@
 # What is stored, and how it survives a crash
 
-<!-- covers: packages/whorl/src/run/resume.ts packages/whorl/src/run/resume-turn.ts packages/whorl/src/run/abandon.ts packages/whorl/src/run/expire.ts packages/whorl/src/log/writer.ts packages/whorl/src/conversation/writer.ts -->
+<!-- covers: packages/whorl/src/run/resume.ts packages/whorl/src/run/resume-turn.ts packages/whorl/src/run/abandon.ts packages/whorl/src/run/recover.ts packages/whorl/src/run/expire.ts packages/whorl/src/log/writer.ts packages/whorl/src/conversation/writer.ts -->
 
 This is the fourth page of the reading path in [`start-here.md`](./start-here.md). Read it
 to learn what Whorl writes to disk, when, and what a crash can and cannot lose. Whorl
@@ -131,13 +131,58 @@ that never paused.
   tool's own `suspensionTimeoutMs` if it sets one, else the host's
   `defaultSuspensionTimeoutMs`, else one hour. A confirm dialog and a human approval need
   different deadlines, and a host wants one default.
-- **Recovery reports, and runs nothing.** After a crash, `reconcile` lists each tool call
-  that started and never finished, labelled from the tool's recorded declaration:
-  - `re-execute`: the tool changes nothing outside Whorl, so running it again is safe.
-  - `retry`: the tool honors its idempotency key, so a retry takes effect once.
-  - `unknown-outcome`: nobody can tell from the log whether the effect happened.
 
-  The caller decides what to do with each.
+## Recovering after a crash
+
+A run whose process died has no ending in the log, so it reads as running for good. A
+host calls `recoverRuns` for a conversation when it starts, after opening the
+conversation's writer and before running a turn there. `whorl-dev` does this the first
+time it opens each conversation. Recovery finds every run that never ended and is not
+paused, writes `run.recovered` on it, and then ends it or carries it on.
+
+Each call that started and never finished gets a label from the tool's recorded
+declaration, which `reconcile` also reports:
+
+- `re-execute`: the tool changes nothing outside Whorl, so running it again is safe.
+- `retry`: the tool honors its idempotency key, so a retry takes effect once.
+- `unknown-outcome`: nobody can tell from the log whether the effect happened.
+
+### Ending the run, the default
+
+- A request still open gets `model.request.abandoned`, so
+  [metrics](./metrics.md#paused-cancelled-and-abandoned-runs) counts its spend.
+- Each unfinished call gets `tool.call.failed` with the code `process-ended`, and a failed
+  `tool` node. For an `unknown-outcome` call the node tells the model the effect may have
+  happened, so the next turn can check before trying again.
+- The step and the run fail with `process-ended`, or `request-abandoned` when a request was
+  open.
+
+Nothing runs again, because a host that just started often has nobody watching the turn.
+
+### Carrying the run on
+
+A host that passes `carryOn`, with the same settings a turn takes, gets the
+conversation's active run carried on instead. That suits an agent that works with
+nobody waiting on it.
+
+- `re-execute` and `retry` calls run again, under the key they had before.
+- Each `unknown-outcome` call goes to the host's `unknownOutcome` handler. It returns the
+  call's result, asks for a retry, or fails the call. With no handler, the call fails.
+- Calls the step asked for and never started run, and the loop goes on the way a resumed
+  pause does.
+- A step whose answer never reached the conversation fails, and a new step asks again.
+
+Sub-runs and older runs are always ended. A run whose answer is already on the
+conversation is ended too, because nothing is left to do.
+
+### Who decides the process is gone
+
+The host does, never a timeout. A host that has just started knows no turn of its own
+is running. Recovery takes over each run's stream, so a process that was only stalled has
+its next write rejected. A host that shares one conversation across processes must not
+call `recoverRuns` while another process runs a turn there.
+[Record 0066](./decisions/0066-a-host-recovers-every-run-a-crash-left-open.md) has the
+reasoning.
 
 ## Races on the head
 

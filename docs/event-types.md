@@ -37,6 +37,7 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 | `run.failed`                   | Run           | run                  | A run ended without an answer, with the reason                                          |
 | `run.cancelled`                | Run           | run                  | A run was cancelled. A cancelled turn is written as `run.failed`. Whorl never writes it |
 | `run.paused`                   | Run           | run                  | A run stopped to wait for a client-side tool's result or a person's approval            |
+| `run.recovered`                | Run           | run                  | A later process found the run left open by a crash, and ended it or carried it on       |
 | `run.status.changed`           | Run           | conversation         | A marker on the conversation that one of its runs changed state                         |
 | `step.started`                 | Step          | run                  | One model call and its tool calls began                                                 |
 | `step.completed`               | Step          | run                  | A step finished                                                                         |
@@ -111,11 +112,15 @@ Notes on the types that need them:
   and `delayMs`, the wait the [adapter](./glossary.md#adapter) actually took. This is the record that
   explains a slow response. The response events carry an optional `retries` count. A
   request that runs out of retries ends in `model.response.failed`.
-- **`model.request.abandoned` is written by recovery, never by the loop.** A host that
-  starts finds requests still open in runs that never ended and closes each one, with
-  `causedBy` naming the request and `initiator: system`. `step.failed` and `run.failed`
-  follow with the same code. [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs)
-  covers how it is metered.
+- **`run.recovered` and `model.request.abandoned` are written by recovery, never by the
+  loop.** A host that starts calls `recoverRuns`, which finds runs that never ended.
+  Each gets `run.recovered`, with `causedBy` naming the run's last event and
+  `initiator: system`, listing every unfinished call and what recovery did with it. A
+  request still open gets `model.request.abandoned`. Then the run either fails with
+  `process-ended` or `request-abandoned`, or carries on with new steps.
+  [`surviving-a-crash.md`](./surviving-a-crash.md#recovering-after-a-crash) covers
+  recovery, and [`metrics.md`](./metrics.md#paused-cancelled-and-abandoned-runs) how an
+  abandoned request is metered.
 - **`model.response.completed` carries usage and stream timing.** `usage.normalized`
   holds the portable subset: `inputTokens`, `outputTokens`, `cacheReadTokens?`,
   `cacheWriteTokens?` and `reasoningTokens?`. Each adapter translates its provider's

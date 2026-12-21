@@ -103,10 +103,10 @@ stand-in "session run" for conversation events.
 
 Types are dotted and lowercase, because readers subscribe by prefix. The verbs are a
 closed list: `requested`, `started`, `completed`, `failed`, `cancelled`, `denied`,
-`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`.
-A new type reuses one, or makes the case for a new one.
+`expired`, `appended`, `delta`, `evaluated`, `changed`, `marked`, `retried`, `abandoned`,
+`recovered`. A new type reuses one, or makes the case for a new one.
 
-Three verbs say something precise:
+Four verbs say something precise:
 
 - `marked` means the record put something into a state it stays in, and no outcome event
   follows. A deletion mark is the example: the outcome destroys the stream it would be
@@ -115,6 +115,8 @@ Three verbs say something precise:
   arrives later as `model.response.completed` or `model.response.failed`.
 - `abandoned` means a later process gave up waiting for an answer nobody saw. The provider
   may still have billed the request.
+- `recovered` means a later process took over a run whose process ended part-way. The
+  events after it say whether the run was ended or carried on.
 
 [Record 0036](./decisions/0036-event-names-use-a-closed-set-of-verbs.md) explains why the
 list is closed.

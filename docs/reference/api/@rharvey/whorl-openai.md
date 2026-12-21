@@ -568,7 +568,7 @@ body, for any host that speaks that format.
 
 #### Returns
 
-[`Renderer`](whorl/run.md#renderer-1)
+[`Renderer`](whorl/run.md#renderer-2)
 
 ***
 

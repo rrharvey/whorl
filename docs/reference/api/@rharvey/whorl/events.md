@@ -675,6 +675,12 @@ const EVENT_TYPES: readonly [{
 }, {
   durability: "durable";
   entity: "Run";
+  stream: "run";
+  summary: "A later process found the run left open by a crash, and ended it or carried it on";
+  type: "run.recovered";
+}, {
+  durability: "durable";
+  entity: "Run";
   stream: "conversation";
   summary: "A marker on the conversation that one of its runs changed state";
   type: "run.status.changed";

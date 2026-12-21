@@ -588,6 +588,18 @@ describe('a turn limit', () => {
     expect(result.status).toBe('completed')
   })
 
+  it('leaves out the time between a crash and the recovery that took the run over', () => {
+    expect(
+      workingTimeMs([
+        { type: 'run.started', ts: 1_000 },
+        { type: 'step.started', ts: 1_500 },
+        // The process died here, and a restart recovered the run an hour later.
+        { type: 'run.recovered', ts: 3_601_500 },
+        { type: 'step.started', ts: 3_602_000 },
+      ]),
+    ).toBe(1_000)
+  })
+
   it('counts the working time a run spent before it paused', async () => {
     const { store, conversation } = await asked()
     // Each read of the clock moves it a second on, so the first part of the

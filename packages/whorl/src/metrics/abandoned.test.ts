@@ -21,7 +21,7 @@ import { StreamHub, type ConversationScope } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'
 import {
   inlineText,
-  recoverAbandonedRequests,
+  recoverRuns,
   runTurn,
   type ModelResponse,
   type ProviderRequest,
@@ -99,7 +99,7 @@ async function meter(
 /** The restarted process opens the conversation and runs recovery before anything else. */
 async function recover(driver: MemoryDriver): Promise<void> {
   const conversation = await openConversation(driver, SCOPE, { secretHashKey: SECRET_HASH_KEY })
-  await recoverAbandonedRequests({ driver, conversation, context: CONTEXT })
+  await recoverRuns({ driver, conversation, context: CONTEXT })
 }
 
 describe('a request whose process died', () => {

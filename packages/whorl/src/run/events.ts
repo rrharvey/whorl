@@ -63,6 +63,12 @@ export const RUN_CANCELLED = 'run.cancelled'
  */
 export const RUN_PAUSED = 'run.paused'
 /**
+ * The `run.recovered` event type.
+ *
+ * @stable
+ */
+export const RUN_RECOVERED = 'run.recovered'
+/**
  * The `step.started` event type.
  *
  * @stable
@@ -379,6 +385,52 @@ export interface RunCancelledPayload {
  * @stable
  */
 export type RunCancelled = RunScopedEvent<typeof RUN_CANCELLED, RunCancelledPayload>
+
+/**
+ * What recovery did with one call a crash left unfinished.
+ *
+ * - `failed`: the call got a failed result, and nothing ran again.
+ * - `rerun`: the call ran again, under the idempotency key it had before.
+ * - `answered`: the host's handler supplied the result.
+ *
+ * @stable
+ */
+export type RecoveredCallAction = 'failed' | 'rerun' | 'answered'
+
+/**
+ * One unfinished call in a `run.recovered` event.
+ *
+ * @stable
+ */
+export interface RecoveredCall {
+  readonly toolCallId: ToolCallId
+  readonly name: string
+  /** What the call's recorded declaration says about running it again. */
+  readonly reconciliation: 'retry' | 'unknown-outcome' | 're-execute'
+  readonly action: RecoveredCallAction
+}
+
+/**
+ * What a `run.recovered` event carries: a later process found the run left
+ * open by a process that ended, and either ended it or carried it on.
+ *
+ * @stable
+ */
+export interface RunRecoveredPayload {
+  /** `ended` when recovery closed the run, `carried-on` when it ran the rest of the turn. */
+  readonly action: 'ended' | 'carried-on'
+  /** The last step the log shows the run starting, or -1 for none. */
+  readonly stepIndex: number
+  /** Each call that had started and never finished, in the order the log started them. */
+  readonly calls: readonly RecoveredCall[]
+}
+
+/**
+ * The `run.recovered` event.
+ *
+ * @stable
+ */
+export type RunRecovered = RunScopedEvent<typeof RUN_RECOVERED, RunRecoveredPayload>
 
 /**
  * What a `step.started` event carries.
@@ -1948,6 +2000,7 @@ export type DurableRunEvent =
   | RunFailed
   | RunCancelled
   | RunPaused
+  | RunRecovered
   | StepStarted
   | StepCompleted
   | StepFailed
@@ -2012,6 +2065,7 @@ export const RUN_EVENT_VERSIONS: Record<RunEventType, number> = {
   [RUN_FAILED]: 1,
   [RUN_CANCELLED]: 1,
   [RUN_PAUSED]: 1,
+  [RUN_RECOVERED]: 1,
   [STEP_STARTED]: 1,
   [STEP_COMPLETED]: 1,
   [STEP_FAILED]: 1,
