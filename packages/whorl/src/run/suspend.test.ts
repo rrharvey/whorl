@@ -189,6 +189,7 @@ describe('suspending on a client-side tool', () => {
       runId: suspended.runId,
       status: 'paused',
       toolCallId: APPROVE_CALL.toolCallId,
+      waitingFor: 'result',
     })
     expect(conversation.head).toBe(suspended.head)
     expect(suspended.head).not.toBe(userHead)

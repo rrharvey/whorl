@@ -1,7 +1,7 @@
 # 0062. A call that needs approval pauses the run before it starts
 
-**Status:** proposed. Recorded on 2026-12-21 as the plan for
-[#108](https://github.com/rrharvey/whorl/issues/108).
+**Status:** accepted. Recorded on 2026-12-21, when tools gained `needsApproval`
+([#108](https://github.com/rrharvey/whorl/issues/108)).
 
 ## Context
 
@@ -20,7 +20,7 @@ Today a host builds this by hand from a client-side tool. Whorl defines
   `POST /runs/:id/tool-decision` on the HTTP host. A yes writes `tool.call.authorized`
   with `decidedBy: "human"`, and the server runs the handler. A no writes
   `tool.call.denied` with code `declined`, and the model reads that as the tool's error
-  result, with the person's optional reason.
+  result, with the person's reason when they give one.
 - When the function answers `false`, the call writes `tool.call.authorized` with
   `decidedBy: "policy"`, so audit shows the check ran. A tool with no `needsApproval`
   writes neither event, as today.
@@ -30,11 +30,12 @@ Today a host builds this by hand from a client-side tool. Whorl defines
 
 ## Consequences
 
-- One pause at a time. A step that asks for three calls needing approval asks three
-  times, in the model's order.
+- One pause at a time. The run stops at the first call that needs approval, and calls
+  after it in the same step go unanswered, as they do after a client-side tool. The model
+  sees that and asks again on its next step.
 - The event's envelope already names who answered.
-- `clientSide` and `needsApproval` together are refused when the tool is defined, because
-  a client-side call already goes to the person.
+- `needsApproval` sits on the tool's handler, beside `run`, so a client-side tool, which
+  has no handler, cannot set it. A client-side call already goes to the person.
 
 ## Options rejected
 

@@ -59,6 +59,12 @@ export interface ActiveRun {
   readonly runId: RunId
   readonly finished: boolean
   readonly pausedToolCallId: ToolCallId | undefined
+  /**
+   * What the paused run waits for: a client-side tool's `result`, which
+   * `answerToolCall` sends, or a person's `approval`, which `decideToolCall`
+   * sends. `undefined` when the run is not paused.
+   */
+  readonly pausedFor: 'result' | 'approval' | undefined
 }
 
 /**
@@ -113,6 +119,14 @@ export interface ConversationClient {
     toolCallId: ToolCallId,
     result: { readonly content: string; readonly isError?: boolean },
   ): Promise<void>
+  /**
+   * Approves or declines the call the active run waits on, when its
+   * `pausedFor` is `approval`. A `reason` on a no reaches the model.
+   */
+  decideToolCall(
+    toolCallId: ToolCallId,
+    decision: { readonly approved: boolean; readonly reason?: string },
+  ): Promise<void>
   cancelActiveRun(): Promise<CancelResult>
   /** A pure local read over the already-held tree — no server round trip. */
   viewPath(node: NodeId): readonly ClientMessageNode[]
@@ -130,6 +144,12 @@ interface RunStatusMarker {
   readonly runId: string
   readonly status: 'running' | 'paused' | 'finished'
   readonly toolCallId?: string
+  readonly waitingFor?: 'result' | 'approval'
+}
+
+/** A paused run's reason, from a payload. Anything but `approval` means `result`. */
+function pauseReason(payload: unknown): 'result' | 'approval' {
+  return isRecord(payload) && payload['waitingFor'] === 'approval' ? 'approval' : 'result'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -149,6 +169,7 @@ function readRunStatusMarker(event: ClientEvent): RunStatusMarker | undefined {
     runId: markedRunId,
     status,
     ...(markedToolCallId === undefined ? {} : { toolCallId: markedToolCallId }),
+    ...(status === 'paused' ? { waitingFor: pauseReason(payload) } : {}),
   }
 }
 
@@ -188,9 +209,15 @@ export function createConversationClient(options: ConversationClientOptions): Co
           ...activeRun,
           pausedToolCallId:
             marker.toolCallId === undefined ? undefined : toToolCallId(marker.toolCallId),
+          pausedFor: marker.waitingFor ?? 'result',
         }
       } else if (marker.status === 'finished') {
-        activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+        activeRun = {
+          ...activeRun,
+          finished: true,
+          pausedToolCallId: undefined,
+          pausedFor: undefined,
+        }
         subscription.setRunId(undefined)
       }
       return
@@ -206,6 +233,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
           marker.status === 'paused' && marker.toolCallId !== undefined
             ? toToolCallId(marker.toolCallId)
             : undefined,
+        pausedFor: marker.status === 'paused' ? (marker.waitingFor ?? 'result') : undefined,
       }
       subscription.setRunId(marker.runId)
     }
@@ -261,7 +289,11 @@ export function createConversationClient(options: ConversationClientOptions): Co
       event.runId !== undefined &&
       event.runId === activeRun.runId
     ) {
-      activeRun = { ...activeRun, pausedToolCallId: event.toolCallId }
+      activeRun = {
+        ...activeRun,
+        pausedToolCallId: event.toolCallId,
+        pausedFor: pauseReason(event.payload),
+      }
     }
 
     if (
@@ -270,7 +302,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       event.runId !== undefined &&
       event.runId === activeRun.runId
     ) {
-      activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined }
+      activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined, pausedFor: undefined }
       // Drops the host's tail on a finished run's stream, so a long-lived
       // page holds a run subscription only while a run is in flight.
       subscription.setRunId(undefined)
@@ -320,7 +352,12 @@ export function createConversationClient(options: ConversationClientOptions): Co
       // would go stale the moment the run appends its reply.
       if (!folded.tree.nodes.has(acceptedHead)) pendingHead = acceptedHead
       const started = runId(accepted.runId)
-      activeRun = { runId: started, finished: false, pausedToolCallId: undefined }
+      activeRun = {
+        runId: started,
+        finished: false,
+        pausedToolCallId: undefined,
+        pausedFor: undefined,
+      }
       subscription.setRunId(accepted.runId)
       emit()
       return { runId: started }
@@ -345,7 +382,17 @@ export function createConversationClient(options: ConversationClientOptions): Co
       toolCallId,
       result,
     })
-    activeRun = { ...activeRun, pausedToolCallId: undefined }
+    activeRun = { ...activeRun, pausedToolCallId: undefined, pausedFor: undefined }
+    emit()
+  }
+
+  async function decideToolCall(
+    toolCallId: ToolCallId,
+    decision: { readonly approved: boolean; readonly reason?: string },
+  ): Promise<void> {
+    if (activeRun === undefined) throw new Error('no active run to decide a tool call on')
+    await transport.decideToolCall(activeRun.runId, { toolCallId, decision })
+    activeRun = { ...activeRun, pausedToolCallId: undefined, pausedFor: undefined }
     emit()
   }
 
@@ -378,6 +425,7 @@ export function createConversationClient(options: ConversationClientOptions): Co
       }
     },
     sendMessage,
+    decideToolCall,
     answerToolCall,
     cancelActiveRun,
     viewPath: (node) => pathTo(folded.tree, node),

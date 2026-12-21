@@ -18,6 +18,8 @@ import { suspensionTimeoutMs, type ToolDeclaration } from '../tools/index.js'
 import {
   TOOL_CALL_EXPIRED,
   TOOL_CALL_EXPIRED_VERSION,
+  RUN_PAUSED,
+  TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
   type ToolCallExpiredPayload,
 } from './events.js'
@@ -37,7 +39,10 @@ export interface SuspensionWait {
   readonly toolCallId: ToolCallId
   /** The tool the model asked for. */
   readonly name: string
-  /** How long the call actually waited, measured from when it started. */
+  /**
+   * How long the call actually waited: from when it started for a
+   * client-side tool, or from when the run paused for an approval.
+   */
   readonly waitedMs: number
   /** The deadline it was measured against, after the three layers were resolved. */
   readonly timeoutMs: number
@@ -86,10 +91,12 @@ export function isExpired(wait: SuspensionWait): boolean {
  * is not suspended.
  *
  * Both a resume and a sweep measure through here, so neither can pick a
- * different clock or a different deadline from the other. The clock is the
- * moment the call started, not the moment the run paused: those differ by
- * however many earlier calls in the same batch ran first, and a call should be
- * measured from when it began waiting.
+ * different clock or a different deadline from the other. For a client-side
+ * tool the clock is the moment the call started, not the moment the run
+ * paused: those differ by however many earlier calls in the same batch ran
+ * first, and a call should be measured from when it began waiting. A call
+ * waiting for approval never started, so its clock is the moment the run
+ * paused.
  *
  * @internal
  */
@@ -104,21 +111,44 @@ export function measureSuspension(
   if (state.pausedToolCallId === undefined || state.pausedHead === undefined) return undefined
 
   const paused = state.pausedToolCallId
+  const waiting = state.pausedFor === 'approval' ? awaitingApproval(events, paused) : undefined
   const dangling = state.dangling.find((call) => call.toolCallId === paused)
-  if (dangling === undefined) return undefined
+  const name = waiting?.name ?? dangling?.name
+  if (name === undefined) return undefined
 
-  const started = events.find(
-    (event) => event.type === TOOL_CALL_STARTED && event.toolCallId === paused,
-  )
-  const declaration = tools.find((tool) => tool.name === dangling.name)
+  const since =
+    waiting?.since ??
+    events.find((event) => event.type === TOOL_CALL_STARTED && event.toolCallId === paused)?.ts
+  const declaration = tools.find((tool) => tool.name === name)
   return {
     runId,
     toolCallId: paused,
-    name: dangling.name,
-    waitedMs: started === undefined ? 0 : now() - started.ts,
+    name,
+    waitedMs: since === undefined ? 0 : now() - since,
     timeoutMs: suspensionTimeoutMs(declaration?.suspensionTimeoutMs, defaultSuspensionTimeoutMs),
     stepIndex: state.lastStepIndex,
   }
+}
+
+/**
+ * The tool a call waiting for approval names, from its `tool.call.requested`,
+ * and when the run paused on it. `undefined` when the request is unreadable.
+ */
+function awaitingApproval(
+  events: readonly DurableEvent[],
+  toolCallId: ToolCallId,
+): { readonly name: string; readonly since: number | undefined } | undefined {
+  const requested = events.find(
+    (event) => event.type === TOOL_CALL_REQUESTED && event.toolCallId === toolCallId,
+  )
+  const payload: unknown = requested?.payload
+  if (typeof payload !== 'object' || payload === null) return undefined
+  const name = 'name' in payload ? payload.name : undefined
+  if (typeof name !== 'string') return undefined
+  const paused = events.findLast(
+    (event) => event.type === RUN_PAUSED && event.toolCallId === toolCallId,
+  )
+  return { name, since: paused?.ts }
 }
 
 /**

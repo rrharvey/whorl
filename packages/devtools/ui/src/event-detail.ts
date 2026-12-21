@@ -333,6 +333,7 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
     case 'run.paused': {
       addCount('stepIndex', fields['stepIndex'], 'The step the run is waiting at.')
       addNode('head', fields['head'], 'The message the run carries on from.')
+      add('waitingFor', text(fields['waitingFor']))
       break
     }
     case 'context.assembled': {

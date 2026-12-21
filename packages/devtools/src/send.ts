@@ -48,6 +48,7 @@ import {
   recoverAbandonedRequests,
   resumeTurn,
   runTurn,
+  type ToolCallDecision,
   type TurnResult,
 } from '@rharvey/whorl/run'
 import type { ToolResult } from '@rharvey/whorl/tools'
@@ -317,8 +318,9 @@ export async function sendMessage(
 }
 
 /**
- * Submits a client's result for a run suspended on a client-side tool call,
- * and continues it if there is more to do.
+ * Answers a suspended run, with a client's result for a client-side tool call
+ * or a person's decision on a call that waits for approval, and continues it
+ * if there is more to do.
  *
  * Awaited fully and returned as-is, unlike `sendMessage` above: `resumeTurn`
  * validates the submission against the log before it writes anything — a
@@ -337,7 +339,7 @@ export async function resumeSuspendedCall(
   context: CommandContext,
   target: RunId,
   toolCallId: ToolCallId,
-  result: ToolResult,
+  answer: { readonly result: ToolResult } | { readonly decision: ToolCallDecision },
 ): Promise<TurnResult> {
   const conversation = await writers.writer(scope, context.principal)
   const turn = resumeTurn({
@@ -348,7 +350,7 @@ export async function resumeSuspendedCall(
     ...(writers.notifier === undefined ? {} : { notifier: writers.notifier }),
     runId: target,
     toolCallId,
-    result,
+    ...answer,
   })
   writers.follow(turn)
   return turn

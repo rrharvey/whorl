@@ -394,6 +394,7 @@ behaves:
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                      |
 | Ask the user to confirm from a tool                  | [`client-side-tools.md`](./client-side-tools.md)                                                                  |
+| Have a person approve a tool call before it runs     | [`approving-tool-calls.md`](./approving-tool-calls.md)                                                            |
 | Test the agent without an API key                    | [`testing.md`](./testing.md)                                                                                      |
 | Serve real users over HTTP                           | [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service), then [`hosting.md`](./hosting.md) |
 | Run several agents from one host                     | [`serving-several-agents.md`](./serving-several-agents.md)                                                        |

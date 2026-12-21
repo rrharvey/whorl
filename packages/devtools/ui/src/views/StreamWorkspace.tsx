@@ -863,11 +863,11 @@ export function StreamWorkspace(props: {
                     return records()
                   },
                   answers: answerSource,
-                  onResume: async (targetRunId, toolCallId, result) => {
+                  onResume: async (targetRunId, toolCallId, answer) => {
                     const outcome = await resumeRun(props.scope, targetRunId, {
                       principal: DEVTOOLS_PRINCIPAL,
                       toolCallId,
-                      result,
+                      ...answer,
                     })
                     // The run's own events land through the watch already open
                     // on this screen. This only refreshes what the inspector

@@ -46,6 +46,8 @@ export interface RunStateResponse {
   readonly runId: string
   readonly finished: boolean
   readonly pausedToolCallId: string | null
+  /** What the paused run waits for. `null` when it is not paused. */
+  readonly waitingFor: 'result' | 'approval' | null
 }
 
 export interface StreamParams {

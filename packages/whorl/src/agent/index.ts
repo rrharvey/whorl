@@ -64,7 +64,7 @@ export {
   type AgentDefinitionOptions,
   type AgentRunOptions,
 } from './definition.js'
-export type { ModelProvider } from '../run/index.js'
+export type { ModelProvider, ToolCallDecision } from '../run/index.js'
 // Re-exported so an agent's hooks, guardrails and slots need no other package.
 export {
   inlineText,
@@ -118,6 +118,7 @@ export type {
   ToolInputSchema,
 } from './schema.js'
 export type {
+  ApprovalRule,
   ToolArguments,
   ToolContext,
   ToolResult,

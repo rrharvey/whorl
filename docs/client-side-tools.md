@@ -24,7 +24,9 @@ Whorl's own default.
 
 Use a client-side tool when the answer must come from the user or the user's device. A
 tool the server can run itself should be a normal tool, because a paused run costs the user
-a step and the host a resume.
+a step and the host a resume. To have a person say yes before a server tool runs, set
+`needsApproval` on it ([`approving-tool-calls.md`](./approving-tool-calls.md)), because the
+model could skip a confirm tool it calls itself.
 
 ## Declare it
 

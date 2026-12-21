@@ -105,12 +105,14 @@ import {
   STEP_COMPLETED,
   STEP_FAILED,
   STEP_STARTED,
+  TOOL_CALL_AUTHORIZED,
   TOOL_CALL_COMPLETED,
   TOOL_CALL_DENIED,
   TOOL_CALL_FAILED,
   TOOL_CALL_REQUESTED,
   TOOL_CALL_STARTED,
   type Deviation,
+  type PauseReason,
   type EvalProvenance,
   type Failure,
   type FulfilledBy,
@@ -341,8 +343,9 @@ export interface TurnFailed {
 }
 
 /**
- * The run is waiting on a client-side tool. `run.paused` is durable, so the
- * process may exit here — resume rebuilds this same position from the log.
+ * The run is waiting on a client-side tool's result, or on a person's approval
+ * of a call. `run.paused` is durable, so the process may exit here — resume
+ * rebuilds this same position from the log.
  *
  * @stable
  */
@@ -350,6 +353,8 @@ export interface TurnSuspended {
   readonly status: 'suspended'
   readonly runId: RunId
   readonly toolCallId: ToolCallId
+  /** What the run waits for: the client's `result`, or a person's `approval`. */
+  readonly waitingFor: PauseReason
   /** The assistant node that requested the call. The conversation head points at it. */
   readonly head: NodeId
 }
@@ -434,8 +439,10 @@ function interruptedDraft(response: {
  * What a tool call resolved to, once it has been written down.
  *
  * Only what the model may read, which is all the `tool` node is built from.
+ *
+ * @internal
  */
-interface CallOutcome {
+export interface CallOutcome {
   readonly content: string
   readonly isError: boolean
   /** The answer the result offered to end the turn with. Only a completed call has one. */
@@ -1049,7 +1056,13 @@ export async function runSteps(
           )
         }
         if ('suspended' in outcome) {
-          return { status: 'suspended', runId: run.runId, toolCallId: call.toolCallId, head }
+          return {
+            status: 'suspended',
+            runId: run.runId,
+            toolCallId: call.toolCallId,
+            waitingFor: outcome.waitingFor,
+            head,
+          }
         }
         settled.push([call, outcome])
       }
@@ -1560,7 +1573,12 @@ export function advance(
   return next
 }
 
-interface CallOptions {
+/**
+ * What every stage of a call reads about the step that asked for it.
+ *
+ * @internal
+ */
+export interface CallOptions {
   readonly refs: StageRefs
   readonly stepIndex: number
   readonly now: () => number
@@ -1594,6 +1612,7 @@ interface CallOptions {
 /** The run suspended on this call. It never ran here. */
 interface CallSuspended {
   readonly suspended: true
+  readonly waitingFor: PauseReason
 }
 
 /**
@@ -1680,6 +1699,13 @@ async function runCall(
       )
     }
     return suspend(run, refs, call.toolCallId, declared, options)
+  }
+
+  if (handler.needsApproval !== undefined && handler.needsApproval !== false) {
+    const asked = await asksApproval(run.runId, handler, call, resolved, options)
+    if (asked === true) return pauseForApproval(run, refs, call.toolCallId, options)
+    if (asked !== false) return failCall(run, refs, call.name, asked, 0)
+    run.stage(TOOL_CALL_AUTHORIZED, { decidedBy: 'policy' }, refs)
   }
 
   if (!(await beginCall(run, refs, declared, key))) return undefined
@@ -1882,6 +1908,9 @@ function groupCalls(
 function batchMember(call: ToolCall, resolved: ResolvedCall): BatchMember | undefined {
   const { declared, handler } = resolved
   if (handler === undefined || declared.effectful || declared.clientSide === true) return undefined
+  // A call that may stop to ask a person runs alone, so a pause never leaves
+  // calls beside it half done.
+  if (handler.needsApproval !== undefined && handler.needsApproval !== false) return undefined
   if (declared.concurrent !== true) return undefined
   return { call, resolved, handler }
 }
@@ -1969,8 +1998,10 @@ interface CommitFailed {
  * applies the slot writes its result carried. A deleted conversation, a head
  * that moved, and a slot write that failed each come back as a failure for the
  * caller to end the run with.
+ *
+ * @internal
  */
-async function commitCall(
+export async function commitCall(
   run: RunWriter,
   request: TurnRequest,
   refs: StageRefs,
@@ -2145,15 +2176,138 @@ async function suspend(
     return undefined
   }
 
-  const paused = run.stage(RUN_PAUSED, { stepIndex: options.stepIndex, head: options.head }, refs)
+  const paused = run.stage(
+    RUN_PAUSED,
+    { stepIndex: options.stepIndex, head: options.head, waitingFor: 'result' },
+    refs,
+  )
   try {
     await run.flushThrough(paused.seq)
   } catch {
     return undefined
   }
-  await run.recordStatus('paused', toolCallId)
+  await run.recordStatus('paused', toolCallId, 'result')
 
-  return { suspended: true }
+  return { suspended: true, waitingFor: 'result' }
+}
+
+/**
+ * Whether this call must wait for a person: `true` or `false` from the
+ * tool's rule, or the failure the call ends with when the rule threw.
+ */
+async function asksApproval(
+  runId: RunId,
+  handler: ToolHandler,
+  call: ToolCall,
+  resolved: ResolvedCall,
+  options: Omit<CallOptions, 'head'>,
+): Promise<boolean | Failure> {
+  const rule = handler.needsApproval
+  if (typeof rule !== 'function') return rule === true
+  try {
+    return await rule(resolved.args, {
+      toolCallId: call.toolCallId,
+      idempotencyKey: resolved.key,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...whoseCall(runId, options),
+    })
+  } catch (error) {
+    return {
+      code: 'approval-check-failed',
+      message: `the approval check for ${call.name} threw: ${errorMessage(error)}`,
+    }
+  }
+}
+
+/**
+ * Stops the run until a person decides on this call. Nothing has started, so
+ * no `tool.call.started` is written: `run.paused` names the call, and flushes
+ * before the process may exit, because resume rebuilds this position from the
+ * log alone.
+ */
+async function pauseForApproval(
+  run: RunWriter,
+  refs: StageRefs,
+  toolCallId: ToolCallId,
+  options: CallOptions,
+): Promise<CallSuspended | undefined> {
+  const paused = run.stage(
+    RUN_PAUSED,
+    { stepIndex: options.stepIndex, head: options.head, waitingFor: 'approval' },
+    refs,
+  )
+  try {
+    await run.flushThrough(paused.seq)
+  } catch {
+    return undefined
+  }
+  await run.recordStatus('paused', toolCallId, 'approval')
+  return { suspended: true, waitingFor: 'approval' }
+}
+
+/**
+ * A person's answer to a call that waited for approval.
+ *
+ * @stable
+ */
+export interface ToolCallDecision {
+  /** `true` runs the call. `false` declines it, and the model reads that it was declined. */
+  readonly approved: boolean
+  /** Why the person declined. The model reads it in the call's error result. */
+  readonly reason?: string
+}
+
+/** The code `tool.call.denied` carries when a person declined the call. */
+const DECLINED = 'declined'
+
+/**
+ * Settles a call that waited for approval, once the decision is in.
+ *
+ * A no writes `tool.call.denied` with code `declined`. A yes writes
+ * `tool.call.authorized` as `human`, then runs the call the way the loop runs
+ * any other: the intent record first for an effectful tool, then the handler,
+ * then the outcome. `undefined` means the intent record could not be made
+ * durable, and the caller must stop.
+ *
+ * @internal
+ */
+export async function settleDecision(
+  run: RunWriter,
+  registry: ToolRegistry,
+  call: ToolCall,
+  decision: ToolCallDecision,
+  options: Omit<CallOptions, 'offered' | 'held' | 'fulfiller'>,
+): Promise<CallOutcome | undefined> {
+  const refs: StageRefs = { ...options.refs, toolCallId: call.toolCallId }
+  if (!decision.approved) {
+    const reason = decision.reason?.trim()
+    return deny(
+      run,
+      refs,
+      DECLINED,
+      reason === undefined || reason === ''
+        ? `a person declined this call to ${call.name}`
+        : `a person declined this call to ${call.name}, and said: ${reason}`,
+    )
+  }
+  run.stage(TOOL_CALL_AUTHORIZED, { decidedBy: 'human' }, refs)
+  // The step offered this tool when the model asked for it, so only what can
+  // have changed since is checked again: the tool is still registered, and
+  // the arguments still parse.
+  const resolved = resolveCall(run.runId, registry, call, options)
+  if ('denied' in resolved) return deny(run, refs, resolved.denied.code, resolved.denied.message)
+  const { declared, handler, key } = resolved
+  if (handler === undefined) {
+    return deny(
+      run,
+      refs,
+      'unregistered-tool',
+      `${call.name} is declared but no handler is registered for it`,
+    )
+  }
+  if (!(await beginCall(run, refs, declared, key))) return undefined
+  const executed = await executeCall(run.runId, handler, call, resolved, options)
+  return settleCall(run, refs, call.name, executed, options.endingChecked)
 }
 
 function deny(run: RunWriter, refs: StageRefs, code: string, message: string): CallOutcome {

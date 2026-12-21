@@ -76,6 +76,7 @@ import {
   resumeTurn,
   runTurn,
   type AgentRunConfig,
+  type ToolCallDecision,
 } from '../run/index.js'
 import { type ToolResult } from '../tools/index.js'
 import { NO_TOOLS } from '../tools/execute.js'
@@ -410,6 +411,24 @@ function readToolResult(fields: Record<string, unknown>): ToolResult {
 }
 
 /**
+ * The decision a client sent: `approved`, and an optional `reason`. Any other
+ * field is ignored.
+ */
+function readDecision(fields: Record<string, unknown>): ToolCallDecision {
+  const value = fields['decision']
+  if (!isRecord(value)) throw new HttpError(400, 'missing "decision"')
+  const approved = value['approved']
+  if (typeof approved !== 'boolean') {
+    throw new HttpError(400, '"decision.approved" must be a boolean')
+  }
+  const reason = value['reason']
+  if (reason !== undefined && typeof reason !== 'string') {
+    throw new HttpError(400, '"decision.reason" must be a string')
+  }
+  return reason === undefined ? { approved } : { approved, reason }
+}
+
+/**
  * Reads the whole body as text, refusing with 413 once it passes `limit`
  * bytes. A `Content-Length` over the limit is refused before any byte is read.
  * A body with no length, or one that lies about it, is counted as it arrives,
@@ -612,6 +631,7 @@ type RouteName =
   | 'deletion'
   | 'stream'
   | 'tool-result'
+  | 'tool-decision'
   | 'cancel'
   | 'run'
 
@@ -626,6 +646,7 @@ const ROUTES: readonly {
   { name: 'deletion', method: 'POST', pattern: /^\/conversations\/([^/]+)\/deletion$/ },
   { name: 'stream', method: 'GET', pattern: /^\/conversations\/([^/]+)\/stream$/ },
   { name: 'tool-result', method: 'POST', pattern: /^\/runs\/([^/]+)\/tool-result$/ },
+  { name: 'tool-decision', method: 'POST', pattern: /^\/runs\/([^/]+)\/tool-decision$/ },
   { name: 'cancel', method: 'POST', pattern: /^\/runs\/([^/]+)\/cancel$/ },
   { name: 'run', method: 'GET', pattern: /^\/runs\/([^/]+)$/ },
 ]
@@ -1097,10 +1118,16 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     return json(200, { seq: result.seq })
   }
 
-  async function handleToolResult(
+  /**
+   * Answers a paused run: a client-side tool's `result`, or a person's
+   * `decision` on a call that waits for approval. Both resume the run the
+   * same way, and `resumeTurn` refuses the one the run is not waiting for.
+   */
+  async function handleAnswer(
     request: Request,
     caller: Caller,
     runIdParam: string,
+    kind: 'result' | 'decision',
   ): Promise<Response> {
     const fields = expectRecord(await readJsonBody(request, maxBodyBytes))
     const scope: ConversationScope = {
@@ -1108,7 +1135,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       conversationId: conversationId(requireString(fields, 'conversationId')),
     }
     const answeredCallId = toolCallId(requireString(fields, 'toolCallId'))
-    const result = readToolResult(fields)
+    const answer =
+      kind === 'result' ? { result: readToolResult(fields) } : { decision: readDecision(fields) }
     const targetRunId = runId(runIdParam)
     const liveKey = liveRunKey(scope.tenantId, targetRunId)
 
@@ -1163,7 +1191,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
         runId: targetRunId,
         toolCallId: answeredCallId,
-        result,
+        ...answer,
         now,
         signal: controller.signal,
         sink: (event) => publishClientEvent(key, event),
@@ -1227,6 +1255,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       runId: state.runId,
       finished: state.finished,
       pausedToolCallId: state.pausedToolCallId ?? null,
+      waitingFor: state.pausedFor ?? null,
     })
   }
 
@@ -1358,7 +1387,8 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
     path: (request, caller, id) => handleMovePath(request, caller, id),
     deletion: (request, caller, id) => handleMarkDeleted(request, caller, id),
     stream: (request, caller, id, params) => handleStream(request, caller, id, params),
-    'tool-result': (request, caller, id) => handleToolResult(request, caller, id),
+    'tool-result': (request, caller, id) => handleAnswer(request, caller, id, 'result'),
+    'tool-decision': (request, caller, id) => handleAnswer(request, caller, id, 'decision'),
     cancel: (_request, caller, id) => handleCancel(caller, id),
     run: (_request, caller, id, params) => handleRunState(caller, id, params),
   }

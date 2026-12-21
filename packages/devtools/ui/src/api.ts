@@ -467,11 +467,15 @@ export async function fetchSuspendedCall(
   return answer.call ?? undefined
 }
 
-export interface ResumeRunRequest {
+/** What a resume brings: a client-side tool's result, or a decision on a call waiting for approval. */
+export type ResumeAnswer =
+  | { readonly result: { readonly content: string; readonly isError?: boolean } }
+  | { readonly decision: { readonly approved: boolean; readonly reason?: string } }
+
+export type ResumeRunRequest = {
   readonly principal: string
   readonly toolCallId: string
-  readonly result: { readonly content: string; readonly isError?: boolean }
-}
+} & ResumeAnswer
 
 /** How a resumed run ended, as `resumeTurn` reports it. */
 export interface ResumeRunOutcome {
@@ -481,7 +485,7 @@ export interface ResumeRunOutcome {
 }
 
 /**
- * Submits the client's answer to a suspended call. The server validates it
+ * Submits the answer to a suspended call: the client's result, or a person's decision. The server validates it
  * against the log — a stale `toolCallId`, an expired suspension — and answers
  * with a typed outcome rather than an HTTP error, so a refusal reads the same
  * way `resumeTurn` itself reports one.

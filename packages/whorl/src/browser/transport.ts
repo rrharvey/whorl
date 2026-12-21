@@ -61,6 +61,13 @@ export interface Transport {
       readonly result: { readonly content: string; readonly isError?: boolean }
     },
   ): Promise<ToolResultAccepted>
+  decideToolCall(
+    runId: string,
+    params: {
+      readonly toolCallId: string
+      readonly decision: { readonly approved: boolean; readonly reason?: string }
+    },
+  ): Promise<ToolResultAccepted>
   cancelRun(runId: string): Promise<CancelAccepted>
   getRunState(runId: string): Promise<RunStateResponse>
   subscribe(handlers: SubscribeHandlers): SubscriptionController
@@ -182,6 +189,17 @@ export function createTransport(options: TransportOptions): Transport {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
       if (status === 202) return body as ToolResultAccepted
       throw httpError(status, body, `answerToolCall failed with ${status}`)
+    },
+
+    async decideToolCall(runId, params) {
+      const { status, body } = await post(`/runs/${runId}/tool-decision`, {
+        conversationId: options.conversationId,
+        toolCallId: params.toolCallId,
+        decision: params.decision,
+      })
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- trusts the host's own wire contract for a 202 body
+      if (status === 202) return body as ToolResultAccepted
+      throw httpError(status, body, `decideToolCall failed with ${status}`)
     },
 
     async cancelRun(runId) {
