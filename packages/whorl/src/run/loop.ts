@@ -1027,55 +1027,16 @@ export async function runSteps(
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       endingChecked: checksEndings(guardrails),
     }
-    // In the order the model asked. Calls in a row whose tools set
-    // `concurrent` run together, and every other call runs alone, after the
-    // one before it finished. Either way the results reach the conversation in
-    // the model's order, so the transcript reads the same.
-    const groups = groupCalls(run.runId, registry, calls, callOptions, config.toolConcurrency)
-    for (const group of groups) {
-      const settled: (readonly [ToolCall, CallOutcome])[] = []
-      if ('batch' in group) {
-        for (const member of group.batch) toolCalls.push(member.call.name)
-        const outcomes = await runBatch(run, group.batch, callOptions, config.toolConcurrency)
-        for (const [index, member] of group.batch.entries()) {
-          const outcome = outcomes[index]
-          if (outcome !== undefined) settled.push([member.call, outcome])
-        }
-      } else {
-        const { alone: call } = group
-        // Counted as the call is requested, which is when `tool.call.requested`
-        // is staged. That is the event `resumeTurn` counts, so the two agree on
-        // a step whose calls a suspension cut short.
-        toolCalls.push(call.name)
-        const outcome = await runCall(run, registry, call, { ...callOptions, head })
-        if (outcome === undefined) {
-          return await fail(
-            'intent-not-durable',
-            `the intent record for tool call ${call.toolCallId} could not be made durable, so it was not run`,
-            head,
-          )
-        }
-        if ('suspended' in outcome) {
-          return {
-            status: 'suspended',
-            runId: run.runId,
-            toolCallId: call.toolCallId,
-            waitingFor: outcome.waitingFor,
-            head,
-          }
-        }
-        settled.push([call, outcome])
-      }
-      for (const [call, outcome] of settled) {
-        const committed = await commitCall(run, request, refs, call.toolCallId, outcome, head)
-        if (!committed.ok) return await fail(committed.code, committed.message, committed.head)
-        head = committed.head
-        seq = committed.seq
-        if (ending === undefined && outcome.endTurn !== undefined) {
-          ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
-        }
-      }
-    }
+    const callsDone = await runStepCalls(run, request, registry, calls, callOptions, {
+      head,
+      seq,
+      toolCalls,
+      concurrency: config.toolConcurrency,
+    })
+    if (!('settled' in callsDone)) return callsDone
+    head = callsDone.head
+    seq = callsDone.seq
+    ending = callsDone.ending
 
     if (ending !== undefined) {
       let checked: EndingOutcome
@@ -1571,6 +1532,114 @@ export function advance(
     }
   }
   return next
+}
+
+/**
+ * Where a step's calls start: the head and position to append under, the
+ * names of the calls the run asked for so far, which this adds to, and how
+ * many read-only calls may run at once.
+ *
+ * @internal
+ */
+export interface StepCallsStart {
+  readonly head: NodeId
+  readonly seq: number
+  readonly toolCalls: string[]
+  readonly concurrency: number
+}
+
+/**
+ * How a step's calls ended: every one settled, with the head after the last
+ * result and the first ending a result offered, or the run stopped on one.
+ *
+ * @internal
+ */
+export type StepCallsOutcome =
+  | {
+      readonly settled: true
+      readonly head: NodeId
+      readonly seq: number
+      readonly ending: TurnEnding | undefined
+    }
+  | TurnSuspended
+  | TurnFailed
+
+/**
+ * Runs a step's tool calls and appends each result, in the model's order.
+ *
+ * The live loop runs every call a response asked for. `resumeTurn` runs the
+ * calls after the one the run paused on, so a step that paused finishes the
+ * way it would have without the pause. A call that pauses again stops here
+ * and leaves the calls after it for the next resume.
+ *
+ * @internal
+ */
+export async function runStepCalls(
+  run: RunWriter,
+  request: TurnRequest,
+  registry: ToolRegistry,
+  calls: readonly ToolCall[],
+  callOptions: Omit<CallOptions, 'head'>,
+  start: StepCallsStart,
+): Promise<StepCallsOutcome> {
+  let { head, seq } = start
+  const { toolCalls } = start
+  const { refs, stepIndex } = callOptions
+  let ending: TurnEnding | undefined
+  const fail = (code: string, message: string, at?: NodeId): Promise<TurnFailed> =>
+    failRun(run, stepIndex, code, message, at)
+
+  // In the order the model asked. Calls in a row whose tools set
+  // `concurrent` run together, and every other call runs alone, after the
+  // one before it finished. Either way the results reach the conversation in
+  // the model's order, so the transcript reads the same.
+  const groups = groupCalls(run.runId, registry, calls, callOptions, start.concurrency)
+  for (const group of groups) {
+    const settled: (readonly [ToolCall, CallOutcome])[] = []
+    if ('batch' in group) {
+      for (const member of group.batch) toolCalls.push(member.call.name)
+      const outcomes = await runBatch(run, group.batch, callOptions, start.concurrency)
+      for (const [index, member] of group.batch.entries()) {
+        const outcome = outcomes[index]
+        if (outcome !== undefined) settled.push([member.call, outcome])
+      }
+    } else {
+      const { alone: call } = group
+      // Counted as the call is requested, which is when `tool.call.requested`
+      // is staged. That is the event `resumeTurn` counts, so the two agree on
+      // a step whose calls a suspension cut short.
+      toolCalls.push(call.name)
+      const outcome = await runCall(run, registry, call, { ...callOptions, head })
+      if (outcome === undefined) {
+        return await fail(
+          'intent-not-durable',
+          `the intent record for tool call ${call.toolCallId} could not be made durable, so it was not run`,
+          head,
+        )
+      }
+      if ('suspended' in outcome) {
+        return {
+          status: 'suspended',
+          runId: run.runId,
+          toolCallId: call.toolCallId,
+          waitingFor: outcome.waitingFor,
+          head,
+        }
+      }
+      settled.push([call, outcome])
+    }
+    for (const [call, outcome] of settled) {
+      const committed = await commitCall(run, request, refs, call.toolCallId, outcome, head)
+      if (!committed.ok) return await fail(committed.code, committed.message, committed.head)
+      head = committed.head
+      seq = committed.seq
+      if (ending === undefined && outcome.endTurn !== undefined) {
+        ending = { toolCallId: call.toolCallId, text: outcome.endTurn }
+      }
+    }
+  }
+
+  return { settled: true, head, seq, ending }
 }
 
 /**
@@ -2396,8 +2465,10 @@ export type { ToolCallId, ToolHandler }
  * How many `load_skill` results stay kept, which is how many loads keep their
  * skill's tools on offer. Every load counts when the tool keeps none, which
  * only a host that built its own `load_skill` can arrange.
+ *
+ * @internal
  */
-function skillLoadLimit(tools: readonly ToolDeclaration[]): number {
+export function skillLoadLimit(tools: readonly ToolDeclaration[]): number {
   return (
     tools.find((tool) => tool.name === LOAD_SKILL_TOOL)?.keepNewestResults ??
     Number.POSITIVE_INFINITY

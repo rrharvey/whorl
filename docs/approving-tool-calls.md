@@ -138,9 +138,10 @@ refuses a `decision`, each with code `wrong-answer`.
 ## What to expect
 
 - **One call at a time.** The run pauses at the first call that needs approval. Calls
-  the model asked for after it in the same step do not run, and the next request shows
-  them unanswered, so the model asks again if it still needs them. Calls before it have
-  already run.
+  before it have already run. Once the person decides, the calls the model asked for
+  after it in the same step run, in order, and the run pauses again at the next one that
+  needs approval. The model takes its next step only when every call in the step has a
+  result.
 - **A wait expires.** The deadline is the tool's `suspensionTimeoutMs`, else the agent's
   `assembly.defaultSuspensionTimeoutMs`, else one hour, measured from `run.paused`. An
   expired call writes `tool.call.expired`, and the run fails.
@@ -157,7 +158,3 @@ refuses a `decision`, each with code `wrong-answer`.
 
 [Record 0062](./decisions/0062-a-call-that-needs-approval-pauses-before-it-starts.md)
 gives the reasons behind these choices, including why a decision is not signed.
-
-## Open issues
-
-- Run the rest of a paused step's calls on resume ([#144](https://github.com/rrharvey/whorl/issues/144))

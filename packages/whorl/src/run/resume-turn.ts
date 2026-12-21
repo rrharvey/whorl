@@ -16,7 +16,7 @@
  * a zombie.
  */
 
-import { currentPath, type MessageNode, type ToolCall } from '../conversation/index.js'
+import { currentPath, pathTo, type MessageNode, type ToolCall } from '../conversation/index.js'
 import {
   stepId as toStepId,
   type DurableEvent,
@@ -58,7 +58,9 @@ import {
   type TurnEnding,
   type TurnResult,
   commitCall,
+  runStepCalls,
   settleDecision,
+  skillLoadLimit,
   type ToolCallDecision,
 } from './loop.js'
 import type { ModelResponse } from './model.js'
@@ -67,7 +69,7 @@ import { GUARDRAIL_FAILED, resolveGuardrails } from './guardrail.js'
 import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
-import { checkSkillTools } from './skills.js'
+import { checkSkillTools, skillHeldTools } from './skills.js'
 import { reconcile } from './resume.js'
 import { openRun, type RunWriter, type StageRefs } from './writer.js'
 import type { Guardrail } from './guardrail.js'
@@ -259,21 +261,52 @@ function pausedResponse(
 }
 
 /**
- * The call a paused run waits on, as the assistant node that asked for it
- * holds it, found by walking up from the paused head.
+ * The call a paused run waits on, the calls its step asked for after it, and
+ * the assistant node that asked for them all, found by walking up from the
+ * paused head.
  */
 function askedCall(
   nodes: ReadonlyMap<NodeId, MessageNode>,
   from: NodeId,
   toolCallId: ToolCallId,
-): ToolCall | undefined {
+):
+  | { readonly call: ToolCall; readonly rest: readonly ToolCall[]; readonly node: MessageNode }
+  | undefined {
   let node = nodes.get(from)
   while (node !== undefined) {
-    const call = node.toolCalls?.find((asked) => asked.toolCallId === toolCallId)
-    if (call !== undefined) return call
+    const calls = node.toolCalls ?? []
+    const index = calls.findIndex((asked) => asked.toolCallId === toolCallId)
+    const call = calls[index]
+    if (call !== undefined) return { call, rest: calls.slice(index + 1), node }
     node = node.parentNodeId === undefined ? undefined : nodes.get(node.parentNodeId)
   }
   return undefined
+}
+
+/**
+ * The tools the paused step offered, from the tool names its
+ * `context.assembled` recorded. `undefined` when that record cannot be read,
+ * and then the calls after the paused one are checked against every tool.
+ */
+function offeredIn(
+  events: readonly DurableEvent[],
+  stepId: StepId | undefined,
+  tools: readonly ToolDeclaration[],
+): readonly ToolDeclaration[] | undefined {
+  if (stepId === undefined) return undefined
+  const assembled = events.find(
+    (event) => event.type === CONTEXT_ASSEMBLED && event.stepId === stepId,
+  )
+  if (assembled === undefined || !isRecord(assembled.payload)) return undefined
+  const versions = assembled.payload['toolSchemaVersions']
+  if (!Array.isArray(versions)) return undefined
+  // Each entry is `name@schemaVersion`, and a name never holds an `@`.
+  const names = new Set(
+    versions.flatMap((entry: unknown) =>
+      typeof entry === 'string' ? [entry.slice(0, entry.lastIndexOf('@'))] : [],
+    ),
+  )
+  return tools.filter((tool) => names.has(tool.name))
 }
 
 /**
@@ -366,13 +399,13 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
     )
   }
 
+  const asked = askedCall(request.conversation.tree.nodes, state.pausedHead, request.toolCallId)
   let answer: Answer
   if (request.decision !== undefined) {
-    const asked = askedCall(request.conversation.tree.nodes, state.pausedHead, request.toolCallId)
     if (asked === undefined) {
       return fail('not-paused', `no assistant message asks for ${request.toolCallId}`)
     }
-    answer = { kind: 'decision', decision: request.decision, call: asked }
+    answer = { kind: 'decision', decision: request.decision, call: asked.call }
   } else {
     const dangling = state.dangling.find((call) => call.toolCallId === request.toolCallId)
     if (dangling === undefined || request.result === undefined) {
@@ -434,7 +467,49 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       answer,
     })
     if ('status' in answered) return answered
-    const head = answered.head
+    let head = answered.head
+    let seq = answered.seq
+
+    // The calls the model asked for after the paused one, in the same step,
+    // run now, the way they would have in a run that never paused. One of
+    // them may pause the run again.
+    const stepRefs: StageRefs =
+      state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }
+    const toolCalls = [...toolCallsFrom(events)]
+    let restEnding: TurnEnding | undefined
+    if (asked !== undefined && asked.rest.length > 0) {
+      const offered = offeredIn(events, state.pausedStepId, config.tools)
+      const held = skillHeldTools(
+        config.skills,
+        pathTo(request.conversation.tree, asked.node.parentNodeId),
+        skillLoadLimit(config.tools),
+      )
+      const rest = await runStepCalls(
+        run,
+        request,
+        registry,
+        asked.rest,
+        {
+          refs: stepRefs,
+          stepIndex: state.lastStepIndex,
+          now,
+          tools: config.tools,
+          ...(offered === undefined ? {} : { offered }),
+          ...(held.size === 0 ? {} : { held }),
+          conversation: request.conversation,
+          principal: request.context.principal,
+          host: request.hostContext,
+          ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
+          ...(request.signal === undefined ? {} : { signal: request.signal }),
+          endingChecked: checksEndings(guardrails),
+        },
+        { head, seq, toolCalls, concurrency: config.toolConcurrency },
+      )
+      if (!('settled' in rest)) return rest
+      head = rest.head
+      seq = rest.seq
+      restEnding = rest.ending
+    }
 
     // A call earlier in the step offered first, so it wins, the same as it
     // would have in a run that never suspended.
@@ -442,7 +517,8 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       earlierEnding(events, state.pausedStepId) ??
       (answered.endTurn === undefined
         ? undefined
-        : { toolCallId: request.toolCallId, text: answered.endTurn })
+        : { toolCallId: request.toolCallId, text: answered.endTurn }) ??
+      restEnding
     const retries = guardrailRetriesFrom(events)
     const used = new Map(retries.used)
     const notes = new Map(retries.notes.map((note) => [note.guardrailId, note]))
@@ -504,8 +580,8 @@ export async function resumeTurn(request: ResumeTurnRequest): Promise<TurnResult
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
       head,
-      seq: answered.seq,
-      toolCalls: toolCallsFrom(events),
+      seq,
+      toolCalls,
       guardrailRetries: used,
       guardrailNotes: [...notes.values()],
     })

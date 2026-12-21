@@ -26,6 +26,7 @@ import {
   toolRegistry,
   type ApprovalRule,
   type EffectfulTool,
+  type ToolDeclaration,
   type ToolHandler,
 } from '../tools/index.js'
 import { tool } from '../agent/tool.js'
@@ -362,5 +363,96 @@ describe('a call that needs approval', () => {
       run: () => 'noon',
     })
     expect('needsApproval' in handler).toBe(false)
+  })
+
+  it('runs the calls after the paused one once it is decided, pausing again on the next', async () => {
+    const store = driver()
+    const conversation = await asked(store)
+    const { handler, runs } = deleteNote(true)
+    const second = {
+      ...DELETE_CALL,
+      toolCallId: toolCallId('call_delete_2'),
+      arguments: inlineText('{"title":"taxes"}', ['tool-io'], 'application/json'),
+    }
+    const paused = await runTurn({
+      ...request(store, conversation, handler),
+      adapter: fakeModel([{ toolCalls: [DELETE_CALL, second] }, {}]),
+    })
+    expect(paused).toMatchObject({ status: 'suspended', toolCallId: DELETE_CALL.toolCallId })
+
+    const next = await resumeTurn({
+      ...request(store, conversation, handler),
+      adapter: fakeModel({}),
+      context: USER,
+      runId: paused.runId,
+      toolCallId: DELETE_CALL.toolCallId,
+      decision: { approved: true },
+    })
+    // The second call asks too, so the run pauses again in the same step.
+    expect(next).toMatchObject({
+      status: 'suspended',
+      toolCallId: second.toolCallId,
+      waitingFor: 'approval',
+    })
+    expect(runs).toStrictEqual([{ title: 'groceries' }])
+
+    const adapter = fakeModel({})
+    const done = await resumeTurn({
+      ...request(store, conversation, handler),
+      adapter,
+      context: USER,
+      runId: paused.runId,
+      toolCallId: second.toolCallId,
+      decision: { approved: false },
+    })
+    expect(done.status).toBe('completed')
+    expect(runs).toStrictEqual([{ title: 'groceries' }])
+    // One model step after the pauses, and it read both results.
+    expect(adapter.sent).toHaveLength(1)
+    const tools = [...conversation.tree.nodes.values()].filter((node) => node.role === 'tool')
+    expect(tools.map((node) => [node.toolCallId, node.isError ?? false])).toStrictEqual([
+      [DELETE_CALL.toolCallId, false],
+      [second.toolCallId, true],
+    ])
+  })
+
+  it('runs the calls after a client-side tool once the client answers', async () => {
+    const store = driver()
+    const conversation = await asked(store)
+    const { handler, runs } = deleteNote(undefined)
+    const confirm = {
+      toolCallId: toolCallId('call_confirm'),
+      name: 'confirm',
+      arguments: inlineText('{}', ['tool-io'], 'application/json'),
+    }
+    const confirmTool: ToolDeclaration = {
+      name: 'confirm',
+      description: 'Asks the user to confirm.',
+      inputSchema: { type: 'object' },
+      schemaVersion: '1',
+      effectful: false,
+      clientSide: true,
+    }
+    const base = request(store, conversation, handler)
+    const paused = await runTurn({
+      ...base,
+      adapter: fakeModel([{ toolCalls: [confirm, DELETE_CALL] }, {}]),
+      assembly: { budgetLimit: 100_000, tools: [confirmTool, DELETE_NOTE] },
+    })
+    expect(paused).toMatchObject({ status: 'suspended', waitingFor: 'result' })
+    expect(runs).toHaveLength(0)
+
+    const done = await resumeTurn({
+      ...base,
+      adapter: fakeModel({}),
+      assembly: { budgetLimit: 100_000, tools: [confirmTool, DELETE_NOTE] },
+      context: USER,
+      runId: paused.runId,
+      toolCallId: confirm.toolCallId,
+      result: { content: 'yes' },
+    })
+
+    expect(done.status).toBe('completed')
+    expect(runs).toStrictEqual([{ title: 'groceries' }])
   })
 })

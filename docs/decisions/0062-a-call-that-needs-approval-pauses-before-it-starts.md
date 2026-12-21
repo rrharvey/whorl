@@ -30,9 +30,9 @@ Today a host builds this by hand from a client-side tool. Whorl defines
 
 ## Consequences
 
-- One pause at a time. The run stops at the first call that needs approval, and calls
-  after it in the same step go unanswered, as they do after a client-side tool. The model
-  sees that and asks again on its next step.
+- One pause at a time. The run stops at the first call that needs approval. On resume,
+  the calls after it in the same step run, and the next one that needs approval pauses
+  the run again. Client-side tools resume the same way.
 - The event's envelope already names who answered.
 - `needsApproval` sits on the tool's handler, beside `run`, so a client-side tool, which
   has no handler, cannot set it. A client-side call already goes to the person.
