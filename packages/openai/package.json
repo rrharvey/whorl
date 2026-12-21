@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl-openai",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "OpenAI models, and any host that speaks Chat Completions",
   "license": "MIT",
   "repository": {
