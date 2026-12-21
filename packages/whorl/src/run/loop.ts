@@ -873,12 +873,12 @@ export async function runSteps(
     // A retry's note goes after the blocks the policy chose, as one user block.
     // The policy never sees it, so every policy works with notes unchanged.
     const stepNotes = [...notes.values()]
-    const sent = appendGuardrailNotes(decision.blocks, stepNotes)
+    const sentBlocks = appendGuardrailNotes(decision.blocks, stepNotes)
     let rendered: ProviderRequest
     try {
       rendered = request.renderer.render({
         model: step.model,
-        blocks: sent,
+        blocks: sentBlocks,
         sampling: step.sampling,
         tools: step.tools,
         ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
@@ -936,7 +936,7 @@ export async function runSteps(
     // deciding would put a decision back inside the render pass.
     // A media part's base64 is counted as its stand-in weight, the same way
     // the policy counted it, never by its encoded length.
-    const measured = config.estimator.measure(measuredBytes(rendered.body.byteLength, sent))
+    const measured = config.estimator.measure(measuredBytes(rendered.body.byteLength, sentBlocks))
     if (measured > config.budgetLimit) {
       return await fail(
         'over-hard-limit',
