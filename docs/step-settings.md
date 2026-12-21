@@ -145,4 +145,4 @@ agent definition.
 
 ## Open issues
 
-- [#191](https://github.com/rrharvey/whorl/issues/191): keep every thinking block a response returns, in order.
+- [#92](https://github.com/rrharvey/whorl/issues/92): keep every thinking block a response returns, in order.

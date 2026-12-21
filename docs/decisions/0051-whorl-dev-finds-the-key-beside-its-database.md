@@ -1,7 +1,7 @@
 # 0051. whorl-dev finds the secret key beside the database it opens
 
 **Status:** accepted. Recorded on 2026-12-06 from
-[#154](https://github.com/rrharvey/whorl/issues/154).
+[#82](https://github.com/rrharvey/whorl/issues/82).
 
 ## Context
 

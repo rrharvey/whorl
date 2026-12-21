@@ -166,12 +166,12 @@ the ones above it. The other five are split off for the outside library each nee
 
 ## Open issues
 
-- Match tiers for replay: [#64](https://github.com/rrharvey/whorl/issues/64),
-  [#65](https://github.com/rrharvey/whorl/issues/65)
-- Miss policies for replay: [#66](https://github.com/rrharvey/whorl/issues/66),
-  [#67](https://github.com/rrharvey/whorl/issues/67)
-- Model judges for evals: [#68](https://github.com/rrharvey/whorl/issues/68)
-- Content checks on run output: [#69](https://github.com/rrharvey/whorl/issues/69)
-- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#55](https://github.com/rrharvey/whorl/issues/55)
+- Match tiers for replay: [#56](https://github.com/rrharvey/whorl/issues/56),
+  [#57](https://github.com/rrharvey/whorl/issues/57)
+- Miss policies for replay: [#58](https://github.com/rrharvey/whorl/issues/58),
+  [#59](https://github.com/rrharvey/whorl/issues/59)
+- Model judges for evals: [#60](https://github.com/rrharvey/whorl/issues/60)
+- Content checks on run output: [#61](https://github.com/rrharvey/whorl/issues/61)
+- Experiment totals miss [sub-run](./glossary.md#sub-run) spend: [#47](https://github.com/rrharvey/whorl/issues/47)
 
 Next on the reading path: [How a turn runs](./how-a-turn-runs.md).

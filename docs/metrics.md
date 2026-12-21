@@ -66,7 +66,7 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
   ([`serving-several-agents.md`](./serving-several-agents.md)).
 - **An [experiment](./glossary.md#experiment)'s total** reads only the runs its `experimentRef` reaches. Production
   metrics never include eval runs. Experiment totals miss sub-run spend
-  ([#55](https://github.com/rrharvey/whorl/issues/55)).
+  ([#47](https://github.com/rrharvey/whorl/issues/47)).
 
 ## Pricing
 
@@ -167,6 +167,6 @@ outcome, and `purpose` on a tool's own model request. The projection reads neith
 
 ## Open issues
 
-- Resuming or closing runs a crash left open ([#49](https://github.com/rrharvey/whorl/issues/49))
-- Experiment totals miss sub-run spend ([#55](https://github.com/rrharvey/whorl/issues/55))
-- Time to first token of the last attempt ([#164](https://github.com/rrharvey/whorl/issues/164))
+- Resuming or closing runs a crash left open ([#41](https://github.com/rrharvey/whorl/issues/41))
+- Experiment totals miss sub-run spend ([#47](https://github.com/rrharvey/whorl/issues/47))
+- Time to first token of the last attempt ([#85](https://github.com/rrharvey/whorl/issues/85))

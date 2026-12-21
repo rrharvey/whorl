@@ -202,4 +202,4 @@ Each test gets a fresh schema and drops it when it finishes. The test files:
 
 ## Open issues
 
-- NOTIFY queue behind a stalled listener ([#56](https://github.com/rrharvey/whorl/issues/56))
+- NOTIFY queue behind a stalled listener ([#48](https://github.com/rrharvey/whorl/issues/48))

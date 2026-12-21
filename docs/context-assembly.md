@@ -167,4 +167,4 @@ Next on the reading path: [`surviving-a-crash.md`](./surviving-a-crash.md).
 
 ## Open issues
 
-- Removal markers ([#61](https://github.com/rrharvey/whorl/issues/61))
+- Removal markers ([#53](https://github.com/rrharvey/whorl/issues/53))

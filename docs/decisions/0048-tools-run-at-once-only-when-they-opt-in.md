@@ -58,4 +58,4 @@ batches nothing.
   call's `tool` node on the conversation without an earlier one's.
 - **Batch under a fulfiller.** A replay answers from a record, so it has little time to
   save, and its log would no longer line up event by event with the run it replays.
-  [#182](https://github.com/rrharvey/whorl/issues/182) tracks the question.
+  [#90](https://github.com/rrharvey/whorl/issues/90) tracks the question.

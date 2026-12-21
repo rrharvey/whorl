@@ -248,14 +248,14 @@ latency scorers on a replay measure Whorl, not your tools.
 
 ## Open issues
 
-- Experiment totals miss [sub-run](./glossary.md#sub-run) spend ([#55](https://github.com/rrharvey/whorl/issues/55))
-- Reading stored reference outputs ([#63](https://github.com/rrharvey/whorl/issues/63))
-- `matcher` tier ([#64](https://github.com/rrharvey/whorl/issues/64)) and `positional`
-  tier ([#65](https://github.com/rrharvey/whorl/issues/65))
-- `simulate` ([#66](https://github.com/rrharvey/whorl/issues/66)) and `live`
-  ([#67](https://github.com/rrharvey/whorl/issues/67)) miss policies
-- Model-graded scorers ([#68](https://github.com/rrharvey/whorl/issues/68))
-- Content checks on final output ([#69](https://github.com/rrharvey/whorl/issues/69))
-- Taint-aware scoring ([#70](https://github.com/rrharvey/whorl/issues/70))
-- Pinning the assembly date ([#75](https://github.com/rrharvey/whorl/issues/75))
-- Hand-authored eval cases ([#76](https://github.com/rrharvey/whorl/issues/76))
+- Experiment totals miss [sub-run](./glossary.md#sub-run) spend ([#47](https://github.com/rrharvey/whorl/issues/47))
+- Reading stored reference outputs ([#55](https://github.com/rrharvey/whorl/issues/55))
+- `matcher` tier ([#56](https://github.com/rrharvey/whorl/issues/56)) and `positional`
+  tier ([#57](https://github.com/rrharvey/whorl/issues/57))
+- `simulate` ([#58](https://github.com/rrharvey/whorl/issues/58)) and `live`
+  ([#59](https://github.com/rrharvey/whorl/issues/59)) miss policies
+- Model-graded scorers ([#60](https://github.com/rrharvey/whorl/issues/60))
+- Content checks on final output ([#61](https://github.com/rrharvey/whorl/issues/61))
+- Taint-aware scoring ([#62](https://github.com/rrharvey/whorl/issues/62))
+- Pinning the assembly date ([#67](https://github.com/rrharvey/whorl/issues/67))
+- Hand-authored eval cases ([#68](https://github.com/rrharvey/whorl/issues/68))

@@ -281,5 +281,5 @@ way, with a browser page.
 
 ## Open issues
 
-- Per-conversation access in a tenant ([#46](https://github.com/rrharvey/whorl/issues/46))
-- Resolver input beyond headers ([#47](https://github.com/rrharvey/whorl/issues/47))
+- Per-conversation access in a tenant ([#38](https://github.com/rrharvey/whorl/issues/38))
+- Resolver input beyond headers ([#39](https://github.com/rrharvey/whorl/issues/39))

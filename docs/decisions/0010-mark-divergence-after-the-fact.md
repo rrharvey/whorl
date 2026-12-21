@@ -23,7 +23,7 @@ change to what counts as departing changes every number computed from it.
 - The run loop does not know it is being replayed, and taint cannot change control flow.
 - A departed replay stays a valid run that can be scored.
 - Taint can only be computed while the source run's log still exists.
-- No scorer reads taint yet ([#70](https://github.com/rrharvey/whorl/issues/70)).
+- No scorer reads taint yet ([#62](https://github.com/rrharvey/whorl/issues/62)).
 
 ## Options rejected
 

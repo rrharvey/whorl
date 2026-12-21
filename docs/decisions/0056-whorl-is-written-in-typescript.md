@@ -14,7 +14,7 @@ storage engines do the heavy work.
 
 Whorl stays in TypeScript. Code in another language joins by reading and writing the
 same log and the same client protocol, through published JSON Schemas and fixtures
-([#249](https://github.com/rrharvey/whorl/issues/249)), never through a port.
+([#131](https://github.com/rrharvey/whorl/issues/131)), never through a port.
 
 ## Consequences
 

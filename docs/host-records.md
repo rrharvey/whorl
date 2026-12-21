@@ -213,4 +213,4 @@ failed one left. `whorl-dev` passes the recorder's `erase` on its own.
 
 ## Open issues
 
-- A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#163](https://github.com/rrharvey/whorl/issues/163))
+- A run id for [slot](./glossary.md#slot) [resolvers](./glossary.md#resolver) ([#84](https://github.com/rrharvey/whorl/issues/84))

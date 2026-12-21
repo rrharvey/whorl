@@ -148,7 +148,7 @@ style.
   because the API pages are read without them, and never tells how the design
   got here.
 - Reference an issue in a doc as a markdown link to its URL,
-  `[#51](https://github.com/rrharvey/whorl/issues/51)`. A bare `#51` does not
+  `[#43](https://github.com/rrharvey/whorl/issues/43)`. A bare `#43` does not
   link inside a rendered file.
 
 **Voice.** [`docs/writing.md`](docs/writing.md) is the guide: five targets and one

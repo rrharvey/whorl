@@ -16,15 +16,15 @@ users.
 - **Everyone in a tenant can reach every conversation in it.** The HTTP host checks the
   tenant on every route, and nothing finer. A host that needs per-user or per-conversation
   access checks it before the request reaches Whorl
-  ([#46](https://github.com/rrharvey/whorl/issues/46)).
+  ([#38](https://github.com/rrharvey/whorl/issues/38)).
 - **The identity resolver sees only the method, URL and headers.** It cannot read the
   body, the client certificate or the socket, so authentication must travel in a header
-  such as `Authorization` ([#47](https://github.com/rrharvey/whorl/issues/47)).
+  such as `Authorization` ([#39](https://github.com/rrharvey/whorl/issues/39)).
 - **`insecureLocalDevIdentity()` checks nothing.** It gives every request one fixed
   identity. It is for a laptop behind localhost and never for a deployed host.
 - **The dev tools have no sign-in.** `whorl-dev` listens on `127.0.0.1` unless told
   otherwise, and anyone who can reach its port can read and change every conversation.
-  Never bind it to a public address ([#35](https://github.com/rrharvey/whorl/issues/35)).
+  Never bind it to a public address ([#27](https://github.com/rrharvey/whorl/issues/27)).
 - **The HTTP host allows any origin.** Its CORS headers send
   `Access-Control-Allow-Origin: *`, so browsers send no cookies with its requests. A host
   that signs users in with cookies across origins puts its own CORS layer in front.

@@ -111,5 +111,5 @@ it.
 
 ## Open issues
 
-- External slot content as tool results ([#136](https://github.com/rrharvey/whorl/issues/136))
-- Screening external slot content ([#137](https://github.com/rrharvey/whorl/issues/137))
+- External slot content as tool results ([#75](https://github.com/rrharvey/whorl/issues/75))
+- Screening external slot content ([#76](https://github.com/rrharvey/whorl/issues/76))

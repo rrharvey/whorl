@@ -149,4 +149,4 @@ its input.
 
 ## Open issues
 
-- A budget that fits the model, headroom and an accurate estimator ([#220](https://github.com/rrharvey/whorl/issues/220))
+- A budget that fits the model, headroom and an accurate estimator ([#117](https://github.com/rrharvey/whorl/issues/117))
