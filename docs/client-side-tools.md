@@ -104,3 +104,7 @@ await chat.close()
 
 [`client-protocol.md`](./client-protocol.md) describes the pause on the stream and the
 `tool-result` route for a client in another language.
+
+## Open issues
+
+- Run the rest of a paused step's calls on resume ([#144](https://github.com/rrharvey/whorl/issues/144))

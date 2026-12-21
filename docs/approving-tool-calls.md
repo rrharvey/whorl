@@ -157,3 +157,7 @@ refuses a `decision`, each with code `wrong-answer`.
 
 [Record 0062](./decisions/0062-a-call-that-needs-approval-pauses-before-it-starts.md)
 gives the reasons behind these choices, including why a decision is not signed.
+
+## Open issues
+
+- Run the rest of a paused step's calls on resume ([#144](https://github.com/rrharvey/whorl/issues/144))
