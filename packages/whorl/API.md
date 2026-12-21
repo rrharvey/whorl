@@ -933,6 +933,22 @@ Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/ref
 - type `RunBusListener`: Receives each streamed client event published under a key.
 - interface `SingleAgentHostOptions`: A host that serves one agent, given inline.
 
+## @rharvey/whorl/mcp
+
+Stable. Imported from `@rharvey/whorl/mcp`. The [reference page](../../docs/reference/api/@rharvey/whorl/mcp.md) has the full comments.
+
+- function `compareMcpTools(saved: McpToolList, live: McpToolList): McpToolDrift[]`: Compares a saved list with what the server offers now.
+- function `listMcpTools(client: McpClient, options: { signal?: AbortSignal }): Promise<McpToolList>`: Reads every tool the server offers, following the server's pages.
+- const `MCP_NAME_SEPARATOR: "__"`: The separator between the server's name and the tool's name.
+- interface `McpCallResult`: What a `tools/call` request answers with.
+- interface `McpClient`: The two calls Whorl makes on an MCP client.
+- interface `McpContentBlock`: One piece of what an MCP tool returned.
+- interface `McpToolDrift`: How a live server's tools differ from a saved list, one entry per tool.
+- interface `McpToolInfo`: What a server says about one of its tools, as `tools/list` returns it.
+- interface `McpToolList`: A server's tools as listMcpTools returns them.
+- function `mcpTools(list: McpToolList, options: McpToolsOptions): ToolHandler[]`: Turns a saved tool list into handlers for an agent's `tools`.
+- interface `McpToolsOptions`: What mcpTools needs besides the list.
+
 ## @rharvey/whorl/browser
 
 Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/reference/api/@rharvey/whorl/browser.md) has the full comments.

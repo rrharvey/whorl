@@ -11,7 +11,6 @@ import { createHash } from 'node:crypto'
 import { canonicalize } from '../tools/canonicalize.js'
 import { ToolError } from '../tools/execute.js'
 import {
-  type EffectfulEvalSpec,
   type ReadOnlyEvalSpec,
   type ToolArguments,
   type ToolContext,
@@ -63,10 +62,10 @@ export interface McpContentBlock {
   /** An embedded resource: its address, type and text when it has some. */
   readonly resource?:
     | {
-    readonly uri?: string | undefined
-    readonly mimeType?: string | undefined
-    readonly text?: string | undefined
-  }
+        readonly uri?: string | undefined
+        readonly mimeType?: string | undefined
+        readonly text?: string | undefined
+      }
     | undefined
 }
 
@@ -115,6 +114,7 @@ export async function listMcpTools(
   const tools: McpToolInfo[] = []
   let cursor: string | undefined
   do {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each page names the next one
     const page = await client.listTools(
       cursor === undefined ? undefined : { cursor },
       options.signal === undefined ? undefined : { signal: options.signal },
@@ -276,7 +276,7 @@ function handlerFor(tool: McpToolInfo, name: string, options: McpToolsOptions): 
 
 // Only the read-only specs say whether the tool may run live in a replay.
 function isReadOnlySpec(spec: ToolEvalSpec): spec is ReadOnlyEvalSpec {
-  return (spec as EffectfulEvalSpec).safeToReplayLive !== undefined
+  return spec.safeToReplayLive !== undefined
 }
 
 async function callServer(
@@ -287,7 +287,10 @@ async function callServer(
 ): Promise<ToolResult> {
   const { client, server } = options
   if (client === undefined) {
-    throw new ToolError('mcp-not-connected', `${server}: no MCP client was given to call ${toolName}`)
+    throw new ToolError(
+      'mcp-not-connected',
+      `${server}: no MCP client was given to call ${toolName}`,
+    )
   }
   let result: McpCallResult
   try {
@@ -327,7 +330,9 @@ export function resultText(result: McpCallResult, server: string, toolName: stri
   }
   const blocks = result.content ?? []
   const parts = blocks.map(blockText)
-  const hasText = blocks.some((block) => block.type === 'text' || block.resource?.text !== undefined)
+  const hasText = blocks.some(
+    (block) => block.type === 'text' || block.resource?.text !== undefined,
+  )
   if (!hasText && result.structuredContent !== undefined) {
     parts.unshift(JSON.stringify(result.structuredContent))
   }

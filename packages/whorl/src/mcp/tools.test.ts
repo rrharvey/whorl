@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { conversationId, principalId, runId, tenantId } from '../events/index.js'
 import { startConversation } from '../agent/conversation.js'
 import { defineAgent } from '../agent/definition.js'
 import { scriptedModel } from '../run/testing.js'
@@ -50,7 +51,16 @@ async function weatherServer(): Promise<Client> {
   return client
 }
 
-const CONTEXT = { toolCallId: 'call_1', idempotencyKey: 'key' } as unknown as ToolContext
+const CONTEXT: ToolContext = {
+  toolCallId: 'call_1',
+  idempotencyKey: 'idem_1',
+  scope: { tenantId: tenantId('acme'), conversationId: conversationId('conv_1') },
+  runId: runId('run_1'),
+  stepIndex: 0,
+  principal: principalId('usr_1'),
+  path: [],
+  host: undefined,
+}
 
 function named(tools: readonly ToolHandler[], name: string): ToolHandler {
   const found = tools.find((each) => each.declaration.name === name)
@@ -63,7 +73,11 @@ function named(tools: readonly ToolHandler[], name: string): ToolHandler {
 describe('listMcpTools', () => {
   it('keeps the name, description, schema and read-only hint of each tool', async () => {
     const list = await listMcpTools(await weatherServer())
-    expect(list.tools.map((tool) => tool.name)).toStrictEqual(['get_forecast', 'save_city', 'broken'])
+    expect(list.tools.map((tool) => tool.name)).toStrictEqual([
+      'get_forecast',
+      'save_city',
+      'broken',
+    ])
     expect(list.tools[0]).toStrictEqual({
       name: 'get_forecast',
       description: 'The forecast for a city.',
@@ -87,6 +101,10 @@ describe('listMcpTools', () => {
     expect(list.tools.map((tool) => tool.name)).toStrictEqual(['a', 'b'])
   })
 })
+
+function version(list: McpToolList): string | undefined {
+  return mcpTools(list, { server: 's' })[0]?.declaration.schemaVersion
+}
 
 describe('mcpTools', () => {
   it('names each tool after its server and makes every tool effectful by default', async () => {
@@ -117,8 +135,6 @@ describe('mcpTools', () => {
   })
 
   it('moves schemaVersion only when the description or schema changes', () => {
-    const version = (list: McpToolList) =>
-      mcpTools(list, { server: 's' })[0]?.declaration.schemaVersion
     const tool = { name: 't', description: 'd', inputSchema: { type: 'object' } }
     expect(version({ tools: [tool] })).toMatch(/^mcp-[0-9a-f]{12}$/)
     expect(version({ tools: [tool] })).toBe(version({ tools: [{ ...tool }] }))
@@ -146,17 +162,23 @@ describe('mcpTools', () => {
       defaultMissPolicy: 'fail',
     } as const
     expect(() =>
-      mcpTools(list, { server: 'w', readOnly: ['get_forecast'], evalSpecs: { get_forecast: effectfulSpec } }),
+      mcpTools(list, {
+        server: 'w',
+        readOnly: ['get_forecast'],
+        evalSpecs: { get_forecast: effectfulSpec },
+      }),
     ).toThrow(/read-only eval spec/)
-    expect(mcpTools(list, { server: 'w', evalSpecs: { get_forecast: effectfulSpec } })[0]?.evalSpec).toBe(
-      effectfulSpec,
-    )
+    expect(
+      mcpTools(list, { server: 'w', evalSpecs: { get_forecast: effectfulSpec } })[0]?.evalSpec,
+    ).toBe(effectfulSpec)
   })
 
   it('calls the tool on its server under its own name', async () => {
     const client = await weatherServer()
     const tools = mcpTools(await listMcpTools(client), { server: 'weather', client })
-    expect(await named(tools, 'weather__get_forecast').run({ city: 'Oslo' }, CONTEXT)).toStrictEqual({
+    expect(
+      await named(tools, 'weather__get_forecast').run({ city: 'Oslo' }, CONTEXT),
+    ).toStrictEqual({
       content: 'sunny in Oslo',
     })
   })
@@ -170,7 +192,10 @@ describe('mcpTools', () => {
       isError: true,
     })
     // The saved list still has a tool the server has since dropped.
-    const stale = mcpTools({ tools: [{ name: 'gone', inputSchema: {} }] }, { server: 'weather', client })
+    const stale = mcpTools(
+      { tools: [{ name: 'gone', inputSchema: {} }] },
+      { server: 'weather', client },
+    )
     expect(await stale[0]?.run({}, CONTEXT)).toMatchObject({
       content: expect.stringContaining('The weather server could not run gone'),
       isError: true,

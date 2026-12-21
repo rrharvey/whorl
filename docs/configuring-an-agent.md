@@ -326,6 +326,15 @@ them together, at most `toolConcurrency` at once, 4 unless the agent sets it.
 [Running tool calls at the same time](./running-tools-at-once.md) covers what a handler
 then sees.
 
+## Tools from an MCP server
+
+`mcpTools` in `@rharvey/whorl/mcp` turns an MCP server's tools into handlers for
+`tools`, built from a list the host saved with `listMcpTools`. The saved list keeps the
+tools the same in every run, rebuild and replay, even after the server changes its own.
+Each tool reaches the model as `<server>__<tool>`, and each is effectful until the host
+names it in `readOnly`. [Tools from an MCP server](./mcp-tools.md) covers saving the list,
+the names, the results and replays.
+
 ## Skills
 
 A skill is a named set of instructions the model loads only when a task needs them. The
