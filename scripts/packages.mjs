@@ -13,7 +13,10 @@
 //
 //   node scripts/packages.mjs check              check every manifest
 //   node scripts/packages.mjs check --tag v0.2.0 also check the version matches a git tag
-//   node scripts/packages.mjs version 0.2.0      set every package, and the docs' version text, to 0.2.0
+//                                                and CHANGELOG.md has notes for it
+//   node scripts/packages.mjs version 0.2.0      set every package, and the docs' version text, to 0.2.0,
+//                                                and add an empty "## 0.2.0" section to CHANGELOG.md
+//   node scripts/packages.mjs notes 0.2.0        print the CHANGELOG.md notes for 0.2.0
 //   node scripts/packages.mjs guard-publish      refuse a publish not run by pnpm
 //
 // `guard-publish` is every package's `prepublishOnly` script. npm publishes
@@ -107,6 +110,13 @@ function check(tag) {
   if (tag !== undefined && (versions.size !== 1 || `v${[...versions][0]}` !== tag)) {
     problems.push(`tag ${tag} does not match the package version ${[...versions].join(', ')}`)
   }
+  // A release carries notes written by hand, so the workflow refuses to stage a
+  // version whose CHANGELOG.md section is missing or still empty.
+  if (tag !== undefined && versions.size === 1 && releaseNotes([...versions][0]) === '') {
+    problems.push(
+      `CHANGELOG.md has no notes under "## ${[...versions][0]}"; write them in the release PR`,
+    )
+  }
 
   for (const { dir, path } of [
     ...manifestsIn('examples'),
@@ -125,6 +135,41 @@ function check(tag) {
   console.log(`packages ok: ${manifestsIn('packages').length} at ${[...versions].join(', ')}`)
 }
 
+const CHANGELOG = join(ROOT, 'CHANGELOG.md')
+const NOTES_PROMPT =
+  '<!-- What this release gives a host, and what a host must change. The pull requests are listed below it on GitHub. -->'
+
+/** The notes under `## <version>` in CHANGELOG.md, without comments, or '' when there are none. */
+function releaseNotes(version) {
+  if (!existsSync(CHANGELOG)) return ''
+  const lines = readFileSync(CHANGELOG, 'utf8').split('\n')
+  const start = lines.findIndex((line) => line.trim() === `## ${version}`)
+  if (start === -1) return ''
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '))
+  return lines
+    .slice(start + 1, end === -1 ? undefined : end)
+    .join('\n')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim()
+}
+
+/** Adds an empty `## <version>` section to the top of CHANGELOG.md, unless it has one. */
+function addChangelogSection(version) {
+  const text = readFileSync(CHANGELOG, 'utf8')
+  if (text.split('\n').some((line) => line.trim() === `## ${version}`)) return
+  const first = text.indexOf('\n## ')
+  const section = `## ${version}\n\n${NOTES_PROMPT}\n\n`
+  const updated =
+    first === -1
+      ? `${text.trimEnd()}\n\n${section}`
+      : `${text.slice(0, first + 1)}${section}${text.slice(first + 1)}`
+  writeFileSync(CHANGELOG, updated)
+}
+
+function printNotes(version) {
+  process.stdout.write(`${releaseNotes(version)}\n`)
+}
+
 function setVersion(version) {
   if (version === undefined || !SEMVER.test(version)) {
     console.error('usage: node scripts/packages.mjs version <x.y.z>')
@@ -139,6 +184,8 @@ function setVersion(version) {
   // The docs write the current release as "Whorl x.y.z", and the docs check
   // fails when that text and the packages disagree.
   console.log(`set the version text in ${setDocsVersion(version)} docs to ${version}`)
+  addChangelogSection(version)
+  console.log(`added "## ${version}" to CHANGELOG.md: write the release notes there`)
 }
 
 function guardPublish() {
@@ -165,9 +212,11 @@ if (command === 'guard-publish') {
   check(tag)
 } else if (command === 'version') {
   setVersion(rest[0])
+} else if (command === 'notes') {
+  printNotes(rest[0])
 } else {
   console.error(
-    'usage: node scripts/packages.mjs check [--tag vX.Y.Z] | version <x.y.z> | guard-publish',
+    'usage: node scripts/packages.mjs check [--tag vX.Y.Z] | version <x.y.z> | notes <x.y.z> | guard-publish',
   )
   process.exit(1)
 }

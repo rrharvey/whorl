@@ -91,7 +91,10 @@ never heard of the host that asked for it.
   relative link. `pnpm lint` names any that are missing.
 - **Publishing** goes to the public npm registry, through trusted publishing from the
   workflow. Every package under `packages/` is published, and `examples/*` and the root stay `"private": true`.
-  Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which packs
+  Releases are batched: a feature or fix PR never changes the version, and a release PR that
+  sets it (`pnpm packages:version`) and writes that version's notes in `CHANGELOG.md` is opened
+  only when the maintainer asks for a release.
+  Merging that release PR to `main` runs `.github/workflows/publish-packages.yml`, which packs
   with `pnpm pack` so `workspace:^` and `catalog:` become real ranges, stages the tarballs on
   npm from a job that installs nothing, then pushes the `v<version>` tag. A maintainer
   approves the staged versions on npmjs.com with 2FA. No npm token exists. Never run
