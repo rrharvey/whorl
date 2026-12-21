@@ -92,3 +92,4 @@ below. Link the record from the page that describes the behavior.
 | [0056](./0056-whorl-is-written-in-typescript.md)                         | Whorl is written in TypeScript, and other languages join through the log    |
 | [0057](./0057-exports-carry-a-stability-tier.md)                         | Exports carry a stability tier: stable, advanced or internal                |
 | [0058](./0058-older-databases-are-migrated-in-place.md)                  | Older databases are migrated in place when they open                        |
+| [0059](./0059-packages-are-published-to-npm.md)                          | Packages are published to the public npm registry                           |

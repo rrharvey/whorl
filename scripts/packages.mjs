@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Checks and versions the publishable packages under packages/.
 //
-// Whorl publishes to GitHub Packages only, and never to the public npm
-// registry. Every package under packages/ therefore names the GitHub registry
-// in `publishConfig.registry`, which both npm and pnpm use in place of their
-// default registry when publishing. The examples and the workspace root stay
+// Whorl publishes to the public npm registry. Every package under packages/
+// names that registry in `publishConfig.registry`, so a machine whose own
+// .npmrc points the @rrharvey scope somewhere else still publishes to npm, and
+// sets `publishConfig.access` to "public", because npm makes a new scoped
+// package private otherwise. The examples and the workspace root stay
 // `"private": true`, which makes npm and pnpm refuse to publish them at all.
 //
 // All the packages share one version, so a host installs a set that was
@@ -15,11 +16,10 @@
 //   node scripts/packages.mjs version 0.2.0      set every package, and the docs' version text, to 0.2.0
 //   node scripts/packages.mjs guard-publish      refuse a publish not run by pnpm
 //
-// `guard-publish` is every package's `prepublishOnly` script. pnpm always
-// sends a package to its `publishConfig.registry`, even when the command
-// line names another registry. npm lets `--registry` win, and it also
-// publishes `workspace:^` and `catalog:` ranges as written, which no host can
-// install. So a publish that npm runs stops here.
+// `guard-publish` is every package's `prepublishOnly` script. npm publishes
+// `workspace:^` and `catalog:` ranges as written, which no host can install,
+// while pnpm turns them into real versions in the package it uploads. So a
+// publish that npm runs stops here.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -33,7 +33,8 @@ const LICENSE = 'MIT'
 // The Node range every package runs on, the same as the workspace root's, so
 // an install on an older Node warns before anything fails at run time.
 const NODE_ENGINE = '>=24.0.0'
-const REGISTRY = 'https://npm.pkg.github.com'
+const REGISTRY = 'https://registry.npmjs.org/'
+const ACCESS = 'public'
 const REPOSITORY = 'git+https://github.com/rrharvey/whorl.git'
 const GUARD = 'node ../../scripts/packages.mjs guard-publish'
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -71,6 +72,9 @@ function check(tag) {
     }
     if (manifest.publishConfig?.registry !== REGISTRY) {
       problems.push(`${dir}: publishConfig.registry must be ${REGISTRY}`)
+    }
+    if (manifest.publishConfig?.access !== ACCESS) {
+      problems.push(`${dir}: publishConfig.access must be "${ACCESS}", or npm keeps it private`)
     }
     if (manifest.repository?.url !== REPOSITORY || manifest.repository?.directory !== dir) {
       problems.push(`${dir}: repository must be ${REPOSITORY} with directory ${dir}`)
@@ -131,7 +135,7 @@ function guardPublish() {
   const agent = process.env['npm_config_user_agent'] ?? ''
   if (!agent.startsWith('pnpm/')) {
     console.error(
-      'publish whorl packages with pnpm, which always sends them to GitHub Packages. ' +
+      'publish whorl packages with pnpm, which turns workspace:^ and catalog: ranges into real versions. ' +
         `This publish came from "${agent || 'an unknown tool'}".`,
     )
     process.exit(1)

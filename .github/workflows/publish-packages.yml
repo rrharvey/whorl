@@ -1,4 +1,4 @@
-# Publishes every package under packages/ to GitHub Packages.
+# Publishes every package under packages/ to the public npm registry.
 #
 # Merging a version bump to main publishes. `pnpm packages:version` sets the
 # bump. The tag v<version> marks a finished release, so a push whose tag already
@@ -9,10 +9,12 @@
 # the Actions tab does everything except the upload, the tag and the release, as
 # a dry run.
 #
-# The packages go to GitHub Packages only, never to the public npm registry.
-# Each package's publishConfig names https://npm.pkg.github.com, and pnpm
-# always publishes there. GitHub links each package to this repo, so it
-# shares the repo's private visibility.
+# npm trusts this workflow by name (trusted publishing), so the upload signs in
+# with a short-lived token that GitHub issues to this run, and no npm token is
+# stored in the repo. npm also records which commit and workflow built each
+# version (provenance). npm can only trust a workflow for a package that already
+# exists, so the very first upload of a package needs the NPM_TOKEN secret
+# instead. README's "Releasing" section has the steps.
 name: Publish packages and create release
 
 on:
@@ -55,22 +57,30 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Lets the job's GITHUB_TOKEN upload packages owned by rrharvey.
-      packages: write
+      # Lets pnpm ask GitHub for the short-lived token that trusted publishing
+      # signs in with, and sign the provenance record.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
       # Installs the pnpm version pinned in package.json's packageManager.
       - uses: pnpm/action-setup@v6
 
-      # registry-url and scope write an .npmrc that sends @rrharvey packages
-      # to GitHub Packages and signs in with NODE_AUTH_TOKEN.
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          registry-url: https://npm.pkg.github.com
-          scope: '@rrharvey'
+
+      # A package's first upload signs in with NPM_TOKEN, because npm can only
+      # trust this workflow for a package that already exists. With no secret
+      # set, nothing is written and pnpm signs in through trusted publishing.
+      - name: Sign in with NPM_TOKEN when it is set
+        run: |
+          if [ -n "$NPM_TOKEN" ]; then
+            echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" >> ~/.npmrc
+          fi
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -88,12 +98,10 @@ jobs:
       # version is already in the registry, so rerunning a failed job
       # publishes only what is missing. --no-git-checks lets a dry run start
       # from any branch.
-      - name: Publish every package to GitHub Packages
+      - name: Publish every package to npm
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then dry_run=; else dry_run=--dry-run; fi
           pnpm --recursive --filter './packages/*' publish --no-git-checks $dry_run
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # A separate job, so no install or build step ever holds a token that can write
   # to the repo. A tag pushed with GITHUB_TOKEN starts no other workflow.

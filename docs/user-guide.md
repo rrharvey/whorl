@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 1.29.0.
+written against Whorl 0.1.0.
 
 You write three files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. `.npmrc` tells
@@ -42,21 +42,7 @@ same agent.
 
 ## 1. Install
 
-You need Node.js 24 or later, pnpm, an Anthropic API key, and a GitHub token that can read
-packages. The Whorl packages are private and live on GitHub Packages, so your project's
-`.npmrc` needs this line:
-
-```ini
-@rrharvey:registry=https://npm.pkg.github.com
-```
-
-Put the token in your own `~/.npmrc`, not the project's, so it never gets committed:
-
-```ini
-//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
-```
-
-Then install:
+You need Node.js 24 or later, pnpm and an Anthropic API key. Install the packages from npm:
 
 ```sh
 pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
@@ -64,9 +50,7 @@ pnpm add -D @rrharvey/whorl-devtools
 ```
 
 `whorl` also exports the types a [hook](./glossary.md#hook), a [guardrail](./glossary.md#guardrail) or a slot needs, and the
-`inlineText` helper, so these two packages are all an agent imports. The README's
-[installing section](../README.md#installing-from-github-packages) explains which token to
-use and how to set up CI.
+`inlineText` helper, so these two packages are all an agent imports.
 
 ## 2. Define the agent
 
