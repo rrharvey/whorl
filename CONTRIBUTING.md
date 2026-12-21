@@ -7,7 +7,9 @@ reviewed. One that arrives unannounced may wait or be closed, however good it is
 ## Set up
 
 You need Node 24 or later and pnpm 12. The `packageManager` field in `package.json`
-pins the pnpm version, and Corepack picks it up.
+pins the pnpm version, and Corepack picks it up. A
+[dev container](./.devcontainer/devcontainer.json) is included, and opening the
+repository in it gives you the pinned toolchain with nothing to install locally.
 
 ```sh
 pnpm install
@@ -16,7 +18,55 @@ pnpm check
 
 `pnpm check` runs lint, build, typecheck, the type-aware lint and the tests. Run it
 before you open a pull request, because the pull request checks run the same command.
-`pnpm test:postgres` runs the Postgres tests in a throwaway Docker container.
+
+`pnpm check` never calls a model provider. The `*.live.test.ts` files are left out of the
+default run, so a test that costs money is never one environment variable away from every
+commit. `pnpm test:live` runs them, and reads `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`)
+from a `.env` at the repository root.
+
+The Postgres tests skip unless `WHORL_POSTGRES_URL` names a server, so `pnpm check` needs
+no database. `pnpm test:postgres` starts a throwaway Postgres container on port 54329,
+runs those tests against it, and removes it. It needs Docker. With `WHORL_POSTGRES_URL`
+already set, it uses that server instead.
+
+The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
+pull request. A docs-only pull request, where every file is under `docs/` or ends in
+`.md`, runs only `pnpm lint`, because it cannot break the build or a test.
+[`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
+
+### Commands
+
+```sh
+pnpm build          # tsc --build across the workspace
+pnpm watch          # incremental rebuild on change
+pnpm test           # run the test suite once
+pnpm test:watch     # re-run tests on change
+pnpm test:live      # the tests that call a real provider, opt-in, costs money
+pnpm test:postgres  # the Postgres tests, against a throwaway Docker container
+pnpm typecheck      # type-check sources and tests
+pnpm lint           # lint rules, formatting, package manifests and the docs check
+pnpm lint:types     # the lint rules that need type information (slower)
+pnpm docs:affected  # the docs pages whose code your branch changed
+pnpm format         # apply fixes
+pnpm clean          # remove build output
+```
+
+### Conventions
+
+- **TypeScript** is strict, ESM-only, and NodeNext. `verbatimModuleSyntax` is on, so
+  type-only imports need `import type`, and relative imports need the `.js` extension.
+- **Tests** live next to the code as `*.test.ts` and run under
+  [Vitest](https://vitest.dev). The build leaves them out of `dist`, and
+  `pnpm typecheck` type-checks them.
+- **Linting and formatting** come from the [oxc](https://oxc.rs) toolchain: `oxlint` for
+  rules and `oxfmt` for formatting. Don't hand-format. `pnpm format` decides.
+- **Every export has a tier.** Its TSDoc comment carries `@stable`, `@advanced` or
+  `@internal`. Stable exports go in a part's own entry, advanced ones in the entry of the
+  same name ending in `/advanced`, and internal ones in neither. A new export starts
+  advanced unless the docs or examples use it. Each package's `API.md` lists its exports,
+  and `pnpm lint` fails when a tag does not match its entry.
+  [Record 0057](./docs/decisions/0057-exports-carry-a-stability-tier.md) explains the
+  split.
 
 ## Make a change
 
@@ -35,12 +85,113 @@ before you open a pull request, because the pull request checks run the same com
 - **Say which version bump it carries.** Merging a version bump publishes every package,
   so the pull request template asks for it.
 
+## Add a package
+
+Code that needs no outside library goes into `@rrharvey/whorl` as a new entry, not a new
+package: a folder under `packages/whorl/src/` with an `index.ts`, and a line for it in
+that package's `exports`. A new package is only for code that brings an outside
+dependency, so a host that does not use it never installs that dependency.
+
+A package is `packages/<name>/` containing:
+
+```
+package.json          name "@rrharvey/whorl-<name>", "type": "module", the version every
+                      other package carries, license "MIT", engines { node >=24.0.0 },
+                      files ["dist"],
+                      repository { type git, url git+https://github.com/rrharvey/whorl.git,
+                                   directory packages/<name> },
+                      publishConfig { access public, registry https://registry.npmjs.org/ },
+                      exports "." -> { types: ./dist/index.d.ts, default: ./dist/index.js },
+                      scripts: build "tsc --build", typecheck "tsc --project tsconfig.test.json",
+                               prepublishOnly "node ../../scripts/packages.mjs guard-publish"
+tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist;
+                      include ["src/**/*.ts"], exclude ["src/**/*.test.ts"];
+                      add types ["node"] if the package imports node: builtins
+tsconfig.test.json    extends ./tsconfig.json with noEmit + composite:false, exclude []
+                      (this is what type-checks the tests)
+src/index.ts
+```
+
+Then add a reference to it in the root [`tsconfig.json`](./tsconfig.json) so `tsc --build`
+picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from the
+`catalog:` in [`pnpm-workspace.yaml`](./pnpm-workspace.yaml) so versions stay in step.
+`pnpm lint` runs [`scripts/packages.mjs`](./scripts/packages.mjs), which names any field the
+new `package.json` is missing. The next release publishes the package, because every
+package under `packages/` is published.
+
 ## Changes written with coding agents
 
 Much of Whorl is written with coding agents, and contributions written that way are
 welcome. The bar is the same as for any change. You have read the diff, `pnpm check`
 passes, and the pull request explains what changed in your own words. `CLAUDE.md` holds
 the rules an agent working in this repository follows, so point yours at it.
+
+## Releasing (for maintainers)
+
+All the packages share one version and are released together, so a host always installs a
+set that was built and tested together. The version follows semantic versioning. While it
+starts with 0, as in 0.4.0, the public surface is still settling: a minor bump (0.4.0 to
+0.5.0) may change it, and a patch bump adds or fixes something without breaking a host. A PR
+that changes the public surface carries the `breaking` label so the change leads its release
+notes. The whorl packages depend on each other with ranges like `^0.4.0`, which accept only
+patch releases of 0.4, so a host never mixes two minor versions. From 1.0.0 the usual rules
+apply: a major bump for a change a host must react to, a minor bump for something new, a
+patch bump for a fix. A change to the storage schema always ships with a migration that runs
+when the database opens: bump the driver's or stores' schema version, add one step for the
+new number to that schema's migrations, and test it by opening a database the previous
+version wrote ([`docs/storage.md`](./docs/storage.md),
+[`docs/postgres.md`](./docs/postgres.md)).
+
+To release, set the version, commit it, and merge it to `main`:
+
+```sh
+pnpm packages:version 0.2.0
+git commit -am "Release 0.2.0"
+```
+
+The merge starts
+[`.github/workflows/publish-packages.yml`](./.github/workflows/publish-packages.yml). It
+does nothing if the tag `v0.2.0` already exists, so a `package.json` change with no bump
+publishes nothing. Otherwise it checks that every package carries the version, runs `pnpm
+check`, builds the web UI, and runs `pnpm publish` on every package. npm trusts the workflow
+by name (trusted publishing), so the upload signs in with a short-lived token GitHub issues
+to that run, and npm shows which commit built each version. Then it pushes the tag `v0.2.0`
+on the commit it built. Nobody pushes the tag by hand, so the tag cannot land on the wrong
+commit. Last, it creates a GitHub release for the tag. GitHub writes the release notes from
+the titles of the pull requests merged since the previous version, so a good PR title is the
+changelog entry. [`.github/release.yml`](./.github/release.yml) groups them by each PR's
+label: `breaking` for a change a host must react to, `enhancement`, `bug` and
+`documentation`. No commit convention is needed. If a run fails, rerun it from the Actions
+tab. It publishes only what is missing.
+
+`pnpm publish` replaces each `workspace:^` and `catalog:` range with a real version in the
+published `package.json`, so a host installs plain version ranges. Running the workflow by
+hand from the Actions tab does everything except the upload.
+
+Each package's `publishConfig` names the npm registry, so a machine whose `.npmrc` sends
+`@rrharvey` elsewhere still publishes to npm, and sets `access` to `public`, because npm
+makes a new scoped package private otherwise. Each package's `prepublishOnly` script
+refuses a publish that npm runs, because npm would publish the `workspace:^` ranges as
+written. `pnpm lint` fails if a package loses any of these
+settings, or if an example or the workspace root loses `"private": true`.
+
+### A package's first release
+
+npm can only trust the workflow for a package that already exists. So the first release of
+a new package signs in with a token instead:
+
+1. On npmjs.com, create a granular access token with read and write access to
+   `@rrharvey` packages and "Bypass two-factor authentication" ticked, since the workflow
+   cannot answer a 2FA prompt. Store it as the repo's `NPM_TOKEN` Actions secret.
+2. Merge the version bump. The workflow publishes with the token.
+3. Make each package trust the workflow. With npm 11.15 or later, run this for each new
+   package:
+
+   ```sh
+   npm trust github @rrharvey/whorl --repo rrharvey/whorl --file publish-packages.yml --allow-publish
+   ```
+
+4. Delete the `NPM_TOKEN` secret and revoke the token. Later releases need neither.
 
 ## Report a bug or ask a question
 

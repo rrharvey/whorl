@@ -79,7 +79,7 @@ never heard of the host that asked for it.
   adding one `SchemaMigration` for the new number to that schema's migrations list, with a
   test that opens a database the previous version wrote. Never tell a host to delete or
   drop a database: the log is the only copy of a conversation.
-- **Adding a package** (see README for the exact file contents): `packages/<name>/` with
+- **Adding a package** (see CONTRIBUTING.md for the exact file contents): `packages/<name>/` with
   `package.json` (`@rrharvey/whorl-<name>`), `tsconfig.json`, `tsconfig.test.json`, `src/index.ts`.
   Then add a `references` entry in the root `tsconfig.json` or `tsc --build` will not see it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
@@ -93,7 +93,7 @@ never heard of the host that asked for it.
   with `pnpm publish` so `workspace:^` and `catalog:` become real ranges, then pushes the
   `v<version>` tag. Never run `npm publish`, never publish by hand, and never push a
   release tag by hand. A new package's first release needs a token, because npm can only
-  trust the workflow for a package that exists. README's "Releasing" section has the steps.
+  trust the workflow for a package that exists. CONTRIBUTING.md's "Releasing" section has the steps.
 
 ## Writing style
 
