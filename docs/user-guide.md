@@ -166,6 +166,10 @@ What else to set depends on what the tool does:
   which means it is safe to call the tool again with the same key. With `false`, the
   label is `unknown-outcome`. Whorl never calls the tool again itself. Your host decides
   what to do with the label.
+- **A person must say yes first**, like a tool that deletes a note. Set
+  `needsApproval: true`, or a function that answers for each call. The run pauses
+  before the call starts, and runs it only once a person approves
+  ([`approving-tool-calls.md`](./approving-tool-calls.md)).
 - **Its result must stay visible**, like a document the model opened. When a conversation
   gets too long for the model, Whorl drops the oldest turns from the request, and tool
   results go with them. Set `keepNewestResults` to a number, and Whorl keeps that many of
@@ -394,6 +398,7 @@ behaves:
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | See every event one turn writes                      | [`how-a-turn-runs.md`](./how-a-turn-runs.md)                                                                      |
 | Ask the user to confirm from a tool                  | [`client-side-tools.md`](./client-side-tools.md)                                                                  |
+| Have a person approve a tool call before it runs     | [`approving-tool-calls.md`](./approving-tool-calls.md)                                                            |
 | Test the agent without an API key                    | [`testing.md`](./testing.md)                                                                                      |
 | Serve real users over HTTP                           | [`configuring-an-agent.md`](./configuring-an-agent.md#running-it-as-a-service), then [`hosting.md`](./hosting.md) |
 | Run several agents from one host                     | [`serving-several-agents.md`](./serving-several-agents.md)                                                        |

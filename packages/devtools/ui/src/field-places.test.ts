@@ -104,8 +104,13 @@ const PLACES: Places = {
     parts: AT.runFacts,
     usage: AT.runFacts,
   },
-  'run.paused': { head: AT.runFacts, stepIndex: AT.runFacts },
-  'run.status.changed': { runId: AT.runFacts, status: AT.runFacts, toolCallId: AT.runFacts },
+  'run.paused': { head: AT.runFacts, stepIndex: AT.runFacts, waitingFor: AT.runFacts },
+  'run.status.changed': {
+    runId: AT.runFacts,
+    status: AT.runFacts,
+    toolCallId: AT.runFacts,
+    waitingFor: AT.runFacts,
+  },
   'step.started': { stepIndex: AT.stepTiming },
   'step.completed': { stepIndex: AT.stepTiming },
   'step.failed': {

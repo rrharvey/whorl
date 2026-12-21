@@ -11,6 +11,7 @@
  */
 
 import type {
+  ApprovalRule,
   EffectfulEvalSpec,
   ReadOnlyEvalSpec,
   ReadOnlyTool,
@@ -57,6 +58,16 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
    * `additionalProperties: false`, and `defineAgent` throws when one does not.
    */
   readonly strict?: boolean
+  /**
+   * Whether a person must approve a call before it runs: `true` for every
+   * call, or a function that answers for each call from its arguments and
+   * context. The run pauses until the answer comes back, and a call that is
+   * declined never runs. With a Standard Schema, a call whose arguments fail
+   * it does not ask, because `run` refuses it without running.
+   */
+  readonly needsApproval?:
+    | boolean
+    | ((args: ArgumentsOf<Schema>, context: ToolContext<HostContext>) => boolean | Promise<boolean>)
   /**
    * Runs the call. `context.host` is the value the host passed for this turn,
    * typed by the tool's `HostContext` parameter.
@@ -165,6 +176,28 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
     )
   }
 
+  const asks = spec.needsApproval
+  const needsApproval: ApprovalRule | undefined =
+    typeof asks === 'function'
+      ? async (args, context) => {
+          let checked: unknown = args
+          if (isStandardSchema(schema)) {
+            const result = await schema['~standard'].validate(args)
+            // `run` refuses these arguments without running, so there is nothing to approve.
+            if (result.issues !== undefined) return false
+            checked = result.value
+          }
+          // The same two casts `run` makes, for the same reasons.
+          return await asks(
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see `run`
+            checked as ArgumentsOf<Schema>,
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see `run`
+            context as ToolContext<HostContext>,
+          )
+        }
+      : asks
+  const approval = needsApproval === undefined || needsApproval === false ? {} : { needsApproval }
+
   const keep = {
     ...(spec.keepNewestResults === undefined ? {} : { keepNewestResults: spec.keepNewestResults }),
     // Written only when true, so a tool that never asked carries no field.
@@ -187,6 +220,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
         ...keep,
       },
       run,
+      ...approval,
       ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
     }
   }
@@ -201,6 +235,7 @@ export function tool<HostContext = unknown, Schema extends ToolInputSchema = Pla
       ...(spec.concurrent === true ? { concurrent: true } : {}),
     },
     run,
+    ...approval,
     ...(spec.evalSpec === undefined ? {} : { evalSpec: spec.evalSpec }),
   }
 }

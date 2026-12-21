@@ -2249,11 +2249,15 @@ A client-side tool call a run is waiting on.
 readonly arguments: ContentSummary;
 ```
 
-##### effectful
+##### effectful?
 
 ```ts
-readonly effectful: boolean;
+readonly effectful?: boolean;
 ```
+
+Whether the tool changes something, from the call's intent record. A call
+waiting for approval has not started, so it has no intent record, and
+this is left out.
 
 ##### name
 
@@ -2266,6 +2270,14 @@ readonly name: string;
 ```ts
 readonly toolCallId: ToolCallId;
 ```
+
+##### waitingFor
+
+```ts
+readonly waitingFor: "result" | "approval";
+```
+
+What the run waits for: a client-side tool's `result`, or a person's `approval`.
 
 ***
 

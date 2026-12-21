@@ -108,13 +108,13 @@ with a `runId` counts on that run's stream, and one without counts on the conver
 | `message.appended`         | conversation           | `nodeId`, `role`, `parts`, and optional `parentNodeId`, `interrupted`, `reasoning`, `toolCalls`, `toolCallId`, `isError`, `fromToolCall` |
 | `branch.created`           | conversation           | `fromNodeId`, `reason`                                                                                                                   |
 | `path.moved`               | conversation           | `toNodeId`, and optional `fromNodeId`                                                                                                    |
-| `run.status.changed`       | conversation           | `runId`, `status`, and optional `toolCallId`                                                                                             |
+| `run.status.changed`       | conversation           | `runId`, `status`, and optional `toolCallId`, `waitingFor`                                                                               |
 | `tool.call.expired`        | conversation           | `name`, `runId`, `waitedMs`, `timeoutMs`                                                                                                 |
 | `run.started`              | run                    | `runKind`                                                                                                                                |
 | `run.completed`            | run                    | `stepCount`, and optional `endedBy`                                                                                                      |
 | `run.failed`               | run                    | `code`, `message`, and optional `retriable`                                                                                              |
 | `run.cancelled`            | run                    | `parts`, `deltaCount`, and optional `usage`, `firstTokenAt`, `lastTokenAt`                                                               |
-| `run.paused`               | run, in a step         | `stepIndex`, `head`                                                                                                                      |
+| `run.paused`               | run, in a step         | `stepIndex`, `head`, and optional `waitingFor`                                                                                           |
 | `step.started`             | run, in a step         | `stepIndex`                                                                                                                              |
 | `step.completed`           | run, in a step         | `stepIndex`                                                                                                                              |
 | `step.failed`              | run                    | `code`, `message`, `stepIndex`, and optional `retriable`                                                                                 |
@@ -202,7 +202,8 @@ the message lands.
 follows `started` and `completed`. It stays pending until a tool-role message naming its
 `toolCallId` lands in the tree. The assistant message that asked for the call does not
 settle it, because that is exactly when a client shows "waiting for you" on a client-side
-tool. `tool.call.denied` and `tool.call.failed`
+tool, or asks a person to approve a call. `tool.call.authorized` moves a call to
+`authorized`. `tool.call.denied` and `tool.call.failed`
 settle a call at once, because no result message follows them.
 
 ## Following a run
@@ -217,9 +218,19 @@ old run.
 A run ends with `run.completed` or `run.failed`. A cancelled run ends with `run.failed`
 and code `cancelled`. Once the run ends, the client stops watching it.
 
-A client-side tool pauses the run. `run.paused` names the call, and a `paused` marker
-names it on the conversation stream. The client answers with
-`POST /runs/{runId}/tool-result`, and the run resumes on the same stream.
+A client-side tool pauses the run, and so does a call that needs a person's approval.
+`run.paused` names the call, and a `paused` marker names it on the conversation stream.
+Both carry `waitingFor`, which says what the run waits for:
+
+- `result`: a client-side tool's answer. The client sends it with
+  `POST /runs/{runId}/tool-result`.
+- `approval`: a person's yes or no on a call that has not started. The client sends it
+  with `POST /runs/{runId}/tool-decision`, as `decision` with `approved` and an optional
+  `reason`. A yes runs the call on the host. A no writes `tool.call.denied` with code
+  `declined` ([`approving-tool-calls.md`](./approving-tool-calls.md)).
+
+A log written before approvals existed has no `waitingFor`, which means `result`. Either
+way the run resumes on the same stream.
 
 ## Reconnecting
 
@@ -246,15 +257,16 @@ first delta for an anchor tells the client it joined part way.
 
 <!-- generated: client-routes. Run pnpm docs:generate to update it, never edit it by hand. -->
 
-| Route                                   | Request fields                                       | Success                                     | Head guard |
-| --------------------------------------- | ---------------------------------------------------- | ------------------------------------------- | ---------- |
-| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`   | 202 `runId`, `head`, `seq`                  | yes        |
-| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason` | 200 `head`, `seq`                           | yes        |
-| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                     | 200 `head`, `seq`                           | yes        |
-| `POST /conversations/{id}/deletion`     | `reason`                                             | 200 `seq`                                   | no         |
-| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`             | 202 `runId`                                 | no         |
-| `POST /runs/{runId}/cancel`             | none                                                 | 202 `runId`                                 | no         |
-| `GET /runs/{runId}?conversationId={id}` | none                                                 | 200 `runId`, `finished`, `pausedToolCallId` | no         |
+| Route                                   | Request fields                                       | Success                                                                | Head guard |
+| --------------------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------- | ---------- |
+| `POST /conversations/{id}/messages`     | `text`, `expectedHeadNodeId`, and optional `agent`   | 202 `runId`, `head`, `seq`                                             | yes        |
+| `POST /conversations/{id}/branches`     | `text`, `expectedHeadNodeId`, `fromNodeId`, `reason` | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/path`         | `toNodeId`, `expectedHeadNodeId`                     | 200 `head`, `seq`                                                      | yes        |
+| `POST /conversations/{id}/deletion`     | `reason`                                             | 200 `seq`                                                              | no         |
+| `POST /runs/{runId}/tool-result`        | `conversationId`, `toolCallId`, `result`             | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/tool-decision`      | `conversationId`, `toolCallId`, `decision`           | 202 `runId`                                                            | no         |
+| `POST /runs/{runId}/cancel`             | none                                                 | 202 `runId`                                                            | no         |
+| `GET /runs/{runId}?conversationId={id}` | none                                                 | 200 `runId`, `finished`, `pausedToolCallId`, and optional `waitingFor` | no         |
 
 <!-- end generated -->
 

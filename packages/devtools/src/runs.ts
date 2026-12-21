@@ -266,7 +266,14 @@ export interface SuspendedCallView {
   readonly toolCallId: ToolCallId
   readonly name: string
   readonly arguments: ContentSummary
-  readonly effectful: boolean
+  /**
+   * Whether the tool changes something, from the call's intent record. A call
+   * waiting for approval has not started, so it has no intent record, and
+   * this is left out.
+   */
+  readonly effectful?: boolean
+  /** What the run waits for: a client-side tool's `result`, or a person's `approval`. */
+  readonly waitingFor: 'result' | 'approval'
 }
 
 /**
@@ -290,8 +297,9 @@ export async function suspendedCall(
   const state = reconcile(runId, events)
   if (state.pausedToolCallId === undefined) return undefined
 
+  const waitingFor = state.pausedFor ?? 'result'
   const dangling = state.dangling.find((call) => call.toolCallId === state.pausedToolCallId)
-  if (dangling === undefined) return undefined
+  if (waitingFor === 'result' && dangling === undefined) return undefined
 
   const requested = events.find(
     (event) => event.type === TOOL_CALL_REQUESTED && event.toolCallId === state.pausedToolCallId,
@@ -302,9 +310,10 @@ export async function suspendedCall(
 
   return {
     toolCallId: state.pausedToolCallId,
-    name: dangling.name,
+    name: dangling?.name ?? payload.name,
     arguments: summarizeContent(payload.arguments),
-    effectful: dangling.effectful,
+    ...(dangling === undefined ? {} : { effectful: dangling.effectful }),
+    waitingFor,
   }
 }
 

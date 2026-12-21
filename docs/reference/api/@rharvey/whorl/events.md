@@ -670,7 +670,7 @@ const EVENT_TYPES: readonly [{
   durability: "durable";
   entity: "Run";
   stream: "run";
-  summary: "A run stopped to wait for a client-side tool result";
+  summary: "A run stopped to wait for a client-side tool's result or a person's approval";
   type: "run.paused";
 }, {
   durability: "durable";

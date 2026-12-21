@@ -121,8 +121,8 @@ answer(
 ```
 
 Answers a call to a client-side tool and carries the paused run on. Call
-it when a reply's `result.status` is `'suspended'`, with the `runId` and
-`toolCallId` that result names.
+it when a reply's `result.status` is `'suspended'` and its `waitingFor`
+is `'result'`, with the `runId` and `toolCallId` that result names.
 
 ###### Parameters
 
@@ -153,6 +153,38 @@ Closes the conversation, and the driver when the conversation opened it.
 ###### Returns
 
 `Promise`\<`void`\>
+
+##### decide()
+
+```ts
+decide(
+   runId, 
+   toolCallId, 
+   decision
+): Promise<AgentReply>;
+```
+
+Approves or declines a call that waits for approval and carries the
+paused run on. Call it when a reply's `result.status` is `'suspended'`
+and its `waitingFor` is `'approval'`. A yes runs the call.
+
+###### Parameters
+
+###### runId
+
+[`RunId`](whorl/events.md#runid)
+
+###### toolCallId
+
+[`ToolCallId`](whorl/events.md#toolcallid)
+
+###### decision
+
+[`ToolCallDecision`](whorl/run.md#toolcalldecision)
+
+###### Returns
+
+`Promise`\<[`AgentReply`](#agentreply)\>
 
 ##### send()
 
@@ -1582,6 +1614,22 @@ readonly name: string;
 
 [`ReadOnlyToolSpec`](#readonlytoolspec).[`name`](#name-5)
 
+##### needsApproval?
+
+```ts
+readonly needsApproval?: boolean | ((args, context) => boolean | Promise<boolean>);
+```
+
+Whether a person must approve a call before it runs: `true` for every
+call, or a function that answers for each call from its arguments and
+context. The run pauses until the answer comes back, and a call that is
+declined never runs. With a Standard Schema, a call whose arguments fail
+it does not ask, because `run` refuses it without running.
+
+###### Inherited from
+
+`ToolSpecBase.needsApproval`
+
 ##### strict?
 
 ```ts
@@ -1727,6 +1775,22 @@ readonly name: string;
 ###### Inherited from
 
 `ToolSpecBase.name`
+
+##### needsApproval?
+
+```ts
+readonly needsApproval?: boolean | ((args, context) => boolean | Promise<boolean>);
+```
+
+Whether a person must approve a call before it runs: `true` for every
+call, or a function that answers for each call from its arguments and
+context. The run pauses until the answer comes back, and a call that is
+declined never runs. With a Standard Schema, a call whose arguments fail
+it does not ask, because `run` refuses it without running.
+
+###### Inherited from
+
+`ToolSpecBase.needsApproval`
 
 ##### strict?
 
@@ -2525,6 +2589,12 @@ argument written out by hand stops TypeScript from inferring the schema's.
 
 ## References
 
+### ApprovalRule
+
+Re-exports [ApprovalRule](whorl/tools.md#approvalrule)
+
+***
+
 ### createHostRecorder
 
 Re-exports [createHostRecorder](whorl/metrics.md#createhostrecorder)
@@ -2696,6 +2766,12 @@ Re-exports [staticPriceSheet](whorl/metrics.md#staticpricesheet)
 ### ToolArguments
 
 Re-exports [ToolArguments](whorl/tools.md#toolarguments)
+
+***
+
+### ToolCallDecision
+
+Re-exports [ToolCallDecision](whorl/run.md#toolcalldecision)
 
 ***
 

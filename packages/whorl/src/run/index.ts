@@ -112,6 +112,7 @@ export {
   type RunFailed,
   type RunKind,
   type RunPaused,
+  type PauseReason,
   type RunPausedPayload,
   type RunSourcedEval,
   type RunStarted,
@@ -186,6 +187,7 @@ export { DEFAULT_POLICY } from './default.js'
 export {
   runTurn,
   type AgentRunConfig,
+  type ToolCallDecision,
   type TurnFailed,
   type TurnRequest,
   type TurnResult,

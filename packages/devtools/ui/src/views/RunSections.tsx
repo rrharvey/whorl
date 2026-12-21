@@ -20,7 +20,7 @@ import type {
 } from '../../../dist/advanced.js'
 import { createSignal, For, Match, Show, Switch } from 'solid-js'
 import type { JSX } from 'solid-js'
-import type { ScoreRecord } from '../api.js'
+import type { ResumeAnswer, ScoreRecord } from '../api.js'
 import { isNotConfigured } from '../api.js'
 import { Badge } from '../components/Badge.jsx'
 import { partPreview } from '../components/ContentParts.jsx'
@@ -97,7 +97,7 @@ export type ResumeOutcome = {
 export type OnResume = (
   runId: string,
   toolCallId: string,
-  result: { readonly content: string; readonly isError?: boolean },
+  answer: ResumeAnswer,
 ) => Promise<ResumeOutcome>
 
 /** One line on what a run-wide row holds, for the row while it is shut. */
@@ -325,9 +325,15 @@ export function RunSectionBody(props: {
           </Show>
           <For each={facts().pauses}>
             {(pause) => (
-              <Fact label="run.paused" hint="The run stopped to wait on a client-side call.">
+              <Fact
+                label="run.paused"
+                hint="The run stopped to wait on a client-side call's result or a person's approval."
+              >
                 stepIndex {recordedText(pause['stepIndex'], '?')} · head{' '}
                 {recordedText(pause['head'], '?')}
+                {pause['waitingFor'] === undefined
+                  ? ''
+                  : ` · waitingFor ${recordedText(pause['waitingFor'])}`}
               </Fact>
             )}
           </For>
@@ -338,6 +344,9 @@ export function RunSectionBody(props: {
                 {status['toolCallId'] === undefined
                   ? ''
                   : ` · toolCallId ${recordedText(status['toolCallId'])}`}
+                {status['waitingFor'] === undefined
+                  ? ''
+                  : ` · waitingFor ${recordedText(status['waitingFor'])}`}
               </Fact>
             )}
           </For>
@@ -800,8 +809,25 @@ function ResumePanel(props: {
     setTrouble(undefined)
     try {
       const outcome = await props.onResume(props.runId, props.call.toolCallId, {
-        content: words,
-        ...(isError() ? { isError: true } : {}),
+        result: { content: words, ...(isError() ? { isError: true } : {}) },
+      })
+      if (outcome.status !== 'failed') setContent('')
+      else setTrouble(outcome.message ?? outcome.code ?? 'refused')
+    } catch (error) {
+      setTrouble(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const decide = async (approved: boolean): Promise<void> => {
+    if (sending()) return
+    setSending(true)
+    setTrouble(undefined)
+    const reason = content().trim()
+    try {
+      const outcome = await props.onResume(props.runId, props.call.toolCallId, {
+        decision: !approved && reason.length > 0 ? { approved, reason } : { approved },
       })
       if (outcome.status !== 'failed') setContent('')
       else setTrouble(outcome.message ?? outcome.code ?? 'refused')
@@ -820,35 +846,66 @@ function ResumePanel(props: {
       <Fact label="arguments">
         <span class="mono">{partPreview([props.call.arguments])}</span>
       </Fact>
-      <form
-        class="resume-form"
-        onSubmit={(submitEvent) => {
-          submitEvent.preventDefault()
-          void submit()
-        }}
-      >
-        <textarea
-          class="composer-text"
-          rows="2"
-          placeholder="What the tool would have returned…"
-          value={content()}
-          onInput={(input) => setContent(input.currentTarget.value)}
-        />
-        <label class="resume-error-toggle">
-          <input
-            type="checkbox"
-            checked={isError()}
-            onChange={(toggle) => setIsError(toggle.currentTarget.checked)}
+      <Fact label="waitingFor">
+        <span class="mono">{props.call.waitingFor}</span>
+      </Fact>
+      <Show when={props.call.waitingFor === 'approval'}>
+        <form
+          class="resume-form"
+          onSubmit={(submitEvent) => {
+            submitEvent.preventDefault()
+            void decide(true)
+          }}
+        >
+          <textarea
+            class="composer-text"
+            rows="2"
+            placeholder="Why you decline it, if you do. The model reads this…"
+            value={content()}
+            onInput={(input) => setContent(input.currentTarget.value)}
           />
-          this is a refusal, not a result
-        </label>
-        <button type="submit" disabled={sending() || content().trim().length === 0}>
-          {sending() ? 'Sending…' : 'Answer'}
-        </button>
-        <Show when={trouble()} keyed>
-          {(words) => <p class="composer-trouble">{words}</p>}
-        </Show>
-      </form>
+          <button type="submit" disabled={sending()}>
+            {sending() ? 'Sending…' : 'Approve'}
+          </button>
+          <button type="button" disabled={sending()} onClick={() => void decide(false)}>
+            Decline
+          </button>
+          <Show when={trouble()} keyed>
+            {(words) => <p class="composer-trouble">{words}</p>}
+          </Show>
+        </form>
+      </Show>
+      <Show when={props.call.waitingFor === 'result'}>
+        <form
+          class="resume-form"
+          onSubmit={(submitEvent) => {
+            submitEvent.preventDefault()
+            void submit()
+          }}
+        >
+          <textarea
+            class="composer-text"
+            rows="2"
+            placeholder="What the tool would have returned…"
+            value={content()}
+            onInput={(input) => setContent(input.currentTarget.value)}
+          />
+          <label class="resume-error-toggle">
+            <input
+              type="checkbox"
+              checked={isError()}
+              onChange={(toggle) => setIsError(toggle.currentTarget.checked)}
+            />
+            this is a refusal, not a result
+          </label>
+          <button type="submit" disabled={sending() || content().trim().length === 0}>
+            {sending() ? 'Sending…' : 'Answer'}
+          </button>
+          <Show when={trouble()} keyed>
+            {(words) => <p class="composer-trouble">{words}</p>}
+          </Show>
+        </form>
+      </Show>
     </>
   )
 }

@@ -911,7 +911,10 @@
         },
         "toolCallId": {
           "$ref": "#/$defs/Id",
-          "description": "With paused: the client-side tool call the run waits on."
+          "description": "With paused: the tool call the run waits on."
+        },
+        "waitingFor": {
+          "$ref": "#/$defs/PauseReason"
         }
       },
       "required": ["runId", "status"]
@@ -989,9 +992,16 @@
         },
         "head": {
           "$ref": "#/$defs/Id"
+        },
+        "waitingFor": {
+          "$ref": "#/$defs/PauseReason"
         }
       },
       "required": ["stepIndex", "head"]
+    },
+    "PauseReason": {
+      "description": "What a paused run waits for: result is a client-side tool's answer, sent to POST /runs/{runId}/tool-result. approval is a person's decision on a call that has not started, sent to POST /runs/{runId}/tool-decision. A log written before approvals existed leaves it out, which means result.",
+      "enum": ["result", "approval"]
     },
     "StepIndexPayload": {
       "type": "object",
@@ -1431,8 +1441,33 @@
       },
       "required": ["conversationId", "toolCallId", "result"]
     },
+    "ToolDecisionRequest": {
+      "description": "POST /runs/{runId}/tool-decision. Approves or declines the call a paused run waits on for approval, and resumes the run. A yes runs the call. A no gives the model an error result that says the call was declined, with the reason when there is one.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "$ref": "#/$defs/Id"
+        },
+        "toolCallId": {
+          "$ref": "#/$defs/Id"
+        },
+        "decision": {
+          "type": "object",
+          "properties": {
+            "approved": {
+              "type": "boolean"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": ["approved"]
+        }
+      },
+      "required": ["conversationId", "toolCallId", "decision"]
+    },
     "RunAccepted": {
-      "description": "202 from POST /runs/{runId}/tool-result and POST /runs/{runId}/cancel.",
+      "description": "202 from POST /runs/{runId}/tool-result and POST /runs/{runId}/tool-decision and POST /runs/{runId}/cancel.",
       "type": "object",
       "properties": {
         "runId": {
@@ -1455,6 +1490,17 @@
           "oneOf": [
             {
               "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waitingFor": {
+          "description": "What the paused run waits for. null when it is not paused.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PauseReason"
             },
             {
               "type": "null"
@@ -1485,7 +1531,7 @@
       "required": ["error", "actualHead"]
     },
     "OtherAgent": {
-      "description": "409 from POST /conversations/{id}/messages, /branches, /path and POST /runs/{id}/tool-result when the conversation belongs to an agent other than the one the message named, or to one this host does not serve. The write did not happen, and retrying the same request cannot succeed. agent is the conversation's agent, null for a conversation with no binding.",
+      "description": "409 from POST /conversations/{id}/messages, /branches, /path and POST /runs/{id}/tool-result or /tool-decision when the conversation belongs to an agent other than the one the message named, or to one this host does not serve. The write did not happen, and retrying the same request cannot succeed. agent is the conversation's agent, null for a conversation with no binding.",
       "type": "object",
       "properties": {
         "error": {
@@ -1533,7 +1579,7 @@
       "required": ["error", "supported"]
     },
     "Refusal": {
-      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs. A refused protocol version gets 406 with an UnsupportedProtocol body instead.",
+      "description": "Any other non-2xx answer. error is a short code or a message. Known codes: not-running (404, cancel), no-such-run (404, GET /runs), already-running (409, tool-result and tool-decision). A host refuses a request that proves no identity with 401, and one whose identity may not use the route with 403, before the route runs. A refused protocol version gets 406 with an UnsupportedProtocol body instead.",
       "type": "object",
       "properties": {
         "error": {

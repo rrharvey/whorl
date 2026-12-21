@@ -1334,12 +1334,11 @@ export interface ToolCallRequestedPayload {
 export type ToolCallRequested = RunScopedEvent<typeof TOOL_CALL_REQUESTED, ToolCallRequestedPayload>
 
 /**
- * The framework acted on an approval decision and the call may run.
+ * A call to a tool that sets `needsApproval` may run.
  *
- * The decision itself is an `approval.*` event; this records acting on it, and
- * the two are linked by `causedBy`. They are sequential, not synonyms.
- *
- * Nothing writes one yet. Pass 1 has no approval gate, so a declared tool goes
+ * `human` means a person said yes, and the event's envelope names who as its
+ * principal. `policy` means the tool's approval function answered that this
+ * call needs no one. A tool without `needsApproval` writes neither, and goes
  * straight from requested to started.
  *
  * @stable
@@ -1367,7 +1366,8 @@ export type ToolCallAuthorized = RunScopedEvent<
  *
  * The loop writes one with code `unknown-tool` when the model names a tool
  * nothing declared, and one with `tool-not-offered` when the model names a
- * declared tool that its step's settings left out.
+ * declared tool that its step's settings left out. A call a person declined
+ * gets one with code `declined`, written as the person who answered.
  *
  * @stable
  */
@@ -1455,7 +1455,21 @@ export interface RunPausedPayload {
    * the same way any other stale head is.
    */
   readonly head: NodeId
+  /**
+   * What the run waits for. `result` is a client-side tool's answer, after a
+   * `tool.call.started`. `approval` is a person's decision on a call that has
+   * not started. Left out on a log written before approvals existed, which
+   * means `result`.
+   */
+  readonly waitingFor?: PauseReason
 }
+
+/**
+ * What a paused run waits for: a client-side tool's `result`, or an `approval`.
+ *
+ * @stable
+ */
+export type PauseReason = 'result' | 'approval'
 
 /**
  * The `run.paused` event.
@@ -1636,8 +1650,14 @@ export interface RunStatusChangedPayload {
   readonly runId: RunId
   /** `running` covers both a fresh start and a resume after a pause. */
   readonly status: 'running' | 'paused' | 'finished'
-  /** Set when `status` is `paused`: the client-side call the run is waiting on. */
+  /** Set when `status` is `paused`: the call the run is waiting on. */
   readonly toolCallId?: ToolCallId
+  /**
+   * Set when `status` is `paused`: whether the run waits for a client-side
+   * tool's `result` or for a person's `approval`. Left out on a log written
+   * before approvals existed, which means `result`.
+   */
+  readonly waitingFor?: PauseReason
 }
 
 /**

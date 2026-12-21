@@ -95,6 +95,7 @@ below. Link the record from the page that describes the behavior.
 | [0059](./0059-packages-are-published-to-npm.md)                          | Packages are published to the public npm registry                             |
 | [0060](./0060-releases-are-staged-and-approved.md)                       | Releases are staged on npm and approved with 2FA                              |
 | [0061](./0061-openai-compatible-hosts-run-on-chat-completions.md)        | Other OpenAI-style hosts run on a Chat Completions provider                   |
+| [0062](./0062-a-call-that-needs-approval-pauses-before-it-starts.md)     | A call that needs approval pauses the run before it starts                    |
 | [0063](./0063-mcp-tools-are-listed-once-and-treated-as-effectful.md)     | MCP tools are listed once, and run as effectful until the host says otherwise |
 | [0064](./0064-a-step-can-require-a-reply-that-matches-a-schema.md)       | A step can require a reply that matches a schema                              |
 | [0065](./0065-the-http-host-is-same-origin-by-default.md)                | The HTTP host is same-origin by default, and names the origins it allows      |

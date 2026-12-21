@@ -15,8 +15,9 @@ them apart.
 When the model calls a client-side tool, the run writes `run.paused` and stops. Nothing
 waits in memory, so the server may restart while the user thinks. The client reads the
 paused call from the stream, asks the user, and posts the answer to
-`POST /runs/:id/tool-result`. The host then resumes the run from the log, hands the answer
-to the model as the tool's result, and the run goes on to its next step.
+`POST /runs/:id/tool-result`. The host then resumes the run from the log and records the
+answer as the tool's result. Any calls the model asked for after it in the same step run
+next, and the run goes on to its next step.
 
 A call that gets no answer expires. `suspensionTimeoutMs` on the tool sets how long it may
 wait. Left out, the agent's `assembly.defaultSuspensionTimeoutMs` applies, and below that
@@ -24,7 +25,9 @@ Whorl's own default.
 
 Use a client-side tool when the answer must come from the user or the user's device. A
 tool the server can run itself should be a normal tool, because a paused run costs the user
-a step and the host a resume.
+a step and the host a resume. To have a person say yes before a server tool runs, set
+`needsApproval` on it ([`approving-tool-calls.md`](./approving-tool-calls.md)), because the
+model could skip a confirm tool it calls itself.
 
 ## Declare it
 

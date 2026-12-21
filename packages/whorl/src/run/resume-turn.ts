@@ -1,11 +1,13 @@
 /**
- * Resuming a run that suspended on a client-side tool.
+ * Resuming a run that suspended on a client-side tool, or on a call that
+ * waited for a person's approval.
  *
  * Symmetric with `runTurn` in one sense and not in another. Both share
  * `runSteps` for "assemble, send, append, loop" — that code must not drift
  * between a first call and a continued one. But nothing here retries a local
  * handler: a client-side call has none, so resolving it is submitting a
- * result, not re-executing anything.
+ * result, not re-executing anything. An approved call is the one case that
+ * runs a handler here, and it runs for the first time.
  *
  * Order matters. Validation — is this run paused, on this call, still within
  * its timeout — happens before `openRun`, so a resume attempt that turns out
@@ -14,7 +16,7 @@
  * a zombie.
  */
 
-import { currentPath, type MessageNode } from '../conversation/index.js'
+import { currentPath, pathTo, type MessageNode, type ToolCall } from '../conversation/index.js'
 import {
   stepId as toStepId,
   type DurableEvent,
@@ -24,7 +26,7 @@ import {
   type ToolCallId,
 } from '../events/index.js'
 import type { StreamId } from '../log/index.js'
-import type { ToolResult } from '../tools/index.js'
+import type { ToolDeclaration, ToolRegistry, ToolResult } from '../tools/index.js'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {
@@ -56,6 +58,11 @@ import {
   type TurnRequest,
   type TurnEnding,
   type TurnResult,
+  commitCall,
+  runStepCalls,
+  settleDecision,
+  skillLoadLimit,
+  type ToolCallDecision,
 } from './loop.js'
 import type { ModelResponse } from './model.js'
 import { NO_TOOLS } from '../tools/execute.js'
@@ -64,9 +71,10 @@ import { guardrailNoteText, type GuardrailNote } from './guardrail-note.js'
 import { resolveConfig, type PolicyRecipe, type PriorStatements } from './policy.js'
 import { readStream } from './read.js'
 import type { ReplyOf, ReplySchema } from './reply.js'
-import { checkSkillTools } from './skills.js'
+import { checkSkillTools, skillHeldTools } from './skills.js'
 import { reconcile } from './resume.js'
-import { openRun, type StageRefs } from './writer.js'
+import { openRun, type RunWriter, type StageRefs } from './writer.js'
+import type { Guardrail } from './guardrail.js'
 
 /**
  * Everything `runTurn` takes, minus the two fields resuming makes required or
@@ -83,16 +91,24 @@ import { openRun, type StageRefs } from './writer.js'
 export interface ResumeTurnRequest extends Omit<TurnRequest, 'runId' | 'eval'> {
   /** The run to resume. */
   readonly runId: RunId
-  /** The suspended call this result answers. */
+  /** The suspended call this answers. */
   readonly toolCallId: ToolCallId
   /**
-   * What the client got back. `isError` covers a refusal — that is a completion, not a failure.
+   * What the client got back, for a run that waits for a client-side tool's
+   * result. `isError` covers a refusal — that is a completion, not a failure.
+   * Give this or {@link decision}, never both.
    *
    * A client cannot write slots, so the result has no `slots`. A slot's
    * permissions are checked against who chose the change, and a client
    * answering for the model is neither the model nor the host.
    */
-  readonly result: Omit<ToolResult, 'slots'>
+  readonly result?: Omit<ToolResult, 'slots'>
+  /**
+   * A person's answer, for a run that waits for approval of a call. A yes
+   * runs the call here, and a no hands the model an error result that says
+   * the call was declined. Give this or {@link result}, never both.
+   */
+  readonly decision?: ToolCallDecision
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -261,8 +277,60 @@ function pausedResponse(
 }
 
 /**
- * Submits a client's result for a suspended call and, if the run has more to
- * do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+ * The call a paused run waits on, the calls its step asked for after it, and
+ * the assistant node that asked for them all, found by walking up from the
+ * paused head.
+ */
+function askedCall(
+  nodes: ReadonlyMap<NodeId, MessageNode>,
+  from: NodeId,
+  toolCallId: ToolCallId,
+):
+  | { readonly call: ToolCall; readonly rest: readonly ToolCall[]; readonly node: MessageNode }
+  | undefined {
+  let node = nodes.get(from)
+  while (node !== undefined) {
+    const calls = node.toolCalls ?? []
+    const index = calls.findIndex((asked) => asked.toolCallId === toolCallId)
+    const call = calls[index]
+    if (call !== undefined) return { call, rest: calls.slice(index + 1), node }
+    node = node.parentNodeId === undefined ? undefined : nodes.get(node.parentNodeId)
+  }
+  return undefined
+}
+
+/**
+ * The tools the paused step offered, from the tool names its
+ * `context.assembled` recorded. `undefined` when that record cannot be read,
+ * and then the calls after the paused one are checked against every tool.
+ */
+function offeredIn(
+  events: readonly DurableEvent[],
+  stepId: StepId | undefined,
+  tools: readonly ToolDeclaration[],
+): readonly ToolDeclaration[] | undefined {
+  if (stepId === undefined) return undefined
+  const assembled = events.find(
+    (event) => event.type === CONTEXT_ASSEMBLED && event.stepId === stepId,
+  )
+  if (assembled === undefined || !isRecord(assembled.payload)) return undefined
+  const versions = assembled.payload['toolSchemaVersions']
+  if (!Array.isArray(versions)) return undefined
+  // Each entry is `name@schemaVersion`, and a name never holds an `@`.
+  const names = new Set(
+    versions.flatMap((entry: unknown) =>
+      typeof entry === 'string' ? [entry.slice(0, entry.lastIndexOf('@'))] : [],
+    ),
+  )
+  return tools.filter((tool) => names.has(tool.name))
+}
+
+/**
+ * Answers a suspended call and, if the run has more to do, continues it — the
+ * same step loop `runTurn` runs, picked up mid-run.
+ *
+ * A run waiting for a client-side tool takes a `result`. A run waiting for
+ * approval takes a `decision`, and a yes runs the call before the run goes on.
  *
  * @stable
  */
@@ -299,8 +367,15 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
   if (request.conversation.deleted) {
     return fail(CONVERSATION_DELETED, 'the conversation was deleted')
   }
+  if ((request.result === undefined) === (request.decision === undefined)) {
+    return fail('bad-answer', 'a resume carries a result or a decision, and only one of them')
+  }
   // Plain JavaScript can still hand one over, so it is refused here too.
-  if ('slots' in request.result && request.result.slots !== undefined) {
+  if (
+    request.result !== undefined &&
+    'slots' in request.result &&
+    request.result.slots !== undefined
+  ) {
     return fail('client-slot-writes', 'a client-side tool result cannot write slots')
   }
   if (!servesConversation(request.agent, request.conversation)) {
@@ -329,9 +404,33 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
     )
   }
 
-  const dangling = state.dangling.find((call) => call.toolCallId === request.toolCallId)
-  if (dangling === undefined) {
-    return fail('not-paused', `no readable intent record for ${request.toolCallId}`)
+  const waitingFor = state.pausedFor ?? 'result'
+  if (waitingFor === 'approval' && request.decision === undefined) {
+    return fail(
+      'wrong-answer',
+      `run ${request.runId} waits for a decision on ${request.toolCallId}, not a result`,
+    )
+  }
+  if (waitingFor === 'result' && request.result === undefined) {
+    return fail(
+      'wrong-answer',
+      `run ${request.runId} waits for the result of ${request.toolCallId}, not a decision`,
+    )
+  }
+
+  const asked = askedCall(request.conversation.tree.nodes, state.pausedHead, request.toolCallId)
+  let answer: Answer
+  if (request.decision !== undefined) {
+    if (asked === undefined) {
+      return fail('not-paused', `no assistant message asks for ${request.toolCallId}`)
+    }
+    answer = { kind: 'decision', decision: request.decision, call: asked.call }
+  } else {
+    const dangling = state.dangling.find((call) => call.toolCallId === request.toolCallId)
+    if (dangling === undefined || request.result === undefined) {
+      return fail('not-paused', `no readable intent record for ${request.toolCallId}`)
+    }
+    answer = { kind: 'result', result: request.result, name: dangling.name }
   }
 
   // Measured through the same function a sweep uses, so a call cannot be
@@ -375,59 +474,70 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
       ...(state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }),
       toolCallId: request.toolCallId,
     }
-    const isError = request.result.isError ?? false
-    run.stage(
-      TOOL_CALL_COMPLETED,
-      {
-        name: dangling.name,
-        result: inlineText(request.result.content, ['tool-io']),
-        isError,
-        durationMs: waitedMs,
-        fulfilledBy: { kind: 'client' },
-        ...(request.result.endTurn === undefined
-          ? {}
-          : {
-              endTurn: inlineText(
-                request.result.endTurn.text,
-                endingTags(checksEndings(guardrails)),
-              ),
-            }),
-      },
+    const answered = await answerCall(run, request, {
       refs,
-    )
+      registry,
+      config,
+      guardrails,
+      now,
+      stepIndex: state.lastStepIndex,
+      pausedHead: state.pausedHead,
+      waitedMs,
+      answer,
+    })
+    if ('status' in answered) return answered
+    let head = answered.head
+    let seq = answered.seq
 
-    const appended = await run.appendMessage(
-      {
-        role: 'tool',
-        parts: [inlineText(request.result.content, ['tool-io'])],
-        toolCallId: request.toolCallId,
-        ...(isError ? { isError: true } : {}),
-      },
-      state.pausedHead,
-    )
-    if (!appended.ok) {
-      // The user forked while the run was suspended, so the arriving result
-      // now belongs to an abandoned branch. This gets the same stale-head
-      // rejection as any other command that tries to touch the head. A
-      // conversation deleted in the same window is the other way to get here,
-      // and it says so rather than blaming a fork nobody made.
-      return await failRun(
-        run,
-        state.lastStepIndex,
-        appended.reason === 'deleted' ? CONVERSATION_DELETED : 'stale-head',
-        appended.reason === 'deleted'
-          ? 'the conversation was deleted while the run was suspended'
-          : 'the head moved while the run was suspended',
+    // The calls the model asked for after the paused one, in the same step,
+    // run now, the way they would have in a run that never paused. One of
+    // them may pause the run again.
+    const stepRefs: StageRefs =
+      state.pausedStepId === undefined ? {} : { stepId: state.pausedStepId }
+    const toolCalls = [...toolCallsFrom(events)]
+    let restEnding: TurnEnding | undefined
+    if (asked !== undefined && asked.rest.length > 0) {
+      const offered = offeredIn(events, state.pausedStepId, config.tools)
+      const held = skillHeldTools(
+        config.skills,
+        pathTo(request.conversation.tree, asked.node.parentNodeId),
+        skillLoadLimit(config.tools),
       )
+      const rest = await runStepCalls(
+        run,
+        request,
+        registry,
+        asked.rest,
+        {
+          refs: stepRefs,
+          stepIndex: state.lastStepIndex,
+          now,
+          tools: config.tools,
+          ...(offered === undefined ? {} : { offered }),
+          ...(held.size === 0 ? {} : { held }),
+          conversation: request.conversation,
+          principal: request.context.principal,
+          host: request.hostContext,
+          ...(request.fulfiller === undefined ? {} : { fulfiller: request.fulfiller }),
+          ...(request.signal === undefined ? {} : { signal: request.signal }),
+          endingChecked: checksEndings(guardrails),
+        },
+        { head, seq, toolCalls, concurrency: config.toolConcurrency },
+      )
+      if (!('settled' in rest)) return rest
+      head = rest.head
+      seq = rest.seq
+      restEnding = rest.ending
     }
 
     // A call earlier in the step offered first, so it wins, the same as it
     // would have in a run that never suspended.
     const ending =
       earlierEnding(events, state.pausedStepId) ??
-      (request.result.endTurn === undefined
+      (answered.endTurn === undefined
         ? undefined
-        : { toolCallId: request.toolCallId, text: request.result.endTurn.text })
+        : { toolCallId: request.toolCallId, text: answered.endTurn }) ??
+      restEnding
     const retries = guardrailRetriesFrom(events)
     const used = new Map(retries.used)
     const notes = new Map(retries.notes.map((note) => [note.guardrailId, note]))
@@ -469,11 +579,11 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
           state.lastStepIndex,
           GUARDRAIL_FAILED,
           `the guardrail ${error.guardrailId} threw: ${errorMessage(error.cause)}`,
-          appended.head,
+          head,
         )
       }
       if ('end' in checked) {
-        return await endTurn(run, state.lastStepIndex, refs, appended.head, checked.end, response)
+        return await endTurn(run, state.lastStepIndex, refs, head, checked.end, response)
       }
       // The checks dropped the ending, so the model answers on the next step.
       if (checked.retry !== undefined) {
@@ -491,9 +601,9 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
     return (await runSteps(run, request, config, policy, registry, now, {
       stepIndex: state.lastStepIndex + 1,
       prior: priorFrom(events),
-      head: appended.head,
-      seq: appended.seq,
-      toolCalls: toolCallsFrom(events),
+      head,
+      seq,
+      toolCalls,
       guardrailRetries: used,
       guardrailNotes: [...notes.values()],
       replyRetries: replyRetriesFrom(events),
@@ -501,4 +611,124 @@ export async function resumeTurn<Schema extends ReplySchema | undefined = undefi
   } finally {
     await run.close()
   }
+}
+
+/** What `answerCall` needs beyond the request. */
+interface AnswerInput {
+  readonly refs: StageRefs
+  readonly registry: ToolRegistry
+  readonly config: { readonly tools: readonly ToolDeclaration[] }
+  readonly guardrails: readonly Guardrail[]
+  readonly now: () => number
+  readonly stepIndex: number
+  readonly pausedHead: NodeId
+  readonly waitedMs: number
+  readonly answer: Answer
+}
+
+/**
+ * The answer a resume brings: a client's result for the tool its intent
+ * record names, or a person's decision on the call as the model asked for it.
+ */
+type Answer =
+  | {
+      readonly kind: 'result'
+      readonly result: Omit<ToolResult, 'slots'>
+      readonly name: string
+    }
+  | { readonly kind: 'decision'; readonly decision: ToolCallDecision; readonly call: ToolCall }
+
+/** The answered call's `tool` node is on the conversation. */
+interface Answered {
+  readonly head: NodeId
+  readonly seq: number
+  /** The answer the result offered to end the turn with. */
+  readonly endTurn: string | undefined
+}
+
+/**
+ * Writes the answer down and appends the call's `tool` node: a client's
+ * result as it came, or a person's decision, which runs the call on a yes.
+ * A run that cannot go on comes back failed.
+ */
+async function answerCall(
+  run: RunWriter,
+  request: ResumeTurnRequest,
+  input: AnswerInput,
+): Promise<Answered | TurnFailed> {
+  const { refs, guardrails, stepIndex, pausedHead } = input
+  const toolCallId = request.toolCallId
+
+  const { answer } = input
+  if (answer.kind === 'decision') {
+    const outcome = await settleDecision(run, input.registry, answer.call, answer.decision, {
+      refs,
+      stepIndex,
+      now: input.now,
+      tools: input.config.tools,
+      head: pausedHead,
+      conversation: request.conversation,
+      principal: request.context.principal,
+      host: request.hostContext,
+      ...(request.signal === undefined ? {} : { signal: request.signal }),
+      endingChecked: checksEndings(guardrails),
+    })
+    if (outcome === undefined) {
+      return await failRun(
+        run,
+        stepIndex,
+        'intent-not-durable',
+        `the intent record for tool call ${toolCallId} could not be made durable, so it was not run`,
+        pausedHead,
+      )
+    }
+    const committed = await commitCall(run, request, refs, toolCallId, outcome, pausedHead)
+    if (!committed.ok) {
+      return await failRun(run, stepIndex, committed.code, committed.message, committed.head)
+    }
+    return { head: committed.head, seq: committed.seq, endTurn: outcome.endTurn }
+  }
+
+  const { result } = answer
+  const isError = result.isError ?? false
+  run.stage(
+    TOOL_CALL_COMPLETED,
+    {
+      name: answer.name,
+      result: inlineText(result.content, ['tool-io']),
+      isError,
+      durationMs: input.waitedMs,
+      fulfilledBy: { kind: 'client' },
+      ...(result.endTurn === undefined
+        ? {}
+        : { endTurn: inlineText(result.endTurn.text, endingTags(checksEndings(guardrails))) }),
+    },
+    refs,
+  )
+
+  const appended = await run.appendMessage(
+    {
+      role: 'tool',
+      parts: [inlineText(result.content, ['tool-io'])],
+      toolCallId,
+      ...(isError ? { isError: true } : {}),
+    },
+    pausedHead,
+  )
+  if (!appended.ok) {
+    // The user forked while the run was suspended, so the arriving result
+    // now belongs to an abandoned branch. This gets the same stale-head
+    // rejection as any other command that tries to touch the head. A
+    // conversation deleted in the same window is the other way to get here,
+    // and it says so rather than blaming a fork nobody made.
+    return await failRun(
+      run,
+      stepIndex,
+      appended.reason === 'deleted' ? CONVERSATION_DELETED : 'stale-head',
+      appended.reason === 'deleted'
+        ? 'the conversation was deleted while the run was suspended'
+        : 'the head moved while the run was suspended',
+    )
+  }
+  return { head: appended.head, seq: appended.seq, endTurn: result.endTurn?.text }
 }

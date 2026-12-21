@@ -120,8 +120,10 @@ Audit answers one question: what did the system do, and on whose behalf? It is a
 like the others, so an audit store that is down never stops a run. It catches up later.
 
 - **What it keeps.** Every tool call, decisions to allow or deny a tool call, human
-  approvals, configuration changes, and the mark that starts a deletion. Nothing writes
-  approval or configuration events yet. Audit is ready for them when something does.
+  approvals, configuration changes, and the mark that starts a deletion. A person's
+  approval of a tool call is a `tool.call.authorized` with `decidedBy: "human"`
+  ([`approving-tool-calls.md`](./approving-tool-calls.md)). Nothing writes `approval.*`
+  or configuration events yet. Audit is ready for them when something does.
 - **Who acted.** Each record carries `initiator`, `principal` and `parentRunId` from the
   event. A [principal](./glossary.md#principal) is a stand-in ID the host issues for a person. The record never
   holds a name or an email, and only the host can map the ID back to a person.

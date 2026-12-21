@@ -21,6 +21,7 @@ major release.
 - function `agentServeConfig(definition: AgentDefinition, options: AgentServeOptions): AgentConfig`: Places a definition in `whorl-dev`.
 - interface `AgentServeOptions`: Where `whorl-dev` runs a definition: the provider and, optionally, the SQLite path.
 - type `AgentTool`: Anything `defineAgent` takes in `tools`: a tool the server runs, or one the client runs.
+- re-export `ApprovalRule`
 - type `ArgumentsOf`: The arguments `run` receives for a schema: the schema's output type, or plain JSON.
 - function `clientTool(spec: ClientToolSpec): ClientTool`: Builds a tool that the client runs, such as a confirm dialog or a file picker.
 - interface `ClientTool`: A tool the client runs, such as a confirm dialog.
@@ -70,6 +71,7 @@ major release.
 - re-export `staticPriceSheet`
 - function `tool(spec: ToolSpec<HostContext, Schema>): ToolHandler`: Builds a tool the model can call from a name, a description, an input schema and a function.
 - re-export `ToolArguments`
+- re-export `ToolCallDecision`
 - re-export `ToolContext`
 - type `ToolInputSchema`: What a tool's `inputSchema` may be: plain JSON Schema, or a schema that describes itself.
 - type `ToolOutcome`: What `run` may answer with.
@@ -132,6 +134,7 @@ Advanced. Imported from `@rharvey/whorl/events/advanced`. The [reference page](.
 
 Stable. Imported from `@rharvey/whorl/tools`. The [reference page](../../docs/reference/api/@rharvey/whorl/tools.md) has the full comments.
 
+- type `ApprovalRule`: When a call to a tool needs a person's approval: always, or when a function of the call's arguments and context says so.
 - interface `EffectfulEvalSpec`: The spec for a tool that changes the world.
 - type `EffectfulMissPolicy`: What an effectful tool may do on a miss.
 - interface `EffectfulTool`: A tool that changes the world: sends mail, moves money, writes a file.
@@ -438,6 +441,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `NormalizedUsage`: Token counts every provider is expected to report, normalized to one shape so cost and metrics code never has to branch per provider.
 - interface `OfferedTool`: The slice of a tool declaration that enters the request.
 - interface `PartialResponse`: What arrived before the stream broke.
+- type `PauseReason`: What a paused run waits for: a client-side tool's `result`, or an `approval`.
 - type `PlacementPolicy`: How a new slot member takes the place of an old one: in the same position, or at the end.
 - type `PolicyRecipe`: The recipe fields the policy knows.
 - interface `PriorStatement`: What a pointer needs to point back at an earlier full statement.
@@ -479,7 +483,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `RestatedPointer`: Points back at the event on this stream that last stated the value in full.
 - interface `RestatedValue`: A recipe field too big to write on every step.
 - interface `RestatementSteps`: How often each restated field is stated in full on steps where it has not changed.
-- function `resumeTurn(request: ResumeTurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Submits a client's result for a suspended call and, if the run has more to do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+- function `resumeTurn(request: ResumeTurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Answers a suspended call and, if the run has more to do, continues it — the same step loop `runTurn` runs, picked up mid-run.
 - interface `ResumeTurnRequest`: Everything `runTurn` takes, minus the two fields resuming makes required or meaningless: `runId` (there is no "mint one" case here) and `eval` (what the run is an eval of was written down when it started, and `run.started` is not written again).
 - const `RUN_CANCELLED: "run.cancelled"`: The `run.cancelled` event type.
 - const `RUN_COMPLETED: "run.completed"`: The `run.completed` event type.
@@ -544,10 +548,11 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - const `TOOL_CALL_STARTED: "tool.call.started"`: The `tool.call.started` event type.
 - type `ToolArgumentsDelta`: Tool arguments, as the model streams them.
 - type `ToolCallAuthorized`: The `tool.call.authorized` event.
-- interface `ToolCallAuthorizedPayload`: The framework acted on an approval decision and the call may run.
+- interface `ToolCallAuthorizedPayload`: A call to a tool that sets `needsApproval` may run.
 - interface `ToolCallBatch`: The calls of one step that the loop ran at the same time, because each of their tools set `concurrent`.
 - type `ToolCallCompleted`: The `tool.call.completed` event.
 - interface `ToolCallCompletedPayload`: The tool answered.
+- interface `ToolCallDecision`: A person's answer to a call that waited for approval.
 - type `ToolCallDenied`: The call will not run, and nothing was attempted.
 - interface `ToolCallExpiredPayload`: A suspended call waited past its timeout.
 - type `ToolCallFailed`: The `tool.call.failed` event.
@@ -565,7 +570,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `TurnRequest`: What running a turn needs: the driver, the conversation writer, the model, the renderer and the agent's settings.
 - type `TurnResult`: How a turn ended: with an answer, with a failure, or paused for a client-side tool.
 - interface `TurnSucceeded`: A turn that ended with an answer at the conversation's new head.
-- interface `TurnSuspended`: The run is waiting on a client-side tool.
+- interface `TurnSuspended`: The run is waiting on a client-side tool's result, or on a person's approval of a call.
 
 ## @rharvey/whorl/run/advanced
 

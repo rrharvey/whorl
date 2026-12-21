@@ -113,7 +113,10 @@ counter that lost.
 
 A tool that runs in the client, such as a confirm dialog, pauses the run. Whorl writes
 `tool.call.requested`, `tool.call.started` and `run.paused`, flushes them, and the
-process may exit. To resume, Whorl reads where the conversation stands and which call is
+process may exit. A call that waits for a person's
+[approval](./approving-tool-calls.md) pauses the same way, with no `tool.call.started`,
+because nothing has started yet. On resume, the calls the step asked for after the paused
+one run before the next step, and any of them may pause the run again. To resume, Whorl reads where the conversation stands and which call is
 waiting from the log. Pausing and crash recovery are one mechanism.
 
 A resumed run also keeps what a [guardrail](./glossary.md#guardrail)'s retry left. It counts each check's

@@ -715,7 +715,8 @@ readonly toolCallId: ToolCallId;
 readonly waitedMs: number;
 ```
 
-How long the call actually waited, measured from when it started.
+How long the call actually waited: from when it started for a
+client-side tool, or from when the run paused for an approval.
 
 ***
 

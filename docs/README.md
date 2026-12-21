@@ -30,6 +30,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`structured-replies.md`](./structured-replies.md)               | A reply that must be JSON of a set shape, and what happens when it is not          |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
 | [`client-side-tools.md`](./client-side-tools.md)                 | Tools the browser runs, such as a confirm dialog, that pause the run               |
+| [`approving-tool-calls.md`](./approving-tool-calls.md)           | A tool call that waits for a person's yes before it runs                           |
 | [`mcp-tools.md`](./mcp-tools.md)                                 | Tools from an MCP server, saved once so every run offers the same ones             |
 | [`testing.md`](./testing.md)                                     | A scripted model for tests and demos that need no API key                          |
 | [`running-tools-at-once.md`](./running-tools-at-once.md)         | Read-only tool calls that run at the same time, and what a handler then sees       |

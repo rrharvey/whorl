@@ -20,7 +20,13 @@ import {
 } from '../events/index.js'
 import type { StorageDriver } from '../log/index.js'
 import { MemoryDriver } from '../memory/index.js'
-import { inlineText, resumeTurn, runTurn, type TurnResult } from '../run/index.js'
+import {
+  inlineText,
+  resumeTurn,
+  runTurn,
+  type ToolCallDecision,
+  type TurnResult,
+} from '../run/index.js'
 import type { ToolResult } from '../tools/index.js'
 import type { ModelProvider } from '../run/index.js'
 import { agentRunOptions, type AgentDefinition } from './definition.js'
@@ -83,10 +89,16 @@ export interface AgentConversation {
   send(text: string): Promise<AgentReply>
   /**
    * Answers a call to a client-side tool and carries the paused run on. Call
-   * it when a reply's `result.status` is `'suspended'`, with the `runId` and
-   * `toolCallId` that result names.
+   * it when a reply's `result.status` is `'suspended'` and its `waitingFor`
+   * is `'result'`, with the `runId` and `toolCallId` that result names.
    */
   answer(runId: RunId, toolCallId: ToolCallId, result: ToolResult): Promise<AgentReply>
+  /**
+   * Approves or declines a call that waits for approval and carries the
+   * paused run on. Call it when a reply's `result.status` is `'suspended'`
+   * and its `waitingFor` is `'approval'`. A yes runs the call.
+   */
+  decide(runId: RunId, toolCallId: ToolCallId, decision: ToolCallDecision): Promise<AgentReply>
   /** Closes the conversation, and the driver when the conversation opened it. */
   close(): Promise<void>
 }
@@ -177,6 +189,22 @@ export async function startConversation<HostContext>(
         runId,
         toolCallId,
         result: toolResult,
+      })
+      return { text: textOf(writer, result), runId: result.runId, result }
+    },
+    async decide(
+      runId: RunId,
+      toolCallId: ToolCallId,
+      decision: ToolCallDecision,
+    ): Promise<AgentReply> {
+      const result = await resumeTurn({
+        ...runOptions,
+        driver,
+        conversation: writer,
+        context: { traceId: traceId(`trace_${ulid()}`), initiator: 'user', principal },
+        runId,
+        toolCallId,
+        decision,
       })
       return { text: textOf(writer, result), runId: result.runId, result }
     },

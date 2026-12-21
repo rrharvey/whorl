@@ -483,6 +483,7 @@ interface RunStateBody {
   readonly runId: string
   readonly finished: boolean
   readonly pausedToolCallId: string | null
+  readonly waitingFor?: 'result' | 'approval' | null
 }
 
 async function fetchRunState(
@@ -725,6 +726,62 @@ describeBothHandlers('createHttpHost', () => {
       const state = await fetchRunState(baseUrl, runId, 't1', convo)
       return state.finished
     })
+  })
+
+  it('pauses for approval and runs the call once a person says yes', async () => {
+    const runs: unknown[] = []
+    const approve: ToolHandler = {
+      declaration: { ...CLIENT_TOOL, clientSide: false },
+      needsApproval: true,
+      run: (args) => {
+        runs.push(args)
+        return { content: 'done' }
+      },
+    }
+    const { baseUrl } = await setup({
+      adapter: scriptedAdapter([{ toolCalls: [APPROVE_CALL] }, { text: 'all done' }]),
+      tools: toolRegistry([approve]),
+    })
+    const convo = freshConversationId()
+
+    const sendRes = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'please do it', expectedHeadNodeId: null }),
+    })
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { runId } = (await sendRes.json()) as { runId: string }
+
+    await waitFor(async () => {
+      const state = await fetchRunState(baseUrl, runId, 't1', convo)
+      return state.waitingFor === 'approval'
+    })
+    expect(runs).toHaveLength(0)
+
+    const bad = await fetch(`${baseUrl}/runs/${runId}/tool-decision`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        conversationId: convo,
+        toolCallId: APPROVE_CALL.toolCallId,
+        decision: { approved: 'yes' },
+      }),
+    })
+    expect(bad.status).toBe(400)
+
+    const decided = await fetch(`${baseUrl}/runs/${runId}/tool-decision`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        conversationId: convo,
+        toolCallId: APPROVE_CALL.toolCallId,
+        decision: { approved: true },
+      }),
+    })
+    expect(decided.status).toBe(202)
+
+    await waitFor(async () => (await fetchRunState(baseUrl, runId, 't1', convo)).finished)
+    expect(runs).toStrictEqual([{}])
   })
 
   it('rejects a duplicate tool-result with 409 and cancel still reaches the live run', async () => {
@@ -2371,6 +2428,7 @@ describeBothHandlers('the protocol version', () => {
         [`/conversations/${convo}/deletion`, { method: 'POST', body: '{}' }],
         [`/conversations/${convo}/stream`, {}],
         ['/runs/run_1/tool-result', { method: 'POST', body: '{}' }],
+        ['/runs/run_1/tool-decision', { method: 'POST', body: '{}' }],
         ['/runs/run_1/cancel', { method: 'POST' }],
         [`/runs/run_1?conversationId=${convo}`, {}],
       ]

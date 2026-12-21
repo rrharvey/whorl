@@ -27,7 +27,7 @@ to one of them ([`serving-several-agents.md`](./serving-several-agents.md)).
 author supplies names the caller, and every read and write is keyed by the tenant it
 returns.
 
-## The eight routes
+## The nine routes
 
 | Route                              | What it does                                                                                                                 |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -37,6 +37,7 @@ returns.
 | `POST /conversations/:id/deletion` | Marks the conversation deleted ([`deleting-a-conversation.md`](./deleting-a-conversation.md))                                |
 | `GET /conversations/:id/stream`    | The live event stream, over server-sent events                                                                               |
 | `POST /runs/:id/tool-result`       | Submits a [client-side tool](./client-side-tools.md)'s answer; `resumeTurn` continues the run                                |
+| `POST /runs/:id/tool-decision`     | Approves or declines a [call that waits for approval](./approving-tool-calls.md); `resumeTurn` continues the run             |
 | `POST /runs/:id/cancel`            | Cancels a running turn                                                                                                       |
 | `GET /runs/:id`                    | Reads one run's events back                                                                                                  |
 
@@ -187,9 +188,10 @@ call's result. Calls that ran at the same time all read the path from before the
 one arrives as a `ref` with a uri, and a secret arrives `dropped`, so a handler
 checks `kind` before reading `data`.
 
-A principal can change partway through a run. A client-side tool's answer resumes the
-run under the principal of the request that sent the answer. Calls after the resume
-see that principal.
+A principal can change partway through a run. A client-side tool's answer, or a decision
+on a call that waits for approval, resumes the run under the principal of the request that
+sent it. Calls after the resume see that principal, and the `tool.call.authorized` or
+`tool.call.denied` a decision writes names it as the person who decided.
 
 ### Handing tools your own values
 

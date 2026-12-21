@@ -35,7 +35,8 @@ import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import { LocalLogNotifier, StreamHub } from '@rharvey/whorl/log'
 import type { PriceSheet } from '@rharvey/whorl/metrics'
 import type { AnyScorer } from '@rharvey/whorl/eval'
-import type { Renderer } from '@rharvey/whorl/run'
+import type { Renderer, ToolCallDecision } from '@rharvey/whorl/run'
+import type { ToolResult } from '@rharvey/whorl/tools'
 import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,
@@ -892,18 +893,11 @@ async function handleResume(
   if (!isRecord(body)) throw new HttpError(400, 'expected a JSON object body')
   const principal = body['principal']
   const rawToolCallId = body['toolCallId']
-  const result = body['result']
   if (typeof principal !== 'string') throw new HttpError(400, '"principal" is required')
   if (typeof rawToolCallId !== 'string' || rawToolCallId.length === 0) {
     throw new HttpError(400, '"toolCallId" is required')
   }
-  if (!isRecord(result) || typeof result['content'] !== 'string') {
-    throw new HttpError(400, '"result.content" is required')
-  }
-  const isError = result['isError']
-  if (isError !== undefined && typeof isError !== 'boolean') {
-    throw new HttpError(400, '"result.isError" must be a boolean')
-  }
+  const answer = readAnswer(body)
   const context = {
     traceId: traceId(`trace_${ulid()}`),
     initiator: 'user' as const,
@@ -917,11 +911,37 @@ async function handleResume(
     context,
     target,
     toolCallId(rawToolCallId),
-    {
-      content: result['content'],
-      ...(isError === undefined ? {} : { isError }),
-    },
+    answer,
   )
+}
+
+/** A resume's `result` for a client-side call, or its `decision` on a call that waits for approval. */
+function readAnswer(
+  body: Record<string, unknown>,
+): { readonly result: ToolResult } | { readonly decision: ToolCallDecision } {
+  const decision = body['decision']
+  if (decision !== undefined) {
+    if (!isRecord(decision) || typeof decision['approved'] !== 'boolean') {
+      throw new HttpError(400, '"decision.approved" must be a boolean')
+    }
+    const reason = decision['reason']
+    if (reason !== undefined && typeof reason !== 'string') {
+      throw new HttpError(400, '"decision.reason" must be a string')
+    }
+    const approved = decision['approved']
+    return { decision: reason === undefined ? { approved } : { approved, reason } }
+  }
+  const result = body['result']
+  if (!isRecord(result) || typeof result['content'] !== 'string') {
+    throw new HttpError(400, '"result.content" or "decision" is required')
+  }
+  const isError = result['isError']
+  if (isError !== undefined && typeof isError !== 'boolean') {
+    throw new HttpError(400, '"result.isError" must be a boolean')
+  }
+  return {
+    result: { content: result['content'], ...(isError === undefined ? {} : { isError }) },
+  }
 }
 
 async function handleCompare(driver: StorageDriver, body: unknown) {

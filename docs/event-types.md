@@ -36,7 +36,7 @@ The envelope every event shares, the naming rule, and the consumer contract are 
 | `run.completed`                | Run           | run                  | A run finished with an answer                                                           |
 | `run.failed`                   | Run           | run                  | A run ended without an answer, with the reason                                          |
 | `run.cancelled`                | Run           | run                  | A run was cancelled. A cancelled turn is written as `run.failed`. Whorl never writes it |
-| `run.paused`                   | Run           | run                  | A run stopped to wait for a client-side tool result                                     |
+| `run.paused`                   | Run           | run                  | A run stopped to wait for a client-side tool's result or a person's approval            |
 | `run.status.changed`           | Run           | conversation         | A marker on the conversation that one of its runs changed state                         |
 | `step.started`                 | Step          | run                  | One model call and its tool calls began                                                 |
 | `step.completed`               | Step          | run                  | A step finished                                                                         |

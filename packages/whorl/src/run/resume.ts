@@ -35,10 +35,13 @@ import {
   RUN_FAILED,
   RUN_PAUSED,
   STEP_STARTED,
+  TOOL_CALL_AUTHORIZED,
   TOOL_CALL_COMPLETED,
+  TOOL_CALL_DENIED,
   TOOL_CALL_EXPIRED,
   TOOL_CALL_FAILED,
   TOOL_CALL_STARTED,
+  type PauseReason,
   type ToolCallStartedPayload,
 } from './events.js'
 import { readStream } from './read.js'
@@ -111,6 +114,13 @@ export interface RunState {
   readonly pausedHead: NodeId | undefined
   /** The `stepId` of the step `run.paused` interrupted, for `step.completed`'s refs. */
   readonly pausedStepId: StepId | undefined
+  /**
+   * What the pause waits for, paired with {@link pausedToolCallId}: a
+   * client-side tool's `result`, or a person's `approval` of a call that has
+   * not started. A call waiting for approval is never in {@link dangling},
+   * because nothing about it started.
+   */
+  readonly pausedFor: PauseReason | undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -150,6 +160,11 @@ function readPausedHead(payload: unknown): NodeId | undefined {
   return typeof head === 'string' && head !== '' ? nodeId(head) : undefined
 }
 
+/** `run.paused`'s reason. A log written before approvals existed has none, which means `result`. */
+function readPauseReason(payload: unknown): PauseReason {
+  return isRecord(payload) && payload['waitingFor'] === 'approval' ? 'approval' : 'result'
+}
+
 /**
  * Folds a run's own events into what resume needs to know.
  *
@@ -167,6 +182,13 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
   let pausedToolCallId: ToolCallId | undefined
   let pausedHead: NodeId | undefined
   let pausedStepId: StepId | undefined
+  let pausedFor: PauseReason | undefined
+  const clearPause = (): void => {
+    pausedToolCallId = undefined
+    pausedHead = undefined
+    pausedStepId = undefined
+    pausedFor = undefined
+  }
 
   for (const event of events) {
     if (event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED) {
@@ -177,9 +199,7 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
       // `dangling` is deliberately not cleared with it: a run really can end
       // with a call whose result never got written, and that is the gap
       // reconciliation exists to find.
-      pausedToolCallId = undefined
-      pausedHead = undefined
-      pausedStepId = undefined
+      clearPause()
       continue
     }
     if (event.type === STEP_STARTED) {
@@ -191,11 +211,23 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
       pausedToolCallId = event.toolCallId
       pausedHead = readPausedHead(event.payload)
       pausedStepId = event.stepId
+      pausedFor = readPauseReason(event.payload)
       continue
     }
 
     const call = event.toolCallId
     if (call === undefined) continue
+
+    // A decision ends a wait for approval. A yes is followed by the call's
+    // own started and outcome events, which the rest of this fold reads.
+    if (
+      (event.type === TOOL_CALL_AUTHORIZED || event.type === TOOL_CALL_DENIED) &&
+      call === pausedToolCallId &&
+      pausedFor === 'approval'
+    ) {
+      clearPause()
+      continue
+    }
 
     if (event.type === TOOL_CALL_STARTED) {
       const intent = readIntent(event.payload)
@@ -220,11 +252,7 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
       event.type === TOOL_CALL_EXPIRED
     ) {
       open.delete(call)
-      if (call === pausedToolCallId) {
-        pausedToolCallId = undefined
-        pausedHead = undefined
-        pausedStepId = undefined
-      }
+      if (call === pausedToolCallId) clearPause()
     }
   }
 
@@ -236,6 +264,7 @@ export function reconcile(runId: RunId, events: readonly DurableEvent[]): RunSta
     pausedToolCallId,
     pausedHead,
     pausedStepId,
+    pausedFor,
   }
 }
 

@@ -34,6 +34,7 @@ export {
 
 export {
   toolRegistry,
+  type ApprovalRule,
   type EffectfulToolHandler,
   type ReadOnlyToolHandler,
   type ToolArguments,

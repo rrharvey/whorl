@@ -328,6 +328,29 @@ readonly declaration: EffectfulTool;
 readonly evalSpec?: EffectfulEvalSpec;
 ```
 
+##### needsApproval?
+
+```ts
+readonly needsApproval?: ApprovalRule;
+```
+
+Whether a person must approve a call before it runs. `true` asks for every
+call. A function asks only when it answers `true`, and is handed the
+call's arguments and the same context `run` would get. Left out, no call
+asks.
+
+A call that asks pauses the run before it starts and writes `run.paused`
+with `waitingFor: "approval"`. The answer comes back through `resumeTurn`
+as a `decision`. A yes runs the call, and a no gives the model an error
+result that says the call was declined. Under a replay no call asks,
+because the recording answers it.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolHandlerBase.needsApproval`
+
 #### Methods
 
 ##### run()
@@ -662,6 +685,29 @@ readonly declaration: ReadOnlyTool;
 ```ts
 readonly evalSpec?: ReadOnlyEvalSpec;
 ```
+
+##### needsApproval?
+
+```ts
+readonly needsApproval?: ApprovalRule;
+```
+
+Whether a person must approve a call before it runs. `true` asks for every
+call. A function asks only when it answers `true`, and is handed the
+call's arguments and the same context `run` would get. Left out, no call
+asks.
+
+A call that asks pauses the run before it starts and writes `run.paused`
+with `waitingFor: "approval"`. The answer comes back through `resumeTurn`
+as a `decision`. A yes runs the call, and a no gives the model an error
+result that says the call was declined. Under a replay no call asks,
+because the recording answers it.
+
+Not part of what the model sees, so it does not move `schemaVersion`.
+
+###### Inherited from
+
+`ToolHandlerBase.needsApproval`
 
 #### Methods
 
@@ -1024,6 +1070,19 @@ readonly tenantId: TenantId;
 ```
 
 ## Type Aliases
+
+### ApprovalRule
+
+```ts
+type ApprovalRule = boolean | ((args, context) => boolean | Promise<boolean>);
+```
+
+**`Stable`**
+
+When a call to a tool needs a person's approval: always, or when a function
+of the call's arguments and context says so.
+
+***
 
 ### EffectfulMissPolicy
 

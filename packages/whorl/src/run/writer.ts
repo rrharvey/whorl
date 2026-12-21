@@ -57,6 +57,7 @@ import {
   CONTEXT_COMPACTED,
   RUN_STATUS_CHANGED,
   RUN_STATUS_CHANGED_VERSION,
+  type PauseReason,
   type RunStatusChangedPayload,
   MODEL_OUTPUT_DELTA,
   MODEL_REASONING_DELTA,
@@ -460,12 +461,14 @@ export class RunWriter {
   async recordStatus(
     status: RunStatusChangedPayload['status'],
     toolCallId?: ToolCallId,
+    waitingFor?: PauseReason,
   ): Promise<void> {
     if (this.#parentRunId !== undefined) return
     const payload: RunStatusChangedPayload = {
       runId: this.runId,
       status,
       ...(toolCallId === undefined ? {} : { toolCallId }),
+      ...(waitingFor === undefined ? {} : { waitingFor }),
     }
     try {
       await this.#conversation.recordEvent(
