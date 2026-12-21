@@ -1,6 +1,6 @@
 # 0068. A turn, a model call and a tool call can each have a time limit
 
-**Status:** proposed. Recorded on 2026-12-21, for
+**Status:** accepted. Recorded on 2026-12-21, for
 [#124](https://github.com/rrharvey/whorl/issues/124).
 
 ## Context
