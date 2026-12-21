@@ -345,7 +345,11 @@ direct mid-run write).
 ##### recordStatus()
 
 ```ts
-recordStatus(status, toolCallId?): Promise<void>;
+recordStatus(
+   status, 
+   toolCallId?, 
+   waitingFor?
+): Promise<void>;
 ```
 
 Writes a `run.status.changed` marker to the conversation stream, so a
@@ -366,6 +370,10 @@ conversation's own run is the one a client should follow.
 ###### toolCallId?
 
 [`ToolCallId`](events.md#toolcallid)
+
+###### waitingFor?
+
+[`PauseReason`](#pausereason)
 
 ###### Returns
 
@@ -4151,6 +4159,16 @@ Borrowed, never opened here. Opening a second handle would take over from it.
 
 [`TurnRequest`](#turnrequest).[`conversation`](#conversation-2)
 
+##### decision?
+
+```ts
+readonly decision?: ToolCallDecision;
+```
+
+A person's answer, for a run that waits for approval of a call. A yes
+runs the call here, and a no hands the model an error result that says
+the call was declined. Give this or [result](#result), never both.
+
 ##### driver
 
 ```ts
@@ -4309,13 +4327,15 @@ readonly renderer: Renderer;
 
 [`TurnRequest`](#turnrequest).[`renderer`](#renderer-3)
 
-##### result
+##### result?
 
 ```ts
-readonly result: Omit<ToolResult, "slots">;
+readonly result?: Omit<ToolResult, "slots">;
 ```
 
-What the client got back. `isError` covers a refusal — that is a completion, not a failure.
+What the client got back, for a run that waits for a client-side tool's
+result. `isError` covers a refusal — that is a completion, not a failure.
+Give this or [decision](#decision-1), never both.
 
 A client cannot write slots, so the result has no `slots`. A slot's
 permissions are checked against who chose the change, and a client
@@ -4408,7 +4428,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 readonly toolCallId: ToolCallId;
 ```
 
-The suspended call this result answers.
+The suspended call this answers.
 
 ##### tools?
 
@@ -4540,6 +4560,17 @@ the same way any other stale head is.
 ```ts
 readonly stepIndex: number;
 ```
+
+##### waitingFor?
+
+```ts
+readonly waitingFor?: PauseReason;
+```
+
+What the run waits for. `result` is a client-side tool's answer, after a
+`tool.call.started`. `approval` is a person's decision on a call that has
+not started. Left out on a log written before approvals existed, which
+means `result`.
 
 ***
 
@@ -4681,6 +4712,17 @@ readonly lastStepIndex: number;
 
 The highest `stepIndex` a `step.started` announced, or -1 for none.
 
+##### pausedFor
+
+```ts
+readonly pausedFor: PauseReason | undefined;
+```
+
+What the pause waits for, paired with [pausedToolCallId](#pausedtoolcallid): a
+client-side tool's `result`, or a person's `approval` of a call that has
+not started. A call waiting for approval is never in [dangling](#dangling),
+because nothing about it started.
+
 ##### pausedHead
 
 ```ts
@@ -4766,7 +4808,17 @@ readonly status: "running" | "paused" | "finished";
 readonly toolCallId?: ToolCallId;
 ```
 
-Set when `status` is `paused`: the client-side call the run is waiting on.
+Set when `status` is `paused`: the call the run is waiting on.
+
+##### waitingFor?
+
+```ts
+readonly waitingFor?: PauseReason;
+```
+
+Set when `status` is `paused`: whether the run waits for a client-side
+tool's `result` or for a person's `approval`. Left out on a log written
+before approvals existed, which means `result`.
 
 ***
 
@@ -5329,12 +5381,11 @@ Lands on `context.assembled` as `systemPromptVersion`.
 
 **`Stable`**
 
-The framework acted on an approval decision and the call may run.
+A call to a tool that sets `needsApproval` may run.
 
-The decision itself is an `approval.*` event; this records acting on it, and
-the two are linked by `causedBy`. They are sequential, not synonyms.
-
-Nothing writes one yet. Pass 1 has no approval gate, so a declared tool goes
+`human` means a person said yes, and the event's envelope names who as its
+principal. `policy` means the tool's approval function answered that this
+call needs no one. A tool without `needsApproval` writes neither, and goes
 straight from requested to started.
 
 #### Properties
@@ -5455,6 +5506,32 @@ What each write came to is on its own `context.state.appended` or
 `context.state.denied` event. This field is what the tool asked for, kept
 on the run's stream so a replay can ask for the same writes. Optional, and
 the version stays at 1: a record written before it existed wrote nothing.
+
+***
+
+### ToolCallDecision
+
+**`Stable`**
+
+A person's answer to a call that waited for approval.
+
+#### Properties
+
+##### approved
+
+```ts
+readonly approved: boolean;
+```
+
+`true` runs the call. `false` declines it, and the model reads that it was declined.
+
+##### reason?
+
+```ts
+readonly reason?: string;
+```
+
+Why the person declined. The model reads it in the call's error result.
 
 ***
 
@@ -6083,8 +6160,9 @@ How many steps ran, counting from 1.
 
 **`Stable`**
 
-The run is waiting on a client-side tool. `run.paused` is durable, so the
-process may exit here — resume rebuilds this same position from the log.
+The run is waiting on a client-side tool's result, or on a person's approval
+of a call. `run.paused` is durable, so the process may exit here — resume
+rebuilds this same position from the log.
 
 #### Properties
 
@@ -6113,6 +6191,14 @@ readonly status: "suspended";
 ```ts
 readonly toolCallId: ToolCallId;
 ```
+
+##### waitingFor
+
+```ts
+readonly waitingFor: PauseReason;
+```
+
+What the run waits for: the client's `result`, or a person's `approval`.
 
 ## Type Aliases
 
@@ -6746,6 +6832,18 @@ The `model.response.failed` event.
 
 ***
 
+### PauseReason
+
+```ts
+type PauseReason = "result" | "approval";
+```
+
+**`Stable`**
+
+What a paused run waits for: a client-side tool's `result`, or an `approval`.
+
+***
+
 ### PlacementPolicy
 
 ```ts
@@ -7348,7 +7446,8 @@ type: denied means the framework refused, failed means the tool broke.
 
 The loop writes one with code `unknown-tool` when the model names a tool
 nothing declared, and one with `tool-not-offered` when the model names a
-declared tool that its step's settings left out.
+declared tool that its step's settings left out. A call a person declined
+gets one with code `declined`, written as the person who answered.
 
 ***
 
@@ -8377,8 +8476,11 @@ function resumeTurn(request): Promise<TurnResult>;
 
 **`Stable`**
 
-Submits a client's result for a suspended call and, if the run has more to
-do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+Answers a suspended call and, if the run has more to do, continues it — the
+same step loop `runTurn` runs, picked up mid-run.
+
+A run waiting for a client-side tool takes a `result`. A run waiting for
+approval takes a `decision`, and a yes runs the call before the run goes on.
 
 #### Parameters
 

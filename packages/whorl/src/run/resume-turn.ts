@@ -26,11 +26,7 @@ import {
   type ToolCallId,
 } from '../events/index.js'
 import type { StreamId } from '../log/index.js'
-import type {
-  ToolDeclaration,
-  ToolRegistry,
-  ToolResult,
-} from '../tools/index.js'
+import type { ToolDeclaration, ToolRegistry, ToolResult } from '../tools/index.js'
 import { inlineText } from './content.js'
 import { DEFAULT_POLICY } from './default.js'
 import {

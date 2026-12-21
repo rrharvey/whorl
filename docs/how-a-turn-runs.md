@@ -147,7 +147,9 @@ TypeScript narrows the result to the fields that case carries.
   last model response.
 - **`'failed'`:** `code` and `message` say why, and `head` names the partial answer when
   one reached the conversation.
-- **`'suspended'`:** the run waits on a client-side tool, named by `toolCallId`.
+- **`'suspended'`:** the run waits on the call named by `toolCallId`. `waitingFor` says
+  for what: `result` for a client-side tool, or `approval` for a call a person must
+  approve first ([`approving-tool-calls.md`](./approving-tool-calls.md)).
 
 ## Reading it back
 

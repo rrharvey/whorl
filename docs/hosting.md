@@ -37,7 +37,7 @@ returns.
 | `POST /conversations/:id/deletion` | Marks the conversation deleted ([`deleting-a-conversation.md`](./deleting-a-conversation.md))                                |
 | `GET /conversations/:id/stream`    | The live event stream, over server-sent events                                                                               |
 | `POST /runs/:id/tool-result`       | Submits a [client-side tool](./client-side-tools.md)'s answer; `resumeTurn` continues the run                                |
-| `POST /runs/:id/tool-decision`     | Approves or declines a [call that waits for approval](./approving-tool-calls.md); `resumeTurn` continues the run              |
+| `POST /runs/:id/tool-decision`     | Approves or declines a [call that waits for approval](./approving-tool-calls.md); `resumeTurn` continues the run             |
 | `POST /runs/:id/cancel`            | Cancels a running turn                                                                                                       |
 | `GET /runs/:id`                    | Reads one run's events back                                                                                                  |
 

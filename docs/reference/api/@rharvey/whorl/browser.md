@@ -1585,6 +1585,16 @@ The run currently answering in a conversation, as the browser client sees it.
 readonly finished: boolean;
 ```
 
+##### pausedFor
+
+```ts
+readonly pausedFor: "result" | "approval" | undefined;
+```
+
+What the paused run waits for: a client-side tool's `result`, which
+`answerToolCall` sends, or a person's `approval`, which `decideToolCall`
+sends. `undefined` when the run is not paused.
+
 ##### pausedToolCallId
 
 ```ts
@@ -1761,6 +1771,35 @@ close(): void;
 ###### Returns
 
 `void`
+
+##### decideToolCall()
+
+```ts
+decideToolCall(toolCallId, decision): Promise<void>;
+```
+
+Approves or declines the call the active run waits on, when its
+`pausedFor` is `approval`. A `reason` on a no reaches the model.
+
+###### Parameters
+
+###### toolCallId
+
+[`ToolCallId`](events.md#toolcallid)
+
+###### decision
+
+###### approved
+
+`boolean`
+
+###### reason?
+
+`string`
+
+###### Returns
+
+`Promise`\<`void`\>
 
 ##### getState()
 

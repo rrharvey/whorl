@@ -4,7 +4,7 @@
 
 This guide takes you from an empty folder to an agent you can chat with. Then it shows the
 four things you are most likely to add, in the order you will probably need them. It is
-written against Whorl 0.2.0.
+written against Whorl 0.3.0.
 
 You write two files. `src/agent.ts` describes the agent: its model, its system prompt and
 its tools. `whorl.config.ts` says how to run that agent on your machine. Whorl supplies everything else, including the
@@ -166,6 +166,10 @@ What else to set depends on what the tool does:
   which means it is safe to call the tool again with the same key. With `false`, the
   label is `unknown-outcome`. Whorl never calls the tool again itself. Your host decides
   what to do with the label.
+- **A person must say yes first**, like a tool that deletes a note. Set
+  `needsApproval: true`, or a function that answers for each call. The run pauses
+  before the call starts, and runs it only once a person approves
+  ([`approving-tool-calls.md`](./approving-tool-calls.md)).
 - **Its result must stay visible**, like a document the model opened. When a conversation
   gets too long for the model, Whorl drops the oldest turns from the request, and tool
   results go with them. Set `keepNewestResults` to a number, and Whorl keeps that many of

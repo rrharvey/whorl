@@ -25,7 +25,7 @@ import { SqliteDriver } from '../sqlite/index.js'
 import {
   toolRegistry,
   type ApprovalRule,
-  type ToolDeclaration,
+  type EffectfulTool,
   type ToolHandler,
 } from '../tools/index.js'
 import { tool } from '../agent/tool.js'
@@ -74,7 +74,7 @@ const DELETE_CALL = {
   arguments: inlineText('{"title":"groceries"}', ['tool-io'], 'application/json'),
 }
 
-const DELETE_NOTE: ToolDeclaration = {
+const DELETE_NOTE: EffectfulTool = {
   name: 'delete_note',
   description: 'Deletes a note by its title.',
   inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
@@ -267,9 +267,7 @@ describe('a call that needs approval', () => {
     })
     expect(both).toMatchObject({ status: 'failed', code: 'bad-answer' })
     // Neither refusal touched the run, so it still waits.
-    expect(reconcile(paused.runId, await runEvents(store, paused.runId)).pausedFor).toBe(
-      'approval',
-    )
+    expect(reconcile(paused.runId, await runEvents(store, paused.runId)).pausedFor).toBe('approval')
   })
 
   it('asks only when the rule says so, and records a pass as policy', async () => {
@@ -335,7 +333,7 @@ describe('a call that needs approval', () => {
   it('takes a rule from tool(), with the arguments its schema checked', async () => {
     const store = driver()
     const conversation = await asked(store)
-    const asked_: string[] = []
+    const titles: string[] = []
     const handler = tool({
       name: 'delete_note',
       description: 'Deletes a note by its title.',
@@ -343,7 +341,7 @@ describe('a call that needs approval', () => {
       effectful: true,
       honorsIdempotencyKey: true,
       needsApproval: (args) => {
-        asked_.push(String(args['title']))
+        titles.push(String(args['title']))
         return true
       },
       run: () => 'deleted',
@@ -352,7 +350,7 @@ describe('a call that needs approval', () => {
     const result = await runTurn(request(store, conversation, handler))
 
     expect(result).toMatchObject({ status: 'suspended', waitingFor: 'approval' })
-    expect(asked_).toStrictEqual(['groceries'])
+    expect(titles).toStrictEqual(['groceries'])
   })
 
   it('leaves needsApproval off a tool() that does not ask', () => {

@@ -127,7 +127,9 @@ You do not write a chat loop. The web UI gives you four actions:
 - **Reply from a past message.** "Reply here" starts a fork, a new branch from that
   message.
 - **Answer a waiting tool.** A run that waits on a client-side tool shows the tool's
-  arguments and a form. Your answer resumes the run, as the client would.
+  arguments and a form. Your answer resumes the run, as the client would. A run that
+  waits for [approval](./approving-tool-calls.md) shows Approve and Decline instead, with
+  a box for the reason the model reads on a decline.
 
 ### What each run line tells you
 

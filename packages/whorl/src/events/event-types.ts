@@ -87,7 +87,7 @@ export const EVENT_TYPES = [
     entity: 'Run',
     stream: 'run',
     durability: 'durable',
-    summary: 'A run stopped to wait for a client-side tool result',
+    summary: "A run stopped to wait for a client-side tool's result or a person's approval",
   },
   {
     type: 'run.status.changed',

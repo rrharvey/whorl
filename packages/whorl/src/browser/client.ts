@@ -302,7 +302,12 @@ export function createConversationClient(options: ConversationClientOptions): Co
       event.runId !== undefined &&
       event.runId === activeRun.runId
     ) {
-      activeRun = { ...activeRun, finished: true, pausedToolCallId: undefined, pausedFor: undefined }
+      activeRun = {
+        ...activeRun,
+        finished: true,
+        pausedToolCallId: undefined,
+        pausedFor: undefined,
+      }
       // Drops the host's tail on a finished run's stream, so a long-lived
       // page holds a run subscription only while a run is in flight.
       subscription.setRunId(undefined)

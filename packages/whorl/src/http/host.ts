@@ -1199,7 +1199,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
       conversationId: conversationId(requireString(fields, 'conversationId')),
     }
     const answeredCallId = toolCallId(requireString(fields, 'toolCallId'))
-    const answer =
+    const answered =
       kind === 'result' ? { result: readToolResult(fields) } : { decision: readDecision(fields) }
     const targetRunId = runId(runIdParam)
     const liveKey = liveRunKey(scope.tenantId, targetRunId)
@@ -1255,7 +1255,7 @@ export function createHttpHost(options: HttpHostOptions): HttpHost {
         ...(caller.hostContext === undefined ? {} : { hostContext: caller.hostContext }),
         runId: targetRunId,
         toolCallId: answeredCallId,
-        ...answer,
+        ...answered,
         now,
         signal: controller.signal,
         sink: (event) => publishClientEvent(key, event),

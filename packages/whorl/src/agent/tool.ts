@@ -67,10 +67,7 @@ interface ToolSpecBase<HostContext, Schema extends ToolInputSchema> {
    */
   readonly needsApproval?:
     | boolean
-    | ((
-        args: ArgumentsOf<Schema>,
-        context: ToolContext<HostContext>,
-      ) => boolean | Promise<boolean>)
+    | ((args: ArgumentsOf<Schema>, context: ToolContext<HostContext>) => boolean | Promise<boolean>)
   /**
    * Runs the call. `context.host` is the value the host passed for this turn,
    * typed by the tool's `HostContext` parameter.
