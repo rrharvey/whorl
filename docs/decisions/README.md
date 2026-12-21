@@ -99,3 +99,4 @@ below. Link the record from the page that describes the behavior.
 | [0063](./0063-mcp-tools-are-listed-once-and-treated-as-effectful.md)     | MCP tools are listed once, and run as effectful until the host says otherwise |
 | [0064](./0064-a-step-can-require-a-reply-that-matches-a-schema.md)       | A step can require a reply that matches a schema                              |
 | [0065](./0065-the-http-host-is-same-origin-by-default.md)                | The HTTP host is same-origin by default, and names the origins it allows      |
+| [0067](./0067-images-and-files-reach-the-model-as-bytes-from-the-log.md) | Images and files reach the model as bytes from the log                        |
