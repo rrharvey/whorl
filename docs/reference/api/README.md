@@ -12,6 +12,7 @@
 - [@rharvey/whorl-postgres/stores](@rharvey/whorl-postgres/stores.md)
 - [@rharvey/whorl-testing](@rharvey/whorl-testing.md)
 - [@rharvey/whorl-testing/advanced](@rharvey/whorl-testing/advanced.md)
+- [@rharvey/whorl-testing/providers](@rharvey/whorl-testing/providers.md)
 - [@rharvey/whorl-testing/stores](@rharvey/whorl-testing/stores.md)
 - [@rharvey/whorl-testing/stores/advanced](@rharvey/whorl-testing/stores/advanced.md)
 - [@rharvey/whorl](@rharvey/whorl.md)

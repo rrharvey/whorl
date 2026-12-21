@@ -1,0 +1,76 @@
+{
+  "name": "tool-call",
+  "input": {
+    "model": "gpt-6.2-sol",
+    "blocks": [
+      {
+        "role": "system",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "You help people plan a day outdoors. Keep answers short."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "nodeId": "n1",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Is tomorrow good for a picnic in Oslo?"
+          }
+        ]
+      }
+    ],
+    "sampling": {
+      "maxOutputTokens": 2000
+    },
+    "tools": [
+      {
+        "name": "get_weather",
+        "description": "The weather forecast for a city.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string",
+              "description": "The city name."
+            }
+          },
+          "required": ["city"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "toolChoice": {
+      "kind": "tool",
+      "name": "get_weather"
+    }
+  },
+  "request": "{\"model\":\"gpt-6.2-sol\",\"store\":false,\"max_output_tokens\":2000,\"input\":[{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"input_text\",\"text\":\"You help people plan a day outdoors. Keep answers short.\"}]},{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Is tomorrow good for a picnic in Oslo?\"}]}],\"tools\":[{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"strict\":false}],\"tool_choice\":{\"type\":\"function\",\"name\":\"get_weather\"},\"prompt_cache_options\":{\"mode\":\"explicit\"}}",
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream"
+    },
+    "body": "event: response.created\ndata: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"input_transformations\":[],\"id\":\"resp_01691903672edbea016b29875004f087d1ac63a61f0c602a02\",\"object\":\"response\",\"created_at\":1797883728,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-6.2-sol\",\"access_programs\":{\"cyber\":\"standard\"},\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"output_schema\":null,\"strict\":false}],\"tool_choice\":{\"type\":\"function\",\"name\":\"get_weather\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"prompt_cache_options\":{\"ttl\":\"30m\",\"mode\":\"explicit\"},\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":1.0,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":false,\"metadata\":{},\"max_output_tokens\":2000,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.in_progress\ndata: {\"type\":\"response.in_progress\",\"sequence_number\":1,\"response\":{\"input_transformations\":[],\"id\":\"resp_01691903672edbea016b29875004f087d1ac63a61f0c602a02\",\"object\":\"response\",\"created_at\":1797883728,\"completed_at\":null,\"status\":\"in_progress\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-6.2-sol\",\"access_programs\":{\"cyber\":\"standard\"},\"previous_response_id\":null,\"instructions\":null,\"output\":[],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"output_schema\":null,\"strict\":false}],\"tool_choice\":{\"type\":\"function\",\"name\":\"get_weather\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"prompt_cache_options\":{\"ttl\":\"30m\",\"mode\":\"explicit\"},\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":1.0,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":null,\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":false,\"metadata\":{},\"max_output_tokens\":2000,\"max_tool_calls\":null,\"service_tier\":\"auto\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"sequence_number\":2,\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"call_id\":\"call_a14fcbc5ba4e48c3979f4ceef3a8b17a\",\"name\":\"get_weather\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":3,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"{\\\"\",\"obfuscation\":\"39PdzjrMmvzell\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":4,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"city\",\"obfuscation\":\"wyhtf8tqWzbx\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":5,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"\\\":\\\"\",\"obfuscation\":\"w1f770ut2ghFr\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":6,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"Os\",\"obfuscation\":\"82q11VTn1LBjLO\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":7,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"lo\",\"obfuscation\":\"iFKZ6ecxHPM64Y\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"sequence_number\":8,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"delta\":\"\\\"}\",\"obfuscation\":\"cleeP1ERM75mEO\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"sequence_number\":9,\"item_id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"output_index\":0,\"arguments\":\"{\\\"city\\\":\\\"Oslo\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"sequence_number\":10,\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"call_id\":\"call_a14fcbc5ba4e48c3979f4ceef3a8b17a\",\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Oslo\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"sequence_number\":11,\"response\":{\"input_transformations\":[],\"id\":\"resp_01691903672edbea016b29875004f087d1ac63a61f0c602a02\",\"object\":\"response\",\"created_at\":1797883728,\"completed_at\":1797883729,\"status\":\"completed\",\"background\":false,\"frequency_penalty\":0.0,\"presence_penalty\":0.0,\"moderation\":null,\"model\":\"gpt-6.2-sol\",\"access_programs\":{\"cyber\":\"standard\"},\"previous_response_id\":null,\"instructions\":null,\"output\":[{\"type\":\"function_call\",\"id\":\"fc_01691903672edbea016b298751bce087d1a3cc8e3f080c7fc3\",\"call_id\":\"call_a14fcbc5ba4e48c3979f4ceef3a8b17a\",\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Oslo\\\"}\",\"status\":\"completed\"}],\"error\":null,\"incomplete_details\":null,\"tools\":[{\"type\":\"function\",\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false},\"output_schema\":null,\"strict\":false}],\"tool_choice\":{\"type\":\"function\",\"name\":\"get_weather\"},\"parallel_tool_calls\":true,\"prompt_cache_key\":null,\"prompt_cache_retention\":\"24h\",\"prompt_cache_options\":{\"ttl\":\"30m\",\"mode\":\"explicit\"},\"text\":{\"format\":{\"type\":\"text\"},\"verbosity\":\"medium\"},\"top_p\":1.0,\"top_logprobs\":0,\"temperature\":1.0,\"reasoning\":{\"context\":\"all_turns\",\"effort\":\"medium\",\"summary\":null,\"mode\":\"standard\"},\"user\":null,\"usage\":{\"input_tokens\":73,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":0,\"cache_write_tokens_details\":{\"ttl_30m_tokens\":0,\"ttl_12h_tokens\":0}},\"output_tokens\":19,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":92},\"tool_usage\":{\"image_gen\":{\"input_tokens\":0,\"output_tokens\":0,\"total_tokens\":0,\"input_tokens_details\":{\"text_tokens\":0,\"image_tokens\":0},\"output_tokens_details\":{\"image_tokens\":0,\"text_tokens\":0}},\"web_search\":{\"num_requests\":0}},\"safety_identifier\":null,\"store\":false,\"metadata\":{},\"max_output_tokens\":2000,\"max_tool_calls\":null,\"service_tier\":\"default\",\"truncation\":\"disabled\",\"image\":{\"context_compression\":\"disabled\"}}}\n\n"
+  },
+  "expected": {
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "get_weather",
+        "arguments": "{\"city\":\"Oslo\"}"
+      }
+    ],
+    "stopReason": "tool-use",
+    "usage": {
+      "inputTokens": 73,
+      "outputTokens": 19,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    }
+  }
+}

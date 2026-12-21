@@ -1,0 +1,75 @@
+{
+  "name": "tool-call",
+  "input": {
+    "model": "gpt-4.1-mini",
+    "blocks": [
+      {
+        "role": "system",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "You help people plan a day outdoors. Keep answers short."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "nodeId": "n1",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Is tomorrow good for a picnic in Oslo?"
+          }
+        ]
+      }
+    ],
+    "sampling": {
+      "maxOutputTokens": 2000
+    },
+    "tools": [
+      {
+        "name": "get_weather",
+        "description": "The weather forecast for a city.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string",
+              "description": "The city name."
+            }
+          },
+          "required": ["city"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "toolChoice": {
+      "kind": "tool",
+      "name": "get_weather"
+    }
+  },
+  "request": "{\"model\":\"gpt-4.1-mini\",\"messages\":[{\"role\":\"system\",\"content\":\"You help people plan a day outdoors. Keep answers short.\"},{\"role\":\"user\",\"content\":\"Is tomorrow good for a picnic in Oslo?\"}],\"max_tokens\":2000,\"tools\":[{\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false}}}],\"tool_choice\":{\"type\":\"function\",\"function\":{\"name\":\"get_weather\"}}}",
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "body": "data: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"call_0ZewVs9fOCN9KYj7zm0MKXMJ\",\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"arguments\":\"\"}}],\"refusal\":null},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"Hri\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"64xYX1FyOP3ga\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"city\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"9Bmph6IL3uDk\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"MlYImvutvSO\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"Os\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"nTqmIXchJAUyaP\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"lo\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"YIWvkl9RFCIp0G\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"usage\":null,\"obfuscation\":\"iTsrJGaEYKpkZ\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"stop\"}],\"usage\":null,\"obfuscation\":\"P6rt\"}\n\ndata: {\"id\":\"chatcmpl-Exdyft7zd1Eckdx3sgkE0PBN1QXla\",\"object\":\"chat.completion.chunk\",\"created\":1797883733,\"model\":\"gpt-4.1-mini-2025-04-14\",\"service_tier\":\"default\",\"system_fingerprint\":\"fp_30c954d069\",\"choices\":[],\"usage\":{\"prompt_tokens\":79,\"completion_tokens\":6,\"total_tokens\":85,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0},\"completion_tokens_details\":{\"reasoning_tokens\":0,\"audio_tokens\":0,\"accepted_prediction_tokens\":0,\"rejected_prediction_tokens\":0}},\"obfuscation\":\"xcQB8vPwMs\"}\n\ndata: [DONE]\n\n"
+  },
+  "expected": {
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "get_weather",
+        "arguments": "{\"city\":\"Oslo\"}"
+      }
+    ],
+    "stopReason": "tool-use",
+    "usage": {
+      "inputTokens": 79,
+      "outputTokens": 6,
+      "cacheReadTokens": 0,
+      "reasoningTokens": 0
+    }
+  }
+}

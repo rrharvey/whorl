@@ -40,3 +40,21 @@ Advanced. Imported from `@rharvey/whorl-testing/stores/advanced`. The [reference
 
 - interface `HostRecordStoreFamily`: What a host record store hands the shared tests: a way to open fresh storage and a store on top of it.
 - function `runHostRecordStoreConformance(name: string, family: HostRecordStoreFamily<TStorage>): void`: Registers the shared vitest cases that every host record store must pass.
+
+## @rharvey/whorl-testing/providers
+
+Stable. Imported from `@rharvey/whorl-testing/providers`. The [reference page](../../docs/reference/api/@rharvey/whorl-testing/providers.md) has the full comments.
+
+- interface `ExpectedResponse`: What the adapter should make of a recorded response.
+- interface `ExpectedToolCall`: A tool call the response should come to.
+- interface `FixtureInput`: A request to record, with the name its fixture goes by.
+- interface `ProviderConformanceOptions`: Settings for runProviderConformance.
+- type `ProviderFactory`: Builds a provider whose adapter talks through the harness.
+- interface `ProviderFixture`: One recorded request and answer.
+- function `providerFixtureInputs(model: string): readonly FixtureInput[]`: The standard requests for a model: `text`, `tool-call` and `tool-result`.
+- interface `ProviderHarness`: What the kit hands a provider in place of the network, the clock and the timer.
+- function `readProviderFixtures(directory: string | URL): readonly ProviderFixture[]`: Reads every `*.json` file in a folder as a fixture, sorted by file name.
+- interface `RecordedResponse`: An HTTP response as the provider sent it.
+- function `recordProviderFixture(factory: ProviderFactory, name: string, input: RenderInput): Promise<ProviderFixture>`: Sends one real request and returns it as a fixture.
+- function `runProviderConformance(name: string, factory: ProviderFactory, options: ProviderConformanceOptions): void`: Registers the provider conformance cases under one `describe` block.
+- function `writeProviderFixture(directory: string | URL, fixture: ProviderFixture): string`: Writes a fixture as indented JSON with a trailing newline, the form readProviderFixtures reads back.

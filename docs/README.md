@@ -70,20 +70,21 @@ Test a change against recorded conversations before it ships.
 
 How Whorl works inside, beyond the reading path. Read these to change Whorl or to debug below the API.
 
-| Document                                                           | What it covers                                                            |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps              |
-| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay              |
-| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                         |
-| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why           |
-| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags |
-| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped            |
-| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers |
-| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream        |
-| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection          |
-| [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                         |
-| [`writing.md`](./writing.md)                                       | How to write a page: five targets and one example per kind of page        |
-| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision            |
+| Document                                                           | What it covers                                                                      |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| [`event-log.md`](./event-log.md)                                   | Who writes the log, who reads it, and what each reader keeps                        |
+| [`conversation.md`](./conversation.md)                             | The message tree, slots, and how state is computed by replay                        |
+| [`default-assembly-policy.md`](./default-assembly-policy.md)       | The framework's own assembly policy, rule by rule                                   |
+| [`provider-caching.md`](./provider-caching.md)                     | Where the policy marks the cached front of the request, and why                     |
+| [`writing-a-provider.md`](./writing-a-provider.md)                 | Connecting a new model API: the renderer, the adapter, and the kit that checks them |
+| [`slot-content-trust.md`](./slot-content-trust.md)                 | How slot content is tagged as data, and the notice that explains the tags           |
+| [`streaming-and-interruption.md`](./streaming-and-interruption.md) | Delta order, and output the user saw before a response stopped                      |
+| [`storage.md`](./storage.md)                                       | The driver interface a host implements, and the SQLite and memory drivers           |
+| [`storage-queries.md`](./storage-queries.md)                       | Listing streams, conversations, and tenants, and watching a stream                  |
+| [`checkpoints-and-rebuilds.md`](./checkpoints-and-rebuilds.md)     | Reader bookmarks, the deletion gate, and rebuilding a projection                    |
+| [`glossary.md`](./glossary.md)                                     | Every Whorl term, defined in one or two sentences                                   |
+| [`writing.md`](./writing.md)                                       | How to write a page: five targets and one example per kind of page                  |
+| [`decisions/`](./decisions/README.md)                              | Why Whorl works the way it does, one short record per decision                      |
 
 ## Reference
 

@@ -1,0 +1,75 @@
+{
+  "name": "tool-call",
+  "input": {
+    "model": "claude-sonnet-5",
+    "blocks": [
+      {
+        "role": "system",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "You help people plan a day outdoors. Keep answers short."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "nodeId": "n1",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Is tomorrow good for a picnic in Oslo?"
+          }
+        ]
+      }
+    ],
+    "sampling": {
+      "maxOutputTokens": 2000
+    },
+    "tools": [
+      {
+        "name": "get_weather",
+        "description": "The weather forecast for a city.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string",
+              "description": "The city name."
+            }
+          },
+          "required": ["city"],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "toolChoice": {
+      "kind": "tool",
+      "name": "get_weather"
+    }
+  },
+  "request": "{\"model\":\"claude-sonnet-5\",\"max_tokens\":2000,\"system\":[{\"type\":\"text\",\"text\":\"You help people plan a day outdoors. Keep answers short.\"}],\"messages\":[{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Is tomorrow good for a picnic in Oslo?\"}]}],\"tools\":[{\"name\":\"get_weather\",\"description\":\"The weather forecast for a city.\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\",\"description\":\"The city name.\"}},\"required\":[\"city\"],\"additionalProperties\":false}}],\"tool_choice\":{\"type\":\"tool\",\"name\":\"get_weather\"},\"thinking\":{\"type\":\"disabled\"}}",
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream; charset=utf-8"
+    },
+    "body": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_01Pic9nicXq3\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":402,\"cache_creation_input_tokens\":0,\"cache_read_input_tokens\":0,\"output_tokens\":1}}}\n\nevent: ping\ndata: {\"type\":\"ping\"}\n\nevent: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_01Weather9Oslo\",\"name\":\"get_weather\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"city\\\": \"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"Oslo\\\"}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":38}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+  },
+  "expected": {
+    "text": "",
+    "toolCalls": [
+      {
+        "name": "get_weather",
+        "arguments": "{\"city\": \"Oslo\"}"
+      }
+    ],
+    "stopReason": "tool-use",
+    "usage": {
+      "inputTokens": 402,
+      "outputTokens": 38,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0
+    }
+  }
+}
