@@ -32,8 +32,12 @@ own API and 5 MB on Bedrock.
   and `uploads.mediaTypes` (default: PNG, JPEG, GIF, WebP, PDF and `text/*`).
 - **How it is rendered.** Before the decide pass, the run reads every blob on the path.
   `text/*` renders as text. Anything else becomes a new `media` rendered part holding the
-  media type, name, hash and base64 bytes, and each renderer writes its provider's shape.
-  The default policy's version goes up.
+  media type, name, size and base64 bytes, and each renderer writes its provider's shape.
+  The policy and renderer versions stay, because every step they built before builds the
+  same bytes.
+- **How it is counted.** The budget counts a media part by a stand-in weight, never by
+  its base64: an image as 1,600 tokens, any other file a tenth of its size and never
+  less than an image.
 - **What Whorl checks.** A renderer refuses a media type its provider cannot take, with
   `unsupported-media`, before any call. Size and count limits are left to the provider's
   error, as with other settings a model rejects, because they vary by platform and model.

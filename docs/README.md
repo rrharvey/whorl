@@ -28,6 +28,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
 | [`structured-replies.md`](./structured-replies.md)               | A reply that must be JSON of a set shape, and what happens when it is not          |
+| [`images-and-files.md`](./images-and-files.md)                   | Sending the model images, PDFs and text files with a message                       |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
 | [`client-side-tools.md`](./client-side-tools.md)                 | Tools the browser runs, such as a confirm dialog, that pause the run               |
 | [`approving-tool-calls.md`](./approving-tool-calls.md)           | A tool call that waits for a person's yes before it runs                           |
