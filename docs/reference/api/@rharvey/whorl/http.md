@@ -644,6 +644,29 @@ What every host takes, however many agents it serves.
 
 #### Properties
 
+##### allowedOrigins?
+
+```ts
+readonly allowedOrigins?: readonly string[] | "*";
+```
+
+The web origins whose pages may call this host from a browser. Unset, or
+an empty list, means only pages served from the host's own origin can: the
+host sends no cross-origin (CORS) headers, so a browser refuses every
+other page.
+
+A list names exact origins, such as `https://app.example.com`, with no
+path. A request from a listed origin gets that origin back with
+`Access-Control-Allow-Credentials: true`, so the browser sends its cookies.
+A malformed entry, or one with a path, throws a `TypeError` when the host
+is created.
+
+`'*'` lets a page on any origin call the host, and the browser then sends
+no cookies. It suits a host whose callers prove who they are with a token
+in a header. It does not suit a host that trusts where a request comes
+from, such as one on localhost behind `insecureLocalDevIdentity()`,
+because any website the user has open could call it.
+
 ##### basePath?
 
 ```ts
@@ -819,6 +842,33 @@ readonly agents: Readonly<Record<string, HttpHostAgent>>;
 ```
 
 Every agent this host serves, by name.
+
+##### allowedOrigins?
+
+```ts
+readonly allowedOrigins?: readonly string[] | "*";
+```
+
+The web origins whose pages may call this host from a browser. Unset, or
+an empty list, means only pages served from the host's own origin can: the
+host sends no cross-origin (CORS) headers, so a browser refuses every
+other page.
+
+A list names exact origins, such as `https://app.example.com`, with no
+path. A request from a listed origin gets that origin back with
+`Access-Control-Allow-Credentials: true`, so the browser sends its cookies.
+A malformed entry, or one with a path, throws a `TypeError` when the host
+is created.
+
+`'*'` lets a page on any origin call the host, and the browser then sends
+no cookies. It suits a host whose callers prove who they are with a token
+in a header. It does not suit a host that trusts where a request comes
+from, such as one on localhost behind `insecureLocalDevIdentity()`,
+because any website the user has open could call it.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`allowedOrigins`](#allowedorigins)
 
 ##### basePath?
 
@@ -1081,6 +1131,33 @@ readonly agents?: undefined;
 ```
 
 Absent: a host with `agents` uses [MultiAgentHostOptions](#multiagenthostoptions).
+
+##### allowedOrigins?
+
+```ts
+readonly allowedOrigins?: readonly string[] | "*";
+```
+
+The web origins whose pages may call this host from a browser. Unset, or
+an empty list, means only pages served from the host's own origin can: the
+host sends no cross-origin (CORS) headers, so a browser refuses every
+other page.
+
+A list names exact origins, such as `https://app.example.com`, with no
+path. A request from a listed origin gets that origin back with
+`Access-Control-Allow-Credentials: true`, so the browser sends its cookies.
+A malformed entry, or one with a path, throws a `TypeError` when the host
+is created.
+
+`'*'` lets a page on any origin call the host, and the browser then sends
+no cookies. It suits a host whose callers prove who they are with a token
+in a header. It does not suit a host that trusts where a request comes
+from, such as one on localhost behind `insecureLocalDevIdentity()`,
+because any website the user has open could call it.
+
+###### Inherited from
+
+[`HttpHostSharedOptions`](#httphostsharedoptions).[`allowedOrigins`](#allowedorigins)
 
 ##### assembly
 
