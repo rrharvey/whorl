@@ -189,6 +189,17 @@ describe('chatCompletionsAdapter', () => {
     expect(response.stopReason).toBe('tool-use')
   })
 
+  it('reads a refusal as its text, stopped as a refusal', async () => {
+    const client = fake([
+      delta({ refusal: 'I cannot ' }),
+      delta({ refusal: 'help with that.' }, 'stop'),
+      usageChunk(),
+    ])
+    const response = await adapter(client).send(REQUEST, {})
+    expect(response.stopReason).toBe('refusal')
+    expect(response.parts).toMatchObject([{ data: 'I cannot help with that.' }])
+  })
+
   it('reads a response cut off by its limit as max-tokens', async () => {
     const client = fake([delta({ content: 'Half' }, 'length'), usageChunk()])
     expect((await adapter(client).send(REQUEST, {})).stopReason).toBe('max-tokens')

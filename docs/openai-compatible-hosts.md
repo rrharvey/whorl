@@ -100,6 +100,7 @@ the record alone.
 | `thinking: 'off'`        | `reasoning_effort: none`                     |
 | `ToolChoice` `any`       | `tool_choice: required`                      |
 | `disableParallelToolUse` | `parallel_tool_calls: false`                 |
+| `replySchema`            | `response_format`, a strict `json_schema`    |
 
 - **The system prompt is a `system` message, not `developer`.** Many hosts know only
   `system`.
@@ -111,6 +112,25 @@ the record alone.
   string, so nothing parses or reorders them.
 - **A failed tool result is sent as its text.** The format has no error flag, and the
   text already says what failed.
+
+## Replies that match a schema
+
+A step with a `replySchema` asks the host to hold the reply to it, as
+[`checking-a-reply.md`](./checking-a-reply.md) describes. `replyFormat` on
+`chatCompletionsProvider()` says how.
+
+- **`json-schema`, the default,** writes `response_format` with a strict `json_schema`.
+  Support varies by host and model, and a host that refuses it answers with a 400.
+- **`json-object`** writes `response_format: { type: json_object }`, for hosts such as
+  DeepSeek that offer nothing else. It promises JSON of no particular shape, so your
+  system prompt has to describe the shape. Whorl writes none into it.
+- **Each mode has its own renderer version.** The `json-object` renderer writes
+  `openai/chat-completions+json-object@1`, so the dev tools rebuild each step with the
+  renderer that wrote it.
+- **A refusal ends the reply.** A host that sends a `refusal` gets its words stored as the
+  reply's text and the stop reason `refusal`.
+
+## What the adapter adds
 
 The adapter adds two fields to every request: `stream: true`, and
 `stream_options: { include_usage: true }`, without which no host reports token counts on

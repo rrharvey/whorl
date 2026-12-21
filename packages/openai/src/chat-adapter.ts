@@ -123,10 +123,13 @@ export function chatUsageOf(raw: unknown): ModelUsage | undefined {
 }
 
 /**
- * Why the response stopped, in Whorl's words. A reason Whorl has no word for
- * becomes `other`, so a new one never makes an event unreadable.
+ * Why the response stopped, in Whorl's words. A message that came back with a
+ * `refusal` declined to answer, whatever its finish reason says. A reason
+ * Whorl has no word for becomes `other`, so a new one never makes an event
+ * unreadable.
  */
-function stopReason(finish: string | undefined, sawCalls: boolean): StopReason {
+function stopReason(finish: string | undefined, sawCalls: boolean, refused: boolean): StopReason {
+  if (refused) return 'refusal'
   switch (finish) {
     case 'stop':
       // Some hosts end a tool-calling response with `stop`. The calls decide.
@@ -246,6 +249,7 @@ async function attemptOnce(
   let thoughtField: ReasoningField | undefined
   const building = new Map<number, Building>()
   let finish: string | undefined
+  let refused = false
   let usage: unknown
   let deltaCount = 0
   let firstTokenAt: number | undefined
@@ -326,6 +330,16 @@ async function attemptOnce(
         sendOptions.onDelta?.({ kind: 'output', text: content })
       }
 
+      // A refusal's words are the reply the user reads, so they stream and
+      // land as text, and the stop reason says the model declined.
+      const refusal = stringOf(delta['refusal'])
+      if (refusal !== undefined && refusal !== '') {
+        stamp()
+        refused = true
+        text.push(refusal)
+        sendOptions.onDelta?.({ kind: 'output', text: refusal })
+      }
+
       const toolDeltas = Array.isArray(delta['tool_calls']) ? delta['tool_calls'] : []
       for (const [position, toolDelta] of toolDeltas.entries()) {
         if (!isRecord(toolDelta)) continue
@@ -372,7 +386,7 @@ async function attemptOnce(
         parts: text.length === 0 ? [] : [inlineText(text.join(''), ['model-output'])],
         ...(reasoning === undefined ? {} : { reasoning }),
         ...(asked.length === 0 ? {} : { toolCalls: asked }),
-        stopReason: stopReason(finish, asked.length > 0),
+        stopReason: stopReason(finish, asked.length > 0, refused),
         usage: spent,
         deltaCount,
         ...(firstTokenAt === undefined ? {} : { firstTokenAt }),

@@ -2,7 +2,11 @@ import type { ProviderReasoning } from '@rharvey/whorl/conversation'
 import { nodeId, toolCallId } from '@rharvey/whorl/events'
 import { inlineText, renderedHash, type Block, type RenderInput } from '@rharvey/whorl/run'
 import { describe, expect, it } from 'vitest'
-import { CHAT_RENDERER_VERSION, chatCompletionsRenderer } from './chat-render.js'
+import {
+  CHAT_JSON_OBJECT_RENDERER_VERSION,
+  CHAT_RENDERER_VERSION,
+  chatCompletionsRenderer,
+} from './chat-render.js'
 
 const renderer = chatCompletionsRenderer({ providerId: 'ollama' })
 
@@ -191,6 +195,27 @@ describe('chatCompletionsRenderer', () => {
       }),
     )
     expect(body['tool_choice']).toEqual({ type: 'function', function: { name: 'get_weather' } })
+  })
+
+  it('asks for a strict json_schema reply when the step has a schema', () => {
+    const schema = { type: 'object', properties: { label: { type: 'string' } } }
+    const body = decode(input([text('user', 'n1', 'classify')], { replySchema: schema }))
+    expect(body['response_format']).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'reply', schema, strict: true },
+    })
+    expect(decode(input([text('user', 'n1', 'hi')]))).not.toHaveProperty('response_format')
+  })
+
+  it('asks only for JSON in json-object mode, under a version of its own', () => {
+    const plain = chatCompletionsRenderer({ providerId: 'deepseek', replyFormat: 'json-object' })
+    expect(plain.version).toBe(CHAT_JSON_OBJECT_RENDERER_VERSION)
+    const request = plain.render(
+      input([text('user', 'n1', 'classify')], { replySchema: { type: 'object' } }),
+    )
+    expect(request.rendererVersion).toBe(CHAT_JSON_OBJECT_RENDERER_VERSION)
+    const body: unknown = JSON.parse(new TextDecoder().decode(request.body))
+    expect(body).toMatchObject({ response_format: { type: 'json_object' } })
   })
 
   it('writes the host name and refuses a request with no model', () => {

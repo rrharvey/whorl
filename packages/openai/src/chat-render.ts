@@ -23,6 +23,11 @@
  * - **There are no cache marks.** The format has no field for them. Hosts that
  *   cache a repeated prefix on their own still do.
  * - **There is no default model.** Each host serves its own models.
+ *
+ * A step with a reply schema gets `response_format`. Most hosts take a strict
+ * `json_schema`. A host that offers only `json_object`, DeepSeek among them,
+ * gets a renderer built with `replyFormat: 'json-object'`, which carries its
+ * own version, so a rebuild picks the renderer that wrote the step.
  */
 
 import {
@@ -44,6 +49,15 @@ import { isRecord } from './shared.js'
  * @advanced
  */
 export const CHAT_RENDERER_VERSION = 'openai/chat-completions@1'
+
+/**
+ * The version a renderer built with `replyFormat: 'json-object'` writes. Its
+ * bytes differ from {@link CHAT_RENDERER_VERSION}'s only on a step with a
+ * reply schema.
+ *
+ * @advanced
+ */
+export const CHAT_JSON_OBJECT_RENDERER_VERSION = 'openai/chat-completions+json-object@1'
 
 /**
  * The two names hosts give the reasoning field. vLLM, Groq and OpenRouter use
@@ -273,7 +287,7 @@ function limitsToOne(choice: ToolChoice | undefined): boolean {
  * The limit is `max_tokens`, the one name every host takes. OpenAI's own
  * reasoning models refuse it, and they belong on the Responses renderer.
  */
-function body(input: RenderInput): Record<string, unknown> {
+function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unknown> {
   const { sampling } = input
   const built: Record<string, unknown> = {
     model: input.model,
@@ -289,6 +303,19 @@ function body(input: RenderInput): Record<string, unknown> {
   if (input.tools.length > 0) built['tools'] = toolParams(input.tools)
   if (input.toolChoice !== undefined) built['tool_choice'] = toolChoiceParam(input.toolChoice)
   if (limitsToOne(input.toolChoice)) built['parallel_tool_calls'] = false
+
+  // Only a step with a schema gets the field, so a free-text request keeps its
+  // bytes. `json_object` promises JSON of no particular shape, and the host's
+  // prompt has to describe the shape. Whorl writes none into it.
+  if (input.replySchema !== undefined) {
+    built['response_format'] =
+      replyFormat === 'json-object'
+        ? { type: 'json_object' }
+        : {
+            type: 'json_schema',
+            json_schema: { name: 'reply', schema: input.replySchema, strict: true },
+          }
+  }
 
   // `thinking: 'off'` is effort `none`. A host or model that refuses either
   // answers with a 400 that says so, so it goes out as asked. With neither
@@ -313,7 +340,20 @@ export interface ChatCompletionsRendererOptions {
    * `groq`. Price sheets look a price up by this name and the model's.
    */
   readonly providerId: string
+  /**
+   * How a step's reply schema goes out. `json-schema`, the default, holds the
+   * model to the schema. `json-object`, for hosts that offer nothing else,
+   * holds it only to JSON.
+   */
+  readonly replyFormat?: ReplyFormat
 }
+
+/**
+ * How a Chat Completions request asks for a JSON reply.
+ *
+ * @stable
+ */
+export type ReplyFormat = 'json-schema' | 'json-object'
 
 /**
  * Turns the blocks an assembly policy chose into a Chat Completions request
@@ -323,10 +363,13 @@ export interface ChatCompletionsRendererOptions {
  */
 export function chatCompletionsRenderer(options: ChatCompletionsRendererOptions): Renderer {
   const { providerId } = options
+  const replyFormat = options.replyFormat ?? 'json-schema'
   if (providerId === '') throw new TypeError('a Chat Completions host needs a providerId')
+  const version =
+    replyFormat === 'json-object' ? CHAT_JSON_OBJECT_RENDERER_VERSION : CHAT_RENDERER_VERSION
   return {
     providerId,
-    version: CHAT_RENDERER_VERSION,
+    version,
 
     render(input: RenderInput): ProviderRequest {
       if (input.model === '') {
@@ -335,8 +378,8 @@ export function chatCompletionsRenderer(options: ChatCompletionsRendererOptions)
       return {
         providerId,
         model: input.model,
-        rendererVersion: CHAT_RENDERER_VERSION,
-        body: UTF8.encode(JSON.stringify(body(input))),
+        rendererVersion: version,
+        body: UTF8.encode(JSON.stringify(body(input, replyFormat))),
         sampling: input.sampling,
       }
     },

@@ -104,4 +104,40 @@ describe.skipIf(!REACHABLE)('a tool call on a Chat Completions host', () => {
     expect(answered.usage.normalized.inputTokens).toBeGreaterThan(0)
     expect(answered.usage.normalized.outputTokens).toBeGreaterThan(0)
   })
+
+  it('holds a reply to a JSON Schema', async () => {
+    const provider = chatCompletionsProvider({
+      providerId: 'live-host',
+      baseURL: BASE_URL,
+      ...(KEY === undefined ? {} : { apiKey: KEY }),
+    })
+    const schema = {
+      type: 'object',
+      properties: { city: { type: 'string' }, country: { type: 'string' } },
+      required: ['city', 'country'],
+      additionalProperties: false,
+    }
+    const reply = await provider.adapter.send(
+      provider.renderer.render({
+        model: MODEL,
+        blocks: [
+          {
+            role: 'user',
+            nodeId: nodeId('n1'),
+            parts: [{ kind: 'text', text: 'Name the capital of Norway.' }],
+          },
+        ],
+        sampling: { maxOutputTokens: 200 },
+        tools: [],
+        replySchema: schema,
+      }),
+      {},
+    )
+    expect(reply.stopReason).toBe('end')
+    const said = reply.parts.map((part) => (part.kind === 'inline' ? part.data : '')).join('')
+    expect(JSON.parse(said)).toMatchObject({
+      city: expect.any(String),
+      country: expect.any(String),
+    })
+  })
 })

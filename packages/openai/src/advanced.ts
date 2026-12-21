@@ -9,5 +9,5 @@
 export { PROVIDER_ID, RENDERER_VERSION } from './render.js'
 export { usageOf } from './adapter.js'
 export { ResponseFailedError } from './shared.js'
-export { CHAT_RENDERER_VERSION } from './chat-render.js'
+export { CHAT_JSON_OBJECT_RENDERER_VERSION, CHAT_RENDERER_VERSION } from './chat-render.js'
 export { chatUsageOf } from './chat-adapter.js'

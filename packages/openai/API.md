@@ -12,7 +12,8 @@ major release.
 - function `chatCompletionsAdapter(options: ChatCompletionsAdapterOptions): ModelAdapter`: A model adapter that sends requests to a Chat Completions host, streams the answer, and retries errors worth another try.
 - interface `ChatCompletionsAdapterOptions`: Settings for chatCompletionsAdapter.
 - interface `ChatCompletionsClient`: The whole of the SDK this adapter uses.
-- function `chatCompletionsProvider(options: ChatCompletionsAdapterOptions): ModelProvider`: Any host that speaks the Chat Completions format, such as Ollama, LM Studio, vLLM, Groq, OpenRouter or DeepSeek, as one value: the renderer and an adapter for the host at `options.baseURL`, both under `options.providerId`.
+- function `chatCompletionsProvider(options: ChatCompletionsProviderOptions): ModelProvider`: Any host that speaks the Chat Completions format, such as Ollama, LM Studio, vLLM, Groq, OpenRouter or DeepSeek, as one value: the renderer and an adapter for the host at `options.baseURL`, both under `options.providerId`.
+- interface `ChatCompletionsProviderOptions`: Settings for chatCompletionsProvider: the adapter's, plus how a step's reply schema goes out.
 - function `chatCompletionsRenderer(options: ChatCompletionsRendererOptions): Renderer`: Turns the blocks an assembly policy chose into a Chat Completions request body, for any host that speaks that format.
 - interface `ChatCompletionsRendererOptions`: Settings for chatCompletionsRenderer.
 - const `DEFAULT_MODEL: "gpt-6.2-sol"`: What the model is called when the caller does not say.
@@ -20,6 +21,7 @@ major release.
 - interface `OpenAIAdapterOptions`: Settings for openaiAdapter.
 - function `openaiProvider(options: OpenAIAdapterOptions): ModelProvider`: OpenAI as one value: the Responses API renderer and an adapter built from `options`.
 - const `openaiRenderer: Renderer`: Turns the blocks an assembly policy chose into a request body for OpenAI's Responses API.
+- type `ReplyFormat`: How a Chat Completions request asks for a JSON reply.
 - interface `ResponsesClient`: The whole of the SDK this adapter uses.
 - function `takesCacheMarks(model: string): boolean`: Whether this model takes `prompt_cache_breakpoint`.
 
@@ -27,6 +29,7 @@ major release.
 
 Advanced. Imported from `@rharvey/whorl-openai/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-openai/advanced.md) has the full comments.
 
+- const `CHAT_JSON_OBJECT_RENDERER_VERSION: "openai/chat-completions+json-object@1"`: The version a renderer built with `replyFormat: 'json-object'` writes.
 - const `CHAT_RENDERER_VERSION: "openai/chat-completions@1"`: Lands on `context.assembled` as `rendererVersion`.
 - function `chatUsageOf(raw: unknown): ModelUsage | undefined`: Usage, normalized, with the host's own object carried verbatim beside it.
 - const `PROVIDER_ID: "openai"`: The provider id this package writes on every request and response it handles.

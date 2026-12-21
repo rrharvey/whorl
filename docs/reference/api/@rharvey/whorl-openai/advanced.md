@@ -212,6 +212,20 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## Variables
 
+### CHAT\_JSON\_OBJECT\_RENDERER\_VERSION
+
+```ts
+const CHAT_JSON_OBJECT_RENDERER_VERSION: "openai/chat-completions+json-object@1" = 'openai/chat-completions+json-object@1';
+```
+
+**`Advanced`**
+
+The version a renderer built with `replyFormat: 'json-object'` writes. Its
+bytes differ from [CHAT\_RENDERER\_VERSION](#chat_renderer_version)'s only on a step with a
+reply schema.
+
+***
+
 ### CHAT\_RENDERER\_VERSION
 
 ```ts

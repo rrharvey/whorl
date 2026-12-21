@@ -20,10 +20,18 @@ export { DEFAULT_MODEL, openaiRenderer, takesCacheMarks } from './render.js'
 // to name the shape it must satisfy. `ChatCompletionsClient` is there for the
 // same reason.
 export { openaiAdapter, type OpenAIAdapterOptions, type ResponsesClient } from './adapter.js'
-export { chatCompletionsRenderer, type ChatCompletionsRendererOptions } from './chat-render.js'
+export {
+  chatCompletionsRenderer,
+  type ChatCompletionsRendererOptions,
+  type ReplyFormat,
+} from './chat-render.js'
 export {
   chatCompletionsAdapter,
   type ChatCompletionsAdapterOptions,
   type ChatCompletionsClient,
 } from './chat-adapter.js'
-export { chatCompletionsProvider, openaiProvider } from './provider.js'
+export {
+  chatCompletionsProvider,
+  openaiProvider,
+  type ChatCompletionsProviderOptions,
+} from './provider.js'

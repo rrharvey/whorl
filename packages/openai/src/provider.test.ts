@@ -19,4 +19,12 @@ describe('chatCompletionsProvider', () => {
     expect(provider.renderer.providerId).toBe('notes-host')
     expect(provider.adapter.providerId).toBe('notes-host')
   })
+
+  it('hands the reply format to the renderer', () => {
+    const provider = chatCompletionsProvider({
+      providerId: 'notes-host',
+      replyFormat: 'json-object',
+    })
+    expect(provider.renderer.version).toBe('openai/chat-completions+json-object@1')
+  })
 })

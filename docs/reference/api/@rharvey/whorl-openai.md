@@ -19,6 +19,10 @@ API key, no network, no client.
 
 Settings for [chatCompletionsAdapter](#chatcompletionsadapter).
 
+#### Extended by
+
+- [`ChatCompletionsProviderOptions`](#chatcompletionsprovideroptions)
+
 #### Properties
 
 ##### apiKey?
@@ -161,6 +165,152 @@ create(params, options?): PromiseLike<AsyncIterable<ChatCompletionChunk, any, an
 
 ***
 
+### ChatCompletionsProviderOptions
+
+**`Stable`**
+
+Settings for [chatCompletionsProvider](#chatcompletionsprovider): the adapter's, plus how a
+step's reply schema goes out.
+
+#### Extends
+
+- [`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions)
+
+#### Properties
+
+##### apiKey?
+
+```ts
+readonly apiKey?: string;
+```
+
+The host's key. Never read from the environment, so an OpenAI key is
+never sent to another host. Left out, the request carries no
+`Authorization` header, which suits a local server.
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`apiKey`](#apikey)
+
+##### baseURL?
+
+```ts
+readonly baseURL?: string;
+```
+
+Where the host serves the API, such as `http://localhost:11434/v1`.
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`baseURL`](#baseurl)
+
+##### client?
+
+```ts
+readonly client?: ChatCompletionsClient;
+```
+
+Bring your own client, for a proxy or a test double. `baseURL` and `apiKey` are then unused.
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`client`](#client)
+
+##### maxRetries?
+
+```ts
+readonly maxRetries?: number;
+```
+
+Attempts after the first. Defaults to 2.
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`maxRetries`](#maxretries)
+
+##### now?
+
+```ts
+readonly now?: () => number;
+```
+
+Injectable so tests get deterministic timing. Defaults to `Date.now`.
+
+###### Returns
+
+`number`
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`now`](#now)
+
+##### providerId
+
+```ts
+readonly providerId: string;
+```
+
+The name this host goes by in Whorl's records, such as `ollama` or
+`groq`. It must match the renderer's.
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`providerId`](#providerid)
+
+##### random?
+
+```ts
+readonly random?: () => number;
+```
+
+Jitter source for the backoff, injectable like `now`. Defaults to `Math.random`.
+
+###### Returns
+
+`number`
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`random`](#random)
+
+##### replyFormat?
+
+```ts
+readonly replyFormat?: ReplyFormat;
+```
+
+`json-schema`, the default, holds the model to a step's reply schema.
+`json-object` holds it only to JSON, for hosts such as DeepSeek that offer
+nothing else. The host's prompt then has to describe the shape.
+
+##### sleep?
+
+```ts
+readonly sleep?: (ms, signal?) => Promise<void>;
+```
+
+Injectable so tests never actually wait. Defaults to an abortable `setTimeout`.
+
+###### Parameters
+
+###### ms
+
+`number`
+
+###### signal?
+
+`AbortSignal`
+
+###### Returns
+
+`Promise`\<`void`\>
+
+###### Inherited from
+
+[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions).[`sleep`](#sleep)
+
+***
+
 ### ChatCompletionsRendererOptions
 
 **`Stable`**
@@ -177,6 +327,16 @@ readonly providerId: string;
 
 The name this host goes by in Whorl's records, such as `ollama` or
 `groq`. Price sheets look a price up by this name and the model's.
+
+##### replyFormat?
+
+```ts
+readonly replyFormat?: ReplyFormat;
+```
+
+How a step's reply schema goes out. `json-schema`, the default, holds the
+model to the schema. `json-object`, for hosts that offer nothing else,
+holds it only to JSON.
 
 ***
 
@@ -304,6 +464,18 @@ create(params, options?): PromiseLike<AsyncIterable<ResponseStreamEvent, any, an
 
 `PromiseLike`\<`AsyncIterable`\<`ResponseStreamEvent`, `any`, `any`\>\>
 
+## Type Aliases
+
+### ReplyFormat
+
+```ts
+type ReplyFormat = "json-schema" | "json-object";
+```
+
+**`Stable`**
+
+How a Chat Completions request asks for a JSON reply.
+
 ## Variables
 
 ### DEFAULT\_MODEL
@@ -369,7 +541,7 @@ adapter for the host at `options.baseURL`, both under `options.providerId`.
 
 ##### options
 
-[`ChatCompletionsAdapterOptions`](#chatcompletionsadapteroptions)
+[`ChatCompletionsProviderOptions`](#chatcompletionsprovideroptions)
 
 #### Returns
 
