@@ -65,6 +65,12 @@ export function describeEvent(type: string, payload: unknown): string {
     case 'run.status.changed': {
       return text(fields['status']) ?? ''
     }
+    case 'run.recovered': {
+      const action = text(fields['action']) ?? ''
+      const calls = Array.isArray(fields['calls']) ? fields['calls'].length : 0
+      if (calls === 0) return action
+      return `${action} · ${calls} unfinished ${calls === 1 ? 'call' : 'calls'}`
+    }
     case 'step.started':
     case 'step.completed': {
       const step = count(fields['stepIndex'])
@@ -337,6 +343,24 @@ export function eventFacts(type: string, payload: unknown, nodeLabel: NodeLabel)
       addCount('stepIndex', fields['stepIndex'], 'The step the run is waiting at.')
       addNode('head', fields['head'], 'The message the run carries on from.')
       add('waitingFor', text(fields['waitingFor']))
+      break
+    }
+    case 'run.recovered': {
+      add('action', text(fields['action']), 'Whether recovery ended the run or carried it on.')
+      addCount('stepIndex', fields['stepIndex'], 'The last step the run had started.')
+      const calls = fields['calls']
+      if (Array.isArray(calls) && calls.length > 0) {
+        add(
+          'calls',
+          calls
+            .map((call: unknown) => {
+              const entry = read(call)
+              return `${text(entry['name']) ?? '?'}: ${text(entry['reconciliation']) ?? '?'}, ${text(entry['action']) ?? '?'}`
+            })
+            .join(' · '),
+          'Each call the crash left unfinished, and what recovery did with it.',
+        )
+      }
       break
     }
     case 'context.assembled': {

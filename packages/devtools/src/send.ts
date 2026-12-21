@@ -45,7 +45,7 @@ import {
 } from '@rharvey/whorl/log'
 import {
   inlineText,
-  recoverAbandonedRequests,
+  recoverRuns,
   resumeTurn,
   runTurn,
   type ToolCallDecision,
@@ -145,22 +145,24 @@ export class ConversationWriters {
   }
 
   /**
-   * Closes any model request a process that died left open in this
-   * conversation, before the writer is handed out.
+   * Ends any run a process that died left open in this conversation, before
+   * the writer is handed out.
    *
    * This server has just taken the conversation's writer, so no turn of its own
-   * is running there yet. A request still open is one an earlier process sent
-   * and never saw answered. Closing it lets the metrics projection count it as
-   * spend that may have happened. A failure here fails the open and releases
-   * the writer, because a writer handed out over a recovery that did not happen
-   * would hide that spend for the life of the process.
+   * is running there yet. A run still open is one an earlier process started
+   * and never finished. Ending it closes any request it left out, so the
+   * metrics projection counts that spend, and gives each unfinished tool call a
+   * failed result, so the next turn's model sees what happened. A failure here
+   * fails the open and releases the writer, because a writer handed out over a
+   * recovery that did not happen would hide that spend for the life of the
+   * process.
    */
   async #recover(
     conversation: ConversationWriter,
     principal: CommandContext['principal'],
   ): Promise<ConversationWriter> {
     try {
-      await recoverAbandonedRequests({
+      await recoverRuns({
         driver: this.#driver,
         conversation,
         context: { traceId: traceId(`trace_${ulid()}`), initiator: 'system', principal },

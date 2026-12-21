@@ -13,9 +13,19 @@
  * @packageDocumentation
  */
 
-// Closing model requests whose process died before the answer came back, so
-// the spend they may have cost reaches the metrics projection.
-export { recoverAbandonedRequests, type AbandonedRequest, type RecoverRequest } from './abandon.js'
+// Recovering the runs a crash left open: closing the requests they left out,
+// so their spend reaches the metrics projection, and ending each run or
+// carrying it on.
+export { type AbandonedRequest } from './abandon.js'
+export {
+  PROCESS_ENDED,
+  recoverRuns,
+  type CarryOn,
+  type RecoveredRun,
+  type RecoverRunsRequest,
+  type UnknownOutcomeAnswer,
+  type UnknownOutcomeHandler,
+} from './recover.js'
 
 export { type CompactionOutcome, type CompactionRangeRequest } from './compaction.js'
 
@@ -45,6 +55,7 @@ export {
   RUN_EVENT_VERSIONS,
   RUN_FAILED,
   RUN_PAUSED,
+  RUN_RECOVERED,
   RUN_STARTED,
   RUN_STATUS_CHANGED,
   RUN_STATUS_CHANGED_VERSION,
@@ -115,6 +126,10 @@ export {
   type RunPaused,
   type PauseReason,
   type RunPausedPayload,
+  type RecoveredCall,
+  type RecoveredCallAction,
+  type RunRecovered,
+  type RunRecoveredPayload,
   type RunSourcedEval,
   type RunStarted,
   type RunStartedPayload,

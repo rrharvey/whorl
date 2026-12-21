@@ -90,6 +90,13 @@ export const EVENT_TYPES = [
     summary: "A run stopped to wait for a client-side tool's result or a person's approval",
   },
   {
+    type: 'run.recovered',
+    entity: 'Run',
+    stream: 'run',
+    durability: 'durable',
+    summary: 'A later process found the run left open by a crash, and ended it or carried it on',
+  },
+  {
     type: 'run.status.changed',
     entity: 'Run',
     stream: 'conversation',

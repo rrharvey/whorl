@@ -10,7 +10,7 @@
  */
 
 import type { DurableEvent } from '../events/index.js'
-import { RUN_PAUSED } from './events.js'
+import { RUN_PAUSED, RUN_RECOVERED } from './events.js'
 
 /**
  * The failure code for a turn that ran past `turnTimeoutMs`.
@@ -175,7 +175,9 @@ export function limitTurn(
  *
  * The run works from its first event until it pauses, and again from the
  * first event after a pause until the next pause or its last event. Time
- * spent paused, waiting for a person or a client, does not count. The times
+ * spent paused, waiting for a person or a client, does not count. Nor does
+ * the time a crashed process lay dead: a stretch ends at the last event before
+ * `run.recovered`, and the next one starts there. The times
  * are the events' own `ts`, so two events written by processes with different
  * clocks can make a stretch read a little long or short.
  *
@@ -186,6 +188,10 @@ export function workingTimeMs(events: readonly Pick<DurableEvent, 'type' | 'ts'>
   let start: number | undefined
   let last: number | undefined
   for (const event of events) {
+    if (event.type === RUN_RECOVERED && start !== undefined && last !== undefined) {
+      total += last - start
+      start = undefined
+    }
     start ??= event.ts
     last = event.ts
     if (event.type === RUN_PAUSED) {

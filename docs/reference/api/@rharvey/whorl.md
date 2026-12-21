@@ -698,7 +698,7 @@ readonly adapter: ModelAdapter;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`adapter`](whorl/run.md#adapter-3)
 
 ##### agent?
 
@@ -713,7 +713,7 @@ any agent, because the host decides what an unbound conversation counts as.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`agent`](whorl/run.md#agent-3)
 
 ##### assembly
 
@@ -723,7 +723,7 @@ readonly assembly: AssemblyConfig;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`assembly`](whorl/run.md#assembly-2)
 
 ##### ~~guardrail?~~
 
@@ -737,7 +737,7 @@ Use `guardrails`. A single check is read as a list of one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrail`](whorl/run.md#guardrail-3)
 
 ##### guardrails?
 
@@ -752,7 +752,7 @@ is checked and every text streams as it arrives.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`guardrails`](whorl/run.md#guardrails-2)
 
 ##### hooks?
 
@@ -764,7 +764,7 @@ Pre-assembly hooks, run in declared order before every step's `decide`. Defaults
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`hooks`](whorl/run.md#hooks-3)
 
 ##### hostContext?
 
@@ -780,11 +780,11 @@ The value every tool, hook and guardrail reads as `host` on each turn.
 readonly model: string;
 ```
 
-The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
+The model every step calls, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-8)
+[`TurnRequest`](whorl/run.md#turnrequest).[`model`](whorl/run.md#model-9)
 
 ##### policy?
 
@@ -798,7 +798,7 @@ will not match the recorded one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`policy`](whorl/run.md#policy-2)
 
 ##### renderer
 
@@ -808,7 +808,7 @@ readonly renderer: Renderer;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-3)
+[`TurnRequest`](whorl/run.md#turnrequest).[`renderer`](whorl/run.md#renderer-4)
 
 ##### replyRetries?
 
@@ -823,7 +823,7 @@ retried.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-1)
+[`TurnRequest`](whorl/run.md#turnrequest).[`replyRetries`](whorl/run.md#replyretries-2)
 
 ##### replySchema?
 
@@ -832,7 +832,7 @@ readonly replySchema?: ReplySchema;
 ```
 
 The shape every step's reply must take, as JSON, unless
-[stepSettings](whorl/run.md#stepsettings-2) sets another for a step. Each renderer sends it with
+[stepSettings](whorl/run.md#stepsettings-3) sets another for a step. Each renderer sends it with
 its provider's own field, the step's text reaches clients whole once
 checked, and the parsed value comes back as `reply`. A reply that misses
 fails the turn with `reply-invalid`, or `reply-refused` when the model
@@ -840,7 +840,7 @@ refused. Absent means free text.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-4)
+[`TurnRequest`](whorl/run.md#turnrequest).[`replySchema`](whorl/run.md#replyschema-5)
 
 ##### sampling
 
@@ -848,11 +848,11 @@ refused. Absent means free text.
 readonly sampling: SamplingParams;
 ```
 
-The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-2) picks another for that step.
+The sampling every step uses, unless [stepSettings](whorl/run.md#stepsettings-3) picks another for that step.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-6)
+[`TurnRequest`](whorl/run.md#turnrequest).[`sampling`](whorl/run.md#sampling-7)
 
 ##### secretHashKey?
 
@@ -882,7 +882,7 @@ readonly resolvers?: ResolverRegistry;
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-6)
+[`TurnRequest`](whorl/run.md#turnrequest).[`slots`](whorl/run.md#slots-7)
 
 ##### stepSettings?
 
@@ -899,7 +899,7 @@ a context rebuilt from the log, so a host passes the same function to both.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-2)
+[`TurnRequest`](whorl/run.md#turnrequest).[`stepSettings`](whorl/run.md#stepsettings-3)
 
 ##### tools?
 
@@ -916,7 +916,7 @@ client-side one.
 
 ###### Inherited from
 
-[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-9)
+[`TurnRequest`](whorl/run.md#turnrequest).[`tools`](whorl/run.md#tools-10)
 
 ***
 
@@ -2754,7 +2754,7 @@ Re-exports [createHostRecorder](whorl/metrics.md#createhostrecorder)
 
 ### Guardrail
 
-Re-exports [Guardrail](whorl/run.md#guardrail)
+Re-exports [Guardrail](whorl/run.md#guardrail-1)
 
 ***
 
@@ -2892,7 +2892,7 @@ Re-exports [ReplyOf](whorl/run.md#replyof)
 
 ### ReplySchema
 
-Re-exports [ReplySchema](whorl/run.md#replyschema-5)
+Re-exports [ReplySchema](whorl/run.md#replyschema-6)
 
 ***
 

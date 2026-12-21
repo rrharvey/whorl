@@ -25,11 +25,21 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { conversationId, runId as toRunId, tenantId } from '../events/index.js'
+import { openConversation } from '../conversation/index.js'
+import {
+  conversationId,
+  principalId,
+  runId as toRunId,
+  tenantId,
+  traceId,
+} from '../events/index.js'
 import type { ConversationScope, StreamId } from '../log/index.js'
 import { SqliteDriver } from '../sqlite/index.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readStream } from './read.js'
+import { toolRegistry } from '../tools/index.js'
+import { fakeModel } from './fake-model.js'
+import { recoverRuns } from './recover.js'
 import { reconcile } from './resume.js'
 
 const SCOPE: ConversationScope = {
@@ -226,6 +236,73 @@ describe('a process killed between a tool’s intent and its outcome', () => {
       // allowed, because re-executing a tool with no effects costs only time.
       expect(events.map((event) => event.type)).not.toContain('tool.call.started')
       expect(state.dangling).toStrictEqual([])
+    } finally {
+      await driver.close()
+    }
+  })
+
+  it('lets a restarted process end the run, or carry it on under the recorded key', async () => {
+    const { path } = crash('yes', 'yes')
+    const driver = new SqliteDriver({ path })
+    try {
+      const recorded = reconcile(RUN, await readStream(driver, RUN_STREAM)).dangling[0]
+      const conversation = await openConversation(driver, SCOPE, {
+        secretHashKey: { id: 'k1', key: new Uint8Array(32).fill(7) },
+      })
+      const keys: string[] = []
+      const [recovered] = await recoverRuns({
+        driver,
+        conversation,
+        context: {
+          traceId: traceId('trace_recovery'),
+          initiator: 'system',
+          principal: principalId('svc_1'),
+        },
+        carryOn: {
+          renderer: {
+            providerId: 'fake',
+            version: 'fake/json@1',
+            render: (input) => ({
+              providerId: 'fake',
+              model: input.model,
+              rendererVersion: 'fake/json@1',
+              body: new TextEncoder().encode('{}'),
+              sampling: input.sampling,
+            }),
+          },
+          adapter: fakeModel({ deltas: [{ kind: 'output', text: 'charged' }] }),
+          model: 'fake-1',
+          sampling: { maxOutputTokens: 16 },
+          assembly: { budgetLimit: 100_000 },
+          tools: toolRegistry([
+            {
+              declaration: {
+                name: 'charge_card',
+                description: 'Takes money',
+                inputSchema: { type: 'object' },
+                schemaVersion: '1',
+                effectful: true,
+                honorsIdempotencyKey: true,
+              },
+              run: (_args, context) => {
+                keys.push(context.idempotencyKey)
+                return { content: 'charged once' }
+              },
+            },
+          ]),
+        },
+      })
+
+      // The retry carries the key the killed process recorded, so a tool that
+      // honors it takes the charge once.
+      expect(recovered).toMatchObject({
+        action: 'carried-on',
+        calls: [{ reconciliation: 'retry', action: 'rerun' }],
+        result: { status: 'completed' },
+      })
+      expect(keys).toStrictEqual([recorded?.idempotencyKey])
+      expect(reconcile(RUN, await readStream(driver, RUN_STREAM)).finished).toBe(true)
+      await conversation.close()
     } finally {
       await driver.close()
     }

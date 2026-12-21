@@ -27,7 +27,7 @@ afterEach(async () => {
 })
 
 describe('opening a conversation writer', () => {
-  it('closes a request an earlier process left open before handing the writer out', async () => {
+  it('ends a run an earlier process left open before handing the writer out', async () => {
     const driver = new SqliteDriver({ path: ':memory:' })
     opened.push(driver)
 
@@ -40,6 +40,7 @@ describe('opening a conversation writer', () => {
       { runId: RUN },
     )
     run.stage('run.started', { runKind: 'conversation' })
+    run.stage('step.started', { stepIndex: 0 })
     run.stage('model.request.started', { providerId: 'fake', model: 'fake-1', renderedBytes: 9 })
     await run.flushThrough(run.bufferedSeq)
 
@@ -47,7 +48,8 @@ describe('opening a conversation writer', () => {
     try {
       await writers.writer(SCOPE, PRINCIPAL)
       const events = await readStream(driver, { scope: 'run', ...SCOPE, runId: RUN })
-      expect(events.map((event) => event.type).slice(-3)).toStrictEqual([
+      expect(events.map((event) => event.type).slice(-4)).toStrictEqual([
+        'run.recovered',
         'model.request.abandoned',
         'step.failed',
         'run.failed',

@@ -129,7 +129,7 @@ Advanced. Imported from `@rharvey/whorl/events/advanced`. The [reference page](.
 - function `eventId(value: string): EventId`: Checks a string and returns it as an event id.
 - type `EventStream`: Which stream an event goes on: its run's, its conversation's, or either.
 - type `EventType`: The name of any event type in EVENT_TYPES.
-- function `isEventType(type: string): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated"`: Whether this build knows the type.
+- function `isEventType(type: string): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.recovered" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated"`: Whether this build knows the type.
 
 ## @rharvey/whorl/tools
 
@@ -363,6 +363,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `Block`: What the decide pass hands the render pass.
 - type `BlockRole`: Who a block speaks as in the request sent to the model.
 - type `CacheBreakpoint`: Where the payload stops being the same as it will be next step, which is where a provider may cut its cache.
+- interface `CarryOn`: What recovery needs to carry a run on: everything a turn takes except what RecoverRunsRequest already names, plus a handler for calls whose outcome is unknown.
 - interface `CaseSourcedEval`: An eval run built from a written-out case, with no recorded run behind it.
 - type `CompactionOutcome`: Whether a compaction wrote its summary, and the summary's node and run when it did.
 - interface `CompactionRangeRequest`: Which messages to summarize, and what to ask the summarizing model.
@@ -448,6 +449,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `PolicyRecipe`: The recipe fields the policy knows.
 - interface `PriorStatement`: What a pointer needs to point back at an earlier full statement.
 - interface `PriorStatements`: One entry per restated field, keyed the way the recipe keys them.
+- const `PROCESS_ENDED: "process-ended"`: The code a run carries when recovery ends it after its process ended, and the code each of its unfinished calls fails with.
 - interface `ProposalHook`: A hook: host code that runs before each step and may propose changes to slots.
 - interface `ProposalHookContext`: Everything a hook invocation sees and can do.
 - interface `ProposalHookRegistry`: The hooks an agent runs, in order.
@@ -460,8 +462,11 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `Reconciliation`: What resume should do about one dangling intent.
 - type `RecordedDeviation`: A deviation as it comes back off the log, where the kind may be one this build has never heard of and the fields beside it are whatever a newer producer wrote.
 - type `RecordedSlotMember`: What kind of member a recorded slot operation carried: either a reference to something else, or a value included directly.
-- function `recoverAbandonedRequests(request: RecoverRequest): Promise<readonly AbandonedRequest[]>`: Finds every abandoned request under the conversation and closes each one.
-- interface `RecoverRequest`: Settings for `recoverAbandonedRequests`.
+- interface `RecoveredCall`: One unfinished call in a `run.recovered` event.
+- type `RecoveredCallAction`: What recovery did with one call a crash left unfinished.
+- interface `RecoveredRun`: One run recovery found left open, and what it did.
+- function `recoverRuns(request: RecoverRunsRequest): Promise<readonly RecoveredRun[]>`: Finds every run under the conversation that a crash left open, and ends it or carries it on.
+- interface `RecoverRunsRequest`: Settings for `recoverRuns`.
 - interface `RenderedData`: Slot content, already wrapped in the tag that marks it as data.
 - function `renderedHash(body: Uint8Array): `${string}:${string}``: The hash of the exact provider payload, which is what `renderedHash` on `context.assembled` promises.
 - interface `RenderedMedia`: An image or a file the model should see, with its bytes.
@@ -493,6 +498,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - const `RUN_EVENT_VERSIONS: Record<RunEventType, number>`: The `v` each type writes: its payload's schema version, not the envelope's and not the stream's.
 - const `RUN_FAILED: "run.failed"`: The `run.failed` event type.
 - const `RUN_PAUSED: "run.paused"`: The `run.paused` event type.
+- const `RUN_RECOVERED: "run.recovered"`: The `run.recovered` event type.
 - const `RUN_STARTED: "run.started"`: The `run.started` event type.
 - const `RUN_STATUS_CHANGED: "run.status.changed"`: The `run.status.changed` event type.
 - const `RUN_STATUS_CHANGED_VERSION: 1`: `run.status.changed`'s payload version.
@@ -507,6 +513,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `RunPaused`: The `run.paused` event.
 - interface `RunPausedPayload`: The run stopped and the process may exit, waiting on a client-side tool.
 - type `RunPayload`: The payload a given type carries, read straight off the event union.
+- type `RunRecovered`: The `run.recovered` event.
+- interface `RunRecoveredPayload`: What a `run.recovered` event carries: a later process found the run left open by a process that ended, and either ended it or carried it on.
 - interface `RunSourcedEval`: An eval run that re-ran a recorded run.
 - type `RunStarted`: The `run.started` event.
 - interface `RunStartedPayload`: What a `run.started` event carries.
@@ -574,6 +582,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - type `TurnResult`: How a turn ended: with an answer, with a failure, or paused for a client-side tool.
 - interface `TurnSucceeded`: A turn that ended with an answer at the conversation's new head.
 - interface `TurnSuspended`: The run is waiting on a client-side tool's result, or on a person's approval of a call.
+- type `UnknownOutcomeAnswer`: What a host's handler decides for a call whose effect may already have happened.
+- type `UnknownOutcomeHandler`: Asked once for each `unknown-outcome` call of a run recovery carries on.
 
 ## @rharvey/whorl/run/advanced
 

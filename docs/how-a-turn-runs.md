@@ -147,6 +147,8 @@ milliseconds, stop work that hangs:
   `run.failed`, code `turn-timeout`. Time the run spends paused, waiting for an approval
   or a client-side tool, does not count, so a person who answers late does not find the
   turn already over. A resumed run starts with the working time its earlier events show.
+  A run that recovery carries on after a crash does the same, and the time the process
+  lay dead does not count either.
 - **`modelCallTimeoutMs`** bounds each model request, with the provider's own retries
   inside it. When it fires, the run ends with code `model-call-timeout`, and text that
   already arrived is kept the way a broken stream keeps it.

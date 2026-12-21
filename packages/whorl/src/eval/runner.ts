@@ -39,7 +39,7 @@
  * it.
  *
  * **A request whose process died counts once recovery has closed it.** The
- * request is on disk before it goes out, and `recoverAbandonedRequests` closes
+ * request is on disk before it goes out, and `recoverRuns` closes
  * it on the next start. The meter then reports it as `unmetered`, and any
  * unmetered spend makes the ceiling unenforceable, because the provider may
  * have billed it in full and no number says how much.
