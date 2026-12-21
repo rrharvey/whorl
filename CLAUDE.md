@@ -33,8 +33,9 @@ Node 24+, pnpm 12 (`packageManager` is pinned). The dev container has both.
 
 The "Pull request checks" workflow (`.github/workflows/pull-request-checks.yml`) runs
 `pnpm check` and `pnpm test:postgres` on every PR. A docs-only PR (every file under
-`docs/` or ending in `.md`) runs only `pnpm lint`. A merge to `main` starts no second
-run. The Postgres job uses a service container and sets
+`docs/` or ending in `.md`) runs only `pnpm lint`. The Postgres job runs only when code
+under `packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the
+workflow changed. A merge to `main` starts no second run. The Postgres job uses a service container and sets
 `WHORL_POSTGRES_URL`, so the script starts no container of its own.
 
 ## Scope
@@ -85,8 +86,9 @@ never heard of the host that asked for it.
   Depend on siblings with `workspace:^`; take shared tool versions from the `catalog:` in
   `pnpm-workspace.yaml`, never a literal range. The `package.json` also carries the shared
   version, `files`, `repository` with its `directory`, `publishConfig` (`access: "public"`,
-  `registry: "https://registry.npmjs.org/"`) and the `prepublishOnly` guard. `pnpm lint`
-  names any that are missing.
+  `registry: "https://registry.npmjs.org/"`) and the `prepublishOnly` guard. The package also
+  needs a `README.md` whose links are full URLs, because npm shows it and cannot follow a
+  relative link. `pnpm lint` names any that are missing.
 - **Publishing** goes to the public npm registry, through trusted publishing from the
   workflow. Every package under `packages/` is published, and `examples/*` and the root stay `"private": true`.
   Merging a version bump to `main` runs `.github/workflows/publish-packages.yml`, which packs
@@ -140,7 +142,8 @@ style.
   `<!-- generated: ... -->` and `<!-- end generated -->` are written from the
   code. Change the code or its TSDoc, then run `pnpm docs:api` or
   `pnpm docs:generate`. `pnpm check` fails when they are stale, and on an
-  exported symbol with no TSDoc comment.
+  exported symbol with no TSDoc comment. `packages/whorl/README.md` is generated
+  from the root `README.md` the same way: edit the root one only.
 - Before calling a change done, run `pnpm docs:affected`. It lists every page whose
   covered code your branch changed. Read each one and fix what the change made
   wrong. A new page names its code in a `covers` comment under its title.

@@ -32,6 +32,8 @@ already set, it uses that server instead.
 The "Pull request checks" workflow runs `pnpm check` and `pnpm test:postgres` on every
 pull request. A docs-only pull request, where every file is under `docs/` or ends in
 `.md`, runs only `pnpm lint`, because it cannot break the build or a test.
+`pnpm test:postgres` runs only when a file the Postgres tests load changed: code under
+`packages/` or `examples/`, the dependencies, the TypeScript or vitest config, or the workflow.
 [`docs/postgres.md`](./docs/postgres.md#testing-it) has the details.
 
 ### Commands
@@ -109,8 +111,14 @@ tsconfig.json         extends ../../tsconfig.base.json; rootDir src, outDir dist
                       add types ["node"] if the package imports node: builtins
 tsconfig.test.json    extends ./tsconfig.json with noEmit + composite:false, exclude []
                       (this is what type-checks the tests)
+README.md             what the package does, how to install it, a short example; npm shows
+                      it on the package's page, so every link is a full URL
 src/index.ts
 ```
+
+The core package's README is generated from the repository README, with every link made a
+full URL. Edit `README.md`, then run `pnpm docs:generate`. `pnpm lint` fails while the copy
+is stale.
 
 Then add a reference to it in the root [`tsconfig.json`](./tsconfig.json) so `tsc --build`
 picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from the

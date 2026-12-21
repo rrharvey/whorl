@@ -7,6 +7,11 @@
 # docs' links, names, ts examples and API pages, and `postgres` is skipped. A
 # skipped job reports success, so a required check still passes.
 #
+# `changes` also decides whether the Postgres tests can be affected. They run
+# only when a file they load changed: code under packages/ or examples/, the
+# dependencies, the TypeScript or vitest config, their script, or this
+# workflow. A change to scripts/ that only lint uses skips them.
+#
 # `check` runs `pnpm check`, the same command a developer runs before calling
 # work done. The Postgres tests skip there, because WHORL_POSTGRES_URL is unset.
 #
@@ -37,6 +42,7 @@ jobs:
       pull-requests: read
     outputs:
       docs-only: ${{ steps.files.outputs.docs-only }}
+      postgres: ${{ steps.files.outputs.postgres }}
     steps:
       # A renamed file counts by both its old and new path, so moving code
       # into docs/ is not docs-only. The files API stops at 3,000 files, so a
@@ -45,6 +51,7 @@ jobs:
         run: |
           if [ "$CHANGED_FILES" -gt 3000 ]; then
             echo "docs-only=false" >> "$GITHUB_OUTPUT"
+            echo "postgres=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           # Listing first, on its own, means a failed call fails the step
@@ -56,6 +63,10 @@ jobs:
           if [ -z "$others" ]; then docs_only=true; else docs_only=false; fi
           echo "docs-only=$docs_only" >> "$GITHUB_OUTPUT"
           echo "Docs-only: $docs_only"
+          postgres_files='^(packages|examples)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|vitest\.config\.ts|scripts/test-postgres\.sh|\.github/workflows/pull-request-checks\.yml)$'
+          if grep -Ev '\.md$' <<< "$others" | grep -Eq "$postgres_files"; then postgres=true; else postgres=false; fi
+          echo "postgres=$postgres" >> "$GITHUB_OUTPUT"
+          echo "Postgres tests needed: $postgres"
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -85,7 +96,7 @@ jobs:
   postgres:
     name: Postgres tests
     needs: changes
-    if: needs.changes.outputs.docs-only != 'true'
+    if: needs.changes.outputs.postgres == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:

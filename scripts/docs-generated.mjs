@@ -185,3 +185,43 @@ export async function regenerate(root, text) {
   }
   return lines.join('\n')
 }
+
+// The core package's README, which npm shows on the package's page, is the
+// repository README with every relative link made a full URL, because npm
+// cannot follow a link relative to the repository. Links to a package folder
+// point at the package's npm page.
+
+const REPOSITORY_URL = 'https://github.com/rrharvey/whorl'
+const RAW_URL = 'https://raw.githubusercontent.com/rrharvey/whorl/main'
+const PACKAGE_FOLDERS = {
+  whorl: '@rharvey/whorl',
+  anthropic: '@rharvey/whorl-anthropic',
+  openai: '@rharvey/whorl-openai',
+  postgres: '@rharvey/whorl-postgres',
+  devtools: '@rharvey/whorl-devtools',
+  testing: '@rharvey/whorl-testing',
+}
+
+/** Where the core package's README lives, relative to the repository root. */
+export const PACKAGE_README = 'packages/whorl/README.md'
+
+/** The core package's README, built from the repository README. */
+export function packageReadme(root) {
+  const fullUrl = (path, kind) => {
+    const folder = /^packages\/(\w+)\/?$/.exec(path)
+    if (folder !== null && PACKAGE_FOLDERS[folder[1]] !== undefined) {
+      return `https://www.npmjs.com/package/${PACKAGE_FOLDERS[folder[1]]}`
+    }
+    if (kind === 'image') return `${RAW_URL}/${path}`
+    const isFile = /\.\w+$/.test(path) || path === 'LICENSE'
+    return `${REPOSITORY_URL}/${isFile ? 'blob' : 'tree'}/main/${path}`
+  }
+  const text = readFileSync(join(root, 'README.md'), 'utf8')
+    .replace(/src="\.\/([^"]+)"/g, (_, path) => `src="${fullUrl(path, 'image')}"`)
+    .replace(/href="\.\/([^"]+)"/g, (_, path) => `href="${fullUrl(path, 'link')}"`)
+    .replace(
+      /\]\(\.\/([^)#]*)(#[^)]*)?\)/g,
+      (_, path, hash) => `](${fullUrl(path, 'link')}${hash ?? ''})`,
+    )
+  return `<!-- Generated from the repository README by pnpm docs:generate. Edit README.md instead. -->\n\n${text}`
+}
