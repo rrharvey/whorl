@@ -201,14 +201,25 @@ function assistantMessage(block: Block): Message {
 }
 
 /**
+ * The user message that carries a tool result's files. A `tool` message holds
+ * text only, so the files follow the results in a message of their own. Its
+ * fixed opening names the call, so the model knows where they came from, and
+ * a rebuild writes the same words.
+ */
+function resultFiles(toolCallId: string, media: readonly RenderedMedia[]): Message {
+  return userMessage([`Files returned by tool call ${toolCallId}:`, ...media])
+}
+
+/**
  * A user or tool block. Each tool result is a `tool` message, and the text
  * between results gathers into user messages, in the order the block holds
- * them.
+ * them. A result's files go into `held`, to be sent once the run of `tool`
+ * messages ends, because the format allows nothing between them.
  *
  * The format has no error flag on a tool result, so `isError` sends nothing.
  * The result's text already says what failed.
  */
-function inputMessages(block: Block): Message[] {
+function inputMessages(block: Block, held: Message[]): Message[] {
   const messages: Message[] = []
   let texts: (string | RenderedMedia)[] = []
   const flush = (): void => {
@@ -228,6 +239,7 @@ function inputMessages(block: Block): Message[] {
       case 'tool-result':
         flush()
         messages.push({ role: 'tool', tool_call_id: part.toolCallId, content: part.content })
+        if (part.media !== undefined) held.push(resultFiles(part.toolCallId, part.media))
         break
       case 'tool-call':
         // A call belongs to the assistant. The policy never puts one here.
@@ -259,14 +271,21 @@ function systemMessage(blocks: readonly Block[]): Message | undefined {
 function messageList(blocks: readonly Block[]): Message[] {
   const system = systemMessage(blocks)
   const messages: Message[] = system === undefined ? [] : [system]
+  // Files from tool results, waiting for the last `tool` message before them.
+  const held: Message[] = []
+  const add = (message: Message): void => {
+    if (message['role'] !== 'tool') messages.push(...held.splice(0))
+    messages.push(message)
+  }
   for (const block of blocks) {
     if (block.role === 'system') continue
     if (block.role === 'assistant') {
-      messages.push(assistantMessage(block))
+      add(assistantMessage(block))
       continue
     }
-    messages.push(...inputMessages(block))
+    for (const message of inputMessages(block, held)) add(message)
   }
+  messages.push(...held)
   return messages
 }
 

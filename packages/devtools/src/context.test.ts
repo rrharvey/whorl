@@ -523,3 +523,57 @@ describe('rebuilding a step that sent files, on the memory driver', () => {
     await driver.close()
   })
 })
+
+describe('rebuilding a step after a tool returned a file', () => {
+  const fullRenderer: Renderer = {
+    ...jsonRenderer,
+    version: 'fake/full@1',
+    render(input: RenderInput): ProviderRequest {
+      const body = new TextEncoder().encode(JSON.stringify(input.blocks))
+      return { ...jsonRenderer.render(input), body, rendererVersion: 'fake/full@1' }
+    },
+  }
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 4, 5, 6])
+  const pdf = new TextEncoder().encode('%PDF-1.7 the week in rain')
+  const charting = toolRegistry([
+    {
+      declaration: CLOCK,
+      run: () => ({
+        content: 'Here is the week.',
+        files: [{ data: pdf, mediaType: 'application/pdf', name: 'week.pdf' }],
+      }),
+    },
+  ])
+
+  for (const [label, open] of [
+    ['memory', () => new MemoryDriver()],
+    ['SQLite', () => new SqliteDriver({ path: ':memory:' })],
+  ] as const) {
+    it(`reads the user's image and the tool's PDF back and matches, on the ${label} driver`, async () => {
+      const driver = open()
+      const runId = await recordTurn(
+        driver,
+        scriptedModel([
+          { text: '', toolCalls: [{ id: 'c1', name: 'clock', args: {} }] },
+          { text: 'rain' },
+        ]),
+        'what is this?',
+        {
+          renderer: fullRenderer,
+          tools: charting,
+          files: [{ data: png, mediaType: 'image/png', name: 'cat.png' }],
+        },
+      )
+      const report = await verifyRun(driver, SCOPE, runId, { renderer: fullRenderer })
+      expect(report.status).toBe('clean')
+      const request = await stepRequest(driver, SCOPE, runId, 1, { renderer: fullRenderer })
+      if (request.status !== 'match') throw new Error(`expected a match, got ${request.status}`)
+      expect(request.body).toContain(Buffer.from(png).toString('base64'))
+      expect(request.body).toContain(Buffer.from(pdf).toString('base64'))
+      expect(request.blocks.at(-1)?.parts.map((part) => [part.kind, part.text])).toStrictEqual([
+        ['tool-result', `Here is the week.[application/pdf week.pdf, ${pdf.length} bytes]`],
+      ])
+      await driver.close()
+    })
+  }
+})

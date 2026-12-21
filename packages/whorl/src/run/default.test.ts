@@ -2325,3 +2325,91 @@ describe('skills', () => {
     )
   })
 })
+
+describe('files in a tool result', () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+  const csv = new TextEncoder().encode('day,rain\nTue,4')
+  const path: MessageNode[] = [
+    node('n1', 'user', 'show me the week'),
+    asking('n2', [call('c1', 'draw_chart', '{}')]),
+    {
+      nodeId: nodeId('n3'),
+      role: 'tool',
+      parts: [
+        inlineText('Here is the chart.', ['tool-io']),
+        fileRef('blob:c', 'image/png', png.length, 'week.png'),
+        fileRef('blob:d', 'text/csv', csv.length, 'week.csv'),
+      ],
+      toolCallId: toolCallId('c1'),
+    },
+  ]
+  const given = {
+    ...input(path),
+    refContent: new Map([
+      ['blob:c', png],
+      ['blob:d', csv],
+    ]),
+  }
+
+  it('sends images beside the text, and a text file inside it', () => {
+    const decision = DEFAULT_POLICY.decide(given, config())
+    expect(decision.blocks.at(-1)?.parts).toStrictEqual([
+      {
+        kind: 'tool-result',
+        toolCallId: toolCallId('c1'),
+        content:
+          'Here is the chart.<file name="week.csv" type="text/csv">\nday,rain\nTue,4\n</file>',
+        isError: false,
+        media: [
+          {
+            kind: 'media',
+            mediaType: 'image/png',
+            name: 'week.png',
+            data: Buffer.from(png).toString('base64'),
+            bytes: png.length,
+          },
+        ],
+      },
+    ])
+  })
+
+  it('leaves `media` off a result of text alone, so its bytes do not change', () => {
+    const decision = DEFAULT_POLICY.decide(
+      input([
+        node('n1', 'user', 'hi'),
+        asking('n2', [call('c1', 'clock', '{}')]),
+        answering('n3', 'c1', '12:00'),
+      ]),
+      config(),
+    )
+    expect(decision.blocks.at(-1)?.parts[0]).not.toHaveProperty('media')
+  })
+
+  it('weighs the files by their stand-in, so a large chart fits the budget', () => {
+    const big = new Uint8Array(2_000_000)
+    const decision = DEFAULT_POLICY.decide(
+      {
+        ...given,
+        refContent: new Map([
+          ['blob:c', big],
+          ['blob:d', csv],
+        ]),
+      },
+      config({ budgetLimit: 5_000 }),
+    )
+    expect(decision.deviations).toStrictEqual([])
+  })
+
+  it('fails the step when the bytes cannot be read', () => {
+    expect(() => DEFAULT_POLICY.decide(input(path), config())).toThrow(
+      expect.objectContaining({ code: 'unresolvable-ref' }),
+    )
+  })
+
+  it('reads the same blocks back on a replay', () => {
+    const decided = DEFAULT_POLICY.decide(given, config())
+    expect(DEFAULT_POLICY.replay(given, config(), decided.recipe.deviations)).toStrictEqual(
+      decided.blocks,
+    )
+  })
+})

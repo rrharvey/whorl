@@ -8,7 +8,7 @@
  * `CLAUDE_API_KEY`, it skips.
  */
 
-import { defineAgent, startConversation } from '@rharvey/whorl'
+import { defineAgent, startConversation, tool } from '@rharvey/whorl'
 import { wordPdf, wordPng } from '@rharvey/whorl-testing/advanced'
 import { describe, expect, it } from 'vitest'
 import { anthropicProvider } from './provider.js'
@@ -43,5 +43,22 @@ describe.skipIf(KEY === undefined)('images and files on Anthropic', () => {
     await chat.close()
     expect(reply.result.status).toBe('completed')
     expect(reply.text.toUpperCase()).toContain('BRIGANTINE')
+  })
+
+  it('reads a word in an image a tool returned', async () => {
+    const showCard = tool({
+      name: 'show_card',
+      description: 'Shows the card the user is holding, as an image.',
+      inputSchema: { type: 'object', properties: {} },
+      run: () => ({
+        content: 'The card is attached.',
+        files: [{ data: wordPng('OTTER'), mediaType: 'image/png', name: 'card.png' }],
+      }),
+    })
+    const chat = await startConversation({ ...reader, tools: [showCard] }, provider)
+    const reply = await chat.send('Call show_card, then tell me the word drawn on the card.')
+    await chat.close()
+    expect(reply.result.status).toBe('completed')
+    expect(reply.text.toUpperCase()).toContain('OTTER')
   })
 })

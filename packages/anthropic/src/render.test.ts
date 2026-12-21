@@ -716,3 +716,65 @@ describe('images and files', () => {
     ).toThrow(expect.objectContaining({ code: 'unsupported-media' }))
   })
 })
+
+const answered = (content: string, ...files: RenderedMedia[]): Block => ({
+  role: 'tool',
+  nodeId: nodeId('n3'),
+  parts: [
+    { kind: 'tool-result', toolCallId: toolCallId('c1'), content, isError: false, media: files },
+  ],
+})
+
+describe('files in a tool result', () => {
+  it('sends the text and then each file inside the tool_result', () => {
+    const body = decode(
+      input([
+        answered('Here is the chart.', media('image/png'), media('application/pdf', 'week.pdf')),
+      ]),
+    )
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'c1',
+            content: [
+              { type: 'text', text: 'Here is the chart.' },
+              { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAEC' } },
+              {
+                type: 'document',
+                source: { type: 'base64', media_type: 'application/pdf', data: 'AAEC' },
+                title: 'week.pdf',
+              },
+            ],
+          },
+        ],
+      },
+    ])
+  })
+
+  it('sends no empty text block when the tool returned only files', () => {
+    const body = decode(input([answered('', media('image/gif'))]))
+    expect(body['messages']).toStrictEqual([
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'tool_result',
+            tool_use_id: 'c1',
+            content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/gif', data: 'AAEC' } },
+            ],
+          },
+        ],
+      },
+    ])
+  })
+
+  it('refuses a file type the API cannot take', () => {
+    expect(() => decode(input([answered('chart', media('image/svg+xml'))]))).toThrow(
+      expect.objectContaining({ code: 'unsupported-media' }),
+    )
+  })
+})

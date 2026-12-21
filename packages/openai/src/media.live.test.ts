@@ -11,7 +11,7 @@
  * skip without a reachable one.
  */
 
-import { defineAgent, startConversation } from '@rharvey/whorl'
+import { defineAgent, startConversation, tool } from '@rharvey/whorl'
 import type { ModelProvider } from '@rharvey/whorl/run'
 import { wordPdf, wordPng } from '@rharvey/whorl-testing/advanced'
 import { describe, expect, it } from 'vitest'
@@ -52,6 +52,33 @@ async function ask(
   }
 }
 
+/** Asks the model to call a tool that returns a card with a word drawn on it. */
+async function askTool(provider: ModelProvider, model: string): Promise<string> {
+  const showCard = tool({
+    name: 'show_card',
+    description: 'Shows the card the user is holding, as an image.',
+    inputSchema: { type: 'object', properties: {} },
+    run: () => ({
+      content: 'The card is attached.',
+      files: [{ data: wordPng('OTTER'), mediaType: 'image/png', name: 'card.png' }],
+    }),
+  })
+  const reader = defineAgent({
+    model,
+    systemPrompt: INSTRUCTION,
+    sampling: { maxOutputTokens: 2000 },
+    tools: [showCard],
+  })
+  const chat = await startConversation(reader, provider)
+  try {
+    const reply = await chat.send('Call show_card, then tell me the word drawn on the card.')
+    expect(reply.result).toMatchObject({ status: 'completed' })
+    return reply.text.toUpperCase()
+  } finally {
+    await chat.close()
+  }
+}
+
 const PNG = { data: wordPng('ZEBRA'), mediaType: 'image/png', name: 'word.png' }
 const PDF = { data: wordPdf('Brigantine'), mediaType: 'application/pdf', name: 'word.pdf' }
 
@@ -68,6 +95,10 @@ describe.skipIf(OPENAI_KEY === undefined)('images and files on the Responses API
     expect(
       await ask(provider, DEFAULT_MODEL, 'What is the secret word in this document?', PDF),
     ).toContain('BRIGANTINE')
+  })
+
+  it('reads a word in an image a tool returned', async () => {
+    expect(await askTool(provider, DEFAULT_MODEL)).toContain('OTTER')
   })
 })
 
@@ -88,5 +119,9 @@ describe.skipIf(!CHAT_REACHABLE)('images and files on a Chat Completions host', 
     expect(
       await ask(provider, CHAT_MODEL, 'What is the secret word in this document?', PDF),
     ).toContain('BRIGANTINE')
+  })
+
+  it('reads a word in an image a tool returned', async () => {
+    expect(await askTool(provider, CHAT_MODEL)).toContain('OTTER')
   })
 })

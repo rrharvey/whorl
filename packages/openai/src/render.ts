@@ -165,7 +165,8 @@ function callItem(part: Extract<RenderedPart, { kind: 'tool-call' }>): Item {
 /**
  * A tool result.
  *
- * The output is always a list holding one text block, never a bare string. A
+ * The output is always a list, never a bare string: one text block, then a
+ * block for each file the tool returned. A
  * cache mark can only go on a content block, and a result that changed shape
  * when the mark moved onto it would no longer match the cached prefix.
  *
@@ -174,11 +175,22 @@ function callItem(part: Extract<RenderedPart, { kind: 'tool-call' }>): Item {
  * from what the record shows.
  */
 function resultItem(part: Extract<RenderedPart, { kind: 'tool-result' }>, marked: boolean): Item {
-  return {
-    type: 'function_call_output',
-    call_id: part.toolCallId,
-    output: [content('input_text', part.content, marked)],
+  if (part.media === undefined) {
+    return {
+      type: 'function_call_output',
+      call_id: part.toolCallId,
+      output: [content('input_text', part.content, marked)],
+    }
   }
+  // The text first, then each file. A result of files alone has no text block.
+  const blocks = [
+    ...(part.content === '' ? [] : [content('input_text', part.content, false)]),
+    ...part.media.map(mediaContent),
+  ]
+  const last = blocks.at(-1)
+  if (marked && last !== undefined)
+    blocks[blocks.length - 1] = { ...last, prompt_cache_breakpoint: BREAKPOINT }
+  return { type: 'function_call_output', call_id: part.toolCallId, output: blocks }
 }
 
 /** A message holding the given texts. The last one carries the mark when asked. */

@@ -8,6 +8,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import type { FileInput } from '../run/media.js'
 import { canonicalize } from '../tools/canonicalize.js'
 import { ToolError } from '../tools/execute.js'
 import {
@@ -59,12 +60,15 @@ export interface McpContentBlock {
   readonly mimeType?: string | undefined
   readonly uri?: string | undefined
   readonly name?: string | undefined
-  /** An embedded resource: its address, type and text when it has some. */
+  /** An image or audio block's bytes, in base64. */
+  readonly data?: string | undefined
+  /** An embedded resource: its address, type, and its text or base64 bytes. */
   readonly resource?:
     | {
         readonly uri?: string | undefined
         readonly mimeType?: string | undefined
         readonly text?: string | undefined
+        readonly blob?: string | undefined
       }
     | undefined
 }
@@ -313,11 +317,52 @@ async function callServer(
 }
 
 /**
- * The text the model reads for a tool's result.
+ * Types a tool may hand the model as a file. Every provider Whorl renders for
+ * takes these four images and PDF, so a server's file never fails the step on
+ * one provider and pass on another.
+ */
+const SENT_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+  'application/pdf',
+])
+
+/** The last segment of a resource's address, as the file's name. */
+function nameFromUri(uri: string | undefined): string | undefined {
+  const last = uri?.split(/[/\\]/).at(-1)
+  return last === undefined || last === '' ? undefined : last
+}
+
+/** The file a block holds, when it holds bytes of a type every provider takes. */
+function blockFile(block: McpContentBlock): FileInput | undefined {
+  if (block.type === 'image' && block.data !== undefined && block.mimeType !== undefined) {
+    const mediaType = block.mimeType.toLowerCase()
+    if (!SENT_TYPES.has(mediaType)) return undefined
+    return { data: base64Bytes(block.data), mediaType }
+  }
+  const resource = block.resource
+  if (block.type === 'resource' && resource?.blob !== undefined) {
+    const mediaType = resource.mimeType?.toLowerCase()
+    if (mediaType === undefined || !SENT_TYPES.has(mediaType)) return undefined
+    const name = nameFromUri(resource.uri)
+    return { data: base64Bytes(resource.blob), mediaType, ...(name === undefined ? {} : { name }) }
+  }
+  return undefined
+}
+
+function base64Bytes(text: string): Uint8Array {
+  return new Uint8Array(Buffer.from(text, 'base64'))
+}
+
+/**
+ * The text the model reads for a tool's result, and the files it sees beside it.
  *
- * Text blocks are joined, and each other block becomes a short note naming
- * what was left out, so the model knows the tool sent more than it sees. When
- * no block holds text, the structured result stands in as JSON.
+ * Text blocks are joined. An image, or an embedded PDF or image, becomes a
+ * file the model sees. Any other block becomes a short note naming what was
+ * left out, so the model knows the tool sent more than it sees. When no block
+ * holds text, the structured result stands in as JSON.
  *
  * @internal
  */
@@ -329,7 +374,13 @@ export function resultText(result: McpCallResult, server: string, toolName: stri
     }
   }
   const blocks = result.content ?? []
-  const parts = blocks.map(blockText)
+  const parts: string[] = []
+  const files: FileInput[] = []
+  for (const block of blocks) {
+    const file = blockFile(block)
+    if (file === undefined) parts.push(blockText(block))
+    else files.push(file)
+  }
   const hasText = blocks.some(
     (block) => block.type === 'text' || block.resource?.text !== undefined,
   )
@@ -339,6 +390,7 @@ export function resultText(result: McpCallResult, server: string, toolName: stri
   return {
     content: parts.join('\n'),
     ...(result.isError === true ? { isError: true } : {}),
+    ...(files.length === 0 ? {} : { files }),
   }
 }
 

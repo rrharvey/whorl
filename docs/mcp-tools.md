@@ -19,7 +19,7 @@ Each tool's name gets the server's name in front, joined by `__`, so `get_foreca
 the `weather` server reaches the model as `weather__get_forecast`. Every MCP tool is an
 [effectful tool](./glossary.md#effectful-tool) until the host names it as read-only,
 because nothing checks a server's own claim that a tool only reads. A tool's result
-reaches the model as text, with a short note for each image or file it left out.
+reaches the model as text, and its images and PDFs as files the model sees.
 
 The host builds and connects the MCP client itself, with its own transport and sign-in.
 Whorl calls only the client's `listTools` and `callTool`.
@@ -101,7 +101,11 @@ it run twice after a crash. Set it only for a server you run or trust.
 ## What the model sees from a call
 
 - **Text blocks** are joined, one per line.
-- **An image, audio or a file** becomes a note such as `[image/png left out]`, so the
+- **An image, or an embedded resource holding an image or a PDF,** reaches the model as a
+  file inside the result ([`images-and-files.md`](./images-and-files.md#files-from-a-tool)).
+  Only JPEG, PNG, GIF, WebP and PDF go through, because every provider takes those, so
+  one server's file never fails a step on one provider and passes on another.
+- **Audio and any other file** becomes a note such as `[audio/wav left out]`, so the
   model knows the tool sent more than it can see.
 - **A link to a resource** becomes `[link: name uri]`, and an embedded resource with text
   gives its text.
@@ -132,5 +136,4 @@ tools from crowding the request when most turns do not need them.
 ## Open issues
 
 - [#140](https://github.com/rrharvey/whorl/issues/140): let the model find tools on demand.
-- [#142](https://github.com/rrharvey/whorl/issues/142): show the model images and files a tool returns.
 - [#143](https://github.com/rrharvey/whorl/issues/143): resources, prompts and requests for input.

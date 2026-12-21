@@ -292,3 +292,66 @@ describe('sending files', () => {
     expect(reply.result.status).toBe('completed')
   })
 })
+
+describe('files from a tool', () => {
+  const chart = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+  const drawChart = tool({
+    name: 'draw_chart',
+    description: 'A chart of the week.',
+    inputSchema: { type: 'object' },
+    run: () => ({
+      content: 'Here is the chart.',
+      files: [{ data: chart, mediaType: 'image/png', name: 'week.png' }],
+    }),
+  })
+  const charts = defineAgent({
+    model: 'scripted-1',
+    systemPrompt: 'Draw charts.',
+    tools: [drawChart],
+  })
+
+  it('stores the files, tagged as tool output, and shows them to the model after the text', async () => {
+    const driver = new MemoryDriver()
+    const model = scriptedModel([
+      { calls: [{ name: 'draw_chart', arguments: {} }] },
+      { text: 'Rain on Tuesday.' },
+    ])
+    const chat = await startConversation(charts, model, { driver })
+    const reply = await chat.send('show me the week')
+    expect(reply.text).toBe('Rain on Tuesday.')
+    expect(model.requests[1]?.messages.at(-1)?.text).toBe(
+      'Here is the chart.[image/png week.png, 7 bytes]',
+    )
+
+    const scope = { tenantId: tenantId('local'), conversationId: chat.conversationId }
+    const result = (await readStream(driver, { scope: 'conversation', ...scope }))
+      .filter((event) => event.type === 'message.appended')
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a message.appended payload is a node
+      .map((event) => event.payload as MessageNode)
+      .find((node) => node.role === 'tool')
+    expect(result?.parts.map((part) => [part.kind, part.mediaType, part.tags])).toStrictEqual([
+      ['inline', 'text/plain', ['tool-io']],
+      ['ref', 'image/png', ['tool-io']],
+    ])
+    const file = result?.parts[1]
+    if (file?.kind !== 'ref') throw new Error('expected a ref part')
+    expect(file.name).toBe('week.png')
+    expect(await driver.readBlob(scope, file.uri)).toStrictEqual(chart)
+    await chat.close()
+  })
+
+  it('shows the model the files again on a later turn', async () => {
+    const model = scriptedModel([
+      { calls: [{ name: 'draw_chart', arguments: {} }] },
+      { text: 'Rain on Tuesday.' },
+      { text: 'Still rain.' },
+    ])
+    const chat = await startConversation(charts, model)
+    await chat.send('show me the week')
+    await chat.send('and Wednesday?')
+    await chat.close()
+    expect(model.requests[2]?.messages.map((message) => message.text)).toContain(
+      'Here is the chart.[image/png week.png, 7 bytes]',
+    )
+  })
+})

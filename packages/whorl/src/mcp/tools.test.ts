@@ -51,6 +51,23 @@ async function weatherServer(): Promise<Client> {
   return client
 }
 
+/** A server whose one tool draws a map, returned as an MCP image block. */
+async function mapServer(png: Uint8Array): Promise<Client> {
+  const server = new McpServer({ name: 'maps', version: '1.0.0' })
+  server.registerTool('radar', { description: 'The rain radar.' }, () => ({
+    content: [
+      { type: 'text', text: 'Rain moving east.' },
+      { type: 'image', mimeType: 'image/png', data: Buffer.from(png).toString('base64') },
+    ],
+  }))
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  await server.connect(serverSide)
+  const client = new Client({ name: 'whorl-test', version: '1.0.0' })
+  await client.connect(clientSide)
+  open.push(client)
+  return client
+}
+
 const CONTEXT: ToolContext = {
   toolCallId: 'call_1',
   idempotencyKey: 'idem_1',
@@ -225,6 +242,26 @@ describe('mcpTools', () => {
   })
 })
 
+describe('an image from an MCP server', () => {
+  it('reaches the model as a file inside the tool result', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 7, 7])
+    const client = await mapServer(png)
+    const agent = defineAgent({
+      model: 'scripted-1',
+      systemPrompt: 'Answer weather questions.',
+      tools: mcpTools(await listMcpTools(client), { server: 'maps', client }),
+    })
+    const model = scriptedModel([
+      { calls: [{ name: 'maps__radar', arguments: {} }] },
+      { text: 'Rain soon.' },
+    ])
+    const chat = await startConversation(agent, model)
+    await chat.send('Will it rain?')
+    await chat.close()
+    expect(model.requests[1]?.messages.at(-1)?.text).toBe('Rain moving east.[image/png, 6 bytes]')
+  })
+})
+
 describe('resultText', () => {
   it('joins text and names each block it leaves out', () => {
     const result = resultText(
@@ -247,6 +284,60 @@ describe('resultText', () => {
         '[link: radar https://example.com/radar]',
         'notes',
         '[application/pdf resource file:///map.pdf left out]',
+      ].join('\n'),
+    )
+  })
+
+  it('hands images and embedded PDFs to the model as files', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64')
+    const pdf = Buffer.from('%PDF-1.4').toString('base64')
+    const result = resultText(
+      {
+        content: [
+          { type: 'text', text: 'Here is the map.' },
+          { type: 'image', mimeType: 'image/png', data: png },
+          {
+            type: 'resource',
+            resource: { uri: 'file:///maps/route.pdf', mimeType: 'application/pdf', blob: pdf },
+          },
+        ],
+      },
+      'weather',
+      'map',
+    )
+    expect(result.content).toBe('Here is the map.')
+    expect(result.files).toStrictEqual([
+      { data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]), mediaType: 'image/png' },
+      {
+        data: new Uint8Array(Buffer.from('%PDF-1.4')),
+        mediaType: 'application/pdf',
+        name: 'route.pdf',
+      },
+    ])
+  })
+
+  it('leaves out bytes of a type some provider cannot take', () => {
+    const data = Buffer.from('<svg/>').toString('base64')
+    const result = resultText(
+      {
+        content: [
+          { type: 'image', mimeType: 'image/svg+xml', data },
+          { type: 'audio', mimeType: 'audio/wav', data },
+          {
+            type: 'resource',
+            resource: { uri: 'file:///a.zip', mimeType: 'application/zip', blob: data },
+          },
+        ],
+      },
+      'weather',
+      'map',
+    )
+    expect(result.files).toBeUndefined()
+    expect(result.content).toBe(
+      [
+        '[image/svg+xml left out]',
+        '[audio/wav left out]',
+        '[application/zip resource file:///a.zip left out]',
       ].join('\n'),
     )
   })

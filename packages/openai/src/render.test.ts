@@ -526,3 +526,47 @@ describe('images and files', () => {
     )
   })
 })
+
+const answered = (content: string, ...files: RenderedMedia[]): Block => ({
+  role: 'tool',
+  nodeId: nodeId('n3'),
+  parts: [
+    { kind: 'tool-result', toolCallId: toolCallId('c1'), content, isError: false, media: files },
+  ],
+})
+
+describe('files in a tool result', () => {
+  it('sends the text and then each file in the function_call_output', () => {
+    const body = decode(
+      input([
+        answered('Here is the chart.', media('image/png'), media('application/pdf', 'week.pdf')),
+      ]),
+    )
+    expect(body['input']).toStrictEqual([
+      {
+        type: 'function_call_output',
+        call_id: 'c1',
+        output: [
+          { type: 'input_text', text: 'Here is the chart.' },
+          { type: 'input_image', image_url: 'data:image/png;base64,AAEC', detail: 'auto' },
+          {
+            type: 'input_file',
+            filename: 'week.pdf',
+            file_data: 'data:application/pdf;base64,AAEC',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('sends no empty text block when the tool returned only files', () => {
+    const body = decode(input([answered('', media('image/png'))]))
+    expect(body['input']).toStrictEqual([
+      {
+        type: 'function_call_output',
+        call_id: 'c1',
+        output: [{ type: 'input_image', image_url: 'data:image/png;base64,AAEC', detail: 'auto' }],
+      },
+    ])
+  })
+})
