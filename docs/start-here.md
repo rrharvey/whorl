@@ -70,8 +70,8 @@ and an Anthropic API key. The packages are on the public npm registry.
 **1. Install the packages.**
 
 ```sh
-pnpm add @rrharvey/whorl @rrharvey/whorl-anthropic
-pnpm add -D @rrharvey/whorl-devtools
+pnpm add @rharvey/whorl @rharvey/whorl-anthropic
+pnpm add -D @rharvey/whorl-devtools
 ```
 
 **2. Describe your agent.** `whorl-dev` reads `whorl.config.ts` from the folder you run
@@ -79,8 +79,8 @@ it in. Node 24 runs the TypeScript as it is, with no build step.
 
 ```ts
 // whorl.config.ts
-import { createAgent, tool } from '@rrharvey/whorl'
-import { anthropicProvider, DEFAULT_MODEL } from '@rrharvey/whorl-anthropic'
+import { createAgent, tool } from '@rharvey/whorl'
+import { anthropicProvider, DEFAULT_MODEL } from '@rharvey/whorl-anthropic'
 
 const time = tool({
   name: 'current_time',
@@ -131,13 +131,13 @@ To talk to the agent from a script or a test, with no server, use `startConversa
 It keeps the log in memory and needs no key file:
 
 <!-- docs-check setup
-import type { AgentDefinition, ModelProvider } from '@rrharvey/whorl'
+import type { AgentDefinition, ModelProvider } from '@rharvey/whorl'
 declare const agent: AgentDefinition
 declare const provider: ModelProvider
 -->
 
 ```ts
-import { startConversation } from '@rrharvey/whorl'
+import { startConversation } from '@rharvey/whorl'
 
 const chat = await startConversation(agent, provider)
 console.log((await chat.send('Is it raining in Lisbon?')).text)
@@ -150,7 +150,7 @@ with no `createAgent`. Run it with `pnpm chat`, then type `/log`, `/verify`, `/c
 
 ## The packages
 
-Whorl ships as six packages. `@rrharvey/whorl` holds every part with no outside
+Whorl ships as six packages. `@rharvey/whorl` holds every part with no outside
 dependency, each behind its own entry, and the parts form layers: each depends only on
 the ones above it. The other five are split off for the outside library each needs. The
 [API reference](./reference/api/README.md) has a page per entry.

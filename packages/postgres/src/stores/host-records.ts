@@ -10,9 +10,9 @@
  * recorder's `erase` for it too.
  */
 
-import type { RunId } from '@rrharvey/whorl/events'
-import type { ConversationScope } from '@rrharvey/whorl/log'
-import type { HostRecord, HostRecordStore } from '@rrharvey/whorl/metrics'
+import type { RunId } from '@rharvey/whorl/events'
+import type { ConversationScope } from '@rharvey/whorl/log'
+import type { HostRecord, HostRecordStore } from '@rharvey/whorl/metrics'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema } from './schema.js'

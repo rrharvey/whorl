@@ -30,7 +30,7 @@ const STREAM: StreamId = {
 /**
  * The smallest driver that still enforces the contract, so these tests exercise
  * the writer rather than SQLite. The real driver is qualified by
- * `@rrharvey/whorl-testing`.
+ * `@rharvey/whorl-testing`.
  */
 class MemoryDriver implements StorageDriver {
   readonly #streams = new Map<
@@ -132,7 +132,7 @@ class MemoryDriver implements StorageDriver {
   }
   destroyConversation(): Promise<void> {
     // Nothing here deletes anything. These tests are about the writer, and the
-    // real behaviour is qualified by `@rrharvey/whorl-testing`.
+    // real behaviour is qualified by `@rharvey/whorl-testing`.
     return Promise.resolve()
   }
 

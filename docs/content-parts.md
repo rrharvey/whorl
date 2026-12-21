@@ -41,7 +41,7 @@ ContentPart =
 - **`preview` is for debugging only.** It holds the first few characters of a blob, so a
   log stays readable in development. Never build state from it.
 
-[`ContentPart`](./reference/api/@rrharvey/whorl/events.md#contentpart) in the API
+[`ContentPart`](./reference/api/@rharvey/whorl/events.md#contentpart) in the API
 reference has the full type.
 
 ## Blobs

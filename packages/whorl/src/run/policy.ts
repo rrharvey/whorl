@@ -139,7 +139,7 @@ export interface AssemblyConfig {
   /**
    * How long a suspended call may wait when its declaration does not say.
    *
-   * The middle of the three layers in `@rrharvey/whorl/tools`: a tool's own
+   * The middle of the three layers in `@rharvey/whorl/tools`: a tool's own
    * `suspensionTimeoutMs` wins over this, and the framework's constant is
    * underneath both. `findExpiredSuspensions` reads it to measure each wait.
    */
@@ -316,7 +316,7 @@ export function resolveConfig(config: AssemblyConfig): ResolvedConfig {
  * @stable
  */
 export interface AssemblyInput {
-  /** Root to head, oldest first. That is `pathTo` from `@rrharvey/whorl/conversation`. */
+  /** Root to head, oldest first. That is `pathTo` from `@rharvey/whorl/conversation`. */
   readonly path: readonly MessageNode[]
   readonly model: string
   /** Compared against a node's `reasoning.provider`, never switched on. */

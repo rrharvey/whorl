@@ -3,7 +3,7 @@
 <!-- covers: packages/whorl/src/diagnostics/** -->
 
 Diagnostics tells you what went wrong, so you can debug it. The package,
-`@rrharvey/whorl/diagnostics`, sends records to a destination you choose, such as a [log](./glossary.md#log)
+`@rharvey/whorl/diagnostics`, sends records to a destination you choose, such as a [log](./glossary.md#log)
 file or your tracing service. It reports three kinds of thing:
 
 - **Traces of runs.** A [run](./glossary.md#run) is the work Whorl does to answer one user message. A [trace](./glossary.md#trace)

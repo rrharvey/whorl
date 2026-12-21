@@ -13,7 +13,7 @@
  * database queries them there, and a query surface here would put an index
  * requirement on every implementation to save one join.
  *
- * `@rrharvey/whorl/sqlite-stores` has a store on the reference driver's file,
+ * `@rharvey/whorl/sqlite-stores` has a store on the reference driver's file,
  * which keeps its rows across a restart and so can hold a real checkpoint. The
  * two ways out described below are what a volatile store needs instead.
  *

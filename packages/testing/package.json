@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-testing",
+  "name": "@rharvey/whorl-testing",
   "version": "0.1.0",
   "description": "Conformance kits that qualify a storage driver and a family of durable stores, on vitest",
   "license": "MIT",
@@ -40,7 +40,7 @@
     "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^"
+    "@rharvey/whorl": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

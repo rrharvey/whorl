@@ -13,15 +13,15 @@
  * cannot drift apart.
  */
 
-import { createAuditProjection } from '@rrharvey/whorl/audit'
+import { createAuditProjection } from '@rharvey/whorl/audit'
 import {
   createScoringProjection,
   type EvalCase,
   type ExperimentExecution,
   type ExperimentInput,
   type Scorer,
-} from '@rrharvey/whorl/eval'
-import { DEFAULT_SCORING_READER } from '@rrharvey/whorl/eval/advanced'
+} from '@rharvey/whorl/eval'
+import { DEFAULT_SCORING_READER } from '@rharvey/whorl/eval/advanced'
 import {
   conversationId,
   nodeId,
@@ -33,16 +33,16 @@ import {
   traceId,
   type RunId,
   type RunScopedEvent,
-} from '@rrharvey/whorl/events'
-import { encodeEvent, eventId } from '@rrharvey/whorl/events/advanced'
+} from '@rharvey/whorl/events'
+import { encodeEvent, eventId } from '@rharvey/whorl/events/advanced'
 import {
   StreamHub,
   type ConversationScope,
   type LogRecord,
   type StorageDriver,
   type StreamId,
-} from '@rrharvey/whorl/log'
-import { createMetricsProjection, staticPriceSheet } from '@rrharvey/whorl/metrics'
+} from '@rharvey/whorl/log'
+import { createMetricsProjection, staticPriceSheet } from '@rharvey/whorl/metrics'
 import {
   inlineText,
   MODEL_REQUEST_STARTED,
@@ -58,7 +58,7 @@ import {
   type RunStartedPayload,
   type ToolCallCompletedPayload,
   type ToolCallStartedPayload,
-} from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/run'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   DurableAuditStore,

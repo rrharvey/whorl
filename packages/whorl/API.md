@@ -1,9 +1,9 @@
-# @rrharvey/whorl API
+# @rharvey/whorl API
 
 Every export of this package, with its signature and the first sentence of its comment.
 `pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
 date. Do not edit it by hand.
-The [reference page](../../docs/reference/api/@rrharvey/whorl.md) has the full comments.
+The [reference page](../../docs/reference/api/@rharvey/whorl.md) has the full comments.
 
 Entries whose names end in `/advanced` hold the advanced exports, which may change in any
 minor release. Every other entry holds stable exports, which keep their shape until the next
@@ -76,9 +76,9 @@ major release.
 - re-export `ToolSlotWrite`
 - type `ToolSpec`: What `tool` needs to build a tool: its name, description, input schema and `run` function.
 
-## @rrharvey/whorl/events
+## @rharvey/whorl/events
 
-Stable. Imported from `@rrharvey/whorl/events`. The [reference page](../../docs/reference/api/@rrharvey/whorl/events.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/events`. The [reference page](../../docs/reference/api/@rharvey/whorl/events.md) has the full comments.
 
 - type `ContentHash`: `<algorithm>:<digest>` — `sha256:9f86d081…`.
 - type `ContentPart`: One piece of content on an event: inline bytes, a reference to a stored blob, or a dropped secret.
@@ -115,9 +115,9 @@ Stable. Imported from `@rrharvey/whorl/events`. The [reference page](../../docs/
 - function `ulid(atMs: number): string`: Makes a ULID.
 - type `WhorlEvent`: Any event, durable or transient.
 
-## @rrharvey/whorl/events/advanced
+## @rharvey/whorl/events/advanced
 
-Advanced. Imported from `@rrharvey/whorl/events/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/events/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/events/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/events/advanced.md) has the full comments.
 
 - interface `Actor`: Kind plus principal — used for the actor that resolved a suspended call.
 - function `encodeEvent(event: WhorlEvent): Uint8Array`: Turns an event into the bytes the log stores.
@@ -126,9 +126,9 @@ Advanced. Imported from `@rrharvey/whorl/events/advanced`. The [reference page](
 - type `EventType`: The name of any event type in EVENT_TYPES.
 - function `isEventType(type: string): type is "run.started" | "run.completed" | "run.failed" | "run.cancelled" | "run.paused" | "run.status.changed" | "step.started" | "step.completed" | "step.failed" | "context.assembled" | "context.compacted" | "context.state.appended" | "context.state.denied" | "model.request.started" | "model.request.retried" | "model.request.abandoned" | "model.response.completed" | "model.response.failed" | "model.output.delta" | "model.reasoning.delta" | "message.appended" | "branch.created" | "path.moved" | "conversation.agent.bound" | "conversation.archived" | "conversation.unarchived" | "conversation.deletion.marked" | "tool.call.requested" | "tool.call.authorized" | "tool.call.denied" | "tool.call.started" | "tool.call.completed" | "tool.call.failed" | "tool.call.expired" | "tool.arguments.delta" | "guardrail.evaluated"`: Whether this build knows the type.
 
-## @rrharvey/whorl/tools
+## @rharvey/whorl/tools
 
-Stable. Imported from `@rrharvey/whorl/tools`. The [reference page](../../docs/reference/api/@rrharvey/whorl/tools.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/tools`. The [reference page](../../docs/reference/api/@rharvey/whorl/tools.md) has the full comments.
 
 - interface `EffectfulEvalSpec`: The spec for a tool that changes the world.
 - type `EffectfulMissPolicy`: What an effectful tool may do on a miss.
@@ -163,15 +163,15 @@ Stable. Imported from `@rrharvey/whorl/tools`. The [reference page](../../docs/r
 - type `ToolSlotMember`: A slot's content as a tool hands it over: a value the model reads as it stands, or a pointer the slot's resolver turns into content.
 - type `ToolSlotWrite`: One change a tool makes to a slot.
 
-## @rrharvey/whorl/tools/advanced
+## @rharvey/whorl/tools/advanced
 
-Advanced. Imported from `@rrharvey/whorl/tools/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/tools/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/tools/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/tools/advanced.md) has the full comments.
 
 - class `ToolError`: A failure with a code worth recording.
 
-## @rrharvey/whorl/slots
+## @rharvey/whorl/slots
 
-Stable. Imported from `@rrharvey/whorl/slots`. The [reference page](../../docs/reference/api/@rrharvey/whorl/slots.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/slots`. The [reference page](../../docs/reference/api/@rharvey/whorl/slots.md) has the full comments.
 
 - type `FoldedSlotState`: The current contents of one slot, built by replaying its operations in order.
 - interface `MemberRenderer`: Host code that turns one member into the text the model sees, instead of the framework's default of showing the member's content as it stands.
@@ -199,9 +199,9 @@ Stable. Imported from `@rrharvey/whorl/slots`. The [reference page](../../docs/r
 - interface `StateSet`: Register shape: last write on the path wins.
 - interface `ValueMemberSlot`: A slot whose members are inline values, rendered as recorded, no resolver.
 
-## @rrharvey/whorl/log
+## @rharvey/whorl/log
 
-Stable. Imported from `@rrharvey/whorl/log`. The [reference page](../../docs/reference/api/@rrharvey/whorl/log.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/log`. The [reference page](../../docs/reference/api/@rharvey/whorl/log.md) has the full comments.
 
 - type `Appendable`: What an append writes: the bytes, or a function that makes them from the `seq` this append is about to take.
 - interface `AppendHandle`: A stream held open for append, under one epoch.
@@ -240,9 +240,9 @@ Stable. Imported from `@rrharvey/whorl/log`. The [reference page](../../docs/ref
 - interface `VerifiedTail`: How far a stream reached when the caller checked it, on the way into StorageDriver.destroyConversation.
 - interface `WriterOptions`: What openWriter takes beyond what the driver's `open` understands.
 
-## @rrharvey/whorl/log/advanced
+## @rharvey/whorl/log/advanced
 
-Advanced. Imported from `@rrharvey/whorl/log/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/log/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/log/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/log/advanced.md) has the full comments.
 
 - function `blobHash(uri: string): `${string}:${string}` | undefined`: The hash back out of a blob uri, or `undefined` for anything that is not one.
 - function `blobUri(hash: `${string}:${string}`): string`: The address of a blob inside its conversation's namespace.
@@ -254,28 +254,28 @@ Advanced. Imported from `@rrharvey/whorl/log/advanced`. The [reference page](../
 - interface `StreamStart`: What a fold is told about the stream it is about to read.
 - class `UnreadableRecordError`: A record the fold refused, and the position it stopped at.
 
-## @rrharvey/whorl/sqlite
+## @rharvey/whorl/sqlite
 
-Stable. Imported from `@rrharvey/whorl/sqlite`. The [reference page](../../docs/reference/api/@rrharvey/whorl/sqlite.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/sqlite`. The [reference page](../../docs/reference/api/@rharvey/whorl/sqlite.md) has the full comments.
 
 - class `SqliteDriver`: A storage driver that keeps the log in one SQLite file.
 - interface `SqliteDriverOptions`: Settings for SqliteDriver.
 
-## @rrharvey/whorl/sqlite/advanced
+## @rharvey/whorl/sqlite/advanced
 
-Advanced. Imported from `@rrharvey/whorl/sqlite/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/sqlite/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/sqlite/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/sqlite/advanced.md) has the full comments.
 
 - const `DEFAULT_DATABASE_PATH: "data/whorl.db"`: Where a host's log lives unless it says otherwise.
 
-## @rrharvey/whorl/memory
+## @rharvey/whorl/memory
 
-Stable. Imported from `@rrharvey/whorl/memory`. The [reference page](../../docs/reference/api/@rrharvey/whorl/memory.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/memory`. The [reference page](../../docs/reference/api/@rharvey/whorl/memory.md) has the full comments.
 
 - class `MemoryDriver`: A storage driver that keeps the log in memory, for tests and short-lived tools.
 
-## @rrharvey/whorl/conversation
+## @rharvey/whorl/conversation
 
-Stable. Imported from `@rrharvey/whorl/conversation`. The [reference page](../../docs/reference/api/@rrharvey/whorl/conversation.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/conversation`. The [reference page](../../docs/reference/api/@rharvey/whorl/conversation.md) has the full comments.
 
 - interface `AgentConversationQuery`: Which conversations to list for one agent.
 - interface `AppendMessageCommand`: The normal send: a message under the current head.
@@ -334,18 +334,18 @@ Stable. Imported from `@rrharvey/whorl/conversation`. The [reference page](../..
 - type `TreeEvent`: Any event that changes the conversation tree or the conversation itself.
 - type `TreeEventType`: The type name of any TreeEvent.
 
-## @rrharvey/whorl/conversation/advanced
+## @rharvey/whorl/conversation/advanced
 
-Advanced. Imported from `@rrharvey/whorl/conversation/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/conversation/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/conversation/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/conversation/advanced.md) has the full comments.
 
 - function `applyEvent(tree: ConversationTree, event: DurableEvent): ConversationTree`: Folds one durable event into the tree, returning the tree it produces.
 - function `conversationAgent(driver: StorageDriver, scope: ConversationScope): Promise<string | undefined>`: The agent a conversation is bound to, read off seq 1 of its stream.
 - const `EMPTY_TREE: ConversationTree`: The tree of a conversation with no events.
 - function `foldStream(driver: StorageDriver, stream: StreamId, through: number, batchSize: number): Promise<ConversationTree>`: Reads a stream from the start and folds it, stopping after `through`.
 
-## @rrharvey/whorl/run
+## @rharvey/whorl/run
 
-Stable. Imported from `@rrharvey/whorl/run`. The [reference page](../../docs/reference/api/@rrharvey/whorl/run.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/reference/api/@rharvey/whorl/run.md) has the full comments.
 
 - interface `AbandonedRequest`: One request a run stream started and nothing ever answered.
 - type `AgentRunConfig`: The part of a turn that describes the agent: who it is, what it calls, what it may do, and what it sees beside the transcript.
@@ -563,9 +563,9 @@ Stable. Imported from `@rrharvey/whorl/run`. The [reference page](../../docs/ref
 - interface `TurnSucceeded`: A turn that ended with an answer at the conversation's new head.
 - interface `TurnSuspended`: The run is waiting on a client-side tool.
 
-## @rrharvey/whorl/run/advanced
+## @rharvey/whorl/run/advanced
 
-Advanced. Imported from `@rrharvey/whorl/run/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/run/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/run/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/run/advanced.md) has the full comments.
 
 - function `appendGuardrailNotes(blocks: readonly Block[], notes: readonly GuardrailNote[]): readonly Block[]`: The blocks with the run's notes added as one user block at the end.
 - class `AssemblyError`: Something about the input assembly cannot honestly render.
@@ -596,9 +596,9 @@ Advanced. Imported from `@rrharvey/whorl/run/advanced`. The [reference page](../
 - function `unknownPart(part: never): never`: The `default` arm of a switch over RenderedPart.
 - function `utf8Bytes(text: string): number`: Byte length as UTF-8, which is what `ContentPart.bytes` means.
 
-## @rrharvey/whorl/testing
+## @rharvey/whorl/testing
 
-Stable. Imported from `@rrharvey/whorl/testing`. The [reference page](../../docs/reference/api/@rrharvey/whorl/testing.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/testing`. The [reference page](../../docs/reference/api/@rharvey/whorl/testing.md) has the full comments.
 
 - const `SCRIPTED_PROVIDER_ID: "scripted"`: The provider id the scripted renderer and adapter both carry.
 - interface `ScriptedAnswer`: One answer from the scripted model.
@@ -609,9 +609,9 @@ Stable. Imported from `@rrharvey/whorl/testing`. The [reference page](../../docs
 - interface `ScriptedRequest`: What a script function is told about the request it answers.
 - type `ScriptStep`: One step of a script: a fixed answer, or a function that reads the request and answers.
 
-## @rrharvey/whorl/client
+## @rharvey/whorl/client
 
-Stable. Imported from `@rrharvey/whorl/client`. The [reference page](../../docs/reference/api/@rrharvey/whorl/client.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/client`. The [reference page](../../docs/reference/api/@rharvey/whorl/client.md) has the full comments.
 
 - const `CLIENT_PROTOCOL_HEADER: "Whorl-Protocol"`: The request and response header that names the protocol version.
 - const `CLIENT_PROTOCOL_VERSION: 1`: The version of the client protocol this code speaks.
@@ -634,9 +634,9 @@ Stable. Imported from `@rrharvey/whorl/client`. The [reference page](../../docs/
 - interface `VisibleInlineContent`: Inline text, revealed.
 - interface `VisibleRefContent`: A reference, revealed.
 
-## @rrharvey/whorl/audit
+## @rharvey/whorl/audit
 
-Stable. Imported from `@rrharvey/whorl/audit`. The [reference page](../../docs/reference/api/@rrharvey/whorl/audit.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/audit`. The [reference page](../../docs/reference/api/@rharvey/whorl/audit.md) has the full comments.
 
 - const `AUDIT_FILTER_VERSION: 2`: The version of the filter this build ships.
 - interface `AuditActor`: Who resolved a call that was waiting on someone.
@@ -662,15 +662,15 @@ Stable. Imported from `@rrharvey/whorl/audit`. The [reference page](../../docs/r
 - interface `ToolCallRequestedDetails`: What an audit record keeps from `tool.call.requested`.
 - interface `ToolCallStartedDetails`: What an audit record keeps from `tool.call.started`.
 
-## @rrharvey/whorl/audit/advanced
+## @rharvey/whorl/audit/advanced
 
-Advanced. Imported from `@rrharvey/whorl/audit/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/audit/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/audit/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/audit/advanced.md) has the full comments.
 
 - re-export `UnreadableRecordError`
 
-## @rrharvey/whorl/metrics
+## @rharvey/whorl/metrics
 
-Stable. Imported from `@rrharvey/whorl/metrics`. The [reference page](../../docs/reference/api/@rrharvey/whorl/metrics.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/metrics`. The [reference page](../../docs/reference/api/@rharvey/whorl/metrics.md) has the full comments.
 
 - interface `CostBreakdown`: What a figure cost, split into input, output, cache and other meters.
 - type `CostFigure`: What a call cost, or why nobody can say.
@@ -714,18 +714,18 @@ Stable. Imported from `@rrharvey/whorl/metrics`. The [reference page](../../docs
 - type `UsageBasis`: Where a row's token counts came from.
 - interface `UsageEstimateInput`: What a host-supplied estimator is told about a partial it might fill in.
 
-## @rrharvey/whorl/metrics/advanced
+## @rharvey/whorl/metrics/advanced
 
-Advanced. Imported from `@rrharvey/whorl/metrics/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/metrics/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/metrics/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/metrics/advanced.md) has the full comments.
 
 - function `createMetricsFold(start: StreamStart, options: MetricsFoldOptions): Promise<StreamFold<MetricsRecord>>`: Builds the fold for one stream.
 - interface `MetricsFoldOptions`: Settings for `createMetricsFold`.
 - interface `TokenSums`: The four token counts, summed.
 - function `totalUp(records: readonly MetricsRecord[], query: TotalsQuery): MetricsTotals`: Adds up whichever rows the query selects.
 
-## @rrharvey/whorl/eval
+## @rharvey/whorl/eval
 
-Stable. Imported from `@rrharvey/whorl/eval`. The [reference page](../../docs/reference/api/@rrharvey/whorl/eval.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/eval`. The [reference page](../../docs/reference/api/@rharvey/whorl/eval.md) has the full comments.
 
 - type `AddCaseOutcome`: What DatasetStore.addCase did.
 - type `AnyScorer`: Anything the fold can run.
@@ -825,9 +825,9 @@ Stable. Imported from `@rrharvey/whorl/eval`. The [reference page](../../docs/re
 - type `VariantState`: How a variant ended.
 - interface `WaitingProjection`: A projection the runner waits on, satisfied by any `Projection`.
 
-## @rrharvey/whorl/eval/advanced
+## @rharvey/whorl/eval/advanced
 
-Advanced. Imported from `@rrharvey/whorl/eval/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/eval/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/eval/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/eval/advanced.md) has the full comments.
 
 - type `CaseId`: A case's identifier, unique within a tenant.
 - type `DatasetId`: A dataset's identifier.
@@ -846,9 +846,9 @@ Advanced. Imported from `@rrharvey/whorl/eval/advanced`. The [reference page](..
 - class `VariantError`: A variant cannot be turned into a configuration.
 - function `wrongTenant(experimentId: string, tenantId: TenantId): ExperimentError`: The refusal names the id the caller already knows and nothing else about it.
 
-## @rrharvey/whorl/diagnostics
+## @rharvey/whorl/diagnostics
 
-Stable. Imported from `@rrharvey/whorl/diagnostics`. The [reference page](../../docs/reference/api/@rrharvey/whorl/diagnostics.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/diagnostics`. The [reference page](../../docs/reference/api/@rharvey/whorl/diagnostics.md) has the full comments.
 
 - function `callbackSink(write: (record: DiagnosticRecord) => void): DiagnosticSink`: Sends everything to a callback, which is usually a host's logger.
 - function `classifyWriteFault(error: unknown): FaultDetail`: Turns a caught error into a fault, for the places the framework hands one back rather than reporting it itself.
@@ -890,16 +890,16 @@ Stable. Imported from `@rrharvey/whorl/diagnostics`. The [reference page](../../
 - interface `TraceRecord`: One durable event from a sampled trace.
 - function `watchReaderLag(config: LagWatchConfig): LagWatch`: Starts sweeping on an interval.
 
-## @rrharvey/whorl/diagnostics/advanced
+## @rharvey/whorl/diagnostics/advanced
 
-Advanced. Imported from `@rrharvey/whorl/diagnostics/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/diagnostics/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/diagnostics/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/diagnostics/advanced.md) has the full comments.
 
 - function `messageOf(error: unknown): string`: The message of a thrown value, whether or not it is an `Error`.
 - function `sampleRate(rate: number): Sampler`: Keeps `rate` of all traces, as a fraction from 0 to 1.
 
-## @rrharvey/whorl/sqlite-stores
+## @rharvey/whorl/sqlite-stores
 
-Stable. Imported from `@rrharvey/whorl/sqlite-stores`. The [reference page](../../docs/reference/api/@rrharvey/whorl/sqlite-stores.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/sqlite-stores`. The [reference page](../../docs/reference/api/@rharvey/whorl/sqlite-stores.md) has the full comments.
 
 - interface `AuditQuery`: Filters for reading audit records back from a SqliteAuditStore.
 - interface `EvalQuery`: Filters for reading scores back from a SqliteEvalStore.
@@ -913,9 +913,9 @@ Stable. Imported from `@rrharvey/whorl/sqlite-stores`. The [reference page](../.
 - class `SqliteMetricsStore`: Keeps metrics rows in a SQLite database.
 - const `STORE_SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape, together with a new entry in the store migrations that moves a file from the old shape to the new one.
 
-## @rrharvey/whorl/http
+## @rharvey/whorl/http
 
-Stable. Imported from `@rrharvey/whorl/http`. The [reference page](../../docs/reference/api/@rrharvey/whorl/http.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/http`. The [reference page](../../docs/reference/api/@rharvey/whorl/http.md) has the full comments.
 
 - function `createHttpHost(options: HttpHostOptions): HttpHost`: Builds an HTTP host that serves one or more agents over the client protocol.
 - interface `DeltaBus`: Fan-out for transient client events, as an interface so a host can swap in one that crosses processes (Redis, NATS).
@@ -933,9 +933,9 @@ Stable. Imported from `@rrharvey/whorl/http`. The [reference page](../../docs/re
 - type `RunBusListener`: Receives each streamed client event published under a key.
 - interface `SingleAgentHostOptions`: A host that serves one agent, given inline.
 
-## @rrharvey/whorl/browser
+## @rharvey/whorl/browser
 
-Stable. Imported from `@rrharvey/whorl/browser`. The [reference page](../../docs/reference/api/@rrharvey/whorl/browser.md) has the full comments.
+Stable. Imported from `@rharvey/whorl/browser`. The [reference page](../../docs/reference/api/@rharvey/whorl/browser.md) has the full comments.
 
 - interface `ActiveRun`: The run currently answering in a conversation, as the browser client sees it.
 - interface `BranchPoint`: Where a branch started, and why: an edit, regenerate, retry or fork.
@@ -958,8 +958,8 @@ Stable. Imported from `@rrharvey/whorl/browser`. The [reference page](../../docs
 - class `UnsupportedProtocolError`: Any route — `406 {error: 'unsupported-protocol', supported}`.
 - class `WhorlHttpError`: Thrown for any non-2xx response this file doesn't have a specific type for.
 
-## @rrharvey/whorl/browser/advanced
+## @rharvey/whorl/browser/advanced
 
-Advanced. Imported from `@rrharvey/whorl/browser/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl/browser/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl/browser/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl/browser/advanced.md) has the full comments.
 
 - const `EMPTY_TREE: ConversationTree`: The tree of a conversation with no messages.

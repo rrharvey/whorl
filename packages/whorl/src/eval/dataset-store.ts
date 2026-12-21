@@ -185,7 +185,7 @@ interface DatasetState {
  * For tests, and for nothing else. It holds the **only** copy of the content it
  * captured — the whole point of capture is that the copy outlives the log, and
  * this one does not outlive the process. Use the SQLite store in
- * `@rrharvey/whorl/sqlite-stores` for anything a suite is meant to run against
+ * `@rharvey/whorl/sqlite-stores` for anything a suite is meant to run against
  * twice.
  *
  * @stable

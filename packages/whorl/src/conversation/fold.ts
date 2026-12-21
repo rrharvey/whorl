@@ -259,7 +259,7 @@ export function applyRecords(
  * Reads a stream from the start and folds it, stopping after `through`.
  *
  * Pages until a short batch comes back, the same loop `readAll` in
- * `@rrharvey/whorl-testing` uses. There is no checkpoint here yet; a
+ * `@rharvey/whorl-testing` uses. There is no checkpoint here yet; a
  * conversation is small enough to fold whole, and `saveCheckpoint` is for
  * projections that span every stream in a tenant.
  *

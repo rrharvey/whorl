@@ -13,9 +13,9 @@
  * meets first.
  */
 
-import type * as Conversation from '@rrharvey/whorl/conversation'
-import { EVENT_TYPES, type DurableEvent } from '@rrharvey/whorl/events'
-import type * as Run from '@rrharvey/whorl/run'
+import type * as Conversation from '@rharvey/whorl/conversation'
+import { EVENT_TYPES, type DurableEvent } from '@rharvey/whorl/events'
+import type * as Run from '@rharvey/whorl/run'
 import { describe, expect, it } from 'vitest'
 
 /** The payload each event type carries. */

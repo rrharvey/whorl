@@ -1,6 +1,6 @@
 /**
  * `tool`: write a name, a description, a schema, and a function — get back
- * the `ToolHandler` shape `@rrharvey/whorl/tools` actually wants.
+ * the `ToolHandler` shape `@rharvey/whorl/tools` actually wants.
  *
  * `ToolHandler`'s `effectful: true` and `effectful: false` are two different
  * interfaces on purpose (`honorsIdempotencyKey` only makes sense on the

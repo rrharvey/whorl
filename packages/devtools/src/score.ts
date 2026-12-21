@@ -9,16 +9,16 @@
  * registered with a deletion gate.
  */
 
-import type { RunId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import { StreamHub } from '@rrharvey/whorl/log'
+import type { RunId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import { StreamHub } from '@rharvey/whorl/log'
 import {
   createScoringProjection,
   DEFAULT_SCORERS,
   MemoryEvalStore,
   type ScoreRecord,
   type AnyScorer,
-} from '@rrharvey/whorl/eval'
+} from '@rharvey/whorl/eval'
 import { withScratchCheckpoints } from './scratch.js'
 
 /**

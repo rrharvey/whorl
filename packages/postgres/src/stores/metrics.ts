@@ -21,8 +21,8 @@ import {
   type MetricsStore,
   type MetricsTotals,
   type TotalsQuery,
-} from '@rrharvey/whorl/metrics'
-import { totalUp } from '@rrharvey/whorl/metrics/advanced'
+} from '@rharvey/whorl/metrics'
+import { totalUp } from '@rharvey/whorl/metrics/advanced'
 import {
   appendRecords,
   countRecords,

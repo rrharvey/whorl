@@ -2,7 +2,7 @@
  * Listing conversations, and folding one into a shape a view can walk.
  *
  * Both read the log through machinery that already exists — `listConversations`
- * on the driver, and the fold from `@rrharvey/whorl/conversation`, the same
+ * on the driver, and the fold from `@rharvey/whorl/conversation`, the same
  * one a cold reader anywhere else in the system uses. The listing folds the
  * events it has already read, and the tree view calls `foldStream`. Nothing
  * here rebuilds the tree a second way.
@@ -13,11 +13,11 @@ import {
   pathTo,
   type ConversationTree,
   type MessageNode,
-} from '@rrharvey/whorl/conversation'
-import { applyEvent, EMPTY_TREE, foldStream } from '@rrharvey/whorl/conversation/advanced'
-import { principalId, type ConversationId, type TenantId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import { readStream } from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/conversation'
+import { applyEvent, EMPTY_TREE, foldStream } from '@rharvey/whorl/conversation/advanced'
+import { principalId, type ConversationId, type TenantId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import { readStream } from '@rharvey/whorl/run'
 import { summarizeContent, type ContentSummary } from './shape.js'
 
 /**

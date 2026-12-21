@@ -8,7 +8,7 @@
  * inline text is what it is.
  */
 
-import type { ContentPart } from '@rrharvey/whorl/events'
+import type { ContentPart } from '@rharvey/whorl/events'
 
 /**
  * A content part as the dev tools show it: inline text, a stored reference, or

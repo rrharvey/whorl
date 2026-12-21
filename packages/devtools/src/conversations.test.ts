@@ -1,7 +1,7 @@
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { conversationId } from '@rrharvey/whorl/events'
-import { inlineText } from '@rrharvey/whorl/run'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { conversationId } from '@rharvey/whorl/events'
+import { inlineText } from '@rharvey/whorl/run'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   conversationTree,

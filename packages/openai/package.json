@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-openai",
+  "name": "@rharvey/whorl-openai",
   "version": "0.1.0",
   "description": "The OpenAI renderer and model adapter",
   "license": "MIT",
@@ -32,7 +32,7 @@
     "prepublishOnly": "node ../../scripts/packages.mjs guard-publish"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^",
+    "@rharvey/whorl": "workspace:^",
     "openai": "catalog:"
   },
   "devDependencies": {

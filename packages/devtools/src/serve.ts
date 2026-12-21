@@ -6,7 +6,7 @@
  *
  * It is a tool for one developer on one machine. It reads the database
  * directly, checks no caller's identity, and runs one agent. A host that
- * serves real users mounts `createHttpHost` from `@rrharvey/whorl/http`
+ * serves real users mounts `createHttpHost` from `@rharvey/whorl/http`
  * instead. The command was called `whorl-serve` before 1.0.0. That name
  * suggested it was how an agent gets served, so it was renamed.
  *
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
 
   if (uiDir === undefined) {
     throw new Error(
-      'no built UI found — run "pnpm --filter @rrharvey/whorl-devtools build:ui" in a whorl clone, or pass --ui',
+      'no built UI found — run "pnpm --filter @rharvey/whorl-devtools build:ui" in a whorl clone, or pass --ui',
     )
   }
   if (!existsSync(join(uiDir, 'index.html'))) {

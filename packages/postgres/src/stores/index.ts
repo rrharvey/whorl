@@ -2,7 +2,7 @@
  * Durable audit, metrics, eval, dataset, experiment, execution and host record
  * stores, in the Postgres database the log already lives in.
  *
- * The Postgres counterpart to `@rrharvey/whorl/sqlite-stores`. Each store keeps
+ * The Postgres counterpart to `@rharvey/whorl/sqlite-stores`. Each store keeps
  * its rows in the Postgres driver's own schema, so a Postgres deployment has
  * one store to run and back up: the log, the checkpoints, the audit trail, the
  * meter, the scores, and the eval suites. The record stores write their rows
@@ -13,7 +13,7 @@
  * family's. Each store is made with an async `open(driver)`, because creating
  * its table talks to the server.
  *
- * Both families pass `@rrharvey/whorl-testing/stores`, one body of cases, so
+ * Both families pass `@rharvey/whorl-testing/stores`, one body of cases, so
  * the two cannot drift apart.
  *
  * The dataset, experiment, execution and host record stores are not

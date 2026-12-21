@@ -1,14 +1,14 @@
-import { openConversation, type ConversationWriter } from '@rrharvey/whorl/conversation'
+import { openConversation, type ConversationWriter } from '@rharvey/whorl/conversation'
 import {
   runId as toRunId,
   toolCallId as toToolCallId,
   type DurableEvent,
   type RunId,
-} from '@rrharvey/whorl/events'
-import { eventId } from '@rrharvey/whorl/events/advanced'
-import type { StorageDriver } from '@rrharvey/whorl/log'
-import { staticPriceSheet, type HostRecord } from '@rrharvey/whorl/metrics'
-import { totalUp } from '@rrharvey/whorl/metrics/advanced'
+} from '@rharvey/whorl/events'
+import { eventId } from '@rharvey/whorl/events/advanced'
+import type { StorageDriver } from '@rharvey/whorl/log'
+import { staticPriceSheet, type HostRecord } from '@rharvey/whorl/metrics'
+import { totalUp } from '@rharvey/whorl/metrics/advanced'
 import {
   inlineText,
   readStream,
@@ -19,10 +19,10 @@ import {
   TOOL_CALL_COMPLETED,
   TOOL_CALL_STARTED,
   type TurnRequest,
-} from '@rrharvey/whorl/run'
-import { expireSuspension } from '@rrharvey/whorl/run/advanced'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
-import { toolRegistry, type ToolResult } from '@rrharvey/whorl/tools'
+} from '@rharvey/whorl/run'
+import { expireSuspension } from '@rharvey/whorl/run/advanced'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { toolRegistry, type ToolResult } from '@rharvey/whorl/tools'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { metricsOf, type ReadStream } from './cost.js'
 import {

@@ -12,7 +12,7 @@
  * - `item.costUsd` for the map tile, whose price the service already stated.
  */
 
-import { tool, type HostRecorder } from '@rrharvey/whorl'
+import { tool, type HostRecorder } from '@rharvey/whorl'
 import { embed, mapTile, searchForecasts } from './services.js'
 
 export const EMBEDDING_PROVIDER = 'acme'

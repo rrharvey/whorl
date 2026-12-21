@@ -1,6 +1,6 @@
 # 0053. OpenAI runs on the Responses API, with nothing stored at OpenAI
 
-**Status:** accepted. Recorded on 2026-12-06, when `@rrharvey/whorl-openai` was added.
+**Status:** accepted. Recorded on 2026-12-06, when `@rharvey/whorl-openai` was added.
 
 ## Context
 
@@ -10,7 +10,7 @@ provider package targets one.
 
 ## Decision
 
-`@rrharvey/whorl-openai` targets the Responses API, and sends every request with
+`@rharvey/whorl-openai` targets the Responses API, and sends every request with
 `store: false`. The adapter keeps the response's item list, reasoning included, in the
 node's opaque reasoning block, and the renderer sends it back in its original order.
 The adapter translates OpenAI's usage into Whorl's counts, so `inputTokens` leaves out

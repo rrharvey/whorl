@@ -23,11 +23,11 @@ import {
   type ScoreRecord,
   type ScoreSummary,
   type VariantDistribution,
-} from '@rrharvey/whorl/eval'
-import { distributionsOf, summarize as summarizeRecords } from '@rrharvey/whorl/eval/advanced'
-import type { ConversationId, RunId, TenantId } from '@rrharvey/whorl/events'
+} from '@rharvey/whorl/eval'
+import { distributionsOf, summarize as summarizeRecords } from '@rharvey/whorl/eval/advanced'
+import type { ConversationId, RunId, TenantId } from '@rharvey/whorl/events'
 import { saveCheckpointWith, type PostgresDriver } from '../index.js'
-import type { RunKind } from '@rrharvey/whorl/run'
+import type { RunKind } from '@rharvey/whorl/run'
 import { parse } from './records.js'
 import {
   asInteger,

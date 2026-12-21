@@ -540,8 +540,8 @@ function globPattern(glob) {
 }
 
 /**
- * A path for each entry a package exports, such as `@rrharvey/whorl` or
- * `@rrharvey/whorl/run`, pointing at the source file it is built from.
+ * A path for each entry a package exports, such as `@rharvey/whorl` or
+ * `@rharvey/whorl/run`, pointing at the source file it is built from.
  */
 function packageEntries(dir) {
   const paths = {}

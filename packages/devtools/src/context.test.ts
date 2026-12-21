@@ -1,7 +1,7 @@
-import { runId as toRunId } from '@rrharvey/whorl/events'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { runId as toRunId } from '@rharvey/whorl/events'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { toolRegistry, type ReadOnlyTool } from '@rrharvey/whorl/tools'
+import { toolRegistry, type ReadOnlyTool } from '@rharvey/whorl/tools'
 import { stepRequest, verifyRun } from './context.js'
 import {
   CLOCK,
@@ -11,7 +11,7 @@ import {
   scriptedModel,
   SCOPE,
 } from './fixtures.test-support.js'
-import type { RenderInput, ProviderRequest, Renderer } from '@rrharvey/whorl/run'
+import type { RenderInput, ProviderRequest, Renderer } from '@rharvey/whorl/run'
 
 /** A read-only tool declaration, kept from trimming when `keepNewestResults` is given. */
 const declaration = (name: string, keepNewestResults?: number): ReadOnlyTool => ({

@@ -42,10 +42,10 @@ version stayed at 1.
 `createHttpHost` takes either one agent inline or a map of them:
 
 <!-- docs-check setup
-import { agentRunOptions, type AgentDefinition, type ModelProvider } from '@rrharvey/whorl'
-import type { SecretHashKey } from '@rrharvey/whorl/conversation'
-import { createHttpHost, type IdentityResolver } from '@rrharvey/whorl/http'
-import type { StorageDriver } from '@rrharvey/whorl/log'
+import { agentRunOptions, type AgentDefinition, type ModelProvider } from '@rharvey/whorl'
+import type { SecretHashKey } from '@rharvey/whorl/conversation'
+import { createHttpHost, type IdentityResolver } from '@rharvey/whorl/http'
+import type { StorageDriver } from '@rharvey/whorl/log'
 declare const driver: StorageDriver
 declare const identity: IdentityResolver
 declare const secretHashKey: SecretHashKey

@@ -7,7 +7,7 @@
  * tool call, which is all the example needs to show.
  */
 
-import { SCRIPTED_PROVIDER_ID, scriptedModel } from '@rrharvey/whorl/testing'
+import { SCRIPTED_PROVIDER_ID, scriptedModel } from '@rharvey/whorl/testing'
 
 export const PROVIDER_ID = SCRIPTED_PROVIDER_ID
 export const MODEL = 'scripted-1'

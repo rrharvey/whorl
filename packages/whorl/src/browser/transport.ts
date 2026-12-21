@@ -1,5 +1,5 @@
 /**
- * REST + a hand-rolled SSE reader/reconnect loop over `@rrharvey/whorl/http`'s
+ * REST + a hand-rolled SSE reader/reconnect loop over `@rharvey/whorl/http`'s
  * five routes.
  *
  * `EventSource` is deliberately not used: it can't set custom query params

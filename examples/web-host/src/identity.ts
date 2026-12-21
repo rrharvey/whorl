@@ -6,7 +6,7 @@
  * session cookie or a signed token, and returns ids the host issued.
  */
 
-import { IdentityRejectedError, type IdentityResolver } from '@rrharvey/whorl/http'
+import { IdentityRejectedError, type IdentityResolver } from '@rharvey/whorl/http'
 
 /** Every demo user shares one tenant. A real host gives each customer its own. */
 export const DEMO_TENANT = 'demo'

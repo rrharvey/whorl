@@ -1578,7 +1578,7 @@ export interface ToolCallExpiredPayload {
   /** The run that started it, since the envelope's `runId` is absent on this scope. */
   readonly runId: RunId
   readonly waitedMs: number
-  /** What it was waiting under, per the three-layer resolution in `@rrharvey/whorl/tools`. */
+  /** What it was waiting under, per the three-layer resolution in `@rharvey/whorl/tools`. */
   readonly timeoutMs: number
 }
 

@@ -2,14 +2,14 @@
  * What a caller supplies to run anything live: the provider seam and the
  * secret hash key every conversation write needs.
  *
- * Nothing in this package imports `@rrharvey/whorl-anthropic` or any other
+ * Nothing in this package imports `@rharvey/whorl-anthropic` or any other
  * provider package. A caller that wants live turns or replays passes its
  * own renderer and adapter, the same shape `createHttpHost` already takes
  * them in.
  */
 
-import type { SecretHashKey } from '@rrharvey/whorl/conversation'
-import type { AgentRunConfig } from '@rrharvey/whorl/run'
+import type { SecretHashKey } from '@rharvey/whorl/conversation'
+import type { AgentRunConfig } from '@rharvey/whorl/run'
 
 /**
  * The agent's run options, plus the key every conversation write needs.
@@ -26,7 +26,7 @@ export interface HostOptions extends AgentRunConfig {
  * A host as a `--config` or `--host-module` file gives it. The key may be left
  * out: `whorl-dev` then reads it from `<database>.secret-key` beside the
  * database it opens, and generates that file on the first run.
- * `createAgent` and `agentServeConfig` in `@rrharvey/whorl` build this
+ * `createAgent` and `agentServeConfig` in `@rharvey/whorl` build this
  * without a key.
  *
  * @stable

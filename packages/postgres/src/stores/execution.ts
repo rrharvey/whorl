@@ -15,8 +15,8 @@
  * configuration, not a copy of anybody's content.
  */
 
-import type { ExecutionStore, ExperimentExecution } from '@rrharvey/whorl/eval'
-import type { ExperimentId } from '@rrharvey/whorl/eval/advanced'
+import type { ExecutionStore, ExperimentExecution } from '@rharvey/whorl/eval'
+import type { ExperimentId } from '@rharvey/whorl/eval/advanced'
 import type { PostgresDriver } from '../index.js'
 import { parse } from './records.js'
 import { prepareStoreSchema, quotedSchema } from './schema.js'

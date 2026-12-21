@@ -3,7 +3,7 @@
 <!-- covers: packages/whorl/src/run/testing.ts packages/whorl/src/run/fake-model.ts packages/whorl/src/agent/conversation.ts -->
 
 A test of an agent should not need an API key, a network or a model that answers
-differently each time. `scriptedModel` from `@rrharvey/whorl/testing` stands in for a
+differently each time. `scriptedModel` from `@rharvey/whorl/testing` stands in for a
 real provider. It returns a [renderer](./glossary.md#renderer) and an adapter, the same
 pair a provider package gives you, so you pass it anywhere a provider goes: to
 `agentRunOptions`, `createAgent`, `createHttpHost` or `runTurn`.
@@ -26,7 +26,7 @@ provider's request format, so it cannot check a provider's renderer.
 ## A script
 
 <!-- docs-check setup
-import { defineAgent, tool } from '@rrharvey/whorl'
+import { defineAgent, tool } from '@rharvey/whorl'
 const getForecast = tool({
   name: 'get_forecast',
   description: 'The forecast for a city.',
@@ -37,8 +37,8 @@ const weather = defineAgent({ model: 'scripted-1', systemPrompt: 'Answer about w
 -->
 
 ```ts
-import { startConversation } from '@rrharvey/whorl'
-import { scriptedModel } from '@rrharvey/whorl/testing'
+import { startConversation } from '@rharvey/whorl'
+import { scriptedModel } from '@rharvey/whorl/testing'
 
 const model = scriptedModel([
   { calls: [{ name: 'get_forecast', arguments: { city: 'Lisbon' } }] },

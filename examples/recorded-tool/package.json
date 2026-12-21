@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-example-recorded-tool",
+  "name": "@rharvey/whorl-example-recorded-tool",
   "version": "0.0.0",
   "private": true,
   "description": "A weather tool that records its three outside calls, run in whorl-dev with no API key",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --project tsconfig.test.json"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^"
+    "@rharvey/whorl": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

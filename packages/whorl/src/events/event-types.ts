@@ -2,7 +2,7 @@
  * Every event type Whorl writes, in one list.
  *
  * The packages that write events keep their own constants, such as
- * `RUN_STARTED` in `@rrharvey/whorl/run`. A test in that package checks that
+ * `RUN_STARTED` in `@rharvey/whorl/run`. A test in that package checks that
  * its constants and this list name the same types, so a new type cannot ship
  * without an entry here. The dev tools read the list to tell a known type from
  * one a newer build wrote, and the docs build their table of event types from

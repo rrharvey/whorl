@@ -8,7 +8,7 @@
  */
 
 import { fileURLToPath } from 'node:url'
-import type { SecretHashKey } from '@rrharvey/whorl/conversation'
+import type { SecretHashKey } from '@rharvey/whorl/conversation'
 import { provider } from './agent.js'
 import { placeholderIdentity } from './identity.js'
 import { startServer } from './server.js'

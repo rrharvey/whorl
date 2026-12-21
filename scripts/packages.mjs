@@ -3,7 +3,7 @@
 //
 // Whorl publishes to the public npm registry. Every package under packages/
 // names that registry in `publishConfig.registry`, so a machine whose own
-// .npmrc points the @rrharvey scope somewhere else still publishes to npm, and
+// .npmrc points the @rharvey scope somewhere else still publishes to npm, and
 // sets `publishConfig.access` to "public", because npm makes a new scoped
 // package private otherwise. The examples and the workspace root stay
 // `"private": true`, which makes npm and pnpm refuse to publish them at all.
@@ -26,7 +26,7 @@ import { join } from 'node:path'
 import { setDocsVersion } from './docs.mjs'
 
 const ROOT = new URL('..', import.meta.url).pathname
-const SCOPE = '@rrharvey'
+const SCOPE = '@rharvey'
 // Every published package carries the repository's license, so a reader of
 // the registry page knows the terms without opening the repository.
 const LICENSE = 'MIT'

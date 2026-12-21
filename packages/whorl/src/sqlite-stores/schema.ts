@@ -42,7 +42,7 @@ const STORE_MIGRATIONS: readonly SchemaMigration<DatabaseSync>[] = []
 /**
  * The driver schema versions these tables have been checked to sit beside.
  *
- * Bumping `SCHEMA_VERSION` in `@rrharvey/whorl/sqlite` should mean coming back
+ * Bumping `SCHEMA_VERSION` in `@rharvey/whorl/sqlite` should mean coming back
  * here, looking at `checkpoints` and `meta`, and adding the new number once
  * those two still line up with what {@link writeCheckpointRow} writes.
  *

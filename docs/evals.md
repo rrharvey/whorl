@@ -5,7 +5,7 @@
 Evals let you try a change to your agent against conversations it already had, before
 the change ships. You can try a new system prompt, a different model, or an agent with a
 tool taken away, and compare the result with what really happened. The eval package,
-`@rrharvey/whorl/eval`, gives you four things, and each one builds on the one before:
+`@rharvey/whorl/eval`, gives you four things, and each one builds on the one before:
 
 1. **Score recorded runs.** A scorer reads a finished run and says one thing about it,
    such as whether it called a tool or how many steps it took. Scoring needs no
@@ -59,7 +59,7 @@ Content tags label each piece of content, such as `tool-io` on tool arguments an
 results.
 
 ```ts
-import type { ToolContentScorer } from '@rrharvey/whorl/eval'
+import type { ToolContentScorer } from '@rharvey/whorl/eval'
 
 const aboveFreezing: ToolContentScorer = {
   id: 'weather/forecast-above-freezing',

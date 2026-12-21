@@ -1,9 +1,9 @@
-# @rrharvey/whorl-devtools API
+# @rharvey/whorl-devtools API
 
 Every export of this package, with its signature and the first sentence of its comment.
 `pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
 date. Do not edit it by hand.
-The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools.md) has the full comments.
+The [reference page](../../docs/reference/api/@rharvey/whorl-devtools.md) has the full comments.
 
 Entries whose names end in `/advanced` hold the advanced exports, which may change in any
 minor release. Every other entry holds stable exports, which keep their shape until the next
@@ -34,9 +34,9 @@ major release.
 - interface `TenantListing`: One tenant in a list, with the host's label and when it was last active.
 - interface `TimelineRun`: One run in a conversation timeline, with the report the dev tools show for it.
 
-## @rrharvey/whorl-devtools/advanced
+## @rharvey/whorl-devtools/advanced
 
-Advanced. Imported from `@rrharvey/whorl-devtools/advanced`. The [reference page](../../docs/reference/api/@rrharvey/whorl-devtools/advanced.md) has the full comments.
+Advanced. Imported from `@rharvey/whorl-devtools/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-devtools/advanced.md) has the full comments.
 
 - type `ArchivedFilter`: Which conversations a search keeps by whether they are archived: `exclude` leaves archived ones out, `include` keeps every one, and `only` keeps only archived ones.
 - type `ArchiveOutcome`: What archiving or unarchiving answered.

@@ -7,13 +7,13 @@
  * projection saves its rows and its position in one transaction.
  */
 
-import { PostgresDriver } from '@rrharvey/whorl-postgres'
-import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres/stores'
-import type { AuditStore } from '@rrharvey/whorl/audit'
-import type { StorageDriver } from '@rrharvey/whorl/log'
-import type { MetricsStore } from '@rrharvey/whorl/metrics'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
-import { SqliteAuditStore, SqliteMetricsStore } from '@rrharvey/whorl/sqlite-stores'
+import { PostgresDriver } from '@rharvey/whorl-postgres'
+import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres/stores'
+import type { AuditStore } from '@rharvey/whorl/audit'
+import type { StorageDriver } from '@rharvey/whorl/log'
+import type { MetricsStore } from '@rharvey/whorl/metrics'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
+import { SqliteAuditStore, SqliteMetricsStore } from '@rharvey/whorl/sqlite-stores'
 
 /** The driver and the two stores the server needs. */
 export interface Storage {

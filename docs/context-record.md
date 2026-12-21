@@ -25,7 +25,7 @@ in full now and then, with a short pointer on the steps between.
 
 ## What the record carries
 
-[`ContextAssembledPayload`](./reference/api/@rrharvey/whorl/run.md#contextassembledpayload)
+[`ContextAssembledPayload`](./reference/api/@rharvey/whorl/run.md#contextassembledpayload)
 in the API reference lists every field. They fall into five groups:
 
 | Group             | Fields                                                                                                                                                       |

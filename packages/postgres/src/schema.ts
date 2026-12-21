@@ -22,7 +22,7 @@
  *   without colliding with them.
  */
 
-import { migrationsToRun, type SchemaMigration } from '@rrharvey/whorl/log/advanced'
+import { migrationsToRun, type SchemaMigration } from '@rharvey/whorl/log/advanced'
 import { escapeIdentifier, type PoolClient } from 'pg'
 
 /**

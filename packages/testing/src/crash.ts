@@ -13,9 +13,9 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { conversationId, runId, tenantId } from '@rrharvey/whorl/events'
-import { type StorageDriver, type StreamId } from '@rrharvey/whorl/log'
-import { openWriter } from '@rrharvey/whorl/log/advanced'
+import { conversationId, runId, tenantId } from '@rharvey/whorl/events'
+import { type StorageDriver, type StreamId } from '@rharvey/whorl/log'
+import { openWriter } from '@rharvey/whorl/log/advanced'
 import { describe, expect, it } from 'vitest'
 
 /**

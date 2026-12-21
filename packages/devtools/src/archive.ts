@@ -8,8 +8,8 @@
  * answer off the log.
  */
 
-import type { CommandContext, ConversationWriter } from '@rrharvey/whorl/conversation'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import type { CommandContext, ConversationWriter } from '@rharvey/whorl/conversation'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 
 /**
  * What archiving or unarchiving answered.

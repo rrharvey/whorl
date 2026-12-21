@@ -7,17 +7,17 @@
  * `unpriced` and the token counts still show.
  */
 
-import type { DurableEvent, RunId } from '@rrharvey/whorl/events'
-import type { ConversationScope, StorageDriver, StreamId } from '@rrharvey/whorl/log'
-import { StreamHub } from '@rrharvey/whorl/log'
+import type { DurableEvent, RunId } from '@rharvey/whorl/events'
+import type { ConversationScope, StorageDriver, StreamId } from '@rharvey/whorl/log'
+import { StreamHub } from '@rharvey/whorl/log'
 import {
   createMetricsProjection,
   MemoryMetricsStore,
   type MetricsRecord,
   type MetricsTotals,
   type PriceSheet,
-} from '@rrharvey/whorl/metrics'
-import { createMetricsFold } from '@rrharvey/whorl/metrics/advanced'
+} from '@rharvey/whorl/metrics'
+import { createMetricsFold } from '@rharvey/whorl/metrics/advanced'
 import { withScratchCheckpoints } from './scratch.js'
 
 /** The reader name these ad hoc rows carry. Nothing stores them, so no checkpoint uses it. */
@@ -87,7 +87,7 @@ export interface ReadStream {
  * {@link conversationCost} and {@link runCost} row for row. The timeline uses it
  * because it reads every stream anyway, and a second pass through the
  * projection would read them all again on every refresh. Add the rows up with
- * `totalUp` from `@rrharvey/whorl/metrics`.
+ * `totalUp` from `@rharvey/whorl/metrics`.
  */
 export async function metricsOf(
   driver: StorageDriver,

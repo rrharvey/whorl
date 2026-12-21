@@ -1,13 +1,13 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openConversation } from '@rrharvey/whorl/conversation'
-import { JsonlDiagnosticSink } from '@rrharvey/whorl/diagnostics'
-import { inlineText, runTurn } from '@rrharvey/whorl/run'
-import { SqliteDriver } from '@rrharvey/whorl/sqlite'
+import { openConversation } from '@rharvey/whorl/conversation'
+import { JsonlDiagnosticSink } from '@rharvey/whorl/diagnostics'
+import { inlineText, runTurn } from '@rharvey/whorl/run'
+import { SqliteDriver } from '@rharvey/whorl/sqlite'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { runId as toRunId } from '@rrharvey/whorl/events'
-import { createHostRecorder } from '@rrharvey/whorl/metrics'
+import { runId as toRunId } from '@rharvey/whorl/events'
+import { createHostRecorder } from '@rharvey/whorl/metrics'
 import { runCli } from './cli.js'
 import { hostRecordsFrom } from './host-records.js'
 import {
@@ -429,7 +429,7 @@ describe('runCli', () => {
 
     // A fresh process loads the same config, whose recorder has no store yet.
     const configPath = join(dir, 'recorder.config.mjs')
-    const metrics = import.meta.resolve('@rrharvey/whorl/metrics')
+    const metrics = import.meta.resolve('@rharvey/whorl/metrics')
     await writeFile(
       configPath,
       [

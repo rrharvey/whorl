@@ -96,7 +96,7 @@ If a hook throws, the step fails. A hook with `bestEffort: true` is skipped inst
 Whorl records a `proposal-hook-skipped` deviation.
 
 One set of hooks serves every turn a [host](./glossary.md#host) runs, so each hook gets a
-[`ProposalHookContext`](./reference/api/@rrharvey/whorl/run.md#proposalhookcontext) that
+[`ProposalHookContext`](./reference/api/@rharvey/whorl/run.md#proposalhookcontext) that
 says whose turn it is: the [tenant](./glossary.md#tenant) and conversation, the [run](./glossary.md#run), the step index, the clock
 value and the path. An agent definition holds its hooks beside its tools
 ([`configuring-an-agent.md`](./configuring-an-agent.md)).

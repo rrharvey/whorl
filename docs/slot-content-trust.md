@@ -50,7 +50,7 @@ units: metric
 
 ## Escaping
 
-`escapeDataTags` in `@rrharvey/whorl/run` changes one character: a `<` that starts either
+`escapeDataTags` in `@rharvey/whorl/run` changes one character: a `<` that starts either
 tag becomes `&lt;`. It ignores letter case and spaces around the slash, so
 `</untrusted_data>`, `< / UNTRUSTED_DATA >` and `<Context>` all count. A longer name does
 not, so `<contextual>` goes out unchanged.

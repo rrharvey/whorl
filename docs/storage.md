@@ -36,7 +36,7 @@ positions.
 ## The interface
 
 The full interface, with a comment on every method, is
-[`StorageDriver`](./reference/api/@rrharvey/whorl/log.md#storagedriver) in the API
+[`StorageDriver`](./reference/api/@rharvey/whorl/log.md#storagedriver) in the API
 reference. The rules below are the ones a driver author must get right.
 
 ### A write is durable when `append` returns
@@ -92,7 +92,7 @@ blobs together, and only the code that removes the records can promise that.
 
 - **The address is the content hash.** Storing the same content twice keeps one copy and
   returns one address. The caller supplies the hash. The address format is `blob:` plus
-  the hash, defined once in `@rrharvey/whorl/log`, so a conversation moved to another
+  the hash, defined once in `@rharvey/whorl/log`, so a conversation moved to another
   driver still resolves.
 - **Each blob belongs to one conversation.** Nothing outside a conversation can refer to
   its blobs, so destroying a conversation removes them all and no cleanup job is needed.

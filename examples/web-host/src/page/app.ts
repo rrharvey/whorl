@@ -7,7 +7,7 @@
  * REPLACE that with your app's real sign-in.
  */
 
-import { createConversationClient, type ClientState } from '@rrharvey/whorl/browser'
+import { createConversationClient, type ClientState } from '@rharvey/whorl/browser'
 
 function demoUserName(): string {
   const saved = localStorage.getItem('demo-user')

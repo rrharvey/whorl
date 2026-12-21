@@ -1,7 +1,7 @@
 /**
  * Trying things: mode 1 replay, and the divergence comparison afterwards.
  *
- * Both are thin — `replayRun` and `taintOf` from `@rrharvey/whorl/eval` already
+ * Both are thin — `replayRun` and `taintOf` from `@rharvey/whorl/eval` already
  * are the whole mechanism, including the safety property that makes handing
  * this to a coding agent sane: an effectful tool never runs live under a
  * replay, control flow rather than a setting to get wrong. What this module
@@ -10,7 +10,7 @@
  * prompt is the delta most worth a shortcut.
  */
 
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import {
   replayRun,
   taintOf,
@@ -18,8 +18,8 @@ import {
   type ReplayResult,
   type RunAddress,
   type RunTaint,
-} from '@rrharvey/whorl/eval'
-import type { CommandContext } from '@rrharvey/whorl/conversation'
+} from '@rharvey/whorl/eval'
+import type { CommandContext } from '@rharvey/whorl/conversation'
 import type { HostOptions } from './host.js'
 
 export type { ReplayResult, RunAddress, RunTaint }

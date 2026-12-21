@@ -1,12 +1,12 @@
 /**
  * The conversation tree, as a fold over the redacted `ClientEvent` stream.
  *
- * Deliberately independent of `@rrharvey/whorl/conversation`'s own
+ * Deliberately independent of `@rharvey/whorl/conversation`'s own
  * `fold.ts`, which folds raw internal `WhorlEvent`s straight off the
  * storage log. This package only ever sees the redacted `ClientEvent`
  * shape that survives `packages/client`'s projection — a different input —
- * and it depends on `@rrharvey/whorl/client` + `@rrharvey/whorl/events` only,
- * not on `@rrharvey/whorl/conversation`. The three event-type strings below
+ * and it depends on `@rharvey/whorl/client` + `@rharvey/whorl/events` only,
+ * not on `@rharvey/whorl/conversation`. The three event-type strings below
  * are re-declared locally rather than imported, for that same reason.
  *
  * Same philosophy as the server-side fold: never throw on wire data, and

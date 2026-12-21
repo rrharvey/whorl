@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-anthropic",
+  "name": "@rharvey/whorl-anthropic",
   "version": "0.1.0",
   "description": "The Anthropic renderer and model adapter",
   "license": "MIT",
@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "catalog:",
-    "@rrharvey/whorl": "workspace:^"
+    "@rharvey/whorl": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

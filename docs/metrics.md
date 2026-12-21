@@ -71,7 +71,7 @@ sending numbers to Prometheus or OTLP are also the host's job. Whorl computes ro
 ## Pricing
 
 <!-- docs-check setup
-import { staticPriceSheet } from '@rrharvey/whorl/metrics'
+import { staticPriceSheet } from '@rharvey/whorl/metrics'
 -->
 
 ```ts partial

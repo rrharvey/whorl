@@ -2,7 +2,7 @@
 
 <!-- covers: packages/openai/src/** -->
 
-`@rrharvey/whorl-openai` runs a Whorl agent on OpenAI's models. It has the same two
+`@rharvey/whorl-openai` runs a Whorl agent on OpenAI's models. It has the same two
 halves as every provider package. `openaiRenderer`, the [renderer](./glossary.md#renderer), turns the
 [blocks](./glossary.md#block) an [assembly policy](./glossary.md#assembly-policy) chose into
 the exact bytes of a request. `openaiAdapter`, the [adapter](./glossary.md#adapter), sends them, streams the answer and
@@ -32,12 +32,12 @@ Install the package, then hand `openaiProvider()` to `createAgent` as its `provi
 adapter inside reads `OPENAI_API_KEY` when you pass no key.
 
 ```sh
-pnpm add @rrharvey/whorl @rrharvey/whorl-openai
+pnpm add @rharvey/whorl @rharvey/whorl-openai
 ```
 
 ```ts partial
-import { createAgent } from '@rrharvey/whorl'
-import { DEFAULT_MODEL, openaiProvider } from '@rrharvey/whorl-openai'
+import { createAgent } from '@rharvey/whorl'
+import { DEFAULT_MODEL, openaiProvider } from '@rharvey/whorl-openai'
 
 export default createAgent({
   provider: openaiProvider(),

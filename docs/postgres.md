@@ -30,7 +30,7 @@ schema.
 ## Connecting
 
 ```ts
-import { PostgresDriver } from '@rrharvey/whorl-postgres'
+import { PostgresDriver } from '@rharvey/whorl-postgres'
 
 const driver = await PostgresDriver.connect({
   connectionString: process.env.DATABASE_URL ?? 'postgres://localhost:5432/whorl',
@@ -136,14 +136,14 @@ and host record stores in the driver's schema. The tables are the SQLite stores'
 with the same three changes the driver makes.
 
 <!-- docs-check setup
-import type { PostgresDriver } from '@rrharvey/whorl-postgres'
-import type { ConversationId } from '@rrharvey/whorl/events'
+import type { PostgresDriver } from '@rharvey/whorl-postgres'
+import type { ConversationId } from '@rharvey/whorl/events'
 declare const driver: PostgresDriver
 declare const conversationId: ConversationId
 -->
 
 ```ts
-import { PostgresAuditStore, PostgresMetricsStore } from '@rrharvey/whorl-postgres/stores'
+import { PostgresAuditStore, PostgresMetricsStore } from '@rharvey/whorl-postgres/stores'
 
 const audit = await PostgresAuditStore.open(driver)
 const meter = await PostgresMetricsStore.open(driver)

@@ -13,19 +13,19 @@ version, so splitting them bought a host nothing.
 
 ## Decision
 
-Everything with no outside dependency is one package, `@rrharvey/whorl`. Each former
+Everything with no outside dependency is one package, `@rharvey/whorl`. Each former
 package is a folder under `packages/whorl/src/` and an entry in its `exports`, such as
-`@rrharvey/whorl/run`, and the agent facade is the package's root entry. Five packages
+`@rharvey/whorl/run`, and the agent facade is the package's root entry. Five packages
 stay separate because each brings an outside library: `whorl-anthropic`, `whorl-openai`,
 `whorl-postgres` (driver and stores, on `pg`), `whorl-devtools` (server, CLI and the built
 web UI) and `whorl-testing` (both conformance kits, on `vitest`).
 
 ## Consequences
 
-- A host installs `@rrharvey/whorl` and a provider, and imports each part from its entry.
+- A host installs `@rharvey/whorl` and a provider, and imports each part from its entry.
 - A host on SQLite never installs `pg`, a host on one provider never installs the other's
   SDK, and a production install never pulls in `vitest`.
-- The parts of `@rrharvey/whorl` import each other by relative path, so they build as one
+- The parts of `@rharvey/whorl` import each other by relative path, so they build as one
   TypeScript project.
 - The tests that run the conformance kits against the SQLite and memory drivers live in
   `whorl-testing`, so `whorl` does not depend on the package that depends on it.

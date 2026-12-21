@@ -1,5 +1,5 @@
 {
-  "name": "@rrharvey/whorl-example-chat",
+  "name": "@rharvey/whorl-example-chat",
   "version": "0.0.0",
   "private": true,
   "description": "A chat you can step through, and verify afterwards",
@@ -12,8 +12,8 @@
     "start": "pnpm chat"
   },
   "dependencies": {
-    "@rrharvey/whorl": "workspace:^",
-    "@rrharvey/whorl-anthropic": "workspace:^"
+    "@rharvey/whorl": "workspace:^",
+    "@rharvey/whorl-anthropic": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

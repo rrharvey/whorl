@@ -1,9 +1,9 @@
-# @rrharvey/whorl-postgres API
+# @rharvey/whorl-postgres API
 
 Every export of this package, with its signature and the first sentence of its comment.
 `pnpm docs:api` writes this file from the code, and `pnpm check` fails when it is out of
 date. Do not edit it by hand.
-The [reference page](../../docs/reference/api/@rrharvey/whorl-postgres.md) has the full comments.
+The [reference page](../../docs/reference/api/@rharvey/whorl-postgres.md) has the full comments.
 
 Entries whose names end in `/advanced` hold the advanced exports, which may change in any
 minor release. Every other entry holds stable exports, which keep their shape until the next
@@ -14,9 +14,9 @@ major release.
 - function `saveCheckpointWith(queryable: Pick<PoolClient, "query">, schema: string, reader: string, stream: StreamId, seq: number): Promise<void>`: Saves a reader's position through `queryable`, which may be the pool or a connection inside an open transaction.
 - const `SCHEMA_VERSION: 1`: Bumped whenever the tables below change shape, together with a new entry in the driver's migrations that moves a schema from the old shape to the new one.
 
-## @rrharvey/whorl-postgres/stores
+## @rharvey/whorl-postgres/stores
 
-Stable. Imported from `@rrharvey/whorl-postgres/stores`. The [reference page](../../docs/reference/api/@rrharvey/whorl-postgres/stores.md) has the full comments.
+Stable. Imported from `@rharvey/whorl-postgres/stores`. The [reference page](../../docs/reference/api/@rharvey/whorl-postgres/stores.md) has the full comments.
 
 - type `AuditQuery`: Filters for reading audit records back from a PostgresAuditStore.
 - interface `EvalQuery`: Which score rows to read from the Postgres eval store.

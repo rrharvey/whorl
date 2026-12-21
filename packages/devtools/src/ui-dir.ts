@@ -3,7 +3,7 @@
  * file's `uiDir` names one.
  *
  * The UI ships inside this package, in `ui/dist`, beside the compiled
- * `dist`. A whorl clone builds it with `pnpm --filter @rrharvey/whorl-devtools
+ * `dist`. A whorl clone builds it with `pnpm --filter @rharvey/whorl-devtools
  * build:ui`, and the published package carries it already built.
  */
 

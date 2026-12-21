@@ -22,18 +22,12 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { openConversation } from '@rrharvey/whorl/conversation'
-import type { HostRecorder, PriceSheet } from '@rrharvey/whorl/metrics'
-import type { AnyScorer } from '@rrharvey/whorl/eval'
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
-import type { Renderer } from '@rrharvey/whorl/run'
-import {
-  conversationId,
-  principalId,
-  runId as toRunId,
-  traceId,
-  ulid,
-} from '@rrharvey/whorl/events'
+import { openConversation } from '@rharvey/whorl/conversation'
+import type { HostRecorder, PriceSheet } from '@rharvey/whorl/metrics'
+import type { AnyScorer } from '@rharvey/whorl/eval'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
+import type { Renderer } from '@rharvey/whorl/run'
+import { conversationId, principalId, runId as toRunId, traceId, ulid } from '@rharvey/whorl/events'
 import { conversationExists, setArchived } from './archive.js'
 import {
   conversationTree,

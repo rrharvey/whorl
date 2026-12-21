@@ -6,13 +6,13 @@
  * the blob, so a caller gets the value whichever way the step wrote it.
  */
 
-import type { ConversationScope, StorageDriver } from '@rrharvey/whorl/log'
+import type { ConversationScope, StorageDriver } from '@rharvey/whorl/log'
 import {
   isStated,
   readStatement,
   type ContextAssembledPayload,
   type Restated,
-} from '@rrharvey/whorl/run'
+} from '@rharvey/whorl/run'
 
 /**
  * The value, `undefined` when the step recorded no such field, or

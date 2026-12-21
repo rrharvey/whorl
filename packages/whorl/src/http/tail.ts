@@ -1,7 +1,7 @@
 /**
  * Watching a stream live, as decoded events.
  *
- * The shared tail loop lives in the hub (`@rrharvey/whorl/log`), one per
+ * The shared tail loop lives in the hub (`@rharvey/whorl/log`), one per
  * stream no matter how many connections watch it. This adapter is the HTTP
  * host's half: subscribe, decode each record, and hand durable events to the
  * caller in order.

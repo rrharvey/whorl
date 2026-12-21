@@ -279,7 +279,7 @@ export interface TurnRequest {
  *
  * Every host takes this one shape. `createHttpHost` takes it per agent,
  * `whorl-dev` takes it as `hostOptions`, and `agentRunOptions` in
- * `@rrharvey/whorl` builds it from a definition. A host spreads it into
+ * `@rharvey/whorl` builds it from a definition. A host spreads it into
  * `runTurn` or `resumeTurn` and adds what belongs to where it runs, such as
  * the driver, the conversation writer and the command context.
  *

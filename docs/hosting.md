@@ -63,7 +63,7 @@ cannot drift apart.
 
 <!-- docs-check setup
 import { createServer } from 'node:http'
-import { createHttpHost, type HttpHostOptions, type IdentityResolver } from '@rrharvey/whorl/http'
+import { createHttpHost, type HttpHostOptions, type IdentityResolver } from '@rharvey/whorl/http'
 declare const options: Omit<HttpHostOptions, 'identity' | 'basePath'>
 declare const identity: IdentityResolver
 declare const Bun: { serve(options: { fetch: (request: Request) => Promise<Response> }): void }
@@ -183,7 +183,7 @@ or resumes reads it as `host`. Whorl never writes it to the log, so it may hold 
 connection or private data.
 
 <!-- docs-check setup
-import type { IdentityResolver } from '@rrharvey/whorl/http'
+import type { IdentityResolver } from '@rharvey/whorl/http'
 declare function verifySession(headers: Headers): Promise<{ tenant: string; user: string }>
 declare const db: { forTenant(tenant: string): unknown }
 -->

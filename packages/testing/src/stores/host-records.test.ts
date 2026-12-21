@@ -1,5 +1,5 @@
 /**
- * The host record cases, against the memory store `@rrharvey/whorl/metrics`
+ * The host record cases, against the memory store `@rharvey/whorl/metrics`
  * ships. They run here so the metrics package needs no dependency on this kit.
  *
  * A memory store has no restart to survive. Opening the same storage hands back
@@ -7,7 +7,7 @@
  * between.
  */
 
-import { MemoryHostRecordStore } from '@rrharvey/whorl/metrics'
+import { MemoryHostRecordStore } from '@rharvey/whorl/metrics'
 import { runHostRecordStoreConformance } from './host-records.js'
 
 runHostRecordStoreConformance<MemoryHostRecordStore>('memory', {

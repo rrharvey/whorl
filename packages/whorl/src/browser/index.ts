@@ -1,5 +1,5 @@
 /**
- * A framework-agnostic client for `@rrharvey/whorl/http`'s HTTP API.
+ * A framework-agnostic client for `@rharvey/whorl/http`'s HTTP API.
  *
  * `createConversationClient` is the facade: a subscribe-based object that
  * turns the raw REST + SSE wire protocol into an already-folded message
