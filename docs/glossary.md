@@ -26,7 +26,8 @@ The terms are listed in alphabetical order.
 ### Adapter
 
 The code that sends a rendered request to one model provider and reads the reply as it
-streams back. `anthropicAdapter` and `openaiAdapter` are the two Whorl ships.
+streams back. Whorl ships three: `anthropicAdapter`, `openaiAdapter` for OpenAI's
+Responses API, and `chatCompletionsAdapter` for hosts that copy OpenAI's Chat Completions.
 
 ### Assembly policy
 

@@ -383,8 +383,8 @@ export default agentServeConfig(notesAgent, {
 })
 ```
 
-`provider` is one value holding the provider's renderer and adapter. `anthropicProvider()`
-and `openaiProvider()` build one, and `scriptedModel()` gives one for tests. `createAgent`
+`provider` is one value holding the provider's renderer and adapter. `anthropicProvider()`,
+`openaiProvider()` and `chatCompletionsProvider()` build one, and `scriptedModel()` gives one for tests. `createAgent`
 takes the definition's fields and these together. `whorl-dev` checks the file when it
 starts, and stops on a field it would not use, with the field named. `--config <path>`
 names another file.

@@ -1,0 +1,387 @@
+/**
+ * Blocks in, Chat Completions bytes out, for the many hosts that copy OpenAI's
+ * older API.
+ *
+ * Pure, like every renderer. A reconstructor rebuilds these exact bytes from
+ * `context.assembled` with no API key, no network and no clock.
+ *
+ * Every host copies the core of the format and adds fields of its own, so this
+ * renderer writes only the fields they share. No setting changes the bytes:
+ * the dev tools rebuild an old step from the record alone, and a setting would
+ * have to travel with every step for that to work.
+ *
+ * Four shapes here are the format's rather than Whorl's:
+ *
+ * - **The request is a list of messages, one per role turn.** Each tool result
+ *   is a `tool` message of its own, and the calls ride on the assistant
+ *   message that asked for them.
+ * - **Reasoning goes back under the field it came in.** The adapter stores the
+ *   reasoning text with the field name the host used, `reasoning` or
+ *   `reasoning_content`, and this renderer writes it on the assistant message
+ *   under that name. DeepSeek refuses a conversation with tools when it is
+ *   missing, and OpenRouter needs it to keep reasoning across tool calls.
+ * - **There are no cache marks.** The format has no field for them. Hosts that
+ *   cache a repeated prefix on their own still do.
+ * - **There is no default model.** Each host serves its own models.
+ *
+ * A step with a reply schema gets `response_format`. Most hosts take a strict
+ * `json_schema`. A host that offers only `json_object`, DeepSeek among them,
+ * gets a renderer built with `replyFormat: 'json-object'`, which carries its
+ * own version, so a rebuild picks the renderer that wrote the step.
+ */
+
+import {
+  type Block,
+  type OfferedTool,
+  type ProviderRequest,
+  type RenderedPart,
+  type Renderer,
+  type RenderInput,
+  type ToolChoice,
+} from '@rharvey/whorl/run'
+import { unknownPart } from '@rharvey/whorl/run/advanced'
+import { isRecord } from './shared.js'
+
+/**
+ * Lands on `context.assembled` as `rendererVersion`. Bump it for any change
+ * that moves a byte.
+ *
+ * @advanced
+ */
+export const CHAT_RENDERER_VERSION = 'openai/chat-completions@1'
+
+/**
+ * The version a renderer built with `replyFormat: 'json-object'` writes. Its
+ * bytes differ from {@link CHAT_RENDERER_VERSION}'s only on a step with a
+ * reply schema.
+ *
+ * @advanced
+ */
+export const CHAT_JSON_OBJECT_RENDERER_VERSION = 'openai/chat-completions+json-object@1'
+
+/**
+ * The two names hosts give the reasoning field. vLLM, Groq and OpenRouter use
+ * `reasoning`. DeepSeek and LM Studio use `reasoning_content`.
+ *
+ * @advanced
+ */
+export type ReasoningField = 'reasoning' | 'reasoning_content'
+
+/**
+ * What the adapter stores as a node's reasoning block: the text and the field
+ * it arrived in.
+ *
+ * @internal
+ */
+export interface StoredChatReasoning {
+  readonly field: ReasoningField
+  readonly text: string
+}
+
+const UTF8 = new TextEncoder()
+
+/** One message of the request's `messages` list. Its shape is the format's. */
+type Message = Record<string, unknown>
+
+/**
+ * The reasoning the adapter stored for an assistant node, or `undefined` when
+ * the block carries none.
+ *
+ * It is stored as an inline part whose `data` is JSON, so the framework never
+ * has to know its shape. Anything else is a bug in whoever wrote the node, so
+ * it throws.
+ */
+function storedReasoning(block: Block): StoredChatReasoning | undefined {
+  const part = block.reasoning?.block
+  if (part === undefined) return undefined
+  if (part.kind !== 'inline') {
+    throw new TypeError(`a reasoning block must be inline to be sent back, got ${part.kind}`)
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(part.data)
+  } catch (error) {
+    throw new TypeError('a reasoning block must hold the reasoning as JSON', { cause: error })
+  }
+  if (
+    !isRecord(parsed) ||
+    (parsed['field'] !== 'reasoning' && parsed['field'] !== 'reasoning_content') ||
+    typeof parsed['text'] !== 'string'
+  ) {
+    throw new TypeError('a reasoning block must decode to an object with `field` and `text`')
+  }
+  return { field: parsed['field'], text: parsed['text'] }
+}
+
+/** The text a part sends, for the parts that are text. */
+function textOf(part: RenderedPart): string | undefined {
+  return part.kind === 'text' || part.kind === 'data' ? part.text : undefined
+}
+
+/**
+ * A user message. One text goes out as a plain string, the form every host
+ * takes. Several go out as a list of text blocks, so none of them is joined
+ * with words the record does not hold.
+ */
+function userMessage(texts: readonly string[]): Message {
+  const [only] = texts
+  return {
+    role: 'user',
+    content:
+      texts.length === 1 && only !== undefined
+        ? only
+        : texts.map((text) => ({ type: 'text', text })),
+  }
+}
+
+/**
+ * An assistant message: its text, its calls, and its reasoning under the
+ * field the host sent it in.
+ *
+ * Several text parts are joined with a blank line, because the format holds
+ * one string per message. `content` is `null` when the model only called
+ * tools, as the format asks.
+ */
+function assistantMessage(block: Block): Message {
+  const texts = block.parts.flatMap((part) => {
+    const text = textOf(part)
+    return text === undefined ? [] : [text]
+  })
+  const calls = block.parts.flatMap((part) =>
+    part.kind === 'tool-call'
+      ? [
+          {
+            id: part.toolCallId,
+            type: 'function',
+            function: { name: part.name, arguments: part.arguments },
+          },
+        ]
+      : [],
+  )
+  const message: Message = {
+    role: 'assistant',
+    content: texts.length === 0 && calls.length > 0 ? null : texts.join('\n\n'),
+  }
+  if (calls.length > 0) message['tool_calls'] = calls
+  const reasoning = storedReasoning(block)
+  if (reasoning !== undefined) message[reasoning.field] = reasoning.text
+  return message
+}
+
+/**
+ * A user or tool block. Each tool result is a `tool` message, and the text
+ * between results gathers into user messages, in the order the block holds
+ * them.
+ *
+ * The format has no error flag on a tool result, so `isError` sends nothing.
+ * The result's text already says what failed.
+ */
+function inputMessages(block: Block): Message[] {
+  const messages: Message[] = []
+  let texts: string[] = []
+  const flush = (): void => {
+    if (texts.length === 0) return
+    messages.push(userMessage(texts))
+    texts = []
+  }
+  for (const part of block.parts) {
+    switch (part.kind) {
+      case 'text':
+      case 'data':
+        texts.push(part.text)
+        break
+      case 'tool-result':
+        flush()
+        messages.push({ role: 'tool', tool_call_id: part.toolCallId, content: part.content })
+        break
+      case 'tool-call':
+        // A call belongs to the assistant. The policy never puts one here.
+        throw new TypeError(`tool call ${part.toolCallId} in a ${block.role} block`)
+      default:
+        return unknownPart(part)
+    }
+  }
+  flush()
+  return messages
+}
+
+/**
+ * The system region, joined into one `system` message, the same join the
+ * other renderers use. Text parts only: the policy never puts a call or a
+ * result there.
+ *
+ * `system` and not `developer`, because many hosts know only `system`.
+ */
+function systemMessage(blocks: readonly Block[]): Message | undefined {
+  const lines = blocks
+    .filter((block) => block.role === 'system')
+    .flatMap((block) => block.parts.filter((part) => part.kind === 'text').map((part) => part.text))
+  if (lines.length === 0) return undefined
+  return { role: 'system', content: lines.join('\n\n') }
+}
+
+/** Every message, in order. */
+function messageList(blocks: readonly Block[]): Message[] {
+  const system = systemMessage(blocks)
+  const messages: Message[] = system === undefined ? [] : [system]
+  for (const block of blocks) {
+    if (block.role === 'system') continue
+    if (block.role === 'assistant') {
+      messages.push(assistantMessage(block))
+      continue
+    }
+    messages.push(...inputMessages(block))
+  }
+  return messages
+}
+
+/**
+ * The `tools` parameter, in the order the host declared them. `strict` is
+ * written only on a strict tool, because several hosts refuse a field they do
+ * not know, and leaving it out means not strict everywhere.
+ */
+function toolParams(tools: readonly OfferedTool[]): readonly Message[] {
+  return tools.map((tool) => ({
+    type: 'function',
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.inputSchema,
+      ...(tool.strict === true ? { strict: true } : {}),
+    },
+  }))
+}
+
+/** The `tool_choice` parameter. */
+function toolChoiceParam(choice: ToolChoice): string | Message {
+  switch (choice.kind) {
+    case 'auto':
+      return 'auto'
+    case 'any':
+      return 'required'
+    case 'tool':
+      return { type: 'function', function: { name: choice.name } }
+    case 'none':
+      return 'none'
+    default:
+      return unknownChoice(choice)
+  }
+}
+
+function unknownChoice(choice: never): never {
+  throw new TypeError(`unknown tool choice: ${JSON.stringify(choice)}`)
+}
+
+/** Whether the step asks for at most one call per response. */
+function limitsToOne(choice: ToolChoice | undefined): boolean {
+  return choice !== undefined && choice.kind !== 'none' && choice.disableParallelToolUse === true
+}
+
+/**
+ * The request body, in a fixed key order.
+ *
+ * `JSON.stringify` writes keys in insertion order, so the order below is the
+ * byte order, and `renderedHash` covers it. Optional fields are added only when
+ * set, so a key nobody asked for never moves the hash.
+ *
+ * The limit is `max_tokens`, the one name every host takes. OpenAI's own
+ * reasoning models refuse it, and they belong on the Responses renderer.
+ */
+function body(input: RenderInput, replyFormat: ReplyFormat): Record<string, unknown> {
+  const { sampling } = input
+  const built: Record<string, unknown> = {
+    model: input.model,
+    messages: messageList(input.blocks),
+    max_tokens: sampling.maxOutputTokens,
+  }
+
+  if (sampling.stopSequences !== undefined && sampling.stopSequences.length > 0) {
+    built['stop'] = sampling.stopSequences
+  }
+
+  // No key at all when the run offers none. An empty array is still bytes.
+  if (input.tools.length > 0) built['tools'] = toolParams(input.tools)
+  if (input.toolChoice !== undefined) built['tool_choice'] = toolChoiceParam(input.toolChoice)
+  if (limitsToOne(input.toolChoice)) built['parallel_tool_calls'] = false
+
+  // Only a step with a schema gets the field, so a free-text request keeps its
+  // bytes. `json_object` promises JSON of no particular shape, and the host's
+  // prompt has to describe the shape. Whorl writes none into it.
+  if (input.replySchema !== undefined) {
+    built['response_format'] =
+      replyFormat === 'json-object'
+        ? { type: 'json_object' }
+        : {
+            type: 'json_schema',
+            json_schema: { name: 'reply', schema: input.replySchema, strict: true },
+          }
+  }
+
+  // `thinking: 'off'` is effort `none`. A host or model that refuses either
+  // answers with a 400 that says so, so it goes out as asked. With neither
+  // set, the model's own default applies.
+  const effort = sampling.thinking === 'off' ? 'none' : sampling.effort
+  if (effort !== undefined) built['reasoning_effort'] = effort
+
+  if (sampling.temperature !== undefined) built['temperature'] = sampling.temperature
+  if (sampling.topP !== undefined) built['top_p'] = sampling.topP
+
+  return built
+}
+
+/**
+ * Settings for {@link chatCompletionsRenderer}.
+ *
+ * @stable
+ */
+export interface ChatCompletionsRendererOptions {
+  /**
+   * The name this host goes by in Whorl's records, such as `ollama` or
+   * `groq`. Price sheets look a price up by this name and the model's.
+   */
+  readonly providerId: string
+  /**
+   * How a step's reply schema goes out. `json-schema`, the default, holds the
+   * model to the schema. `json-object`, for hosts that offer nothing else,
+   * holds it only to JSON.
+   */
+  readonly replyFormat?: ReplyFormat
+}
+
+/**
+ * How a Chat Completions request asks for a JSON reply.
+ *
+ * @stable
+ */
+export type ReplyFormat = 'json-schema' | 'json-object'
+
+/**
+ * Turns the blocks an assembly policy chose into a Chat Completions request
+ * body, for any host that speaks that format.
+ *
+ * @stable
+ */
+export function chatCompletionsRenderer(options: ChatCompletionsRendererOptions): Renderer {
+  const { providerId } = options
+  const replyFormat = options.replyFormat ?? 'json-schema'
+  if (providerId === '') throw new TypeError('a Chat Completions host needs a providerId')
+  const version =
+    replyFormat === 'json-object' ? CHAT_JSON_OBJECT_RENDERER_VERSION : CHAT_RENDERER_VERSION
+  return {
+    providerId,
+    version,
+
+    render(input: RenderInput): ProviderRequest {
+      if (input.model === '') {
+        throw new TypeError(`name a model: ${providerId} has no default model in Whorl`)
+      }
+      return {
+        providerId,
+        model: input.model,
+        rendererVersion: version,
+        body: UTF8.encode(JSON.stringify(body(input, replyFormat))),
+        sampling: input.sampling,
+      }
+    },
+  }
+}

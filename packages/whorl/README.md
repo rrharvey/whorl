@@ -31,8 +31,9 @@ answer looks wrong, you can see the exact text the model was sent.
   running agent, a chat UI and a SQLite file. No server to write first.
 - **Nothing hidden.** The dev tools show each request as the model received it, with its
   tokens, cost and timing.
-- **Your choice of model.** Anthropic and OpenAI providers ship today, and a provider is
-  a small interface you can write for any other.
+- **Your choice of model.** Providers for Anthropic, OpenAI, and any host that copies
+  OpenAI's API, such as Ollama or Groq, ship today. A provider is a small interface you
+  can write for any other.
 - **Grows with you.** Move from SQLite to Postgres, serve agents over HTTP to a browser,
   and test with a scripted model that needs no API key.
 
@@ -80,7 +81,9 @@ pnpm exec whorl-dev
 Open the address it prints, `http://127.0.0.1:4319` by default, and say hello. Each
 message, model call and tool call appears beside the chat as it happens.
 
-To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](https://github.com/rrharvey/whorl/blob/main/docs/openai.md)).
+To use OpenAI, swap in `@rharvey/whorl-openai` ([`docs/openai.md`](https://github.com/rrharvey/whorl/blob/main/docs/openai.md)). The
+same package runs local models on Ollama or LM Studio, and hosted ones on Groq or
+OpenRouter ([`docs/openai-compatible-hosts.md`](https://github.com/rrharvey/whorl/blob/main/docs/openai-compatible-hosts.md)).
 
 ## Learn more
 
@@ -109,7 +112,7 @@ built and tested together.
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
 | [`@rharvey/whorl`](https://www.npmjs.com/package/@rharvey/whorl)                     | The agent loop, storage on SQLite or in memory, HTTP hosting, evals |
 | [`@rharvey/whorl-anthropic`](https://www.npmjs.com/package/@rharvey/whorl-anthropic) | Claude models through the Anthropic SDK                             |
-| [`@rharvey/whorl-openai`](https://www.npmjs.com/package/@rharvey/whorl-openai)       | OpenAI models through the Responses API                             |
+| [`@rharvey/whorl-openai`](https://www.npmjs.com/package/@rharvey/whorl-openai)       | OpenAI models, and any host that copies OpenAI's API                |
 | [`@rharvey/whorl-postgres`](https://www.npmjs.com/package/@rharvey/whorl-postgres)   | Storage on Postgres                                                 |
 | [`@rharvey/whorl-devtools`](https://www.npmjs.com/package/@rharvey/whorl-devtools)   | The `whorl-dev` command and its web UI                              |
 | [`@rharvey/whorl-testing`](https://www.npmjs.com/package/@rharvey/whorl-testing)     | Test kits for writing your own storage driver                       |
