@@ -846,20 +846,34 @@ describeBothHandlers('createHttpHost', () => {
     expect(res.status).toBe(404)
   })
 
-  it('handles an OPTIONS preflight and sets CORS headers on success and error responses', async () => {
+  it('sends no CORS headers by default, so only same-origin pages can call it', async () => {
     const { baseUrl } = await setup()
+    const preflight = await fetch(`${baseUrl}/conversations/${freshConversationId()}/messages`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://elsewhere.example' },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
+    expect(preflight.headers.get('access-control-allow-headers')).toBeNull()
+  })
+
+  it("lets any origin in with allowedOrigins '*', on success and error responses", async () => {
+    const { baseUrl } = await setup({ allowedOrigins: '*' })
     const convo = freshConversationId()
+    const origin = { origin: 'https://elsewhere.example' }
 
     const preflight = await fetch(`${baseUrl}/conversations/${convo}/messages`, {
       method: 'OPTIONS',
+      headers: origin,
     })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+    expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
 
     const send = (): Promise<Response> =>
       fetch(`${baseUrl}/conversations/${convo}/messages`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { ...origin, 'content-type': 'application/json' },
         body: JSON.stringify({
           text: 'hi',
           expectedHeadNodeId: null,
@@ -870,11 +884,50 @@ describeBothHandlers('createHttpHost', () => {
     expect(first.status).toBe(202)
     expect(first.headers.get('access-control-allow-origin')).toBe('*')
 
-    // The 409 path goes through the same `writeJson` — a fix that only
-    // touched the happy path would fail this half.
+    // The 409 is built on another path. A fix that only touched the happy
+    // path would fail this half.
     const second = await send()
     expect(second.status).toBe(409)
     expect(second.headers.get('access-control-allow-origin')).toBe('*')
+  })
+
+  it('names a listed origin back and allows credentials for it', async () => {
+    const { baseUrl } = await setup({ allowedOrigins: ['https://App.example.com/'] })
+    const preflight = await fetch(`${baseUrl}/conversations/${freshConversationId()}/messages`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://app.example.com' },
+    })
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('https://app.example.com')
+    expect(preflight.headers.get('access-control-allow-credentials')).toBe('true')
+    expect(preflight.headers.get('vary')).toBe('Origin')
+
+    const missing = await fetch(`${baseUrl}/nope`, {
+      headers: { origin: 'https://app.example.com' },
+    })
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get('access-control-allow-origin')).toBe('https://app.example.com')
+  })
+
+  it('leaves an unlisted origin without CORS headers, so the browser refuses it', async () => {
+    const { baseUrl } = await setup({ allowedOrigins: ['https://app.example.com'] })
+    const preflight = await fetch(`${baseUrl}/conversations/${freshConversationId()}/messages`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://app.example.com.evil.example' },
+    })
+    expect(preflight.headers.get('access-control-allow-origin')).toBeNull()
+    expect(preflight.headers.get('access-control-allow-credentials')).toBeNull()
+    expect(preflight.headers.get('vary')).toBe('Origin')
+  })
+
+  it.each([
+    'app.example.com',
+    'https://app.example.com/chat',
+    'https://app.example.com?x=1',
+    'file:///tmp/page.html',
+    '*',
+  ])('refuses %s in allowedOrigins when the host is created', async (entry) => {
+    await expect(setup({ allowedOrigins: [entry] })).rejects.toThrow(TypeError)
   })
 
   it('never delivers a durable event twice over one SSE connection', async () => {
@@ -1606,7 +1659,7 @@ describeBothHandlers('the body size cap', () => {
   })
 
   it('refuses a body over the cap with a 413, and writes nothing', async () => {
-    const { baseUrl, driver } = await setup({ maxBodyBytes: 200 })
+    const { baseUrl, driver } = await setup({ maxBodyBytes: 200, allowedOrigins: '*' })
     const convo = freshConversationId()
 
     const res = await postMessage(baseUrl, convo, 'x'.repeat(500), null)
@@ -1670,7 +1723,7 @@ describeBothHandlers('the body size cap', () => {
 
 describeBothHandlers('who is calling', () => {
   it('answers the 401 or 403 the resolver chose, and writes nothing', async () => {
-    const { baseUrl, driver } = await setup()
+    const { baseUrl, driver } = await setup({ allowedOrigins: '*' })
     const convo = freshConversationId()
 
     for (const status of ['401', '403']) {
@@ -1702,6 +1755,7 @@ describeBothHandlers('who is calling', () => {
   it('asks the resolver nothing for a preflight or an unknown path', async () => {
     let asked = 0
     const { baseUrl } = await setup({
+      allowedOrigins: '*',
       identity: () => {
         asked += 1
         throw new IdentityRejectedError(401)
@@ -2268,6 +2322,7 @@ describeBothHandlers('the protocol version', () => {
   it('refuses a request that names no version with a 406, before the resolver or the route', async () => {
     let asked = 0
     const { baseUrl, driver } = await setup({
+      allowedOrigins: '*',
       identity: () => {
         asked += 1
         return { tenantId: 't1', principal: 'usr_1' }
@@ -2336,7 +2391,7 @@ describeBothHandlers('the protocol version', () => {
   )
 
   it('lets a browser send the version header and read it back', async () => {
-    const { baseUrl } = await setup()
+    const { baseUrl } = await setup({ allowedOrigins: '*' })
     const preflight = await fetch(`${baseUrl}/conversations/c/messages`, { method: 'OPTIONS' })
     expect(preflight.status).toBe(204)
     expect(preflight.headers.get('access-control-allow-headers')).toContain(CLIENT_PROTOCOL_HEADER)

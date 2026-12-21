@@ -33,8 +33,9 @@ proves.
 
 A client sends the version as plain digits with no leading zero, `Whorl-Protocol: 1`.
 The version is a header, so every route carries it the same way, and no body or query
-changes shape for it. A cross-origin page sends a preflight request for it, and the host
-lists the header in `Access-Control-Allow-Headers` and `Access-Control-Expose-Headers`.
+changes shape for it. A cross-origin page sends a preflight request for it. A host that lets
+the page in with `allowedOrigins` lists the header in `Access-Control-Allow-Headers` and
+`Access-Control-Expose-Headers`.
 
 ## The refusal
 
