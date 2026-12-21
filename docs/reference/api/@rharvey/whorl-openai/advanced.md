@@ -10,8 +10,9 @@ so a host that imports them pins its Whorl version.
 
 **`Advanced`**
 
-A response the API ended as failed after it had started streaming, or an
-`error` event on the stream. The SDK raises neither as an error of its own.
+A stream that ended badly in a way the SDK does not raise as an error of its
+own: a response the API ended as failed, an `error` event, a stream that
+stopped before the response did, or one that never reported usage.
 
 #### Extends
 
@@ -211,6 +212,19 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## Variables
 
+### CHAT\_RENDERER\_VERSION
+
+```ts
+const CHAT_RENDERER_VERSION: "openai/chat-completions@1" = 'openai/chat-completions@1';
+```
+
+**`Advanced`**
+
+Lands on `context.assembled` as `rendererVersion`. Bump it for any change
+that moves a byte.
+
+***
+
 ### PROVIDER\_ID
 
 ```ts
@@ -238,6 +252,35 @@ starts or stops being written, a different default. The golden-hash test
 exists so that cannot happen quietly.
 
 ## Functions
+
+### chatUsageOf()
+
+```ts
+function chatUsageOf(raw): ModelUsage | undefined;
+```
+
+**`Advanced`**
+
+Usage, normalized, with the host's own object carried verbatim beside it.
+
+`prompt_tokens` counts every input token, cached ones included. Whorl's
+`inputTokens` is the input the cache did not cover, so cached tokens are
+taken out. Hosts report them in one of two places:
+`prompt_tokens_details.cached_tokens`, or DeepSeek's
+`prompt_cache_hit_tokens`. OpenRouter also reports
+`prompt_tokens_details.cache_write_tokens`, which is taken out too.
+
+#### Parameters
+
+##### raw
+
+`unknown`
+
+#### Returns
+
+[`ModelUsage`](../whorl/run.md#modelusage) \| `undefined`
+
+***
 
 ### usageOf()
 

@@ -37,6 +37,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`run-report.md`](./run-report.md)                               | One turn's time and full cost, with host records and runs beneath nested           |
 | [`host-records.md`](./host-records.md)                           | Recording a tool's outside calls, where the rows go, and erasing them              |
 | [`openai.md`](./openai.md)                                       | Running an agent on OpenAI's models, and how they differ from Anthropic's          |
+| [`openai-compatible-hosts.md`](./openai-compatible-hosts.md)     | Running an agent on Ollama, LM Studio, vLLM, Groq, OpenRouter or DeepSeek          |
 
 ## Run in production
 

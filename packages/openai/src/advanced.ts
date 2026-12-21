@@ -7,4 +7,7 @@
  */
 
 export { PROVIDER_ID, RENDERER_VERSION } from './render.js'
-export { ResponseFailedError, usageOf } from './adapter.js'
+export { usageOf } from './adapter.js'
+export { ResponseFailedError } from './shared.js'
+export { CHAT_RENDERER_VERSION } from './chat-render.js'
+export { chatUsageOf } from './chat-adapter.js'

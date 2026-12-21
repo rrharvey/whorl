@@ -1,7 +1,7 @@
 # 0061. Other OpenAI-style hosts run on a Chat Completions provider
 
-**Status:** proposed. Drafted on 2026-12-21 for
-[#109](https://github.com/rrharvey/whorl/issues/109), to be reviewed before any code.
+**Status:** accepted. Recorded on 2026-12-21, when `chatCompletionsProvider()` was added for
+[#109](https://github.com/rrharvey/whorl/issues/109).
 
 ## Context
 
@@ -30,6 +30,8 @@ and `chatCompletionsProvider()` for every other host.
   prefix on their own still do.
 - **Usage is normalized in the adapter.** `inputTokens` leaves out cached tokens, read from
   `prompt_tokens_details` or DeepSeek's `prompt_cache_hit_tokens`.
+- **No key comes from the environment.** The SDK would send `OPENAI_API_KEY` to whatever
+  host `baseURL` names, so the adapter takes only the key it is given.
 
 ## Consequences
 
