@@ -14,7 +14,7 @@
 # stored in the repo. npm also records which commit and workflow built each
 # version (provenance). npm can only trust a workflow for a package that already
 # exists, so the very first upload of a package needs the NPM_TOKEN secret
-# instead. README's "Releasing" section has the steps.
+# instead. CONTRIBUTING.md's "Releasing" section has the steps.
 name: Publish packages and create release
 
 on:

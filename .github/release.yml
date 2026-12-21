@@ -1,7 +1,7 @@
 # Groups the notes GitHub writes for each release (.github/workflows/publish-packages.yml) by the labels on
 # the merged pull requests. A pull request needs no commit or title convention: its title is the
 # line in the notes, and its label picks the group. One with no listed label goes under "Other
-# changes". A major version marks a change a host must react to (README, Releasing), so label
+# changes". A major version marks a change a host must react to (CONTRIBUTING.md, Releasing), so label
 # such a pull request `breaking` and it leads the notes.
 changelog:
   exclude:
