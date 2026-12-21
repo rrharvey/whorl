@@ -4070,6 +4070,32 @@ without host records, and `hostRecords` says the read failed.
 
 ***
 
+### listRuns()
+
+```ts
+function listRuns(driver, scope): Promise<readonly RunListing[]>;
+```
+
+**`Advanced`**
+
+Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](../whorl/log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](../whorl/log.md#conversationscope)
+
+#### Returns
+
+`Promise`\<readonly [`RunListing`](../whorl-devtools.md#runlisting)[]\>
+
+***
+
 ### resolveTenant()
 
 ```ts
@@ -4138,6 +4164,40 @@ without host records, and `hostRecords` says the read failed.
 #### Returns
 
 `Promise`\<[`RunReportAnswer`](#runreportanswer) \| `undefined`\>
+
+***
+
+### runTrace()
+
+```ts
+function runTrace(
+   driver, 
+   scope, 
+   runId
+): Promise<RunTrace>;
+```
+
+**`Advanced`**
+
+A run's stream, folded into an ordered trace with a duration on every call that has one.
+
+#### Parameters
+
+##### driver
+
+[`StorageDriver`](../whorl/log.md#storagedriver)
+
+##### scope
+
+[`ConversationScope`](../whorl/log.md#conversationscope)
+
+##### runId
+
+[`RunId`](../whorl/events.md#runid)
+
+#### Returns
+
+`Promise`\<[`RunTrace`](#runtrace)\>
 
 ***
 

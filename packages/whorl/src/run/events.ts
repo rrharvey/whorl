@@ -247,7 +247,7 @@ export type RunKind = 'conversation' | 'eval'
  * refuses a run that has. A reader that follows run streams can let go of one
  * once it has folded an event this says yes to.
  *
- * @internal
+ * @advanced
  */
 export function endsRun(event: { readonly type: string }): boolean {
   return event.type === RUN_COMPLETED || event.type === RUN_FAILED || event.type === RUN_CANCELLED

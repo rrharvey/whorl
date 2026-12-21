@@ -8,5 +8,5 @@
 
 export { eventId } from './ids.js'
 export type { Actor } from './envelope.js'
-export { encodeEvent } from './codec.js'
+export { decodeEvent, encodeEvent } from './codec.js'
 export { isEventType, type EventStream, type EventType } from './event-types.js'

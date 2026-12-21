@@ -9,5 +9,12 @@
 export { streamKey } from './stream.js'
 export { blobHash, blobUri } from './driver.js'
 export { openWriter } from './writer.js'
-export { UnreadableRecordError, type StreamFold, type StreamStart } from './projection.js'
+export {
+  createProjection,
+  UnreadableRecordError,
+  type AsyncStreamFold,
+  type ProjectionConfig,
+  type StreamFold,
+  type StreamStart,
+} from './projection.js'
 export { migrationsToRun, type SchemaMigration } from './migration.js'

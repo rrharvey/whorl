@@ -56,6 +56,7 @@ Advanced. Imported from `@rharvey/whorl-devtools/advanced`. The [reference page]
 - interface `EventEnvelope`: The envelope fields an event carries beside its payload that say who it is from and which rules read it.
 - interface `HealthReport`: How far behind each reader is, which runs look stalled, and which suspended tool calls have expired.
 - type `HostRecordsState`: Whether the host's records were read, so a missing figure never looks like a zero.
+- function `listRuns(driver: StorageDriver, scope: ConversationScope): Promise<readonly RunListing[]>`: Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
 - type `ReportNode`: One line in a step of a run report: the time before the request, a model call, a tool call, or a run beneath it.
 - interface `ReportStep`: One step of a run report, with its time and the lines inside it.
 - interface `RequestBlock`: One block of the request, in the order the renderer received it.
@@ -67,6 +68,7 @@ Advanced. Imported from `@rharvey/whorl-devtools/advanced`. The [reference page]
 - interface `RunReportOptions`: The price sheet and the host's records to include in a run report.
 - interface `RunSignals`: Counts over this run's own events, not the runs beneath it.
 - interface `RunSlots`: Every slot each step of a run recorded.
+- function `runTrace(driver: StorageDriver, scope: ConversationScope, runId: RunId): Promise<RunTrace>`: A run's stream, folded into an ordered trace with a duration on every call that has one.
 - interface `RunTrace`: Everything a run did, in order, with counts of steps, model calls and tool calls.
 - interface `RunVerification`: Whether each step of a run can be rebuilt from the log to the same bytes it sent.
 - interface `ScoreOptions`: The scorers to run.

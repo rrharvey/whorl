@@ -55,7 +55,7 @@ export interface RunListing extends RecordedRun {
 /**
  * Every run recorded in a conversation, the order `listRecordedRuns` lists their streams in.
  *
- * @internal
+ * @advanced
  */
 export async function listRuns(
   driver: StorageDriver,
@@ -188,7 +188,7 @@ export interface RunTrace {
 /**
  * A run's stream, folded into an ordered trace with a duration on every call that has one.
  *
- * @internal
+ * @advanced
  */
 export async function runTrace(
   driver: StorageDriver,

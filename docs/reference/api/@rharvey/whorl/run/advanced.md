@@ -819,6 +819,33 @@ readonly [`Block`](../run.md#block)[]
 
 ***
 
+### endsRun()
+
+```ts
+function endsRun(event): boolean;
+```
+
+**`Advanced`**
+
+Whether this event ends the run whose stream it is on. A run stream gets
+nothing after one: recovery only closes runs that have not ended, and resuming
+refuses a run that has. A reader that follows run streams can let go of one
+once it has folded an event this says yes to.
+
+#### Parameters
+
+##### event
+
+###### type
+
+`string`
+
+#### Returns
+
+`boolean`
+
+***
+
 ### evict()
 
 ```ts

@@ -993,7 +993,7 @@ Tokens, latency and time to first token all land either way.
 readonly reader?: string;
 ```
 
-Defaults to DEFAULT\_METRICS\_READER. Give a rebuild its own name.
+Defaults to [DEFAULT\_METRICS\_READER](metrics/advanced.md#default_metrics_reader). Give a rebuild its own name.
 
 ##### store
 

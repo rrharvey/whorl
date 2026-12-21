@@ -241,6 +241,195 @@ https://v8.dev/docs/stack-trace-api#customizing-stack-traces
 
 ## Interfaces
 
+### AsyncStreamFold
+
+**`Advanced`**
+
+A fold that sometimes has to wait, such as one that reads a blob before it can
+say what an event comes to.
+
+The projection folds one event at a time on a stream, so a wait holds that
+stream's later events back and keeps them in order. A rejection stops the
+stream the way an unwritable record does. The checkpoint stays put, and the
+next start folds the event again.
+
+#### Extends
+
+- `Omit`\<[`StreamFold`](#streamfold)\<`TRecord`\>, `"fold"`\>
+
+#### Type Parameters
+
+##### TRecord
+
+`TRecord`
+
+#### Properties
+
+##### fromSeq?
+
+```ts
+readonly fromSeq?: number;
+```
+
+First `seq` to read, inclusive. Defaults to the checkpoint plus one.
+
+Anything below the checkpoint is replay: those records are folded for the
+state they carry, and whatever they produce is dropped, because a record at
+that position was already made durable before the checkpoint moved past it.
+A stateless fold leaves this alone and replays nothing.
+
+###### Inherited from
+
+[`StreamFold`](#streamfold).[`fromSeq`](#fromseq-1)
+
+#### Methods
+
+##### fold()
+
+```ts
+fold(event): readonly TRecord[] | Promise<readonly TRecord[]>;
+```
+
+###### Parameters
+
+###### event
+
+[`DurableEvent`](../events.md#durableevent)
+
+###### Returns
+
+readonly `TRecord`[] \| `Promise`\<readonly `TRecord`[]\>
+
+***
+
+### ProjectionConfig
+
+**`Advanced`**
+
+What a projection needs: the driver, the shared hub, its store, its name, and
+how to fold a stream.
+
+#### Type Parameters
+
+##### TRecord
+
+`TRecord`
+
+#### Properties
+
+##### discoveryIntervalMs?
+
+```ts
+readonly discoveryIntervalMs?: number;
+```
+
+How often a followed conversation asks for new run streams. Defaults to 1s.
+
+##### driver
+
+```ts
+readonly driver: StorageDriver;
+```
+
+##### endsStream?
+
+```ts
+readonly endsStream?: (event) => boolean;
+```
+
+Whether `event` is the last a stream will ever hold, such as a run ending.
+Left out, every stream is followed until the projection stops.
+
+A follower that has folded and checkpointed such an event is released: its
+hub subscription closes and the projection forgets it, and the checkpoint
+stays in the store. Without this, a conversation that takes a run stream per
+model call would hold a follower, and a poll loop, for every call it ever
+made.
+
+It must only say yes for an event nothing is ever appended after. A record
+written to a released stream is never read, and the checkpoint would stay
+behind the tail, which holds that conversation's deletion for good.
+
+###### Parameters
+
+###### event
+
+[`DurableEvent`](../events.md#durableevent)
+
+###### Returns
+
+`boolean`
+
+##### hub
+
+```ts
+readonly hub: StreamHub;
+```
+
+##### onError?
+
+```ts
+readonly onError?: (error, stream?) => void;
+```
+
+Called when a stream stops advancing, and when a record below the
+checkpoint could not be read. A failure also rejects whatever Projection.follow or [Projection.waitFor](../log.md#waitfor) promise is outstanding, so
+this is how a caller hears about one that arrives after everything has been
+awaited.
+
+###### Parameters
+
+###### error
+
+`unknown`
+
+###### stream?
+
+[`StreamId`](../log.md#streamid)
+
+###### Returns
+
+`void`
+
+##### reader
+
+```ts
+readonly reader: string;
+```
+
+The name checkpoints are saved under. Give a rebuild its own.
+
+##### store
+
+```ts
+readonly store: ProjectionStore<TRecord>;
+```
+
+#### Methods
+
+##### openStream()
+
+```ts
+openStream(start): 
+  | AsyncStreamFold<TRecord>
+| Promise<AsyncStreamFold<TRecord>>;
+```
+
+Builds the fold for one stream, once, when the projection starts following it.
+
+###### Parameters
+
+###### start
+
+[`StreamStart`](#streamstart)
+
+###### Returns
+
+  \| [`AsyncStreamFold`](#asyncstreamfold)\<`TRecord`\>
+  \| `Promise`\<[`AsyncStreamFold`](#asyncstreamfold)\<`TRecord`\>\>
+
+***
+
 ### SchemaMigration
 
 **`Advanced`**
@@ -438,6 +627,35 @@ carrying one still resolves after a conversation moves between them.
 #### Returns
 
 `string`
+
+***
+
+### createProjection()
+
+```ts
+function createProjection<TRecord>(config): Projection;
+```
+
+**`Advanced`**
+
+Creates a projection from a fold and a store. It follows each conversation's
+streams, writes each batch's records, then saves its position.
+
+#### Type Parameters
+
+##### TRecord
+
+`TRecord`
+
+#### Parameters
+
+##### config
+
+[`ProjectionConfig`](#projectionconfig)\<`TRecord`\>
+
+#### Returns
+
+[`Projection`](../log.md#projection)
 
 ***
 

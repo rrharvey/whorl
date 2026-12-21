@@ -117,7 +117,7 @@ export interface StreamFold<TRecord> {
  * stream the way an unwritable record does. The checkpoint stays put, and the
  * next start folds the event again.
  *
- * @internal
+ * @advanced
  */
 export interface AsyncStreamFold<TRecord> extends Omit<StreamFold<TRecord>, 'fold'> {
   fold(event: DurableEvent): readonly TRecord[] | Promise<readonly TRecord[]>
@@ -185,7 +185,7 @@ export interface ProjectionStore<TRecord> {
  * What a projection needs: the driver, the shared hub, its store, its name, and
  * how to fold a stream.
  *
- * @internal
+ * @advanced
  */
 export interface ProjectionConfig<TRecord> {
   readonly driver: StorageDriver
@@ -393,7 +393,7 @@ function maybeReady<TRecord>(follower: Follower<TRecord>): void {
  * Creates a projection from a fold and a store. It follows each conversation's
  * streams, writes each batch's records, then saves its position.
  *
- * @internal
+ * @advanced
  */
 export function createProjection<TRecord>(config: ProjectionConfig<TRecord>): Projection {
   const reader = config.reader
