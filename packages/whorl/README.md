@@ -1,3 +1,5 @@
+<!-- Generated from the repository README by pnpm docs:generate. Edit README.md instead. -->
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/rrharvey/whorl/main/packages/devtools/ui/public/whorl.svg" alt="The Whorl logo, a spiral like a breaking wave" width="120">
 </p>

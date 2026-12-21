@@ -40,8 +40,15 @@
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
-import { generatedSections, regenerate, sameTable } from './docs-generated.mjs'
+import {
+  PACKAGE_README,
+  generatedSections,
+  packageReadme,
+  regenerate,
+  sameTable,
+} from './docs-generated.mjs'
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname)
 const VERSION_TEXT = /\bWhorl (\d+\.\d+\.\d+)\b/g
@@ -503,8 +510,32 @@ async function checkGenerated(file) {
   return problems
 }
 
+/** The core package's README as `pnpm docs:generate` writes it, formatted. */
+function formattedPackageReadme() {
+  const file = join(tmpdir(), `whorl-package-readme-${process.pid}.md`)
+  writeFileSync(file, packageReadme(ROOT))
+  spawnSync(join(ROOT, 'node_modules', '.bin', 'oxfmt'), [file], { encoding: 'utf8' })
+  const text = readFileSync(file, 'utf8')
+  rmSync(file)
+  return text
+}
+
+function checkPackageReadme() {
+  const file = join(ROOT, PACKAGE_README)
+  if (existsSync(file) && readFileSync(file, 'utf8') === formattedPackageReadme()) return []
+  return [
+    {
+      file,
+      line: 1,
+      message: 'the core package README no longer matches the repository README',
+      fix: 'run pnpm docs:generate, and edit README.md, never this copy',
+    },
+  ]
+}
+
 async function generate() {
   const formatter = join(ROOT, 'node_modules', '.bin', 'oxfmt')
+  writeFileSync(join(ROOT, PACKAGE_README), formattedPackageReadme())
   const files = markdownFiles().filter((file) =>
     readFileSync(file, 'utf8').includes('<!-- generated: '),
   )
@@ -685,6 +716,7 @@ async function check() {
   checkExamples(examples, problems)
   const generated = await Promise.all(markdownFiles().map((file) => checkGenerated(file)))
   problems.push(...generated.flat())
+  problems.push(...checkPackageReadme())
 
   for (const { file, line, message, fix } of problems) {
     console.error(`${relative(ROOT, file)}:${line}: ${message}\n  fix: ${fix}`)

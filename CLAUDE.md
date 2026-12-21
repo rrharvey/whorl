@@ -141,7 +141,8 @@ style.
   `<!-- generated: ... -->` and `<!-- end generated -->` are written from the
   code. Change the code or its TSDoc, then run `pnpm docs:api` or
   `pnpm docs:generate`. `pnpm check` fails when they are stale, and on an
-  exported symbol with no TSDoc comment.
+  exported symbol with no TSDoc comment. `packages/whorl/README.md` is generated
+  from the root `README.md` the same way: edit the root one only.
 - Before calling a change done, run `pnpm docs:affected`. It lists every page whose
   covered code your branch changed. Read each one and fix what the change made
   wrong. A new page names its code in a `covers` comment under its title.

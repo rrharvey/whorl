@@ -114,7 +114,9 @@ README.md             what the package does, how to install it, a short example;
 src/index.ts
 ```
 
-The core package's README is the repository README with full URLs. Update both together.
+The core package's README is generated from the repository README, with every link made a
+full URL. Edit `README.md`, then run `pnpm docs:generate`. `pnpm lint` fails while the copy
+is stale.
 
 Then add a reference to it in the root [`tsconfig.json`](./tsconfig.json) so `tsc --build`
 picks it up, depend on siblings with `"workspace:^"`, and pull shared tools from the
