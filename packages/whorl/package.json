@@ -1,6 +1,6 @@
 {
   "name": "@rharvey/whorl",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "An agent harness on an append-only event log: define an agent, run its turns, store, serve and score them",
   "license": "MIT",
   "repository": {

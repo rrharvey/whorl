@@ -3,6 +3,17 @@
 Each release of the Whorl packages, newest first. All six packages share one version. The
 GitHub release for each version shows these notes, then the pull requests it includes.
 
+## 0.3.1
+
+Nothing breaks and no behavior changes. A host that keeps its own view of the log can now
+build it on the published packages:
+
+- **Your own projection.** `@rharvey/whorl/log/advanced` exports `createProjection`, with
+  `endsRun` in `run/advanced` and `decodeEvent` in `events/advanced`.
+- **Runs in code.** `@rharvey/whorl-devtools/advanced` exports `listRuns` and `runTrace`.
+- **The metrics reader's name.** `@rharvey/whorl/metrics/advanced` exports
+  `DEFAULT_METRICS_READER`, for the register a deletion waits on.
+
 ## 0.3.0
 
 **Breaking:** `recoverRuns` replaces `recoverAbandonedRequests`. Call it for a conversation
