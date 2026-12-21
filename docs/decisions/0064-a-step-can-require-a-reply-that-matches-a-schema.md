@@ -1,7 +1,7 @@
 # 0064. A step can require a reply that matches a schema
 
-**Status:** proposed. Drafted on 2026-12-21 for
-[#111](https://github.com/rrharvey/whorl/issues/111), to be reviewed before any code.
+**Status:** accepted. Drafted on 2026-12-21 for
+[#111](https://github.com/rrharvey/whorl/issues/111), and approved the same day.
 
 ## Context
 

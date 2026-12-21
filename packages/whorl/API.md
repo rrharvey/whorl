@@ -55,6 +55,8 @@ major release.
 - re-export `ProposalHook`
 - re-export `ProposalHookContext`
 - interface `ReadOnlyToolSpec`: A tool that only reads, such as a clock or a search.
+- re-export `ReplyOf`
+- re-export `ReplySchema`
 - re-export `Resolver`
 - interface `SchemaIssue`: One problem a schema found in a value: what is wrong, and where.
 - type `SchemaResult`: A schema's answer for one value: the parsed value, or the issues it found.
@@ -464,6 +466,8 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `RenderedToolResult`: A tool's answer, paired back to the call it answers.
 - interface `Renderer`: Pure, and it stays pure.
 - interface `RenderInput`: Everything a renderer needs, and nothing that would let it call anyone.
+- type `ReplyOf`: The value a reply schema parses a reply into: the Standard Schema's output type, or `unknown` for plain JSON Schema.
+- type `ReplySchema`: The shape a step's reply must take: plain JSON Schema, or a schema that implements Standard Schema and its JSON Schema extension, such as one from Zod, Valibot or ArkType.
 - function `resolveConfig(config: AssemblyConfig): ResolvedConfig`: Checks an AssemblyConfig, fills in its defaults, and throws a `TypeError` on a value out of range.
 - interface `ResolvedConfig`: The same config with every default filled in and no optional keys.
 - interface `ResolvedSlot`: One slot with its members resolved to content, ready to render into the model's context.
@@ -475,7 +479,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `RestatedPointer`: Points back at the event on this stream that last stated the value in full.
 - interface `RestatedValue`: A recipe field too big to write on every step.
 - interface `RestatementSteps`: How often each restated field is stated in full on steps where it has not changed.
-- function `resumeTurn(request: ResumeTurnRequest): Promise<TurnResult>`: Submits a client's result for a suspended call and, if the run has more to do, continues it — the same step loop `runTurn` runs, picked up mid-run.
+- function `resumeTurn(request: ResumeTurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Submits a client's result for a suspended call and, if the run has more to do, continues it — the same step loop `runTurn` runs, picked up mid-run.
 - interface `ResumeTurnRequest`: Everything `runTurn` takes, minus the two fields resuming makes required or meaningless: `runId` (there is no "mint one" case here) and `eval` (what the run is an eval of was written down when it started, and `run.started` is not written again).
 - const `RUN_CANCELLED: "run.cancelled"`: The `run.cancelled` event type.
 - const `RUN_COMPLETED: "run.completed"`: The `run.completed` event type.
@@ -501,7 +505,7 @@ Stable. Imported from `@rharvey/whorl/run`. The [reference page](../../docs/refe
 - interface `RunStartedPayload`: What a `run.started` event carries.
 - interface `RunState`: How far a run got, read back from its log.
 - interface `RunStatusChangedPayload`: A run started, paused, or finished — mirrored onto the conversation stream.
-- function `runTurn(request: TurnRequest): Promise<TurnResult>`: Runs steps until the model stops asking for tools.
+- function `runTurn(request: TurnRequest & { replySchema?: Schema }): Promise<TurnResult<ReplyOf<Schema>>>`: Runs steps until the model stops asking for tools.
 - class `RunWriter`: Writes the events of one run to the log.
 - interface `RunWriterOptions`: Settings for a RunWriter.
 - interface `SamplingParams`: Sampling knobs, recorded on `context.assembled` as explainability inputs and carried into the request body.

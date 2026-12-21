@@ -13,7 +13,7 @@ failure the [host](./glossary.md#host) has to catch.
 definition. The turn loop calls it once per step, after the step's [hooks](./glossary.md#hook) run and before
 the context is built. It receives the step index, the names of the tool calls the [run](./glossary.md#run) has
 asked for so far, and the [path](./glossary.md#path) of messages the step will read. It returns any of `model`,
-`sampling`, `toolChoice`, `systemPrompt` and `tools`. Anything it leaves out falls back to
+`sampling`, `toolChoice`, `systemPrompt`, `tools` and `replySchema`. Anything it leaves out falls back to
 the turn's own value.
 
 Whorl records each step's choices on the step's [context record](./glossary.md#context-record),
@@ -102,6 +102,15 @@ The list narrows what the step would offer and never widens it. A tool that a
 list names it, so one list can serve the steps before and after a load. The function sees
 what the step would offer in `offeredTools`. A forced call to a held-back tool fails the
 step with `tool-choice-not-offered`. [`skills.md`](./skills.md) covers held-back tools.
+
+## A reply schema per step
+
+A step's `replySchema` makes that step's reply JSON of a set shape, in place of the
+turn's schema. A turn that looks things up with tools and then sorts the result sets it
+on the last step, and the steps before answer in free text. The schema shapes only the
+model's text, so a step with one can still call tools.
+[Asking for a reply in a set shape](./structured-replies.md) covers how the reply is
+checked and what a miss does.
 
 ## Turning thinking off for one step
 

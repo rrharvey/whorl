@@ -253,6 +253,8 @@ export type {
   ToolChoice,
 } from './render.js'
 
+export type { ReplyOf, ReplySchema } from './reply.js'
+
 export type { StepContext, StepSettings, StepSettingsFunction } from './step-settings.js'
 
 export { readStatement } from './statement.js'

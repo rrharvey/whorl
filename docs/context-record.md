@@ -31,7 +31,7 @@ in the API reference lists every field. They fall into five groups:
 | Group             | Fields                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | What was sent     | `headNodeId`, `substitutions[]`, `slots`, `systemPrompt`, `tools`, `skills`, `guardrailNotes`                                                                |
-| Which model       | `model`, `providerId`, sampling settings, `toolChoice`                                                                                                       |
+| Which model       | `model`, `providerId`, sampling settings, `toolChoice`, `replySchema`                                                                                        |
 | Which code        | `assemblyPolicyId`, `assemblyPolicyVersion`, `rendererVersion`, `resolverVersions[]`, `memberRendererVersions[]`, `reducerVersion`, `budgetEstimatorVersion` |
 | Which settings    | `slotBlockPosition`, `includeDate`, `includeInterrupted`, `dataNotice`, `restatementSteps`, `placementPolicy`, `slotOrderingVersions`                        |
 | Proof and choices | `renderedHash`, `contextIntegrity`, `deviations[]`, `cacheBreakpoint`, `assembledAt`, `proposalHookVersions[]`                                               |
@@ -42,9 +42,13 @@ A few fields need a sentence:
   path.
 - `substitutions[]` says which summaries stood in for which ranges of messages.
 - `guardrailNotes` holds the notes a [guardrail](./glossary.md#guardrail)'s retry left, in the exact text sent.
+  A reply schema's retry note sits here too, under the id `reply-schema`.
   The loop adds them as one user block at the end of the request, after the policy
   decided, and a rebuild adds the same block
   ([Checking a reply](./checking-a-reply.md#asking-the-model-to-try-again)).
+- `replySchema` is the JSON Schema the step's reply had to match, exactly as the
+  renderer was given it. A rebuild hands it back to the renderer
+  ([Asking for a reply in a set shape](./structured-replies.md)).
 - `assembledAt` is the clock value assembly used. A date in the prompt comes from this
   field.
 - `systemPromptVersion` and `toolSchemaVersions` answer "did this [run](./glossary.md#run) use the prompt we

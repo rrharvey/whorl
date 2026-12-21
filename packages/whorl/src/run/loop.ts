@@ -141,6 +141,16 @@ import {
   type PriorStatements,
 } from './policy.js'
 import type { Renderer, SamplingParams } from './render.js'
+import {
+  checkReply,
+  REPLY_INVALID,
+  REPLY_NOTE_ID,
+  REPLY_REFUSED,
+  replyNoteText,
+  resolveReplySchema,
+  type ReplyOf,
+  type ReplySchema,
+} from './reply.js'
 import { NO_RESOLVERS, type ResolverRegistry } from './resolver.js'
 import { resolveTurnSlots } from './slot-assembly.js'
 import { applyToolSlotWrites } from './tool-slots.js'
@@ -185,6 +195,22 @@ export interface TurnRequest {
    * a context rebuilt from the log, so a host passes the same function to both.
    */
   readonly stepSettings?: StepSettingsFunction
+  /**
+   * The shape every step's reply must take, as JSON, unless
+   * {@link stepSettings} sets another for a step. Each renderer sends it with
+   * its provider's own field, the step's text reaches clients whole once
+   * checked, and the parsed value comes back as `reply`. A reply that misses
+   * fails the turn with `reply-invalid`, or `reply-refused` when the model
+   * refused. Absent means free text.
+   */
+  readonly replySchema?: ReplySchema
+  /**
+   * How many times a run may ask the model to write a reply again after it
+   * missed the reply schema, each time with a note that says what was wrong.
+   * Defaults to 0, so the first miss fails the turn. A refusal is never
+   * retried.
+   */
+  readonly replyRetries?: number
   readonly assembly: AssemblyConfig
   /**
    * The handlers behind the declarations.
@@ -293,6 +319,8 @@ export type AgentRunConfig = Pick<
   | 'model'
   | 'sampling'
   | 'stepSettings'
+  | 'replySchema'
+  | 'replyRetries'
   | 'assembly'
   | 'tools'
   | 'slots'
@@ -307,7 +335,7 @@ export type AgentRunConfig = Pick<
  *
  * @stable
  */
-export interface TurnSucceeded {
+export interface TurnSucceeded<Reply = unknown> {
   readonly status: 'completed'
   readonly runId: RunId
   /** The assistant node of the last step. The conversation head now points at it. */
@@ -324,6 +352,13 @@ export interface TurnSucceeded {
    * is the model response that asked for the call.
    */
   readonly endedBy?: ToolCallId
+  /**
+   * The reply parsed from JSON, and validated when the reply schema is a
+   * Standard Schema, whose output type it takes. Set only when the last step
+   * had a reply schema and the model wrote the reply. A turn a tool ended has
+   * none.
+   */
+  readonly reply?: Reply
 }
 
 /**
@@ -360,7 +395,7 @@ export interface TurnSuspended {
  *
  * @stable
  */
-export type TurnResult = TurnSucceeded | TurnFailed | TurnSuspended
+export type TurnResult<Reply = unknown> = TurnSucceeded<Reply> | TurnFailed | TurnSuspended
 
 /**
  * Stable code for every refusal that comes from the conversation being deleted.
@@ -462,7 +497,9 @@ export interface TurnEnding {
  *
  * @stable
  */
-export async function runTurn(request: TurnRequest): Promise<TurnResult> {
+export async function runTurn<Schema extends ReplySchema | undefined = undefined>(
+  request: TurnRequest & { readonly replySchema?: Schema },
+): Promise<TurnResult<ReplyOf<Schema>>> {
   const policy = request.policy ?? DEFAULT_POLICY
   const registry = request.tools ?? NO_TOOLS
   const config = resolveConfig({
@@ -471,6 +508,7 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
   })
   // Checked before `openRun`, so a bad list fails the call and writes nothing.
   resolveGuardrails(request)
+  checkReplySettings(request)
   checkSkillTools(
     config.skills,
     config.tools.map((tool) => tool.name),
@@ -501,13 +539,16 @@ export async function runTurn(request: TurnRequest): Promise<TurnResult> {
       ...(request.eval === undefined ? {} : { eval: request.eval }),
     })
     await run.recordStatus('running')
-    return await runSteps(run, request, config, policy, registry, now, {
+    // The loop parses the reply with the request's own schema, so the value
+    // has the type that schema gives it.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    return (await runSteps(run, request, config, policy, registry, now, {
       stepIndex: 0,
       prior: {},
       head: undefined,
       seq: 0,
       toolCalls: [],
-    })
+    })) as TurnResult<ReplyOf<Schema>>
   } finally {
     await run.close()
   }
@@ -525,6 +566,27 @@ export interface StepLoopStart {
   readonly guardrailRetries?: ReadonlyMap<string, number>
   /** The notes those retries left, in the order the guardrails first asked. */
   readonly guardrailNotes?: readonly GuardrailNote[]
+  /** How many times the run asked for a reply again after one missed its schema. */
+  readonly replyRetries?: number
+}
+
+/**
+ * Throws a `TypeError` for a turn's reply settings that could never work: a
+ * schema with an open object, or a retry count that is not a whole number of
+ * 0 or more. Called before anything is written, so a bad setting fails the call.
+ *
+ * @internal
+ */
+export function checkReplySettings(
+  request: Pick<TurnRequest, 'replySchema' | 'replyRetries'>,
+): void {
+  if (request.replySchema !== undefined) resolveReplySchema(request.replySchema)
+  const max = request.replyRetries
+  if (max !== undefined && (!Number.isInteger(max) || max < 0)) {
+    throw new TypeError(
+      `replyRetries is ${String(max)}, and it must be a whole number of 0 or more`,
+    )
+  }
 }
 
 /**
@@ -593,6 +655,11 @@ export async function runSteps(
     retriesUsed.set(guardrailId, (retriesUsed.get(guardrailId) ?? 0) + 1)
     notes.set(guardrailId, { guardrailId, text: guardrailNoteText(guardrailId, note) })
   }
+  // How many times this run asked for a reply again after one missed its
+  // schema. The note goes beside the guardrails' notes, under an id no
+  // guardrail may use, so a rebuild adds it back from the same record field.
+  let replyRetriesUsed = start.replyRetries ?? 0
+  const replyRetries = request.replyRetries ?? 0
 
   for (;;) {
     if (stepIndex >= config.maxSteps) {
@@ -761,6 +828,7 @@ export async function runSteps(
       sampling: step.sampling,
       tools: step.tools,
       ...(step.toolChoice === undefined ? {} : { toolChoice: step.toolChoice }),
+      ...(step.replySchema === undefined ? {} : { replySchema: step.replySchema.jsonSchema }),
     })
 
     // Before the event that names them, never after.
@@ -789,6 +857,9 @@ export async function runSteps(
         // Loop-written too, and it changes the bytes. A rebuild adds the same
         // block from this field.
         ...(stepNotes.length === 0 ? {} : { guardrailNotes: stepNotes }),
+        // Loop-written as well, and it changes the bytes. A rebuild hands it
+        // back to the renderer from this field.
+        ...(step.replySchema === undefined ? {} : { replySchema: step.replySchema.jsonSchema }),
         rendererVersion: rendered.rendererVersion,
         renderedHash: renderedHash(rendered.body),
         ...(proposalHookVersions.length === 0 ? {} : { proposalHookVersions }),
@@ -834,6 +905,9 @@ export async function runSteps(
     }
 
     const covered = coveredBy.length > 0
+    // A step with a reply schema is held back too. Its text is checked once
+    // the model is done, and a reply that misses never reaches a client.
+    const withheld = covered || step.replySchema !== undefined
 
     // How many attempts the adapter retried before the response events below.
     // The count rides on the closing event so a reader scanning for slow calls
@@ -844,7 +918,7 @@ export async function runSteps(
         onDelta: (delta) => {
           // A checked step's text reaches the client whole, after the check,
           // or the client would read words the check may still take back.
-          if (covered && delta.kind === 'output') return
+          if (withheld && delta.kind === 'output') return
           run.delta(started.event.id, delta.kind, delta.text, {
             ...refs,
             ...(delta.toolCallId === undefined ? {} : { toolCallId: delta.toolCallId }),
@@ -872,7 +946,7 @@ export async function runSteps(
       // On a checked step the user read none of the text, and nothing checked
       // it. The log keeps it tagged `internal`, out of every client's reach,
       // and the conversation gets none of it.
-      const partial = covered ? withheldPartial(error.partial) : error.partial
+      const partial = withheld ? withheldPartial(error.partial) : error.partial
       run.stage(
         MODEL_RESPONSE_FAILED,
         {
@@ -895,9 +969,9 @@ export async function runSteps(
       // something arriving, which is what leaves the policy an unpaired call
       // to drop.
       const anything =
-        (!covered && partial.parts.length > 0) || (partial.toolCalls?.length ?? 0) > 0
+        (!withheld && partial.parts.length > 0) || (partial.toolCalls?.length ?? 0) > 0
       if (anything) {
-        const shown = covered ? { ...partial, parts: [] } : partial
+        const shown = withheld ? { ...partial, parts: [] } : partial
         const appended = await run.appendMessage(interruptedDraft(shown), headBefore)
         if (appended.ok) head = appended.head
       }
@@ -909,6 +983,15 @@ export async function runSteps(
     // text goes on the response record and nowhere else, so the next step is
     // assembled from the same path this one was.
     const missed = calls.length === 0 && step.requireToolCall
+    // A step that answers with a reply schema has its text checked here, before
+    // anything stores it. Text beside tool calls is not the reply, so it is not.
+    const replyCheck =
+      missed || calls.length > 0 || step.replySchema === undefined
+        ? undefined
+        : response.stopReason === 'refusal'
+          ? { ok: false as const, problem: 'the model refused to write the reply' }
+          : await checkReply(response, step.replySchema)
+    const invalid = replyCheck?.ok === false ? replyCheck : undefined
     run.stage(
       MODEL_RESPONSE_COMPLETED,
       {
@@ -919,6 +1002,9 @@ export async function runSteps(
         ...(response.lastTokenAt === undefined ? {} : { lastTokenAt: response.lastTokenAt }),
         ...(retries === 0 ? {} : { retries }),
         ...(missed ? { missedToolCall: { parts: response.parts } } : {}),
+        ...(invalid === undefined
+          ? {}
+          : { invalidReply: { parts: asInternal(response.parts), problem: invalid.problem } }),
       },
       refs,
     )
@@ -927,6 +1013,23 @@ export async function runSteps(
       stepIndex += 1
       continue
     }
+    if (invalid !== undefined) {
+      const refused = response.stopReason === 'refusal'
+      if (!refused && replyRetriesUsed < replyRetries && stepIndex + 1 < config.maxSteps) {
+        // Like a guardrail's retry: the text stays off the conversation, and
+        // the next step is assembled from the same path with the note added.
+        replyRetriesUsed += 1
+        notes.set(REPLY_NOTE_ID, {
+          guardrailId: REPLY_NOTE_ID,
+          text: replyNoteText(invalid.problem),
+        })
+        run.stage(STEP_COMPLETED, { stepIndex }, refs)
+        stepIndex += 1
+        continue
+      }
+      return await fail(refused ? REPLY_REFUSED : REPLY_INVALID, invalid.problem)
+    }
+    let reply = replyCheck
 
     let judged: Judged = { response, initiator: 'model' }
     if (covered) {
@@ -967,6 +1070,14 @@ export async function runSteps(
       }
     }
     response = judged.response
+    // A guardrail that replaced or edited the reply wrote new text, so the
+    // schema judges that text too. The host's own code broke it, so no retry.
+    if (reply !== undefined && judged.initiator === 'system' && step.replySchema !== undefined) {
+      reply = await checkReply(response, step.replySchema)
+      if (!reply.ok) {
+        return await fail(REPLY_INVALID, `after the guardrails, ${reply.problem}`)
+      }
+    }
 
     const draft: MessageDraft = {
       role: 'assistant',
@@ -998,6 +1109,7 @@ export async function runSteps(
         seq,
         response,
         stepCount: stepIndex + 1,
+        ...(reply?.ok === true ? { reply: reply.value } : {}),
       }
     }
 
@@ -1425,7 +1537,7 @@ export async function endTurn(
   head: NodeId,
   ending: TurnEnding,
   response: ModelResponse,
-): Promise<TurnSucceeded | TurnFailed> {
+): Promise<TurnSucceeded<never> | TurnFailed> {
   // Tagged as model output, though no model wrote it. A tag says what the
   // content is for, and this is the answer the user reads, so it goes to the
   // same readers a model's answer would. Who wrote it is said twice instead:

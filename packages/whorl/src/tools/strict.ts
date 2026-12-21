@@ -64,16 +64,20 @@ function walk(schema: unknown, path: string, issues: string[]): void {
 }
 
 /**
- * Lists every object in a strict tool's input schema that is not closed with
+ * Lists every object in a strict schema that is not closed with
  * `additionalProperties: false`. An empty list means the schema passes.
  *
- * Each issue names where the object sits, starting from `inputSchema`, such as
+ * Each issue names where the object sits, starting from `root`, such as
  * `inputSchema.properties.location is an object without additionalProperties: false`.
+ * A tool's schema starts from `inputSchema` and a reply schema from `replySchema`.
  *
  * @internal
  */
-export function strictSchemaIssues(schema: Readonly<Record<string, unknown>>): string[] {
+export function strictSchemaIssues(
+  schema: Readonly<Record<string, unknown>>,
+  root = 'inputSchema',
+): string[] {
   const issues: string[] = []
-  walk(schema, 'inputSchema', issues)
+  walk(schema, root, issues)
   return issues
 }

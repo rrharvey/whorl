@@ -2151,6 +2151,14 @@ The hash of the bytes that were sent.
 readonly rendererVersion: string;
 ```
 
+##### replySchema?
+
+```ts
+readonly replySchema?: Readonly<Record<string, unknown>>;
+```
+
+The JSON Schema the step's reply had to match. Absent when the reply was free text.
+
 ##### resolverVersions
 
 ```ts

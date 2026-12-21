@@ -18,6 +18,7 @@
 import type { MessageNode } from '../conversation/index.js'
 import { AssemblyError, type SystemPrompt } from './policy.js'
 import type { OfferedTool, SamplingParams, ToolChoice } from './render.js'
+import { resolveReplySchema, type ReplySchema, type ResolvedReplySchema } from './reply.js'
 
 /**
  * What the function is told about the step it is choosing for.
@@ -107,6 +108,16 @@ export interface StepSettings {
    * steps before and after the skill loads.
    */
   readonly tools?: readonly string[]
+  /**
+   * The shape this step's reply must take, in place of the turn's. A turn
+   * whose last step classifies or extracts sets it on that step alone, and
+   * its other steps answer in free text.
+   *
+   * It shapes only the model's text. Tool calls on the same step are
+   * unaffected, so a step may still call a tool and answer in JSON once the
+   * results are back.
+   */
+  readonly replySchema?: ReplySchema
 }
 
 /**
@@ -133,6 +144,8 @@ export interface ResolvedStepSettings<T extends { readonly name: string } = Offe
   readonly tools: readonly T[]
   /** Whether the step offers fewer tools than the run declares, so a call to any other is denied. */
   readonly named: boolean
+  /** The shape the step's reply must take. Undefined when the reply is free text. */
+  readonly replySchema: ResolvedReplySchema | undefined
 }
 
 /**
@@ -149,7 +162,11 @@ export interface ResolvedStepSettings<T extends { readonly name: string } = Offe
  * with the step's index and the name it asked for.
  */
 export function resolveStepSettings<T extends { readonly name: string } = OfferedTool>(
-  turn: { readonly model: string; readonly sampling: SamplingParams },
+  turn: {
+    readonly model: string
+    readonly sampling: SamplingParams
+    readonly replySchema?: ReplySchema
+  },
   chosen: StepSettings,
   declared: readonly T[],
   held: ReadonlySet<string> = new Set(),
@@ -189,6 +206,14 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
         : 'the step requires a tool call, and its tool choice is none',
     )
   }
+  const replySchema = chosen.replySchema ?? turn.replySchema
+  let resolvedReply: ResolvedReplySchema | undefined
+  try {
+    resolvedReply = replySchema === undefined ? undefined : resolveReplySchema(replySchema)
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error
+    throw new AssemblyError('reply-schema-invalid', error.message)
+  }
   return {
     model: chosen.model ?? turn.model,
     sampling: chosen.sampling ?? turn.sampling,
@@ -197,5 +222,6 @@ export function resolveStepSettings<T extends { readonly name: string } = Offere
     systemPrompt: chosen.systemPrompt,
     tools,
     named: named !== undefined || tools.length < declared.length,
+    replySchema: resolvedReply,
   }
 }

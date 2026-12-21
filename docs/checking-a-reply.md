@@ -78,7 +78,8 @@ checks run as a chain.
 
 Each check that ran writes its own `guardrail.evaluated`, named by its `id`. Two checks
 in one list may not share an `id`, and Whorl throws when they do, because the log could
-not tell their events apart. A check reads only `covers` for itself. A step is held back
+not tell their events apart. No check may use the id `reply-schema`, which a
+[reply schema](./structured-replies.md)'s retry note carries. A check reads only `covers` for itself. A step is held back
 from the client when any check covers it, and only the checks that cover it are asked.
 
 ## Asking the model to try again
