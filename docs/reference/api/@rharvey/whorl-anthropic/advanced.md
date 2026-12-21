@@ -21,7 +21,7 @@ The provider id this package writes on every request and response it handles.
 ### RENDERER\_VERSION
 
 ```ts
-const RENDERER_VERSION: "anthropic/messages@7" = 'anthropic/messages@7';
+const RENDERER_VERSION: "anthropic/messages@8" = 'anthropic/messages@8';
 ```
 
 **`Advanced`**

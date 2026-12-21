@@ -22,6 +22,6 @@ major release.
 Advanced. Imported from `@rharvey/whorl-openai/advanced`. The [reference page](../../docs/reference/api/@rharvey/whorl-openai/advanced.md) has the full comments.
 
 - const `PROVIDER_ID: "openai"`: The provider id this package writes on every request and response it handles.
-- const `RENDERER_VERSION: "openai/responses@1"`: Lands on `context.assembled` as `rendererVersion`.
+- const `RENDERER_VERSION: "openai/responses@2"`: Lands on `context.assembled` as `rendererVersion`.
 - class `ResponseFailedError`: A response the API ended as failed after it had started streaming, or an `error` event on the stream.
 - function `usageOf(raw: unknown): ModelUsage | undefined`: Usage, normalized, with the provider's own object carried verbatim beside it.

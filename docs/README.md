@@ -27,6 +27,7 @@ Write the agent, give it tools and state, and run it on your machine.
 | [`skills.md`](./skills.md)                                       | Instructions the model loads when a task needs them, and how long they stay        |
 | [`checking-a-reply.md`](./checking-a-reply.md)                   | A guardrail that checks a step's text before the client sees it                    |
 | [`step-settings.md`](./step-settings.md)                         | Picking the model, tools and system prompt for each step of a turn                 |
+| [`structured-replies.md`](./structured-replies.md)               | A reply that must be JSON of a set shape, and what happens when it is not          |
 | [`ending-a-turn-from-a-tool.md`](./ending-a-turn-from-a-tool.md) | A tool result that ends the run with the host's text, and no model step            |
 | [`client-side-tools.md`](./client-side-tools.md)                 | Tools the browser runs, such as a confirm dialog, that pause the run               |
 | [`mcp-tools.md`](./mcp-tools.md)                                 | Tools from an MCP server, saved once so every run offers the same ones             |

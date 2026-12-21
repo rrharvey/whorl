@@ -25,6 +25,9 @@
  *   guarantees the call's arguments match the schema. Some models refuse a
  *   forced `tool_choice`. On those, a strict tool with `auto` and a step that
  *   requires a tool call gives the same guarantee.
+ * - **A reply schema goes in `output_config.format`,** beside the effort, as
+ *   `{ type: "json_schema", schema }`. The API then holds the model's text to
+ *   the schema. Thinking and tool calls are unaffected.
  */
 
 import {
@@ -54,7 +57,7 @@ export const PROVIDER_ID = 'anthropic'
  *
  * @advanced
  */
-export const RENDERER_VERSION = 'anthropic/messages@7'
+export const RENDERER_VERSION = 'anthropic/messages@8'
 
 /**
  * What the model is called when the caller does not say.
@@ -352,7 +355,14 @@ function body(input: RenderInput): Record<string, unknown> {
     forcesCall(input.toolChoice) || sampling.thinking === 'off'
       ? thinkingOff(input.model)
       : { type: 'adaptive' }
-  if (sampling.effort !== undefined) built['output_config'] = { effort: sampling.effort }
+  // One object holds both the effort and the reply's format. Each key goes
+  // in only when set, so a request with neither has no `output_config`.
+  const outputConfig: Record<string, unknown> = {}
+  if (sampling.effort !== undefined) outputConfig['effort'] = sampling.effort
+  if (input.replySchema !== undefined) {
+    outputConfig['format'] = { type: 'json_schema', schema: input.replySchema }
+  }
+  if (Object.keys(outputConfig).length > 0) built['output_config'] = outputConfig
 
   // Sampling knobs go out only when the caller set one. The current Anthropic
   // models reject them outright, so writing a default here would break every

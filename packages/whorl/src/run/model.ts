@@ -23,13 +23,14 @@ import type { ProviderRequest, Renderer } from './render.js'
  *
  * Nothing else in the record tells a reader the answer was cut off rather than
  * finished, and "the model ran out of room" and "the model was done" are
- * different facts that look identical in the transcript. `other` is where a
- * provider-specific reason lands, so a new one never becomes an unreadable
- * event.
+ * different facts that look identical in the transcript. `refusal` means the
+ * model declined to answer, which a provider says in its own field. `other` is
+ * where a provider-specific reason lands, so a new one never becomes an
+ * unreadable event.
  *
  * @stable
  */
-export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'other'
+export type StopReason = 'end' | 'max-tokens' | 'stop-sequence' | 'tool-use' | 'refusal' | 'other'
 
 /**
  * Token counts every provider is expected to report, normalized to one shape

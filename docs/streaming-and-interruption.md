@@ -67,7 +67,8 @@ policy leaves an interrupted message out. A [host](./glossary.md#host) turns it 
 in the policy's configuration, and Whorl records that setting. The copy on the event
 stays either way.
 
-On a [step](./glossary.md#step) that a [guardrail](./glossary.md#guardrail) checks, the user saw no streamed text. On such a step, Whorl keeps the
+On a [step](./glossary.md#step) that a [guardrail](./glossary.md#guardrail) checks, or that has a
+[reply schema](./structured-replies.md), the user saw no streamed text. On such a step, Whorl keeps the
 partial text off the message and stores it only on the event, tagged `internal`.
 
 **Signed reasoning.** Some providers require a signed reasoning block, the model's

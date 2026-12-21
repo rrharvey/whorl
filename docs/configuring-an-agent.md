@@ -38,6 +38,8 @@ whose `tools` names a tool the agent does not have. `whorl-dev` checks its confi
 | `systemPromptVersion` | Bump it when the prompt text changes. Defaults to `agent@1`                              |
 | `sampling`            | Output tokens and effort. Defaults to 4,096 tokens at low effort                         |
 | `stepSettings`        | A function that picks the model, sampling and tool choice per step                       |
+| `replySchema`         | The JSON shape every reply must take. See [structured replies](./structured-replies.md)  |
+| `replyRetries`        | How many times a turn asks again after a reply misses its schema. Defaults to 0          |
 | `maxSteps`            | How many steps one turn may take                                                         |
 | `budgetLimit`         | The context budget in estimator units. Defaults to 200,000                               |
 | `tools`               | Built with `tool()`, or `clientTool()` for [one the client runs](./client-side-tools.md) |

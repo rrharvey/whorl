@@ -185,6 +185,19 @@ describe('openaiAdapter', () => {
     expect(response.stopReason).toBe('end')
   })
 
+  it('reads a message that holds a refusal block as a refusal, keeping its words', async () => {
+    const refusal = {
+      type: 'message',
+      id: 'msg_r',
+      role: 'assistant',
+      status: 'completed',
+      content: [{ type: 'refusal', refusal: 'I cannot help with that.' }],
+    }
+    const response = await openaiAdapter({ client: fake([finished([refusal])]) }).send(REQUEST, {})
+    expect(response.stopReason).toBe('refusal')
+    expect(response.parts[0]).toMatchObject({ data: 'I cannot help with that.' })
+  })
+
   it('reads a response cut off by its output ceiling as max-tokens', async () => {
     const client = fake([
       {

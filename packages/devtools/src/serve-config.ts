@@ -82,6 +82,8 @@ const HOST_OPTION_FIELDS = {
   model: true,
   sampling: true,
   stepSettings: true,
+  replySchema: true,
+  replyRetries: true,
   assembly: true,
   tools: true,
   slots: true,

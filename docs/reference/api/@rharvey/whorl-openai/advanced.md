@@ -226,7 +226,7 @@ The provider id this package writes on every request and response it handles.
 ### RENDERER\_VERSION
 
 ```ts
-const RENDERER_VERSION: "openai/responses@1" = 'openai/responses@1';
+const RENDERER_VERSION: "openai/responses@2" = 'openai/responses@2';
 ```
 
 **`Advanced`**

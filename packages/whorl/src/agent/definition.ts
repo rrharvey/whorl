@@ -38,6 +38,8 @@ import { checkSkillTools } from '../run/skills.js'
 import { proposalHookRegistry } from '../run/hook.js'
 import { resolverRegistry } from '../run/resolver.js'
 import { resolveGuardrails } from '../run/guardrail.js'
+import { checkReplySettings } from '../run/loop.js'
+import type { ReplySchema } from '../run/reply.js'
 import { parseSlotDeclaration, type SlotDeclaration } from '../slots/index.js'
 import { toolRegistry, type ToolDeclaration, type ToolHandler } from '../tools/index.js'
 import {
@@ -104,6 +106,17 @@ export interface AgentDefinitionOptions {
    * and every step runs the same way.
    */
   readonly stepSettings?: StepSettingsFunction
+  /**
+   * The shape every reply must take, as JSON: plain JSON Schema, or a schema
+   * from a library that implements Standard Schema. A step's settings may set
+   * another. The parsed value comes back on the turn's result as `reply`.
+   */
+  readonly replySchema?: ReplySchema
+  /**
+   * How many times a turn may ask the model to write a reply again after it
+   * missed the reply schema. Defaults to 0, so the first miss fails the turn.
+   */
+  readonly replyRetries?: number
   /** How many steps one turn may take. Leave it out for the run loop's own ceiling. */
   readonly maxSteps?: number
   /**
@@ -221,6 +234,8 @@ export interface AgentDefinition<HostContext = unknown> {
   readonly tools: readonly AgentTool[]
   readonly sampling: SamplingParams
   readonly stepSettings?: StepSettingsFunction
+  readonly replySchema?: ReplySchema
+  readonly replyRetries?: number
   readonly maxSteps?: number
   readonly toolConcurrency?: number
   readonly budgetLimit: number
@@ -348,6 +363,7 @@ export function defineAgent<HostContext = undefined>(
   if (options.name !== undefined && options.name.trim() === '') {
     throw new RangeError('an agent name must not be empty')
   }
+  checkReplySettings(options)
   return Object.freeze({
     ...(options.name === undefined ? {} : { name: options.name }),
     model: options.model,
@@ -356,6 +372,8 @@ export function defineAgent<HostContext = undefined>(
     tools,
     sampling: options.sampling ?? DEFAULT_SAMPLING,
     ...(options.stepSettings === undefined ? {} : { stepSettings: options.stepSettings }),
+    ...(options.replySchema === undefined ? {} : { replySchema: options.replySchema }),
+    ...(options.replyRetries === undefined ? {} : { replyRetries: options.replyRetries }),
     ...(options.maxSteps === undefined ? {} : { maxSteps: options.maxSteps }),
     ...(options.toolConcurrency === undefined ? {} : { toolConcurrency: options.toolConcurrency }),
     budgetLimit: options.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
@@ -421,6 +439,8 @@ export function agentRunOptions(
     model: definition.model,
     sampling: definition.sampling,
     ...(definition.stepSettings === undefined ? {} : { stepSettings: definition.stepSettings }),
+    ...(definition.replySchema === undefined ? {} : { replySchema: definition.replySchema }),
+    ...(definition.replyRetries === undefined ? {} : { replyRetries: definition.replyRetries }),
     assembly: {
       ...definition.assembly,
       budgetLimit: definition.budgetLimit,

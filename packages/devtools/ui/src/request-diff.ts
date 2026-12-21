@@ -157,6 +157,7 @@ function settingsOf(request: RebuiltRequest): Readonly<Record<string, string>> {
     providerId: record.providerId,
     sampling: JSON.stringify(record.sampling),
     toolChoice: JSON.stringify(record.toolChoice ?? null),
+    replySchema: JSON.stringify(record.replySchema ?? null),
     assemblyPolicy: record.assemblyPolicy,
     rendererVersion: record.rendererVersion,
     slotBlockPosition: record.slotBlockPosition,
